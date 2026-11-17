@@ -28,6 +28,12 @@ describe('ipcChannels', () => {
     for (const key of expected) expect(typeof IPC[key], key).toBe('string');
   });
 
+  it('defines the epic 2 read-only query channels', () => {
+    expect(IPC.COMPLEXITY).toBe('complexity:summary');
+    expect(IPC.FILE_METRICS).toBe('files:metrics');
+    expect(IPC.INVENTORY_SYMBOLS).toBe('inventory:symbols');
+  });
+
   it('keeps renderer channels distinct from worker message types', () => {
     const ipc = new Set(Object.values(IPC));
     for (const msg of Object.values(WORKER_MSG)) expect(ipc.has(msg), msg).toBe(false);

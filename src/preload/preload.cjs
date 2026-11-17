@@ -25,6 +25,9 @@ const IPC = {
   FILE_TREE: 'files:tree',
   FILE_CONTENT: 'files:content',
   FILE_SEARCH: 'files:search',
+  COMPLEXITY: 'complexity:summary',
+  FILE_METRICS: 'files:metrics',
+  INVENTORY_SYMBOLS: 'inventory:symbols',
 };
 
 /**
@@ -46,6 +49,29 @@ const IPC = {
  * @typedef {{ type: 'dir', name: string, path: string, children: Array<TreeNode>, fileCount: number, lines: number, bytes: number }
  *         | (FileSummary & { type: 'file', name: string })} TreeNode
  *
+ * @typedef {{ symbolId: number, name: string, qualifiedName: string|null, kind: string, path: string,
+ *             startLine: number, endLine: number, lines: number, cyclomatic: number, cognitive: number,
+ *             maxNesting: number, params: number, band: string, severity: 'info'|'warning'|'critical' }} FunctionMetrics
+ * @typedef {{ commitSha: string, thresholds: { warn: number, critical: number },
+ *             stats: { functions: number, files: number, medianCc: number, p90Cc: number, overWarn: number, overCritical: number },
+ *             histogram: Array<{ label: string, min: number, max: number|null, functions: number }>,
+ *             longTail: { threshold: number, functionsOver: number, excessTotal: number, topShare: number,
+ *                         top: Array<{ symbolId: number, name: string, qualifiedName: string|null, path: string, cyclomatic: number, excess: number, share: number }>,
+ *                         others: { functions: number, excess: number } },
+ *             modules: Array<{ modulePath: string, functions: number, avgCc: number, maxCc: number, overWarn: number, overCritical: number }>,
+ *             topFunctions: FunctionMetrics[] }} ComplexitySummary
+ * @typedef {{ commitSha: string, path: string,
+ *             file: { language: string|null, modulePath: string, lines: number, loc: number, functionCount: number,
+ *                     complexitySum: number, complexityMax: number, complexityAvg: number, isTest: boolean } | null,
+ *             functions: Array<Omit<FunctionMetrics, 'path'>> }} FileMetrics
+ * @typedef {{ commitSha: string,
+ *             lines: { total: number, code: number|null, comment: number|null, blank: number|null },
+ *             linesByLanguage: Array<{ language: string|null, files: number, total: number, code: number, comment: number, blank: number }>,
+ *             symbols: { functions: number, classes: number, methods: number, types: number, kinds: Record<string, number> },
+ *             largestFunctions: Array<{ symbolId: number, name: string, qualifiedName: string|null, kind: string, path: string,
+ *                                       startLine: number, endLine: number, lines: number, cyclomatic: number|null }>,
+ *             languageUnits: Array<{ language: string|null, symbols: number, exports: number, kinds: Record<string, number> }> }} InventorySymbols
+ *
  * @typedef {object} InsightApi
  * @property {() => Promise<{ name: string, version: string }>} getAppInfo
  * @property {{ minimize: () => void, toggleMaximize: () => void, close: () => void }} window
@@ -60,12 +86,17 @@ const IPC = {
  * }} repo
  * @property {{ list: () => Promise<RecentEntry[]>, remove: (repoId: string) => Promise<{ ok: boolean, message?: string, recents: RecentEntry[] }> }} recents
  * @property {{ status: () => Promise<RunStatus|null>, onEvent: (cb: (event: RunEvent) => void) => () => void }} run
- * @property {{ summary: (options?: { largestLimit?: number, folderDepth?: number, folderLimit?: number }) => Promise<object|null> }} inventory
+ * @property {{
+ *   summary: (options?: { largestLimit?: number, folderDepth?: number, folderLimit?: number }) => Promise<object|null>,
+ *   symbols: (options?: { largestLimit?: number }) => Promise<InventorySymbols|null>,
+ * }} inventory
  * @property {{
  *   tree: () => Promise<{ commitSha: string, fileCount: number, children: TreeNode[] } | null>,
  *   content: (path: string) => Promise<(FileSummary & { content: string|null }) | null>,
  *   search: (query: string, limit?: number) => Promise<FileSummary[]>,
+ *   metrics: (path: string) => Promise<FileMetrics|null>,
  * }} files
+ * @property {{ summary: (options?: { warn?: number, critical?: number, limit?: number, moduleLimit?: number, tailLimit?: number }) => Promise<ComplexitySummary|null> }} complexity
  */
 
 /** @type {InsightApi} */
@@ -104,11 +135,16 @@ const api = {
   },
   inventory: {
     summary: (options) => (options === undefined ? ipcRenderer.invoke(IPC.INVENTORY) : ipcRenderer.invoke(IPC.INVENTORY, options)),
+    symbols: (options) => (options === undefined ? ipcRenderer.invoke(IPC.INVENTORY_SYMBOLS) : ipcRenderer.invoke(IPC.INVENTORY_SYMBOLS, options)),
   },
   files: {
     tree: () => ipcRenderer.invoke(IPC.FILE_TREE),
     content: (filePath) => ipcRenderer.invoke(IPC.FILE_CONTENT, filePath),
     search: (query, limit) => (limit === undefined ? ipcRenderer.invoke(IPC.FILE_SEARCH, query) : ipcRenderer.invoke(IPC.FILE_SEARCH, query, limit)),
+    metrics: (filePath) => ipcRenderer.invoke(IPC.FILE_METRICS, filePath),
+  },
+  complexity: {
+    summary: (options) => (options === undefined ? ipcRenderer.invoke(IPC.COMPLEXITY) : ipcRenderer.invoke(IPC.COMPLEXITY, options)),
   },
 };
 

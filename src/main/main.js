@@ -18,6 +18,8 @@ import { createWorkerManager } from './pipeline/workerManager.js';
 import { getRepoInfo, getRunStatus } from './queries/repoQueries.js';
 import { getInventory } from './queries/inventoryQueries.js';
 import { getFileTree, getFileContent, searchFilePaths } from './queries/fileQueries.js';
+import { getComplexity, getFileMetrics } from './queries/complexityQueries.js';
+import { getInventorySymbols } from './queries/symbolQueries.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const devServerUrl = process.env.VITE_DEV_SERVER_URL;
@@ -210,6 +212,31 @@ ipcMain.handle(IPC.FILE_SEARCH, (_e, q, limit) => {
   if (typeof q !== 'string') throw new TypeError('query must be a string');
   return query((db, repo) => searchFilePaths(db, repo.headSha, q, { limit: optionalLimit(limit) })) ?? [];
 });
+
+// --- Complexity, file metrics, inventory symbol counts (epic 2) ----------------
+// Thresholds and limits are validated inside the queries: bad values fall back
+// to defaults rather than failing the screen.
+
+ipcMain.handle(IPC.COMPLEXITY, (_e, options) =>
+  query((db, repo) =>
+    getComplexity(db, repo.headSha, {
+      warn: optionalLimit(options?.warn),
+      critical: optionalLimit(options?.critical),
+      limit: optionalLimit(options?.limit),
+      moduleLimit: optionalLimit(options?.moduleLimit),
+      tailLimit: optionalLimit(options?.tailLimit),
+    }),
+  ),
+);
+
+ipcMain.handle(IPC.FILE_METRICS, (_e, filePath) => {
+  requireString(filePath, 'path');
+  return query((db, repo) => getFileMetrics(db, repo.headSha, filePath));
+});
+
+ipcMain.handle(IPC.INVENTORY_SYMBOLS, (_e, options) =>
+  query((db, repo) => getInventorySymbols(db, repo.headSha, { largestLimit: optionalLimit(options?.largestLimit) })),
+);
 
 // --- lifecycle -------------------------------------------------------------------
 

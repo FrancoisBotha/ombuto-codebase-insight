@@ -106,6 +106,58 @@ export function seedCommit(db, opts) {
   })();
 }
 
+/**
+ * Adds one raw_symbol row to a blob and, when `fn` is given, its raw_function
+ * row (a function or method with its parse-time complexity inputs). Returns
+ * the symbol id so callers can nest children via `parentId`.
+ *
+ * @param {import('better-sqlite3').Database} db
+ * @param {{blobSha: string, kind: string, name: string, qualifiedName?: string, parentId?: number|null,
+ *          isExported?: boolean, hasDoc?: boolean, startLine?: number, endLine?: number,
+ *          fn?: {params?: number, lines?: number, decisionPoints?: number, maxNesting?: number,
+ *                nestingWeight?: number, cognitive?: number}}} s
+ * @returns {number}
+ */
+export function seedSymbol(db, s) {
+  const startLine = s.startLine ?? 1;
+  const endLine = s.endLine ?? startLine + (s.fn?.lines ?? 1) - 1;
+  const id = Number(
+    db
+      .prepare(
+        `INSERT INTO raw_symbol (blob_sha, parent_id, kind, name, qualified_name, is_exported, has_doc, start_line, end_line)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(s.blobSha, s.parentId ?? null, s.kind, s.name, s.qualifiedName ?? s.name, s.isExported ? 1 : 0, s.hasDoc ? 1 : 0, startLine, endLine)
+      .lastInsertRowid,
+  );
+  if (s.fn) {
+    db.prepare(
+      `INSERT INTO raw_function (symbol_id, blob_sha, param_count, line_count, decision_points, max_nesting, nesting_weight, cognitive)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      id,
+      s.blobSha,
+      s.fn.params ?? 0,
+      s.fn.lines ?? endLine - startLine + 1,
+      s.fn.decisionPoints ?? 0,
+      s.fn.maxNesting ?? 0,
+      s.fn.nestingWeight ?? 0,
+      s.fn.cognitive ?? 0,
+    );
+  }
+  return id;
+}
+
+/**
+ * Writes metric_function and metric_file for a commit by running the real
+ * Transform stage in one transaction, so query tests see exactly what the
+ * pipeline produces.
+ */
+export async function seedMetrics(db, commitSha) {
+  const { runTransform } = await import('../../../../src/worker/stages/transform.js');
+  return db.transaction(() => runTransform({ db, commitSha }))();
+}
+
 function guessLanguage(p) {
   const ext = path.posix.extname(p).toLowerCase();
   return (

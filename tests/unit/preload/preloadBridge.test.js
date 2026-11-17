@@ -82,6 +82,24 @@ describe('preload bridge', () => {
     expect(typeof api.files.tree).toBe('function');
     expect(typeof api.files.content).toBe('function');
     expect(typeof api.files.search).toBe('function');
+    expect(typeof api.complexity.summary).toBe('function');
+    expect(typeof api.files.metrics).toBe('function');
+    expect(typeof api.inventory.symbols).toBe('function');
+  });
+
+  it('routes the epic 2 queries to their channels, passing options only when given', async () => {
+    await api.complexity.summary();
+    await api.complexity.summary({ warn: 15, critical: 30, limit: 20 });
+    await api.files.metrics('src/a.js');
+    await api.inventory.symbols();
+    await api.inventory.symbols({ largestLimit: 6 });
+    expect(invoke.mock.calls).toEqual([
+      [IPC.COMPLEXITY],
+      [IPC.COMPLEXITY, { warn: 15, critical: 30, limit: 20 }],
+      [IPC.FILE_METRICS, 'src/a.js'],
+      [IPC.INVENTORY_SYMBOLS],
+      [IPC.INVENTORY_SYMBOLS, { largestLimit: 6 }],
+    ]);
   });
 
   it('routes each call to its channel with its arguments', async () => {

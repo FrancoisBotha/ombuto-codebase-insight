@@ -16,6 +16,13 @@
 //   FILE_TREE         → explorer tree                                     (FR-008)
 //   FILE_CONTENT      (path) → one file's content and metadata           (FR-008)
 //   FILE_SEARCH       (query, limit) → path search for the palette       (FR-008)
+//
+// Epic 2 channels (read-only, over metric_* joined back to raw_*; see
+// src/main/queries/complexityQueries.js and symbolQueries.js):
+//   COMPLEXITY        ({ warn, critical, limit }) → Complexity screen data  (FR-013, FR-014)
+//   FILE_METRICS      (path) → one file's tiles and per-function rows      (FR-016)
+//   INVENTORY_SYMBOLS ({ largestLimit }) → comment/blank lines, symbol counts,
+//                     largest functions, per-language units               (FR-015)
 export const IPC = Object.freeze({
   APP_INFO: 'app:info',
   WINDOW_MINIMIZE: 'window:minimize',
@@ -34,6 +41,9 @@ export const IPC = Object.freeze({
   FILE_TREE: 'files:tree',
   FILE_CONTENT: 'files:content',
   FILE_SEARCH: 'files:search',
+  COMPLEXITY: 'complexity:summary',
+  FILE_METRICS: 'files:metrics',
+  INVENTORY_SYMBOLS: 'inventory:symbols',
 });
 
 // Messages between main and the pipeline worker (utilityProcess).
