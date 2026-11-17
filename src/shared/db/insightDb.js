@@ -14,9 +14,10 @@ import Database from 'better-sqlite3';
 
 /**
  * Bump when Schema.ddl changes shape. A mismatch refuses to open (no migrations
- * yet). 2: raw_function.cognitive (FNCPX-001).
+ * yet). 2: raw_function.cognitive (FNCPX-001). 3: metric_file churn/ownership/
+ * quality columns nullable (FNCPX-003).
  */
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 export const DB_FILE_NAME = 'insight.db';
 export const REPOS_DIR_NAME = 'repos';

@@ -284,34 +284,40 @@ CREATE INDEX ix_raw_advisory_package ON raw_advisory(ecosystem, package);
 -- metric_*: transformed metrics (stages 3 and 4)
 -- -----------------------------------------------------------------------------
 
+-- Written by the Transform stage (src/worker/stages/transform.js).
 CREATE TABLE metric_function (
     symbol_id       INTEGER PRIMARY KEY REFERENCES raw_function(symbol_id) ON DELETE CASCADE,
-    cyclomatic      INTEGER NOT NULL,
-    cognitive       INTEGER NOT NULL,
-    band            TEXT NOT NULL           -- low | moderate | high | very_high
+    cyclomatic      INTEGER NOT NULL,       -- decision_points + 1
+    cognitive       INTEGER NOT NULL,       -- copied from raw_function.cognitive
+    band            TEXT NOT NULL           -- low (1..5) | moderate (6..10) | high (11..20) | very_high (21+)
 );
 
+-- One row per analysed (non-binary) file in the commit. The nullable count
+-- columns are NULL until the epic that computes them runs (NULL = not
+-- analysed yet, never a misleading zero): churn_* (epic 3), author_count,
+-- bus_factor and ownership (epic 4), todo_count, undocumented_exports and
+-- has_test (epic 7).
 CREATE TABLE metric_file (
     commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
     path            TEXT NOT NULL,
-    module_path     TEXT NOT NULL,          -- folder-level module the file belongs to
+    module_path     TEXT NOT NULL,          -- folder-level module the file belongs to: its parent folder, '.' at the root
     language        TEXT,
     loc             INTEGER NOT NULL,       -- non-blank, non-comment lines
     function_count  INTEGER NOT NULL,
-    complexity_sum  INTEGER NOT NULL,
-    complexity_max  INTEGER NOT NULL,
-    churn_commits   INTEGER NOT NULL,       -- commits touching the file in the history window
-    churn_lines     INTEGER NOT NULL,       -- lines added + deleted in the window
+    complexity_sum  INTEGER NOT NULL,       -- sum of cyclomatic over the file's functions
+    complexity_max  INTEGER NOT NULL,       -- 0 when the file has no functions
+    churn_commits   INTEGER,                -- commits touching the file in the history window; NULL = not analysed yet
+    churn_lines     INTEGER,                -- lines added + deleted in the window; NULL = not analysed yet
     first_commit_at INTEGER,
     last_commit_at  INTEGER,
-    author_count    INTEGER NOT NULL,
-    bus_factor      INTEGER NOT NULL,       -- fewest authors owning >= 50% of lines
+    author_count    INTEGER,                -- NULL = not analysed yet
+    bus_factor      INTEGER,                -- fewest authors owning >= 50% of lines; NULL = not analysed yet
     top_owner_id    INTEGER REFERENCES raw_author(id),
     top_owner_share REAL,                   -- 0..1
-    todo_count      INTEGER NOT NULL,
-    undocumented_exports INTEGER NOT NULL,
-    is_test         INTEGER NOT NULL,
-    has_test        INTEGER NOT NULL,       -- some test file maps to this file
+    todo_count      INTEGER,                -- NULL = not analysed yet
+    undocumented_exports INTEGER,           -- NULL = not analysed yet
+    is_test         INTEGER NOT NULL,       -- from path conventions (test folders, *.test.*, *_test.*, ...)
+    has_test        INTEGER,                -- some test file maps to this file; NULL = not analysed yet
     PRIMARY KEY (commit_sha, path)
 );
 CREATE INDEX ix_metric_file_module ON metric_file(commit_sha, module_path);

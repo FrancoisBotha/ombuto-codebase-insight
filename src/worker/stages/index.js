@@ -7,11 +7,12 @@
 // `run: null` means the stage is not implemented yet and the runner records
 // it as `skipped`. The ticket that implements a stage replaces its `null`.
 import { extractFilesStage } from './extractFiles.js';
+import { transformStage } from './transform.js';
 
 export const STAGES = Object.freeze([
   extractFilesStage,
   { id: 'extract_history', label: 'Extract history', run: null },
-  { id: 'transform', label: 'Transform structure & history', run: null },
+  transformStage,
   { id: 'deps_secrets', label: 'Dependencies & secrets', run: null },
   { id: 'load_reporting', label: 'Load reporting', run: null },
   { id: 'ai_enrichment', label: 'AI enrichment', run: null },
