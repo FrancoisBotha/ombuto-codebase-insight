@@ -1,76 +1,163 @@
 <script setup>
 // Hotspots screen (prototype lines 394–496; logic in more() "// hotspots").
-import { computed } from 'vue';
+// Real data (epic 3 FR-020, FR-021): the treemap (area = LOC, colour = the
+// selected metric), folder frames, legend and ranked list come from the
+// hotspots:summary IPC query for HEAD; the inspector's cells and 26-week change
+// timeline from hotspots:file-timeline for the selected file. Open File goes to
+// Files. Fix commits are detected from commit subjects (a heuristic; the cells'
+// tooltip lists the keywords).
+// Out of scope here: Ownership, authors and bus factor (Epic 4, "Not analysed
+// yet", Ownership metric disabled), "Changes Together With" (Epic 6), Explain
+// This Hotspot (Epic 12) and the period select (Epic 14; analysis uses full
+// history).
+import { computed, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
+import { fetchHotspots, fetchFileTimeline } from '../data/insightData.js';
 import {
-  FILES, AUTHORS,
-  HOTSPOTS_COCHANGE_SCORES, HOTSPOTS_COCHANGE_WIDTHS,
-  HOTSPOTS_INVOICE_EXPLAIN, HOTSPOTS_INVOICE_SUGGESTION, HOTSPOTS_DEFAULT_SUGGESTION,
-} from '../data/insightData.js';
-import { METRICS, SEV } from '../lib/constants.js';
-import { hash, rng } from '../lib/random.js';
-import { sevOf, tabs } from '../lib/viewHelpers.js';
-import { buildTreemap } from '../lib/treemap.js';
+  HOTSPOT_VIEW_METRICS, buildHotspotTreemap, formatCodeAge, formatMetricValue, resolveHotspotMetric,
+} from '../lib/hotspotTreemap.js';
 import OmButton from '../components/ds/OmButton.vue';
 import OmBadge from '../components/ds/OmBadge.vue';
-import OmPrototypeBanner from '../components/ds/OmPrototypeBanner.vue';
+
+const NOT_ANALYSED = 'Not analysed yet';
+const NO_HISTORY = 'History unavailable';
+const DASH = '—';
+const RANK_LIMIT = 10;
 
 const store = useInsightStore();
 const S = store.state;
 
+const metric = computed(() => resolveHotspotMetric(S.metric));
+
+// --- data ----------------------------------------------------------------------
+
+const res = ref(null);
+const loading = ref(true);
+let seq = 0;
+
+async function load() {
+  const s = ++seq;
+  let r = null;
+  try {
+    r = await fetchHotspots({ metric: metric.value.key });
+  } catch {
+    r = null;
+  }
+  if (s !== seq) return;
+  res.value = r;
+  loading.value = false;
+}
+
+const files = computed(() => res.value?.files ?? []);
+const selPath = computed(() => {
+  const fs = files.value;
+  if (fs.some((f) => f.path === S.sel)) return S.sel;
+  return fs[0]?.path ?? null;
+});
+
+const tl = ref(null);
+let tlSeq = 0;
+async function loadTimeline(p) {
+  const s = ++tlSeq;
+  if (!p) {
+    tl.value = null;
+    return;
+  }
+  let r = null;
+  try {
+    r = await fetchFileTimeline(p);
+  } catch {
+    r = null;
+  }
+  if (s === tlSeq) tl.value = r;
+}
+
+watch(() => metric.value.key, () => load());
+watch(selPath, (p) => loadTimeline(p));
+onMounted(load);
+
+const select = (p) => store.setState({ sel: p, explain: 'idle' });
+
+// --- view model -------------------------------------------------------------------
+
+const num = (v) => Number(v).toLocaleString();
+const month = (t) => new Date(t * 1000).toLocaleString('en', { month: 'short', timeZone: 'UTC' });
+
 const hs = computed(() => {
-  const tm = buildTreemap({
-    files: FILES, metric: S.metric, sel: S.sel, theme: store.theme, W: 1000, H: 620, labels: true,
-    onPick: (p) => store.setState({ sel: p, explain: 'idle' }),
+  const R = res.value;
+  const m = metric.value;
+  const history = !!R?.historyAvailable;
+  const keywords = R?.fixKeywords ?? [];
+  const fixTip =
+    'Heuristic: a commit counts as a fix when its subject contains one of these words ' +
+    '(whole word, any case): ' + keywords.join(', ');
+
+  const metricTabs = HOTSPOT_VIEW_METRICS.map((x) => {
+    const on = !x.disabled && x.id === m.id;
+    return {
+      id: x.id, label: x.label, disabled: !!x.disabled, title: x.disabled ? x.note : x.label,
+      bg: on ? 'var(--om-card-raised)' : 'transparent',
+      fg: on ? 'var(--om-mint)' : 'var(--om-text-muted)',
+      pick: () => { if (!x.disabled) store.setState({ metric: x.id }); },
+    };
   });
-  const f = FILES.find((x) => x.path === S.sel) || FILES[0];
-  const r = rng(hash(f.path));
-  const n = Math.min(4, Math.max(2, f.authors));
-  const names = AUTHORS.slice().sort(() => r() - 0.5).slice(0, n);
-  let rem = 100 - f.own;
-  const authors = names.map((nm, i) => {
-    let p = i === 0 ? f.own : i === n - 1 ? rem : Math.max(1, Math.round(rem * 0.6));
-    if (i > 0) rem -= p;
-    return { name: nm, pct: p + '%', w: p + '%' };
-  });
-  const weeks = Array.from({ length: 26 }, (_, i) => Math.floor(((r() * r() * f.churn) / 4) * (0.3 + i / 18)));
-  const wmx = Math.max(1, ...weeks);
-  const others = FILES.filter((x) => x !== f)
-    .sort((a, b) => (b.dir === f.dir) - (a.dir === f.dir) || (hash(f.path + a.path) % 97) - (hash(f.path + b.path) % 97))
-    .slice(0, 3);
-  const sevF = SEV[sevOf(f)];
-  const isInv = f.name === 'invoice.ts';
-  return {
-    tm, lo: tm.met.lo, hi: tm.met.hi, metricLabel: tm.met.label,
-    metricTabs: tabs(METRICS.map((m) => [m.id, m.label]), S.metric, 'metric', store.setState),
-    f: { name: f.name, dir: f.dir, path: f.path, sev: sevF.label, tone: sevF.tone },
-    metrics: [
-      ['Churn · 90d', f.churn, 'commits'], ['Complexity', f.cx, 'cyclomatic'], ['Lines', f.loc.toLocaleString(), 'LOC'],
-      ['Code age', f.age, 'months'], ['Authors', f.authors, 'all time'], ['Top owner', f.own + '%', names[0]],
-      ['Fix commits', f.bugs, '“fix” / “bug” in message'], ['Bus factor', f.own > 80 ? 1 : f.authors > 5 ? 3 : 2, f.own > 80 ? 'at risk' : 'people'],
-      ['Fix ratio', Math.round((f.bugs / Math.max(1, f.churn)) * 100) + '%', 'of all changes'],
-    ].map(([k, v, u]) => ({ k, v, u })),
-    authors,
-    timeline: weeks.map((c, i) => ({ h: ((c / wmx) * 100).toFixed(0) + '%', bg: c ? 'var(--om-teal)' : 'var(--om-border)', tip: c + ' commits · week ' + (i + 1) })),
-    cochange: others.map((o, i) => ({
-      key: o.path, hidden: hash(f.path + o.path) % 3 === 0 || i === 2, name: o.name, dir: o.dir,
-      score: HOTSPOTS_COCHANGE_SCORES[i], w: HOTSPOTS_COCHANGE_WIDTHS[i],
-      pick: () => store.setState({ sel: o.path, explain: 'idle' }),
-    })),
-    idle: S.explain === 'idle', loading: S.explain === 'loading', done: S.explain === 'done',
-    explainText: isInv
-      ? HOTSPOTS_INVOICE_EXPLAIN
-      : f.name + ' changed ' + f.churn + ' times in 90 days and has cyclomatic complexity ' + f.cx + '. ' +
-        (f.own > 80
-          ? f.own + '% of its recent lines come from one author, so knowledge is concentrated — a review from someone else is the cheapest mitigation.'
-          : 'Changes are spread across ' + f.authors + ' authors with no clear owner, which tends to increase merge conflicts and inconsistent fixes.') +
-        ' Most edits cluster in a few functions; extracting them and adding tests before further changes would lower the risk.',
-    suggestion: isInv ? HOTSPOTS_INVOICE_SUGGESTION : HOTSPOTS_DEFAULT_SUGGESTION,
-    explain: () => {
-      store.setState({ explain: 'loading' });
-      store.later('explain', 1400, () => store.setState({ explain: 'done' }));
+
+  const base = {
+    metricTabs, metricLabel: m.label, lo: m.lo, hi: m.hi,
+    loading: loading.value && !R, has: files.value.length > 0, history: !!R && history,
+    noHistory: !!R && !history && files.value.length > 0,
+  };
+  if (!base.has) return base;
+
+  const tm = buildHotspotTreemap({ files: files.value, metric: m, sel: selPath.value, theme: store.theme, W: 1000, H: 620, onPick: select });
+  const ranked = files.value.slice(0, RANK_LIMIT).map((f) => ({
+    key: f.path, rank: f.rank, path: f.path, val: formatMetricValue(m, f), on: f.path === selPath.value,
+    pick: () => select(f.path),
+  }));
+
+  const sf = files.value.find((f) => f.path === selPath.value);
+  const T = tl.value && tl.value.path === selPath.value ? tl.value : null;
+  const hasHist = T ? T.historyAvailable : history;
+  const hv = (v, fmt = num) => (!hasHist ? NO_HISTORY : v === null || v === undefined ? DASH : fmt(v));
+  const src = T ?? sf;
+  const cells = [
+    { k: 'Churn', v: hv(src.churnCommits), u: 'commits · all history' },
+    { k: 'Complexity', v: num(src.complexitySum), u: 'cyclomatic' },
+    { k: 'Lines', v: num(src.loc), u: 'LOC' },
+    { k: 'Code age', v: hv(src.codeAgeDays, formatCodeAge), u: 'since last change' },
+    { k: 'Authors', v: NOT_ANALYSED, u: 'Epic 4', na: true },
+    { k: 'Top owner', v: NOT_ANALYSED, u: 'Epic 4', na: true },
+    { k: 'Fix commits', v: hv(src.fixCommits), u: 'heuristic', tip: fixTip },
+    { k: 'Bus factor', v: NOT_ANALYSED, u: 'Epic 4', na: true },
+    {
+      k: 'Fix ratio',
+      v: T ? hv(T.fixRatio, (r) => Math.round(r * 100) + '%') : hasHist ? DASH : NO_HISTORY,
+      u: 'heuristic · of all changes', tip: fixTip,
     },
-    openFile: () => store.go('file', { fsel: f.path }),
+  ].map((c) => ({ ...c, small: c.na || c.v === NO_HISTORY }));
+
+  let timeline = null;
+  let months = [];
+  if (T?.timeline) {
+    const mx = Math.max(1, ...T.timeline.map((w) => w.commits));
+    timeline = T.timeline.map((w) => ({
+      h: ((w.commits / mx) * 100).toFixed(0) + '%',
+      bg: w.commits ? 'var(--om-teal)' : 'var(--om-border)',
+      tip: `${w.commits} ${w.commits === 1 ? 'commit' : 'commits'} · week of ${new Date(w.weekStart * 1000).toISOString().slice(0, 10)}`,
+    }));
+    months = [0, 8, 17, T.timeline.length - 1].map((i) => month(T.timeline[i].weekEnd));
+  }
+
+  return {
+    ...base,
+    tm, ranked,
+    shownNote: tm.shown < tm.total ? `Showing the ${num(tm.shown)} largest of ${num(tm.total)} files` : '',
+    f: { name: sf.path.split('/').pop(), path: sf.path, rank: `#${sf.rank} · ${m.label}` },
+    cells,
+    timeline,
+    timelineMsg: T && !T.historyAvailable ? NO_HISTORY : T ? (T.timeline ? '' : NO_HISTORY) : 'Loading…',
+    months,
+    openFile: () => store.openFileAt(sf.path),
     askFile: () => store.go('ask'),
   };
 });
@@ -80,26 +167,41 @@ const hs = computed(() => {
   <div style="display:flex;align-items:center;gap:12px;padding:10px 20px;border-bottom:1px solid var(--om-border);flex-shrink:0;flex-wrap:wrap">
     <div style="display:flex;flex-direction:column;gap:2px;margin-right:auto">
       <div style="font-size:1.05rem;font-weight:600;color:var(--om-text-strong)">Hotspots &amp; History</div>
-      <div style="font-family:var(--font-mono);font-size:.7rem;color:var(--om-text-muted)">Area = lines of code · colour = {{ hs.metricLabel }} · last 90 days</div>
+      <div style="font-family:var(--font-mono);font-size:.7rem;color:var(--om-text-muted)">Area = lines of code · colour = {{ hs.metricLabel }} · all history</div>
     </div>
     <div style="display:flex;gap:2px;padding:2px;border-radius:6px;background:var(--om-inset);border:1px solid var(--om-border)">
-      <button v-for="m in hs.metricTabs" :key="m.id" @click="m.pick" :style="{ border: 'none', fontFamily: 'inherit', fontSize: '.74rem', fontWeight: 500, padding: '5px 10px', borderRadius: '4px', cursor: 'pointer', background: m.bg, color: m.fg, whiteSpace: 'nowrap' }">{{ m.label }}</button>
+      <button v-for="m in hs.metricTabs" :key="m.id" data-test="hs-metric" :disabled="m.disabled" :title="m.title" @click="m.pick" :style="{ border: 'none', fontFamily: 'inherit', fontSize: '.74rem', fontWeight: 500, padding: '5px 10px', borderRadius: '4px', cursor: m.disabled ? 'not-allowed' : 'pointer', opacity: m.disabled ? 0.45 : 1, background: m.bg, color: m.fg, whiteSpace: 'nowrap' }">{{ m.label }}</button>
     </div>
-    <select class="om-select om-select--md"><option>Last 90 days</option><option>Last 12 months</option><option>All time</option></select>
+    <select class="om-select om-select--md" disabled title="Analysis uses the full history"><option>All history</option></select>
   </div>
-  <OmPrototypeBanner />
-  <div style="flex:1;min-height:0;display:flex">
+  <div v-if="hs.noHistory" data-test="hs-no-history" style="padding:8px 20px;border-bottom:1px solid var(--om-border);font-size:.74rem;color:var(--om-text-muted);display:flex;align-items:center;gap:6px;flex-shrink:0">
+    <span class="mdi mdi-history" style="color:var(--om-warning)"></span>History unavailable — churn, code age and bug fixes need the repository's git history. Complexity still ranks.
+  </div>
+  <div v-if="!hs.has" data-test="hs-empty" style="flex:1;display:flex;align-items:center;justify-content:center;padding:40px;font-size:.85rem;color:var(--om-text-muted)">
+    <span v-if="hs.loading"><span class="mdi mdi-loading mdi-spin"></span> Loading hotspots…</span>
+    <span v-else>No analysed files yet. Open a repository and let indexing finish.</span>
+  </div>
+  <div v-else style="flex:1;min-height:0;display:flex">
     <div style="flex:1;min-width:0;display:flex;flex-direction:column;padding:14px 16px;gap:10px">
       <div style="flex:1;min-height:0;position:relative;background:var(--om-inset);border-radius:6px;overflow:hidden">
-        <div v-for="d in hs.tm.dirs" :key="'d' + d.label" :style="{ position: 'absolute', left: d.l, top: d.t, width: d.w, height: d.h, boxSizing: 'border-box', border: '1px solid var(--om-border)', padding: '2px 6px', fontFamily: 'var(--font-mono)', fontSize: '.62rem', fontWeight: 500, color: 'var(--om-text-label)', textTransform: 'uppercase', letterSpacing: '.04em', overflow: 'hidden', whiteSpace: 'nowrap' }">{{ d.label }}</div>
-        <div v-for="c in hs.tm.cells" :key="c.key" @click="c.pick" :title="c.tip" v-hover="'filter:brightness(1.18)'" :style="{ position: 'absolute', left: c.l, top: c.t, width: c.w, height: c.h, background: c.bg, color: c.fg, boxShadow: c.ring, zIndex: c.z, boxSizing: 'border-box', border: '1px solid var(--om-inset)', padding: '4px 6px', overflow: 'hidden', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: '1px', transition: 'filter .12s' }">
+        <div v-for="d in hs.tm.dirs" :key="'d' + d.label" data-test="hs-dir" :title="d.label" :style="{ position: 'absolute', left: d.l, top: d.t, width: d.w, height: d.h, boxSizing: 'border-box', border: '1px solid var(--om-border)', padding: '2px 6px', fontFamily: 'var(--font-mono)', fontSize: '.62rem', fontWeight: 500, color: 'var(--om-text-label)', textTransform: 'uppercase', letterSpacing: '.04em', overflow: 'hidden', whiteSpace: 'nowrap' }">{{ d.label }}</div>
+        <div v-for="c in hs.tm.cells" :key="c.key" data-test="hs-tile" :data-path="c.key" @click="c.pick" :title="c.tip" v-hover="'filter:brightness(1.18)'" :style="{ position: 'absolute', left: c.l, top: c.t, width: c.w, height: c.h, background: c.bg, color: c.fg, boxShadow: c.ring, zIndex: c.z, boxSizing: 'border-box', border: '1px solid var(--om-inset)', padding: '4px 6px', overflow: 'hidden', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: '1px', transition: 'filter .12s' }">
           <span style="font-family:var(--font-mono);font-size:.68rem;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ c.name }}</span>
           <span style="font-family:var(--font-mono);font-size:.6rem;opacity:.8;white-space:nowrap">{{ c.val }}</span>
         </div>
       </div>
       <div style="display:flex;align-items:center;gap:14px;font-size:.68rem;color:var(--om-text-muted)">
-        <div style="display:flex;align-items:center;gap:3px"><span style="margin-right:4px">{{ hs.lo }}</span><span v-for="(c, i) in hs.tm.legend" :key="i" :style="{ width: '18px', height: '8px', borderRadius: '2px', background: c }"></span><span style="margin-left:4px">{{ hs.hi }}</span></div>
-        <span style="margin-left:auto">Click a tile to inspect · <span style="font-family:var(--font-mono)">⌘E</span> explain selected</span>
+        <div data-test="hs-legend" style="display:flex;align-items:center;gap:3px"><span style="margin-right:4px">{{ hs.lo }}</span><span v-for="(c, i) in hs.tm.legend" :key="i" :style="{ width: '18px', height: '8px', borderRadius: '2px', background: c }"></span><span style="margin-left:4px">{{ hs.hi }}</span></div>
+        <span v-if="hs.shownNote">{{ hs.shownNote }}</span>
+        <span style="margin-left:auto">Click a tile to inspect</span>
+      </div>
+      <div style="flex-shrink:0;max-height:190px;overflow:auto;border:1px solid var(--om-border);border-radius:6px;background:var(--om-surface)">
+        <div style="padding:6px 10px;font-size:.62rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);border-bottom:1px solid var(--om-border)">Top Files · {{ hs.metricLabel }}</div>
+        <div v-for="r in hs.ranked" :key="r.key" data-test="hs-rank" :data-path="r.path" @click="r.pick" v-hover="'background:var(--om-card-raised)'" :style="{ display: 'grid', gridTemplateColumns: '28px minmax(0,1fr) auto', gap: '8px', alignItems: 'center', padding: '4px 10px', fontSize: '.72rem', cursor: 'pointer', background: r.on ? 'var(--om-card-raised)' : 'transparent' }">
+          <span style="font-family:var(--font-mono);color:var(--om-text-muted);text-align:right">{{ r.rank }}</span>
+          <span style="font-family:var(--font-mono);color:var(--om-text-value);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ r.path }}</span>
+          <span style="font-family:var(--font-mono);color:var(--om-text-strong)">{{ r.val }}</span>
+        </div>
       </div>
     </div>
     <div style="width:340px;flex-shrink:0;border-left:1px solid var(--om-border);background:var(--om-surface);overflow:auto;display:flex;flex-direction:column">
@@ -107,59 +209,44 @@ const hs = computed(() => {
         <div style="display:flex;align-items:center;gap:8px">
           <span class="mdi mdi-file-code-outline" style="color:var(--om-text-muted)"></span>
           <span style="font-family:var(--font-mono);font-size:.9rem;font-weight:500;color:var(--om-text-strong);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">{{ hs.f.name }}</span>
-          <OmBadge kind="flag" :tone="hs.f.tone">{{ hs.f.sev }}</OmBadge>
+          <OmBadge kind="flag" tone="neutral">{{ hs.f.rank }}</OmBadge>
         </div>
-        <span style="font-family:var(--font-mono);font-size:.68rem;color:var(--om-text-muted)">{{ hs.f.path }}</span>
+        <span data-test="hs-inspector-path" style="font-family:var(--font-mono);font-size:.68rem;color:var(--om-text-muted);word-break:break-all">{{ hs.f.path }}</span>
         <div style="display:flex;gap:6px">
           <OmButton variant="secondary" icon="file-eye-outline" @click="hs.openFile">Open File</OmButton>
           <OmButton variant="ghost" icon="chat-question-outline" @click="hs.askFile">Ask</OmButton>
         </div>
       </div>
       <div style="padding:12px 16px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 8px;border-bottom:1px solid var(--om-border)">
-        <div v-for="m in hs.metrics" :key="m.k" style="display:flex;flex-direction:column;gap:1px;min-width:0">
-          <span style="font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);white-space:nowrap">{{ m.k }}</span>
-          <span style="font-family:var(--font-mono);font-size:.95rem;color:var(--om-text-strong)">{{ m.v }}</span>
+        <div v-for="m in hs.cells" :key="m.k" data-test="hs-cell" :data-key="m.k" :title="m.tip || (m.na ? m.k + ': ' + m.v : undefined)" style="display:flex;flex-direction:column;gap:1px;min-width:0">
+          <span style="font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);white-space:nowrap">{{ m.k }}<span v-if="m.tip" class="mdi mdi-information-outline" style="margin-left:3px"></span></span>
+          <span :style="{ fontFamily: 'var(--font-mono)', fontSize: m.small ? '.68rem' : '.95rem', color: m.small ? 'var(--om-text-muted)' : 'var(--om-text-strong)' }">{{ m.v }}</span>
           <span style="font-size:.6rem;color:var(--om-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ m.u }}</span>
         </div>
       </div>
-      <div style="padding:12px 16px;border-bottom:1px solid var(--om-border);display:flex;flex-direction:column;gap:8px">
+      <div data-test="hs-timeline" style="padding:12px 16px;border-bottom:1px solid var(--om-border);display:flex;flex-direction:column;gap:8px">
         <span style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Change Timeline · 26 Weeks</span>
-        <div style="height:46px;display:flex;align-items:flex-end;gap:2px">
-          <div v-for="(w, i) in hs.timeline" :key="i" :title="w.tip" :style="{ flex: 1, height: w.h, minHeight: '2px', background: w.bg, borderRadius: '1px' }"></div>
-        </div>
-        <div style="display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:.58rem;color:var(--om-text-placeholder)"><span>May</span><span>Jul</span><span>Sep</span><span>Oct</span></div>
-      </div>
-      <div style="padding:12px 16px;border-bottom:1px solid var(--om-border);display:flex;flex-direction:column;gap:7px">
-        <span style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Top Authors</span>
-        <div v-for="a in hs.authors" :key="a.name" style="display:grid;grid-template-columns:90px minmax(0,1fr) 34px;gap:8px;align-items:center;font-size:.72rem">
-          <span style="font-family:var(--font-mono);color:var(--om-text-value)">{{ a.name }}</span>
-          <div style="height:4px;border-radius:2px;background:var(--om-inset);overflow:hidden"><div :style="{ height: '100%', width: a.w, background: 'var(--om-blue)' }"></div></div>
-          <span style="font-family:var(--font-mono);text-align:right;color:var(--om-text-muted)">{{ a.pct }}</span>
-        </div>
-      </div>
-      <div style="padding:12px 16px;border-bottom:1px solid var(--om-border);display:flex;flex-direction:column;gap:6px">
-        <span style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Changes Together With</span>
-        <div v-for="c in hs.cochange" :key="c.key" @click="c.pick" v-hover="'color:var(--om-text-strong)'" style="display:flex;align-items:center;gap:8px;font-size:.72rem;cursor:pointer;padding:2px 0">
-          <span style="font-family:var(--font-mono);color:var(--om-text-value);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ c.name }}</span>
-          <span style="font-family:var(--font-mono);font-size:.62rem;color:var(--om-text-muted)">{{ c.dir }}</span>
-          <span v-if="c.hidden" title="These files change together but neither imports the other — hidden coupling" style="font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.04em;padding:0 5px;border-radius:999px;background:var(--om-tone-yellow-bg);color:var(--om-tone-yellow-fg)">No import</span>
-          <span style="font-family:var(--font-mono);color:var(--om-teal)">{{ c.score }}</span>
-        </div>
-      </div>
-      <div style="padding:14px 16px;display:flex;flex-direction:column;gap:10px">
-        <template v-if="hs.idle">
-          <button @click="hs.explain" v-hover="'border-style:solid'" style="display:flex;align-items:center;justify-content:center;gap:8px;padding:9px 12px;border-radius:6px;border:1px dashed var(--ai-line);background:var(--ai-bg);color:var(--ai);font-family:inherit;font-size:.82rem;font-weight:500;cursor:pointer">
-            <span class="mdi mdi-creation"></span>Explain This Hotspot<span style="font-family:var(--font-mono);font-size:.62rem;opacity:.7;margin-left:4px">⌘E</span>
-          </button>
-          <span style="font-size:.65rem;color:var(--om-text-muted);text-align:center">Sends metrics + 3 snippets to llama3.1:8b on this machine</span>
+        <template v-if="hs.timeline">
+          <div style="height:46px;display:flex;align-items:flex-end;gap:2px">
+            <div v-for="(w, i) in hs.timeline" :key="i" data-test="hs-week" :title="w.tip" :style="{ flex: 1, height: w.h, minHeight: '2px', background: w.bg, borderRadius: '1px' }"></div>
+          </div>
+          <div style="display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:.58rem;color:var(--om-text-placeholder)"><span v-for="(mo, i) in hs.months" :key="i">{{ mo }}</span></div>
         </template>
-        <div v-if="hs.loading" style="border:1px dashed var(--ai-line);background:var(--ai-bg);border-radius:6px;padding:12px;display:flex;align-items:center;gap:8px;font-size:.76rem;color:var(--ai)"><span class="mdi mdi-loading mdi-spin"></span>Reading 48 commits and buildInvoice…</div>
-        <div v-if="hs.done" style="border:1px dashed var(--ai-line);background:var(--ai-bg);border-radius:6px;padding:12px;display:flex;flex-direction:column;gap:8px">
-          <span style="display:flex;align-items:center;gap:4px;font-size:.6rem;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--ai)"><span class="mdi mdi-creation"></span>Why this is risky · AI</span>
-          <span style="font-size:.78rem;line-height:1.55;color:var(--om-text);text-wrap:pretty">{{ hs.explainText }}</span>
-          <div style="display:flex;gap:6px;font-size:.74rem;line-height:1.45;color:var(--om-text-strong)"><span class="mdi mdi-lightbulb-on-outline" style="color:var(--ai)"></span><span>{{ hs.suggestion }}</span></div>
-          <span style="font-size:.62rem;color:var(--om-text-muted)">Based on computed metrics above · verify before acting</span>
-        </div>
+        <span v-else style="font-size:.72rem;color:var(--om-text-muted)">{{ hs.timelineMsg }}</span>
+      </div>
+      <div data-test="hs-authors" style="padding:12px 16px;border-bottom:1px solid var(--om-border);display:flex;flex-direction:column;gap:7px">
+        <span style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Top Authors</span>
+        <span style="font-size:.72rem;color:var(--om-text-muted)">Not analysed yet</span>
+      </div>
+      <div data-test="hs-cochange" style="padding:12px 16px;border-bottom:1px solid var(--om-border);display:flex;flex-direction:column;gap:6px">
+        <span style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Changes Together With</span>
+        <span style="font-size:.72rem;color:var(--om-text-muted)">Not analysed yet</span>
+      </div>
+      <div data-test="hs-explain" style="padding:14px 16px;display:flex;flex-direction:column;gap:10px">
+        <button disabled title="Not available yet" style="display:flex;align-items:center;justify-content:center;gap:8px;padding:9px 12px;border-radius:6px;border:1px dashed var(--ai-line);background:var(--ai-bg);color:var(--ai);font-family:inherit;font-size:.82rem;font-weight:500;cursor:not-allowed;opacity:.5">
+          <span class="mdi mdi-creation"></span>Explain This Hotspot
+        </button>
+        <span style="font-size:.65rem;color:var(--om-text-muted);text-align:center">Not available yet</span>
       </div>
     </div>
   </div>

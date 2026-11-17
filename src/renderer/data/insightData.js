@@ -1,6 +1,7 @@
 // The renderer's single data seam. Every view reads its data from here and
 // nowhere else. Welcome and Indexing (epic 1 FR-001..FR-004, FR-006) and Size &
-// Inventory / Files (FR-007, FR-008, FR-015) and Complexity (epic 2 FR-013, FR-014) are real: their exports call the preload
+// Inventory / Files (FR-007, FR-008, FR-015), Complexity (epic 2 FR-013, FR-014)
+// and Hotspots (epic 3 FR-020, FR-021) are real: their exports call the preload
 // bridge (window.insight.*, read-only IPC against main and the per-repo
 // insight.db). The other screens still re-export sample data from
 // src/renderer/mock/ until their tickets wire them. See
@@ -57,7 +58,6 @@ export * from '../mock/screens/overview.js';
 export * from '../mock/screens/architecture.js';
 export * from '../mock/screens/quality.js';
 export * from '../mock/screens/deps.js';
-export * from '../mock/screens/hotspots.js';
 export * from '../mock/screens/history.js';
 export * from '../mock/screens/ask.js';
 export * from '../mock/screens/diagrams.js';
@@ -156,4 +156,27 @@ export async function saveThresholds(preset) {
   } catch {
     return null;
   }
+}
+
+// --- Hotspots: read-only IPC (epic 3 FR-020, FR-021) ---------------------------
+
+/**
+ * FR-020: every analysed file at HEAD with its size, churn, complexity, code
+ * age, fix commits and per-metric values, ranked by `metric`, or null.
+ * @param {{metric?: string, limit?: number}} [options]
+ */
+export async function fetchHotspots(options) {
+  const api = bridge()?.hotspots;
+  if (!api?.summary) return null;
+  return (await (options === undefined ? api.summary() : api.summary(options))) ?? null;
+}
+
+/**
+ * FR-021: the Hotspots inspector for one file (churn, complexity, lines, code
+ * age, fix commits, fix ratio and the 26-week timeline), or null.
+ */
+export async function fetchFileTimeline(filePath) {
+  const api = bridge()?.hotspots;
+  if (!api?.fileTimeline) return null;
+  return (await api.fileTimeline(filePath)) ?? null;
 }

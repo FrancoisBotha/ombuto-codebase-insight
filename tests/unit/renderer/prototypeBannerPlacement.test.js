@@ -32,14 +32,14 @@ function mountView(component) {
 }
 
 const WITH_BANNER = [
-  ['Overview', OverviewView], ['Hotspots', HotspotsView],
+  ['Overview', OverviewView],
   ['History', HistoryView], ['Architecture', ArchitectureView], ['Quality', QualityView],
   ['Deps', DepsView], ['Ask', AskView], ['Diagrams', DiagramsView], ['Report', ReportView],
 ];
 
 const WITHOUT_BANNER = [
   ['Welcome', WelcomeView], ['Indexing', IndexingView], ['Inventory', InventoryView], ['File', FileView],
-  ['Complexity', ComplexityView],
+  ['Complexity', ComplexityView], ['Hotspots', HotspotsView],
 ];
 
 describe('Prototype banner placement', () => {
