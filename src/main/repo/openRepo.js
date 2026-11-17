@@ -62,7 +62,7 @@ export function findCompletedRunFor(repoRoot, headSha, { userDataPath, openDb = 
     return findCompletedRun(db, headSha);
   } catch {
     // A corrupt or mismatched database is treated as "not analysed": the
-    // worker recreates what it can on the next run.
+    // worker's writable open rebuilds an out-of-date file on the next run.
     return null;
   } finally {
     if (db?.open) db.close();

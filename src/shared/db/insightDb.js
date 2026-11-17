@@ -13,8 +13,9 @@ import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 
 /**
- * Bump when Schema.ddl changes shape. A mismatch refuses to open (no migrations
- * yet). 2: raw_function.cognitive (FNCPX-001). 3: metric_file churn/ownership/
+ * Bump when Schema.ddl changes shape. There are no migrations: on a mismatch a
+ * writable open deletes and recreates insight.db (its data is all derived from
+ * git), and a readonly open throws. 2: raw_function.cognitive (FNCPX-001). 3: metric_file churn/ownership/
  * quality columns nullable (FNCPX-003).
  */
 export const SCHEMA_VERSION = 3;
@@ -160,7 +161,8 @@ function checkVersion(meta, dbPath) {
  *
  * @param {string} repoPath  absolute path of the git work tree
  * @param {object} [options]
- * @param {boolean} [options.readonly=false]  open for main-process queries; never creates
+ * @param {boolean} [options.readonly=false]  open for main-process queries; never creates or
+ *   deletes, and throws on a schema version mismatch. A writable open rebuilds a mismatched file.
  * @param {string}  [options.userDataPath]     overrides configureInsightDb()
  * @param {string}  [options.ddlPath]          overrides the Schema.ddl location
  * @returns {import('better-sqlite3').Database}
@@ -188,18 +190,39 @@ export function openInsightDb(repoPath, options = {}) {
   }
 
   fs.mkdirSync(path.dirname(dbPath), { recursive: true });
-  const db = new Database(dbPath);
+  let db = new Database(dbPath);
   try {
     applyPragmas(db);
     const meta = readMeta(db);
     if (meta === null) {
       createSchema(db, { id, repoRoot, ddlPath });
-    } else {
-      checkVersion(meta, dbPath);
+    } else if (meta.schema_version !== String(SCHEMA_VERSION)) {
+      // insight.db holds only data derived from git, so an out-of-date file
+      // is discarded and rebuilt rather than migrated (OPINV-010).
+      const found = meta.schema_version ?? 'none';
+      db.close();
+      try {
+        deleteDbFiles(dbPath);
+      } catch (err) {
+        throw new Error(
+          `insightDb: schema version mismatch in ${dbPath} (found ${found}, expected ${SCHEMA_VERSION}) and the old database could not be deleted: ${err?.message ?? err}`,
+          { cause: err },
+        );
+      }
+      db = new Database(dbPath);
+      applyPragmas(db);
+      createSchema(db, { id, repoRoot, ddlPath });
     }
   } catch (err) {
-    db.close();
+    if (db.open) db.close();
     throw err;
   }
   return db;
+}
+
+/** Removes a database file and its WAL/shared-memory companions. */
+function deleteDbFiles(dbPath) {
+  for (const suffix of ['', '-wal', '-shm', '-journal']) {
+    fs.rmSync(`${dbPath}${suffix}`, { force: true });
+  }
 }

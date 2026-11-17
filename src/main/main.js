@@ -54,8 +54,11 @@ function sessionDb() {
   try {
     session = { repoId: repo.repoId, db: openInsightDb(repo.path, { readonly: true }) };
     return session.db;
-  } catch {
-    return null; // not created yet (first run still starting) or unreadable
+  } catch (err) {
+    // Not created yet (first run still starting) or unreadable. Logged so an
+    // open failure is visible in the main-process log rather than lost.
+    console.error(`[insight] could not open insight.db for ${repo.path}: ${err?.message ?? err}`);
+    return null;
   }
 }
 

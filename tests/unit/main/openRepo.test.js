@@ -9,7 +9,8 @@ import path from 'node:path';
 import { simpleGit } from 'simple-git';
 import { createRepoOpener, resolveHead } from '../../../src/main/repo/openRepo.js';
 import { createRecentsStore } from '../../../src/main/repo/recentsStore.js';
-import { openInsightDb, repoId } from '../../../src/shared/db/insightDb.js';
+import Database from 'better-sqlite3';
+import { openInsightDb, repoId, insightDbPath } from '../../../src/shared/db/insightDb.js';
 import { runPipeline } from '../../../src/worker/stageRunner.js';
 
 function memoryStore() {
@@ -171,6 +172,27 @@ describe('openRepo', () => {
       expect(result.status).toBe('indexing');
       expect(result.repo.headSha).toBe(newSha);
       expect(started.map((s) => s.headSha)).toEqual([newSha]);
+    });
+
+    it('a database with an older schema version starts a run (not a silent ready), and the rebuilt run then opens ready (OPINV-010)', async () => {
+      const sha = (await repo.git.revparse(['HEAD'])).trim();
+      seedCompletedRun(repo.dir, userDataPath, sha);
+      const dbFile = insightDbPath(repoId(repo.dir), { userDataPath });
+      const old = new Database(dbFile);
+      old.prepare("UPDATE schema_meta SET value = '1' WHERE key = 'schema_version'").run();
+      old.close();
+
+      const result = await opener.open(repo.dir);
+      expect(result.ok).toBe(true);
+      expect(result.status).toBe('indexing');
+      expect(started.map((s) => s.headSha)).toEqual([sha]);
+
+      // The worker's writable open rebuilds the file, so the run is recorded.
+      const runId = seedCompletedRun(repo.dir, userDataPath, sha);
+      const again = await opener.open(repo.dir);
+      expect(again.status).toBe('ready');
+      expect(again.run).toMatchObject({ runId, status: 'done', commitSha: sha });
+      expect(started).toHaveLength(1);
     });
 
     it('refresh always starts a full re-run of the current repo, even with a completed run', async () => {

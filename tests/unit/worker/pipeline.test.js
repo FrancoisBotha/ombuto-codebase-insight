@@ -1,13 +1,13 @@
 // The worker's message loop (src/worker/pipeline.js) driven through a fake
 // parentPort: startRun opens insight.db via insightDb.js, runs the registered
 // stages, posts progress to main, and survives failures for a later run.
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { simpleGit } from 'simple-git';
-import { insightDbPath, repoId } from '../../../src/shared/db/insightDb.js';
+import { insightDbPath, openInsightDb, repoId } from '../../../src/shared/db/insightDb.js';
 import { WORKER_MSG } from '../../../src/shared/ipcChannels.js';
 import { attachWorker } from '../../../src/worker/pipeline.js';
 import { STAGES } from '../../../src/worker/stages/index.js';
@@ -146,6 +146,45 @@ describe('pipeline worker', () => {
 
     port.send({ type: WORKER_MSG.PING });
     expect(port.types().at(-1)).toBe(WORKER_MSG.PONG);
+  });
+
+  describe('insight.db with an out-of-date schema version (OPINV-010)', () => {
+    function seedOldVersion() {
+      const db = openInsightDb(repoPath, { userDataPath: userDataDir });
+      db.prepare("UPDATE schema_meta SET value = '1' WHERE key = 'schema_version'").run();
+      db.close();
+    }
+    const stages = [{ id: 'extract_files', label: 'Extract files', run: () => 0 }];
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it('rebuilds the database and completes the run', () => {
+      seedOldVersion();
+      attachWorker(port, { stages });
+      port.send(startRun());
+      expect(port.types()[0]).toBe(WORKER_MSG.RUN_STARTED);
+      expect(port.types().at(-1)).toBe(WORKER_MSG.RUN_COMPLETED);
+
+      const db = openInsightDb(repoPath, { userDataPath: userDataDir, readonly: true });
+      try {
+        expect(db.prepare("SELECT status FROM pipeline_run").all().map((r) => r.status)).toEqual(['done']);
+      } finally {
+        db.close();
+      }
+    });
+
+    it('a rebuild that cannot delete the file posts run failed with the error', () => {
+      seedOldVersion();
+      vi.spyOn(fs, 'rmSync').mockImplementation(() => {
+        throw Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' });
+      });
+      attachWorker(port, { stages });
+      port.send(startRun());
+      expect(port.types()).toEqual([WORKER_MSG.RUN_FAILED]);
+      expect(port.posted[0]).toMatchObject({ runId: null, repoId: repoId(repoPath), commitSha: SHA });
+      expect(port.posted[0].error).toMatch(/EBUSY/);
+      expect(port.posted[0].error).toMatch(/schema version/i);
+    });
   });
 
   it('ignores unknown messages', () => {

@@ -123,11 +123,72 @@ describe('insightDb', () => {
       expect(second.pragma('foreign_keys', { simple: true })).toBe(1);
     });
 
-    it('rejects an existing database whose schema version does not match', () => {
-      const db = track(openInsightDb(repoPath, { userDataPath }));
-      db.prepare("UPDATE schema_meta SET value = '999' WHERE key = 'schema_version'").run();
-      db.close();
-      expect(() => openInsightDb(repoPath, { userDataPath })).toThrow(/schema version/i);
+    describe('schema version out of date (OPINV-010)', () => {
+      const dbFile = () => insightDbPath(repoId(repoPath), { userDataPath });
+
+      /** A database with data in it, then marked as an older schema version. */
+      function seedOldVersion(version = '1') {
+        const db = openInsightDb(repoPath, { userDataPath });
+        db.prepare("INSERT INTO raw_snapshot (commit_sha, committed_at, analysed_at) VALUES ('abc', 1, 2)").run();
+        db.prepare("UPDATE schema_meta SET value = ? WHERE key = 'schema_version'").run(version);
+        db.close();
+      }
+
+      // Row counts per raw_* table. FTS5 shadow tables (raw_content_fts_*) hold
+      // bookkeeping rows even when empty, so "empty" means "same as a fresh DDL run".
+      function rawTableCounts(db) {
+        return Object.fromEntries(
+          db
+            .prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name LIKE 'raw\\_%' ESCAPE '\\' ORDER BY name")
+            .all()
+            .map(({ name }) => [name, db.prepare(`SELECT count(*) AS n FROM "${name}"`).get().n]),
+        );
+      }
+
+      it('a writable open rebuilds the database at SCHEMA_VERSION with empty raw_* tables instead of throwing', () => {
+        seedOldVersion('1');
+        const db = track(openInsightDb(repoPath, { userDataPath }));
+        const meta = Object.fromEntries(db.prepare('SELECT key, value FROM schema_meta').all().map((r) => [r.key, r.value]));
+        expect(meta.schema_version).toBe(String(SCHEMA_VERSION));
+        expect(meta.repo_id).toBe(repoId(repoPath));
+        const reference = new Database(':memory:');
+        reference.exec(fs.readFileSync(DDL_PATH, 'utf8'));
+        expect(tablesOf(db)).toEqual(tablesOf(reference));
+        const counts = rawTableCounts(db);
+        expect(Object.keys(counts).length).toBeGreaterThan(0);
+        expect(counts.raw_snapshot).toBe(0);
+        expect(counts).toEqual(rawTableCounts(reference));
+        reference.close();
+        expect(db.pragma('journal_mode', { simple: true })).toBe('wal');
+      });
+
+      it('also rebuilds a database from a newer schema version', () => {
+        seedOldVersion('999');
+        const db = track(openInsightDb(repoPath, { userDataPath }));
+        expect(db.prepare("SELECT value FROM schema_meta WHERE key = 'schema_version'").get().value).toBe(String(SCHEMA_VERSION));
+        expect(db.prepare('SELECT count(*) AS n FROM raw_snapshot').get().n).toBe(0);
+      });
+
+      it('deletes stale -wal and -shm files along with the database', () => {
+        seedOldVersion('1');
+        fs.writeFileSync(`${dbFile()}-wal`, 'stale');
+        fs.writeFileSync(`${dbFile()}-shm`, 'stale');
+        const db = track(openInsightDb(repoPath, { userDataPath }));
+        expect(db.prepare("SELECT value FROM schema_meta WHERE key = 'schema_version'").get().value).toBe(String(SCHEMA_VERSION));
+        expect(db.prepare('SELECT count(*) AS n FROM raw_snapshot').get().n).toBe(0);
+      });
+
+      it('a readonly open of a mismatched database throws and leaves the file untouched', () => {
+        seedOldVersion('1');
+        const before = fs.readFileSync(dbFile());
+        expect(() => openInsightDb(repoPath, { userDataPath, readonly: true })).toThrow(/schema version/i);
+        expect(fs.existsSync(dbFile())).toBe(true);
+        expect(fs.readFileSync(dbFile()).equals(before)).toBe(true);
+        const check = new Database(dbFile(), { readonly: true });
+        expect(check.prepare("SELECT value FROM schema_meta WHERE key = 'schema_version'").get().value).toBe('1');
+        expect(check.prepare('SELECT count(*) AS n FROM raw_snapshot').get().n).toBe(1);
+        check.close();
+      });
     });
 
     it('opens readonly for main-process queries', () => {
