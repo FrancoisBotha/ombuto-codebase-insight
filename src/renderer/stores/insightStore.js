@@ -25,6 +25,8 @@ const LATE_KEYS = [
   'topen', 'tq', 'unitLang',
   // Not from the prototype: the palette's Files group, filled from files:search (FR-008).
   'palFiles',
+  // Not from the prototype: the function lines Files scrolls to and highlights (FR-017).
+  'fhl',
 ];
 
 // The prototype's dev-only "Tweaks" props. In dev builds they can be set with
@@ -61,6 +63,23 @@ export const useInsightStore = defineStore('insight', () => {
     setState({ screen: id, pal: false, exportOpen: false, ...(extra || {}) });
   }
 
+  /**
+   * FR-017: open Files on `path`, scrolled to and highlighting lines
+   * startLine..endLine (a function's range). Shared by the Complexity table
+   * and detail, Inventory's Largest Functions and the Files Metrics tab.
+   * Without a start line it just opens the file. Each call gets a fresh key
+   * so re-opening the same lines scrolls again.
+   */
+  let fhlSeq = 0;
+  function openFileAt(path, startLine, endLine) {
+    const a = Math.floor(Number(startLine));
+    const b = Math.floor(Number(endLine));
+    const fhl = Number.isFinite(a) && a >= 1
+      ? { path, startLine: a, endLine: Number.isFinite(b) && b >= a ? b : a, key: ++fhlSeq }
+      : null;
+    go('file', { fsel: path, sel: path, ftab: 'metrics', fhl });
+  }
+
   /** Named timeout; re-scheduling the same key clears the previous one. */
   function later(key, ms, fn) {
     clearTimeout(timers[key]);
@@ -73,5 +92,5 @@ export const useInsightStore = defineStore('insight', () => {
     later('toast', 2600, () => setState({ toast: null }));
   }
 
-  return { state, props, scr, theme, viewState, setState, go, later, toast };
+  return { state, props, scr, theme, viewState, setState, go, openFileAt, later, toast };
 });

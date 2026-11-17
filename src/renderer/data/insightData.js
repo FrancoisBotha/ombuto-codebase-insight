@@ -93,6 +93,17 @@ export async function fetchFileContent(filePath) {
   return (await api.content(filePath)) ?? null;
 }
 
+/**
+ * FR-016: one file's metric_file tiles and its functions in line order, for
+ * the Files Metrics tab and heat gutter. `file` is null and `functions` empty
+ * until the Transform stage has run; null when the path is not tracked.
+ */
+export async function fetchFileMetrics(filePath) {
+  const api = bridge()?.files;
+  if (!api?.metrics) return null;
+  return (await api.metrics(filePath)) ?? null;
+}
+
 /** Path search for the command palette's Files group. */
 export async function searchFiles(query, limit = 5) {
   const api = bridge()?.files;

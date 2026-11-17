@@ -2,7 +2,8 @@
 // Read-only code viewer on CodeMirror 6 (Architecture §2). Reproduces the
 // prototype's hand-built code panes:
 //  - variant "ask":  line numbers + cited-range highlight (mint tint, 2px mint bar)
-//  - variant "file": line numbers + per-line complexity heat bar + blame-age strip
+//  - variant "file": line numbers + per-line complexity heat bar + blame-age strip,
+//                    plus the same range highlight for a function's lines (FR-017)
 // Token colours follow the prototype's tokenizer (keywords blue, types yellow,
 // strings green, numbers orange, comments muted). See docs/Architecture/prototype-port.md.
 import { onMounted, onBeforeUnmount, ref, watch } from 'vue';
@@ -10,15 +11,20 @@ import { EditorState, RangeSetBuilder } from '@codemirror/state';
 import { EditorView, lineNumbers, gutter, GutterMarker, Decoration, ViewPlugin } from '@codemirror/view';
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { tags as t } from '@lezer/highlight';
-import { HEAT, ramp } from '../lib/color.js';
 import { languageExtension } from '../lib/codeLanguage.js';
+import { heatBarStyle } from '../lib/complexityHeat.js';
 
 const props = defineProps({
   code: { type: String, default: '' },
   start: { type: Number, default: 1 },
   variant: { type: String, default: 'ask' }, // 'ask' | 'file'
+  /** First and last line (document numbering) to highlight; 0 = none. Variant "file" also scrolls hlA into view. */
   hlA: { type: Number, default: 0 },
   hlB: { type: Number, default: 0 },
+  /** Changes whenever the caller wants the highlight scrolled into view again, even for the same lines. */
+  hlKey: { type: [Number, String], default: 0 },
+  /** (lineNo) => heat 0..1 from the file's functions (lib/complexityHeat.js); null = prototype heuristic. */
+  heat: { type: Function, default: null },
   /** (lineNo) => age in days, for the blame strip (variant "file"); null = no blame yet. */
   blame: { type: Function, default: null },
   /** raw_blob.language id (see lib/codeLanguage.js); unknown ids render as plain text. */
@@ -37,11 +43,16 @@ const highlight = HighlightStyle.define([
   { tag: [t.operator, t.punctuation, t.bracket, t.separator, t.derefOperator], color: 'var(--om-text-label)' },
 ]);
 
-// Prototype heat: branch keywords and indentation per line.
+// Prototype heat (0..1): branch keywords and indentation per line. Used only
+// when no `heat` function is given.
 function heatOf(line) {
   const ind = line.match(/^ */)[0].length / 2;
   const br = (line.match(/\b(if|for|while|case|catch)\b|\?\?|\?\.|&&|\|\|/g) || []).length;
-  return line.trim() ? Math.min(8, br * 2 + Math.max(0, ind - 1)) : 0;
+  return line.trim() ? Math.min(8, br * 2 + Math.max(0, ind - 1)) / 8 : 0;
+}
+function lineHeat(v, line) {
+  if (props.heat) return props.heat(lineNo(v, line.from));
+  return heatOf(v.state.doc.sliceString(line.from, line.to));
 }
 function ageBg(age) {
   if (age === null) return 'var(--om-inset)'; // no blame data yet (git history arrives in a later epic)
@@ -56,8 +67,9 @@ class HeatMarker extends GutterMarker {
     wrap.className = 'cv-heat-wrap';
     const bar = document.createElement('span');
     bar.className = 'cv-heat-bar';
-    bar.style.width = this.heat * 3 + 'px';
-    bar.style.background = ramp(HEAT.dark, this.heat / 8);
+    const st = heatBarStyle(this.heat);
+    bar.style.width = st.width;
+    bar.style.background = st.background;
     wrap.appendChild(bar);
     return wrap;
   }
@@ -78,6 +90,8 @@ function lineNo(view, pos) {
   return view.state.doc.lineAt(pos).number + props.start - 1;
 }
 
+// Highlights lines hlA..hlB (document numbering): the cited range in "ask",
+// the opened function's lines in "file".
 function citeHighlight() {
   const deco = Decoration.line({ class: 'cv-cited' });
   return ViewPlugin.fromClass(
@@ -132,25 +146,33 @@ function extensions() {
     syntaxHighlighting(highlight),
     theme(props.variant),
     lineNumbers({ formatNumber: (n) => String(n + props.start - 1) }),
+    citeHighlight(),
   ];
   if (props.variant === 'file') {
     ext.push(
-      gutter({ class: 'cv-heat', lineMarker: (v, line) => new HeatMarker(heatOf(v.state.doc.sliceString(line.from, line.to))) }),
+      gutter({ class: 'cv-heat', lineMarker: (v, line) => new HeatMarker(lineHeat(v, line)) }),
       gutter({ class: 'cv-age', lineMarker: (v, line) => new AgeMarker(props.blame ? props.blame(lineNo(v, line.from)) : null) }),
     );
-  } else {
-    ext.push(citeHighlight());
   }
   return ext;
+}
+
+// FR-017: bring the first highlighted line into view (variant "file").
+function scrollToHighlight() {
+  if (props.variant !== 'file' || !props.hlA || !view) return;
+  const doc = view.state.doc;
+  const n = Math.min(doc.lines, Math.max(1, props.hlA - props.start + 1));
+  view.dispatch({ effects: EditorView.scrollIntoView(doc.line(n).from, { y: 'start', yMargin: 48 }) });
 }
 
 function mount() {
   view?.destroy();
   view = new EditorView({ parent: host.value, state: EditorState.create({ doc: props.code, extensions: extensions() }) });
+  scrollToHighlight();
 }
 
 onMounted(mount);
-watch(() => [props.code, props.start, props.hlA, props.hlB, props.blame, props.variant, props.language], mount);
+watch(() => [props.code, props.start, props.hlA, props.hlB, props.hlKey, props.heat, props.blame, props.variant, props.language], mount);
 onBeforeUnmount(() => view?.destroy());
 </script>
 

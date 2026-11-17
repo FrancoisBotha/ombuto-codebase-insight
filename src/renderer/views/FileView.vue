@@ -1,17 +1,23 @@
 <script setup>
 // Files (prototype lines 1254–1384; logic: more() "// file" and the explorer tree block).
 // The explorer tree and the file content come from the files:tree and
-// files:content IPC queries (FR-008). Metrics, history, dependencies and the AI
+// files:content IPC queries (FR-008). The Metrics tab (tiles plus function
+// table) and the per-line complexity heat gutter come from files:metrics
+// (FR-016); store.openFileAt(path, startLine, endLine) scrolls to and
+// highlights a function's lines (FR-017). History, dependencies and the AI
 // summary arrive in later epics; their panels show "Not analysed yet" (FR-010).
 import { computed, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import OmButton from '../components/ds/OmButton.vue';
 import CodeView from '../components/CodeView.vue';
 import { tabs } from '../lib/viewHelpers.js';
-import { fetchFileTree, fetchFileContent } from '../data/insightData.js';
+import { fetchFileTree, fetchFileContent, fetchFileMetrics } from '../data/insightData.js';
 import { languageLabel, fileIcon } from '../lib/codeLanguage.js';
+import { lineHeatFn, DEFAULT_HEAT_THRESHOLDS } from '../lib/complexityHeat.js';
 
 const NOT_YET = 'Not analysed yet';
+const NOT_MEASURED = 'Not measured';
+const DASH = '—';
 const PANEL_HINTS = {
   metrics: 'Function metrics and complexity come from the syntax tree once code analysis runs.',
   history: 'Commits, churn and blame for this file arrive with git history extraction.',
@@ -24,6 +30,7 @@ const S = store.state;
 
 const tree = ref(null);
 const file = ref(null);
+const metrics = ref(null);
 const loading = ref(false);
 
 onMounted(async () => {
@@ -35,17 +42,34 @@ watch(
   () => S.fsel,
   async (fp) => {
     const s = ++seq;
-    if (!fp) { file.value = null; loading.value = false; return; }
+    if (!fp) { file.value = null; metrics.value = null; loading.value = false; return; }
     loading.value = true;
-    const res = await fetchFileContent(fp);
+    const [res, m] = await Promise.all([fetchFileContent(fp), fetchFileMetrics(fp)]);
     if (s !== seq) return;
     file.value = res;
+    metrics.value = m;
     loading.value = false;
   },
   { immediate: true },
 );
 
+/** The screen's warn/critical pair (Complexity's toggle, S.cxTh = '10/20' | '15/30'). */
+const thresholds = computed(() => {
+  const [warn, critical] = String(S.cxTh || '').split('/').map(Number);
+  return warn >= 1 && critical > warn ? { warn, critical } : { ...DEFAULT_HEAT_THRESHOLDS };
+});
+
 const fmtBytes = (b) => (b < 1024 ? b + ' B' : b < 1024 * 1024 ? (b / 1024).toFixed(1) + ' KB' : (b / 1024 / 1024).toFixed(1) + ' MB');
+const fmtN = (v) => (v == null ? DASH : Number(v).toLocaleString());
+
+/** Lines to highlight in the code pane: only when the opened range is for this file. */
+const hl = computed(() => {
+  const h = S.fhl;
+  return h && h.path === S.fsel ? { a: h.startLine, b: h.endLine, key: h.key } : { a: 0, b: 0, key: 0 };
+});
+
+/** Per-line heat from the file's functions; all zero until the Transform stage has run. */
+const heat = computed(() => lineHeatFn(metrics.value?.functions || [], thresholds.value));
 
 const fl = computed(() => {
   const fp = S.fsel || '';
@@ -67,7 +91,47 @@ const fl = computed(() => {
           : state === 'binary' ? fname + ' is a binary file and is not viewable (' + fmtBytes(F.bytes) + ').'
             : fname + ' is not tracked at HEAD, or its content was not stored.',
     tabs: tabs([['metrics', 'Metrics'], ['history', 'History'], ['deps', 'Dependencies'], ['summary', 'Summary']], ftab, 'ftab', store.setState),
+    isMetrics: ftab === 'metrics',
     panelHint: PANEL_HINTS[ftab] || PANEL_HINTS.metrics,
+  };
+});
+
+// Metrics tab (prototype: fl.tiles, fl.fns). Six tiles: four from metric_file,
+// two the schema doesn't carry (MI, Halstead) shown as "—" / "Not measured".
+// The function table adds Ret and Cov the same way (epic 2 §3, out of scope).
+const fm = computed(() => {
+  const M = metrics.value;
+  const F = M?.file || null;
+  const fns = M?.functions || [];
+  const has = !!F || fns.length > 0;
+  if (!has) return { has: false, tiles: [], fns: [] };
+  const { warn, critical } = thresholds.value;
+  const fcol = (cc) => (cc > critical ? 'var(--om-danger)' : cc > warn ? 'var(--om-warning)' : 'var(--om-blue)');
+  const maxCc = Math.max(1, F?.complexityMax ?? 0, ...fns.map((f) => f.cyclomatic || 0));
+  const muted = 'var(--om-text-muted)';
+  const tiles = [
+    { k: 'LOC', v: fmtN(F?.loc), s: F ? fmtN(F.lines) + ' lines' : NOT_YET, sf: muted },
+    { k: 'Functions', v: fmtN(F?.functionCount ?? (fns.length || null)), s: F?.isTest ? 'test file' : F?.modulePath || '', sf: muted },
+    { k: 'Complexity', v: fmtN(F?.complexitySum), s: F && F.functionCount > 0 ? 'avg ' + F.complexityAvg.toFixed(1) : 'sum', sf: muted },
+    { k: 'Max CC', v: fmtN(F?.complexityMax), s: F ? (F.complexityMax > critical ? 'critical' : F.complexityMax > warn ? 'warning' : 'ok') : '', sf: F && F.complexityMax > critical ? 'var(--om-danger)' : F && F.complexityMax > warn ? 'var(--om-warning)' : muted },
+    { k: 'MI', v: DASH, s: NOT_MEASURED, sf: muted, tip: NOT_MEASURED },
+    { k: 'Halstead', v: DASH, s: NOT_MEASURED, sf: muted, tip: NOT_MEASURED },
+  ];
+  const cur = hl.value;
+  return {
+    has, tiles,
+    fns: fns.map((f) => ({
+      id: f.symbolId,
+      n: f.name,
+      tip: (f.qualifiedName || f.name) + ' · ' + f.kind,
+      l: f.startLine + '–' + f.endLine,
+      cc: f.cyclomatic,
+      cg: f.cognitive,
+      w: Math.min(100, (f.cyclomatic / maxCc) * 100) + '%',
+      fg: fcol(f.cyclomatic),
+      selected: cur.a === f.startLine && cur.b === f.endLine,
+      pick: () => store.openFileAt(S.fsel, f.startLine, f.endLine),
+    })),
   };
 });
 const askFile = () => store.go('ask');
@@ -154,7 +218,7 @@ const collapseAll = () => store.setState({ topen: Object.fromEntries(allDirs(tre
           </div>
           <div v-else style="flex:1;min-height:0;display:flex;flex-direction:column;font-family:var(--font-mono);font-size:.74rem;line-height:1.7">
             <div style="flex:1;min-height:0">
-              <CodeView variant="file" :code="fl.code" :start="1" :language="fl.lang" />
+              <CodeView variant="file" :code="fl.code" :start="1" :language="fl.lang" :heat="heat" :hl-a="hl.a" :hl-b="hl.b" :hl-key="hl.key" />
             </div>
           </div>
         </div>
@@ -163,7 +227,27 @@ const collapseAll = () => store.setState({ topen: Object.fromEntries(allDirs(tre
             <button v-for="t in fl.tabs" :key="t.id" @click="t.pick" :style="{ border: 'none', background: 'transparent', fontFamily: 'inherit', fontSize: '.76rem', fontWeight: 500, padding: '10px 10px 8px', cursor: 'pointer', color: t.fg, borderBottom: '2px solid ' + t.bd }">{{ t.label }}</button>
           </div>
           <div style="flex:1;min-height:0;overflow:auto;padding:14px 16px;display:flex;flex-direction:column;gap:14px">
-            <div style="display:flex;flex-direction:column;align-items:center;gap:6px;padding:28px 12px;text-align:center">
+            <template v-if="fl.isMetrics && fm.has">
+              <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
+                <div v-for="m in fm.tiles" :key="m.k" :title="m.tip" style="background:var(--om-card);border:1px solid var(--om-border);border-radius:6px;padding:8px 10px;display:flex;flex-direction:column;gap:1px">
+                  <span style="font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">{{ m.k }}</span>
+                  <span style="font-family:var(--font-mono);font-size:1rem;color:var(--om-text-strong)">{{ m.v }}</span>
+                  <span :style="{ fontSize: '.6rem', color: m.sf }">{{ m.s }}</span>
+                </div>
+              </div>
+              <div style="display:flex;flex-direction:column">
+                <div style="display:grid;grid-template-columns:minmax(0,1fr) 52px 64px 26px 26px 26px;gap:8px;padding-bottom:6px;font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)"><span>Function</span><span>Lines</span><span>Cyclomatic</span><span style="text-align:right">Cog</span><span style="text-align:right" :title="NOT_MEASURED">Ret</span><span style="text-align:right" :title="NOT_MEASURED">Cov</span></div>
+                <div v-for="f in fm.fns" :key="f.id" data-fn-row :data-selected="f.selected" @click="f.pick" :title="f.tip" v-hover="'background:var(--om-white-04)'" :style="{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 52px 64px 26px 26px 26px', gap: '8px', padding: '6px 4px', margin: '0 -4px', borderTop: '1px solid var(--om-border)', alignItems: 'center', fontFamily: 'var(--font-mono)', fontSize: '.7rem', cursor: 'pointer', borderRadius: '3px', background: f.selected ? 'var(--om-mint-tint)' : 'transparent', boxShadow: f.selected ? 'inset 2px 0 0 var(--om-mint)' : 'none' }">
+                  <span :style="{ color: f.selected ? 'var(--om-mint)' : 'var(--om-text-strong)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }">{{ f.n }}</span><span style="color:var(--om-text-muted)">{{ f.l }}</span>
+                  <span style="display:flex;align-items:center;gap:5px"><span style="width:20px;text-align:right;color:var(--om-text-value)">{{ f.cc }}</span><span style="flex:1;height:4px;border-radius:2px;background:var(--om-inset);overflow:hidden"><span :style="{ display: 'block', height: '100%', width: f.w, background: f.fg }"></span></span></span>
+                  <span style="text-align:right;color:var(--om-text-muted)">{{ f.cg }}</span>
+                  <span style="text-align:right;color:var(--om-text-placeholder)" :title="NOT_MEASURED">{{ DASH }}</span>
+                  <span style="text-align:right;color:var(--om-text-placeholder)" :title="NOT_MEASURED">{{ DASH }}</span>
+                </div>
+                <div v-if="fm.fns.length === 0" style="padding:12px 0;border-top:1px solid var(--om-border);font-size:.7rem;color:var(--om-text-muted)">No functions found in this file.</div>
+              </div>
+            </template>
+            <div v-else style="display:flex;flex-direction:column;align-items:center;gap:6px;padding:28px 12px;text-align:center">
               <span class="mdi mdi-flask-empty-outline" style="font-size:1.4rem;color:var(--om-text-placeholder)"></span>
               <span style="font-size:.8rem;color:var(--om-text-strong)">{{ NOT_YET }}</span>
               <span style="font-size:.7rem;color:var(--om-text-muted);line-height:1.5">{{ fl.panelHint }}</span>
