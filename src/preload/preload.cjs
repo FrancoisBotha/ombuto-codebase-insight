@@ -28,6 +28,8 @@ const IPC = {
   COMPLEXITY: 'complexity:summary',
   FILE_METRICS: 'files:metrics',
   INVENTORY_SYMBOLS: 'inventory:symbols',
+  SETTINGS_THRESHOLDS_GET: 'settings:thresholds:get',
+  SETTINGS_THRESHOLDS_SET: 'settings:thresholds:set',
 };
 
 /**
@@ -97,6 +99,7 @@ const IPC = {
  *   metrics: (path: string) => Promise<FileMetrics|null>,
  * }} files
  * @property {{ summary: (options?: { warn?: number, critical?: number, limit?: number, moduleLimit?: number, tailLimit?: number }) => Promise<ComplexitySummary|null> }} complexity
+ * @property {{ thresholds: () => Promise<'10/20'|'15/30'>, setThresholds: (preset: '10/20'|'15/30') => Promise<'10/20'|'15/30'> }} settings
  */
 
 /** @type {InsightApi} */
@@ -145,6 +148,10 @@ const api = {
   },
   complexity: {
     summary: (options) => (options === undefined ? ipcRenderer.invoke(IPC.COMPLEXITY) : ipcRenderer.invoke(IPC.COMPLEXITY, options)),
+  },
+  settings: {
+    thresholds: () => ipcRenderer.invoke(IPC.SETTINGS_THRESHOLDS_GET),
+    setThresholds: (preset) => ipcRenderer.invoke(IPC.SETTINGS_THRESHOLDS_SET, preset),
   },
 };
 

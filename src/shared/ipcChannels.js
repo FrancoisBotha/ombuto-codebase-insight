@@ -23,6 +23,8 @@
 //   FILE_METRICS      (path) → one file's tiles and per-function rows      (FR-016)
 //   INVENTORY_SYMBOLS ({ largestLimit }) → comment/blank lines, symbol counts,
 //                     largest functions, per-language units               (FR-015)
+//   SETTINGS_THRESHOLDS_GET → the Complexity thresholds preset, '10/20' | '15/30' (FR-014)
+//   SETTINGS_THRESHOLDS_SET (preset) → stores it in main's electron-store settings
 export const IPC = Object.freeze({
   APP_INFO: 'app:info',
   WINDOW_MINIMIZE: 'window:minimize',
@@ -44,6 +46,8 @@ export const IPC = Object.freeze({
   COMPLEXITY: 'complexity:summary',
   FILE_METRICS: 'files:metrics',
   INVENTORY_SYMBOLS: 'inventory:symbols',
+  SETTINGS_THRESHOLDS_GET: 'settings:thresholds:get',
+  SETTINGS_THRESHOLDS_SET: 'settings:thresholds:set',
 });
 
 // Messages between main and the pipeline worker (utilityProcess).

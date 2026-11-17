@@ -13,6 +13,7 @@ import { IPC, WORKER_MSG } from '../shared/ipcChannels.js';
 import { checkGit } from '../shared/git/checkGit.js';
 import { configureInsightDb, openInsightDb, removeRepoData } from '../shared/db/insightDb.js';
 import { openRecentsStore } from './repo/recentsStore.js';
+import { openSettingsStore } from './settings/settingsStore.js';
 import { createRepoOpener } from './repo/openRepo.js';
 import { createGuardedOpen } from './repo/openGuard.js';
 import { createWorkerManager } from './pipeline/workerManager.js';
@@ -26,6 +27,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const devServerUrl = process.env.VITE_DEV_SERVER_URL;
 
 let recents = null;
+let settings = null;
 let opener = null;
 let workerManager = null;
 /** opener.open behind the busy guard: no switching repos mid-run (OPINV-009). */
@@ -246,12 +248,21 @@ ipcMain.handle(IPC.INVENTORY_SYMBOLS, (_e, options) =>
   query((db, repo) => getInventorySymbols(db, repo.headSha, { largestLimit: optionalLimit(options?.largestLimit) })),
 );
 
+// --- Settings: the Complexity thresholds preset (FR-014) ----------------------
+// Persisted with electron-store so the choice survives a restart. The store
+// rejects anything but '10/20' or '15/30'.
+
+ipcMain.handle(IPC.SETTINGS_THRESHOLDS_GET, () => settings.getComplexityThresholds());
+
+ipcMain.handle(IPC.SETTINGS_THRESHOLDS_SET, (_e, preset) => settings.setComplexityThresholds(preset));
+
 // --- lifecycle -------------------------------------------------------------------
 
 app.whenReady().then(async () => {
   const userDataPath = app.getPath('userData');
   configureInsightDb({ userDataPath });
   recents = await openRecentsStore();
+  settings = await openSettingsStore();
   workerManager = createWorkerManager({
     fork: () =>
       utilityProcess.fork(path.join(__dirname, '../worker/pipeline.js'), [], {

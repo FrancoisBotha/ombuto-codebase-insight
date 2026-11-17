@@ -34,6 +34,11 @@ describe('ipcChannels', () => {
     expect(IPC.INVENTORY_SYMBOLS).toBe('inventory:symbols');
   });
 
+  it('defines the settings channels for the persisted Complexity thresholds (FR-014)', () => {
+    expect(IPC.SETTINGS_THRESHOLDS_GET).toBe('settings:thresholds:get');
+    expect(IPC.SETTINGS_THRESHOLDS_SET).toBe('settings:thresholds:set');
+  });
+
   it('keeps renderer channels distinct from worker message types', () => {
     const ipc = new Set(Object.values(IPC));
     for (const msg of Object.values(WORKER_MSG)) expect(ipc.has(msg), msg).toBe(false);

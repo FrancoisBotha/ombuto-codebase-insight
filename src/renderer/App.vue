@@ -10,6 +10,7 @@ import { useRepoStore } from './stores/repoStore.js';
 import { formatRelative } from './lib/indexingModel.js';
 import { NAV } from './lib/constants.js';
 import { palItems } from './lib/palette.js';
+import { loadThresholds } from './data/insightData.js';
 import TitleBar from './components/shell/TitleBar.vue';
 import AppSidebar from './components/shell/AppSidebar.vue';
 import CommandPalette from './components/shell/CommandPalette.vue';
@@ -87,6 +88,10 @@ function onKey(e) {
 onMounted(() => {
   appStore.loadAppInfo();
   repoStore.start();
+  // FR-014: the Complexity thresholds persisted in main colour Complexity and Files.
+  loadThresholds().then((th) => {
+    if (S.cxTh === undefined && (th === '10/20' || th === '15/30')) store.setState({ cxTh: th });
+  });
   window.addEventListener('keydown', onKey);
 });
 onBeforeUnmount(() => {

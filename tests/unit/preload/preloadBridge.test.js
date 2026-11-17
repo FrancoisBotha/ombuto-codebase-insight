@@ -102,6 +102,17 @@ describe('preload bridge', () => {
     ]);
   });
 
+  it('routes the Complexity thresholds setting to main (FR-014)', async () => {
+    expect(typeof api.settings.thresholds).toBe('function');
+    expect(typeof api.settings.setThresholds).toBe('function');
+    await api.settings.thresholds();
+    await api.settings.setThresholds('15/30');
+    expect(invoke.mock.calls).toEqual([
+      [IPC.SETTINGS_THRESHOLDS_GET],
+      [IPC.SETTINGS_THRESHOLDS_SET, '15/30'],
+    ]);
+  });
+
   it('routes each call to its channel with its arguments', async () => {
     await api.git.check();
     await api.repo.openDialog();

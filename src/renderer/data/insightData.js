@@ -1,6 +1,6 @@
 // The renderer's single data seam. Every view reads its data from here and
 // nowhere else. Welcome and Indexing (epic 1 FR-001..FR-004, FR-006) and Size &
-// Inventory / Files (FR-007, FR-008) are real: their exports call the preload
+// Inventory / Files (FR-007, FR-008) and Complexity (epic 2 FR-013, FR-014) are real: their exports call the preload
 // bridge (window.insight.*, read-only IPC against main and the per-repo
 // insight.db). The other screens still re-export sample data from
 // src/renderer/mock/ until their tickets wire them. See
@@ -55,7 +55,6 @@ export const onRunEvent = (callback) => bridge()?.run?.onEvent(callback) ?? (() 
 export * from '../mock/harborApi.js';
 export * from '../mock/screens/overview.js';
 export * from '../mock/screens/architecture.js';
-export * from '../mock/screens/complexity.js';
 export * from '../mock/screens/quality.js';
 export * from '../mock/screens/deps.js';
 export * from '../mock/screens/hotspots.js';
@@ -109,4 +108,40 @@ export async function searchFiles(query, limit = 5) {
   const api = bridge()?.files;
   if (!api) return [];
   return (await api.search(query, limit)) ?? [];
+}
+
+// --- Complexity: read-only IPC plus the persisted thresholds (FR-013, FR-014) --
+
+/**
+ * FR-013: everything the Complexity screen shows for HEAD (stat strip,
+ * histogram, long tail, modules, most-complex functions) under a warn/critical
+ * pair, or null when no repository or database is available.
+ * @param {{warn?: number, critical?: number, limit?: number, moduleLimit?: number, tailLimit?: number}} [options]
+ */
+export async function fetchComplexity(options) {
+  const api = bridge()?.complexity;
+  if (!api?.summary) return null;
+  return (await api.summary(options)) ?? null;
+}
+
+/** FR-014: the thresholds preset ('10/20' | '15/30') persisted in main, or null. */
+export async function loadThresholds() {
+  const api = bridge()?.settings;
+  if (!api?.thresholds) return null;
+  try {
+    return (await api.thresholds()) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** FR-014: persist the thresholds preset in main; resolves to the stored value, or null. */
+export async function saveThresholds(preset) {
+  const api = bridge()?.settings;
+  if (!api?.setThresholds) return null;
+  try {
+    return (await api.setThresholds(preset)) ?? null;
+  } catch {
+    return null;
+  }
 }
