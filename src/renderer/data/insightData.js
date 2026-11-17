@@ -1,6 +1,6 @@
 // The renderer's single data seam. Every view reads its data from here and
 // nowhere else. Welcome and Indexing (epic 1 FR-001..FR-004, FR-006) and Size &
-// Inventory / Files (FR-007, FR-008) and Complexity (epic 2 FR-013, FR-014) are real: their exports call the preload
+// Inventory / Files (FR-007, FR-008, FR-015) and Complexity (epic 2 FR-013, FR-014) are real: their exports call the preload
 // bridge (window.insight.*, read-only IPC against main and the per-repo
 // insight.db). The other screens still re-export sample data from
 // src/renderer/mock/ until their tickets wire them. See
@@ -76,6 +76,18 @@ export async function fetchInventory(options) {
   const api = bridge()?.inventory;
   if (!api) return null;
   return (await api.summary(options)) ?? null;
+}
+
+/**
+ * FR-015: the parser-derived half of Size & Inventory (comment/blank line
+ * split, symbol counts, largest functions, per-language units), or null.
+ * Line split fields are null until the Transform stage has run.
+ * @param {{largestLimit?: number}} [options]
+ */
+export async function fetchInventorySymbols(options) {
+  const api = bridge()?.inventory;
+  if (!api?.symbols) return null;
+  return (await api.symbols(options)) ?? null;
 }
 
 /** The explorer tree ({ commitSha, fileCount, children }) for HEAD, or null. */

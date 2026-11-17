@@ -1,37 +1,61 @@
 <script setup>
 // Size & Inventory screen (prototype lines 708–792; logic in more(), "out.inv").
-// Data comes from the inventory:summary IPC query over raw_tree_entry/raw_blob
-// (FR-007). Anything the parser would provide (functions, classes, types,
-// comment/blank splits) shows "Not analysed yet" until epic 2 (FR-010).
+// File-level data comes from the inventory:summary IPC query over
+// raw_tree_entry/raw_blob (FR-007). The parser-derived cards (comment/blank
+// lines, Functions/Classes/Methods/Types, Largest Functions, Language Units)
+// come from inventory:symbols over raw_symbol/raw_function/metric_file
+// (FR-015). Language units the schema can't count show "—" with a
+// "Not measured" tooltip.
 import { computed, onMounted, ref } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
-import { fetchInventory } from '@/data/insightData.js';
+import { fetchInventory, fetchInventorySymbols } from '@/data/insightData.js';
 import { languageLabel, languageColor } from '../lib/codeLanguage.js';
 
-const NOT_YET = 'Not analysed yet';
+const NOT_MEASURED = 'Not measured';
 const LARGEST_LIMIT = 6;
 
 const store = useInsightStore();
 const S = store.state;
 const data = ref(null);
+const sym = ref(null);
 
 onMounted(async () => {
-  data.value = await fetchInventory({ largestLimit: LARGEST_LIMIT });
+  const [inventory, symbols] = await Promise.all([
+    fetchInventory({ largestLimit: LARGEST_LIMIT }),
+    fetchInventorySymbols({ largestLimit: LARGEST_LIMIT }),
+  ]);
+  data.value = inventory;
+  sym.value = symbols;
 });
 
 const n = (v) => (typeof v === 'number' ? v.toLocaleString() : '—');
 const pct = (x) => Math.max(0, Math.min(100, x * 100)) + '%';
-const st = (c, mx) => ({ cw: mx > 0 ? pct(c / mx) : '0%', mw: '0%', bw: '0%' });
 
-// Per-language unit labels the parser will count (epic 2). The tab strip is UI
-// configuration, not sample data: every value is "—" until then.
+// Per-language unit labels. Each unit is a function of the tab's merged
+// raw_symbol facts ({ kinds, exports, files }), or null when it needs data the
+// schema doesn't carry (async flags, components, hooks, indexes, migrations,
+// decorators, annotations, Go packages, goroutines, crates, impl/unsafe blocks).
+const kind = (...ks) => (u) => ks.reduce((t, k) => t + (u.kinds[k] ?? 0), 0);
 const UNIT_LANGS = [
-  { k: 'typescript', l: 'TypeScript', ids: ['typescript', 'tsx', 'javascript'], u: ['Exports', 'Interfaces', 'Type aliases', 'Enums', 'Classes', 'Async functions', 'React / Vue components', 'Hooks / composables'] },
-  { k: 'sql', l: 'SQL', ids: ['sql'], u: ['Tables', 'Views', 'Indexes', 'Migrations', 'Stored functions'] },
-  { k: 'python', l: 'Python', ids: ['python'], u: ['Modules', 'Classes', 'Functions', 'Decorators', 'Async functions'] },
-  { k: 'java', l: 'Java / C#', ids: ['java', 'c_sharp'], u: ['Packages / namespaces', 'Classes', 'Interfaces', 'Annotations'] },
-  { k: 'go', l: 'Go', ids: ['go'], u: ['Packages', 'Structs', 'Interfaces', 'Goroutine launches'] },
-  { k: 'rust', l: 'Rust', ids: ['rust'], u: ['Crates', 'Modules', 'Traits', 'Impl blocks', 'Unsafe blocks'] },
+  { k: 'typescript', l: 'TypeScript', ids: ['typescript', 'tsx', 'javascript'], u: [
+    ['Exports', (u) => u.exports], ['Interfaces', kind('interface')], ['Type aliases', kind('type')], ['Enums', kind('enum')],
+    ['Classes', kind('class')], ['Async functions', null], ['React / Vue components', null], ['Hooks / composables', null],
+  ] },
+  { k: 'sql', l: 'SQL', ids: ['sql'], u: [
+    ['Tables', kind('table')], ['Views', kind('view')], ['Indexes', null], ['Migrations', null], ['Stored functions', kind('function')],
+  ] },
+  { k: 'python', l: 'Python', ids: ['python'], u: [
+    ['Modules', (u) => u.files], ['Classes', kind('class')], ['Functions', kind('function')], ['Decorators', null], ['Async functions', null],
+  ] },
+  { k: 'java', l: 'Java / C#', ids: ['java', 'c_sharp'], u: [
+    ['Packages / namespaces', kind('module')], ['Classes', kind('class', 'struct')], ['Interfaces', kind('interface')], ['Annotations', null],
+  ] },
+  { k: 'go', l: 'Go', ids: ['go'], u: [
+    ['Packages', null], ['Structs', kind('struct')], ['Interfaces', kind('interface')], ['Goroutine launches', null],
+  ] },
+  { k: 'rust', l: 'Rust', ids: ['rust'], u: [
+    ['Crates', null], ['Modules', kind('module')], ['Traits', kind('interface')], ['Impl blocks', null], ['Unsafe blocks', null],
+  ] },
 ];
 
 const header = computed(() => {
@@ -43,16 +67,25 @@ const header = computed(() => {
 
 const counts = computed(() => {
   const t = data.value?.totals;
+  const l = sym.value?.lines;
+  const y = sym.value?.symbols;
   return [
-    ['Files', t ? n(t.files) : '—'], ['Lines', t ? n(t.lines) : '—'], ['Comment lines', NOT_YET], ['Blank lines', NOT_YET],
-    ['Functions', NOT_YET], ['Classes', NOT_YET], ['Methods', NOT_YET], ['Types', NOT_YET],
-  ].map(([k, v]) => ({ k, v, ph: v === NOT_YET }));
+    ['Files', t ? n(t.files) : '—'], ['Lines', t ? n(t.lines) : '—'], ['Comment lines', n(l?.comment)], ['Blank lines', n(l?.blank)],
+    ['Functions', n(y?.functions)], ['Classes', n(y?.classes)], ['Methods', n(y?.methods)], ['Types', n(y?.types)],
+  ].map(([k, v]) => ({ k, v }));
 });
 
 const langs = computed(() => {
   const rows = data.value?.languages || [];
+  const split = new Map((sym.value?.linesByLanguage || []).map((r) => [r.language, r]));
   const mx = rows.reduce((m, r) => Math.max(m, r.lines), 0);
-  return rows.map((r, i) => ({ id: r.language ?? 'other', l: languageLabel(r.language), f: n(r.files), c: n(r.lines), col: languageColor(r.language, i), ...st(r.lines, mx), cpct: '—' }));
+  const w = (v) => (mx > 0 ? pct(v / mx) : '0%');
+  return rows.map((r, i) => {
+    const sp = split.get(r.language);
+    const bars = sp ? { cw: w(sp.code), mw: w(sp.comment), bw: w(sp.blank) } : { cw: w(r.lines), mw: '0%', bw: '0%' };
+    const cpct = sp && sp.total > 0 ? Math.round((sp.comment / sp.total) * 100) + '%' : '—';
+    return { id: r.language ?? 'other', l: languageLabel(r.language), f: n(r.files), c: n(r.lines), col: languageColor(r.language, i), ...bars, cpct };
+  });
 });
 
 const detected = computed(() => new Set((data.value?.languages || []).map((r) => r.language)));
@@ -61,6 +94,16 @@ const inv = computed(() => {
   const det = (x) => x.ids.some((id) => detected.value.has(id));
   const ul = S.unitLang || (UNIT_LANGS.find(det) || UNIT_LANGS[0]).k;
   const U = UNIT_LANGS.find((x) => x.k === ul) || UNIT_LANGS[0];
+  const found = det(U);
+  // Merge raw_symbol facts across the tab's language ids (TS + TSX + JS, Java + C#).
+  const merged = { exports: 0, kinds: {}, files: 0 };
+  for (const r of sym.value?.languageUnits || []) {
+    if (!U.ids.includes(r.language)) continue;
+    merged.exports += r.exports;
+    for (const [k, v] of Object.entries(r.kinds)) merged.kinds[k] = (merged.kinds[k] ?? 0) + v;
+  }
+  for (const r of data.value?.languages || []) if (U.ids.includes(r.language)) merged.files += r.files;
+  const have = found && !!sym.value;
   return {
     ltabs: UNIT_LANGS.map((x) => ({
       k: x.k, l: x.l,
@@ -69,8 +112,12 @@ const inv = computed(() => {
       dot: det(x) ? 'var(--om-mint)' : 'transparent',
       pick: () => store.setState({ unitLang: x.k }),
     })),
-    units: U.u.map((k) => ({ k, v: '—', fg: 'var(--om-text-muted)' })),
-    unot: true,
+    units: U.u.map(([k, fn]) => {
+      if (!fn) return { k, v: '—', tip: NOT_MEASURED, fg: 'var(--om-text-muted)' };
+      if (!have) return { k, v: '—', tip: null, fg: 'var(--om-text-muted)' };
+      return { k, v: n(fn(merged)), tip: null, fg: 'var(--om-text-strong)' };
+    }),
+    note: found ? '' : 'Not detected in this repository',
     ulabel: U.l,
   };
 });
@@ -95,10 +142,23 @@ const bigFiles = computed(() => {
   return rows.map((f) => ({ p: f.path, n: n(f.lines), w: mx > 0 ? pct(f.lines / mx) : '0%', open: () => store.go('file', { fsel: f.path }) }));
 });
 
+// FR-015 / FR-017: largest functions by line count; a click opens Files
+// scrolled to and highlighting the function's lines.
+const bigFns = computed(() => {
+  const rows = sym.value?.largestFunctions || [];
+  const mx = rows[0]?.lines || 0;
+  return rows.map((f) => ({
+    id: f.symbolId, name: f.qualifiedName || f.name, n: n(f.lines),
+    tip: f.path + ':' + f.startLine + '–' + f.endLine,
+    w: mx > 0 ? pct(f.lines / mx) : '0%',
+    open: () => store.openFileAt(f.path, f.startLine, f.endLine),
+  }));
+});
+
 const folders = computed(() => {
   const rows = data.value?.folders || [];
   const mx = rows.reduce((m, r) => Math.max(m, r.lines), 0);
-  return rows.map((r) => ({ p: r.folder, f: n(r.files), c: n(r.lines), ...st(r.lines, mx) }));
+  return rows.map((r) => ({ p: r.folder, f: n(r.files), c: n(r.lines), cw: mx > 0 ? pct(r.lines / mx) : '0%' }));
 });
 </script>
 
@@ -106,7 +166,7 @@ const folders = computed(() => {
   <div style="display:flex;align-items:center;gap:12px;padding:10px 20px;border-bottom:1px solid var(--om-border);flex-shrink:0;flex-wrap:wrap"><div style="display:flex;flex-direction:column;gap:2px;margin-right:auto"><div style="font-size:1.05rem;font-weight:600;color:var(--om-text-strong)">Size &amp; Inventory</div><div style="font-family:var(--font-mono);font-size:.7rem;color:var(--om-text-muted)">{{ header }}</div></div></div>
   <div style="flex:1;overflow:auto;padding:16px 20px;display:flex;flex-direction:column;gap:14px">
     <div style="flex-shrink:0;background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:12px 16px;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:14px">
-      <div v-for="c in counts" :key="c.k" style="display:flex;flex-direction:column;gap:1px;border-left:1px solid var(--om-border);padding-left:12px;min-width:0"><span style="font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ c.k }}</span><span :style="{ fontFamily: 'var(--font-mono)', fontSize: c.ph ? '.68rem' : '1rem', lineHeight: c.ph ? '1.5rem' : 'normal', color: c.ph ? 'var(--om-text-muted)' : 'var(--om-text-strong)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }">{{ c.v }}</span></div>
+      <div v-for="c in counts" :key="c.k" style="display:flex;flex-direction:column;gap:1px;border-left:1px solid var(--om-border);padding-left:12px;min-width:0"><span style="font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ c.k }}</span><span style="font-family:var(--font-mono);font-size:1rem;color:var(--om-text-strong);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ c.v }}</span></div>
     </div>
     <div style="flex-shrink:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px">
       <div style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:12px 16px 14px;display:flex;flex-direction:column;gap:9px;min-width:0">
@@ -121,18 +181,17 @@ const folders = computed(() => {
           <span style="font-family:var(--font-mono);text-align:right;color:var(--om-text-muted)">{{ l.cpct }}</span>
         </div>
         <div v-if="langs.length === 0" style="padding:12px 0;font-size:.74rem;color:var(--om-text-muted);text-align:center">No files extracted yet.</div>
-        <span style="font-size:.62rem;color:var(--om-text-muted)">Comment and blank line splits: {{ NOT_YET.toLowerCase() }}.</span>
       </div>
       <div style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;display:flex;flex-direction:column;min-width:0">
         <div style="display:flex;align-items:flex-end;gap:2px;padding:6px 10px 0;border-bottom:1px solid var(--om-border)">
           <button v-for="t in inv.ltabs" :key="t.k" @click="t.pick" :style="{ display: 'flex', alignItems: 'center', gap: '5px', border: 'none', background: 'transparent', fontFamily: 'inherit', fontSize: '.72rem', fontWeight: 500, padding: '7px 8px 6px', cursor: 'pointer', color: t.fg, borderBottom: '2px solid ' + t.bd, marginBottom: '-1px', whiteSpace: 'nowrap' }">{{ t.l }}<span :style="{ width: '5px', height: '5px', borderRadius: '50%', background: t.dot }"></span></button>
         </div>
         <div style="padding:12px 16px;display:flex;flex-direction:column;gap:10px">
-          <div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Language Units · {{ inv.ulabel }}</span><span v-if="inv.unot" style="font-size:.64rem;color:var(--om-text-muted)">{{ NOT_YET }}</span></div>
-          <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 12px">
-            <div v-for="u in inv.units" :key="u.k" style="display:flex;flex-direction:column;gap:1px;min-width:0"><span style="font-size:.6rem;color:var(--om-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ u.k }}</span><span :style="{ fontFamily: 'var(--font-mono)', fontSize: '.95rem', color: u.fg }">{{ u.v }}</span></div>
+          <div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Language Units · {{ inv.ulabel }}</span><span v-if="inv.note" style="font-size:.64rem;color:var(--om-text-muted)">{{ inv.note }}</span></div>
+          <div data-test="units" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 12px">
+            <div v-for="u in inv.units" :key="u.k" style="display:flex;flex-direction:column;gap:1px;min-width:0"><span style="font-size:.6rem;color:var(--om-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ u.k }}</span><span :title="u.tip || undefined" :style="{ fontFamily: 'var(--font-mono)', fontSize: '.95rem', color: u.fg, cursor: u.tip ? 'help' : 'default' }">{{ u.v }}</span></div>
           </div>
-          <span style="font-size:.62rem;color:var(--om-text-muted)">Counted from the syntax tree once code analysis runs. Dots mark languages found in this repo.</span>
+          <span style="font-size:.62rem;color:var(--om-text-muted)">Counted from symbol kinds in the syntax tree; hover a dash for units that aren't measured. Dots mark languages found in this repo.</span>
         </div>
       </div>
     </div>
@@ -143,7 +202,7 @@ const folders = computed(() => {
           <div style="display:flex;flex-direction:column"><span style="font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Median</span><span style="font-family:var(--font-mono);font-size:1.05rem;color:var(--om-text-strong)">{{ dist.median }}</span></div>
           <div style="display:flex;flex-direction:column"><span style="font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">P90</span><span style="font-family:var(--font-mono);font-size:1.05rem;color:var(--om-text-strong)">{{ dist.p90 }}</span></div>
           <div style="display:flex;flex-direction:column"><span style="font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Max</span><span style="font-family:var(--font-mono);font-size:1.05rem;color:var(--om-warning)">{{ dist.max }}</span></div>
-          <div style="display:flex;flex-direction:column;margin-left:auto;text-align:right"><span style="font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Fn median / P90</span><span style="font-family:var(--font-mono);font-size:.68rem;line-height:1.6rem;color:var(--om-text-muted)">{{ NOT_YET }}</span></div>
+          <div style="display:flex;flex-direction:column;margin-left:auto;text-align:right"><span style="font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Fn median / P90</span><span :title="NOT_MEASURED" style="font-family:var(--font-mono);font-size:1.05rem;color:var(--om-text-muted);cursor:help">—</span></div>
         </div>
         <div style="height:80px;display:flex;align-items:flex-end;gap:5px;border-bottom:1px solid var(--om-border)">
           <div v-for="b in dist.fhist" :key="b.l" style="flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:2px"><span style="font-family:var(--font-mono);font-size:.56rem;color:var(--om-text-value)">{{ b.n }}</span><div :style="{ width: '100%', height: b.h, minHeight: '2px', background: b.bg, borderRadius: '2px 2px 0 0' }"></div></div>
@@ -164,17 +223,18 @@ const folders = computed(() => {
       </div>
       <div style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:12px 16px 14px;display:flex;flex-direction:column;gap:7px;min-width:0">
         <span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Largest Functions · Lines</span>
-        <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:16px 8px;text-align:center">
-          <span style="font-size:.8rem;color:var(--om-text-strong)">{{ NOT_YET }}</span>
-          <span style="font-size:.68rem;color:var(--om-text-muted);line-height:1.45">Function sizes come from the syntax tree once code analysis runs.</span>
+        <div v-for="f in bigFns" :key="f.id" @click="f.open" :title="f.tip" style="display:flex;flex-direction:column;gap:3px;cursor:pointer">
+          <div style="display:flex;justify-content:space-between;gap:8px;font-family:var(--font-mono);font-size:.7rem"><span style="color:var(--om-text-value);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ f.name }}</span><span style="color:var(--om-text-strong)">{{ f.n }}</span></div>
+          <div style="height:4px;border-radius:2px;background:var(--om-inset);overflow:hidden"><div :style="{ height: '100%', width: f.w, background: 'var(--om-mint-deep)' }"></div></div>
         </div>
+        <div v-if="bigFns.length === 0" style="padding:12px 0;font-size:.74rem;color:var(--om-text-muted);text-align:center">No functions found yet.</div>
       </div>
     </div>
     <div style="flex-shrink:0;background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;overflow:hidden">
-      <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px 8px"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Lines by Folder</span><span style="font-size:.62rem;color:var(--om-text-muted)">lines · comments and blanks {{ NOT_YET.toLowerCase() }}</span></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px 8px"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Lines by Folder</span><span style="font-size:.62rem;color:var(--om-text-muted)">total lines per folder</span></div>
       <div v-for="f in folders" :key="f.p" style="display:grid;grid-template-columns:150px minmax(0,1fr) 54px 70px;gap:12px;align-items:center;padding:5px 16px;border-top:1px solid var(--om-white-04);font-size:.72rem">
         <span style="font-family:var(--font-mono);color:var(--om-text-value);overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="f.p">{{ f.p }}</span>
-        <div style="display:flex;height:8px;border-radius:2px;overflow:hidden;background:var(--om-inset)"><span :style="{ width: f.cw, background: 'var(--om-blue)' }"></span><span :style="{ width: f.mw, background: 'var(--om-mint-deep)' }"></span><span :style="{ width: f.bw, background: 'var(--om-gray-500)' }"></span></div>
+        <div style="display:flex;height:8px;border-radius:2px;overflow:hidden;background:var(--om-inset)"><span :style="{ width: f.cw, background: 'var(--om-blue)' }"></span></div>
         <span style="font-family:var(--font-mono);text-align:right;color:var(--om-text-muted)">{{ f.f }} files</span>
         <span style="font-family:var(--font-mono);text-align:right;color:var(--om-text-strong)">{{ f.c }}</span>
       </div>

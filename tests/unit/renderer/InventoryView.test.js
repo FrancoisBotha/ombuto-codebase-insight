@@ -79,7 +79,7 @@ describe('InventoryView.vue', () => {
     wrapper.unmount();
   });
 
-  it('says "Not analysed yet" for functions, classes, types, comments and blanks', async () => {
+  it('shows dashes (never "Not analysed yet") for parser cells when symbol data is unavailable', async () => {
     window.insight = { inventory: { summary: async () => INVENTORY } };
     const { wrapper } = mountView();
     await flushPromises();
@@ -89,7 +89,7 @@ describe('InventoryView.vue', () => {
     expect(text).toContain('Types');
     expect(text).toContain('Comment lines');
     expect(text).toContain('Blank lines');
-    expect((text.match(/Not analysed yet/g) || []).length).toBeGreaterThanOrEqual(5);
+    expect(text).not.toContain('Not analysed yet');
     wrapper.unmount();
   });
 
