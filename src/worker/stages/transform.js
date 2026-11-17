@@ -11,10 +11,14 @@
 //      raw_tree_entry of the commit): module_path, language, loc (no blank or
 //      comment lines, from raw_blob_content), function_count, complexity_sum
 //      and complexity_max over the file's cyclomatic values, and is_test from
-//      path conventions (src/worker/transform/fileMetrics.js). The columns
-//      epics 3, 4 and 7 fill (churn_*, author_count, bus_factor, todo_count,
-//      undocumented_exports, has_test, ownership) are left NULL: "not analysed
-//      yet", never a misleading zero.
+//      path conventions (src/worker/transform/fileMetrics.js);
+//   3. fills the history columns churn_commits, churn_lines, first_commit_at
+//      and last_commit_at from raw_commit / raw_commit_file, following renames
+//      (src/worker/transform/churn.js). When Extract history was skipped
+//      (shallow or unreadable history) they stay NULL. The columns epics 4
+//      and 7 fill (author_count, bus_factor, todo_count, undocumented_exports,
+//      has_test, ownership) are left NULL: "not analysed yet", never a
+//      misleading zero.
 //
 // Reads raw_* only; never re-parses. Writes are idempotent: metric_file rows
 // for the commit are replaced wholesale and metric_function rows are upserted
@@ -23,6 +27,9 @@
 // rows. The stage runner wraps `run` in one transaction.
 import { bandOf, cyclomaticOf } from '../transform/complexityBands.js';
 import { countLoc, isTestPath, modulePathOf } from '../transform/fileMetrics.js';
+import { loadFileChurn } from '../transform/churn.js';
+
+const NO_HISTORY = Object.freeze({ churnCommits: null, churnLines: null, firstCommitAt: null, lastCommitAt: null });
 
 /**
  * Runs the Transform stage for `ctx.commitSha` inside the transaction the
@@ -30,6 +37,7 @@ import { countLoc, isTestPath, modulePathOf } from '../transform/fileMetrics.js'
  * metric_file).
  *
  * @param {{db: import('better-sqlite3').Database, commitSha: string,
+ *          runId?: number|null,
  *          progress?: (p: {done?: number, total?: number, unit?: string, message?: string}) => void}} ctx
  * @returns {number}
  */
@@ -67,7 +75,7 @@ export function runTransform(ctx) {
         top_owner_id, top_owner_share, todo_count, undocumented_exports, is_test, has_test)
       VALUES (
         @commitSha, @path, @modulePath, @language, @loc, @functionCount, @complexitySum, @complexityMax,
-        NULL, NULL, NULL, NULL, NULL, NULL,
+        @churnCommits, @churnLines, @firstCommitAt, @lastCommitAt, NULL, NULL,
         NULL, NULL, NULL, NULL, @isTest, NULL)`),
   };
 
@@ -92,10 +100,14 @@ export function runTransform(ctx) {
   const total = files.length;
   progress({ done: 0, total, unit: 'files', message: `Computing file metrics for ${total} files` });
   q.deleteFiles.run(commitSha);
+  progress({ done: 0, total, unit: 'files', message: 'Computing churn from history' });
+  const churn = loadFileChurn(db, { commitSha, runId: ctx.runId ?? null, headPaths: files.map((f) => f.path) });
+  progress({ done: 0, total, unit: 'files', message: `Computing file metrics for ${total} files` });
   const progressStep = Math.max(1, Math.floor(total / 100));
   let done = 0;
   for (const file of files) {
     const agg = perBlob.get(file.blob_sha) ?? { count: 0, sum: 0, max: 0 };
+    const history = churn?.get(file.path) ?? NO_HISTORY;
     q.insertFile.run({
       commitSha,
       path: file.path,
@@ -106,6 +118,10 @@ export function runTransform(ctx) {
       complexitySum: agg.sum,
       complexityMax: agg.max,
       isTest: isTestPath(file.path) ? 1 : 0,
+      churnCommits: history.churnCommits,
+      churnLines: history.churnLines,
+      firstCommitAt: history.firstCommitAt,
+      lastCommitAt: history.lastCommitAt,
     });
     rows++;
     done++;

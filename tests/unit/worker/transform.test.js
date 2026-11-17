@@ -181,3 +181,145 @@ describe('transform stage', () => {
     expect(progress.at(-1)).toMatchObject({ done: 5, total: 5, unit: 'files' });
   });
 });
+
+// --- history columns (HSPOT-002, FR-019) --------------------------------------
+
+/**
+ * Seeds raw_author / raw_commit / raw_commit_file as Extract history would.
+ * `commits` are oldest first; each parent is the previous commit.
+ */
+function seedHistory(db, commits) {
+  const authorId = Number(
+    db.prepare("INSERT INTO raw_author (name, email) VALUES ('Ann', 'ann@example.com')").run().lastInsertRowid,
+  );
+  const insertCommit = db.prepare(`
+    INSERT INTO raw_commit (sha, author_id, committer_id, authored_at, committed_at, parent_shas, subject, body)
+    VALUES (?, ?, ?, ?, ?, ?, 'subject', NULL)`);
+  const insertFile = db.prepare(`
+    INSERT INTO raw_commit_file (commit_sha, path, old_path, change_type, lines_added, lines_deleted)
+    VALUES (?, ?, ?, ?, ?, ?)`);
+  let parent = '';
+  for (const c of commits) {
+    insertCommit.run(c.sha, authorId, authorId, c.at - 10, c.at, parent);
+    for (const fl of c.files) insertFile.run(c.sha, fl.path, fl.oldPath ?? null, fl.type, fl.added ?? null, fl.deleted ?? null);
+    parent = c.sha;
+  }
+}
+
+const H1 = '1'.repeat(40);
+const H2 = '2'.repeat(40);
+
+describe('transform stage · history columns', () => {
+  let t;
+  let db;
+  const sha = (commit, p) => fakeBlobSha(`${commit}:${p}`);
+
+  beforeEach(() => {
+    t = makeTempDb();
+    db = t.db;
+    seedCommit(db, { commitSha: COMMIT_A, files: FILES, runStatus: null });
+    db.prepare("UPDATE raw_blob SET parse_status = 'parsed' WHERE blob_sha = ?").run(sha(COMMIT_A, 'src/app.js'));
+    addFunction(db, sha(COMMIT_A, 'src/app.js'), { name: 'a', decisionPoints: 4, cognitive: 5 });
+    // H1: add src/old.js, README.md, logo.png. H2: rename old.js → app.js (+1/-1), logo binary edit.
+    // COMMIT_A (HEAD): edit app.js (+2/-0) and README (+1/-1).
+    seedHistory(db, [
+      {
+        sha: H1,
+        at: 1000,
+        files: [
+          { path: 'src/old.js', type: 'A', added: 8, deleted: 0 },
+          { path: 'README.md', type: 'A', added: 3, deleted: 0 },
+          { path: 'assets/logo.png', type: 'A' },
+          { path: 'lib/util.py', type: 'A', added: 6, deleted: 0 },
+          { path: 'tests/app.test.js', type: 'A', added: 1, deleted: 0 },
+          { path: 'dist/bundle.min.js', type: 'A', added: 1, deleted: 0 },
+        ],
+      },
+      {
+        sha: H2,
+        at: 2000,
+        files: [
+          { path: 'src/app.js', oldPath: 'src/old.js', type: 'R', added: 1, deleted: 1 },
+          { path: 'assets/logo.png', type: 'M' },
+        ],
+      },
+      {
+        sha: COMMIT_A,
+        at: 3000,
+        files: [
+          { path: 'src/app.js', type: 'M', added: 2, deleted: 0 },
+          { path: 'README.md', type: 'M', added: 1, deleted: 1 },
+        ],
+      },
+    ]);
+  });
+
+  afterEach(() => t.cleanup());
+
+  const startRun = () => ({ repoPath: t.repoPath, repoId: 'r'.repeat(32), headSha: COMMIT_A, branch: 'main' });
+  const fakeHistoryStage = (result) => ({ id: 'extract_history', label: 'Extract history', run: () => result });
+  const run = (historyResult) =>
+    runPipeline({ db, stages: [fakeHistoryStage(historyResult), transformStage], startRun: startRun() });
+  const fileRow = (p) => db.prepare('SELECT * FROM metric_file WHERE commit_sha = ? AND path = ?').get(COMMIT_A, p);
+
+  it('sets churn_commits, churn_lines (added + deleted), first_commit_at and last_commit_at for every file at HEAD', () => {
+    expect(run(0).status).toBe('done');
+    expect(fileRow('README.md')).toMatchObject({ churn_commits: 2, churn_lines: 5, first_commit_at: 1000, last_commit_at: 3000 });
+    expect(fileRow('lib/util.py')).toMatchObject({ churn_commits: 1, churn_lines: 6, first_commit_at: 1000, last_commit_at: 1000 });
+    for (const r of db.prepare('SELECT * FROM metric_file WHERE commit_sha = ?').all(COMMIT_A)) {
+      expect(r.churn_commits, r.path).toBeGreaterThan(0);
+      expect(r.churn_lines, r.path).not.toBeNull();
+      expect(r.first_commit_at, r.path).not.toBeNull();
+      expect(r.last_commit_at, r.path).not.toBeNull();
+    }
+  });
+
+  it('follows renames: commits under the earlier path count towards the HEAD path, keeping the original first_commit_at', () => {
+    run(0);
+    expect(fileRow('src/app.js')).toMatchObject({ churn_commits: 3, churn_lines: 12, first_commit_at: 1000, last_commit_at: 3000 });
+  });
+
+  it('leaves the other epics columns NULL when history is filled', () => {
+    run(0);
+    const r = fileRow('src/app.js');
+    for (const col of ['author_count', 'bus_factor', 'top_owner_id', 'todo_count', 'undocumented_exports', 'has_test']) {
+      expect(r[col], col).toBeNull();
+    }
+  });
+
+  it('keeps the history columns NULL when extract_history was skipped, without touching complexity columns', () => {
+    const result = run({ skipped: 'History unavailable: shallow clone' });
+    expect(result.status).toBe('done');
+    const rows = db.prepare('SELECT * FROM metric_file WHERE commit_sha = ? ORDER BY path').all(COMMIT_A);
+    expect(rows).toHaveLength(5);
+    for (const r of rows) {
+      for (const col of ['churn_commits', 'churn_lines', 'first_commit_at', 'last_commit_at']) expect(r[col], `${r.path}.${col}`).toBeNull();
+    }
+    expect(fileRow('src/app.js')).toMatchObject({ function_count: 1, complexity_sum: 5, complexity_max: 5, loc: 5 });
+  });
+
+  it('a skipped history re-run clears history columns left by an earlier full run', () => {
+    run(0);
+    expect(fileRow('src/app.js').churn_commits).toBe(3);
+    run({ skipped: 'History unavailable' });
+    expect(fileRow('src/app.js').churn_commits).toBeNull();
+  });
+
+  it('keeps the history columns NULL when the analysed commit is not in raw_commit', () => {
+    db.prepare('DELETE FROM raw_commit WHERE sha = ?').run(COMMIT_A);
+    run(0);
+    expect(fileRow('src/app.js')).toMatchObject({ churn_commits: null, churn_lines: null, first_commit_at: null, last_commit_at: null });
+  });
+
+  it('runTransform outside a pipeline run uses raw_commit when HEAD history is present', () => {
+    db.transaction(() => runTransform({ db, commitSha: COMMIT_A }))();
+    expect(fileRow('src/app.js')).toMatchObject({ churn_commits: 3, first_commit_at: 1000 });
+  });
+
+  it('re-running with history is idempotent', () => {
+    run(0);
+    const before = db.prepare('SELECT * FROM metric_file ORDER BY path').all();
+    run(0);
+    expect(db.prepare('SELECT * FROM metric_file ORDER BY path').all()).toEqual(before);
+  });
+});
