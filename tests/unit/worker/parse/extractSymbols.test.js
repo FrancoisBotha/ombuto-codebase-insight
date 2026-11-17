@@ -281,7 +281,7 @@ describe('extractSymbols · failure modes', () => {
 
   it('skips languages without an extractor and reports a missing grammar as an error', async () => {
     expect(parse('markdown', '# hi').status).toBe('skipped');
-    expect(parse('java', 'class A {}').status).toBe('skipped');
+    expect(parse('cobol', 'IDENTIFICATION DIVISION.').status).toBe('skipped');
     const partial = await loadGrammars({ languages: ['javascript'] });
     const r = extractSource({ language: 'python', text: 'x = 1\n', grammars: partial });
     expect(r.status).toBe('error');

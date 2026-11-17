@@ -126,7 +126,7 @@ CREATE TABLE raw_symbol (
     id              INTEGER PRIMARY KEY,
     blob_sha        TEXT NOT NULL REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,
     parent_id       INTEGER REFERENCES raw_symbol(id) ON DELETE CASCADE,
-    kind            TEXT NOT NULL,          -- class | interface | struct | enum | function | method | variable | type | module
+    kind            TEXT NOT NULL,          -- class | interface | struct | enum | function | method | variable | type | module | table | view (SQL)
     name            TEXT NOT NULL,
     qualified_name  TEXT,                   -- e.g. Foo.bar
     is_exported     INTEGER NOT NULL DEFAULT 0,

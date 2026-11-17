@@ -14,11 +14,16 @@
 // and callbacks (which also get their own symbol when they are named).
 //
 // Spec hooks:
-//   declaration(node, parentSym) → { kind, name, fnNode } | null
+//   declaration(node, parentSym) → { kind, name, fnNode, qualifier? } | null
+//     `qualifier` (optional) is inserted between the parent's qualified name
+//     and `name`, for receivers and impl blocks that are not symbols
+//     themselves (Go `func (p *Point) Scale` → Point.Scale, Rust `impl Point`).
 //   isExported(node, decl, parentSym), hasDoc(node, decl), paramCount(fnNode, kind)
 //   classify(node) → { decision, cognitive: 'structural'|'elseif'|'flat'|'function'|'boolean'|null, operator? }
 //   booleanOperator(node), isRecursiveCall(node, { name, kind })
 //   conditionFields: Set of field names whose children are *not* nested bodies
+//   conditionTypes (optional): Set of node types treated the same way when the
+//     grammar gives the condition no field (Go for_clause, C# catch filters)
 //   parenTypes: Set of wrapper node types that do not break a boolean-operator run
 //
 // Cognitive complexity follows the SonarSource specification:
@@ -56,7 +61,7 @@ function firstErrorNode(root) {
  *
  * @param {import('web-tree-sitter').Node} fnNode   the node holding the parameters and body
  * @param {object} spec
- * @param {{name: string, kind: string, lineCount: number}} ctx
+ * @param {{name: string, kind: string, lineCount: number, fnNode?: import('web-tree-sitter').Node}} ctx
  */
 export function computeFunctionMetrics(fnNode, spec, ctx) {
   let decisionPoints = 0;
@@ -118,7 +123,7 @@ export function computeFunctionMetrics(fnNode, spec, ctx) {
       const child = node.child(i);
       if (!child || !child.isNamed) continue;
       const field = node.fieldNameForChild(i);
-      const isCondition = field !== null && spec.conditionFields.has(field);
+      const isCondition = (field !== null && spec.conditionFields.has(field)) || Boolean(spec.conditionTypes?.has(child.type));
       if (isCondition) visit(child, condCtrl, condCog);
       else visit(child, bodyCtrl, bodyCog);
     }
@@ -159,7 +164,7 @@ export function extractFromTree(root, spec) {
       const sym = {
         kind: decl.kind,
         name: decl.name,
-        qualifiedName: parent ? `${parent.qualifiedName}.${decl.name}` : decl.name,
+        qualifiedName: [parent?.qualifiedName, decl.qualifier, decl.name].filter(Boolean).join('.'),
         parentIndex,
         isExported: Boolean(spec.isExported(child, decl, parent)),
         hasDoc: Boolean(spec.hasDoc(child, decl)),
@@ -173,6 +178,7 @@ export function extractFromTree(root, spec) {
           name: decl.name,
           kind: decl.kind,
           lineCount: endLine - startLine + 1,
+          fnNode: decl.fnNode,
         });
       }
       visit(child, index);

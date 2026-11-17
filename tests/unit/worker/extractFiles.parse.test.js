@@ -26,7 +26,12 @@ const FILES = {
   'src/sample.tsx': read('sample.tsx'),
   'src/sample.py': read('sample.py'),
   'src/broken.js': read('broken.js'),
-  'src/Main.java': 'class Main { int f() { return 1; } }\n', // grammar vendored, no extractor yet
+  'src/Counter.java': read('sample.java'),
+  'src/Counter.cs': read('sample.cs'),
+  'src/sample.go': read('sample.go'),
+  'src/sample.rs': read('sample.rs'),
+  'db/schema.sql': read('sample.sql'),
+  'src/broken.go': read('broken.go'),
   'dist/bundle.min.js': `${'function a(){if(1){}}'.repeat(200)}\n`, // generated → not parsed
   'README.md': '# Fixture\n',
 };
@@ -67,7 +72,7 @@ describe('extractFiles · parsing into raw_symbol / raw_function', () => {
 
   beforeAll(async () => {
     fixture = await makeFixtureRepo();
-    grammars = await loadGrammars({ languages: ['javascript', 'typescript', 'tsx', 'python'] });
+    grammars = await loadGrammars({ languages: ['javascript', 'typescript', 'tsx', 'python', 'java', 'c_sharp', 'go', 'rust', 'sql'] });
   });
   afterAll(() => fs.rmSync(fixture.dir, { recursive: true, force: true }));
 
@@ -94,7 +99,9 @@ describe('extractFiles · parsing into raw_symbol / raw_function', () => {
     for (const p of ['src/sample.ts', 'src/sample.js', 'src/sample.tsx', 'src/sample.py']) {
       expect(blobRow(p), p).toMatchObject({ parse_status: 'parsed', parse_error: null });
     }
-    expect(blobRow('src/Main.java')).toMatchObject({ language: 'java', parse_status: 'skipped', parse_error: null });
+    for (const [p, language] of [['src/Counter.java', 'java'], ['src/Counter.cs', 'c_sharp'], ['src/sample.go', 'go'], ['src/sample.rs', 'rust'], ['db/schema.sql', 'sql']]) {
+      expect(blobRow(p), p).toMatchObject({ language, parse_status: 'parsed', parse_error: null });
+    }
     expect(blobRow('README.md')).toMatchObject({ parse_status: 'skipped' });
     expect(blobRow('dist/bundle.min.js')).toMatchObject({ is_generated: 1, parse_status: 'skipped' });
     expect(blobRow(BINARY_FILE)).toMatchObject({ is_binary: 1, parse_status: 'skipped' });
@@ -108,7 +115,37 @@ describe('extractFiles · parsing into raw_symbol / raw_function', () => {
     expect(broken.parse_status).toBe('error');
     expect(broken.parse_error).toMatch(/syntax error/i);
     expect(symbolsOf('src/broken.js')).toEqual([]);
+    const brokenGo = blobRow('src/broken.go');
+    expect(brokenGo).toMatchObject({ language: 'go', parse_status: 'error' });
+    expect(brokenGo.parse_error).toMatch(/syntax error at line \d+/i);
+    expect(symbolsOf('src/broken.go')).toEqual([]);
     expect(events.at(-1).type).toBe(WORKER_MSG.RUN_COMPLETED);
+  });
+
+  it('writes raw_symbol and raw_function rows for Java, C#, Go, Rust and SQL blobs (FNCPX-002)', () => {
+    run();
+    const fnRows = (p) =>
+      db
+        .prepare(
+          `SELECT s.qualified_name, s.kind, f.param_count, f.decision_points, f.cognitive FROM raw_function f
+           JOIN raw_symbol s ON s.id = f.symbol_id WHERE f.blob_sha = ? ORDER BY s.start_line`,
+        )
+        .all(fixture.blobs.get(p));
+    expect(symbolsOf('src/Counter.java').map((s) => s.qualified_name)).toEqual(expect.arrayContaining(['Counter', 'Counter.add', 'Shape', 'Mode', 'Point']));
+    expect(fnRows('src/Counter.java').find((r) => r.qualified_name === 'Counter.add')).toMatchObject({ kind: 'method', param_count: 2, decision_points: 5, cognitive: 7 });
+    expect(fnRows('src/Counter.cs').find((r) => r.qualified_name === 'Demo.Counter.Loop')).toMatchObject({ kind: 'method', decision_points: 8, cognitive: 12 });
+    expect(symbolsOf('src/Counter.cs').find((s) => s.qualified_name === 'Demo.Point')).toMatchObject({ kind: 'struct', is_exported: 1 });
+    expect(fnRows('src/sample.go').find((r) => r.qualified_name === 'Point.Scale')).toMatchObject({ kind: 'method', cognitive: 3 });
+    expect(fnRows('src/sample.rs').find((r) => r.qualified_name === 'read')).toMatchObject({ kind: 'function', decision_points: 5, cognitive: 12 });
+    const sql = symbolsOf('db/schema.sql');
+    expect(sql.map((s) => [s.kind, s.name])).toEqual([
+      ['table', 'users'],
+      ['view', 'active_users'],
+      ['view', 'top_users'],
+      ['function', 'classify'],
+      ['function', 'cleanup'],
+    ]);
+    expect(fnRows('db/schema.sql').map((r) => r.qualified_name)).toEqual(['classify', 'cleanup']);
   });
 
   it('writes raw_symbol rows with kind, name, qualified_name, parent_id, flags and lines', () => {
@@ -171,6 +208,8 @@ describe('extractFiles · parsing into raw_symbol / raw_function', () => {
     expect(symbolsOf('src/sample.py')).toEqual([]);
     expect(blobRow('src/sample.ts').parse_status).toBe('parsed');
     expect(blobRow('src/sample.js').parse_status).toBe('parsed');
+    expect(blobRow('src/sample.rs').parse_status).toBe('error');
+    expect(blobRow('src/sample.rs').parse_error).toMatch(/rust/);
   });
 
   it('an extractor that throws marks that blob error and does not stop the stage', () => {
