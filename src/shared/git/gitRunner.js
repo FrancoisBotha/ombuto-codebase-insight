@@ -14,12 +14,15 @@
 //
 // Used by the main process (folder validation, git check) and by the pipeline
 // worker (extraction stages). `runGit` (buffered), `streamGit` (streamed, for
-// large `ls-tree` / `cat-file --batch` output) and `runGitSync` (synchronous,
-// for pipeline stages that run inside a better-sqlite3 transaction) accept
+// large `ls-tree` / `cat-file --batch` output), `runGitSync` (synchronous,
+// for pipeline stages that run inside a better-sqlite3 transaction) and
+// `runGitSyncToFile` (synchronous, stdout written to a file for large `log`
+// output that a stage then reads back line by line) accept
 // injectable `execFile` / `spawn` / `execFileSync` implementations so unit
 // tests can inspect invocations.
 
 import { execFile as nodeExecFile, execFileSync as nodeExecFileSync, spawn as nodeSpawn } from 'node:child_process';
+import fs from 'node:fs';
 
 export const DEFAULT_TIMEOUT_MS = 60_000;
 export const DEFAULT_MAX_BUFFER = 64 * 1024 * 1024;
@@ -313,6 +316,55 @@ export function runGitSync(args, options = {}) {
     else if (err.code === 'ENOBUFS') shaped.code = 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER';
     else if (err.code === 'ETIMEDOUT' || (err.signal && err.status == null)) shaped.killed = true;
     throw toGitError(shaped, { args, cwd, stderr: err.stderr, timeoutMs });
+  }
+}
+
+/**
+ * Runs git synchronously with its stdout written straight into `file` (the
+ * child writes to the file descriptor; nothing passes through this process's
+ * memory). For pipeline stages that must stay synchronous but read output too
+ * large to buffer, such as `git log --numstat` over a long history: the caller
+ * then reads the file back line by line. Same safety rules as `runGit`.
+ *
+ * `file` is created (or truncated). `timeoutMs` kills git if it runs longer.
+ *
+ * @param {string[]} args
+ * @param {object} options
+ * @param {string} options.file              path git's stdout is written to
+ * @param {string} [options.cwd]
+ * @param {number} [options.timeoutMs]       overall timeout (default 60 s)
+ * @param {string} [options.gitPath]
+ * @param {Function} [options.execFileSync]  injectable child_process.execFileSync
+ * @returns {{file: string, stderr: string, exitCode: 0}}
+ */
+export function runGitSyncToFile(args, options = {}) {
+  const { cwd, file, timeoutMs = DEFAULT_TIMEOUT_MS, gitPath = 'git', execFileSync = nodeExecFileSync, env } = options;
+  const argv = buildGitArgs(args);
+  if (typeof file !== 'string' || file === '') {
+    throw new GitError('runGitSyncToFile needs an output file path', { code: 'BAD_ARGS', args });
+  }
+
+  const fd = fs.openSync(file, 'w');
+  try {
+    execFileSync(gitPath, argv, {
+      cwd,
+      env: buildGitEnv(env),
+      timeout: timeoutMs,
+      // Only stderr is buffered; stdout goes to the file.
+      maxBuffer: DEFAULT_MAX_BUFFER,
+      windowsHide: true,
+      stdio: ['ignore', fd, 'pipe'],
+      // Deliberately no `shell` option.
+    });
+    return { file, stderr: '', exitCode: 0 };
+  } catch (err) {
+    const shaped = Object.assign(new Error(err.message), err);
+    if (typeof err.status === 'number') shaped.code = err.status;
+    else if (err.code === 'ENOBUFS') shaped.code = 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER';
+    else if (err.code === 'ETIMEDOUT' || (err.signal && err.status == null)) shaped.killed = true;
+    throw toGitError(shaped, { args, cwd, stderr: err.stderr, timeoutMs });
+  } finally {
+    fs.closeSync(fd);
   }
 }
 

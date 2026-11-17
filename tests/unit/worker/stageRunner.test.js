@@ -233,4 +233,44 @@ describe('stageRunner', () => {
     expect(() => runPipeline({ db, stages: [], post, startRun: { repoPath, repoId: repoId(repoPath) } })).toThrow(/headSha/);
     expect(db.prepare('SELECT count(*) AS n FROM pipeline_run').get().n).toBe(0);
   });
+  it('a stage returning { skipped } is recorded as skipped with the reason in error, and the run continues', () => {
+    let laterRan = false;
+    const stages = [
+      { id: 'extract_history', label: 'Extract history', run: () => ({ skipped: 'History unavailable: shallow clone' }) },
+      { id: 'transform', label: 'Transform', run: () => ((laterRan = true), 1) },
+    ];
+    const result = runPipeline({ db, stages, post, startRun: startRun() });
+    const [history, transform] = stageRows(result.runId);
+    expect(result.status).toBe('done');
+    expect(history.status).toBe('skipped');
+    expect(history.error).toBe('History unavailable: shallow clone');
+    expect(history.rows_written).toBeNull();
+    expect(history.started_at).not.toBeNull();
+    expect(history.finished_at).toBeGreaterThanOrEqual(history.started_at);
+    expect(transform.status).toBe('done');
+    expect(laterRan).toBe(true);
+    expect(result.stages[0]).toEqual({ stage: 'extract_history', status: 'skipped', rowsWritten: null });
+    const skipped = events.find((e) => e.type === WORKER_MSG.STAGE_SKIPPED);
+    expect(skipped).toMatchObject({ stage: 'extract_history', reason: 'History unavailable: shallow clone' });
+    expect(types()).toContain(WORKER_MSG.STAGE_STARTED);
+  });
+
+  it('a stage with ownsTransactions runs outside a runner transaction and records rows_written', () => {
+    let inTx = null;
+    const stages = [
+      {
+        id: 'extract_history',
+        label: 'Extract history',
+        ownsTransactions: true,
+        run: (ctx) => {
+          inTx = ctx.db.inTransaction;
+          ctx.db.transaction(() => writeBlobs(2)(ctx))();
+          return { rowsWritten: 2 };
+        },
+      },
+    ];
+    const { runId } = runPipeline({ db, stages, post, startRun: startRun() });
+    expect(inTx).toBe(false);
+    expect(stageRows(runId)[0]).toMatchObject({ status: 'done', rows_written: 2 });
+  });
 });

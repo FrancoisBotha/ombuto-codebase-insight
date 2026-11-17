@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { simpleGit } from 'simple-git';
-import { GitError, runGitSync } from '../../../../src/shared/git/gitRunner.js';
+import { GitError, runGitSync, runGitSyncToFile } from '../../../../src/shared/git/gitRunner.js';
 
 function fakeExecFileSync({ stdout = Buffer.alloc(0), error = null } = {}) {
   const calls = [];
@@ -116,6 +116,76 @@ describe('gitRunner · runGitSync against a real fixture repository', () => {
       const sha = text.split(' ')[2];
       const batch = runGitSync(['cat-file', '--batch'], { cwd: dir, input: `${sha}\n` });
       expect(batch.stdout.toString()).toBe(`${sha} blob 12\nhello\nworld\n\n`);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+// runGitSyncToFile: synchronous like runGitSync, but git writes stdout straight
+// into a file descriptor, so large output (git log over a long history) never
+// sits in memory and is read back line by line (NFR-008).
+describe('gitRunner · runGitSyncToFile', () => {
+  it('passes the safe flags and an fd for stdout, and refuses writing subcommands', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'insight-gitfile-'));
+    try {
+      const { impl, calls } = fakeExecFileSync({ stdout: null });
+      const file = path.join(dir, 'out.log');
+      const result = runGitSyncToFile(['log', '--numstat', 'HEAD'], {
+        cwd: '/repo',
+        file,
+        execFileSync: impl,
+        env: { PATH: '/usr/bin', GIT_DIR: '/elsewhere' },
+      });
+      expect(result.exitCode).toBe(0);
+      expect(result.file).toBe(file);
+      const [call] = calls;
+      expect(call.file).toBe('git');
+      expect(call.args[0]).toBe('--no-pager');
+      expect(call.args).toContain('--no-ext-diff');
+      expect(call.args).toContain('--no-textconv');
+      expect(call.args.slice(-2)).toEqual(['--numstat', 'HEAD']);
+      expect(call.args).toContain('log');
+      expect(call.options.shell).toBeFalsy();
+      expect(call.options.env.GIT_DIR).toBeUndefined();
+      expect(typeof call.options.stdio[1]).toBe('number');
+      expect(fs.existsSync(file)).toBe(true);
+
+      expect(() => runGitSyncToFile(['commit', '-m', 'x'], { file, execFileSync: impl })).toThrow(GitError);
+      expect(calls).toHaveLength(1);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('maps a failing git to a GitError with exit code and stderr', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'insight-gitfile-'));
+    try {
+      const error = Object.assign(new Error('Command failed'), { status: 128, stderr: Buffer.from('fatal: bad object') });
+      const { impl } = fakeExecFileSync({ error });
+      expect(() => runGitSyncToFile(['log', 'deadbeef'], { file: path.join(dir, 'o'), execFileSync: impl })).toThrow(/bad object/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('writes real git output to the file', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'insight-gitfile-'));
+    try {
+      const git = simpleGit(dir);
+      await git.init();
+      await git.addConfig('user.email', 'test@example.com');
+      await git.addConfig('user.name', 'Test');
+      fs.writeFileSync(path.join(dir, 'a.txt'), 'hello\n');
+      await git.add('.');
+      await git.commit('init');
+      const file = path.join(dir, '..', `${path.basename(dir)}.log`);
+      try {
+        runGitSyncToFile(['log', '--numstat', '--format=%s', 'HEAD'], { cwd: dir, file });
+        expect(fs.readFileSync(file, 'utf8')).toBe('init\n\n1\t0\ta.txt\n');
+      } finally {
+        fs.rmSync(file, { force: true });
+      }
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
