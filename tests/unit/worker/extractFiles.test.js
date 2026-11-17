@@ -11,6 +11,7 @@ import { openInsightDb, repoId } from '../../../src/shared/db/insightDb.js';
 import { WORKER_MSG } from '../../../src/shared/ipcChannels.js';
 import { runPipeline } from '../../../src/worker/stageRunner.js';
 import { STAGES } from '../../../src/worker/stages/index.js';
+import { ensureGrammarsLoaded } from '../../../src/worker/parse/grammarLoader.js';
 import {
   extractFilesStage,
   runExtractFiles,
@@ -161,6 +162,8 @@ describe('extractFiles · stage on a fixture repository', () => {
 
   beforeAll(async () => {
     fixture = await makeFixtureRepo();
+    // The stage reads the worker's shared grammar registry (loaded once by pipeline.js in the app).
+    await ensureGrammarsLoaded();
   });
   afterAll(() => {
     fs.rmSync(fixture.dir, { recursive: true, force: true });
@@ -203,11 +206,12 @@ describe('extractFiles · stage on a fixture repository', () => {
     expect(got.get('src/app.js')).toBe(got.get('src/copy.js'));
   });
 
-  it('stores each distinct blob once in raw_blob with size, line count, language, flags and parse_status skipped', () => {
+  it('stores each distinct blob once in raw_blob with size, line count, language, flags and parse_status', () => {
     run();
     const distinct = new Set(fixture.expected.values());
     expect(db.prepare('SELECT count(*) AS n FROM raw_blob').get().n).toBe(distinct.size);
-    expect(db.prepare("SELECT count(*) AS n FROM raw_blob WHERE parse_status <> 'skipped'").get().n).toBe(0);
+    // Only src/app.js and no-newline.py have a parseable language and are neither binary nor generated.
+    expect(db.prepare("SELECT count(*) AS n FROM raw_blob WHERE parse_status <> 'skipped'").get().n).toBe(2);
     expect(db.prepare('SELECT count(*) AS n FROM raw_blob WHERE parse_error IS NOT NULL').get().n).toBe(0);
 
     const app = blobRow('src/app.js');
@@ -217,7 +221,7 @@ describe('extractFiles · stage on a fixture repository', () => {
       line_count: 4,
       is_binary: 0,
       is_generated: 0,
-      parse_status: 'skipped',
+      parse_status: 'parsed',
     });
     expect(blobRow('README.md')).toMatchObject({ language: 'markdown', line_count: 3, is_binary: 0, is_generated: 0 });
     expect(blobRow('empty.txt')).toMatchObject({ language: 'text', size_bytes: 0, line_count: 0, is_binary: 0 });
@@ -283,7 +287,9 @@ describe('extractFiles · stage on a fixture repository', () => {
     const completed = events.find((e) => e.type === WORKER_MSG.STAGE_COMPLETED);
     const distinct = new Set(fixture.expected.values()).size;
     const textBlobs = new Set(Object.keys(FIXTURE_FILES).map(blobOf)).size;
-    expect(completed.rowsWritten).toBe(fileCount + distinct + textBlobs);
+    // src/app.js parses to one function symbol plus its raw_function row.
+    const symbolRows = 2;
+    expect(completed.rowsWritten).toBe(fileCount + distinct + textBlobs + symbolRows);
     const stageRow = db.prepare("SELECT * FROM pipeline_stage WHERE run_id = ? AND stage = 'extract_files'").get(result.runId);
     expect(stageRow.status).toBe('done');
     expect(stageRow.rows_written).toBe(completed.rowsWritten);

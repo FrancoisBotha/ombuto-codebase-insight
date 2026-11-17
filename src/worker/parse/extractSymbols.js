@@ -1,0 +1,218 @@
+// Symbol and function extraction from a tree-sitter syntax tree (FNCPX-001,
+// FR-011). Language-neutral: a per-language spec (src/worker/parse/languages/)
+// says which nodes are declarations, which are decision points and how each
+// node counts for cognitive complexity; this module walks the tree and does
+// the arithmetic.
+//
+// Output per symbol (see raw_symbol / raw_function in Schema.ddl):
+//   { kind, name, qualifiedName, parentIndex, isExported, hasDoc, startLine,
+//     endLine, metrics }
+// where `metrics` is null except for function/method symbols:
+//   { paramCount, lineCount, decisionPoints, maxNesting, nestingWeight, cognitive }
+//
+// Metrics cover everything inside the function, including nested functions
+// and callbacks (which also get their own symbol when they are named).
+//
+// Spec hooks:
+//   declaration(node, parentSym) → { kind, name, fnNode } | null
+//   isExported(node, decl, parentSym), hasDoc(node, decl), paramCount(fnNode, kind)
+//   classify(node) → { decision, cognitive: 'structural'|'elseif'|'flat'|'function'|'boolean'|null, operator? }
+//   booleanOperator(node), isRecursiveCall(node, { name, kind })
+//   conditionFields: Set of field names whose children are *not* nested bodies
+//   parenTypes: Set of wrapper node types that do not break a boolean-operator run
+//
+// Cognitive complexity follows the SonarSource specification:
+//   structural  +1 plus the current nesting level; its bodies nest one deeper
+//   elseif      +1 flat; its bodies stay at the level of the if it belongs to
+//   flat        +1, no nesting change (else, labelled jumps)
+//   function    no increment; its body nests one deeper
+//   boolean     +1 unless the parent (through parentheses) is the same operator
+//   recursion   +1 flat per direct recursive call
+import { defaultGrammars } from './grammarLoader.js';
+import { EXTRACTORS } from './languages/index.js';
+
+const FUNCTION_KINDS = new Set(['function', 'method']);
+
+function errorMessage(err) {
+  return err instanceof Error ? err.message || String(err) : String(err);
+}
+
+/**
+ * The first ERROR or MISSING node under `root` (depth first), for an error message.
+ * @param {import('web-tree-sitter').Node} root
+ */
+function firstErrorNode(root) {
+  let node = root;
+  while (!(node.isError || node.isMissing)) {
+    const next = node.children.find((c) => c.hasError);
+    if (!next) break;
+    node = next;
+  }
+  return node;
+}
+
+/**
+ * Computes raw_function metrics for one function-like node.
+ *
+ * @param {import('web-tree-sitter').Node} fnNode   the node holding the parameters and body
+ * @param {object} spec
+ * @param {{name: string, kind: string, lineCount: number}} ctx
+ */
+export function computeFunctionMetrics(fnNode, spec, ctx) {
+  let decisionPoints = 0;
+  let maxNesting = 0;
+  let nestingWeight = 0;
+  let cognitive = 0;
+
+  const sameOperatorAsParent = (node, operator) => {
+    let p = node.parent;
+    while (p && spec.parenTypes.has(p.type)) p = p.parent;
+    return Boolean(p) && spec.booleanOperator(p) === operator;
+  };
+
+  // `ctrl` is the control-flow nesting level (max_nesting / nesting_weight),
+  // `cog` the cognitive nesting level (control flow plus nested functions).
+  const visit = (node, ctrl, cog) => {
+    const c = spec.classify(node);
+    let condCtrl = ctrl;
+    let condCog = cog;
+    let bodyCtrl = ctrl;
+    let bodyCog = cog;
+    let weightLevel = ctrl;
+
+    switch (c.cognitive) {
+      case 'structural':
+        cognitive += 1 + cog;
+        bodyCtrl = ctrl + 1;
+        bodyCog = cog + 1;
+        if (bodyCtrl > maxNesting) maxNesting = bodyCtrl;
+        break;
+      case 'elseif':
+        // Sits inside the parent if's body but belongs to the parent's level.
+        cognitive += 1;
+        condCtrl = ctrl - 1;
+        condCog = cog - 1;
+        weightLevel = ctrl - 1;
+        break;
+      case 'flat':
+        cognitive += 1;
+        break;
+      case 'function':
+        bodyCog = cog + 1;
+        condCog = cog + 1;
+        break;
+      case 'boolean':
+        if (!sameOperatorAsParent(node, c.operator)) cognitive += 1;
+        break;
+      default:
+        break;
+    }
+    if (c.decision) {
+      decisionPoints += 1;
+      nestingWeight += weightLevel + 1;
+    }
+    if (spec.isRecursiveCall(node, ctx)) cognitive += 1;
+
+    const count = node.childCount;
+    for (let i = 0; i < count; i++) {
+      const child = node.child(i);
+      if (!child || !child.isNamed) continue;
+      const field = node.fieldNameForChild(i);
+      const isCondition = field !== null && spec.conditionFields.has(field);
+      if (isCondition) visit(child, condCtrl, condCog);
+      else visit(child, bodyCtrl, bodyCog);
+    }
+  };
+
+  for (const child of fnNode.namedChildren) visit(child, 0, 0);
+
+  return {
+    paramCount: spec.paramCount(fnNode, ctx.kind),
+    lineCount: ctx.lineCount,
+    decisionPoints,
+    maxNesting,
+    nestingWeight,
+    cognitive,
+  };
+}
+
+/**
+ * Walks a parsed tree and returns its symbols in document order, parents
+ * before children (`parentIndex` points into the returned array).
+ *
+ * @param {import('web-tree-sitter').Node} root
+ * @param {object} spec
+ */
+export function extractFromTree(root, spec) {
+  const symbols = [];
+
+  const visit = (node, parentIndex) => {
+    for (const child of node.namedChildren) {
+      const parent = parentIndex === null ? null : symbols[parentIndex];
+      const decl = spec.declaration(child, parent);
+      if (!decl || !decl.name) {
+        visit(child, parentIndex);
+        continue;
+      }
+      const startLine = child.startPosition.row + 1;
+      const endLine = child.endPosition.row + 1;
+      const sym = {
+        kind: decl.kind,
+        name: decl.name,
+        qualifiedName: parent ? `${parent.qualifiedName}.${decl.name}` : decl.name,
+        parentIndex,
+        isExported: Boolean(spec.isExported(child, decl, parent)),
+        hasDoc: Boolean(spec.hasDoc(child, decl)),
+        startLine,
+        endLine,
+        metrics: null,
+      };
+      const index = symbols.push(sym) - 1;
+      if (decl.fnNode && FUNCTION_KINDS.has(decl.kind)) {
+        sym.metrics = computeFunctionMetrics(decl.fnNode, spec, {
+          name: decl.name,
+          kind: decl.kind,
+          lineCount: endLine - startLine + 1,
+        });
+      }
+      visit(child, index);
+    }
+  };
+
+  visit(root, null);
+  return symbols;
+}
+
+/**
+ * Parses one blob's text and extracts its symbols. Never throws.
+ *
+ * @param {object} args
+ * @param {string|null} args.language   raw_blob.language
+ * @param {string} args.text
+ * @param {import('./grammarLoader.js').GrammarRegistry} [args.grammars]
+ * @param {Record<string, object>} [args.extractors]
+ * @returns {{status: 'parsed'|'skipped'|'error', error: string|null, symbols: Array<object>}}
+ */
+export function extractSource({ language, text, grammars = defaultGrammars(), extractors = EXTRACTORS }) {
+  const spec = language ? extractors[language] : null;
+  if (!spec) return { status: 'skipped', error: null, symbols: [] };
+  const { error } = grammars.get(language);
+  if (error) return { status: 'error', error, symbols: [] };
+
+  let tree = null;
+  try {
+    tree = grammars.parse(language, text);
+    const root = tree.rootNode;
+    if (root.hasError) {
+      const bad = firstErrorNode(root);
+      const where = `line ${bad.startPosition.row + 1}`;
+      const what = bad.isMissing ? `missing ${bad.type}` : 'unexpected input';
+      return { status: 'error', error: `syntax error at ${where}: ${what}`, symbols: [] };
+    }
+    return { status: 'parsed', error: null, symbols: extractFromTree(root, spec) };
+  } catch (err) {
+    return { status: 'error', error: errorMessage(err), symbols: [] };
+  } finally {
+    if (tree) tree.delete();
+  }
+}

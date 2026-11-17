@@ -138,7 +138,8 @@ CREATE INDEX ix_raw_symbol_blob ON raw_symbol(blob_sha);
 CREATE INDEX ix_raw_symbol_name ON raw_symbol(name);
 
 -- Raw complexity inputs per function/method symbol, counted from the AST so the
--- transform stage never re-parses.
+-- transform stage never re-parses. The per-language node lists are documented
+-- in src/worker/parse/languages/.
 CREATE TABLE raw_function (
     symbol_id       INTEGER PRIMARY KEY REFERENCES raw_symbol(id) ON DELETE CASCADE,
     blob_sha        TEXT NOT NULL REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,
@@ -146,7 +147,8 @@ CREATE TABLE raw_function (
     line_count      INTEGER NOT NULL,
     decision_points INTEGER NOT NULL,       -- if / loop / case / catch / && / || / ?: nodes
     max_nesting     INTEGER NOT NULL,
-    nesting_weight  INTEGER NOT NULL        -- decision points weighted by nesting depth
+    nesting_weight  INTEGER NOT NULL,       -- decision points weighted by nesting depth
+    cognitive       INTEGER NOT NULL        -- SonarSource cognitive complexity, computed at parse time
 );
 CREATE INDEX ix_raw_function_blob ON raw_function(blob_sha);
 

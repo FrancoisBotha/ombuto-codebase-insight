@@ -1,4 +1,4 @@
-// Stage 1, Extract files (FR-005, Architecture §3). No tree-sitter yet.
+// Stage 1, Extract files (FR-005, FR-011, Architecture §3).
 //
 // For the analysed commit it:
 //   1. lists every tracked file with `git ls-tree -r -l -z <commit>` through
@@ -6,22 +6,35 @@
 //   2. reads each distinct blob's content with `git cat-file --batch`, fed
 //      through stdin in size-bounded batches, and stores the blob once in
 //      raw_blob (size, line count, language by extension, binary flag,
-//      generated/vendored flag, parse_status 'skipped', since nothing is
-//      parsed in epic 1), with text content in raw_blob_content. The AFTER
-//      INSERT trigger in Schema.ddl fills raw_content_fts;
-//   3. writes one raw_tree_entry row per path → blob.
+//      generated/vendored flag, parse status), with text content in
+//      raw_blob_content. The AFTER INSERT trigger in Schema.ddl fills
+//      raw_content_fts;
+//   3. parses each text, non-generated blob whose language has an extractor
+//      (src/worker/parse/languages/) with the vendored tree-sitter grammars and
+//      writes raw_symbol and raw_function. parse_status becomes `parsed`,
+//      `skipped` (binary, generated, or no extractor for the language) or
+//      `error` (grammar unavailable, syntax error, or the extractor threw)
+//      with the message in parse_error. A failing blob never stops the stage
+//      (NFR-007);
+//   4. writes one raw_tree_entry row per path → blob.
 //
 // The stage runner calls `run(ctx)` synchronously inside one transaction, so
-// git is invoked through `runGitSync`. Every write is idempotent: tree entries
-// for the commit are replaced wholesale, blobs are upserted by sha and content
-// (immutable per sha) is inserted only when missing, so re-running for the
-// same commit yields identical rows and no duplicate FTS entries.
+// git is invoked through `runGitSync` and grammars must already be loaded
+// (src/worker/pipeline.js awaits ensureGrammarsLoaded before the first run;
+// tests inject a registry through `deps.grammars`). Every write is idempotent:
+// tree entries for the commit are replaced wholesale, blobs are upserted by
+// sha, content (immutable per sha) is inserted only when missing, and a
+// blob's symbols are replaced wholesale, so re-running for the same commit
+// yields identical rows and no duplicate FTS entries.
 //
 // Every run is a full extract (epic 1 §3); re-using blobs already in raw_blob
 // across commits is incremental extraction, which arrives in epic 14.
 import { runGitSync as defaultRunGitSync } from '../../shared/git/gitRunner.js';
 import { languageForPath } from '../../shared/files/languageByExtension.js';
 import { countLines, isBinaryContent, isGenerated } from '../../shared/files/fileHeuristics.js';
+import { defaultGrammars } from '../parse/grammarLoader.js';
+import { EXTRACTORS } from '../parse/languages/index.js';
+import { extractSource } from '../parse/extractSymbols.js';
 
 /** Summed blob size per `cat-file --batch` call. Bounds memory on large repos. */
 export const DEFAULT_BATCH_BYTES = 32 * 1024 * 1024;
@@ -134,13 +147,30 @@ export function planBatches(blobs, budgetBytes = DEFAULT_BATCH_BYTES) {
 // --- the stage ----------------------------------------------------------------
 
 /**
+ * Decides parse status for a blob and extracts its symbols. Never throws.
+ *
+ * @returns {{status: 'parsed'|'skipped'|'error', error: string|null, symbols: Array<object>}}
+ */
+function parseBlob({ text, language, isBinary, isGenerated: isGen }, { grammars, extractors }) {
+  if (isBinary || isGen || !language) return { status: 'skipped', error: null, symbols: [] };
+  try {
+    return extractSource({ language, text, grammars, extractors });
+  } catch (err) {
+    // extractSource catches its own errors; this guards against a broken injected dependency.
+    return { status: 'error', error: err instanceof Error ? err.message : String(err), symbols: [] };
+  }
+}
+
+/**
  * Runs the Extract files stage for `ctx.commitSha` inside the transaction the
  * stage runner opened. Returns the number of rows written (tree entries +
- * blobs + content rows).
+ * blobs + content rows + symbols + functions).
  *
  * @param {{db: import('better-sqlite3').Database, repoPath: string, commitSha: string,
  *          progress: (p: {done?: number, total?: number, unit?: string, message?: string}) => void}} ctx
- * @param {{runGitSync?: typeof defaultRunGitSync, batchBytes?: number}} [deps]
+ * @param {{runGitSync?: typeof defaultRunGitSync, batchBytes?: number,
+ *          grammars?: import('../parse/grammarLoader.js').GrammarRegistry,
+ *          extractors?: Record<string, object>}} [deps]
  * @returns {number}
  */
 export function runExtractFiles(ctx, deps = {}) {
@@ -148,6 +178,7 @@ export function runExtractFiles(ctx, deps = {}) {
   const progress = typeof ctx.progress === 'function' ? ctx.progress : () => {};
   const runGitSync = deps.runGitSync ?? defaultRunGitSync;
   const batchBytes = deps.batchBytes ?? DEFAULT_BATCH_BYTES;
+  const parseDeps = { grammars: deps.grammars ?? defaultGrammars(), extractors: deps.extractors ?? EXTRACTORS };
   if (!SHA_RE.test(commitSha)) throw new Error(`extract_files: commitSha must be a full object sha (got ${commitSha})`);
 
   const q = {
@@ -155,7 +186,7 @@ export function runExtractFiles(ctx, deps = {}) {
     insertTree: db.prepare('INSERT INTO raw_tree_entry (commit_sha, path, blob_sha) VALUES (?, ?, ?)'),
     upsertBlob: db.prepare(`
       INSERT INTO raw_blob (blob_sha, language, size_bytes, line_count, is_binary, is_generated, parse_status, parse_error)
-      VALUES (@sha, @language, @size, @lineCount, @isBinary, @isGenerated, 'skipped', NULL)
+      VALUES (@sha, @language, @size, @lineCount, @isBinary, @isGenerated, @parseStatus, @parseError)
       ON CONFLICT(blob_sha) DO UPDATE SET
         language = excluded.language,
         size_bytes = excluded.size_bytes,
@@ -166,6 +197,44 @@ export function runExtractFiles(ctx, deps = {}) {
         parse_error = excluded.parse_error`),
     // Content is immutable per sha; OR IGNORE keeps the FTS index free of duplicates.
     insertContent: db.prepare('INSERT OR IGNORE INTO raw_blob_content (blob_sha, content) VALUES (?, ?)'),
+    // Symbols are replaced wholesale per blob (raw_function cascades).
+    deleteSymbols: db.prepare('DELETE FROM raw_symbol WHERE blob_sha = ?'),
+    insertSymbol: db.prepare(`
+      INSERT INTO raw_symbol (blob_sha, parent_id, kind, name, qualified_name, is_exported, has_doc, start_line, end_line)
+      VALUES (@blobSha, @parentId, @kind, @name, @qualifiedName, @isExported, @hasDoc, @startLine, @endLine)`),
+    insertFunction: db.prepare(`
+      INSERT INTO raw_function (symbol_id, blob_sha, param_count, line_count, decision_points, max_nesting, nesting_weight, cognitive)
+      VALUES (@symbolId, @blobSha, @paramCount, @lineCount, @decisionPoints, @maxNesting, @nestingWeight, @cognitive)`),
+  };
+
+  /** Writes a blob's symbols (parents before children) and returns the row count. */
+  const writeSymbols = (blobSha, symbols) => {
+    q.deleteSymbols.run(blobSha);
+    const ids = [];
+    let n = 0;
+    for (const s of symbols) {
+      const parentId = s.parentIndex === null ? null : ids[s.parentIndex];
+      const id = Number(
+        q.insertSymbol.run({
+          blobSha,
+          parentId,
+          kind: s.kind,
+          name: s.name,
+          qualifiedName: s.qualifiedName,
+          isExported: s.isExported ? 1 : 0,
+          hasDoc: s.hasDoc ? 1 : 0,
+          startLine: s.startLine,
+          endLine: s.endLine,
+        }).lastInsertRowid,
+      );
+      ids.push(id);
+      n++;
+      if (s.metrics) {
+        q.insertFunction.run({ symbolId: id, blobSha, ...s.metrics });
+        n++;
+      }
+    }
+    return n;
   };
 
   // 1. Tree listing.
@@ -187,8 +256,11 @@ export function runExtractFiles(ctx, deps = {}) {
   for (const b of blobs.values()) b.paths.sort();
   const toFetch = [...blobs.values()];
   let done = 0;
+  // Progress is posted over IPC, so report about every 1% of files (at least every blob on small repos).
+  const progressStep = Math.max(1, Math.floor(total / 100));
+  let lastReported = 0;
 
-  // 3. Content in size-bounded batches.
+  // 3. Content in size-bounded batches, parsed as it arrives.
   for (const batch of planBatches(toFetch, batchBytes)) {
     const input = `${batch.map((b) => b.sha).join('\n')}\n`;
     const batchSize = batch.reduce((n, b) => n + b.size, 0);
@@ -207,6 +279,8 @@ export function runExtractFiles(ctx, deps = {}) {
       // with a known language so a blob shared by foo.js and foo.txt is javascript.
       const language = isBinary ? null : b.paths.map(languageForPath).find((l) => l !== null) ?? null;
       const isGen = b.paths.some((p) => isGenerated({ path: p, content, isBinary }));
+      const text = isBinary ? null : content.toString('utf8');
+      const parsed = parseBlob({ text, language, isBinary, isGenerated: isGen }, parseDeps);
 
       q.upsertBlob.run({
         sha: b.sha,
@@ -215,21 +289,25 @@ export function runExtractFiles(ctx, deps = {}) {
         lineCount: isBinary ? 0 : countLines(content),
         isBinary: isBinary ? 1 : 0,
         isGenerated: isGen ? 1 : 0,
+        parseStatus: parsed.status,
+        parseError: parsed.error,
       });
       rows++;
       if (!isBinary) {
         // Counted whether inserted now or already present: the stage's output
         // includes this row either way, so rows_written is stable across re-runs.
-        q.insertContent.run(b.sha, content.toString('utf8'));
+        q.insertContent.run(b.sha, text);
         rows++;
       }
+      rows += writeSymbols(b.sha, parsed.symbols);
       done += b.paths.length;
+      if (done - lastReported >= progressStep) {
+        lastReported = done;
+        progress({ done, total, unit: 'files', message: `Parsing files ${done} / ${total}` });
+      }
     }
-    progress({ done, total, unit: 'files', message: `Extracted ${done} of ${total} files` });
   }
-
-  // An empty tree has no batch to report completion; say so once.
-  if (toFetch.length === 0) progress({ done: total, total, unit: 'files', message: `Extracted ${total} files` });
+  progress({ done: total, total, unit: 'files', message: `Parsed ${total} files` });
 
   // 4. Tree entries for this commit, after their blobs exist (raw_tree_entry
   //    references raw_blob and foreign keys are checked immediately). Replaced

@@ -12,8 +12,11 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 
-/** Bump when Schema.ddl changes shape. A mismatch refuses to open (no migrations yet). */
-export const SCHEMA_VERSION = 1;
+/**
+ * Bump when Schema.ddl changes shape. A mismatch refuses to open (no migrations
+ * yet). 2: raw_function.cognitive (FNCPX-001).
+ */
+export const SCHEMA_VERSION = 2;
 
 export const DB_FILE_NAME = 'insight.db';
 export const REPOS_DIR_NAME = 'repos';

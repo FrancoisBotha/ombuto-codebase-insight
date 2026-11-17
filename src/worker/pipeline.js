@@ -3,10 +3,16 @@
 // runs the registered stages through the stage runner and posts progress
 // events back. A failed run never kills the worker: it reports RUN_FAILED and
 // waits for the next message (NFR-004).
+//
+// Grammars load asynchronously (web-tree-sitter) while stages run
+// synchronously, so the real worker loads them once at start-up and a
+// START_RUN that arrives earlier waits for that `ready` promise. A grammar
+// that fails to load only disables its language (NFR-007); the run still goes.
 import { WORKER_MSG } from '../shared/ipcChannels.js';
 import { openInsightDb } from '../shared/db/insightDb.js';
 import { runPipeline } from './stageRunner.js';
 import { STAGES } from './stages/index.js';
+import { ensureGrammarsLoaded } from './parse/grammarLoader.js';
 
 function errorMessage(err) {
   return err instanceof Error ? err.message || String(err) : String(err);
@@ -20,9 +26,13 @@ function errorMessage(err) {
  * @param {object} [options]
  * @param {Array} [options.stages=STAGES]   stage registry override (tests)
  * @param {Function} [options.openDb=openInsightDb]
+ * @param {Promise<unknown>|null} [options.ready=null]  runs wait for this to settle (grammar loading)
  */
-export function attachWorker(port, { stages = STAGES, openDb = openInsightDb } = {}) {
+export function attachWorker(port, { stages = STAGES, openDb = openInsightDb, ready = null } = {}) {
   const post = (msg) => port.postMessage(msg);
+  // Once settled (either way), runs start synchronously on receipt again.
+  let isReady = !ready;
+  const settled = ready ? ready.then(() => undefined, () => undefined).then(() => { isReady = true; }) : null;
 
   function handleStartRun(msg) {
     const { repoPath, repoId, userDataDir, headSha, branch, committedAt } = msg;
@@ -62,7 +72,8 @@ export function attachWorker(port, { stages = STAGES, openDb = openInsightDb } =
         post({ type: WORKER_MSG.PONG });
         break;
       case WORKER_MSG.START_RUN:
-        handleStartRun(msg);
+        if (isReady) handleStartRun(msg);
+        else settled.then(() => handleStartRun(msg));
         break;
       default:
         break;
@@ -73,4 +84,8 @@ export function attachWorker(port, { stages = STAGES, openDb = openInsightDb } =
   return onMessage;
 }
 
-if (process.parentPort) attachWorker(process.parentPort);
+if (process.parentPort) {
+  // ensureGrammarsLoaded never rejects for a bad grammar; the catch covers
+  // anything unexpected so a run can still start (every language then errors).
+  attachWorker(process.parentPort, { ready: ensureGrammarsLoaded().catch(() => null) });
+}
