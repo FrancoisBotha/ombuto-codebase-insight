@@ -4,14 +4,19 @@
 // files:content IPC queries (FR-008). The Metrics tab (tiles plus function
 // table) and the per-line complexity heat gutter come from files:metrics
 // (FR-016); store.openFileAt(path, startLine, endLine) scrolls to and
-// highlights a function's lines (FR-017). History, dependencies and the AI
-// summary arrive in later epics; their panels show "Not analysed yet" (FR-010).
+// highlights a function's lines (FR-017). The History tab shows monthly change
+// bars and the commits that touched the file from files:history (FR-022), or
+// "History unavailable" with the reason from history:status (FR-023).
+// Dependencies and the AI summary arrive in later epics; their panels show
+// "Not analysed yet" (FR-010).
 import { computed, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import OmButton from '../components/ds/OmButton.vue';
 import CodeView from '../components/CodeView.vue';
 import { tabs } from '../lib/viewHelpers.js';
-import { fetchFileTree, fetchFileContent, fetchFileMetrics } from '../data/insightData.js';
+import HistoryUnavailable from '../components/HistoryUnavailable.vue';
+import { fetchFileTree, fetchFileContent, fetchFileMetrics, fetchFileHistory, fetchHistoryStatus } from '../data/insightData.js';
+import { historyUnavailable, monthBars, commitRows } from '../lib/historyModel.js';
 import { languageLabel, fileIcon } from '../lib/codeLanguage.js';
 import { lineHeatFn, DEFAULT_HEAT_THRESHOLDS } from '../lib/complexityHeat.js';
 
@@ -20,7 +25,6 @@ const NOT_MEASURED = 'Not measured';
 const DASH = '—';
 const PANEL_HINTS = {
   metrics: 'Function metrics and complexity come from the syntax tree once code analysis runs.',
-  history: 'Commits, churn and blame for this file arrive with git history extraction.',
   deps: 'Imports and importers arrive with dependency analysis.',
   summary: 'AI file summaries arrive with AI enrichment.',
 };
@@ -32,6 +36,10 @@ const tree = ref(null);
 const file = ref(null);
 const metrics = ref(null);
 const loading = ref(false);
+/** files:history answer for the History tab, and history:status beside it. */
+const history = ref(null);
+const historyStatus = ref(null);
+const historyLoading = ref(false);
 
 onMounted(async () => {
   tree.value = await fetchFileTree();
@@ -49,6 +57,25 @@ watch(
     file.value = res;
     metrics.value = m;
     loading.value = false;
+  },
+  { immediate: true },
+);
+
+// The History tab loads on demand: when it is open, for the selected file.
+let hseq = 0;
+watch(
+  () => [S.fsel, S.ftab],
+  async ([fp, tab]) => {
+    if (tab !== 'history') return;
+    const s = ++hseq;
+    if (!fp) { history.value = null; historyLoading.value = false; return; }
+    if (history.value?.path === fp) { historyLoading.value = false; return; }
+    historyLoading.value = true;
+    const [h, st] = await Promise.all([fetchFileHistory(fp), fetchHistoryStatus()]);
+    if (s !== hseq) return;
+    history.value = h;
+    historyStatus.value = st;
+    historyLoading.value = false;
   },
   { immediate: true },
 );
@@ -92,6 +119,7 @@ const fl = computed(() => {
             : fname + ' is not tracked at HEAD, or its content was not stored.',
     tabs: tabs([['metrics', 'Metrics'], ['history', 'History'], ['deps', 'Dependencies'], ['summary', 'Summary']], ftab, 'ftab', store.setState),
     isMetrics: ftab === 'metrics',
+    isHistory: ftab === 'history',
     panelHint: PANEL_HINTS[ftab] || PANEL_HINTS.metrics,
   };
 });
@@ -132,6 +160,23 @@ const fm = computed(() => {
       selected: cur.a === f.startLine && cur.b === f.endLine,
       pick: () => store.openFileAt(S.fsel, f.startLine, f.endLine),
     })),
+  };
+});
+// History tab (prototype: fl.months, fl.commits).
+const fh = computed(() => {
+  const H = history.value;
+  const st = historyStatus.value;
+  const unavailable = historyUnavailable(st)
+    || (H && !H.historyAvailable ? historyUnavailable({ available: false, reason: st?.reason ?? null, message: st?.message ?? null }) : null);
+  const months = monthBars(unavailable ? [] : H?.months);
+  const commits = unavailable ? [] : commitRows(H?.commits, S.fsel);
+  return {
+    loading: historyLoading.value,
+    unavailable,
+    months,
+    commits,
+    count: commits.length,
+    empty: !historyLoading.value && !unavailable && commits.length === 0,
   };
 });
 const askFile = () => store.go('ask');
@@ -246,6 +291,26 @@ const collapseAll = () => store.setState({ topen: Object.fromEntries(allDirs(tre
                 </div>
                 <div v-if="fm.fns.length === 0" style="padding:12px 0;border-top:1px solid var(--om-border);font-size:.7rem;color:var(--om-text-muted)">No functions found in this file.</div>
               </div>
+            </template>
+            <template v-else-if="fl.isHistory && S.fsel">
+              <div v-if="fh.loading" style="font-size:.74rem;color:var(--om-text-muted)">Loading history…</div>
+              <HistoryUnavailable v-else-if="fh.unavailable" :reason="fh.unavailable.reason" />
+              <template v-else>
+                <div v-if="fh.months.bars.length" data-months style="display:flex;flex-direction:column;gap:6px">
+                  <span style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Commits per Month</span>
+                  <div style="height:50px;display:flex;align-items:flex-end;gap:3px"><div v-for="m in fh.months.bars" :key="m.month" data-month-bar :title="m.tip" :style="{ flex: 1, height: m.h, minHeight: '2px', background: m.commits ? 'var(--om-teal)' : 'var(--om-border)', borderRadius: '1px' }"></div></div>
+                  <div style="display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:.58rem;color:var(--om-text-placeholder)"><span>{{ fh.months.first }}</span><span>{{ fh.months.last }}</span></div>
+                </div>
+                <div style="display:flex;flex-direction:column">
+                  <span v-if="fh.count" style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);padding-bottom:4px">Commits · {{ fh.count.toLocaleString() }}</span>
+                  <div v-for="c in fh.commits" :key="c.key" data-commit-row style="display:flex;flex-direction:column;gap:3px;padding:8px 0;border-top:1px solid var(--om-border)">
+                    <span style="font-size:.76rem;color:var(--om-text-strong);line-height:1.4">{{ c.subject }}</span>
+                    <div style="display:flex;gap:8px;font-family:var(--font-mono);font-size:.64rem;color:var(--om-text-muted)"><span style="color:var(--om-blue)">{{ c.sha }}</span><span>{{ c.author }}</span><span>{{ c.date }}</span><span style="margin-left:auto;color:var(--om-success)">{{ c.added }}</span><span style="color:var(--om-danger)">{{ c.deleted }}</span></div>
+                    <span v-if="c.renamedFrom" style="font-family:var(--font-mono);font-size:.6rem;color:var(--om-text-placeholder)">as {{ c.renamedFrom }}</span>
+                  </div>
+                  <div v-if="fh.empty" style="padding:12px 0;font-size:.7rem;color:var(--om-text-muted)">No commits touched this file.</div>
+                </div>
+              </template>
             </template>
             <div v-else style="display:flex;flex-direction:column;align-items:center;gap:6px;padding:28px 12px;text-align:center">
               <span class="mdi mdi-flask-empty-outline" style="font-size:1.4rem;color:var(--om-text-placeholder)"></span>

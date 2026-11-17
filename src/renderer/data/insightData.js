@@ -1,7 +1,8 @@
 // The renderer's single data seam. Every view reads its data from here and
 // nowhere else. Welcome and Indexing (epic 1 FR-001..FR-004, FR-006) and Size &
-// Inventory / Files (FR-007, FR-008, FR-015), Complexity (epic 2 FR-013, FR-014)
-// and Hotspots (epic 3 FR-020, FR-021) are real: their exports call the preload
+// Inventory / Files (FR-007, FR-008, FR-015), Complexity (epic 2 FR-013, FR-014),
+// Hotspots (epic 3 FR-020, FR-021) and the git history status and Files History
+// tab (epic 3 FR-022, FR-023) are real: their exports call the preload
 // bridge (window.insight.*, read-only IPC against main and the per-repo
 // insight.db). The other screens still re-export sample data from
 // src/renderer/mock/ until their tickets wire them. See
@@ -113,6 +114,37 @@ export async function fetchFileMetrics(filePath) {
   const api = bridge()?.files;
   if (!api?.metrics) return null;
   return (await api.metrics(filePath)) ?? null;
+}
+
+// --- Git history: Files History tab and "History unavailable" (FR-022, FR-023)
+
+/**
+ * FR-022: the Files History tab for one path (monthly change counts and the
+ * commits that touched it, following renames), or null. Empty lists when
+ * history is unavailable.
+ */
+export async function fetchFileHistory(filePath) {
+  const api = bridge()?.files;
+  if (!api?.history) return null;
+  try {
+    return (await api.history(filePath)) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * FR-023: whether git history is available for the analysed commit and, if
+ * not, why ({ available, reason, message }), or null when unknown.
+ */
+export async function fetchHistoryStatus() {
+  const api = bridge()?.history;
+  if (!api?.status) return null;
+  try {
+    return (await api.status()) ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /** Path search for the command palette's Files group. */

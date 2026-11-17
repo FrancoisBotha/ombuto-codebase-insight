@@ -13,6 +13,7 @@ import {
   refreshRepo, getRepoInfo, getRunStatus, onRunEvent,
 } from '../data/insightData.js';
 import { emptyRun, runFromStatus, applyRunEvent, overallProgress, canExplore, readyItems } from '../lib/indexingModel.js';
+import { historyIssue } from '../lib/historyModel.js';
 
 // UI state in insightStore that points into the open repo's data (selected
 // file, explorer folders and filter, palette file hits, Complexity selection,
@@ -54,8 +55,10 @@ export const useRepoStore = defineStore('repo', () => {
     if (event.type === WORKER_MSG.RUN_COMPLETED) {
       loadInfo();
       loadRecents();
-      // The end of a run lands on Size & Inventory (UI notes §6).
-      if (insight.scr === 'indexing') insight.go('inventory');
+      // The end of a run lands on Size & Inventory (UI notes §6), unless git
+      // history could not be read: Indexing then keeps its explanation up
+      // until the user picks "Continue Without History" (epic 3 FR-023).
+      if (insight.scr === 'indexing' && !historyIssue(run.value)) insight.go('inventory');
     } else if (event.type === WORKER_MSG.RUN_FAILED) {
       loadInfo();
     }

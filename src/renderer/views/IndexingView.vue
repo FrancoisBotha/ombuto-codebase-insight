@@ -2,10 +2,15 @@
 // Indexing screen (prototype lines 182–237) on real worker events (epic 1
 // FR-006): overall progress, per-stage status and counts, the live event log,
 // a failed stage's error and the features that unlock as stages finish.
+// Extract history shows commit progress; when history is shallow or
+// unreadable (epic 3 FR-023) a card explains why and "Continue Without
+// History" goes on to the complexity-only results. "Fetch Full History"
+// stays disabled: the app never modifies the repository.
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
 import { stageFraction, shortSha, formatElapsed } from '../lib/indexingModel.js';
+import { historyIssue, HISTORY_UNAVAILABLE } from '../lib/historyModel.js';
 import OmButton from '../components/ds/OmButton.vue';
 
 const store = useInsightStore();
@@ -40,13 +45,16 @@ const repo = computed(() => repoStore.repo);
 const idx = computed(() => {
   const run = repoStore.run;
   const pct = repoStore.progress * 100;
+  const issue = historyIssue(run);
   const stages = run.stages.map((s) => {
     const st = STATUS[s.status] || STATUS.pending;
+    const noHistory = s.id === 'extract_history' && issue !== null && s.status === 'skipped';
     return {
       ...s,
       w: (stageFraction(s) * 100).toFixed(1) + '%',
       count: count(s),
-      unitLabel: s.status === 'skipped' ? 'not built yet' : s.unit || '',
+      unitLabel: noHistory ? HISTORY_UNAVAILABLE : s.status === 'skipped' ? 'not built yet' : s.unit || '',
+      note: s.status === 'running' && s.message ? s.message : null,
       icon: st.icon,
       iconFg: st.fg,
       barFg: s.status === 'failed' ? 'var(--om-danger)' : s.optional ? 'var(--om-indigo)' : s.status === 'done' ? 'var(--om-mint)' : 'var(--om-teal)',
@@ -67,10 +75,14 @@ const idx = computed(() => {
     (repo.value?.branch || 'detached') + ' @ ' + (shortSha(run.commitSha || repo.value?.headSha) || '—'),
     run.status === 'running' || run.status === null ? 'started ' + formatElapsed(run.startedAt, now.value) + ' ago' : run.status,
   ].join(' · ');
-  return { pct: Math.round(pct), pctW: pct.toFixed(1) + '%', sub, stages, ready, log, error: run.status === 'failed' ? run.error : null };
+  return { pct: Math.round(pct), pctW: pct.toFixed(1) + '%', sub, stages, ready, log, error: run.status === 'failed' ? run.error : null, issue };
 });
 const canExplore = computed(() => repoStore.exploring);
 const goInventory = () => canExplore.value && store.go('inventory');
+/** FR-023: carry on without git history; Complexity is the complexity-only result. */
+const continueWithoutHistory = () => store.go('complexity');
+const ISSUE_TITLE = { shallow: 'This repository is a shallow clone.', git_error: 'Git history couldn’t be read.' };
+const FETCH_TIP = 'Codebase Insight never modifies your repository. Fetch the full history yourself, then re-analyse.';
 
 onMounted(() => {
   repoStore.ensureRun();
@@ -100,6 +112,7 @@ onBeforeUnmount(() => clearInterval(ticker));
           <div style="display:flex;flex-direction:column;gap:6px;min-width:0">
             <div style="display:flex;align-items:center;gap:8px"><span style="font-size:.88rem;font-weight:600;color:var(--om-text-strong)">{{ s.label }}</span><span v-if="s.optional" style="font-size:.6rem;font-weight:600;text-transform:uppercase;letter-spacing:.04em;padding:0 6px;border-radius:999px;color:var(--ai);border:1px solid var(--ai-line)">Optional · LLM</span></div>
             <span style="font-size:.72rem;color:var(--om-text-muted)">{{ s.detail }}</span>
+            <span v-if="s.note" data-stage-message style="font-family:var(--font-mono);font-size:.66rem;color:var(--om-text-muted)">{{ s.note }}</span>
             <span v-if="s.error" data-stage-error style="font-size:.72rem;color:var(--om-danger);white-space:pre-wrap;word-break:break-word">{{ s.error }}</span>
             <div style="height:3px;border-radius:2px;background:var(--om-inset);overflow:hidden"><div :style="{ height: '100%', width: s.w, background: s.barFg }"></div></div>
           </div>
@@ -115,6 +128,22 @@ onBeforeUnmount(() => clearInterval(ticker));
       </div>
     </div>
     <div style="display:flex;flex-direction:column;gap:16px">
+      <div v-if="idx.issue" data-history-issue :data-kind="idx.issue.kind" style="background:var(--om-card);border:1px solid var(--om-tone-yellow-border);border-radius:8px;overflow:hidden">
+        <div style="display:flex;gap:12px;padding:14px 16px;background:var(--om-tone-yellow-bg)">
+          <span class="mdi mdi-source-commit" style="font-size:1.2rem;color:var(--om-tone-yellow-fg)"></span>
+          <div style="display:flex;flex-direction:column;gap:4px;min-width:0">
+            <span style="font-size:.9rem;font-weight:600;color:var(--om-tone-yellow-fg)">{{ ISSUE_TITLE[idx.issue.kind] }}</span>
+            <span style="font-size:.76rem;color:var(--om-text-value);line-height:1.5;word-break:break-word">{{ idx.issue.reason }}</span>
+          </div>
+        </div>
+        <div style="padding:12px 16px;display:flex;flex-direction:column;gap:10px">
+          <span style="font-size:.72rem;color:var(--om-text-muted);line-height:1.5">Hotspots, churn and the history panels show “{{ HISTORY_UNAVAILABLE }}”. Hotspots ranks by complexity only.</span>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <OmButton variant="secondary" icon="download-outline" disabled :title="FETCH_TIP">Fetch Full History</OmButton>
+            <OmButton variant="primary" icon="arrow-right" @click="continueWithoutHistory">Continue Without History</OmButton>
+          </div>
+        </div>
+      </div>
       <div style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:16px;display:flex;flex-direction:column;gap:12px">
         <div style="font-size:.95rem;font-weight:600;color:var(--om-text-strong)">Start exploring now</div>
         <div style="font-size:.78rem;color:var(--om-text-muted);line-height:1.5">Results appear as each stage finishes. Partial views are marked until analysis completes.</div>

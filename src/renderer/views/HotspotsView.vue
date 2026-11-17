@@ -6,40 +6,61 @@
 // timeline from hotspots:file-timeline for the selected file. Open File goes to
 // Files. Fix commits are detected from commit subjects (a heuristic; the cells'
 // tooltip lists the keywords).
+// Without git history (shallow clone, unreadable history; epic 3 FR-023, from
+// history:status or the summary's historyAvailable) the screen and the
+// inspector's change timeline say "History unavailable" with the reason, the
+// history metrics are disabled, and the ranking falls back to Complexity (the
+// stored metric choice is kept for when history returns).
 // Out of scope here: Ownership, authors and bus factor (Epic 4, "Not analysed
 // yet", Ownership metric disabled), "Changes Together With" (Epic 6), Explain
 // This Hotspot (Epic 12) and the period select (Epic 14; analysis uses full
 // history).
 import { computed, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
-import { fetchHotspots, fetchFileTimeline } from '../data/insightData.js';
+import { fetchHotspots, fetchFileTimeline, fetchHistoryStatus } from '../data/insightData.js';
 import {
   HOTSPOT_VIEW_METRICS, buildHotspotTreemap, formatCodeAge, formatMetricValue, resolveHotspotMetric,
 } from '../lib/hotspotTreemap.js';
+import { HISTORY_UNAVAILABLE, historyUnavailable } from '../lib/historyModel.js';
 import OmButton from '../components/ds/OmButton.vue';
 import OmBadge from '../components/ds/OmBadge.vue';
+import HistoryUnavailable from '../components/HistoryUnavailable.vue';
 
 const NOT_ANALYSED = 'Not analysed yet';
-const NO_HISTORY = 'History unavailable';
+const NO_HISTORY = HISTORY_UNAVAILABLE;
 const DASH = '—';
 const RANK_LIMIT = 10;
+/** The one metric that needs no git history: the fallback ranking. */
+const COMPLEXITY = HOTSPOT_VIEW_METRICS.find((x) => x.id === 'cx');
 
 const store = useInsightStore();
 const S = store.state;
-
-const metric = computed(() => resolveHotspotMetric(S.metric));
 
 // --- data ----------------------------------------------------------------------
 
 const res = ref(null);
 const loading = ref(true);
+const status = ref(null);
+
+// History is off when history:status says so, or when the summary reports no
+// history (no status bridge, or status not yet analysed). Unknown ≠ off.
+const statusIssue = computed(() => historyUnavailable(status.value));
+const historyOff = computed(() => !!statusIssue.value || res.value?.historyAvailable === false);
+const issue = computed(() =>
+  statusIssue.value ?? (historyOff.value ? historyUnavailable({ available: false, reason: null, message: null }) : null));
+
+const metric = computed(() => (historyOff.value ? COMPLEXITY : resolveHotspotMetric(S.metric)));
+
 let seq = 0;
+let requested = null;
 
 async function load() {
   const s = ++seq;
+  const key = metric.value.key;
+  requested = key;
   let r = null;
   try {
-    r = await fetchHotspots({ metric: metric.value.key });
+    r = await fetchHotspots({ metric: key });
   } catch {
     r = null;
   }
@@ -72,9 +93,16 @@ async function loadTimeline(p) {
   if (s === tlSeq) tl.value = r;
 }
 
-watch(() => metric.value.key, () => load());
+let started = false;
+watch(() => metric.value.key, (key) => { if (started && key !== requested) load(); });
 watch(selPath, (p) => loadTimeline(p));
-onMounted(load);
+onMounted(async () => {
+  // Read the history status first so a history-less repo is queried by
+  // complexity straight away rather than ranked by a null metric.
+  status.value = await fetchHistoryStatus();
+  started = true;
+  load();
+});
 
 const select = (p) => store.setState({ sel: p, explain: 'idle' });
 
@@ -86,26 +114,30 @@ const month = (t) => new Date(t * 1000).toLocaleString('en', { month: 'short', t
 const hs = computed(() => {
   const R = res.value;
   const m = metric.value;
-  const history = !!R?.historyAvailable;
+  const off = historyOff.value;
+  const history = !!R?.historyAvailable && !off;
   const keywords = R?.fixKeywords ?? [];
   const fixTip =
     'Heuristic: a commit counts as a fix when its subject contains one of these words ' +
     '(whole word, any case): ' + keywords.join(', ');
 
   const metricTabs = HOTSPOT_VIEW_METRICS.map((x) => {
-    const on = !x.disabled && x.id === m.id;
+    const needsHistory = off && !x.disabled && x.id !== COMPLEXITY.id;
+    const disabled = !!x.disabled || needsHistory;
+    const on = !disabled && x.id === m.id;
     return {
-      id: x.id, label: x.label, disabled: !!x.disabled, title: x.disabled ? x.note : x.label,
+      id: x.id, label: x.label, disabled,
+      title: x.disabled ? x.note : needsHistory ? `${x.label}: ${NO_HISTORY}` : x.label,
       bg: on ? 'var(--om-card-raised)' : 'transparent',
       fg: on ? 'var(--om-mint)' : 'var(--om-text-muted)',
-      pick: () => { if (!x.disabled) store.setState({ metric: x.id }); },
+      pick: () => { if (!disabled) store.setState({ metric: x.id }); },
     };
   });
 
   const base = {
     metricTabs, metricLabel: m.label, lo: m.lo, hi: m.hi,
-    loading: loading.value && !R, has: files.value.length > 0, history: !!R && history,
-    noHistory: !!R && !history && files.value.length > 0,
+    loading: loading.value && !R, has: files.value.length > 0, history,
+    issue: issue.value,
   };
   if (!base.has) return base;
 
@@ -117,7 +149,7 @@ const hs = computed(() => {
 
   const sf = files.value.find((f) => f.path === selPath.value);
   const T = tl.value && tl.value.path === selPath.value ? tl.value : null;
-  const hasHist = T ? T.historyAvailable : history;
+  const hasHist = !off && (T ? T.historyAvailable : history);
   const hv = (v, fmt = num) => (!hasHist ? NO_HISTORY : v === null || v === undefined ? DASH : fmt(v));
   const src = T ?? sf;
   const cells = [
@@ -138,7 +170,7 @@ const hs = computed(() => {
 
   let timeline = null;
   let months = [];
-  if (T?.timeline) {
+  if (hasHist && T?.timeline) {
     const mx = Math.max(1, ...T.timeline.map((w) => w.commits));
     timeline = T.timeline.map((w) => ({
       h: ((w.commits / mx) * 100).toFixed(0) + '%',
@@ -155,7 +187,10 @@ const hs = computed(() => {
     f: { name: sf.path.split('/').pop(), path: sf.path, rank: `#${sf.rank} · ${m.label}` },
     cells,
     timeline,
-    timelineMsg: T && !T.historyAvailable ? NO_HISTORY : T ? (T.timeline ? '' : NO_HISTORY) : 'Loading…',
+    // The inspector timeline's "History unavailable" reason: the screen's
+    // issue, or the not-analysed copy when only this file's query says so.
+    timelineIssue: timeline ? null : off ? issue.value
+      : T ? historyUnavailable({ available: false, reason: null, message: null }) : null,
     months,
     openFile: () => store.openFileAt(sf.path),
     askFile: () => store.go('ask'),
@@ -170,12 +205,13 @@ const hs = computed(() => {
       <div style="font-family:var(--font-mono);font-size:.7rem;color:var(--om-text-muted)">Area = lines of code · colour = {{ hs.metricLabel }} · all history</div>
     </div>
     <div style="display:flex;gap:2px;padding:2px;border-radius:6px;background:var(--om-inset);border:1px solid var(--om-border)">
-      <button v-for="m in hs.metricTabs" :key="m.id" data-test="hs-metric" :disabled="m.disabled" :title="m.title" @click="m.pick" :style="{ border: 'none', fontFamily: 'inherit', fontSize: '.74rem', fontWeight: 500, padding: '5px 10px', borderRadius: '4px', cursor: m.disabled ? 'not-allowed' : 'pointer', opacity: m.disabled ? 0.45 : 1, background: m.bg, color: m.fg, whiteSpace: 'nowrap' }">{{ m.label }}</button>
+      <button v-for="m in hs.metricTabs" :key="m.id" data-test="hs-metric" :data-metric="m.id" :disabled="m.disabled" :title="m.title" @click="m.pick" :style="{ border: 'none', fontFamily: 'inherit', fontSize: '.74rem', fontWeight: 500, padding: '5px 10px', borderRadius: '4px', cursor: m.disabled ? 'not-allowed' : 'pointer', opacity: m.disabled ? 0.45 : 1, background: m.bg, color: m.fg, whiteSpace: 'nowrap' }">{{ m.label }}</button>
     </div>
     <select class="om-select om-select--md" disabled title="Analysis uses the full history"><option>All history</option></select>
   </div>
-  <div v-if="hs.noHistory" data-test="hs-no-history" style="padding:8px 20px;border-bottom:1px solid var(--om-border);font-size:.74rem;color:var(--om-text-muted);display:flex;align-items:center;gap:6px;flex-shrink:0">
-    <span class="mdi mdi-history" style="color:var(--om-warning)"></span>History unavailable — churn, code age and bug fixes need the repository's git history. Complexity still ranks.
+  <div v-if="hs.issue" data-test="hs-no-history" data-hotspots-history style="padding:6px 20px;border-bottom:1px solid var(--om-border);display:flex;flex-direction:column;gap:2px;flex-shrink:0">
+    <HistoryUnavailable compact :title="hs.issue.title" :reason="hs.issue.reason" />
+    <span style="font-size:.7rem;color:var(--om-text-muted)">Churn, code age and bug fixes need the repository's git history. Ranking by complexity only.</span>
   </div>
   <div v-if="!hs.has" data-test="hs-empty" style="flex:1;display:flex;align-items:center;justify-content:center;padding:40px;font-size:.85rem;color:var(--om-text-muted)">
     <span v-if="hs.loading"><span class="mdi mdi-loading mdi-spin"></span> Loading hotspots…</span>
@@ -224,15 +260,16 @@ const hs = computed(() => {
           <span style="font-size:.6rem;color:var(--om-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ m.u }}</span>
         </div>
       </div>
-      <div data-test="hs-timeline" style="padding:12px 16px;border-bottom:1px solid var(--om-border);display:flex;flex-direction:column;gap:8px">
+      <div data-test="hs-timeline" data-timeline style="padding:12px 16px;border-bottom:1px solid var(--om-border);display:flex;flex-direction:column;gap:8px">
         <span style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Change Timeline · 26 Weeks</span>
         <template v-if="hs.timeline">
           <div style="height:46px;display:flex;align-items:flex-end;gap:2px">
-            <div v-for="(w, i) in hs.timeline" :key="i" data-test="hs-week" :title="w.tip" :style="{ flex: 1, height: w.h, minHeight: '2px', background: w.bg, borderRadius: '1px' }"></div>
+            <div v-for="(w, i) in hs.timeline" :key="i" data-test="hs-week" data-week :title="w.tip" :style="{ flex: 1, height: w.h, minHeight: '2px', background: w.bg, borderRadius: '1px' }"></div>
           </div>
           <div style="display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:.58rem;color:var(--om-text-placeholder)"><span v-for="(mo, i) in hs.months" :key="i">{{ mo }}</span></div>
         </template>
-        <span v-else style="font-size:.72rem;color:var(--om-text-muted)">{{ hs.timelineMsg }}</span>
+        <HistoryUnavailable v-else-if="hs.timelineIssue" compact :title="hs.timelineIssue.title" :reason="hs.timelineIssue.reason" />
+        <span v-else style="font-size:.72rem;color:var(--om-text-muted)">Loading…</span>
       </div>
       <div data-test="hs-authors" style="padding:12px 16px;border-bottom:1px solid var(--om-border);display:flex;flex-direction:column;gap:7px">
         <span style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Top Authors</span>

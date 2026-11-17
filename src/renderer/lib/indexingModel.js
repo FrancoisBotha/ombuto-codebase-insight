@@ -61,7 +61,11 @@ export function runFromStatus(status) {
     const st = newStage(s.stage);
     st.status = s.status || 'pending';
     st.rowsWritten = s.rowsWritten ?? null;
-    st.error = s.error ?? null;
+    // pipeline_stage.error on a skipped stage is the skip reason (e.g. a
+    // shallow clone), an explanation rather than an error: keep it where
+    // STAGE_SKIPPED puts it, in `message`.
+    if (st.status === 'skipped') st.message = s.error ?? null;
+    else st.error = s.error ?? null;
     if (st.status === 'done' && Number.isFinite(st.rowsWritten)) {
       st.done = st.rowsWritten;
       st.total = st.rowsWritten;
