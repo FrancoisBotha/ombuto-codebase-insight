@@ -30,6 +30,10 @@ const IPC = {
   INVENTORY_SYMBOLS: 'inventory:symbols',
   SETTINGS_THRESHOLDS_GET: 'settings:thresholds:get',
   SETTINGS_THRESHOLDS_SET: 'settings:thresholds:set',
+  HOTSPOTS: 'hotspots:summary',
+  FILE_TIMELINE: 'hotspots:file-timeline',
+  FILE_HISTORY: 'files:history',
+  HISTORY_STATUS: 'history:status',
 };
 
 /**
@@ -74,6 +78,28 @@ const IPC = {
  *                                       startLine: number, endLine: number, lines: number, cyclomatic: number|null }>,
  *             languageUnits: Array<{ language: string|null, symbols: number, exports: number, kinds: Record<string, number> }> }} InventorySymbols
  *
+ * @typedef {'churn_x_complexity'|'churn'|'complexity'|'code_age'|'bug_fixes'} HotspotMetric
+ * @typedef {{ rank: number, path: string, modulePath: string, language: string|null, lines: number, loc: number,
+ *             functionCount: number, complexitySum: number, complexityMax: number,
+ *             churnCommits: number|null, churnLines: number|null, firstCommitAt: number|null, lastCommitAt: number|null,
+ *             codeAgeDays: number|null, fixCommits: number|null, isTest: boolean, isGenerated: boolean,
+ *             metrics: Record<HotspotMetric, number|null> }} HotspotFile
+ * @typedef {{ commitSha: string, metric: HotspotMetric, historyAvailable: boolean, headCommittedAt: number|null,
+ *             fixKeywords: string[], files: HotspotFile[] }} Hotspots
+ * @typedef {{ commitSha: string, path: string, modulePath: string, language: string|null, lines: number, loc: number,
+ *             functionCount: number, complexitySum: number, complexityMax: number, historyAvailable: boolean,
+ *             headCommittedAt: number|null, churnCommits: number|null, churnLines: number|null,
+ *             firstCommitAt: number|null, lastCommitAt: number|null, codeAgeDays: number|null,
+ *             fixCommits: number|null, fixRatio: number|null,
+ *             timeline: Array<{ weekStart: number, weekEnd: number, commits: number }> | null }} FileTimeline
+ * @typedef {{ commitSha: string, path: string, historyAvailable: boolean,
+ *             months: Array<{ month: string, commits: number }>,
+ *             commits: Array<{ sha: string, subject: string, authorName: string, authoredAt: number, committedAt: number,
+ *                              path: string, oldPath: string|null, changeType: string,
+ *                              linesAdded: number|null, linesDeleted: number|null, isFix: boolean }> }} FileHistory
+ * @typedef {{ commitSha: string, available: boolean, reason: 'shallow'|'git_error'|'not_analysed'|null,
+ *             message: string|null, stageStatus: string|null }} HistoryStatus
+ *
  * @typedef {object} InsightApi
  * @property {() => Promise<{ name: string, version: string }>} getAppInfo
  * @property {{ minimize: () => void, toggleMaximize: () => void, close: () => void }} window
@@ -97,7 +123,13 @@ const IPC = {
  *   content: (path: string) => Promise<(FileSummary & { content: string|null }) | null>,
  *   search: (query: string, limit?: number) => Promise<FileSummary[]>,
  *   metrics: (path: string) => Promise<FileMetrics|null>,
+ *   history: (path: string) => Promise<FileHistory|null>,
  * }} files
+ * @property {{
+ *   summary: (options?: { metric?: HotspotMetric, limit?: number }) => Promise<Hotspots|null>,
+ *   fileTimeline: (path: string) => Promise<FileTimeline|null>,
+ * }} hotspots
+ * @property {{ status: () => Promise<HistoryStatus|null> }} history
  * @property {{ summary: (options?: { warn?: number, critical?: number, limit?: number, moduleLimit?: number, tailLimit?: number }) => Promise<ComplexitySummary|null> }} complexity
  * @property {{ thresholds: () => Promise<'10/20'|'15/30'>, setThresholds: (preset: '10/20'|'15/30') => Promise<'10/20'|'15/30'> }} settings
  */
@@ -145,6 +177,14 @@ const api = {
     content: (filePath) => ipcRenderer.invoke(IPC.FILE_CONTENT, filePath),
     search: (query, limit) => (limit === undefined ? ipcRenderer.invoke(IPC.FILE_SEARCH, query) : ipcRenderer.invoke(IPC.FILE_SEARCH, query, limit)),
     metrics: (filePath) => ipcRenderer.invoke(IPC.FILE_METRICS, filePath),
+    history: (filePath) => ipcRenderer.invoke(IPC.FILE_HISTORY, filePath),
+  },
+  hotspots: {
+    summary: (options) => (options === undefined ? ipcRenderer.invoke(IPC.HOTSPOTS) : ipcRenderer.invoke(IPC.HOTSPOTS, options)),
+    fileTimeline: (filePath) => ipcRenderer.invoke(IPC.FILE_TIMELINE, filePath),
+  },
+  history: {
+    status: () => ipcRenderer.invoke(IPC.HISTORY_STATUS),
   },
   complexity: {
     summary: (options) => (options === undefined ? ipcRenderer.invoke(IPC.COMPLEXITY) : ipcRenderer.invoke(IPC.COMPLEXITY, options)),

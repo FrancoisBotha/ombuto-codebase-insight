@@ -25,6 +25,14 @@
 //                     largest functions, per-language units               (FR-015)
 //   SETTINGS_THRESHOLDS_GET → the Complexity thresholds preset, '10/20' | '15/30' (FR-014)
 //   SETTINGS_THRESHOLDS_SET (preset) → stores it in main's electron-store settings
+//
+// Epic 3 channels (read-only, over metric_file and raw_commit / raw_commit_file;
+// see src/main/queries/historyQueries.js). All scoped to the analysed commit;
+// without history they return nulls / empty lists, never an error:
+//   HOTSPOTS          ({ metric, limit }) → ranked files with every metric value (FR-020)
+//   FILE_TIMELINE     (path) → inspector cells and the 26-week change timeline   (FR-021)
+//   FILE_HISTORY      (path) → monthly change counts and the commit list          (FR-022)
+//   HISTORY_STATUS    → whether history is available and, if not, why            (FR-023)
 export const IPC = Object.freeze({
   APP_INFO: 'app:info',
   WINDOW_MINIMIZE: 'window:minimize',
@@ -48,6 +56,10 @@ export const IPC = Object.freeze({
   INVENTORY_SYMBOLS: 'inventory:symbols',
   SETTINGS_THRESHOLDS_GET: 'settings:thresholds:get',
   SETTINGS_THRESHOLDS_SET: 'settings:thresholds:set',
+  HOTSPOTS: 'hotspots:summary',
+  FILE_TIMELINE: 'hotspots:file-timeline',
+  FILE_HISTORY: 'files:history',
+  HISTORY_STATUS: 'history:status',
 });
 
 // Messages between main and the pipeline worker (utilityProcess).

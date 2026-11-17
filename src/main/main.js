@@ -22,6 +22,7 @@ import { getInventory } from './queries/inventoryQueries.js';
 import { getFileTree, getFileContent, searchFilePaths } from './queries/fileQueries.js';
 import { getComplexity, getFileMetrics } from './queries/complexityQueries.js';
 import { getInventorySymbols } from './queries/symbolQueries.js';
+import { getHotspots, getFileTimeline, getFileHistory, getHistoryStatus } from './queries/historyQueries.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const devServerUrl = process.env.VITE_DEV_SERVER_URL;
@@ -247,6 +248,32 @@ ipcMain.handle(IPC.FILE_METRICS, (_e, filePath) => {
 ipcMain.handle(IPC.INVENTORY_SYMBOLS, (_e, options) =>
   query((db, repo) => getInventorySymbols(db, repo.headSha, { largestLimit: optionalLimit(options?.largestLimit) })),
 );
+
+// --- Hotspots, file timeline, file history, history status (epic 3) ----------
+// Scoped to the analysed commit. Without history they return nulls / empty
+// lists (the screens show "History unavailable"); an unknown metric falls
+// back to churn × complexity.
+
+ipcMain.handle(IPC.HOTSPOTS, (_e, options) =>
+  query((db, repo) =>
+    getHotspots(db, repo.headSha, {
+      metric: typeof options?.metric === 'string' ? options.metric : undefined,
+      limit: optionalLimit(options?.limit),
+    }),
+  ),
+);
+
+ipcMain.handle(IPC.FILE_TIMELINE, (_e, filePath) => {
+  requireString(filePath, 'path');
+  return query((db, repo) => getFileTimeline(db, repo.headSha, filePath));
+});
+
+ipcMain.handle(IPC.FILE_HISTORY, (_e, filePath) => {
+  requireString(filePath, 'path');
+  return query((db, repo) => getFileHistory(db, repo.headSha, filePath));
+});
+
+ipcMain.handle(IPC.HISTORY_STATUS, () => query((db, repo) => getHistoryStatus(db, repo.headSha)));
 
 // --- Settings: the Complexity thresholds preset (FR-014) ----------------------
 // Persisted with electron-store so the choice survives a restart. The store

@@ -45,6 +45,8 @@ export function makeTempDb() {
  *                binary?: boolean, generated?: boolean, content?: string|null, sha?: string}>} opts.files
  * @param {'done'|'failed'|'running'|null} [opts.runStatus='done']  null = no pipeline_run row
  * @param {string|null} [opts.runError]
+ * @param {Record<string, {status: string, error?: string|null}>} [opts.stages]  per-stage overrides
+ *        (e.g. `{ extract_history: { status: 'skipped', error: SHALLOW_REASON } }`)
  * @returns {{runId: number|null}}
  */
 export function seedCommit(db, opts) {
@@ -56,6 +58,7 @@ export function seedCommit(db, opts) {
     files,
     runStatus = 'done',
     runError = null,
+    stages = {},
   } = opts;
 
   const insertSnapshot = db.prepare(`
@@ -99,7 +102,9 @@ export function seedCommit(db, opts) {
       const stageStatus = runStatus === 'done' ? 'done' : runStatus === 'failed' ? 'failed' : 'running';
       insertStage.run(runId, 'extract_files', stageStatus, analysedAt, finished, files.length, runStatus === 'failed' ? runError : null);
       for (const s of ['extract_history', 'transform', 'deps_secrets', 'load_reporting', 'ai_enrichment']) {
-        insertStage.run(runId, s, runStatus === 'running' ? 'pending' : 'skipped', finished, finished, null, null);
+        const o = stages[s];
+        if (o) insertStage.run(runId, s, o.status, finished, finished, null, o.error ?? null);
+        else insertStage.run(runId, s, runStatus === 'running' ? 'pending' : 'skipped', finished, finished, null, null);
       }
     }
     return { runId };
@@ -153,9 +158,52 @@ export function seedSymbol(db, s) {
  * Transform stage in one transaction, so query tests see exactly what the
  * pipeline produces.
  */
-export async function seedMetrics(db, commitSha) {
+export async function seedMetrics(db, commitSha, { runId = null } = {}) {
   const { runTransform } = await import('../../../../src/worker/stages/transform.js');
-  return db.transaction(() => runTransform({ db, commitSha }))();
+  return db.transaction(() => runTransform({ db, commitSha, runId }))();
+}
+
+/**
+ * Seeds git history the way Extract history writes it: raw_author (authors
+ * upserted by name + email), raw_commit and raw_commit_file. Commits are
+ * given oldest or newest first, in any order; parents are by sha.
+ *
+ * @param {import('better-sqlite3').Database} db
+ * @param {Array<{sha: string, parents?: string[], author?: string, email?: string, committedAt: number,
+ *                authoredAt?: number, subject: string, body?: string|null,
+ *                files?: Array<{path: string, oldPath?: string|null, changeType?: string,
+ *                               added?: number|null, deleted?: number|null}>}>} commits
+ */
+export function seedHistory(db, commits) {
+  const upsertAuthor = db.prepare(
+    `INSERT INTO raw_author (name, email) VALUES (?, ?)
+     ON CONFLICT(name, email) DO UPDATE SET name = excluded.name RETURNING id`,
+  );
+  const insertCommit = db.prepare(
+    `INSERT INTO raw_commit (sha, author_id, committer_id, authored_at, committed_at, parent_shas, subject, body)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  const insertFile = db.prepare(
+    `INSERT INTO raw_commit_file (commit_sha, path, old_path, change_type, lines_added, lines_deleted)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+  );
+  db.transaction(() => {
+    for (const c of commits) {
+      const name = c.author ?? 'Ada';
+      const { id } = upsertAuthor.get(name, c.email ?? `${name.toLowerCase().replace(/\s+/g, '.')}@example.com`);
+      insertCommit.run(c.sha, id, id, c.authoredAt ?? c.committedAt, c.committedAt, (c.parents ?? []).join(' '), c.subject, c.body ?? null);
+      for (const f of c.files ?? []) {
+        insertFile.run(
+          c.sha,
+          f.path,
+          f.oldPath ?? null,
+          f.changeType ?? 'M',
+          f.added === undefined ? 0 : f.added,
+          f.deleted === undefined ? 0 : f.deleted,
+        );
+      }
+    }
+  })();
 }
 
 function guessLanguage(p) {

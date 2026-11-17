@@ -102,6 +102,25 @@ describe('preload bridge', () => {
     ]);
   });
 
+  it('routes the epic 3 history queries to their channels, passing options only when given', async () => {
+    expect(typeof api.hotspots.summary).toBe('function');
+    expect(typeof api.hotspots.fileTimeline).toBe('function');
+    expect(typeof api.files.history).toBe('function');
+    expect(typeof api.history.status).toBe('function');
+    await api.hotspots.summary();
+    await api.hotspots.summary({ metric: 'churn', limit: 50 });
+    await api.hotspots.fileTimeline('src/a.js');
+    await api.files.history('src/a.js');
+    await api.history.status();
+    expect(invoke.mock.calls).toEqual([
+      [IPC.HOTSPOTS],
+      [IPC.HOTSPOTS, { metric: 'churn', limit: 50 }],
+      [IPC.FILE_TIMELINE, 'src/a.js'],
+      [IPC.FILE_HISTORY, 'src/a.js'],
+      [IPC.HISTORY_STATUS],
+    ]);
+  });
+
   it('routes the Complexity thresholds setting to main (FR-014)', async () => {
     expect(typeof api.settings.thresholds).toBe('function');
     expect(typeof api.settings.setThresholds).toBe('function');

@@ -39,6 +39,13 @@ describe('ipcChannels', () => {
     expect(IPC.SETTINGS_THRESHOLDS_SET).toBe('settings:thresholds:set');
   });
 
+  it('defines the epic 3 read-only history query channels', () => {
+    expect(IPC.HOTSPOTS).toBe('hotspots:summary');
+    expect(IPC.FILE_TIMELINE).toBe('hotspots:file-timeline');
+    expect(IPC.FILE_HISTORY).toBe('files:history');
+    expect(IPC.HISTORY_STATUS).toBe('history:status');
+  });
+
   it('keeps renderer channels distinct from worker message types', () => {
     const ipc = new Set(Object.values(IPC));
     for (const msg of Object.values(WORKER_MSG)) expect(ipc.has(msg), msg).toBe(false);
