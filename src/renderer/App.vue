@@ -42,6 +42,9 @@ const VIEWS = {
   file: FileView, report: ReportView, settings: SettingsView,
 };
 const view = computed(() => VIEWS[store.scr] || WelcomeView);
+// Keyed by repo as well as screen, so switching repos on the same screen
+// remounts it and it reloads the new repo's data (OPINV-009).
+const viewKey = computed(() => (repoStore.repo?.repoId || '') + ':' + store.scr);
 const hasRepo = computed(() => store.scr !== 'welcome');
 
 const sb = computed(() => {
@@ -98,7 +101,7 @@ onBeforeUnmount(() => {
     <div style="flex:1;display:flex;min-height:0">
       <AppSidebar v-if="hasRepo" />
       <div style="flex:1;min-width:0;display:flex;flex-direction:column;min-height:0;background:var(--om-bg)">
-        <component :is="view" />
+        <component :is="view" :key="viewKey" />
       </div>
     </div>
     <div data-theme="dark">

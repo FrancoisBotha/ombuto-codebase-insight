@@ -14,6 +14,12 @@ import {
 } from '../data/insightData.js';
 import { emptyRun, runFromStatus, applyRunEvent, overallProgress, canExplore, readyItems } from '../lib/indexingModel.js';
 
+// UI state in insightStore that points into the open repo's data (selected
+// file, explorer folders and filter, palette file hits, Complexity selection,
+// Size & Inventory language). Cleared when another repo opens so nothing from
+// the previous repo survives a switch (OPINV-009).
+const REPO_KEYED_STATE = ['fsel', 'topen', 'tq', 'palFiles', 'cxSel', 'cxF', 'unitLang'];
+
 export const useRepoStore = defineStore('repo', () => {
   const insight = useInsightStore();
 
@@ -114,10 +120,17 @@ export const useRepoStore = defineStore('repo', () => {
       return result;
     }
     openError.value = null;
+    if (repo.value?.repoId !== result.repo?.repoId) {
+      // Switching repos: drop everything that described the previous one.
+      info.value = null;
+      insight.setState(Object.fromEntries(REPO_KEYED_STATE.map((k) => [k, undefined])));
+    }
     repo.value = result.repo;
     run.value = result.status === 'ready' ? runFromStatus(result.run) : emptyRun();
     await loadInfo();
     insight.go(result.status === 'ready' ? 'inventory' : 'indexing');
+    // The open moved this repo to the top of recents (sidebar switcher order).
+    loadRecents();
     return result;
   }
 

@@ -1,6 +1,6 @@
 <script setup>
 // Sidebar navigation (prototype lines 60–130).
-import { computed } from 'vue';
+import { computed, ref, onBeforeUnmount } from 'vue';
 import { useInsightStore } from '../../stores/insightStore.js';
 import { useRepoStore } from '../../stores/repoStore.js';
 import { NAV } from '../../lib/constants.js';
@@ -43,15 +43,88 @@ const settingsCCls = computed(() => 'om-collapsed-item' + (store.scr === 'settin
 const toggleDrawer = () => store.setState((s) => ({ collapsed: !s.collapsed }));
 const goSettings = () => store.go('settings');
 const reanalyse = () => repoStore.refresh();
+
+// --- Repository switcher (OPINV-009) -------------------------------------------
+// The Repository header (or the collapsed rail's repo icon) opens a menu of the
+// recent repositories, plus Open Folder… and All repositories… (Welcome). The
+// menu is position:fixed so the sidebar's overflow:hidden doesn't clip it.
+const WAIT_HINT = 'Wait for the analysis to finish';
+const root = ref(null);
+const switcherOpen = ref(false);
+const menuPos = ref({ top: '0px', left: '0px' });
+const locked = computed(() => repoStore.indexing);
+
+const switcherRows = computed(() => {
+  const currentId = repoStore.repo?.repoId ?? null;
+  return repoStore.recents
+    .map((e, i) => ({ e, i }))
+    .sort((a, b) => (b.e.lastOpenedAt ?? 0) - (a.e.lastOpenedAt ?? 0) || a.i - b.i)
+    .map(({ e }) => {
+      const current = e.repoId === currentId;
+      const disabled = current || locked.value;
+      return {
+        id: e.repoId,
+        name: e.displayName || e.path,
+        path: e.path,
+        when: e.lastAnalysedAt ? 'Analysed ' + formatRelative(e.lastAnalysedAt) : 'Not analysed yet',
+        current,
+        disabled,
+        tip: current ? 'Current repository' : locked.value ? WAIT_HINT : e.path,
+        pick: () => {
+          if (disabled) return;
+          closeSwitcher();
+          repoStore.openPath(e.path);
+        },
+      };
+    });
+});
+
+function onDocMouseDown(e) {
+  if (root.value && !root.value.contains(e.target)) closeSwitcher();
+}
+function onDocKey(e) {
+  if (e.key === 'Escape') closeSwitcher();
+}
+function openSwitcher(anchor) {
+  const r = anchor?.getBoundingClientRect?.();
+  if (r) {
+    menuPos.value = S.collapsed
+      ? { top: r.top + 'px', left: r.right + 6 + 'px' }
+      : { top: r.bottom + 4 + 'px', left: r.left + 'px' };
+  }
+  switcherOpen.value = true;
+  repoStore.loadRecents();
+  document.addEventListener('mousedown', onDocMouseDown);
+  window.addEventListener('keydown', onDocKey);
+}
+function closeSwitcher() {
+  switcherOpen.value = false;
+  document.removeEventListener('mousedown', onDocMouseDown);
+  window.removeEventListener('keydown', onDocKey);
+}
+const toggleSwitcher = (e) => (switcherOpen.value ? closeSwitcher() : openSwitcher(e?.currentTarget));
+const switcherOpenFolder = () => {
+  if (locked.value) return;
+  closeSwitcher();
+  repoStore.openDialog();
+};
+const switcherAll = () => {
+  closeSwitcher();
+  store.go('welcome');
+};
+onBeforeUnmount(closeSwitcher);
 </script>
 
 <template>
-  <div :class="sidebarCls" style="height:auto">
+  <div ref="root" :class="sidebarCls" style="height:auto">
     <template v-if="!S.collapsed">
       <div style="display:flex;align-items:center;gap:8px;padding:10px 12px 10px 16px;border-bottom:1px solid rgba(255,255,255,.06);min-height:48px">
-        <div style="flex:1;min-width:0;display:flex;flex-direction:column">
+        <div data-sidebar-repo-header role="button" aria-haspopup="menu" :aria-expanded="switcherOpen ? 'true' : 'false'" title="Switch repository" @click="toggleSwitcher" style="flex:1;min-width:0;display:flex;flex-direction:column;cursor:pointer">
           <span style="font-size:.6rem;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:rgba(255,255,255,.3)">Repository</span>
-          <span data-sidebar-repo style="font-family:var(--font-mono);font-size:.78rem;color:rgba(255,255,255,.85);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ repoName }}</span>
+          <span style="display:flex;align-items:center;gap:4px;min-width:0">
+            <span data-sidebar-repo style="font-family:var(--font-mono);font-size:.78rem;color:rgba(255,255,255,.85);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ repoName }}</span>
+            <span class="mdi mdi-unfold-more-horizontal" style="font-size:.85rem;color:rgba(255,255,255,.35)"></span>
+          </span>
         </div>
         <span data-health-pill style="font-family:var(--font-mono);font-size:.7rem;font-weight:600;padding:1px 6px;border-radius:999px;background:var(--om-tone-neutral-bg);color:var(--om-tone-neutral-fg)" title="Health score">—</span>
         <button class="om-ghost-icon" @click="toggleDrawer" title="Collapse  ⌘B"><span class="mdi mdi-chevron-double-left"></span></button>
@@ -83,10 +156,38 @@ const reanalyse = () => repoStore.refresh();
       <div style="display:flex;justify-content:center;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.06)">
         <button class="om-ghost-icon" @click="toggleDrawer" title="Expand  ⌘B"><span class="mdi mdi-chevron-double-right"></span></button>
       </div>
+      <div data-rail-repo :class="'om-collapsed-item' + (switcherOpen ? ' is-active' : '')" @click="toggleSwitcher" :title="'Repository: ' + repoName" style="margin-top:6px"><span class="mdi mdi-source-repository"></span></div>
       <div style="flex:1;padding:6px 0">
         <div v-for="n in nav" :key="n.id" :class="n.ccls" @click="n.go" :title="n.tip"><span :class="'mdi mdi-' + n.icon"></span></div>
       </div>
       <div :class="settingsCCls" @click="goSettings" title="Settings  ⌘," style="margin-bottom:8px"><span class="mdi mdi-cog-outline"></span></div>
     </template>
+    <div v-if="switcherOpen" data-repo-switcher role="menu" :style="{ position: 'fixed', top: menuPos.top, left: menuPos.left, zIndex: 1250, width: '320px', maxHeight: '60vh', overflow: 'auto', background: 'var(--om-dialog)', border: '1px solid var(--om-border)', borderRadius: '8px', boxShadow: '0 4px 20px rgba(0,0,0,.5)', padding: '6px', color: 'var(--om-text)' }">
+      <div style="padding:6px 8px 4px;font-size:.6rem;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--om-text-muted)">Recent repositories</div>
+      <div v-if="locked" data-switcher-hint style="display:flex;align-items:center;gap:6px;padding:4px 8px 6px;font-size:.7rem;color:var(--om-text-muted)"><span class="mdi mdi-loading mdi-spin" style="color:var(--om-teal)"></span>{{ WAIT_HINT }}</div>
+      <div v-if="switcherRows.length === 0" style="padding:6px 8px;font-size:.75rem;color:var(--om-text-muted)">No recent repositories.</div>
+      <div v-for="r in switcherRows" :key="r.id" data-switcher-recent role="menuitem" :data-current="r.current ? '' : undefined" :aria-disabled="r.disabled ? 'true' : 'false'" :title="r.tip" @click="r.pick"
+        :style="{ display: 'flex', alignItems: 'center', gap: '8px', padding: '6px 8px', borderRadius: '6px', cursor: r.disabled ? 'default' : 'pointer', background: r.current ? 'var(--om-mint-tint)' : 'transparent', opacity: r.disabled && !r.current ? 0.5 : 1 }">
+        <span :class="'mdi ' + (r.current ? 'mdi-check' : 'mdi-source-repository')" :style="{ color: r.current ? 'var(--om-mint)' : 'var(--om-text-muted)', fontSize: '1rem' }"></span>
+        <span style="flex:1;min-width:0;display:flex;flex-direction:column">
+          <span style="display:flex;align-items:center;gap:6px;min-width:0">
+            <span style="font-family:var(--font-mono);font-size:.78rem;color:var(--om-text-strong);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ r.name }}</span>
+            <span v-if="r.current" style="font-size:.6rem;padding:0 5px;border-radius:999px;background:var(--om-tone-neutral-bg);color:var(--om-tone-neutral-fg)">Current</span>
+          </span>
+          <span style="font-family:var(--font-mono);font-size:.65rem;color:var(--om-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ r.path }}</span>
+          <span style="font-size:.65rem;color:var(--om-text-muted)">{{ r.when }}</span>
+        </span>
+      </div>
+      <div style="height:1px;background:var(--om-border);margin:6px 2px"></div>
+      <div data-switcher-open-folder role="menuitem" :aria-disabled="locked ? 'true' : 'false'" :title="locked ? WAIT_HINT : 'Open Folder…  ⌘O'" @click="switcherOpenFolder" :style="{ display: 'flex', alignItems: 'center', gap: '8px', padding: '6px 8px', borderRadius: '6px', cursor: locked ? 'default' : 'pointer', opacity: locked ? 0.5 : 1, fontSize: '.8rem' }">
+        <span class="mdi mdi-folder-open-outline" style="color:var(--om-text-muted);font-size:1rem"></span>
+        <span style="flex:1">Open Folder…</span>
+        <span style="font-family:var(--font-mono);font-size:.6rem;color:var(--om-text-muted)">⌘O</span>
+      </div>
+      <div data-switcher-all role="menuitem" @click="switcherAll" style="display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;cursor:pointer;font-size:.8rem">
+        <span class="mdi mdi-view-list-outline" style="color:var(--om-text-muted);font-size:1rem"></span>
+        <span style="flex:1">All repositories…</span>
+      </div>
+    </div>
   </div>
 </template>

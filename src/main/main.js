@@ -14,6 +14,7 @@ import { checkGit } from '../shared/git/checkGit.js';
 import { configureInsightDb, openInsightDb, removeRepoData } from '../shared/db/insightDb.js';
 import { openRecentsStore } from './repo/recentsStore.js';
 import { createRepoOpener } from './repo/openRepo.js';
+import { createGuardedOpen } from './repo/openGuard.js';
 import { createWorkerManager } from './pipeline/workerManager.js';
 import { getRepoInfo, getRunStatus } from './queries/repoQueries.js';
 import { getInventory } from './queries/inventoryQueries.js';
@@ -27,6 +28,8 @@ const devServerUrl = process.env.VITE_DEV_SERVER_URL;
 let recents = null;
 let opener = null;
 let workerManager = null;
+/** opener.open behind the busy guard: no switching repos mid-run (OPINV-009). */
+let guardedOpen = null;
 
 // --- current repo session ------------------------------------------------------
 // One readonly connection to the open repo's insight.db, opened lazily (the
@@ -144,7 +147,9 @@ ipcMain.handle(IPC.REPO_OPEN_DIALOG, async (e) => {
 ipcMain.handle(IPC.REPO_OPEN_PATH, (_e, folderPath) => openRepo(requireString(folderPath, 'path')));
 
 async function openRepo(folderPath) {
-  const result = await opener.open(folderPath);
+  // Refuses with { ok: false, reason: 'busy', message } while another repo's
+  // run is in flight (same pattern as RECENTS_REMOVE).
+  const result = await guardedOpen(folderPath);
   // The session follows the opener: a new repo gets a fresh readonly connection.
   if (result.ok && session.repoId !== result.repo.repoId) closeSessionDb();
   return result;
@@ -257,6 +262,7 @@ app.whenReady().then(async () => {
     userDataPath,
     startRun: (msg) => workerManager.startRun(msg),
   });
+  guardedOpen = createGuardedOpen({ workerManager, open: (folderPath) => opener.open(folderPath) });
 
   createWindow();
   app.on('activate', () => {
