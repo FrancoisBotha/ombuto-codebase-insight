@@ -9,6 +9,10 @@
 //   name, host name, repo path or any other identifier is sent, and the only
 //   headers are User-Agent, Accept and (for POST) Content-Type.
 //
+// `getText` (DEPHL-005) returns the body unparsed plus the response headers
+// as a plain lower-cased object, for registries that answer in XML or plain
+// text (Maven Central, the Go module proxy). It sends `Accept: */*`.
+//
 // Failures are thrown as LookupHttpError with a `kind` of network | timeout |
 // http | parse so callers can turn them into "not checked" plus a reason.
 // `fetch`, `now` and `sleep` are injectable; tests never touch the network.
@@ -48,7 +52,7 @@ function describeCause(err) {
  * @param {() => number} [options.now=Date.now]   milliseconds
  * @param {(ms: number) => Promise<void>} [options.sleep]
  * @returns {{getJson: (url: string) => Promise<any>, postJson: (url: string, body: unknown) => Promise<any>,
- *            timeoutMs: number}}
+ *            getText: (url: string) => Promise<{text: string, headers: Record<string, string>}>, timeoutMs: number}}
  */
 export function createHttpClient({
   fetch = globalThis.fetch,
@@ -73,9 +77,9 @@ export function createHttpClient({
     return turn;
   }
 
-  async function request(url, { method = 'GET', body } = {}) {
+  async function request(url, { method = 'GET', body, raw = false } = {}) {
     await takeSlot();
-    const headers = { 'User-Agent': LOOKUP_USER_AGENT, Accept: 'application/json' };
+    const headers = { 'User-Agent': LOOKUP_USER_AGENT, Accept: raw ? '*/*' : 'application/json' };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
 
     const controller = new AbortController();
@@ -110,6 +114,13 @@ export function createHttpClient({
         status: response.status,
       });
     }
+    if (raw) {
+      const out = {};
+      response.headers?.forEach?.((value, name) => {
+        out[name.toLowerCase()] = value;
+      });
+      return { text, headers: out };
+    }
     try {
       return JSON.parse(text);
     } catch (err) {
@@ -121,5 +132,6 @@ export function createHttpClient({
     timeoutMs,
     getJson: (url) => request(url),
     postJson: (url, body) => request(url, { method: 'POST', body }),
+    getText: (url) => request(url, { raw: true }),
   };
 }

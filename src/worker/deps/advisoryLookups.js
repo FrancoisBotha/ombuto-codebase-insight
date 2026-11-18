@@ -33,7 +33,8 @@ const keyOf = (p) => `${p.ecosystem}\u0000${p.package}\u0000${p.version}`;
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const errorMessage = (err) => (err instanceof Error ? err.message || String(err) : String(err));
 
-function packagesFor(db, blobShas) {
+/** Distinct (ecosystem, package, version) triples in the given lockfile blobs. Shared with registryLookups.js. */
+export function lockfilePackages(db, blobShas) {
   if (!blobShas || blobShas.length === 0) return [];
   return db
     .prepare(
@@ -65,7 +66,7 @@ function asArray(v) {
 export function runAdvisoryLookups(ctx, { blobShas, lookupAdvisories = null, now = nowSeconds, freshnessSeconds = ADVISORY_FRESHNESS_SECONDS } = {}) {
   const { db } = ctx;
   const progress = typeof ctx.progress === 'function' ? ctx.progress : () => {};
-  const packages = packagesFor(db, blobShas);
+  const packages = lockfilePackages(db, blobShas);
   const total = packages.length;
   const none = (notChecked) => ({ rowsWritten: 0, packages: total, checked: total - notChecked, notChecked, warning: null });
   if (total === 0) return none(0);

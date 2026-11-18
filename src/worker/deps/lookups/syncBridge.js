@@ -14,6 +14,7 @@ import { Worker, MessageChannel, receiveMessageOnPort } from 'node:worker_thread
 
 const WORKER_URL = new URL('./syncWorker.js', import.meta.url);
 const OSV_CLIENT_URL = new URL('./osvClient.js', import.meta.url).href;
+const REGISTRY_CLIENTS_URL = new URL('./registries/index.js', import.meta.url).href;
 
 /**
  * Upper bound on a whole advisory lookup (all batches and advisory details).
@@ -91,5 +92,28 @@ export function createSyncAdvisoryLookup({
     const out = runInWorkerSync(moduleUrl, exportName, { packages: plain, knownAdvisoryIds: [...knownAdvisoryIds] }, { timeoutMs });
     if (out.ok) return out.value;
     return { results: [], advisories: [], failed: plain, errors: [`OSV.dev lookups failed: ${out.error}`] };
+  };
+}
+
+/**
+ * The synchronous registry lookup the deps_secrets stage uses in the real
+ * worker (DEPHL-005): runs registries/index.js lookupRegistriesOnline in a
+ * worker thread. A failed or timed-out worker leaves every package not
+ * checked with the reason.
+ *
+ * @param {{moduleUrl?: string, exportName?: string, timeoutMs?: number}} [options]  overrides for tests
+ * @returns {(packages: Array<{ecosystem: string, package: string, version: string}>) =>
+ *            Awaited<ReturnType<typeof import('./registries/index.js').lookupRegistries>>}
+ */
+export function createSyncRegistryLookup({
+  moduleUrl = REGISTRY_CLIENTS_URL,
+  exportName = 'lookupRegistriesOnline',
+  timeoutMs = DEFAULT_LOOKUP_DEADLINE_MS,
+} = {}) {
+  return (packages) => {
+    const plain = packages.map((p) => ({ ecosystem: p.ecosystem, package: p.package, version: p.version }));
+    const out = runInWorkerSync(moduleUrl, exportName, { packages: plain }, { timeoutMs });
+    if (out.ok) return out.value;
+    return { packages: [], versions: [], failed: plain, errors: [`registry lookups failed: ${out.error}`] };
   };
 }

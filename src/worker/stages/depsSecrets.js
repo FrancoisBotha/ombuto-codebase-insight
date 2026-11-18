@@ -14,8 +14,13 @@
 // no lookup wired in, so it never touches the network (tests use it); the
 // real worker (src/worker/pipeline.js) swaps in
 // `createDepsSecretsStage({ lookupAdvisories: createSyncAdvisoryLookup() })`.
-// Registry lookups (FR-051) and secret scanning (epic 9) arrive in later
-// tickets.
+//
+// Registry lookups (DEPHL-005, FR-051): likewise, the commit's package
+// versions are looked up on npm, PyPI, Maven Central, NuGet, the Go proxy and
+// crates.io into raw_package / raw_package_version, with a freshness cache;
+// see src/worker/deps/registryLookups.js. The real worker wires in
+// `lookupRegistries: createSyncRegistryLookup()` too.
+// Secret scanning (epic 9) arrives in a later ticket.
 //
 // Runs synchronously inside the runner's transaction. Returns
 // `{ rowsWritten }`, or `{ rowsWritten, warning }` when some lockfile could
@@ -23,6 +28,7 @@
 // fails the run.
 import { extractLockfiles } from '../deps/extractLockfiles.js';
 import { runAdvisoryLookups } from '../deps/advisoryLookups.js';
+import { runRegistryLookups } from '../deps/registryLookups.js';
 
 export const DEPS_SECRETS_STAGE_ID = 'deps_secrets';
 
@@ -30,9 +36,10 @@ export const DEPS_SECRETS_STAGE_ID = 'deps_secrets';
  * @param {{db: import('better-sqlite3').Database, commitSha: string, onlineLookups?: boolean,
  *          isExcluded?: (path: string) => boolean, progress?: Function}} ctx
  * @param {{registry?: object, warn?: (message: string) => void,
- *          lookupAdvisories?: Function|null, now?: () => number}} [deps]
- *        lookupAdvisories: synchronous OSV lookup (see advisoryLookups.js); none = no network lookups.
- *        now: seconds, for the advisory cache (tests).
+ *          lookupAdvisories?: Function|null, lookupRegistries?: Function|null, now?: () => number}} [deps]
+ *        lookupAdvisories: synchronous OSV lookup (see advisoryLookups.js); none = no advisory lookups.
+ *        lookupRegistries: synchronous registry lookup (see registryLookups.js); none = no registry lookups.
+ *        now: seconds, for the lookup caches (tests).
  * @returns {{rowsWritten: number, warning?: string}}
  */
 export function runDepsSecrets(ctx, deps = {}) {
@@ -42,15 +49,20 @@ export function runDepsSecrets(ctx, deps = {}) {
     lookupAdvisories: deps.lookupAdvisories ?? null,
     ...(deps.now ? { now: deps.now } : {}),
   });
-  const rowsWritten = lockfiles.rowsWritten + advisories.rowsWritten;
-  const warnings = [lockfiles.warning, advisories.warning].filter(Boolean);
+  const registries = runRegistryLookups(ctx, {
+    blobShas: lockfiles.blobShas,
+    lookupRegistries: deps.lookupRegistries ?? null,
+    ...(deps.now ? { now: deps.now } : {}),
+  });
+  const rowsWritten = lockfiles.rowsWritten + advisories.rowsWritten + registries.rowsWritten;
+  const warnings = [lockfiles.warning, advisories.warning, registries.warning].filter(Boolean);
   return warnings.length ? { rowsWritten, warning: warnings.join('; ') } : { rowsWritten };
 }
 
 /**
  * Builds the stage with its online lookups wired in.
  *
- * @param {{lookupAdvisories?: Function|null, now?: () => number}} [deps]
+ * @param {{lookupAdvisories?: Function|null, lookupRegistries?: Function|null, now?: () => number}} [deps]
  */
 export function createDepsSecretsStage(deps = {}) {
   return Object.freeze({

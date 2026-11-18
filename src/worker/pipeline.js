@@ -14,7 +14,7 @@ import { runPipeline } from './stageRunner.js';
 import { STAGES } from './stages/index.js';
 import { ensureGrammarsLoaded } from './parse/grammarLoader.js';
 import { createDepsSecretsStage, DEPS_SECRETS_STAGE_ID } from './stages/depsSecrets.js';
-import { createSyncAdvisoryLookup } from './deps/lookups/syncBridge.js';
+import { createSyncAdvisoryLookup, createSyncRegistryLookup } from './deps/lookups/syncBridge.js';
 
 function errorMessage(err) {
   return err instanceof Error ? err.message || String(err) : String(err);
@@ -91,12 +91,16 @@ export function attachWorker(port, { stages = STAGES, openDb = openInsightDb, re
 
 /**
  * The stage list the real worker runs: the registry, with the deps_secrets
- * stage given its online OSV lookup (DEPHL-004). Only here does the pipeline
- * get network access; the stage still sends nothing when the run's
- * onlineLookups flag is off.
+ * stage given its online OSV lookup (DEPHL-004) and registry lookup
+ * (DEPHL-005). Only here does the pipeline get network access; the stage
+ * still sends nothing when the run's onlineLookups flag is off. When
+ * `lookups` is passed, a lookup it leaves out is not wired in (tests).
  */
-export function withOnlineLookups(stages = STAGES, { lookupAdvisories = createSyncAdvisoryLookup() } = {}) {
-  return stages.map((s) => (s.id === DEPS_SECRETS_STAGE_ID ? createDepsSecretsStage({ lookupAdvisories }) : s));
+export function withOnlineLookups(
+  stages = STAGES,
+  { lookupAdvisories = null, lookupRegistries = null } = { lookupAdvisories: createSyncAdvisoryLookup(), lookupRegistries: createSyncRegistryLookup() },
+) {
+  return stages.map((s) => (s.id === DEPS_SECRETS_STAGE_ID ? createDepsSecretsStage({ lookupAdvisories, lookupRegistries }) : s));
 }
 
 if (process.parentPort) {

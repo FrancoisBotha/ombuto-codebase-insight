@@ -4,7 +4,9 @@
 // low | moderate | high | critical and keeps the affected ranges. Every
 // network call goes to a stubbed fetch.
 import { describe, it, expect, vi } from 'vitest';
-import { createHttpClient } from '../../../../src/worker/deps/lookups/httpClient.js';
+import { createHttpClient, LOOKUP_USER_AGENT } from '../../../../src/worker/deps/lookups/httpClient.js';
+import { lookupRegistries } from '../../../../src/worker/deps/lookups/registries/index.js';
+import { REGISTRY_PACKAGES, EXPECTED_REGISTRY_URLS, fakeRegistryFetch } from '../../../fixtures/registries/registryFixtures.js';
 import {
   lookupAdvisories,
   normaliseSeverity,
@@ -243,5 +245,53 @@ describe('severity normalisation', () => {
     expect(normaliseSeverity({ severity: [{ type: 'CVSS_V4', score: '7.5' }] })).toEqual({ severity: 'high', cvssScore: 7.5 });
     expect(normaliseSeverity({})).toEqual({ severity: null, cvssScore: null });
     expect(normaliseSeverity({ database_specific: { severity: 'bogus' } })).toEqual({ severity: null, cvssScore: null });
+  });
+});
+
+// DEPHL-005: the same NFR-013 payload check, extended to every registry
+// request the six registry clients make (npm, PyPI, Maven Central, NuGet, Go
+// proxy, crates.io), all against mocked responses.
+describe('NFR-013: registry request payloads', () => {
+  const REGISTRY_HOSTS = ['registry.npmjs.org', 'pypi.org', 'repo1.maven.org', 'api.nuget.org', 'proxy.golang.org', 'crates.io'];
+
+  it('every registry request is a bare GET whose URL carries only the package name and version', async () => {
+    const reg = fakeRegistryFetch();
+    const out = await lookupRegistries(REGISTRY_PACKAGES, {
+      createHttp: () => createHttpClient({ fetch: reg.fetch, minIntervalMs: 0, timeoutMs: 1_000 }),
+    });
+    expect(out.failed).toEqual([]);
+
+    // Exactly the expected requests: one or more per registry, nothing else.
+    expect(reg.calls.map((c) => c.url).sort()).toEqual([...EXPECTED_REGISTRY_URLS].sort());
+    expect(new Set(reg.calls.map((c) => new URL(c.url).host))).toEqual(new Set(REGISTRY_HOSTS));
+
+    // Every word in a request path is fixed API vocabulary, part of a
+    // package's own name, or a version: locked, or one the registry itself
+    // returned (the latest, a NuGet page bound).
+    const words = (s) => s.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+    const allowed = new Set(
+      words('api v1 crates pypi json maven2 v3 registration5-gz-semver2 index page maven-metadata.xml @latest @v pom mod info'),
+    );
+    for (const p of REGISTRY_PACKAGES) for (const w of words(`${p.package} ${p.version}`)) allowed.add(w);
+    for (const p of out.packages) for (const w of words(p.latestVersion ?? '')) allowed.add(w);
+    // The Go proxy's case-escaping splits BurntSushi into !burnt!sushi.
+    allowed.add('burnt').add('sushi');
+
+    for (const call of reg.calls) {
+      const url = new URL(call.url);
+      expect(url.protocol).toBe('https:');
+      expect(REGISTRY_HOSTS).toContain(url.host);
+      expect(url.search).toBe('');
+      expect(url.hash).toBe('');
+      expect(url.username + url.password).toBe('');
+      expect(call.method).toBe('GET');
+      expect(call.body).toBeNull();
+      expect([...call.headers.keys()].sort()).toEqual(['accept', 'user-agent']);
+      expect(call.headers.get('user-agent')).toBe(LOOKUP_USER_AGENT);
+      expect(call.url).not.toMatch(/lockfile|blob|repo|secret|package-lock|isDirect|ffff/i);
+      for (const w of words(decodeURIComponent(url.pathname))) {
+        expect(allowed.has(w), `unexpected "${w}" in ${call.url}`).toBe(true);
+      }
+    }
   });
 });
