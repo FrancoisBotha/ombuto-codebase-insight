@@ -1,0 +1,12 @@
+# Production dependencies for the API service.
+--index-url https://pypi.org/simple
+-r requirements-base.txt
+
+Django==4.2.7
+requests[security]==2.31.0 ; python_version >= "3.8"
+psycopg2-binary==2.9.9 \
+    --hash=sha256:c2470da5418b76232f02a2fcd2229537bb2d5a7096674ce61859c3229f2eb202
+gunicorn>=21.2,<22   # app server
+celery
+-e git+https://github.com/example/internal-lib.git#egg=internal-lib
+./vendor/local_pkg
