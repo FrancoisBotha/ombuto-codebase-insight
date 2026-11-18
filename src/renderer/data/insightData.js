@@ -417,6 +417,55 @@ export const fetchRisks = (options) => (options === undefined ? overviewCall('ri
 export const fetchTopHotspots = (options) =>
   options === undefined ? overviewCall('topHotspots') : overviewCall('topHotspots', options);
 
+// --- Code Quality: read-only IPC (epic 7 FR-047) -------------------------------
+// The stat strip / tab count pills and the Duplication, Dead Code, Type Safety,
+// Docs & TODOs and Tests tabs. Each call resolves to null when the bridge is
+// absent or the query fails; before Transform has run the queries answer empty
+// lists. Every finding has path, startLine and endLine for opening Files.
+
+async function qualityCall(name, options) {
+  const fn = bridge()?.quality?.[name];
+  if (typeof fn !== 'function') return null;
+  try {
+    return (await (options === undefined ? fn() : fn(options))) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** FR-047: stat strip counts (duplication, dead code, smells, doc/TODO gaps, untested files; `counts` = tab pills), or null. */
+export const fetchQualityStats = () => qualityCall('stats');
+
+/**
+ * FR-043: duplication clusters with instances, line counts, token count and similarity %, or null.
+ * @param {{limit?: number}} [options]
+ */
+export const fetchDuplication = (options) => qualityCall('duplication', options);
+
+/**
+ * FR-044: likely dead code (reason, symbol name / lines, possible dynamic use), or null.
+ * @param {{limit?: number}} [options]
+ */
+export const fetchDeadCode = (options) => qualityCall('deadCode', options);
+
+/**
+ * FR-045: Type Safety smells with rule / language facets, or null.
+ * @param {{rule?: string|string[], language?: string|string[], limit?: number}} [options]
+ */
+export const fetchSmells = (options) => qualityCall('smells', options);
+
+/**
+ * FR-046: TODO rows with blame age, tag counts and undocumented exports per file, or null.
+ * @param {{limit?: number}} [options]
+ */
+export const fetchDocsTodos = (options) => qualityCall('docsTodos', options);
+
+/**
+ * FR-046 / FR-047: source files without tests, churn descending, or null.
+ * @param {{limit?: number}} [options]
+ */
+export const fetchUntestedFiles = (options) => qualityCall('untested', options);
+
 // --- Architecture Module Graph: read-only IPC (epic 6 FR-037) ------------------
 
 /**

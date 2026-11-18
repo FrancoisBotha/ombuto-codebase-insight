@@ -88,6 +88,22 @@
 // it at each run start and passes it to the worker as START_RUN.onlineLookups:
 //   SETTINGS_ONLINE_LOOKUPS_GET → boolean, true by default (or when the stored value is corrupt) (FR-054)
 //   SETTINGS_ONLINE_LOOKUPS_SET (enabled: boolean) → stores it and returns it; rejects non-booleans
+//
+// Epic 7 Code Quality channels (read-only, over metric_file /
+// metric_duplication_* / metric_dead_code / metric_smell and raw_todo with blame;
+// see src/main/queries/qualityQueries.js). Every finding has path, startLine and
+// endLine for opening Files at its lines. Null without a repo or insight.db;
+// empty lists and zero counts before Transform has run, never an error:
+//   QUALITY_STATS       → stat strip and tab count pills: duplication, dead code, smells,
+//                       doc/TODO gaps, untested files                                  (FR-047)
+//   QUALITY_DUPLICATION ({ limit }) → clusters with instances, line counts and query-time
+//                       token count and similarity %                                   (FR-043, FR-047)
+//   QUALITY_DEAD_CODE   ({ limit }) → likely dead code: reason, symbol name / lines, dynamic-use flag (FR-044)
+//   QUALITY_SMELLS      ({ rule, language, limit }) → Type Safety findings, filterable by rule
+//                       and language (a string or a list each), with rule / language facets (FR-045)
+//   QUALITY_DOCS_TODOS  ({ limit }) → TODO rows with tag, text, line and blame age, plus
+//                       undocumented exports per file                                  (FR-046)
+//   QUALITY_UNTESTED    ({ limit }) → source files without tests, churn descending    (FR-046, FR-047)
 export const IPC = Object.freeze({
   APP_INFO: 'app:info',
   WINDOW_MINIMIZE: 'window:minimize',
@@ -134,6 +150,12 @@ export const IPC = Object.freeze({
   SETTINGS_EXCLUSIONS_SET: 'settings:exclusions:set',
   SETTINGS_ONLINE_LOOKUPS_GET: 'settings:online-lookups:get',
   SETTINGS_ONLINE_LOOKUPS_SET: 'settings:online-lookups:set',
+  QUALITY_STATS: 'quality:stats',
+  QUALITY_DUPLICATION: 'quality:duplication',
+  QUALITY_DEAD_CODE: 'quality:dead-code',
+  QUALITY_SMELLS: 'quality:smells',
+  QUALITY_DOCS_TODOS: 'quality:docs-todos',
+  QUALITY_UNTESTED: 'quality:untested',
 });
 
 // Messages between main and the pipeline worker (utilityProcess).

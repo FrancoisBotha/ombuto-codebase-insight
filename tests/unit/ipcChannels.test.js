@@ -83,6 +83,15 @@ describe('ipcChannels', () => {
     expect(IPC.HEALTH_SCORE).toBe('report:score');
   });
 
+  it('defines the epic 7 read-only Code Quality query channels (CQUAL-007)', () => {
+    expect(IPC.QUALITY_STATS).toBe('quality:stats');
+    expect(IPC.QUALITY_DUPLICATION).toBe('quality:duplication');
+    expect(IPC.QUALITY_DEAD_CODE).toBe('quality:dead-code');
+    expect(IPC.QUALITY_SMELLS).toBe('quality:smells');
+    expect(IPC.QUALITY_DOCS_TODOS).toBe('quality:docs-todos');
+    expect(IPC.QUALITY_UNTESTED).toBe('quality:untested');
+  });
+
   it('keeps renderer channels distinct from worker message types', () => {
     const ipc = new Set(Object.values(IPC));
     for (const msg of Object.values(WORKER_MSG)) expect(ipc.has(msg), msg).toBe(false);

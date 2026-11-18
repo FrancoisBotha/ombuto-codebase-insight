@@ -198,6 +198,28 @@ describe('preload bridge', () => {
     ]);
   });
 
+  it('routes the epic 7 Code Quality queries to their channels, passing options only when given (CQUAL-007)', async () => {
+    for (const fn of ['stats', 'duplication', 'deadCode', 'smells', 'docsTodos', 'untested']) expect(typeof api.quality[fn]).toBe('function');
+    await api.quality.stats();
+    await api.quality.duplication();
+    await api.quality.duplication({ limit: 50 });
+    await api.quality.deadCode();
+    await api.quality.smells();
+    await api.quality.smells({ rule: 'ts/any', language: 'typescript' });
+    await api.quality.docsTodos();
+    await api.quality.untested({ limit: 20 });
+    expect(invoke.mock.calls).toEqual([
+      [IPC.QUALITY_STATS],
+      [IPC.QUALITY_DUPLICATION],
+      [IPC.QUALITY_DUPLICATION, { limit: 50 }],
+      [IPC.QUALITY_DEAD_CODE],
+      [IPC.QUALITY_SMELLS],
+      [IPC.QUALITY_SMELLS, { rule: 'ts/any', language: 'typescript' }],
+      [IPC.QUALITY_DOCS_TODOS],
+      [IPC.QUALITY_UNTESTED, { limit: 20 }],
+    ]);
+  });
+
   it('routes the Complexity thresholds setting to main (FR-014)', async () => {
     expect(typeof api.settings.thresholds).toBe('function');
     expect(typeof api.settings.setThresholds).toBe('function');

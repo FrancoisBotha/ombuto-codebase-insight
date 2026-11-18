@@ -18,6 +18,7 @@ import {
   hotspotPaths,
   hotspotPathsTouched,
   commitAutoNotes,
+  untestedHotspotPathsTouched,
 } from '../../../src/shared/history/commitNotes.js';
 
 const at = (iso) => Date.parse(iso) / 1000;
@@ -30,9 +31,8 @@ describe('commitNotes', () => {
     expect(OFF_HOURS_END_HOUR).toBe(6);
   });
 
-  it('does not implement "hotspot touched without tests" (needs has_test, Epic 7)', () => {
-    const names = Object.keys(notes).join(' ').toLowerCase();
-    expect(names).not.toMatch(/without|untested|test/);
+  it('adds "hotspot touched without tests" only when untested hotspots are given (CQUAL-007)', () => {
+    expect(typeof notes.untestedHotspotPathsTouched).toBe('function');
     const kinds = commitAutoNotes({ subject: 'x', linesAdded: 1000, linesDeleted: 0, hotspotPaths: ['a.js'] }).map((n) => n.kind);
     expect(kinds).toEqual(['large_change', 'hotspot_touched']);
   });
@@ -108,5 +108,22 @@ describe('commitNotes', () => {
       { kind: 'hotspot_touched', paths: ['a.js'] },
     ]);
     expect(commitAutoNotes({ subject: 'Small', linesAdded: 1, linesDeleted: 1, hotspotPaths: [] })).toEqual([]);
+  });
+
+  it('adds "hotspot touched without tests" after hotspot touched, for the untested hotspots given (CQUAL-007)', () => {
+    expect(
+      commitAutoNotes({ subject: 'x', linesAdded: 1, linesDeleted: 0, hotspotPaths: ['a.js', 'b.js'], untestedHotspotPaths: ['b.js'] }),
+    ).toEqual([
+      { kind: 'hotspot_touched', paths: ['a.js', 'b.js'] },
+      { kind: 'hotspot_untested', paths: ['b.js'] },
+    ]);
+    expect(commitAutoNotes({ subject: 'x', linesAdded: 1, linesDeleted: 0, hotspotPaths: ['a.js'], untestedHotspotPaths: [] }).map((n) => n.kind)).toEqual([
+      'hotspot_touched',
+    ]);
+  });
+
+  it('lists the touched hotspots whose has_test is 0, never unknown (null)', () => {
+    const hasTest = new Map([['a.js', 1], ['b.js', 0], ['c.js', null]]);
+    expect(untestedHotspotPathsTouched(['c.js', 'b.js', 'a.js', 'd.js'], new Set(['a.js', 'b.js', 'c.js']), hasTest)).toEqual(['b.js']);
   });
 });

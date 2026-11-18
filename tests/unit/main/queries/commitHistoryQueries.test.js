@@ -301,6 +301,7 @@ describe('commitHistoryQueries', () => {
       expect(d.notes).toEqual([
         { kind: 'large_change', lines: 610, threshold: LARGE_CHANGE_LINES },
         { kind: 'hotspot_touched', paths: ['src/app.js'] },
+        { kind: 'hotspot_untested', paths: ['src/app.js'] }, // no test maps to src/app.js (has_test = 0)
       ]);
       expect(d.files).toEqual([
         { path: 'src/app.js', oldPath: null, changeType: 'M', linesAdded: 400, linesDeleted: 200, isHotspot: true },
@@ -315,8 +316,19 @@ describe('commitHistoryQueries', () => {
       expect(d.notes).toEqual([
         { kind: 'revert', revertedSha: M1 },
         { kind: 'hotspot_touched', paths: ['src/app.js'] },
+        { kind: 'hotspot_untested', paths: ['src/app.js'] },
       ]);
       expect(d.files[0]).toMatchObject({ path: 'src/app.js', isHotspot: true });
+    });
+
+    it('adds the "hotspot touched without tests" note only for hotspots with has_test = 0 (CQUAL-007)', async () => {
+      await seedWithHistory(db);
+      expect(db.prepare('SELECT has_test FROM metric_file WHERE commit_sha = ? AND path = ?').get(COMMIT_A, 'src/app.js').has_test).toBe(0);
+      db.prepare('UPDATE metric_file SET has_test = 1 WHERE commit_sha = ? AND path = ?').run(COMMIT_A, 'src/app.js');
+      expect(getCommitDetail(db, COMMIT_A, M2).notes.map((n) => n.kind)).toEqual(['large_change', 'hotspot_touched']);
+      // Unknown (NULL: not analysed) is not "without tests" either.
+      db.prepare('UPDATE metric_file SET has_test = NULL WHERE commit_sha = ? AND path = ?').run(COMMIT_A, 'src/app.js');
+      expect(getCommitDetail(db, COMMIT_A, M2).notes.map((n) => n.kind)).toEqual(['large_change', 'hotspot_touched']);
     });
 
     it('returns a merge with its committer and no notes', async () => {

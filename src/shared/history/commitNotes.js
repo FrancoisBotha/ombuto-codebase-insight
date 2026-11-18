@@ -17,9 +17,10 @@
 //     HOTSPOT_TOP_N files at HEAD by the interim churn × complexity score
 //     (churnComplexityScore). Matched by path, so a file's commits from before
 //     a later rename don't match.
-//
-// "Hotspot touched without tests" is deliberately not implemented: it needs
-// metric_file.has_test, which Epic 7 adds.
+//   - Hotspot touched without tests (CQUAL-007, epic 7): a touched hotspot
+//     whose metric_file.has_test is 0 at HEAD (no test maps to it; see
+//     src/worker/transform/testMapping.js). NULL has_test (not analysed) never
+//     counts as untested.
 import { churnComplexityScore } from './hotspotMetrics.js';
 
 /** A commit with at least this many lines added + deleted gets the "large change" note. */
@@ -133,14 +134,28 @@ export function hotspotPathsTouched(changedPaths, hotspots) {
 }
 
 /**
+ * The changed paths that are hotspots without tests (has_test exactly 0), sorted.
+ * @param {Iterable<string>} changedPaths
+ * @param {Set<string>} hotspots  from hotspotPaths
+ * @param {Map<string, number|null>} hasTest  metric_file.has_test by path
+ * @returns {string[]}
+ */
+export function untestedHotspotPathsTouched(changedPaths, hotspots, hasTest) {
+  return hotspotPathsTouched(changedPaths, hotspots).filter((p) => hasTest.get(p) === 0);
+}
+
+/**
  * The inspector's auto-notes for one commit, in display order: revert, large
- * change, hotspot touched.
+ * change, hotspot touched, hotspot touched without tests.
  *
- * @param {{subject: string, body?: string|null, linesAdded: number|null, linesDeleted: number|null, hotspotPaths: string[]}} commit
- *        `hotspotPaths`: the changed files that are hotspots (hotspotPathsTouched)
+ * @param {{subject: string, body?: string|null, linesAdded: number|null, linesDeleted: number|null, hotspotPaths: string[],
+ *          untestedHotspotPaths?: string[]}} commit
+ *        `hotspotPaths`: the changed files that are hotspots (hotspotPathsTouched);
+ *        `untestedHotspotPaths`: those of them without tests (untestedHotspotPathsTouched)
  * @returns {Array<{kind: 'revert', revertedSha: string|null}
  *               | {kind: 'large_change', lines: number, threshold: number}
- *               | {kind: 'hotspot_touched', paths: string[]}>}
+ *               | {kind: 'hotspot_touched', paths: string[]}
+ *               | {kind: 'hotspot_untested', paths: string[]}>}
  */
 export function commitAutoNotes(commit) {
   const out = [];
@@ -149,5 +164,7 @@ export function commitAutoNotes(commit) {
     out.push({ kind: 'large_change', lines: (commit.linesAdded ?? 0) + (commit.linesDeleted ?? 0), threshold: LARGE_CHANGE_LINES });
   }
   if (commit.hotspotPaths.length > 0) out.push({ kind: 'hotspot_touched', paths: [...commit.hotspotPaths] });
+  const untested = commit.untestedHotspotPaths ?? [];
+  if (untested.length > 0) out.push({ kind: 'hotspot_untested', paths: [...untested] });
   return out;
 }

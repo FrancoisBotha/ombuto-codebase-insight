@@ -213,10 +213,16 @@ function noteText(n) {
   if (n.kind === 'revert') return n.revertedSha ? `Revert — reverts ${n.revertedSha.slice(0, 7)}` : 'Revert';
   if (n.kind === 'large_change') return `Large change · ${n.lines.toLocaleString()} lines (≥ ${n.threshold.toLocaleString()})`;
   if (n.kind === 'hotspot_touched') return `Changes hotspot ${n.paths.map(fileName).join(', ')}`;
+  if (n.kind === 'hotspot_untested') return `Hotspot touched without tests · ${n.paths.map(fileName).join(', ')}`;
   return '';
 }
 
-const NOTE_TONE = { revert: ['WARNING', 'yellow'], large_change: ['INFO', 'blue'], hotspot_touched: ['WARNING', 'yellow'] };
+const NOTE_TONE = {
+  revert: ['WARNING', 'yellow'],
+  large_change: ['INFO', 'blue'],
+  hotspot_touched: ['WARNING', 'yellow'],
+  hotspot_untested: ['WARNING', 'yellow'],
+};
 
 const fmtDate = (s) => (Number.isFinite(s) ? new Date(s * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : '');
 

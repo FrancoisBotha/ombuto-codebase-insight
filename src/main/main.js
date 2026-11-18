@@ -38,6 +38,7 @@ import {
   emptyFileDependencies,
   emptyCochange,
 } from './queries/moduleQueries.js';
+import { getQualityStats, getDuplication, getDeadCode, getSmells, getDocsTodos, getUntestedFiles } from './queries/qualityQueries.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const devServerUrl = process.env.VITE_DEV_SERVER_URL;
@@ -388,6 +389,49 @@ ipcMain.handle(IPC.COCHANGE, (_e, filePath, options) => {
     emptyCochange(headSha(), filePath)
   );
 });
+
+// --- Code Quality: stat strip and the five tabs (epic 7 FR-047) ----------------
+// Read-only over the metric_* quality tables, raw_todo and blame for the
+// analysed commit. Every finding has path, startLine and endLine. Null without
+// a repo or insight.db; empty lists before Transform has run.
+
+/** A smells filter: a non-empty string or a list of them; anything else is no filter. */
+function optionalFilter(value) {
+  if (typeof value === 'string' && value !== '') return value;
+  if (Array.isArray(value)) {
+    const list = value.filter((v) => typeof v === 'string' && v !== '');
+    return list.length ? list : undefined;
+  }
+  return undefined;
+}
+
+ipcMain.handle(IPC.QUALITY_STATS, () => query((db, repo) => getQualityStats(db, repo.headSha)));
+
+ipcMain.handle(IPC.QUALITY_DUPLICATION, (_e, options) =>
+  query((db, repo) => getDuplication(db, repo.headSha, { limit: optionalLimit(options?.limit) })),
+);
+
+ipcMain.handle(IPC.QUALITY_DEAD_CODE, (_e, options) =>
+  query((db, repo) => getDeadCode(db, repo.headSha, { limit: optionalLimit(options?.limit) })),
+);
+
+ipcMain.handle(IPC.QUALITY_SMELLS, (_e, options) =>
+  query((db, repo) =>
+    getSmells(db, repo.headSha, {
+      rule: optionalFilter(options?.rule),
+      language: optionalFilter(options?.language),
+      limit: optionalLimit(options?.limit),
+    }),
+  ),
+);
+
+ipcMain.handle(IPC.QUALITY_DOCS_TODOS, (_e, options) =>
+  query((db, repo) => getDocsTodos(db, repo.headSha, { limit: optionalLimit(options?.limit) })),
+);
+
+ipcMain.handle(IPC.QUALITY_UNTESTED, (_e, options) =>
+  query((db, repo) => getUntestedFiles(db, repo.headSha, { limit: optionalLimit(options?.limit) })),
+);
 
 // Health score + tone for the sidebar pill (no repoId, or the open repo: its
 // HEAD) and Welcome's recent rows (any recent repo: its latest snapshot, read

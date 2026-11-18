@@ -161,6 +161,12 @@ describe('inspectorModel', () => {
     expect(bin.binary).toBe(true);
   });
 
+  it('words the "hotspot touched without tests" note as a warning (CQUAL-007)', () => {
+    const c = inspectorModel({ ...DETAIL, notes: [{ kind: 'hotspot_untested', paths: ['src/hot.js'] }] }, 2000);
+    expect(c.notes).toHaveLength(1);
+    expect(c.notes[0].text).toBe('Hotspot touched without tests · hot.js');
+  });
+
   it('is null without a detail', () => {
     expect(inspectorModel(null)).toBeNull();
   });

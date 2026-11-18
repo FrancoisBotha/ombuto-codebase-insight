@@ -53,6 +53,12 @@ const IPC = {
   SETTINGS_EXCLUSIONS_SET: 'settings:exclusions:set',
   SETTINGS_ONLINE_LOOKUPS_GET: 'settings:online-lookups:get',
   SETTINGS_ONLINE_LOOKUPS_SET: 'settings:online-lookups:set',
+  QUALITY_STATS: 'quality:stats',
+  QUALITY_DUPLICATION: 'quality:duplication',
+  QUALITY_DEAD_CODE: 'quality:dead-code',
+  QUALITY_SMELLS: 'quality:smells',
+  QUALITY_DOCS_TODOS: 'quality:docs-todos',
+  QUALITY_UNTESTED: 'quality:untested',
 };
 
 /**
@@ -247,6 +253,14 @@ const IPC = {
  * }} overview
  * @property {{ summary: (options?: { warn?: number, critical?: number, limit?: number, moduleLimit?: number, tailLimit?: number }) => Promise<ComplexitySummary|null> }} complexity
  * @property {{
+ *   stats: () => Promise<object|null>,
+ *   duplication: (options?: { limit?: number }) => Promise<object|null>,
+ *   deadCode: (options?: { limit?: number }) => Promise<object|null>,
+ *   smells: (options?: { rule?: string|string[], language?: string|string[], limit?: number }) => Promise<object|null>,
+ *   docsTodos: (options?: { limit?: number }) => Promise<object|null>,
+ *   untested: (options?: { limit?: number }) => Promise<object|null>,
+ * }} quality  Code Quality (epic 7); the shapes are documented in src/main/queries/qualityQueries.js
+ * @property {{
  *   thresholds: () => Promise<'10/20'|'15/30'>,
  *   setThresholds: (preset: '10/20'|'15/30') => Promise<'10/20'|'15/30'>,
  *   exclusions: () => Promise<ExclusionsState|null>,
@@ -329,6 +343,19 @@ const api = {
     risks: (options) => (options === undefined ? ipcRenderer.invoke(IPC.RISKS) : ipcRenderer.invoke(IPC.RISKS, options)),
     topHotspots: (options) =>
       options === undefined ? ipcRenderer.invoke(IPC.TOP_HOTSPOTS) : ipcRenderer.invoke(IPC.TOP_HOTSPOTS, options),
+  },
+  // Code Quality (epic 7 FR-047): read-only; options are passed only when given.
+  quality: {
+    stats: () => ipcRenderer.invoke(IPC.QUALITY_STATS),
+    duplication: (options) =>
+      options === undefined ? ipcRenderer.invoke(IPC.QUALITY_DUPLICATION) : ipcRenderer.invoke(IPC.QUALITY_DUPLICATION, options),
+    deadCode: (options) =>
+      options === undefined ? ipcRenderer.invoke(IPC.QUALITY_DEAD_CODE) : ipcRenderer.invoke(IPC.QUALITY_DEAD_CODE, options),
+    smells: (options) => (options === undefined ? ipcRenderer.invoke(IPC.QUALITY_SMELLS) : ipcRenderer.invoke(IPC.QUALITY_SMELLS, options)),
+    docsTodos: (options) =>
+      options === undefined ? ipcRenderer.invoke(IPC.QUALITY_DOCS_TODOS) : ipcRenderer.invoke(IPC.QUALITY_DOCS_TODOS, options),
+    untested: (options) =>
+      options === undefined ? ipcRenderer.invoke(IPC.QUALITY_UNTESTED) : ipcRenderer.invoke(IPC.QUALITY_UNTESTED, options),
   },
   complexity: {
     summary: (options) => (options === undefined ? ipcRenderer.invoke(IPC.COMPLEXITY) : ipcRenderer.invoke(IPC.COMPLEXITY, options)),

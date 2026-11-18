@@ -15,7 +15,7 @@
 // return nulls, empty lists and empty grids, never an error.
 //
 // The rules (reverts, merged-PR estimate, off-hours, large change, hotspot
-// touched) live in src/shared/history/commitNotes.js. The lane layout for the
+// touched, hotspot touched without tests) live in src/shared/history/commitNotes.js. The lane layout for the
 // git graph is src/shared/history/gitGraph.js, run by the renderer on a page.
 import { orderNewestFirst } from '../../worker/transform/churn.js';
 import { getHistoryStatus } from './historyQueries.js';
@@ -29,6 +29,7 @@ import {
   isPullRequestSubject,
   isRevertSubject,
   revertedShaFromBody,
+  untestedHotspotPathsTouched,
 } from '../../shared/history/commitNotes.js';
 
 const DAY = 86_400;
@@ -363,7 +364,7 @@ export function getCommitList(db, commitSha, options = {}) {
 /**
  * The commit inspector: hash, full message (subject, blank line, body),
  * author and committer, +/- lines, auto-notes (revert, large change, hotspot
- * touched; see commitNotes.js) and the files changed, each with its lines and
+ * touched, hotspot touched without tests; see commitNotes.js) and the files changed, each with its lines and
  * whether it is a hotspot at HEAD. Null for a sha that is not reachable from
  * the analysed commit, or without history.
  *
@@ -377,12 +378,9 @@ export function getCommitDetail(db, commitSha, sha) {
   if (!history || !history.order.includes(sha)) return null;
   const c = history.info.get(sha);
 
-  const hotspots = hotspotPaths(
-    db
-      .prepare('SELECT path, churn_commits, complexity_sum FROM metric_file WHERE commit_sha = ?')
-      .all(commitSha)
-      .map((r) => ({ path: r.path, churnCommits: r.churn_commits, complexitySum: r.complexity_sum })),
-  );
+  const fileRows = db.prepare('SELECT path, churn_commits, complexity_sum, has_test FROM metric_file WHERE commit_sha = ?').all(commitSha);
+  const hotspots = hotspotPaths(fileRows.map((r) => ({ path: r.path, churnCommits: r.churn_commits, complexitySum: r.complexity_sum })));
+  const hasTest = new Map(fileRows.map((r) => [r.path, r.has_test]));
   const files = db
     .prepare('SELECT path, old_path, change_type, lines_added, lines_deleted FROM raw_commit_file WHERE commit_sha = ? ORDER BY path')
     .all(sha)
@@ -420,6 +418,11 @@ export function getCommitDetail(db, commitSha, sha) {
       hotspotPaths: hotspotPathsTouched(
         files.map((f) => f.path),
         hotspots,
+      ),
+      untestedHotspotPaths: untestedHotspotPathsTouched(
+        files.map((f) => f.path),
+        hotspots,
+        hasTest,
       ),
     }),
     files,
