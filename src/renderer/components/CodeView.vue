@@ -4,6 +4,8 @@
 //  - variant "ask":  line numbers + cited-range highlight (mint tint, 2px mint bar)
 //  - variant "file": line numbers + per-line complexity heat bar + blame-age strip,
 //                    plus the same range highlight for a function's lines (FR-017)
+//                    and, when the file has any, a secret-finding marker gutter
+//                    (epic 9 FR-059). The document itself is never masked.
 // Token colours follow the prototype's tokenizer (keywords blue, types yellow,
 // strings green, numbers orange, comments muted). See docs/Architecture/prototype-port.md.
 import { onMounted, onBeforeUnmount, ref, watch } from 'vue';
@@ -27,9 +29,14 @@ const props = defineProps({
   heat: { type: Function, default: null },
   /** (lineNo) => { bg, tip } | null for the blame-age strip (variant "file", lib/ownershipModel.js blameLineFn); null = no blame. */
   blame: { type: Function, default: null },
+  /** (lineNo) => { tone, fg, tip } | null for the secret-finding gutter (variant "file", lib/secretGutterModel.js secretLineFn); null = no gutter. */
+  secrets: { type: Function, default: null },
   /** raw_blob.language id (see lib/codeLanguage.js); unknown ids render as plain text. */
   language: { type: String, default: 'typescript' },
 });
+
+/** secret-hover: line number under the pointer, or null on leave. secret-select: the clicked marker's line. */
+const emit = defineEmits(['secret-hover', 'secret-select']);
 
 const host = ref(null);
 let view = null;
@@ -84,6 +91,25 @@ class AgeMarker extends GutterMarker {
   }
 }
 
+// Secret-finding marker: tone colour from the `secrets` prop; hover and click
+// report the line so the caller can show its finding panel.
+class SecretMarker extends GutterMarker {
+  constructor(mark, line) { super(); this.mark = mark; this.line = line; }
+  eq(o) { return o.line === this.line && o.mark.tone === this.mark.tone && o.mark.tip === this.mark.tip; }
+  toDOM() {
+    const el = document.createElement('span');
+    el.className = 'cv-secret-mark mdi ' + (this.mark.tone === 'critical' ? 'mdi-alert-octagon' : 'mdi-alert');
+    el.dataset.tone = this.mark.tone;
+    el.dataset.line = String(this.line);
+    el.style.color = this.mark.fg;
+    el.title = this.mark.tip;
+    el.addEventListener('mouseenter', () => emit('secret-hover', this.line));
+    el.addEventListener('mouseleave', () => emit('secret-hover', null));
+    el.addEventListener('click', (e) => { e.stopPropagation(); emit('secret-select', this.line); });
+    return el;
+  }
+}
+
 function lineNo(view, pos) {
   return view.state.doc.lineAt(pos).number + props.start - 1;
 }
@@ -129,6 +155,9 @@ const theme = (variant) =>
     '.cv-heat .cm-gutterElement': { display: 'flex', alignItems: 'center', height: '100%' },
     '.cv-heat-wrap': { display: 'flex', alignItems: 'center', height: '100%' },
     '.cv-heat-bar': { display: 'block', height: '6px', borderRadius: '1px' },
+    '.cm-gutter.cv-secret': { width: '16px' },
+    '.cv-secret .cm-gutterElement': { display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0' },
+    '.cv-secret-mark': { fontSize: '.78rem', lineHeight: '1', cursor: 'pointer' },
     '.cm-gutter.cv-age': { width: '4px', marginRight: '12px' },
     '.cv-age .cm-gutterElement': { padding: '0' },
     '.cv-age-bar': { display: 'block', width: '4px', height: '100%' },
@@ -143,6 +172,16 @@ function extensions() {
     languageExtension(props.language) ?? [],
     syntaxHighlighting(highlight),
     theme(props.variant),
+    ...(props.variant === 'file' && props.secrets
+      ? [gutter({
+        class: 'cv-secret',
+        lineMarker: (v, line) => {
+          const n = lineNo(v, line.from);
+          const mark = props.secrets(n);
+          return mark ? new SecretMarker(mark, n) : null;
+        },
+      })]
+      : []),
     lineNumbers({ formatNumber: (n) => String(n + props.start - 1) }),
     citeHighlight(),
   ];
@@ -170,7 +209,7 @@ function mount() {
 }
 
 onMounted(mount);
-watch(() => [props.code, props.start, props.hlA, props.hlB, props.hlKey, props.heat, props.blame, props.variant, props.language], mount);
+watch(() => [props.code, props.start, props.hlA, props.hlB, props.hlKey, props.heat, props.blame, props.secrets, props.variant, props.language], mount);
 onBeforeUnmount(() => view?.destroy());
 </script>
 

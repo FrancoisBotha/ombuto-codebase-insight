@@ -16,6 +16,12 @@
 // badge on entries whose module is in an import cycle; the header shows CYCLE
 // when the open file's own module is in one. Before Transform has written the
 // module graph the tab shows "Not analysed yet".
+// Secret findings (epic 9 FR-059) come from secrets:fileLines: a marker in
+// the code pane gutter per finding line, CRITICAL tone for provider keys and
+// WARNING for entropy-only hits. Hovering or clicking a marker (or opening
+// Files at a finding's line from the Secrets tab) shows a finding panel with
+// the rule and the masked preview only; the code pane itself still shows the
+// file as committed. Files without findings get no secret gutter.
 // The AI summary arrives in a later epic; its panel shows "Not analysed yet"
 // (FR-010).
 // Folder rows offer "Exclude from analysis" (epic 15 FR-097): a hover icon and
@@ -30,7 +36,7 @@ import CodeView from '../components/CodeView.vue';
 import { tabs } from '../lib/viewHelpers.js';
 import HistoryUnavailable from '../components/HistoryUnavailable.vue';
 import {
-  fetchFileTree, fetchFileContent, fetchFileMetrics, fetchFileHistory, fetchHistoryStatus, fetchBlameStrip, fetchFileDependencies,
+  fetchFileTree, fetchFileContent, fetchFileMetrics, fetchFileHistory, fetchHistoryStatus, fetchBlameStrip, fetchFileDependencies, fetchFileSecretLines,
   getExclusions, setExclusions, createPathMatcher,
 } from '../data/insightData.js';
 import { fileDependencyView } from '../lib/structureModel.js';
@@ -38,6 +44,8 @@ import { historyUnavailable, monthBars, commitRows } from '../lib/historyModel.j
 import { languageLabel, fileIcon } from '../lib/codeLanguage.js';
 import { lineHeatFn, DEFAULT_HEAT_THRESHOLDS } from '../lib/complexityHeat.js';
 import { BLAME_AGE_BUCKETS, blameLineFn, blameStripNote } from '../lib/ownershipModel.js';
+import { SEV } from '../lib/constants.js';
+import { secretLineFn, secretPanelView } from '../lib/secretGutterModel.js';
 
 const NOT_YET = 'Not analysed yet';
 const NOT_MEASURED = 'Not measured';
@@ -100,6 +108,13 @@ const metrics = ref(null);
 const blameStrip = ref(null);
 /** files:dependencies answer: the Dependencies tab and the header CYCLE badge. */
 const deps = ref(null);
+/** secrets:fileLines answer for the open file's secret gutter. */
+const secretAnswer = ref(null);
+/** Secret marker line under the pointer, and the one clicked (sticky). */
+const secretHover = ref(null);
+const secretPick = ref(null);
+/** fhl key whose opened-line finding panel was closed. */
+const secretDismissed = ref(null);
 const loading = ref(false);
 /** files:history answer for the History tab, and history:status beside it. */
 const history = ref(null);
@@ -115,16 +130,20 @@ watch(
   () => S.fsel,
   async (fp) => {
     const s = ++seq;
-    if (!fp) { file.value = null; metrics.value = null; blameStrip.value = null; deps.value = null; loading.value = false; return; }
+    secretHover.value = null;
+    secretPick.value = null;
+    if (!fp) { file.value = null; metrics.value = null; blameStrip.value = null; deps.value = null; secretAnswer.value = null; loading.value = false; return; }
     loading.value = true;
-    const [res, m, b, d] = await Promise.all([
+    const [res, m, b, d, sl] = await Promise.all([
       fetchFileContent(fp), fetchFileMetrics(fp), fetchBlameStrip(fp).catch(() => null), fetchFileDependencies(fp),
+      fetchFileSecretLines(fp).catch(() => null),
     ]);
     if (s !== seq) return;
     file.value = res;
     metrics.value = m;
     blameStrip.value = b;
     deps.value = d;
+    secretAnswer.value = sl;
     loading.value = false;
   },
   { immediate: true },
@@ -173,6 +192,22 @@ const blameLegend = computed(() => ({
   swatches: BLAME_AGE_BUCKETS.map((b) => ({ color: b.color, tip: b.label })),
   note: blameStripNote(blameStrip.value),
 }));
+
+/** Secret gutter: (lineNo) => { tone, fg, tip, findings } for the open file, null without findings. */
+const secrets = computed(() => secretLineFn(secretAnswer.value, S.fsel));
+const secretLegend = [SEV.critical, SEV.warning].map((v) => ({ label: v.label, fg: v.fg, icon: v.icon }));
+/** Finding panel: the hovered marker, else the clicked one, else the finding on the line opened from the Secrets tab. */
+const secretPanel = computed(() => {
+  const fn = secrets.value;
+  if (!fn) return null;
+  const h = hl.value;
+  const opened = h.a && h.a === h.b && h.key !== secretDismissed.value && fn(h.a) ? h.a : null;
+  const line = secretHover.value ?? secretPick.value ?? opened;
+  return line ? secretPanelView(fn(line), line) : null;
+});
+const onSecretHover = (line) => { secretHover.value = line; };
+const onSecretSelect = (line) => { secretPick.value = secretPick.value === line ? null : line; };
+const closeSecretPanel = () => { secretPick.value = null; secretHover.value = null; secretDismissed.value = hl.value.key; };
 
 const fl = computed(() => {
   const fp = S.fsel || '';
@@ -346,14 +381,25 @@ const collapseAll = () => store.setState({ topen: Object.fromEntries(allDirs(tre
           <div style="display:flex;align-items:center;gap:16px;padding:6px 14px;border-bottom:1px solid var(--om-border);font-size:.64rem;color:var(--om-text-muted)">
             <span style="display:flex;align-items:center;gap:5px"><span style="width:12px;height:6px;border-radius:1px;background:#b8553c"></span>Complexity per line</span>
             <span data-test="blame-legend" style="display:flex;align-items:center;gap:5px">Blame age <span v-for="b in blameLegend.swatches" :key="b.color" data-test="blame-swatch" :title="b.tip" :style="{ width: '6px', height: '10px', background: b.color }"></span> new → old<template v-if="blameLegend.note"> · <span :title="blameLegend.note === '—' ? 'No blame for this file (binary, generated, empty, or blame failed)' : undefined">{{ blameLegend.note }}</span></template></span>
+            <span v-if="secrets" data-test="secret-legend" style="display:flex;align-items:center;gap:5px">Secret <span v-for="t in secretLegend" :key="t.label" :title="t.label" :style="{ display: 'flex', alignItems: 'center', gap: '2px', color: t.fg }"><span :class="'mdi ' + t.icon"></span></span></span>
             <span style="margin-left:auto;font-family:var(--font-mono)">⌘G go to line · ⌘F find</span>
           </div>
           <div v-if="fl.state !== 'code'" style="flex:1;min-height:0;overflow:auto;padding:6px 0;font-family:var(--font-mono);font-size:.74rem;line-height:1.7">
             <div style="padding:40px 24px;font-family:var(--font-sans);font-size:.8rem;color:var(--om-text-muted);text-align:center">{{ fl.paneNote }}</div>
           </div>
           <div v-else style="flex:1;min-height:0;display:flex;flex-direction:column;font-family:var(--font-mono);font-size:.74rem;line-height:1.7">
-            <div style="flex:1;min-height:0">
-              <CodeView variant="file" :code="fl.code" :start="1" :language="fl.lang" :heat="heat" :blame="blame" :hl-a="hl.a" :hl-b="hl.b" :hl-key="hl.key" />
+            <div style="flex:1;min-height:0;position:relative">
+              <CodeView variant="file" :code="fl.code" :start="1" :language="fl.lang" :heat="heat" :blame="blame" :secrets="secrets" :hl-a="hl.a" :hl-b="hl.b" :hl-key="hl.key" @secret-hover="onSecretHover" @secret-select="onSecretSelect" />
+              <div v-if="secretPanel" data-test="secret-panel" :data-line="secretPanel.line" style="position:absolute;top:8px;right:16px;z-index:5;width:320px;max-width:calc(100% - 32px);display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:6px;background:var(--om-dialog);border:1px solid var(--om-border);box-shadow:0 4px 20px rgba(0,0,0,.5);font-family:var(--font-sans)">
+                <div style="display:flex;align-items:center;gap:8px">
+                  <span style="flex:1;font-size:.62rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Secret · line {{ secretPanel.line }}</span>
+                  <button data-test="secret-panel-close" class="om-ghost-icon" title="Close" @click="closeSecretPanel" style="padding:1px;font-size:.85rem;color:var(--om-text-muted)"><span class="mdi mdi-close"></span></button>
+                </div>
+                <div v-for="f in secretPanel.findings" :key="f.key" data-test="secret-finding" style="display:flex;flex-direction:column;gap:4px">
+                  <div style="display:flex;align-items:center;gap:8px"><OmBadge kind="flag" :tone="f.tone">{{ f.label }}</OmBadge><span style="font-size:.76rem;color:var(--om-text-strong)">{{ f.rule }}</span></div>
+                  <code style="font-family:var(--font-mono);font-size:.7rem;color:var(--om-text-value);background:var(--om-inset);border-radius:3px;padding:3px 6px;word-break:break-all">{{ f.preview }}</code>
+                </div>
+              </div>
             </div>
           </div>
         </div>
