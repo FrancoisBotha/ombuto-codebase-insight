@@ -32,12 +32,20 @@
 // package version (target_kind 'package', target_ref package@version):
 // critical/high advisories, deprecated direct dependencies and licence flags.
 //
+// Secrets (SECRT-004, FR-060, NFR-015): the 'secrets' sub-score (secretScore
+// over metric_secret_finding; none when ctx.secretScan === false, the scan was
+// off for the run) and risks of category 'secret' targeting the finding
+// (target_kind 'secret', target_ref metric_secret_finding.id): critical for
+// provider-key rules, high (WARNING level) for entropy-only hits. Risk text
+// carries the stored masked preview only, never the value.
+//
 // The hotspot provider (HOTSPOT_PROVIDER, one) ranks report_hotspot.
 //
-// `ctx` is `{ db, commitSha, files, hotspots }`: `files` are the commit's
+// `ctx` is `{ db, commitSha, files, hotspots, secretScan }`: `files` are the commit's
 // metric_file rows (camelCase, ordered by path), loaded once by the stage;
 // `hotspots` is the HOTSPOT_PROVIDER ranking the stage writes to
-// report_hotspot (with `rank`, 1-based). Providers read metric_* / raw_*
+// report_hotspot (with `rank`, 1-based); `secretScan` is false when the run's
+// "Secret scan" setting was off (default true). Providers read metric_* / raw_*
 // only: no parsing, no git.
 import {
   churnConcentrationScore,
@@ -45,8 +53,10 @@ import {
   dependencyScore,
   ownershipBusFactorScore,
   qualityScore,
+  secretScore,
   structureScore,
 } from '../../shared/report/healthScore.js';
+import { SECRET_RULES, SEVERITY_ENTROPY } from '../../shared/secretRules.js';
 import { churnComplexityScore, compareRankValues, hotspotReason } from '../../shared/history/hotspotMetrics.js';
 import { BAND_CUTOFFS, bandOf } from '../transform/complexityBands.js';
 
@@ -180,6 +190,35 @@ function dependencyRows(db, commitSha) {
   return [...byKey.values()];
 }
 
+/** Secret rule metadata (title, severity class) by rule id. */
+const SECRET_RULE_BY_ID = new Map(SECRET_RULES.map((r) => [r.id, r]));
+
+/** 'provider' | 'entropy' for a rule id; unknown rules count as provider keys (the safer reading). */
+const secretKind = (ruleId) => (SECRET_RULE_BY_ID.get(ruleId)?.severity === SEVERITY_ENTROPY ? 'entropy' : 'provider');
+
+/**
+ * The commit's secret findings (metric_secret_finding), provider keys first,
+ * then by path and line. Masked previews only: the table never holds a value.
+ */
+function secretRows(db, commitSha) {
+  return db
+    .prepare(
+      `SELECT id, path, line, rule_id, masked_preview, first_seen_sha
+         FROM metric_secret_finding WHERE commit_sha = ? ORDER BY path, line, id`,
+    )
+    .all(commitSha)
+    .map((r) => ({
+      id: r.id,
+      path: r.path,
+      line: r.line,
+      ruleId: r.rule_id,
+      kind: secretKind(r.rule_id),
+      maskedPreview: r.masked_preview,
+      firstSeenSha: r.first_seen_sha,
+    }))
+    .sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'provider' ? -1 : 1));
+}
+
 /** Sub-score providers, in report order. */
 export const SUBSCORE_PROVIDERS = Object.freeze([
   Object.freeze({
@@ -213,6 +252,12 @@ export const SUBSCORE_PROVIDERS = Object.freeze([
     key: 'dependencies',
     label: 'Dependencies',
     compute: ({ db, commitSha }) => dependencyScore(dependencyRows(db, commitSha)),
+  }),
+  Object.freeze({
+    key: 'secrets',
+    label: 'Secrets',
+    compute: ({ db, commitSha, secretScan }) =>
+      secretScan === false ? null : secretScore(secretRows(db, commitSha), { scanned: true }),
   }),
 ]);
 
@@ -656,7 +701,53 @@ function dependencyLicenseRisks({ db, commitSha }) {
     }));
 }
 
-/** Risk providers. Epic 9 appends its own. */
+// --- Secret risks (category 'secret', SECRT-004) --------------------------------------
+
+/** Most secret risks offered per commit (provider keys first), so other risks still make the list. */
+export const SECRET_RISK_LIMIT = 5;
+
+/**
+ * Score base for secret risks: above any other provider's score, so a
+ * committed secret ranks first within its severity (critical / high).
+ */
+const SECRET_RISK_SCORE = 1000;
+
+/**
+ * Secret risks: one per finding in metric_secret_finding, up to
+ * SECRET_RISK_LIMIT (provider keys first, then by path and line). Critical
+ * for a provider-key rule, high (the WARNING level) for an entropy-only hit.
+ * Title and detail name the rule, path:line, the masked preview and the
+ * first-seen commit; never the value (NFR-015). None when the scan was off.
+ */
+function secretRisks({ db, commitSha, secretScan }) {
+  if (secretScan === false) return [];
+  const rows = secretRows(db, commitSha);
+  const shown = rows.slice(0, SECRET_RISK_LIMIT);
+  const more = rows.length - shown.length;
+  return shown.map((f, i) => {
+    const rule = SECRET_RULE_BY_ID.get(f.ruleId);
+    const where = `${f.path}:${f.line}`;
+    const provider = f.kind === 'provider';
+    return {
+      category: 'secret',
+      severity: provider ? 'critical' : 'high',
+      score: SECRET_RISK_SCORE - i,
+      title: provider ? `Committed ${rule?.title ?? f.ruleId}: ${where}` : `Possible secret (high entropy): ${where}`,
+      detail:
+        (provider
+          ? `Secret rule ${f.ruleId} (${rule?.title ?? 'provider key'}) matched a committed value at ${where}.`
+          : `Secret rule ${f.ruleId} matched a high-entropy value next to a secret-like name at ${where}.`) +
+        ` Masked preview ${f.maskedPreview}.` +
+        (f.firstSeenSha ? ` First seen in commit ${f.firstSeenSha.slice(0, 7)}.` : '') +
+        ` Rotate it and remove it from the repository${provider ? '' : ' if it is a real credential'}.` +
+        (more > 0 ? ` ${rows.length} secret findings in all; see the Secrets tab.` : ''),
+      targetKind: 'secret',
+      targetRef: String(f.id),
+    };
+  });
+}
+
+/** Risk providers. */
 export const RISK_PROVIDERS = Object.freeze([
   Object.freeze({ id: 'complexity', collect: complexityRisks }),
   Object.freeze({ id: 'ownership', collect: ownershipRisks }),
@@ -667,4 +758,5 @@ export const RISK_PROVIDERS = Object.freeze([
   Object.freeze({ id: 'dependency_advisory', collect: dependencyAdvisoryRisks }),
   Object.freeze({ id: 'dependency_deprecated', collect: dependencyDeprecatedRisks }),
   Object.freeze({ id: 'dependency_license', collect: dependencyLicenseRisks }),
+  Object.freeze({ id: 'secret', collect: secretRisks }),
 ]);

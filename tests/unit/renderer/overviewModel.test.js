@@ -119,6 +119,22 @@ describe('overviewModel', () => {
       .toEqual({ id: 'deps', extra: { depQ: 'gpl-thing', depFilter: 'license' } });
   });
 
+  it("links the secret sub-score to the Dependencies screen's Secrets tab, Not analysed (not 100) when the scan was off (SECRT-004)", () => {
+    const [secrets, off] = subscoreRows([
+      { key: 'secrets', label: 'Secrets', status: 'analysed', score: 50, tone: 'red' },
+      { key: 'secrets', label: 'Secrets', status: 'not_analysed', score: null, tone: 'neutral' },
+    ]);
+    expect(secrets).toMatchObject({ analysed: true, v: '50', link: { id: 'deps', extra: { depTab: 'secrets' } } });
+    expect(off).toMatchObject({ analysed: false, v: NOT_ANALYSED, w: '0%' });
+    expect(off.v).not.toBe('100');
+    expect(off.link).toEqual({ id: 'deps', extra: { depTab: 'secrets' } });
+  });
+
+  it("deep-links secret risks to the Dependencies screen's Secrets tab with the finding selected (SECRT-004)", () => {
+    expect(riskLink({ category: 'secret', severity: 'critical', title: 'Committed AWS access key ID: src/app.js:1', targetKind: 'secret', targetRef: '17' }))
+      .toEqual({ id: 'deps', extra: { depTab: 'secrets', secretSel: '17' } });
+  });
+
   it('labels the score tooltip as provisional with its weights_version', () => {
     expect(scoreTooltip({ provisional: true, weightsVersion: 'provisional-1' })).toMatch(/provisional/i);
     expect(scoreTooltip({ provisional: true, weightsVersion: 'provisional-1' })).toContain('provisional-1');

@@ -240,6 +240,50 @@ describe('OverviewView', () => {
     wrapper.unmount();
   });
 
+  it("shows the secret sub-score and secret risks, both opening the Dependencies screen's Secrets tab (SECRT-004)", async () => {
+    bridge();
+    const o = overview();
+    o.subscores.push({ key: 'secrets', label: 'Secrets', status: 'analysed', score: 42.5, weight: 0.2, tone: 'red', detail: null });
+    window.insight.overview.summary = vi.fn(async () => o);
+    window.insight.overview.risks = vi.fn(async () => ({
+      commitSha: SHA,
+      risks: [
+        { rank: 1, category: 'secret', severity: 'critical', level: 'critical', title: 'Committed AWS access key ID: src/app.js:1', detail: 'Masked preview AKIA************WXYZ', targetKind: 'secret', targetRef: '7' },
+        { rank: 2, category: 'secret', severity: 'high', level: 'warning', title: 'Possible secret (high entropy): config/settings.js:3', detail: 'Masked preview Zx9Q********f4', targetKind: 'secret', targetRef: '8' },
+      ],
+    }));
+    const { wrapper, store } = mountView();
+    await flushPromises();
+    const sec = panel(wrapper, 'health').findAll('[data-test="ov-subscore"]').find((r) => r.text().includes('Secrets'));
+    expect(sec.text()).toContain('43');
+    expect(sec.attributes('data-link')).toBe('deps');
+    await sec.trigger('click');
+    expect(store.state.screen).toBe('deps');
+    expect(store.state.depTab).toBe('secrets');
+    const rows = wrapper.findAll('[data-test="ov-risk"]');
+    expect(rows[0].text()).toContain('Committed AWS access key ID');
+    expect(rows[0].text()).toContain('AKIA************WXYZ');
+    store.setState({ screen: 'overview', depTab: undefined });
+    await rows[1].trigger('click');
+    expect(store.state.screen).toBe('deps');
+    expect(store.state.depTab).toBe('secrets');
+    expect(store.state.secretSel).toBe('8');
+    wrapper.unmount();
+  });
+
+  it('shows the secret sub-score as Not analysed when the secret scan was off (SECRT-004)', async () => {
+    bridge();
+    const o = overview();
+    o.subscores.push({ key: 'secrets', label: 'Secrets', status: 'not_analysed', score: null, weight: null, tone: 'neutral', detail: null });
+    window.insight.overview.summary = vi.fn(async () => o);
+    const { wrapper } = mountView();
+    await flushPromises();
+    const sec = panel(wrapper, 'health').findAll('[data-test="ov-subscore"]').find((r) => r.text().includes('Secrets'));
+    expect(sec.text()).toContain('Not analysed');
+    expect(sec.text()).not.toContain('100');
+    wrapper.unmount();
+  });
+
   it('renders the mini treemap from hotspot data; clicking it opens Hotspots (AC5)', async () => {
     bridge();
     const { wrapper, store } = mountView();

@@ -116,11 +116,14 @@ describe('load_reporting · structure sub-score and risks (MODST-005)', () => {
       expect(row.score).toBeGreaterThanOrEqual(0);
       expect(row.score).toBeLessThan(100);
       expect(JSON.parse(row.detail)).toMatchObject({ modules: 6, modules_in_cycles: 5, cycles: 2, largest_cycle: 3 });
-      // No functions and no history: structure and quality (CQUAL-006) are the only signals.
+      // No functions and no history: structure, quality (CQUAL-006) and
+      // secrets (SECRT-004: scan on by default, nothing found) are the only signals.
       const quality = subscore('quality');
-      expect(row.weight).toBe(0.5);
-      expect(quality.weight).toBe(0.5);
-      expect(snapshot().health_score).toBeCloseTo((row.score + quality.score) / 2, 0);
+      const secrets = subscore('secrets');
+      expect(row.weight).toBeCloseTo(1 / 3);
+      expect(quality.weight).toBeCloseTo(1 / 3);
+      expect(secrets.weight).toBeCloseTo(1 / 3);
+      expect(snapshot().health_score).toBeCloseTo((row.score + quality.score + secrets.score) / 3, 0);
     });
   });
 

@@ -157,7 +157,7 @@ function validateHotspot(providerId, h) {
  * `options` overrides the provider lists and weights (tests); production
  * uses the defaults.
  *
- * @param {{db: import('better-sqlite3').Database, commitSha: string,
+ * @param {{db: import('better-sqlite3').Database, commitSha: string, secretScan?: boolean,
  *          progress?: (p: {done?: number, total?: number, unit?: string, message?: string}) => void}} ctx
  * @param {{subscoreProviders?: ReadonlyArray<object>, riskProviders?: ReadonlyArray<object>,
  *          hotspotProvider?: object, riskLimit?: number,
@@ -219,7 +219,9 @@ export function runLoadReporting(ctx, options = {}) {
   const hotspots = hotspotProvider ? hotspotProvider.rank({ db, commitSha, files }) ?? [] : [];
   for (const h of hotspots) validateHotspot(hotspotProvider.id, h);
   const ranked = hotspots.map((h, i) => Object.freeze({ ...h, rank: i + 1 }));
-  const providerCtx = { db, commitSha, files, hotspots: ranked };
+  // secretScan: the run's "Secret scan" setting (FR-060); only an explicit
+  // false means off, so the secret sub-score is left out ("Not analysed").
+  const providerCtx = { db, commitSha, files, hotspots: ranked, secretScan: ctx.secretScan !== false };
 
   const subscores = [];
   let done = 0;

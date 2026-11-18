@@ -12,7 +12,10 @@
 // structure risks (import cycles, hidden coupling) arrive in Key Risks with
 // the other risks (epic 6 FR-041). The Dependencies sub-score bar and the
 // dependency risks (advisories, deprecated direct dependencies, licence flags;
-// epic 8 FR-055) open the Dependencies screen.
+// epic 8 FR-055) open the Dependencies screen. The Secrets sub-score bar
+// ("Not analysed" when the secret scan was off) and the secret risks (critical
+// provider keys, warning-level entropy hits, masked previews only; epic 9
+// FR-060) open the Dependencies screen's Secrets tab.
 import { computed, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
@@ -96,7 +99,8 @@ const summary = computed(() => {
 });
 const subscores = computed(() => subscoreRows(ovData.value?.subscores));
 const analysedCount = computed(() => subscores.value.filter((s) => s.analysed).length);
-// The dependency sub-score bar opens Dependencies (epic 8 FR-055).
+// The dependency sub-score bar opens Dependencies (epic 8 FR-055), the secret
+// one its Secrets tab (epic 9 FR-060).
 const openSubscore = (s) => {
   if (s.link) store.go(s.link.id, s.link.extra);
 };

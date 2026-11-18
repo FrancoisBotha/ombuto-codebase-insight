@@ -10,7 +10,7 @@
 // is not written and is left out of the health score, and the weights of the
 // sub-scores that remain are renormalised to sum to 1.
 //
-// Provisional sub-scores (provisional-4, equal weights):
+// Provisional sub-scores (provisional-5, equal weights):
 //   complexity           functions by band (metric_function.band): low and
 //                        moderate count fully, high counts half, very high
 //                        counts nothing;
@@ -41,10 +41,18 @@
 //                        offline: every package not_checked), so an unchecked
 //                        repo shows "Not analysed", never a perfect score
 //                        (DEPHL-007, FR-055).
+//   secrets              committed secrets at the commit
+//                        (metric_secret_finding): 100 with no finding, times
+//                        SECRET_PROVIDER_CREDIT per provider-key finding and
+//                        SECRET_ENTROPY_CREDIT per entropy-only hit (one
+//                        provider key halves it). Null when the secret scan
+//                        was off for the run, so a repo that was not scanned
+//                        shows "Not analysed", never a perfect score
+//                        (SECRT-004, FR-060).
 // Pure: no I/O.
 
 /** Id of the scoring formula, stored in report_snapshot.weights_version. Bump it when the formula changes. */
-export const WEIGHTS_VERSION = 'provisional-4';
+export const WEIGHTS_VERSION = 'provisional-5';
 
 /** Weight per sub-score key (report_subscore.score_key). Relative; renormalised over the sub-scores present. */
 export const WEIGHTS = Object.freeze({
@@ -54,7 +62,14 @@ export const WEIGHTS = Object.freeze({
   structure: 1,
   quality: 1,
   dependencies: 1,
+  secrets: 1,
 });
+
+/** Secret sub-score: credit factor per provider-key finding (secretRules severity 'provider'). */
+export const SECRET_PROVIDER_CREDIT = 0.5;
+
+/** Secret sub-score: credit factor per entropy-only finding (secretRules severity 'entropy'). */
+export const SECRET_ENTROPY_CREDIT = 0.85;
 
 /** Dependency sub-score: credit of a package version by its worst advisory severity (metric_dependency.max_severity). */
 export const ADVISORY_CREDIT = Object.freeze({ critical: 0, high: 0.25, moderate: 0.6, medium: 0.6, low: 0.85 });
@@ -324,6 +339,42 @@ export function dependencyScore(packages) {
       license_flags: licenseFlags,
       major_behind: majorBehind,
       direct_weight: DEPENDENCY_DIRECT_WEIGHT,
+    },
+  };
+}
+
+/**
+ * Secret sub-score from the commit's secret findings (metric_secret_finding),
+ * each classed by its rule: 'provider' (a provider-specific key) or
+ * 'entropy' (the generic high-entropy rule). Unknown kinds count as provider
+ * keys. Only counts go into the detail, never a value or preview.
+ *
+ * @param {Array<{ruleId: string, kind: 'provider'|'entropy'}>|null} findings
+ * @param {{scanned?: boolean}} [options]  scanned: false = the secret scan was off for the run
+ * @returns {{score: number, detail: object} | null}  null when the scan was off
+ */
+export function secretScore(findings, { scanned = true } = {}) {
+  if (scanned === false) return null;
+  const rows = (findings ?? []).filter((f) => f && typeof f === 'object');
+  let provider = 0;
+  let entropy = 0;
+  const rules = {};
+  for (const f of rows) {
+    if (f.kind === 'entropy') entropy++;
+    else provider++;
+    const id = String(f.ruleId ?? 'unknown');
+    rules[id] = (rules[id] ?? 0) + 1;
+  }
+  const score = 100 * SECRET_PROVIDER_CREDIT ** provider * SECRET_ENTROPY_CREDIT ** entropy;
+  return {
+    score: round1(clamp100(score)),
+    detail: {
+      findings: rows.length,
+      provider,
+      entropy,
+      rules,
+      provider_credit: SECRET_PROVIDER_CREDIT,
+      entropy_credit: SECRET_ENTROPY_CREDIT,
     },
   };
 }

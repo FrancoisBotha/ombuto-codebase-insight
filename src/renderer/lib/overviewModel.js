@@ -86,14 +86,20 @@ const TONE_FG = Object.freeze({
 
 /**
  * Screens a sub-score bar opens ({ id, extra } for insightStore.go()). The
- * dependency sub-score (epic 8 FR-055) opens Dependencies, unfiltered.
+ * dependency sub-score (epic 8 FR-055) opens Dependencies, unfiltered; the
+ * secret sub-score (epic 9 FR-060) opens the Dependencies screen's Secrets
+ * tab (state key `depTab`).
  */
-const SUBSCORE_LINKS = Object.freeze({ dependencies: Object.freeze({ id: 'deps', extra: Object.freeze({ depFilter: 'all', depQ: '' }) }) });
+const SUBSCORE_LINKS = Object.freeze({
+  dependencies: Object.freeze({ id: 'deps', extra: Object.freeze({ depFilter: 'all', depQ: '' }) }),
+  secrets: Object.freeze({ id: 'deps', extra: Object.freeze({ depTab: 'secrets' }) }),
+});
 
 /**
  * Sub-score bars: { key, label, analysed, v, w, fg, link }; not-analysed rows
  * say so (a dependency sub-score with every package not_checked is not
- * written, so it shows Not analysed, never 100). `link` is null for bars that
+ * written, so it shows Not analysed, never 100; likewise the secret
+ * sub-score when the secret scan was off). `link` is null for bars that
  * open nothing.
  */
 export function subscoreRows(subscores) {
@@ -141,7 +147,9 @@ export function scoreTooltip(overview) {
  * the default ranking) with that path selected; quality risks open Code
  * Quality on the matching tab. Import-cycle risks (epic 6,
  * target kind 'cycle') open the Architecture module graph with cycles shown.
- * Package risks open Dependencies searched for the package.
+ * Package risks open Dependencies searched for the package. Secret risks
+ * (epic 9, target kind 'secret', target_ref the finding id) open the
+ * Dependencies screen's Secrets tab with that finding selected (`secretSel`).
  */
 export function riskLink(risk) {
   const ref = risk?.targetRef ?? null;
@@ -162,6 +170,8 @@ export function riskLink(risk) {
       // package name in the search, the matching filter pill.
       if (risk.category === 'dependency') return { id: 'deps', extra: { depQ: packageName(ref), depFilter: dependencyFilter(risk.title) } };
       return { id: 'deps', extra: { depQ: ref } };
+    case 'secret':
+      return { id: 'deps', extra: { depTab: 'secrets', secretSel: ref } };
     default:
       return { id: 'hotspots', extra: {} };
   }
