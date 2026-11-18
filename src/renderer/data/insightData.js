@@ -243,6 +243,32 @@ export async function setExclusions(patterns) {
   }
 }
 
+// --- Settings → Analysis: online dependency lookups (epic 8 FR-054) ------------
+
+/** On unless main says otherwise (default true; no bridge or an IPC error also reads as on). */
+export async function getOnlineLookups() {
+  const api = bridge()?.settings;
+  if (!api?.onlineLookups) return true;
+  try {
+    const value = await api.onlineLookups();
+    return typeof value === 'boolean' ? value : true;
+  } catch {
+    return true;
+  }
+}
+
+/** Saves the switch in main; resolves to the stored boolean, or null when it could not be saved. */
+export async function saveOnlineLookups(enabled) {
+  const api = bridge()?.settings;
+  if (!api?.setOnlineLookups) return null;
+  try {
+    const value = await api.setOnlineLookups(enabled);
+    return typeof value === 'boolean' ? value : null;
+  } catch {
+    return null;
+  }
+}
+
 // --- Hotspots: read-only IPC (epic 3 FR-020, FR-021) ---------------------------
 
 /**

@@ -51,6 +51,8 @@ const IPC = {
   COCHANGE: 'hotspots:cochange',
   SETTINGS_EXCLUSIONS_GET: 'settings:exclusions:get',
   SETTINGS_EXCLUSIONS_SET: 'settings:exclusions:set',
+  SETTINGS_ONLINE_LOOKUPS_GET: 'settings:online-lookups:get',
+  SETTINGS_ONLINE_LOOKUPS_SET: 'settings:online-lookups:set',
 };
 
 /**
@@ -249,6 +251,8 @@ const IPC = {
  *   setThresholds: (preset: '10/20'|'15/30') => Promise<'10/20'|'15/30'>,
  *   exclusions: () => Promise<ExclusionsState|null>,
  *   setExclusions: (patterns: string[]) => Promise<SetExclusionsResult>,
+ *   onlineLookups: () => Promise<boolean>,
+ *   setOnlineLookups: (enabled: boolean) => Promise<boolean>,
  * }} settings
  */
 
@@ -335,6 +339,9 @@ const api = {
     // Saving never starts a run; re-analysis is repo.refresh (epic 15 FR-095).
     exclusions: () => ipcRenderer.invoke(IPC.SETTINGS_EXCLUSIONS_GET),
     setExclusions: (patterns) => ipcRenderer.invoke(IPC.SETTINGS_EXCLUSIONS_SET, patterns),
+    // Online dependency lookups (epic 8 FR-054); applies from the next run.
+    onlineLookups: () => ipcRenderer.invoke(IPC.SETTINGS_ONLINE_LOOKUPS_GET),
+    setOnlineLookups: (enabled) => ipcRenderer.invoke(IPC.SETTINGS_ONLINE_LOOKUPS_SET, enabled),
   },
 };
 

@@ -220,6 +220,20 @@ describe('preload bridge', () => {
     ]);
   });
 
+  it('routes the online dependency lookups get / set to main (epic 8 FR-054)', async () => {
+    expect(typeof api.settings.onlineLookups).toBe('function');
+    expect(typeof api.settings.setOnlineLookups).toBe('function');
+    await api.settings.onlineLookups();
+    await api.settings.setOnlineLookups(false);
+    expect(invoke.mock.calls).toEqual([
+      [IPC.SETTINGS_ONLINE_LOOKUPS_GET],
+      [IPC.SETTINGS_ONLINE_LOOKUPS_SET, false],
+    ]);
+    const text = fs.readFileSync(PRELOAD, 'utf8');
+    expect(text).toMatch(/onlineLookups: \(\) => Promise<boolean>/);
+    expect(text).toMatch(/setOnlineLookups: \(enabled: boolean\) => Promise<boolean>/);
+  });
+
   it('documents the exclusions API with JSDoc types', () => {
     const text = fs.readFileSync(PRELOAD, 'utf8');
     expect(text).toMatch(/@typedef\s*\{[\s\S]*?patterns: string\[\][\s\S]*?\}\s*ExclusionsState/);
@@ -312,5 +326,12 @@ describe('main process hardening and handlers (text contract; main.js needs Elec
       expect(handler(key)).toMatch(/exclusionsHandlers/);
       expect(handler(key)).not.toMatch(/refresh|startRun|launchRun/);
     }
+  });
+
+  it('wires the online lookups setting to the settings store and passes it with every run (epic 8 FR-054)', () => {
+    expect(text).toMatch(/ipcMain\.handle\(\s*IPC\.SETTINGS_ONLINE_LOOKUPS_GET,[^\n]*settings\.getOnlineDependencyLookups\(\)/);
+    expect(text).toMatch(/ipcMain\.handle\(\s*IPC\.SETTINGS_ONLINE_LOOKUPS_SET,[^\n]*settings\.setOnlineDependencyLookups\(/);
+    // The opener's startRun reads the setting at run time, not once at start-up.
+    expect(text).toMatch(/startRun: \(msg\) => workerManager\.startRun\(\{ \.\.\.msg, onlineLookups: settings\.getOnlineDependencyLookups\(\) \}\)/);
   });
 });

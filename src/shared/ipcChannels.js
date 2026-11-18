@@ -82,6 +82,12 @@
 //                     pending (saved ≠ applied) }, or null when no repo is open (FR-093, FR-094)
 //   SETTINGS_EXCLUSIONS_SET (patterns) → validates and saves the list:
 //                     { ok: true, patterns, pending } | { ok: false, message }           (FR-093)
+//
+// Epic 8 online dependency lookups switch (app-wide, stored in main's
+// electron-store settings; see src/main/settings/settingsStore.js). Main reads
+// it at each run start and passes it to the worker as START_RUN.onlineLookups:
+//   SETTINGS_ONLINE_LOOKUPS_GET → boolean, true by default (or when the stored value is corrupt) (FR-054)
+//   SETTINGS_ONLINE_LOOKUPS_SET (enabled: boolean) → stores it and returns it; rejects non-booleans
 export const IPC = Object.freeze({
   APP_INFO: 'app:info',
   WINDOW_MINIMIZE: 'window:minimize',
@@ -126,10 +132,13 @@ export const IPC = Object.freeze({
   COCHANGE: 'hotspots:cochange',
   SETTINGS_EXCLUSIONS_GET: 'settings:exclusions:get',
   SETTINGS_EXCLUSIONS_SET: 'settings:exclusions:set',
+  SETTINGS_ONLINE_LOOKUPS_GET: 'settings:online-lookups:get',
+  SETTINGS_ONLINE_LOOKUPS_SET: 'settings:online-lookups:set',
 });
 
 // Messages between main and the pipeline worker (utilityProcess).
-// main → worker: PING, START_RUN { repoPath, repoId, userDataDir, headSha, branch?, committedAt? }
+// main → worker: PING, START_RUN { repoPath, repoId, userDataDir, headSha, branch?, committedAt?,
+//                exclusions?, onlineLookups? } (onlineLookups: the FR-054 setting, default true)
 // worker → main: PONG and the run/stage progress events (see src/worker/stageRunner.js
 // for each event's fields).
 export const WORKER_MSG = Object.freeze({

@@ -1,7 +1,7 @@
 // App settings persisted in main with electron-store (Architecture §3: the
-// renderer never touches disk). Today it holds one value: the Complexity
-// screen's warn/critical thresholds preset (epic 2 FR-014), so the choice
-// survives an app restart. `createSettingsStore` takes any object with
+// renderer never touches disk). It holds the Complexity screen's
+// warn/critical thresholds preset (epic 2 FR-014) and the "Online dependency
+// lookups" switch (epic 8 FR-054), so both survive an app restart. `createSettingsStore` takes any object with
 // `get`/`set` so unit tests can use an in-memory store; `openSettingsStore`
 // wires the real electron-store.
 
@@ -9,7 +9,11 @@
 export const THRESHOLD_PRESETS = Object.freeze(['10/20', '15/30']);
 export const DEFAULT_THRESHOLD_PRESET = '10/20';
 
+/** Online dependency lookups are on unless the user turns them off (FR-054). */
+export const DEFAULT_ONLINE_DEPENDENCY_LOOKUPS = true;
+
 const THRESHOLDS_KEY = 'complexityThresholds';
+const ONLINE_LOOKUPS_KEY = 'onlineDependencyLookups';
 
 const isPreset = (value) => typeof value === 'string' && THRESHOLD_PRESETS.includes(value);
 
@@ -37,6 +41,19 @@ export function createSettingsStore({ store } = {}) {
       store.set(THRESHOLDS_KEY, value);
       return value;
     },
+
+    /** Whether the worker may send package names and versions online; the default when unset or corrupt. */
+    getOnlineDependencyLookups() {
+      const value = store.get(ONLINE_LOOKUPS_KEY, DEFAULT_ONLINE_DEPENDENCY_LOOKUPS);
+      return typeof value === 'boolean' ? value : DEFAULT_ONLINE_DEPENDENCY_LOOKUPS;
+    },
+
+    /** Stores the switch and returns it; throws on anything but a boolean, keeping the stored value. */
+    setOnlineDependencyLookups(value) {
+      if (typeof value !== 'boolean') throw new TypeError('online dependency lookups must be true or false');
+      store.set(ONLINE_LOOKUPS_KEY, value);
+      return value;
+    },
   };
 }
 
@@ -54,7 +71,10 @@ export async function openSettingsStore({ cwd, name = 'settings' } = {}) {
   const store = new ElectronStore({
     name,
     ...(cwd ? { cwd } : {}),
-    defaults: { [THRESHOLDS_KEY]: DEFAULT_THRESHOLD_PRESET },
+    defaults: {
+      [THRESHOLDS_KEY]: DEFAULT_THRESHOLD_PRESET,
+      [ONLINE_LOOKUPS_KEY]: DEFAULT_ONLINE_DEPENDENCY_LOOKUPS,
+    },
   });
   return createSettingsStore({ store });
 }

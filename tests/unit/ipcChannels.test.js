@@ -49,6 +49,18 @@ describe('ipcChannels', () => {
     expect(header).toMatch(/^\/\/\s+SETTINGS_EXCLUSIONS_SET\b/m);
   });
 
+  it('defines the settings channels for online dependency lookups (epic 8 FR-054), documented in the header', async () => {
+    expect(IPC.SETTINGS_ONLINE_LOOKUPS_GET).toBe('settings:online-lookups:get');
+    expect(IPC.SETTINGS_ONLINE_LOOKUPS_SET).toBe('settings:online-lookups:set');
+    const fs = await import('node:fs');
+    const text = fs.readFileSync(new URL('../../src/shared/ipcChannels.js', import.meta.url), 'utf8');
+    const header = text.slice(0, text.indexOf('export const IPC'));
+    expect(header).toMatch(/^\/\/\s+SETTINGS_ONLINE_LOOKUPS_GET\b/m);
+    expect(header).toMatch(/^\/\/\s+SETTINGS_ONLINE_LOOKUPS_SET\b/m);
+    // START_RUN documents the flag the worker receives with every run.
+    expect(text).toMatch(/START_RUN \{[^}]*onlineLookups/);
+  });
+
   it('defines the epic 3 read-only history query channels', () => {
     expect(IPC.HOTSPOTS).toBe('hotspots:summary');
     expect(IPC.FILE_TIMELINE).toBe('hotspots:file-timeline');

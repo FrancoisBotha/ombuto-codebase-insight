@@ -426,6 +426,14 @@ ipcMain.handle(IPC.SETTINGS_EXCLUSIONS_GET, () => exclusionsHandlers.get());
 
 ipcMain.handle(IPC.SETTINGS_EXCLUSIONS_SET, (_e, patterns) => exclusionsHandlers.set(patterns));
 
+// --- Settings: online dependency lookups (epic 8 FR-054) ------------------------
+// App-wide, persisted with electron-store; on by default and when corrupt. The
+// value is read at each run start and sent to the worker (see startRun below).
+
+ipcMain.handle(IPC.SETTINGS_ONLINE_LOOKUPS_GET, () => settings.getOnlineDependencyLookups());
+
+ipcMain.handle(IPC.SETTINGS_ONLINE_LOOKUPS_SET, (_e, enabled) => settings.setOnlineDependencyLookups(enabled));
+
 // --- lifecycle -------------------------------------------------------------------
 
 // Own taskbar identity on Windows, so the window isn't grouped under (and
@@ -455,7 +463,8 @@ app.whenReady().then(async () => {
     recents,
     exclusions,
     userDataPath,
-    startRun: (msg) => workerManager.startRun(msg),
+    // Every run carries the current online dependency lookups setting (FR-054).
+    startRun: (msg) => workerManager.startRun({ ...msg, onlineLookups: settings.getOnlineDependencyLookups() }),
     // Before an exclusions rebuild removes the data folder (Windows won't
     // delete an open database file). HEALTH_SCORE's handles are short-lived.
     // The worker holds the file during a run, so a rebuild waits for it.

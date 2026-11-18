@@ -3,12 +3,13 @@
 // plus the OpenRouter model picker dialog (prototype lines 1709–1751), teleported to the app root.
 // Ignored Paths is not here: it is per repository and lives in the Repository
 // Settings panel (components/shell/RepoSettingsPanel.vue, epic 15 §14).
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import {
   OR_MODELS, OR_DEF,
   SETTINGS_TOGGLES, SETTINGS_CLIS, SETTINGS_PROVIDERS, SETTINGS_ACTIVE_NAMES, SETTINGS_SENT_LOCAL,
   SETTINGS_SENT_REMOTE, SETTINGS_NEVER, SETTINGS_LANGS, SETTINGS_THEMES, SETTINGS_SWATCHES, SETTINGS_KEYS,
+  getOnlineLookups, saveOnlineLookups,
 } from '../data/insightData.js';
 import OmButton from '../components/ds/OmButton.vue';
 import OmBadge from '../components/ds/OmBadge.vue';
@@ -16,6 +17,30 @@ import OmPrototypeBanner from '../components/ds/OmPrototypeBanner.vue';
 
 const store = useInsightStore();
 const S = store.state;
+
+// --- Analysis → Online dependency lookups (epic 8 FR-054) ---
+// App-wide switch persisted in main; on by default. Applies from the next run.
+const ONLINE_LOOKUPS_NOTE = 'Package names and versions are checked online';
+const onlineLookups = ref(true);
+const onlineLookupsSaving = ref(false);
+getOnlineLookups().then((value) => { onlineLookups.value = value; });
+
+async function toggleOnlineLookups() {
+  if (onlineLookupsSaving.value) return;
+  const next = !onlineLookups.value;
+  onlineLookupsSaving.value = true;
+  try {
+    const saved = await saveOnlineLookups(next);
+    if (saved === null) {
+      store.toast('Could not save the online dependency lookups setting');
+      return;
+    }
+    onlineLookups.value = saved;
+  } finally {
+    onlineLookupsSaving.value = false;
+  }
+}
+const onlineLookupsToggle = computed(() => ({ bg: onlineLookups.value ? 'var(--om-teal-btn)' : 'var(--om-gray-500)', kl: onlineLookups.value ? '16px' : '2px' }));
 
 // Prototype orVals(S).
 const or = computed(() => {
@@ -216,7 +241,11 @@ const knobStyle = (t) => ({ position: 'absolute', top: '2px', left: t.kl, width:
             </div>
           </div>
           <div style="padding:12px 14px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--om-border)"><span style="flex:1;font-size:.8rem;color:var(--om-text)">Read git history <span style="color:var(--om-text-muted);font-size:.72rem">— needed for hotspots, ownership and code age</span></span><select class="om-select om-select--md"><option>All history</option><option>Last 2 years</option><option>Last 12 months</option></select><div @click="st.tHistory.pick" :style="toggleStyle(st.tHistory)"><div :style="knobStyle(st.tHistory)"></div></div></div>
-          <div style="padding:12px 14px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--om-border)"><span style="flex:1;font-size:.8rem;color:var(--om-text)">Scan for secrets <span style="color:var(--om-text-muted);font-size:.72rem">— 41 patterns, results stay local</span></span><div @click="st.tSecrets.pick" :style="toggleStyle(st.tSecrets)"><div :style="knobStyle(st.tSecrets)"></div></div></div>
+          <div data-online-lookups style="padding:12px 14px;display:flex;flex-direction:column;gap:6px;border-bottom:1px solid var(--om-border)">
+            <div style="display:flex;align-items:center;gap:10px"><span style="flex:1;font-size:.8rem;color:var(--om-text)">Online dependency lookups <span style="color:var(--om-text-muted);font-size:.72rem">— latest versions, licences and advisories (OSV.dev)</span></span><div data-online-lookups-toggle role="switch" :aria-checked="String(onlineLookups)" aria-label="Online dependency lookups" @click="toggleOnlineLookups" :style="toggleStyle(onlineLookupsToggle)"><div :style="knobStyle(onlineLookupsToggle)"></div></div></div>
+            <span v-if="onlineLookups" data-online-lookups-note style="display:flex;align-items:center;gap:6px;font-size:.7rem;color:var(--om-tone-blue-fg)"><span class="mdi mdi-earth"></span>{{ ONLINE_LOOKUPS_NOTE }}</span>
+          </div>
+          <div data-secret-scan style="padding:12px 14px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--om-border)"><span style="flex:1;font-size:.8rem;color:var(--om-text)">Scan for secrets <span style="color:var(--om-text-muted);font-size:.72rem">— 41 patterns, results stay local</span></span><OmBadge data-prototype-tag kind="flag" tone="yellow">PROTOTYPE</OmBadge><div @click="st.tSecrets.pick" :style="toggleStyle(st.tSecrets)"><div :style="knobStyle(st.tSecrets)"></div></div></div>
           <div style="padding:12px 14px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--om-border)"><span style="flex:1;font-size:.8rem;color:var(--om-text)">Write module summaries after indexing <span style="color:var(--ai);font-size:.72rem">— uses the LLM</span></span><div @click="st.tSummaries.pick" :style="toggleStyle(st.tSummaries)"><div :style="knobStyle(st.tSummaries)"></div></div></div>
           <div style="padding:12px 14px;display:flex;align-items:center;gap:10px"><span style="flex:1;font-size:.8rem;color:var(--om-text)">Re-analyse automatically on branch switch</span><div @click="st.tBranch.pick" :style="toggleStyle(st.tBranch)"><div :style="knobStyle(st.tBranch)"></div></div></div>
         </div>
