@@ -89,6 +89,11 @@
 //   SETTINGS_ONLINE_LOOKUPS_GET → boolean, true by default (or when the stored value is corrupt) (FR-054)
 //   SETTINGS_ONLINE_LOOKUPS_SET (enabled: boolean) → stores it and returns it; rejects non-booleans
 //
+// Epic 9 secret scan switch (app-wide, same settings store). Main reads it at
+// each run start and passes it to the worker as START_RUN.secretScan:
+//   SETTINGS_SECRET_SCAN_GET → boolean, true by default (or when the stored value is corrupt) (FR-060)
+//   SETTINGS_SECRET_SCAN_SET (enabled: boolean) → stores it and returns it; rejects non-booleans
+//
 // Epic 7 Code Quality channels (read-only, over metric_file /
 // metric_duplication_* / metric_dead_code / metric_smell and raw_todo with blame;
 // see src/main/queries/qualityQueries.js). Every finding has path, startLine and
@@ -150,6 +155,8 @@ export const IPC = Object.freeze({
   SETTINGS_EXCLUSIONS_SET: 'settings:exclusions:set',
   SETTINGS_ONLINE_LOOKUPS_GET: 'settings:online-lookups:get',
   SETTINGS_ONLINE_LOOKUPS_SET: 'settings:online-lookups:set',
+  SETTINGS_SECRET_SCAN_GET: 'settings:secret-scan:get',
+  SETTINGS_SECRET_SCAN_SET: 'settings:secret-scan:set',
   QUALITY_STATS: 'quality:stats',
   QUALITY_DUPLICATION: 'quality:duplication',
   QUALITY_DEAD_CODE: 'quality:dead-code',
@@ -160,7 +167,8 @@ export const IPC = Object.freeze({
 
 // Messages between main and the pipeline worker (utilityProcess).
 // main → worker: PING, START_RUN { repoPath, repoId, userDataDir, headSha, branch?, committedAt?,
-//                exclusions?, onlineLookups? } (onlineLookups: the FR-054 setting, default true)
+//                exclusions?, onlineLookups?, secretScan? } (onlineLookups: the FR-054 setting,
+//                default true; secretScan: the FR-060 setting, default true)
 // worker → main: PONG and the run/stage progress events (see src/worker/stageRunner.js
 // for each event's fields).
 export const WORKER_MSG = Object.freeze({

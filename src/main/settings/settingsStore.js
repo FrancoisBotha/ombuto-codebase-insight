@@ -1,7 +1,8 @@
 // App settings persisted in main with electron-store (Architecture §3: the
 // renderer never touches disk). It holds the Complexity screen's
 // warn/critical thresholds preset (epic 2 FR-014) and the "Online dependency
-// lookups" switch (epic 8 FR-054), so both survive an app restart. `createSettingsStore` takes any object with
+// lookups" switch (epic 8 FR-054) and the "Secret scan" switch (epic 9
+// FR-060), so all survive an app restart. `createSettingsStore` takes any object with
 // `get`/`set` so unit tests can use an in-memory store; `openSettingsStore`
 // wires the real electron-store.
 
@@ -12,8 +13,12 @@ export const DEFAULT_THRESHOLD_PRESET = '10/20';
 /** Online dependency lookups are on unless the user turns them off (FR-054). */
 export const DEFAULT_ONLINE_DEPENDENCY_LOOKUPS = true;
 
+/** The secret scan runs unless the user turns it off (FR-060). */
+export const DEFAULT_SECRET_SCAN = true;
+
 const THRESHOLDS_KEY = 'complexityThresholds';
 const ONLINE_LOOKUPS_KEY = 'onlineDependencyLookups';
+const SECRET_SCAN_KEY = 'secretScan';
 
 const isPreset = (value) => typeof value === 'string' && THRESHOLD_PRESETS.includes(value);
 
@@ -54,6 +59,19 @@ export function createSettingsStore({ store } = {}) {
       store.set(ONLINE_LOOKUPS_KEY, value);
       return value;
     },
+
+    /** Whether the worker scans tracked files for secrets; the default when unset or corrupt. */
+    getSecretScan() {
+      const value = store.get(SECRET_SCAN_KEY, DEFAULT_SECRET_SCAN);
+      return typeof value === 'boolean' ? value : DEFAULT_SECRET_SCAN;
+    },
+
+    /** Stores the switch and returns it; throws on anything but a boolean, keeping the stored value. */
+    setSecretScan(value) {
+      if (typeof value !== 'boolean') throw new TypeError('secret scan must be true or false');
+      store.set(SECRET_SCAN_KEY, value);
+      return value;
+    },
   };
 }
 
@@ -74,6 +92,7 @@ export async function openSettingsStore({ cwd, name = 'settings' } = {}) {
     defaults: {
       [THRESHOLDS_KEY]: DEFAULT_THRESHOLD_PRESET,
       [ONLINE_LOOKUPS_KEY]: DEFAULT_ONLINE_DEPENDENCY_LOOKUPS,
+      [SECRET_SCAN_KEY]: DEFAULT_SECRET_SCAN,
     },
   });
   return createSettingsStore({ store });

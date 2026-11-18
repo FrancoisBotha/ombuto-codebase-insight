@@ -1,8 +1,7 @@
 // @vitest-environment happy-dom
 // DEPHL-003 (epic 8 FR-054): Settings → Analysis has a real "Online dependency
 // lookups" toggle backed by main's settings store (settings.onlineLookups /
-// setOnlineLookups), shows the privacy note only while lookups are on, keeps
-// an inline "Prototype" tag on the secret-scan row (Epic 9), and keeps the
+// setOnlineLookups), shows the privacy note only while lookups are on, and keeps the
 // section-level Prototype banner while other Analysis toggles are still mock.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
@@ -113,12 +112,12 @@ describe('Settings → Analysis → Online dependency lookups (DEPHL-003)', () =
     expect(note(w).exists()).toBe(true);
   });
 
-  it('keeps an inline "Prototype" tag on the secret-scan row only', async () => {
+  it('has no inline "Prototype" tag on the lookups row (nor on the secret-scan row since SECRT-002)', async () => {
     window.insight = makeBridge(true);
     const w = await mountSettings();
     const secrets = w.find('[data-secret-scan]');
     expect(secrets.exists()).toBe(true);
-    expect(secrets.find('[data-prototype-tag]').text()).toMatch(/Prototype/i);
+    expect(secrets.find('[data-prototype-tag]').exists()).toBe(false);
     expect(row(w).find('[data-prototype-tag]').exists()).toBe(false);
   });
 

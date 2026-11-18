@@ -53,6 +53,8 @@ const IPC = {
   SETTINGS_EXCLUSIONS_SET: 'settings:exclusions:set',
   SETTINGS_ONLINE_LOOKUPS_GET: 'settings:online-lookups:get',
   SETTINGS_ONLINE_LOOKUPS_SET: 'settings:online-lookups:set',
+  SETTINGS_SECRET_SCAN_GET: 'settings:secret-scan:get',
+  SETTINGS_SECRET_SCAN_SET: 'settings:secret-scan:set',
   QUALITY_STATS: 'quality:stats',
   QUALITY_DUPLICATION: 'quality:duplication',
   QUALITY_DEAD_CODE: 'quality:dead-code',
@@ -267,6 +269,8 @@ const IPC = {
  *   setExclusions: (patterns: string[]) => Promise<SetExclusionsResult>,
  *   onlineLookups: () => Promise<boolean>,
  *   setOnlineLookups: (enabled: boolean) => Promise<boolean>,
+ *   secretScan: () => Promise<boolean>,
+ *   setSecretScan: (enabled: boolean) => Promise<boolean>,
  * }} settings
  */
 
@@ -369,6 +373,9 @@ const api = {
     // Online dependency lookups (epic 8 FR-054); applies from the next run.
     onlineLookups: () => ipcRenderer.invoke(IPC.SETTINGS_ONLINE_LOOKUPS_GET),
     setOnlineLookups: (enabled) => ipcRenderer.invoke(IPC.SETTINGS_ONLINE_LOOKUPS_SET, enabled),
+    // Secret scan (epic 9 FR-060); applies from the next run.
+    secretScan: () => ipcRenderer.invoke(IPC.SETTINGS_SECRET_SCAN_GET),
+    setSecretScan: (enabled) => ipcRenderer.invoke(IPC.SETTINGS_SECRET_SCAN_SET, enabled),
   },
 };
 

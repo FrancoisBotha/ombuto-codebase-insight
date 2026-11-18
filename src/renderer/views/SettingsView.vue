@@ -9,7 +9,7 @@ import {
   OR_MODELS, OR_DEF,
   SETTINGS_TOGGLES, SETTINGS_CLIS, SETTINGS_PROVIDERS, SETTINGS_ACTIVE_NAMES, SETTINGS_SENT_LOCAL,
   SETTINGS_SENT_REMOTE, SETTINGS_NEVER, SETTINGS_LANGS, SETTINGS_THEMES, SETTINGS_SWATCHES, SETTINGS_KEYS,
-  getOnlineLookups, saveOnlineLookups,
+  getOnlineLookups, saveOnlineLookups, getSecretScan, saveSecretScan,
 } from '../data/insightData.js';
 import OmButton from '../components/ds/OmButton.vue';
 import OmBadge from '../components/ds/OmBadge.vue';
@@ -41,6 +41,29 @@ async function toggleOnlineLookups() {
   }
 }
 const onlineLookupsToggle = computed(() => ({ bg: onlineLookups.value ? 'var(--om-teal-btn)' : 'var(--om-gray-500)', kl: onlineLookups.value ? '16px' : '2px' }));
+
+// --- Analysis → Secret scan (epic 9 FR-060) ---
+// App-wide switch persisted in main; on by default. Applies from the next run.
+const secretScan = ref(true);
+const secretScanSaving = ref(false);
+getSecretScan().then((value) => { secretScan.value = value; });
+
+async function toggleSecretScan() {
+  if (secretScanSaving.value) return;
+  const next = !secretScan.value;
+  secretScanSaving.value = true;
+  try {
+    const saved = await saveSecretScan(next);
+    if (saved === null) {
+      store.toast('Could not save the secret scan setting');
+      return;
+    }
+    secretScan.value = saved;
+  } finally {
+    secretScanSaving.value = false;
+  }
+}
+const secretScanToggle = computed(() => ({ bg: secretScan.value ? 'var(--om-teal-btn)' : 'var(--om-gray-500)', kl: secretScan.value ? '16px' : '2px' }));
 
 // Prototype orVals(S).
 const or = computed(() => {
@@ -116,7 +139,7 @@ const st = computed(() => {
         : S.llm === 'openrouter' ? 'openrouter.ai over TLS → routed to ' + (S.orDefault || (S.orModels || OR_DEF)[0] || '—').split('/')[0] + ' · zero data retention on'
           : 'api.anthropic.com over TLS — zero-retention endpoint',
     never: SETTINGS_NEVER,
-    tHistory: T('history'), tSecrets: T('secrets'), tSummaries: T('summaries'), tBranch: T('branch'), tConfirm: T('confirm'), tRedact: T('redact'),
+    tHistory: T('history'),tSummaries: T('summaries'), tBranch: T('branch'), tConfirm: T('confirm'), tRedact: T('redact'),
     langs: SETTINGS_LANGS.map(([l, cnt, on]) => ({ l, c: cnt, ic: on ? 'mdi-checkbox-marked' : 'mdi-checkbox-blank-outline', fg: on ? 'var(--om-mint)' : 'var(--om-text-muted)' })),
     themes: SETTINGS_THEMES.map(([id, l, ic]) => {
       const on = id === theme;
@@ -245,7 +268,7 @@ const knobStyle = (t) => ({ position: 'absolute', top: '2px', left: t.kl, width:
             <div style="display:flex;align-items:center;gap:10px"><span style="flex:1;font-size:.8rem;color:var(--om-text)">Online dependency lookups <span style="color:var(--om-text-muted);font-size:.72rem">— latest versions, licences and advisories (OSV.dev)</span></span><div data-online-lookups-toggle role="switch" :aria-checked="String(onlineLookups)" aria-label="Online dependency lookups" @click="toggleOnlineLookups" :style="toggleStyle(onlineLookupsToggle)"><div :style="knobStyle(onlineLookupsToggle)"></div></div></div>
             <span v-if="onlineLookups" data-online-lookups-note style="display:flex;align-items:center;gap:6px;font-size:.7rem;color:var(--om-tone-blue-fg)"><span class="mdi mdi-earth"></span>{{ ONLINE_LOOKUPS_NOTE }}</span>
           </div>
-          <div data-secret-scan style="padding:12px 14px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--om-border)"><span style="flex:1;font-size:.8rem;color:var(--om-text)">Scan for secrets <span style="color:var(--om-text-muted);font-size:.72rem">— 41 patterns, results stay local</span></span><OmBadge data-prototype-tag kind="flag" tone="yellow">PROTOTYPE</OmBadge><div @click="st.tSecrets.pick" :style="toggleStyle(st.tSecrets)"><div :style="knobStyle(st.tSecrets)"></div></div></div>
+          <div data-secret-scan style="padding:12px 14px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--om-border)"><span style="flex:1;font-size:.8rem;color:var(--om-text)">Scan for secrets <span style="color:var(--om-text-muted);font-size:.72rem">— known key and token patterns, results stay local</span></span><div data-secret-scan-toggle role="switch" :aria-checked="String(secretScan)" aria-label="Scan for secrets" @click="toggleSecretScan" :style="toggleStyle(secretScanToggle)"><div :style="knobStyle(secretScanToggle)"></div></div></div>
           <div style="padding:12px 14px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--om-border)"><span style="flex:1;font-size:.8rem;color:var(--om-text)">Write module summaries after indexing <span style="color:var(--ai);font-size:.72rem">— uses the LLM</span></span><div @click="st.tSummaries.pick" :style="toggleStyle(st.tSummaries)"><div :style="knobStyle(st.tSummaries)"></div></div></div>
           <div style="padding:12px 14px;display:flex;align-items:center;gap:10px"><span style="flex:1;font-size:.8rem;color:var(--om-text)">Re-analyse automatically on branch switch</span><div @click="st.tBranch.pick" :style="toggleStyle(st.tBranch)"><div :style="knobStyle(st.tBranch)"></div></div></div>
         </div>

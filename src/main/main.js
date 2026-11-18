@@ -478,6 +478,14 @@ ipcMain.handle(IPC.SETTINGS_ONLINE_LOOKUPS_GET, () => settings.getOnlineDependen
 
 ipcMain.handle(IPC.SETTINGS_ONLINE_LOOKUPS_SET, (_e, enabled) => settings.setOnlineDependencyLookups(enabled));
 
+// --- Settings: secret scan (epic 9 FR-060) --------------------------------------
+// App-wide, persisted with electron-store; on by default and when corrupt. Read
+// at each run start and sent to the worker alongside onlineLookups.
+
+ipcMain.handle(IPC.SETTINGS_SECRET_SCAN_GET, () => settings.getSecretScan());
+
+ipcMain.handle(IPC.SETTINGS_SECRET_SCAN_SET, (_e, enabled) => settings.setSecretScan(enabled));
+
 // --- lifecycle -------------------------------------------------------------------
 
 // Own taskbar identity on Windows, so the window isn't grouped under (and
@@ -507,8 +515,10 @@ app.whenReady().then(async () => {
     recents,
     exclusions,
     userDataPath,
-    // Every run carries the current online dependency lookups setting (FR-054).
-    startRun: (msg) => workerManager.startRun({ ...msg, onlineLookups: settings.getOnlineDependencyLookups() }),
+    // Every run carries the current online dependency lookups (FR-054) and
+    // secret scan (FR-060) settings, read at run time.
+    startRun: (msg) =>
+      workerManager.startRun({ ...msg, onlineLookups: settings.getOnlineDependencyLookups(), secretScan: settings.getSecretScan() }),
     // Before an exclusions rebuild removes the data folder (Windows won't
     // delete an open database file). HEALTH_SCORE's handles are short-lived.
     // The worker holds the file during a run, so a rebuild waits for it.

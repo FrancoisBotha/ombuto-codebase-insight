@@ -81,8 +81,9 @@ function validateStages(stages) {
  * @param {Array<{id: string, label: string, run: ((ctx: object) => number | {rowsWritten?: number}) | null}>} args.stages
  * @param {(event: object) => void} args.post  receives each progress event
  * @param {{repoPath: string, repoId: string, headSha: string, branch?: string|null, committedAt?: number|null,
- *          exclusions?: string[], onlineLookups?: boolean}} args.startRun  exclusions: path patterns to leave out
- *          (epic 15), default []; onlineLookups: the "Online dependency lookups" setting (epic 8 FR-054), default true
+ *          exclusions?: string[], onlineLookups?: boolean, secretScan?: boolean}} args.startRun  exclusions: path
+ *          patterns to leave out (epic 15), default []; onlineLookups: the "Online dependency lookups" setting
+ *          (epic 8 FR-054), default true; secretScan: the "Secret scan" setting (epic 9 FR-060), default true
  * @returns {{runId: number, status: 'done'|'failed', error: string|null, stages: Array<{stage: string, status: string, rowsWritten: number|null}>}}
  */
 export function runPipeline({ db, stages, post = () => {}, startRun }) {
@@ -98,6 +99,8 @@ export function runPipeline({ db, stages, post = () => {}, startRun }) {
   // Online dependency lookups (FR-054): only an explicit false turns them off,
   // so a run started without the flag gets the setting's default (on).
   const onlineLookups = startRun.onlineLookups !== false;
+  // Secret scan (FR-060): likewise on unless explicitly false.
+  const secretScan = startRun.secretScan !== false;
 
   const q = {
     upsertSnapshot: db.prepare(`
@@ -175,6 +178,7 @@ export function runPipeline({ db, stages, post = () => {}, startRun }) {
       exclusions,
       isExcluded,
       onlineLookups,
+      secretScan,
       stage: { id: stage.id, label: stage.label },
       progress: ({ done = null, total = null, unit = null, message = null } = {}) =>
         emit(WORKER_MSG.STAGE_PROGRESS, { ...stageFields, done, total, unit, message }),

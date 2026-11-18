@@ -268,6 +268,32 @@ export async function saveOnlineLookups(enabled) {
   }
 }
 
+// --- Settings → Analysis: secret scan (epic 9 FR-060) --------------------------
+
+/** On unless main says otherwise (default true; no bridge or an IPC error also reads as on). */
+export async function getSecretScan() {
+  const api = bridge()?.settings;
+  if (!api?.secretScan) return true;
+  try {
+    const value = await api.secretScan();
+    return typeof value === 'boolean' ? value : true;
+  } catch {
+    return true;
+  }
+}
+
+/** Saves the switch in main; resolves to the stored boolean, or null when it could not be saved. */
+export async function saveSecretScan(enabled) {
+  const api = bridge()?.settings;
+  if (!api?.setSecretScan) return null;
+  try {
+    const value = await api.setSecretScan(enabled);
+    return typeof value === 'boolean' ? value : null;
+  } catch {
+    return null;
+  }
+}
+
 // --- Hotspots: read-only IPC (epic 3 FR-020, FR-021) ---------------------------
 
 /**

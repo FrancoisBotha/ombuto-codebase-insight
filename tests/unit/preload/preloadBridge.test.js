@@ -256,6 +256,20 @@ describe('preload bridge', () => {
     expect(text).toMatch(/setOnlineLookups: \(enabled: boolean\) => Promise<boolean>/);
   });
 
+  it('routes the secret scan get / set to main (epic 9 FR-060)', async () => {
+    expect(typeof api.settings.secretScan).toBe('function');
+    expect(typeof api.settings.setSecretScan).toBe('function');
+    await api.settings.secretScan();
+    await api.settings.setSecretScan(false);
+    expect(invoke.mock.calls).toEqual([
+      [IPC.SETTINGS_SECRET_SCAN_GET],
+      [IPC.SETTINGS_SECRET_SCAN_SET, false],
+    ]);
+    const text = fs.readFileSync(PRELOAD, 'utf8');
+    expect(text).toMatch(/secretScan: \(\) => Promise<boolean>/);
+    expect(text).toMatch(/setSecretScan: \(enabled: boolean\) => Promise<boolean>/);
+  });
+
   it('documents the exclusions API with JSDoc types', () => {
     const text = fs.readFileSync(PRELOAD, 'utf8');
     expect(text).toMatch(/@typedef\s*\{[\s\S]*?patterns: string\[\][\s\S]*?\}\s*ExclusionsState/);
@@ -354,6 +368,15 @@ describe('main process hardening and handlers (text contract; main.js needs Elec
     expect(text).toMatch(/ipcMain\.handle\(\s*IPC\.SETTINGS_ONLINE_LOOKUPS_GET,[^\n]*settings\.getOnlineDependencyLookups\(\)/);
     expect(text).toMatch(/ipcMain\.handle\(\s*IPC\.SETTINGS_ONLINE_LOOKUPS_SET,[^\n]*settings\.setOnlineDependencyLookups\(/);
     // The opener's startRun reads the setting at run time, not once at start-up.
-    expect(text).toMatch(/startRun: \(msg\) => workerManager\.startRun\(\{ \.\.\.msg, onlineLookups: settings\.getOnlineDependencyLookups\(\) \}\)/);
+    expect(text).toMatch(/startRun: \(msg\) =>\s*workerManager\.startRun\(\{[^}]*\.\.\.msg,[^}]*onlineLookups: settings\.getOnlineDependencyLookups\(\)[^}]*\}\)/);
+  });
+
+  it('wires the secret scan setting to the settings store and passes it with every run (epic 9 FR-060)', () => {
+    expect(text).toMatch(/ipcMain\.handle\(\s*IPC\.SETTINGS_SECRET_SCAN_GET,[^\n]*settings\.getSecretScan\(\)/);
+    expect(text).toMatch(/ipcMain\.handle\(\s*IPC\.SETTINGS_SECRET_SCAN_SET,[^\n]*settings\.setSecretScan\(/);
+    // START_RUN carries secretScan alongside onlineLookups, read at run time.
+    expect(text).toMatch(
+      /startRun: \(msg\) =>\s*workerManager\.startRun\(\{[^}]*\.\.\.msg,[^}]*onlineLookups: settings\.getOnlineDependencyLookups\(\),[^}]*secretScan: settings\.getSecretScan\(\)[^}]*\}\)/,
+    );
   });
 });

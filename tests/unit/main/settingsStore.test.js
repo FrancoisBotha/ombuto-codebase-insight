@@ -10,6 +10,7 @@ import {
   THRESHOLD_PRESETS,
   DEFAULT_THRESHOLD_PRESET,
   DEFAULT_ONLINE_DEPENDENCY_LOOKUPS,
+  DEFAULT_SECRET_SCAN,
 } from '../../../src/main/settings/settingsStore.js';
 
 function memoryStore(initial = {}) {
@@ -101,6 +102,55 @@ describe('settingsStore', () => {
         fs.writeFileSync(file, JSON.stringify({ ...json, onlineDependencyLookups: 'off' }));
         const corrupted = await openSettingsStore({ cwd, name: 'settings-test' });
         expect(corrupted.getOnlineDependencyLookups()).toBe(true);
+      } finally {
+        fs.rmSync(cwd, { recursive: true, force: true });
+      }
+    });
+  });
+
+  describe('secret scan (FR-060)', () => {
+    it('defaults to on', () => {
+      expect(DEFAULT_SECRET_SCAN).toBe(true);
+      const settings = createSettingsStore({ store: memoryStore() });
+      expect(settings.getSecretScan()).toBe(true);
+    });
+
+    it('stores and returns a boolean', () => {
+      const backing = memoryStore();
+      const settings = createSettingsStore({ store: backing });
+      expect(settings.setSecretScan(false)).toBe(false);
+      expect(settings.getSecretScan()).toBe(false);
+      expect(backing.data.secretScan).toBe(false);
+      expect(settings.setSecretScan(true)).toBe(true);
+      expect(settings.getSecretScan()).toBe(true);
+    });
+
+    it('rejects a non-boolean and keeps the stored value', () => {
+      const settings = createSettingsStore({ store: memoryStore() });
+      settings.setSecretScan(false);
+      for (const bad of ['false', 0, 1, null, undefined, {}]) {
+        expect(() => settings.setSecretScan(bad)).toThrow(TypeError);
+      }
+      expect(settings.getSecretScan()).toBe(false);
+    });
+
+    it('falls back to on when the stored value is corrupt', () => {
+      for (const corrupt of ['no', 'false', 0, null, { on: false }, []]) {
+        const settings = createSettingsStore({ store: memoryStore({ secretScan: corrupt }) });
+        expect(settings.getSecretScan(), JSON.stringify(corrupt)).toBe(true);
+      }
+    });
+
+    it('persists through electron-store across a reopen (app restart)', async () => {
+      const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'insight-settings-'));
+      try {
+        const first = await openSettingsStore({ cwd, name: 'settings-test' });
+        expect(first.getSecretScan()).toBe(true);
+        first.setSecretScan(false);
+        const reopened = await openSettingsStore({ cwd, name: 'settings-test' });
+        expect(reopened.getSecretScan()).toBe(false);
+        // Independent of the online lookups switch.
+        expect(reopened.getOnlineDependencyLookups()).toBe(true);
       } finally {
         fs.rmSync(cwd, { recursive: true, force: true });
       }

@@ -61,6 +61,17 @@ describe('ipcChannels', () => {
     expect(text).toMatch(/START_RUN \{[^}]*onlineLookups/);
   });
 
+  it('defines the settings channels for the secret scan switch (epic 9 FR-060), documented in the header', async () => {
+    expect(IPC.SETTINGS_SECRET_SCAN_GET).toBe('settings:secret-scan:get');
+    expect(IPC.SETTINGS_SECRET_SCAN_SET).toBe('settings:secret-scan:set');
+    const fs = await import('node:fs');
+    const text = fs.readFileSync(new URL('../../src/shared/ipcChannels.js', import.meta.url), 'utf8');
+    const header = text.slice(0, text.indexOf('export const IPC'));
+    expect(header).toMatch(/^\/\/\s+SETTINGS_SECRET_SCAN_GET\b/m);
+    expect(header).toMatch(/^\/\/\s+SETTINGS_SECRET_SCAN_SET\b/m);
+    expect(text).toMatch(/START_RUN \{[^}]*secretScan/);
+  });
+
   it('defines the epic 3 read-only history query channels', () => {
     expect(IPC.HOTSPOTS).toBe('hotspots:summary');
     expect(IPC.FILE_TIMELINE).toBe('hotspots:file-timeline');

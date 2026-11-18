@@ -38,8 +38,9 @@ export function attachWorker(port, { stages = STAGES, openDb = openInsightDb, re
 
   function handleStartRun(msg) {
     // exclusions (epic 15) is optional; the stage runner defaults it to [].
-    // onlineLookups (epic 8 FR-054) is optional; the stage runner defaults it to true.
-    const { repoPath, repoId, userDataDir, headSha, branch, committedAt, exclusions, onlineLookups } = msg;
+    // onlineLookups (epic 8 FR-054) and secretScan (epic 9 FR-060) are optional;
+    // the stage runner defaults both to true.
+    const { repoPath, repoId, userDataDir, headSha, branch, committedAt, exclusions, onlineLookups, secretScan } = msg;
     let db = null;
     try {
       if (typeof userDataDir !== 'string' || userDataDir === '') {
@@ -50,7 +51,7 @@ export function attachWorker(port, { stages = STAGES, openDb = openInsightDb, re
         db,
         stages,
         post,
-        startRun: { repoPath, repoId, headSha, branch, committedAt, exclusions, onlineLookups },
+        startRun: { repoPath, repoId, headSha, branch, committedAt, exclusions, onlineLookups, secretScan },
       });
     } catch (err) {
       // Stage failures are already reported by the runner; this catches
