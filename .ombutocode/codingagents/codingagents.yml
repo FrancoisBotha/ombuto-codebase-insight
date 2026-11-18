@@ -14,7 +14,7 @@ tools:
         model_id: claude-fable-5-1
         rate_per_hour: 0
         cost_per_run: 0
-        enabled: true
+        enabled: false
       - id: opus-5.5
         name: Opus 5.5
         model_id: claude-opus-5-5
