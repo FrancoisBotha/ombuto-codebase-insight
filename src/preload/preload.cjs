@@ -49,6 +49,8 @@ const IPC = {
   MODULE_DETAIL: 'architecture:module',
   FILE_DEPENDENCIES: 'files:dependencies',
   COCHANGE: 'hotspots:cochange',
+  SETTINGS_EXCLUSIONS_GET: 'settings:exclusions:get',
+  SETTINGS_EXCLUSIONS_SET: 'settings:exclusions:set',
 };
 
 /**
@@ -185,6 +187,11 @@ const IPC = {
  * @typedef {{ commitSha: string|null, path: string,
  *             partners: Array<{ path: string, coCommits: number, support: number, confidence: number, hasImportEdge: boolean }> }} Cochange
  *
+ * @typedef {{ patterns: string[], applied: string[]|null, excludedFiles: number|null, pending: boolean }} ExclusionsState
+ *           saved patterns, the last completed run's applied list and excluded file count (null before one),
+ *           and whether saved ≠ applied (re-analyse with repo.refresh)
+ * @typedef {{ ok: true, patterns: string[], pending: boolean } | { ok: false, message: string }} SetExclusionsResult
+ *
  * @typedef {object} InsightApi
  * @property {() => Promise<{ name: string, version: string }>} getAppInfo
  * @property {{ minimize: () => void, toggleMaximize: () => void, close: () => void }} window
@@ -237,7 +244,12 @@ const IPC = {
  *   topHotspots: (options?: { limit?: number, treemapLimit?: number }) => Promise<TopHotspots|null>,
  * }} overview
  * @property {{ summary: (options?: { warn?: number, critical?: number, limit?: number, moduleLimit?: number, tailLimit?: number }) => Promise<ComplexitySummary|null> }} complexity
- * @property {{ thresholds: () => Promise<'10/20'|'15/30'>, setThresholds: (preset: '10/20'|'15/30') => Promise<'10/20'|'15/30'> }} settings
+ * @property {{
+ *   thresholds: () => Promise<'10/20'|'15/30'>,
+ *   setThresholds: (preset: '10/20'|'15/30') => Promise<'10/20'|'15/30'>,
+ *   exclusions: () => Promise<ExclusionsState|null>,
+ *   setExclusions: (patterns: string[]) => Promise<SetExclusionsResult>,
+ * }} settings
  */
 
 /** @type {InsightApi} */
@@ -320,6 +332,9 @@ const api = {
   settings: {
     thresholds: () => ipcRenderer.invoke(IPC.SETTINGS_THRESHOLDS_GET),
     setThresholds: (preset) => ipcRenderer.invoke(IPC.SETTINGS_THRESHOLDS_SET, preset),
+    // Saving never starts a run; re-analysis is repo.refresh (epic 15 FR-095).
+    exclusions: () => ipcRenderer.invoke(IPC.SETTINGS_EXCLUSIONS_GET),
+    setExclusions: (patterns) => ipcRenderer.invoke(IPC.SETTINGS_EXCLUSIONS_SET, patterns),
   },
 };
 

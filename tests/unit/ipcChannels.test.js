@@ -39,6 +39,16 @@ describe('ipcChannels', () => {
     expect(IPC.SETTINGS_THRESHOLDS_SET).toBe('settings:thresholds:set');
   });
 
+  it('defines the settings channels for the per-repo analysis exclusions (epic 15), documented in the header', async () => {
+    expect(IPC.SETTINGS_EXCLUSIONS_GET).toBe('settings:exclusions:get');
+    expect(IPC.SETTINGS_EXCLUSIONS_SET).toBe('settings:exclusions:set');
+    const fs = await import('node:fs');
+    const text = fs.readFileSync(new URL('../../src/shared/ipcChannels.js', import.meta.url), 'utf8');
+    const header = text.slice(0, text.indexOf('export const IPC'));
+    expect(header).toMatch(/^\/\/\s+SETTINGS_EXCLUSIONS_GET\b/m);
+    expect(header).toMatch(/^\/\/\s+SETTINGS_EXCLUSIONS_SET\b/m);
+  });
+
   it('defines the epic 3 read-only history query channels', () => {
     expect(IPC.HOTSPOTS).toBe('hotspots:summary');
     expect(IPC.FILE_TIMELINE).toBe('hotspots:file-timeline');

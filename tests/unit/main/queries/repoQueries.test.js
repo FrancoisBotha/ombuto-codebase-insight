@@ -70,6 +70,14 @@ describe('repoQueries', () => {
     expect(findLastCompletedRun(t.db).exclusions).toEqual([]);
   });
 
+  it('findLastCompletedRun returns the run excluded_files count, null until counted (EXCL-004)', () => {
+    const a = seedCommit(t.db, { commitSha: COMMIT_A, files: [{ path: 'a.js', lines: 1 }], runStatus: 'done' });
+    t.db.prepare('UPDATE pipeline_run SET excluded_files = NULL WHERE id = ?').run(a.runId);
+    expect(findLastCompletedRun(t.db).excludedFiles).toBeNull();
+    t.db.prepare('UPDATE pipeline_run SET excluded_files = 7 WHERE id = ?').run(a.runId);
+    expect(findLastCompletedRun(t.db).excludedFiles).toBe(7);
+  });
+
   it('getRunStatus returns the run row with every stage, by id or latest', () => {
     const first = seedCommit(t.db, { commitSha: COMMIT_A, files: [{ path: 'a.js', lines: 1 }], runStatus: 'failed', runError: 'disk full' });
     const second = seedCommit(t.db, { commitSha: COMMIT_B, files: [{ path: 'b.js', lines: 1 }], runStatus: 'running' });

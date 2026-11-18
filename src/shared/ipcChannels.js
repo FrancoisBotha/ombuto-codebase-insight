@@ -73,6 +73,15 @@
 //   FILE_DEPENDENCIES (path) → imports and importers with cycle flags, own module's cycle   (FR-038)
 //   COCHANGE          (path, { limit }) → top co-change partners with confidence and
 //                     has_import_edge (Hotspots "Changes Together With")                    (FR-040)
+//
+// Epic 15 analysis exclusions channels (per repo, stored in main's electron-store;
+// see src/main/settings/exclusionsIpc.js). Saving never starts a run: re-analysis
+// is REPO_REFRESH, which rebuilds when the lists differ (FR-095):
+//   SETTINGS_EXCLUSIONS_GET → the open repo's { patterns (saved), applied (last completed
+//                     run's list, or null), excludedFiles (that run's count, or null),
+//                     pending (saved ≠ applied) }, or null when no repo is open (FR-093, FR-094)
+//   SETTINGS_EXCLUSIONS_SET (patterns) → validates and saves the list:
+//                     { ok: true, patterns, pending } | { ok: false, message }           (FR-093)
 export const IPC = Object.freeze({
   APP_INFO: 'app:info',
   WINDOW_MINIMIZE: 'window:minimize',
@@ -115,6 +124,8 @@ export const IPC = Object.freeze({
   MODULE_DETAIL: 'architecture:module',
   FILE_DEPENDENCIES: 'files:dependencies',
   COCHANGE: 'hotspots:cochange',
+  SETTINGS_EXCLUSIONS_GET: 'settings:exclusions:get',
+  SETTINGS_EXCLUSIONS_SET: 'settings:exclusions:set',
 });
 
 // Messages between main and the pipeline worker (utilityProcess).

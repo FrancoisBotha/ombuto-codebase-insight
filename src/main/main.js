@@ -15,10 +15,11 @@ import { configureInsightDb, openInsightDb, removeRepoData } from '../shared/db/
 import { openRecentsStore } from './repo/recentsStore.js';
 import { openSettingsStore } from './settings/settingsStore.js';
 import { openExclusionsStore } from './settings/exclusionsStore.js';
+import { createExclusionsHandlers } from './settings/exclusionsIpc.js';
 import { createRepoOpener } from './repo/openRepo.js';
 import { createGuardedOpen } from './repo/openGuard.js';
 import { createWorkerManager } from './pipeline/workerManager.js';
-import { getRepoInfo, getRunStatus } from './queries/repoQueries.js';
+import { getRepoInfo, getRunStatus, findLastCompletedRun } from './queries/repoQueries.js';
 import { getInventory } from './queries/inventoryQueries.js';
 import { getFileTree, getFileContent, searchFilePaths } from './queries/fileQueries.js';
 import { getComplexity, getFileMetrics } from './queries/complexityQueries.js';
@@ -44,6 +45,8 @@ const devServerUrl = process.env.VITE_DEV_SERVER_URL;
 let recents = null;
 let settings = null;
 let exclusions = null;
+/** SETTINGS_EXCLUSIONS_GET / _SET over the exclusions store and the open repo (epic 15). */
+let exclusionsHandlers = null;
 let opener = null;
 let workerManager = null;
 /** opener.open behind the busy guard: no switching repos mid-run (OPINV-009). */
@@ -411,6 +414,16 @@ ipcMain.handle(IPC.SETTINGS_THRESHOLDS_GET, () => settings.getComplexityThreshol
 
 ipcMain.handle(IPC.SETTINGS_THRESHOLDS_SET, (_e, preset) => settings.setComplexityThresholds(preset));
 
+// --- Settings: the open repo's analysis exclusions (epic 15 FR-093, FR-095) ---
+// GET: saved patterns, the last completed run's applied list and excluded
+// file count, and whether a re-analysis is pending (null with no repo open).
+// SET validates through the exclusions store and only saves; re-analysis is
+// the existing REPO_REFRESH, which rebuilds when the lists differ.
+
+ipcMain.handle(IPC.SETTINGS_EXCLUSIONS_GET, () => exclusionsHandlers.get());
+
+ipcMain.handle(IPC.SETTINGS_EXCLUSIONS_SET, (_e, patterns) => exclusionsHandlers.set(patterns));
+
 // --- lifecycle -------------------------------------------------------------------
 
 app.whenReady().then(async () => {
@@ -419,6 +432,11 @@ app.whenReady().then(async () => {
   recents = await openRecentsStore();
   settings = await openSettingsStore();
   exclusions = await openExclusionsStore();
+  exclusionsHandlers = createExclusionsHandlers({
+    exclusions,
+    currentRepo: () => opener?.current() ?? null,
+    readLastRun: () => query((db) => findLastCompletedRun(db)),
+  });
   workerManager = createWorkerManager({
     fork: () =>
       utilityProcess.fork(path.join(__dirname, '../worker/pipeline.js'), [], {

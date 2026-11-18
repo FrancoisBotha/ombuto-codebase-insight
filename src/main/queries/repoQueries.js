@@ -24,6 +24,8 @@ function runFromRow(row) {
     finishedAt: row.finished_at,
     error: row.error,
     exclusions: parseExclusions(row.exclusions),
+    // Tracked files at HEAD the exclusions removed; null until counted (epic 15).
+    excludedFiles: Number.isInteger(row.excluded_files) ? row.excluded_files : null,
   };
 }
 

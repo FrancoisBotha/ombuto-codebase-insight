@@ -6,7 +6,8 @@
 // tab (epic 3 FR-022, FR-023), Commit History (epic 4 FR-027) and ownership /
 // blame (epic 4 FR-026, FR-028), Overview (epic 5 FR-030, FR-031) and the
 // Architecture Module Graph (epic 6 FR-037), Files Dependencies tab /
-// Hotspots co-change (epic 6 FR-038, FR-040) are
+// Hotspots co-change (epic 6 FR-038, FR-040) and the per-repo analysis
+// exclusions (epic 15 FR-093) are
 // real: their exports call the preload
 // bridge (window.insight.*, read-only IPC against main and the per-repo
 // insight.db). The other screens still re-export sample data from
@@ -202,6 +203,43 @@ export async function saveThresholds(preset) {
     return (await api.setThresholds(preset)) ?? null;
   } catch {
     return null;
+  }
+}
+
+// --- Settings → Analysis: per-repo exclusions (epic 15 FR-093, FR-095) ---------
+
+// The shared pattern rules, for inline validation as the user types. Main
+// validates again on save through the exclusions store.
+export { normalisePattern, normalisePatterns } from '../../shared/files/pathExclusions.js';
+
+/**
+ * The open repo's exclusions: { patterns (saved), applied (the last completed
+ * run's list, or null), excludedFiles (that run's count, or null), pending
+ * (saved ≠ applied) }, or null with no repo open, no bridge or an IPC error.
+ */
+export async function getExclusions() {
+  const api = bridge()?.settings;
+  if (!api?.exclusions) return null;
+  try {
+    return (await api.exclusions()) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Validates and saves the open repo's exclusions in main. Resolves to
+ * { ok: true, patterns, pending } or { ok: false, message }. Does not start a
+ * run: re-analyse with refreshRepo().
+ * @param {string[]} patterns
+ */
+export async function setExclusions(patterns) {
+  const api = bridge()?.settings;
+  if (!api?.setExclusions) return { ok: false, message: NO_BRIDGE };
+  try {
+    return (await api.setExclusions(patterns)) ?? { ok: false, message: 'No response from the application.' };
+  } catch (err) {
+    return { ok: false, message: `Could not save the exclusions: ${err?.message ?? err}` };
   }
 }
 

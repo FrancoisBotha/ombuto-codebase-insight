@@ -209,6 +209,24 @@ describe('preload bridge', () => {
     ]);
   });
 
+  it('routes the analysis exclusions get / set to main (epic 15 FR-093)', async () => {
+    expect(typeof api.settings.exclusions).toBe('function');
+    expect(typeof api.settings.setExclusions).toBe('function');
+    await api.settings.exclusions();
+    await api.settings.setExclusions(['vendor/', '*.min.js']);
+    expect(invoke.mock.calls).toEqual([
+      [IPC.SETTINGS_EXCLUSIONS_GET],
+      [IPC.SETTINGS_EXCLUSIONS_SET, ['vendor/', '*.min.js']],
+    ]);
+  });
+
+  it('documents the exclusions API with JSDoc types', () => {
+    const text = fs.readFileSync(PRELOAD, 'utf8');
+    expect(text).toMatch(/@typedef\s*\{[\s\S]*?patterns: string\[\][\s\S]*?\}\s*ExclusionsState/);
+    expect(text).toMatch(/exclusions: \(\) => Promise<ExclusionsState\|null>/);
+    expect(text).toMatch(/setExclusions: \(patterns: string\[\]\) => Promise<SetExclusionsResult>/);
+  });
+
   it('routes each call to its channel with its arguments', async () => {
     await api.git.check();
     await api.repo.openDialog();
@@ -282,5 +300,17 @@ describe('main process hardening and handlers (text contract; main.js needs Elec
       expect(text, `ipcMain.handle(IPC.${key}`).toMatch(new RegExp(`ipcMain\\.handle\\(\\s*IPC\\.${key}\\b`));
     }
     expect(text).toMatch(/IPC\.RUN_EVENT/);
+  });
+
+  it('wires the exclusions handlers without starting a run (EXCL-004)', () => {
+    const handler = (key) => {
+      const start = text.search(new RegExp(`ipcMain\\.handle\\(\\s*IPC\\.${key}\\b`));
+      expect(start, key).toBeGreaterThan(-1);
+      return text.slice(start, text.indexOf(');', start) + 2);
+    };
+    for (const key of ['SETTINGS_EXCLUSIONS_GET', 'SETTINGS_EXCLUSIONS_SET']) {
+      expect(handler(key)).toMatch(/exclusionsHandlers/);
+      expect(handler(key)).not.toMatch(/refresh|startRun|launchRun/);
+    }
   });
 });
