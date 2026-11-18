@@ -52,7 +52,8 @@ function buildWarning(failures) {
  *          progress?: (p: {done?: number, total?: number, unit?: string, message?: string}) => void}} ctx
  * @param {{registry?: ReturnType<typeof import('./lockfiles/index.js').createLockfileRegistry>,
  *          warn?: (message: string) => void}} [deps]
- * @returns {{rowsWritten: number, lockfiles: number, parsed: number, reused: number, failures: Array<{path: string, message: string}>, warning: string|null}}
+ * @returns {{rowsWritten: number, lockfiles: number, parsed: number, reused: number, failures: Array<{path: string, message: string}>,
+ *            warning: string|null, blobShas: string[]}}  blobShas: the commit's lockfile blobs now in raw_lockfile
  */
 export function extractLockfiles(ctx, deps = {}) {
   const { db, commitSha } = ctx;
@@ -93,10 +94,12 @@ export function extractLockfiles(ctx, deps = {}) {
   let parsed = 0;
   let reused = 0;
   const failures = [];
+  const blobShas = [];
   candidates.forEach(({ path, blobSha, def }, idx) => {
     if (q.hasLockfile.get(blobSha)) {
       rowsWritten += 1 + q.countEntries.get(blobSha).n;
       reused++;
+      blobShas.push(blobSha);
     } else {
       try {
         const text = q.content.get(blobSha)?.content;
@@ -111,6 +114,7 @@ export function extractLockfiles(ctx, deps = {}) {
         for (const e of entries) q.insertEntry.run(blobSha, e.package, e.version, e.isDirect ? 1 : 0, e.isDev ? 1 : 0);
         rowsWritten += 1 + entries.length;
         parsed++;
+        blobShas.push(blobSha);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         failures.push({ path, message });
@@ -120,5 +124,5 @@ export function extractLockfiles(ctx, deps = {}) {
     progress({ done: idx + 1, total, unit: 'lockfiles', message: `Reading lockfiles ${idx + 1} / ${total}` });
   });
 
-  return { rowsWritten, lockfiles: total, parsed, reused, failures, warning: buildWarning(failures) };
+  return { rowsWritten, lockfiles: total, parsed, reused, failures, warning: buildWarning(failures), blobShas };
 }

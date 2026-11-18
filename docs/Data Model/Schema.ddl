@@ -282,6 +282,20 @@ CREATE TABLE raw_advisory (
 );
 CREATE INDEX ix_raw_advisory_package ON raw_advisory(ecosystem, package);
 
+-- One row per package version checked against OSV.dev (DEPHL-004). A row
+-- means "checked"; a version with no row is not_checked (lookups off,
+-- offline or failed). advisory_ids lists the OSV ids OSV returned for that
+-- exact version ([] = none). fetched_at drives the freshness window in
+-- src/worker/deps/advisoryLookups.js: re-runs skip versions fetched within it.
+CREATE TABLE raw_advisory_query (
+    ecosystem       TEXT NOT NULL,          -- npm | pypi | maven | nuget | go | crates
+    package         TEXT NOT NULL,
+    version         TEXT NOT NULL,
+    advisory_ids    TEXT NOT NULL,          -- JSON array of raw_advisory ids
+    fetched_at      INTEGER NOT NULL,
+    PRIMARY KEY (ecosystem, package, version)
+);
+
 -- -----------------------------------------------------------------------------
 -- metric_*: transformed metrics (stages 3 and 4)
 -- -----------------------------------------------------------------------------

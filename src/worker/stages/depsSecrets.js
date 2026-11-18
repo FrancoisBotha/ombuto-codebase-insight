@@ -5,28 +5,60 @@
 // exclusions, and parses them into raw_lockfile and raw_lockfile_entry with
 // direct and dev flags. Parsers come from the format registry in
 // src/worker/deps/lockfiles/index.js; see src/worker/deps/extractLockfiles.js
-// for the re-use and malformed-lockfile rules. Registry/OSV lookups (FR-050,
-// FR-051) and secret scanning (epic 9) arrive in later tickets.
+// for the re-use and malformed-lockfile rules.
+//
+// Advisory lookups (DEPHL-004, FR-050): when ctx.onlineLookups is on and a
+// lookup is wired in, the commit's package versions are checked against
+// OSV.dev into raw_advisory / raw_advisory_query, with a freshness cache; see
+// src/worker/deps/advisoryLookups.js. The registered `depsSecretsStage` has
+// no lookup wired in, so it never touches the network (tests use it); the
+// real worker (src/worker/pipeline.js) swaps in
+// `createDepsSecretsStage({ lookupAdvisories: createSyncAdvisoryLookup() })`.
+// Registry lookups (FR-051) and secret scanning (epic 9) arrive in later
+// tickets.
 //
 // Runs synchronously inside the runner's transaction. Returns
 // `{ rowsWritten }`, or `{ rowsWritten, warning }` when some lockfile could
-// not be parsed; a malformed lockfile never fails the run.
+// not be parsed or some package could not be checked online; neither ever
+// fails the run.
 import { extractLockfiles } from '../deps/extractLockfiles.js';
+import { runAdvisoryLookups } from '../deps/advisoryLookups.js';
+
+export const DEPS_SECRETS_STAGE_ID = 'deps_secrets';
 
 /**
- * @param {{db: import('better-sqlite3').Database, commitSha: string,
+ * @param {{db: import('better-sqlite3').Database, commitSha: string, onlineLookups?: boolean,
  *          isExcluded?: (path: string) => boolean, progress?: Function}} ctx
- * @param {{registry?: object, warn?: (message: string) => void}} [deps]
+ * @param {{registry?: object, warn?: (message: string) => void,
+ *          lookupAdvisories?: Function|null, now?: () => number}} [deps]
+ *        lookupAdvisories: synchronous OSV lookup (see advisoryLookups.js); none = no network lookups.
+ *        now: seconds, for the advisory cache (tests).
  * @returns {{rowsWritten: number, warning?: string}}
  */
 export function runDepsSecrets(ctx, deps = {}) {
   const lockfiles = extractLockfiles(ctx, deps);
-  return lockfiles.warning ? { rowsWritten: lockfiles.rowsWritten, warning: lockfiles.warning } : { rowsWritten: lockfiles.rowsWritten };
+  const advisories = runAdvisoryLookups(ctx, {
+    blobShas: lockfiles.blobShas,
+    lookupAdvisories: deps.lookupAdvisories ?? null,
+    ...(deps.now ? { now: deps.now } : {}),
+  });
+  const rowsWritten = lockfiles.rowsWritten + advisories.rowsWritten;
+  const warnings = [lockfiles.warning, advisories.warning].filter(Boolean);
+  return warnings.length ? { rowsWritten, warning: warnings.join('; ') } : { rowsWritten };
 }
 
-/** Registry entry for src/worker/stages/index.js. */
-export const depsSecretsStage = Object.freeze({
-  id: 'deps_secrets',
-  label: 'Dependencies & secrets',
-  run: (ctx) => runDepsSecrets(ctx),
-});
+/**
+ * Builds the stage with its online lookups wired in.
+ *
+ * @param {{lookupAdvisories?: Function|null, now?: () => number}} [deps]
+ */
+export function createDepsSecretsStage(deps = {}) {
+  return Object.freeze({
+    id: DEPS_SECRETS_STAGE_ID,
+    label: 'Dependencies & secrets',
+    run: (ctx) => runDepsSecrets(ctx, deps),
+  });
+}
+
+/** Registry entry for src/worker/stages/index.js (no network lookups wired in). */
+export const depsSecretsStage = createDepsSecretsStage();
