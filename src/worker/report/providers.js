@@ -16,12 +16,17 @@
 // severity. The stage ranks all risks by severity, then score, then target,
 // and keeps the first RISK_LIMIT.
 //
+// Structure (MODST-005, FR-041): the 'structure' sub-score (code outside
+// import cycles, from metric_module), cycle risks (one per metric_cycle row)
+// and hidden-coupling risks (the strongest metric_cochange pairs with
+// has_import_edge = 0), both category 'structure'.
+//
 // The hotspot provider (HOTSPOT_PROVIDER, one) ranks report_hotspot.
 //
 // `ctx` is `{ db, commitSha, files }`: `files` are the commit's metric_file
 // rows (camelCase, ordered by path), loaded once by the stage. Providers read
 // metric_* / raw_* only: no parsing, no git.
-import { churnConcentrationScore, complexityScore, ownershipBusFactorScore } from '../../shared/report/healthScore.js';
+import { churnConcentrationScore, complexityScore, ownershipBusFactorScore, structureScore } from '../../shared/report/healthScore.js';
 import { churnComplexityScore, compareRankValues, hotspotReason } from '../../shared/history/hotspotMetrics.js';
 import { BAND_CUTOFFS, bandOf } from '../transform/complexityBands.js';
 
@@ -43,6 +48,19 @@ function bandCounts(db, commitSha) {
   return counts;
 }
 
+/** The commit's metric_module rows (module path, loc, cycle id), ordered by path. */
+function moduleRows(db, commitSha) {
+  return db
+    .prepare('SELECT module_path, loc, cycle_id FROM metric_module WHERE commit_sha = ? ORDER BY module_path')
+    .all(commitSha)
+    .map((r) => ({ modulePath: r.module_path, loc: r.loc, cycleId: r.cycle_id }));
+}
+
+/** Number of metric_cochange pairs without an import edge (hidden coupling). */
+function hiddenCouplingCount(db, commitSha) {
+  return db.prepare('SELECT COUNT(*) AS n FROM metric_cochange WHERE commit_sha = ? AND has_import_edge = 0').get(commitSha).n;
+}
+
 /** Sub-score providers, in report order. */
 export const SUBSCORE_PROVIDERS = Object.freeze([
   Object.freeze({
@@ -60,6 +78,12 @@ export const SUBSCORE_PROVIDERS = Object.freeze([
     label: 'Ownership / bus factor',
     compute: ({ files }) =>
       ownershipBusFactorScore(files.filter((f) => f.busFactor !== null).map((f) => ({ busFactor: f.busFactor, loc: f.loc }))),
+  }),
+  Object.freeze({
+    key: 'structure',
+    label: 'Structure',
+    compute: ({ db, commitSha }) =>
+      structureScore(moduleRows(db, commitSha), { hiddenCouplingPairs: hiddenCouplingCount(db, commitSha) }),
   }),
 ]);
 
@@ -179,8 +203,111 @@ function ownershipRisks({ db, files }) {
   });
 }
 
-/** Risk providers. Epics 6-9 append theirs. */
+/** Modules in a cycle from which its risk is high / critical (2 modules: medium). */
+export const CYCLE_SIZE = Object.freeze({ high: 3, critical: 5 });
+
+/** Severity of an import cycle's risk from the number of modules in it. */
+export function cycleSeverity(moduleCount) {
+  if (moduleCount >= CYCLE_SIZE.critical) return 'critical';
+  if (moduleCount >= CYCLE_SIZE.high) return 'high';
+  return 'medium';
+}
+
+/** Modules named in a cycle risk's title; the detail names up to CYCLE_DETAIL_MODULES. */
+const CYCLE_TITLE_MODULES = 3;
+const CYCLE_DETAIL_MODULES = 10;
+
+function listText(names) {
+  if (names.length <= 1) return names.join('');
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+/**
+ * Cycle risks (category 'structure'): one per metric_cycle row (a strongly
+ * connected component of more than one module). Severity by module count
+ * (cycleSeverity); score = module count, then import edges in the cycle.
+ * Targets the cycle (target_ref = metric_cycle.cycle_id; its modules are the
+ * metric_module rows with that cycle_id).
+ */
+function cycleRisks({ db, commitSha }) {
+  const cycles = db.prepare('SELECT cycle_id, module_count, edge_count FROM metric_cycle WHERE commit_sha = ? ORDER BY cycle_id').all(commitSha);
+  if (cycles.length === 0) return [];
+  const members = new Map();
+  for (const m of moduleRows(db, commitSha)) {
+    if (m.cycleId === null) continue;
+    if (!members.has(m.cycleId)) members.set(m.cycleId, []);
+    members.get(m.cycleId).push(m.modulePath);
+  }
+  return cycles.map((c) => {
+    const modules = members.get(c.cycle_id) ?? [];
+    const n = c.module_count;
+    const title =
+      n === 2 && modules.length === 2
+        ? `Import cycle between ${modules[0]} and ${modules[1]}`
+        : n <= CYCLE_TITLE_MODULES && modules.length === n
+          ? `Import cycle between ${listText(modules)}`
+          : `Import cycle across ${n} modules (${modules.slice(0, CYCLE_TITLE_MODULES).join(', ')}, …)`;
+    const shown = modules.slice(0, CYCLE_DETAIL_MODULES);
+    const more = modules.length > shown.length ? `, and ${modules.length - shown.length} more` : '';
+    return {
+      category: 'structure',
+      severity: cycleSeverity(n),
+      score: n + c.edge_count / 1000,
+      title,
+      detail:
+        `${plural(n, 'module')} depend on each other through ${plural(c.edge_count, 'module import')}: ` +
+        `${shown.join(', ')}${more}. A change to any of them can ripple through the others.`,
+      targetKind: 'cycle',
+      targetRef: String(c.cycle_id),
+    };
+  });
+}
+
+/** Most hidden-coupling risks offered per commit (the strongest pairs). */
+export const HIDDEN_COUPLING_LIMIT = 5;
+
+/** Confidence from which a hidden-coupling pair's risk is medium rather than low. */
+export const HIDDEN_COUPLING_MEDIUM_CONFIDENCE = 0.75;
+
+/** Severity of a hidden-coupling pair's risk. */
+export function hiddenCouplingSeverity({ confidence }) {
+  return confidence >= HIDDEN_COUPLING_MEDIUM_CONFIDENCE ? 'medium' : 'low';
+}
+
+/**
+ * Hidden-coupling risks (category 'structure'): the HIDDEN_COUPLING_LIMIT
+ * strongest metric_cochange pairs with has_import_edge = 0 (files that change
+ * together but neither imports the other), strongest = highest confidence,
+ * then most co-commits, then path. Score = confidence x co-commits. Targets
+ * the pair's first file (path_a).
+ */
+function hiddenCouplingRisks({ db, commitSha }) {
+  const pairs = db
+    .prepare(
+      `SELECT path_a, path_b, co_commits, support, confidence
+         FROM metric_cochange
+        WHERE commit_sha = ? AND has_import_edge = 0
+        ORDER BY confidence DESC, co_commits DESC, path_a, path_b
+        LIMIT ?`,
+    )
+    .all(commitSha, HIDDEN_COUPLING_LIMIT);
+  return pairs.map((p) => ({
+    category: 'structure',
+    severity: hiddenCouplingSeverity({ confidence: p.confidence, coCommits: p.co_commits }),
+    score: p.confidence * p.co_commits,
+    title: `Hidden coupling: ${p.path_a} and ${p.path_b}`,
+    detail:
+      `Changed together in ${plural(p.co_commits, 'commit')} (confidence ${Math.round(p.confidence * 100)}%, ` +
+      `${Math.round(p.support * 1000) / 10}% of commits), but neither file imports the other.`,
+    targetKind: 'file',
+    targetRef: p.path_a,
+  }));
+}
+
+/** Risk providers. Epics 7-9 append theirs. */
 export const RISK_PROVIDERS = Object.freeze([
   Object.freeze({ id: 'complexity', collect: complexityRisks }),
   Object.freeze({ id: 'ownership', collect: ownershipRisks }),
+  Object.freeze({ id: 'cycle', collect: cycleRisks }),
+  Object.freeze({ id: 'hidden_coupling', collect: hiddenCouplingRisks }),
 ]);

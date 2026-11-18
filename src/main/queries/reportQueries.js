@@ -85,7 +85,9 @@ function subscoreList(rows) {
  * Summary: languages as [{language, loc, share}] largest first (share of
  * the summed language loc); loc and files over metric_file; contributors and
  * commits over history reachable from the commit; ageDays from the oldest
- * reachable commit to HEAD's commit time (null without history).
+ * reachable commit to HEAD's commit time (null without history); cycles is
+ * the commit's metric_cycle row count (import cycles between modules, 0 when
+ * there are none, MODST-005).
  *
  * @param {import('better-sqlite3').Database} db
  * @param {string} commitSha
@@ -133,6 +135,7 @@ export function getReportOverview(db, commitSha) {
       firstCommitAt: first,
       headCommittedAt,
       ageDays,
+      cycles: db.prepare('SELECT COUNT(*) AS n FROM metric_cycle WHERE commit_sha = ?').get(commitSha).n,
     },
   };
 }

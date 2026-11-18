@@ -133,7 +133,7 @@ describe('load_reporting stage', () => {
   it('keeps sub-score and risk providers as plain lists', () => {
     expect(Array.isArray(SUBSCORE_PROVIDERS)).toBe(true);
     expect(Array.isArray(RISK_PROVIDERS)).toBe(true);
-    expect(SUBSCORE_PROVIDERS.map((p) => p.key).sort()).toEqual(['churn_concentration', 'complexity', 'ownership']);
+    expect(SUBSCORE_PROVIDERS.map((p) => p.key).sort()).toEqual(['churn_concentration', 'complexity', 'ownership', 'structure']);
     for (const p of SUBSCORE_PROVIDERS) expect(typeof p.compute).toBe('function');
     for (const p of RISK_PROVIDERS) expect(typeof p.collect).toBe('function');
   });
@@ -149,7 +149,7 @@ describe('load_reporting stage', () => {
       runLoadReporting(ctx, {
         subscoreProviders: [...SUBSCORE_PROVIDERS, extra],
         riskProviders: [...RISK_PROVIDERS, risk],
-        weights: { complexity: 1, churn_concentration: 1, ownership: 1, extra: 1 },
+        weights: { complexity: 1, churn_concentration: 1, ownership: 1, structure: 1, extra: 1 },
       }),
     );
     expect(subscores().map((r) => r.score_key)).toContain('extra');
@@ -158,14 +158,14 @@ describe('load_reporting stage', () => {
     expect(row).toEqual({ commit_sha: COMMIT_A, category: 'complexity', severity: 'high', title: 'Hard file', detail: 'd', target_kind: 'file', target_ref: 'src/app.js' });
   });
 
-  it('writes the three sub-scores 0..100 with equal weights and a JSON detail of their inputs', () => {
+  it('writes the four sub-scores 0..100 with equal weights and a JSON detail of their inputs', () => {
     expect(runAll().status).toBe('done');
     const rows = subscores();
-    expect(rows.map((r) => r.score_key)).toEqual(['churn_concentration', 'complexity', 'ownership']);
+    expect(rows.map((r) => r.score_key)).toEqual(['churn_concentration', 'complexity', 'ownership', 'structure']);
     for (const r of rows) {
       expect(r.score).toBeGreaterThanOrEqual(0);
       expect(r.score).toBeLessThanOrEqual(100);
-      expect(r.weight).toBeCloseTo(1 / 3);
+      expect(r.weight).toBeCloseTo(1 / 4);
       expect(typeof JSON.parse(r.detail)).toBe('object');
     }
     const complexity = JSON.parse(rows.find((r) => r.score_key === 'complexity').detail);
@@ -194,10 +194,10 @@ describe('load_reporting stage', () => {
   it('leaves out sub-scores whose inputs are missing (no history / blame) and renormalises the rest', () => {
     expect(runAll({ skipped: 'shallow clone' }).status).toBe('done');
     const rows = subscores();
-    expect(rows.map((r) => r.score_key)).toEqual(['complexity']);
-    expect(rows[0].weight).toBe(1);
+    expect(rows.map((r) => r.score_key)).toEqual(['complexity', 'structure']);
+    for (const r of rows) expect(r.weight).toBe(0.5);
     const s = snapshot();
-    expect(s.health_score).toBe(rows[0].score);
+    expect(s.health_score).toBeCloseTo((rows[0].score + rows[1].score) / 2, 0);
     expect(s).toMatchObject({ commit_count: 0, author_count: 0, active_author_count: 0, file_count: 3 });
   });
 
@@ -205,8 +205,8 @@ describe('load_reporting stage', () => {
     db.prepare('DELETE FROM raw_blame_range').run();
     runAll();
     const rows = subscores();
-    expect(rows.map((r) => r.score_key)).toEqual(['churn_concentration', 'complexity']);
-    for (const r of rows) expect(r.weight).toBe(0.5);
+    expect(rows.map((r) => r.score_key)).toEqual(['churn_concentration', 'complexity', 'structure']);
+    for (const r of rows) expect(r.weight).toBeCloseTo(1 / 3);
   });
 
   it('deletes and rewrites its rows: re-running only the stage gives identical report_* rows (NFR-010)', () => {
@@ -240,7 +240,7 @@ describe('load_reporting stage', () => {
 
     const after = snapshot();
     expect(after.health_score).not.toBe(before.health_score);
-    expect(subscores().find((r) => r.score_key === 'complexity').weight).toBeCloseTo(5 / 7);
+    expect(subscores().find((r) => r.score_key === 'complexity').weight).toBeCloseTo(5 / 8);
     expect(rawCounts()).toEqual(countsBefore);
     expect(db.prepare('SELECT * FROM metric_file ORDER BY path').all()).toEqual(fileRowsBefore);
   });

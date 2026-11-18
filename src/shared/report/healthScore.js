@@ -10,7 +10,7 @@
 // is not written and is left out of the health score, and the weights of the
 // sub-scores that remain are renormalised to sum to 1.
 //
-// Provisional sub-scores (provisional-1, equal weights):
+// Provisional sub-scores (provisional-2, equal weights):
 //   complexity           functions by band (metric_function.band): low and
 //                        moderate count fully, high counts half, very high
 //                        counts nothing;
@@ -18,17 +18,21 @@
 //                        the busiest 10% of files hold, above an even spread:
 //                        an even spread is 100, all churn in the top files 0;
 //   ownership            bus factor per file (metric_file.bus_factor) against
-//                        a target of 3, weighted by lines of code.
+//                        a target of 3, weighted by lines of code;
+//   structure            share of the code (metric_module.loc) outside import
+//                        cycles (metric_module.cycle_id): no cycles is 100,
+//                        every module in a cycle 0 (MODST-005, FR-041).
 // Pure: no I/O.
 
 /** Id of the scoring formula, stored in report_snapshot.weights_version. Bump it when the formula changes. */
-export const WEIGHTS_VERSION = 'provisional-1';
+export const WEIGHTS_VERSION = 'provisional-2';
 
 /** Weight per sub-score key (report_subscore.score_key). Relative; renormalised over the sub-scores present. */
 export const WEIGHTS = Object.freeze({
   complexity: 1,
   churn_concentration: 1,
   ownership: 1,
+  structure: 1,
 });
 
 /** Share of files counted as "the busiest" for churn concentration. */
@@ -120,6 +124,47 @@ export function ownershipBusFactorScore(files) {
   return {
     score: round1(clamp100((100 * credit) / weight)),
     detail: { files: rows.length, loc, bus_factor_target: BUS_FACTOR_TARGET, files_by_bus_factor: byBusFactor },
+  };
+}
+
+/**
+ * Structure sub-score: the share of the code outside import cycles, weighted
+ * by lines of code (a module with 0 loc still counts as 1 line).
+ *
+ * @param {Array<{loc: number, cycleId: number|null}>} modules  the commit's metric_module rows
+ * @param {{hiddenCouplingPairs?: number}} [extra]  counts carried into `detail` only
+ * @returns {{score: number, detail: object} | null}  null when there are no modules
+ */
+export function structureScore(modules, extra = {}) {
+  const rows = (modules ?? []).filter((m) => m && typeof m === 'object');
+  if (rows.length === 0) return null;
+  let weight = 0;
+  let cyclic = 0;
+  let loc = 0;
+  let locInCycles = 0;
+  let inCycles = 0;
+  const cycleSizes = new Map();
+  for (const m of rows) {
+    const w = Math.max(1, m.loc ?? 0);
+    weight += w;
+    loc += m.loc ?? 0;
+    if (m.cycleId === null || m.cycleId === undefined) continue;
+    cyclic += w;
+    locInCycles += m.loc ?? 0;
+    inCycles++;
+    cycleSizes.set(m.cycleId, (cycleSizes.get(m.cycleId) ?? 0) + 1);
+  }
+  return {
+    score: round1(clamp100(100 * (1 - cyclic / weight))),
+    detail: {
+      modules: rows.length,
+      loc,
+      modules_in_cycles: inCycles,
+      loc_in_cycles: locInCycles,
+      cycles: cycleSizes.size,
+      largest_cycle: Math.max(0, ...cycleSizes.values()),
+      hidden_coupling_pairs: extra.hiddenCouplingPairs ?? 0,
+    },
   };
 }
 
