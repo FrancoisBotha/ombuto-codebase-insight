@@ -220,6 +220,23 @@ describe('preload bridge', () => {
     ]);
   });
 
+  it('routes the epic 8 Dependencies queries to their channels, passing options only when given (DEPHL-008)', async () => {
+    for (const fn of ['summary', 'list', 'advisories', 'usedIn']) expect(typeof api.dependencies[fn]).toBe('function');
+    const pkg = { ecosystem: 'npm', package: 'lodash', version: '4.17.15' };
+    await api.dependencies.summary();
+    await api.dependencies.list();
+    await api.dependencies.list({ filter: 'vulnerable', search: 'lo', limit: 50 });
+    await api.dependencies.advisories(pkg);
+    await api.dependencies.usedIn({ ecosystem: 'npm', package: 'lodash' });
+    expect(invoke.mock.calls).toEqual([
+      [IPC.DEPENDENCY_SUMMARY],
+      [IPC.DEPENDENCY_LIST],
+      [IPC.DEPENDENCY_LIST, { filter: 'vulnerable', search: 'lo', limit: 50 }],
+      [IPC.DEPENDENCY_ADVISORIES, pkg],
+      [IPC.DEPENDENCY_USED_IN, { ecosystem: 'npm', package: 'lodash' }],
+    ]);
+  });
+
   it('routes the Complexity thresholds setting to main (FR-014)', async () => {
     expect(typeof api.settings.thresholds).toBe('function');
     expect(typeof api.settings.setThresholds).toBe('function');

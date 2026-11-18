@@ -89,6 +89,19 @@
 //   SETTINGS_ONLINE_LOOKUPS_GET → boolean, true by default (or when the stored value is corrupt) (FR-054)
 //   SETTINGS_ONLINE_LOOKUPS_SET (enabled: boolean) → stores it and returns it; rejects non-booleans
 //
+// Epic 8 Dependencies screen channels (read-only, over metric_dependency /
+// metric_dependency_advisory / raw_advisory and raw_import; see
+// src/main/queries/dependencyQueries.js). One row per package version. Null
+// without a repo or insight.db; zero counts / empty lists before the
+// dependency transform has run, never an error (FR-053):
+//   DEPENDENCY_SUMMARY    → header counts: total, direct, dev, vulnerable, major behind, outdated,
+//                         licence issues, deprecated, not checked, and per max severity
+//   DEPENDENCY_LIST       ({ filter, search, limit }) → table rows with latest, direct/dev, advisory
+//                         count, max severity, licence and flags; filter is a screen pill
+//   DEPENDENCY_ADVISORIES ({ ecosystem, package, version }) → that version's advisory details
+//   DEPENDENCY_USED_IN    ({ ecosystem, package }) → files whose raw_import specifiers reference the
+//                         package; importsAvailable false and no files when raw_import is empty ("-")
+//
 // Epic 9 secret scan switch (app-wide, same settings store). Main reads it at
 // each run start and passes it to the worker as START_RUN.secretScan:
 //   SETTINGS_SECRET_SCAN_GET → boolean, true by default (or when the stored value is corrupt) (FR-060)
@@ -163,6 +176,10 @@ export const IPC = Object.freeze({
   QUALITY_SMELLS: 'quality:smells',
   QUALITY_DOCS_TODOS: 'quality:docs-todos',
   QUALITY_UNTESTED: 'quality:untested',
+  DEPENDENCY_SUMMARY: 'dependencies:summary',
+  DEPENDENCY_LIST: 'dependencies:list',
+  DEPENDENCY_ADVISORIES: 'dependencies:advisories',
+  DEPENDENCY_USED_IN: 'dependencies:used-in',
 });
 
 // Messages between main and the pipeline worker (utilityProcess).

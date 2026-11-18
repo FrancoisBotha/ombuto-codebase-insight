@@ -61,6 +61,10 @@ const IPC = {
   QUALITY_SMELLS: 'quality:smells',
   QUALITY_DOCS_TODOS: 'quality:docs-todos',
   QUALITY_UNTESTED: 'quality:untested',
+  DEPENDENCY_SUMMARY: 'dependencies:summary',
+  DEPENDENCY_LIST: 'dependencies:list',
+  DEPENDENCY_ADVISORIES: 'dependencies:advisories',
+  DEPENDENCY_USED_IN: 'dependencies:used-in',
 };
 
 /**
@@ -263,6 +267,13 @@ const IPC = {
  *   untested: (options?: { limit?: number }) => Promise<object|null>,
  * }} quality  Code Quality (epic 7); the shapes are documented in src/main/queries/qualityQueries.js
  * @property {{
+ *   summary: () => Promise<object|null>,
+ *   list: (options?: { filter?: 'all'|'vulnerable'|'major_behind'|'license_issues'|'deprecated'|'not_checked',
+ *                      search?: string, limit?: number }) => Promise<object|null>,
+ *   advisories: (target: { ecosystem: string, package: string, version: string }) => Promise<object|null>,
+ *   usedIn: (target: { ecosystem: string, package: string }) => Promise<object|null>,
+ * }} dependencies  Dependencies (epic 8); the shapes are documented in src/main/queries/dependencyQueries.js
+ * @property {{
  *   thresholds: () => Promise<'10/20'|'15/30'>,
  *   setThresholds: (preset: '10/20'|'15/30') => Promise<'10/20'|'15/30'>,
  *   exclusions: () => Promise<ExclusionsState|null>,
@@ -360,6 +371,13 @@ const api = {
       options === undefined ? ipcRenderer.invoke(IPC.QUALITY_DOCS_TODOS) : ipcRenderer.invoke(IPC.QUALITY_DOCS_TODOS, options),
     untested: (options) =>
       options === undefined ? ipcRenderer.invoke(IPC.QUALITY_UNTESTED) : ipcRenderer.invoke(IPC.QUALITY_UNTESTED, options),
+  },
+  // Dependencies (epic 8 FR-053): read-only; options are passed only when given.
+  dependencies: {
+    summary: () => ipcRenderer.invoke(IPC.DEPENDENCY_SUMMARY),
+    list: (options) => (options === undefined ? ipcRenderer.invoke(IPC.DEPENDENCY_LIST) : ipcRenderer.invoke(IPC.DEPENDENCY_LIST, options)),
+    advisories: (target) => ipcRenderer.invoke(IPC.DEPENDENCY_ADVISORIES, target),
+    usedIn: (target) => ipcRenderer.invoke(IPC.DEPENDENCY_USED_IN, target),
   },
   complexity: {
     summary: (options) => (options === undefined ? ipcRenderer.invoke(IPC.COMPLEXITY) : ipcRenderer.invoke(IPC.COMPLEXITY, options)),

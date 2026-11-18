@@ -39,6 +39,7 @@ import {
   emptyCochange,
 } from './queries/moduleQueries.js';
 import { getQualityStats, getDuplication, getDeadCode, getSmells, getDocsTodos, getUntestedFiles } from './queries/qualityQueries.js';
+import { getDependencySummary, getDependencies, getDependencyAdvisories, getDependencyUsage } from './queries/dependencyQueries.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const devServerUrl = process.env.VITE_DEV_SERVER_URL;
@@ -432,6 +433,39 @@ ipcMain.handle(IPC.QUALITY_DOCS_TODOS, (_e, options) =>
 ipcMain.handle(IPC.QUALITY_UNTESTED, (_e, options) =>
   query((db, repo) => getUntestedFiles(db, repo.headSha, { limit: optionalLimit(options?.limit) })),
 );
+
+// --- Dependencies: header counts, table, advisory details, Used In (epic 8 FR-053) ---
+// Read-only over metric_dependency* / raw_advisory and raw_import for the
+// analysed commit. Null without a repo or insight.db; empty before the
+// dependency transform has run. An unknown filter falls back to 'all'.
+
+function packageTarget(target, { withVersion }) {
+  const t = { ecosystem: requireString(target?.ecosystem, 'ecosystem'), package: requireString(target?.package, 'package') };
+  if (withVersion) t.version = requireString(target?.version, 'version');
+  return t;
+}
+
+ipcMain.handle(IPC.DEPENDENCY_SUMMARY, () => query((db, repo) => getDependencySummary(db, repo.headSha)));
+
+ipcMain.handle(IPC.DEPENDENCY_LIST, (_e, options) =>
+  query((db, repo) =>
+    getDependencies(db, repo.headSha, {
+      filter: typeof options?.filter === 'string' ? options.filter : undefined,
+      search: typeof options?.search === 'string' ? options.search : undefined,
+      limit: optionalLimit(options?.limit),
+    }),
+  ),
+);
+
+ipcMain.handle(IPC.DEPENDENCY_ADVISORIES, (_e, target) => {
+  const t = packageTarget(target, { withVersion: true });
+  return query((db, repo) => getDependencyAdvisories(db, repo.headSha, t));
+});
+
+ipcMain.handle(IPC.DEPENDENCY_USED_IN, (_e, target) => {
+  const t = packageTarget(target, { withVersion: false });
+  return query((db, repo) => getDependencyUsage(db, repo.headSha, t));
+});
 
 // Health score + tone for the sidebar pill (no repoId, or the open repo: its
 // HEAD) and Welcome's recent rows (any recent repo: its latest snapshot, read
