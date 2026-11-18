@@ -34,6 +34,11 @@ const IPC = {
   FILE_TIMELINE: 'hotspots:file-timeline',
   FILE_HISTORY: 'files:history',
   HISTORY_STATUS: 'history:status',
+  HISTORY_STATS: 'history:stats',
+  HISTORY_HEATMAP: 'history:heatmap',
+  HISTORY_INSIGHTS: 'history:insights',
+  COMMIT_LIST: 'history:commits',
+  COMMIT_DETAIL: 'history:commit-detail',
 };
 
 /**
@@ -100,6 +105,32 @@ const IPC = {
  * @typedef {{ commitSha: string, available: boolean, reason: 'shallow'|'git_error'|'not_analysed'|null,
  *             message: string|null, stageStatus: string|null }} HistoryStatus
  *
+ * @typedef {{ commitSha: string, historyAvailable: boolean, headCommittedAt: number|null, windowDays: number,
+ *             commits: number|null, commitsPrior: number|null, activeAuthors: number|null, totalAuthors: number|null,
+ *             mergedPrs: { count: number, merges: number, prSubjects: number, estimate: true } | null,
+ *             reverts: number|null, avgSize: { commits: number, added: number, deleted: number, lines: number } | null,
+ *             offHours: { commits: number, share: number } | null }} CommitStats
+ * @typedef {{ commitSha: string, historyAvailable: boolean, headCommittedAt: number|null,
+ *             startDate: string|null, endDate: string|null, total: number, max: number,
+ *             weeks: Array<{ weekStart: string, days: Array<{ date: string, commits: number|null }> }> }} CommitHeatmap
+ * @typedef {{ commitSha: string, historyAvailable: boolean, headCommittedAt: number|null, windowDays: number,
+ *             reverts: { count: number, windowDays: number, topFile: { path: string, reverts: number } | null,
+ *                        commits: Array<{ sha: string, subject: string, authorName: string, committedAt: number, revertedSha: string|null }> } | null,
+ *             reviewConcentration: { merges: number, windowDays: number, topShare: number,
+ *                                    top: Array<{ name: string, merges: number, share: number }>,
+ *                                    committers: Array<{ name: string, merges: number, share: number }> } | null }} CommitInsights
+ * @typedef {{ sha: string, parentShas: string[], subject: string, authorName: string, authoredAt: number, committedAt: number,
+ *             linesAdded: number, linesDeleted: number, filesChanged: number, isMerge: boolean, isRevert: boolean }} CommitListItem
+ * @typedef {{ commitSha: string, historyAvailable: boolean, firstParent: boolean, offset: number, limit: number,
+ *             total: number, hasMore: boolean, commits: CommitListItem[] }} CommitPage
+ * @typedef {{ commitSha: string, sha: string, parentShas: string[], subject: string, body: string|null, message: string,
+ *             authorName: string, authorEmail: string, authoredAt: number, committerName: string, committerEmail: string,
+ *             committedAt: number, linesAdded: number, linesDeleted: number, isMerge: boolean, isRevert: boolean,
+ *             notes: Array<{ kind: 'revert', revertedSha: string|null } | { kind: 'large_change', lines: number, threshold: number }
+ *                         | { kind: 'hotspot_touched', paths: string[] }>,
+ *             files: Array<{ path: string, oldPath: string|null, changeType: string, linesAdded: number|null,
+ *                            linesDeleted: number|null, isHotspot: boolean }> }} CommitDetail
+ *
  * @typedef {object} InsightApi
  * @property {() => Promise<{ name: string, version: string }>} getAppInfo
  * @property {{ minimize: () => void, toggleMaximize: () => void, close: () => void }} window
@@ -129,7 +160,14 @@ const IPC = {
  *   summary: (options?: { metric?: HotspotMetric, limit?: number }) => Promise<Hotspots|null>,
  *   fileTimeline: (path: string) => Promise<FileTimeline|null>,
  * }} hotspots
- * @property {{ status: () => Promise<HistoryStatus|null> }} history
+ * @property {{
+ *   status: () => Promise<HistoryStatus|null>,
+ *   stats: (options?: { tzOffsetMinutes?: number }) => Promise<CommitStats|null>,
+ *   heatmap: (options?: { tzOffsetMinutes?: number }) => Promise<CommitHeatmap|null>,
+ *   insights: () => Promise<CommitInsights|null>,
+ *   commits: (options?: { offset?: number, limit?: number, firstParent?: boolean }) => Promise<CommitPage|null>,
+ *   commit: (sha: string) => Promise<CommitDetail|null>,
+ * }} history
  * @property {{ summary: (options?: { warn?: number, critical?: number, limit?: number, moduleLimit?: number, tailLimit?: number }) => Promise<ComplexitySummary|null> }} complexity
  * @property {{ thresholds: () => Promise<'10/20'|'15/30'>, setThresholds: (preset: '10/20'|'15/30') => Promise<'10/20'|'15/30'> }} settings
  */
@@ -185,6 +223,11 @@ const api = {
   },
   history: {
     status: () => ipcRenderer.invoke(IPC.HISTORY_STATUS),
+    stats: (options) => (options === undefined ? ipcRenderer.invoke(IPC.HISTORY_STATS) : ipcRenderer.invoke(IPC.HISTORY_STATS, options)),
+    heatmap: (options) => (options === undefined ? ipcRenderer.invoke(IPC.HISTORY_HEATMAP) : ipcRenderer.invoke(IPC.HISTORY_HEATMAP, options)),
+    insights: () => ipcRenderer.invoke(IPC.HISTORY_INSIGHTS),
+    commits: (options) => (options === undefined ? ipcRenderer.invoke(IPC.COMMIT_LIST) : ipcRenderer.invoke(IPC.COMMIT_LIST, options)),
+    commit: (sha) => ipcRenderer.invoke(IPC.COMMIT_DETAIL, sha),
   },
   complexity: {
     summary: (options) => (options === undefined ? ipcRenderer.invoke(IPC.COMPLEXITY) : ipcRenderer.invoke(IPC.COMPLEXITY, options)),

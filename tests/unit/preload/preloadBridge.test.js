@@ -121,6 +121,28 @@ describe('preload bridge', () => {
     ]);
   });
 
+  it('routes the epic 4 Commit History queries to their channels, passing options only when given', async () => {
+    for (const fn of ['stats', 'heatmap', 'insights', 'commits', 'commit']) expect(typeof api.history[fn]).toBe('function');
+    await api.history.stats();
+    await api.history.stats({ tzOffsetMinutes: -600 });
+    await api.history.heatmap();
+    await api.history.heatmap({ tzOffsetMinutes: 60 });
+    await api.history.insights();
+    await api.history.commits();
+    await api.history.commits({ offset: 100, limit: 50, firstParent: true });
+    await api.history.commit('abc123');
+    expect(invoke.mock.calls).toEqual([
+      [IPC.HISTORY_STATS],
+      [IPC.HISTORY_STATS, { tzOffsetMinutes: -600 }],
+      [IPC.HISTORY_HEATMAP],
+      [IPC.HISTORY_HEATMAP, { tzOffsetMinutes: 60 }],
+      [IPC.HISTORY_INSIGHTS],
+      [IPC.COMMIT_LIST],
+      [IPC.COMMIT_LIST, { offset: 100, limit: 50, firstParent: true }],
+      [IPC.COMMIT_DETAIL, 'abc123'],
+    ]);
+  });
+
   it('routes the Complexity thresholds setting to main (FR-014)', async () => {
     expect(typeof api.settings.thresholds).toBe('function');
     expect(typeof api.settings.setThresholds).toBe('function');

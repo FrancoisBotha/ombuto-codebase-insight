@@ -33,6 +33,17 @@
 //   FILE_TIMELINE     (path) → inspector cells and the 26-week change timeline   (FR-021)
 //   FILE_HISTORY      (path) → monthly change counts and the commit list          (FR-022)
 //   HISTORY_STATUS    → whether history is available and, if not, why            (FR-023)
+//
+// Epic 4 Commit History channels (read-only, over raw_commit / raw_commit_file /
+// raw_author and metric_file; see src/main/queries/commitHistoryQueries.js).
+// Reachable commits only; windows end at HEAD's commit time; without history
+// they return nulls / empty lists, never an error (FR-027):
+//   HISTORY_STATS     ({ tzOffsetMinutes }) → stat strip: commits 90d, active authors,
+//                     merged PRs (estimate), reverts, avg size, off-hours
+//   HISTORY_HEATMAP   ({ tzOffsetMinutes }) → 26 weeks × 7 days of commit counts
+//   HISTORY_INSIGHTS  → reverts card and review-concentration card
+//   COMMIT_LIST       ({ offset, limit, firstParent }) → one page of commits for the git graph
+//   COMMIT_DETAIL     (sha) → inspector: message, author, +/-, auto-notes, files changed
 export const IPC = Object.freeze({
   APP_INFO: 'app:info',
   WINDOW_MINIMIZE: 'window:minimize',
@@ -60,6 +71,11 @@ export const IPC = Object.freeze({
   FILE_TIMELINE: 'hotspots:file-timeline',
   FILE_HISTORY: 'files:history',
   HISTORY_STATUS: 'history:status',
+  HISTORY_STATS: 'history:stats',
+  HISTORY_HEATMAP: 'history:heatmap',
+  HISTORY_INSIGHTS: 'history:insights',
+  COMMIT_LIST: 'history:commits',
+  COMMIT_DETAIL: 'history:commit-detail',
 });
 
 // Messages between main and the pipeline worker (utilityProcess).

@@ -168,8 +168,11 @@ export async function seedMetrics(db, commitSha, { runId = null } = {}) {
  * upserted by name + email), raw_commit and raw_commit_file. Commits are
  * given oldest or newest first, in any order; parents are by sha.
  *
+ * `committer` (default: the author) sets a different committer identity,
+ * e.g. whoever merged a pull request.
+ *
  * @param {import('better-sqlite3').Database} db
- * @param {Array<{sha: string, parents?: string[], author?: string, email?: string, committedAt: number,
+ * @param {Array<{sha: string, parents?: string[], author?: string, email?: string, committer?: string, committedAt: number,
  *                authoredAt?: number, subject: string, body?: string|null,
  *                files?: Array<{path: string, oldPath?: string|null, changeType?: string,
  *                               added?: number|null, deleted?: number|null}>}>} commits
@@ -191,7 +194,9 @@ export function seedHistory(db, commits) {
     for (const c of commits) {
       const name = c.author ?? 'Ada';
       const { id } = upsertAuthor.get(name, c.email ?? `${name.toLowerCase().replace(/\s+/g, '.')}@example.com`);
-      insertCommit.run(c.sha, id, id, c.authoredAt ?? c.committedAt, c.committedAt, (c.parents ?? []).join(' '), c.subject, c.body ?? null);
+      const committerId =
+        c.committer === undefined ? id : upsertAuthor.get(c.committer, `${c.committer.toLowerCase().replace(/\s+/g, '.')}@example.com`).id;
+      insertCommit.run(c.sha, id, committerId, c.authoredAt ?? c.committedAt, c.committedAt, (c.parents ?? []).join(' '), c.subject, c.body ?? null);
       for (const f of c.files ?? []) {
         insertFile.run(
           c.sha,

@@ -23,6 +23,7 @@ import { getFileTree, getFileContent, searchFilePaths } from './queries/fileQuer
 import { getComplexity, getFileMetrics } from './queries/complexityQueries.js';
 import { getInventorySymbols } from './queries/symbolQueries.js';
 import { getHotspots, getFileTimeline, getFileHistory, getHistoryStatus } from './queries/historyQueries.js';
+import { getCommitStats, getCommitHeatmap, getCommitInsights, getCommitList, getCommitDetail } from './queries/commitHistoryQueries.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const devServerUrl = process.env.VITE_DEV_SERVER_URL;
@@ -274,6 +275,40 @@ ipcMain.handle(IPC.FILE_HISTORY, (_e, filePath) => {
 });
 
 ipcMain.handle(IPC.HISTORY_STATUS, () => query((db, repo) => getHistoryStatus(db, repo.headSha)));
+
+// --- Commit History: stats, heatmap, insight cards, commit list, commit detail (epic 4) ---
+// Read-only and scoped to the analysed commit; windows end at HEAD's commit
+// time. tzOffsetMinutes (Date#getTimezoneOffset) sets local days and
+// off-hours. Without history they return nulls / empty lists.
+
+function optionalNumber(value) {
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+ipcMain.handle(IPC.HISTORY_STATS, (_e, options) =>
+  query((db, repo) => getCommitStats(db, repo.headSha, { tzOffsetMinutes: optionalNumber(options?.tzOffsetMinutes) })),
+);
+
+ipcMain.handle(IPC.HISTORY_HEATMAP, (_e, options) =>
+  query((db, repo) => getCommitHeatmap(db, repo.headSha, { tzOffsetMinutes: optionalNumber(options?.tzOffsetMinutes) })),
+);
+
+ipcMain.handle(IPC.HISTORY_INSIGHTS, () => query((db, repo) => getCommitInsights(db, repo.headSha)));
+
+ipcMain.handle(IPC.COMMIT_LIST, (_e, options) =>
+  query((db, repo) =>
+    getCommitList(db, repo.headSha, {
+      offset: optionalNumber(options?.offset),
+      limit: optionalNumber(options?.limit),
+      firstParent: options?.firstParent === true,
+    }),
+  ),
+);
+
+ipcMain.handle(IPC.COMMIT_DETAIL, (_e, sha) => {
+  requireString(sha, 'sha');
+  return query((db, repo) => getCommitDetail(db, repo.headSha, sha));
+});
 
 // --- Settings: the Complexity thresholds preset (FR-014) ----------------------
 // Persisted with electron-store so the choice survives a restart. The store

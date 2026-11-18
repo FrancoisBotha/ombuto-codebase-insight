@@ -46,6 +46,14 @@ describe('ipcChannels', () => {
     expect(IPC.HISTORY_STATUS).toBe('history:status');
   });
 
+  it('defines the epic 4 read-only Commit History query channels', () => {
+    expect(IPC.HISTORY_STATS).toBe('history:stats');
+    expect(IPC.HISTORY_HEATMAP).toBe('history:heatmap');
+    expect(IPC.HISTORY_INSIGHTS).toBe('history:insights');
+    expect(IPC.COMMIT_LIST).toBe('history:commits');
+    expect(IPC.COMMIT_DETAIL).toBe('history:commit-detail');
+  });
+
   it('keeps renderer channels distinct from worker message types', () => {
     const ipc = new Set(Object.values(IPC));
     for (const msg of Object.values(WORKER_MSG)) expect(ipc.has(msg), msg).toBe(false);
