@@ -14,7 +14,8 @@ const INITIAL = {
   sortKey: 'vulns', sortDir: -1, depFilter: 'all', depQ: '', badgeStyle: 'flat', copied: null,
   llm: 'local', t: 34, skipLlm: false,
   sections: { summary: true, health: true, hotspots: true, risks: true, deps: true, ai: true },
-  ignored: ['node_modules/', 'dist/', 'coverage/', '**/*.generated.ts', 'vendor/'],
+  // The prototype's `ignored` sample globs are gone: Settings → Analysis →
+  // Ignored Paths reads the open repo's real exclusions (epic 15 FR-096).
 };
 
 // Keys the prototype sets later without declaring them up front. Declared here
