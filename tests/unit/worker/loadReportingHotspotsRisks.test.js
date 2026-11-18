@@ -137,12 +137,12 @@ describe('load_reporting: report_hotspot and report_risk (OVHS-002)', () => {
       expect(RISK_PROVIDERS.map((p) => p.id)).toEqual(expect.arrayContaining(['complexity', 'ownership']));
     });
 
-    it('writes complexity and ownership risks with valid severities, file targets and computed text', () => {
+    it('writes complexity, ownership and (CQUAL-006) untested-hotspot risks with valid severities, file targets and computed text', () => {
       runAll();
       const rows = risks();
       expect(rows.length).toBeGreaterThan(0);
       for (const r of rows) {
-        expect(['complexity', 'ownership']).toContain(r.category);
+        expect(['complexity', 'ownership', 'quality']).toContain(r.category);
         expect(['low', 'medium', 'high', 'critical']).toContain(r.severity);
         expect(r.title).not.toBe('');
         expect(r.detail).not.toBe('');
@@ -161,10 +161,12 @@ describe('load_reporting: report_hotspot and report_risk (OVHS-002)', () => {
     it('ranks risks by severity, then score, then path', () => {
       runAll();
       expect(risks().map((r) => [r.rank, r.category, r.severity, r.target_ref])).toEqual([
-        [1, 'complexity', 'high', 'src/app.js'],
-        [2, 'ownership', 'medium', 'src/b.js'],
-        [3, 'ownership', 'medium', 'README.md'],
-        [4, 'ownership', 'low', 'src/app.js'],
+        [1, 'quality', 'high', 'src/app.js'],
+        [2, 'complexity', 'high', 'src/app.js'],
+        [3, 'quality', 'high', 'src/b.js'],
+        [4, 'ownership', 'medium', 'src/b.js'],
+        [5, 'ownership', 'medium', 'README.md'],
+        [6, 'ownership', 'low', 'src/app.js'],
       ]);
     });
 

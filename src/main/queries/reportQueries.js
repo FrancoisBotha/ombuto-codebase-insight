@@ -87,7 +87,10 @@ function subscoreList(rows) {
  * commits over history reachable from the commit; ageDays from the oldest
  * reachable commit to HEAD's commit time (null without history); cycles is
  * the commit's metric_cycle row count (import cycles between modules, 0 when
- * there are none, MODST-005).
+ * there are none, MODST-005); coverage is the Coverage measure from the
+ * snapshot (CQUAL-006): test files, source files (files that can have a
+ * test), untested source files and the test:source file ratio (null without
+ * source files). File counts, not line coverage.
  *
  * @param {import('better-sqlite3').Database} db
  * @param {string} commitSha
@@ -136,6 +139,12 @@ export function getReportOverview(db, commitSha) {
       headCommittedAt,
       ageDays,
       cycles: db.prepare('SELECT COUNT(*) AS n FROM metric_cycle WHERE commit_sha = ?').get(commitSha).n,
+      coverage: {
+        testFiles: snap.test_file_count,
+        sourceFiles: snap.source_file_count,
+        untestedFiles: snap.untested_file_count,
+        testToSourceRatio: snap.source_file_count > 0 ? Math.round((snap.test_file_count / snap.source_file_count) * 100) / 100 : null,
+      },
     },
   };
 }

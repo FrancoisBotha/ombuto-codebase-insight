@@ -116,9 +116,11 @@ describe('load_reporting · structure sub-score and risks (MODST-005)', () => {
       expect(row.score).toBeGreaterThanOrEqual(0);
       expect(row.score).toBeLessThan(100);
       expect(JSON.parse(row.detail)).toMatchObject({ modules: 6, modules_in_cycles: 5, cycles: 2, largest_cycle: 3 });
-      // No functions and no history: structure is the only signal, so it is the health score.
-      expect(row.weight).toBe(1);
-      expect(snapshot().health_score).toBe(row.score);
+      // No functions and no history: structure and quality (CQUAL-006) are the only signals.
+      const quality = subscore('quality');
+      expect(row.weight).toBe(0.5);
+      expect(quality.weight).toBe(0.5);
+      expect(snapshot().health_score).toBeCloseTo((row.score + quality.score) / 2, 0);
     });
   });
 

@@ -21,12 +21,25 @@
 // and hidden-coupling risks (the strongest metric_cochange pairs with
 // has_import_edge = 0), both category 'structure'.
 //
+// Quality (CQUAL-006, FR-048): the 'quality' sub-score (duplication, dead
+// code, smells, doc/TODO gaps and test mapping, qualityScore), large
+// duplication cluster risks and untested hotspot risks (report_hotspot files
+// with has_test = 0), both category 'quality'.
+//
 // The hotspot provider (HOTSPOT_PROVIDER, one) ranks report_hotspot.
 //
-// `ctx` is `{ db, commitSha, files }`: `files` are the commit's metric_file
-// rows (camelCase, ordered by path), loaded once by the stage. Providers read
-// metric_* / raw_* only: no parsing, no git.
-import { churnConcentrationScore, complexityScore, ownershipBusFactorScore, structureScore } from '../../shared/report/healthScore.js';
+// `ctx` is `{ db, commitSha, files, hotspots }`: `files` are the commit's
+// metric_file rows (camelCase, ordered by path), loaded once by the stage;
+// `hotspots` is the HOTSPOT_PROVIDER ranking the stage writes to
+// report_hotspot (with `rank`, 1-based). Providers read metric_* / raw_*
+// only: no parsing, no git.
+import {
+  churnConcentrationScore,
+  complexityScore,
+  ownershipBusFactorScore,
+  qualityScore,
+  structureScore,
+} from '../../shared/report/healthScore.js';
 import { churnComplexityScore, compareRankValues, hotspotReason } from '../../shared/history/hotspotMetrics.js';
 import { BAND_CUTOFFS, bandOf } from '../transform/complexityBands.js';
 
@@ -61,6 +74,47 @@ function hiddenCouplingCount(db, commitSha) {
   return db.prepare('SELECT COUNT(*) AS n FROM metric_cochange WHERE commit_sha = ? AND has_import_edge = 0').get(commitSha).n;
 }
 
+/**
+ * Test-file counts for the Coverage measure (test:source files, untested
+ * files; not line coverage). Source files are the files that can have a test
+ * (metric_file.has_test not NULL), untested ones have has_test = 0, and test
+ * files have is_test = 1.
+ */
+export function coverageCounts(files) {
+  let testFiles = 0;
+  let sourceFiles = 0;
+  let untestedFiles = 0;
+  let sourceLoc = 0;
+  for (const f of files) {
+    if (f.isTest) testFiles++;
+    if (f.hasTest === null || f.hasTest === undefined) continue;
+    sourceFiles++;
+    sourceLoc += f.loc;
+    if (f.hasTest === 0) untestedFiles++;
+  }
+  return { testFiles, sourceFiles, untestedFiles, sourceLoc };
+}
+
+/** Inputs of the quality sub-score for the commit. */
+function qualityInputs({ db, commitSha, files }) {
+  const one = (sql) => db.prepare(sql).get(commitSha);
+  const duplicatedLines = one(
+    'SELECT COALESCE(SUM(line_count * (instance_count - 1)), 0) AS n FROM metric_duplication_cluster WHERE commit_sha = ?',
+  ).n;
+  const deadCode = one('SELECT COUNT(*) AS n FROM metric_dead_code WHERE commit_sha = ?').n;
+  const smells = {};
+  for (const r of db.prepare('SELECT severity, COUNT(*) AS n FROM metric_smell WHERE commit_sha = ? GROUP BY severity').all(commitSha)) {
+    smells[r.severity] = r.n;
+  }
+  let todos = 0;
+  let undocumentedExports = 0;
+  for (const f of files) {
+    todos += f.todoCount ?? 0;
+    undocumentedExports += f.undocumentedExports ?? 0;
+  }
+  return { ...coverageCounts(files), duplicatedLines, deadCode, smells, todos, undocumentedExports };
+}
+
 /** Sub-score providers, in report order. */
 export const SUBSCORE_PROVIDERS = Object.freeze([
   Object.freeze({
@@ -84,6 +138,11 @@ export const SUBSCORE_PROVIDERS = Object.freeze([
     label: 'Structure',
     compute: ({ db, commitSha }) =>
       structureScore(moduleRows(db, commitSha), { hiddenCouplingPairs: hiddenCouplingCount(db, commitSha) }),
+  }),
+  Object.freeze({
+    key: 'quality',
+    label: 'Quality',
+    compute: (ctx) => qualityScore(qualityInputs(ctx)),
   }),
 ]);
 
@@ -304,10 +363,110 @@ function hiddenCouplingRisks({ db, commitSha }) {
   }));
 }
 
-/** Risk providers. Epics 7-9 append theirs. */
+/** Lines from which a duplication cluster is "large" and gets a quality risk. */
+export const LARGE_DUPLICATE_LINES = 25;
+
+/** Most duplication risks offered per commit (the most redundant lines first). */
+export const DUPLICATION_RISK_LIMIT = 5;
+
+/** Redundant lines (line_count x (instances - 1)) from which a duplication risk is medium / high. */
+export const DUPLICATION_REDUNDANT_LINES = Object.freeze({ medium: 75, high: 200 });
+
+/** Severity of a large duplication cluster's risk from its line count and number of copies. */
+export function duplicationSeverity(lineCount, instanceCount) {
+  const redundant = lineCount * Math.max(0, instanceCount - 1);
+  if (redundant >= DUPLICATION_REDUNDANT_LINES.high) return 'high';
+  if (redundant >= DUPLICATION_REDUNDANT_LINES.medium) return 'medium';
+  return 'low';
+}
+
+/** Instances listed in a duplication risk's detail. */
+const DUPLICATION_DETAIL_INSTANCES = 5;
+
+/**
+ * Duplication risks (category 'quality'): one per metric_duplication_cluster
+ * with line_count >= LARGE_DUPLICATE_LINES, the DUPLICATION_RISK_LIMIT with
+ * the most redundant lines (then longest, then cluster id). Score = redundant
+ * lines. Targets the cluster's first instance's file (by path, then line).
+ */
+function duplicationRisks({ db, commitSha }) {
+  const clusters = db
+    .prepare(
+      `SELECT cluster_id, line_count, instance_count
+         FROM metric_duplication_cluster
+        WHERE commit_sha = ? AND line_count >= ? AND instance_count >= 2
+        ORDER BY line_count * (instance_count - 1) DESC, line_count DESC, cluster_id
+        LIMIT ?`,
+    )
+    .all(commitSha, LARGE_DUPLICATE_LINES, DUPLICATION_RISK_LIMIT);
+  if (clusters.length === 0) return [];
+  const instancesOf = db.prepare(
+    `SELECT path, start_line, end_line FROM metric_duplication_instance
+      WHERE commit_sha = ? AND cluster_id = ? ORDER BY path, start_line`,
+  );
+  const out = [];
+  for (const c of clusters) {
+    const instances = instancesOf.all(commitSha, c.cluster_id);
+    if (instances.length === 0) continue;
+    const files = new Set(instances.map((i) => i.path));
+    const redundant = c.line_count * (c.instance_count - 1);
+    const shown = instances.slice(0, DUPLICATION_DETAIL_INSTANCES).map((i) => `${i.path}:${i.start_line}-${i.end_line}`);
+    const more = instances.length > shown.length ? `, and ${instances.length - shown.length} more` : '';
+    out.push({
+      category: 'quality',
+      severity: duplicationSeverity(c.line_count, c.instance_count),
+      score: redundant,
+      title: `${c.line_count} duplicated lines in ${instances[0].path}` + (files.size > 1 ? ` and ${plural(files.size - 1, 'other file')}` : ''),
+      detail:
+        `The same ${plural(c.line_count, 'line')} of code appear in ${c.instance_count} places ` +
+        `(${plural(redundant, 'redundant line')}): ${shown.join(', ')}${more}. A fix in one copy is easy to miss in the others.`,
+      targetKind: 'file',
+      targetRef: instances[0].path,
+    });
+  }
+  return out;
+}
+
+/** Hotspot ranks considered for untested-hotspot risks (the top of report_hotspot). */
+export const UNTESTED_HOTSPOT_TOP = 10;
+
+/** Rank up to which an untested hotspot's risk is high (medium below). */
+export const UNTESTED_HOTSPOT_HIGH_RANK = 3;
+
+/**
+ * Untested-hotspot risks (category 'quality'): one per report_hotspot file in
+ * the top UNTESTED_HOTSPOT_TOP ranks whose metric_file.has_test = 0 (no test
+ * maps to it by name or import). High in the top UNTESTED_HOTSPOT_HIGH_RANK,
+ * else medium. Score = hotspot score.
+ */
+function untestedHotspotRisks({ files, hotspots = [] }) {
+  if (hotspots.length === 0) return [];
+  const hasTest = new Map(files.map((f) => [f.path, f.hasTest]));
+  const out = [];
+  for (const h of hotspots) {
+    if (h.rank > UNTESTED_HOTSPOT_TOP) break;
+    if (hasTest.get(h.path) !== 0) continue;
+    out.push({
+      category: 'quality',
+      severity: h.rank <= UNTESTED_HOTSPOT_HIGH_RANK ? 'high' : 'medium',
+      score: h.score,
+      title: `Untested hotspot: ${h.path}`,
+      detail:
+        `Ranked #${h.rank} of ${hotspots.length} hotspots (${plural(h.churnCommits, 'commit')}, total complexity ${h.complexitySum}), ` +
+        'but no test file maps to it by name or imports it.',
+      targetKind: 'file',
+      targetRef: h.path,
+    });
+  }
+  return out;
+}
+
+/** Risk providers. Epics 8-9 append theirs. */
 export const RISK_PROVIDERS = Object.freeze([
   Object.freeze({ id: 'complexity', collect: complexityRisks }),
   Object.freeze({ id: 'ownership', collect: ownershipRisks }),
   Object.freeze({ id: 'cycle', collect: cycleRisks }),
   Object.freeze({ id: 'hidden_coupling', collect: hiddenCouplingRisks }),
+  Object.freeze({ id: 'duplication', collect: duplicationRisks }),
+  Object.freeze({ id: 'untested_hotspot', collect: untestedHotspotRisks }),
 ]);

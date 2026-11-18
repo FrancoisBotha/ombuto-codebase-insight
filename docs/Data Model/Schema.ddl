@@ -493,7 +493,10 @@ CREATE TABLE report_snapshot (
     commit_count    INTEGER NOT NULL,
     author_count    INTEGER NOT NULL,
     active_author_count INTEGER NOT NULL,   -- authors with commits in the last 90 days
-    languages       TEXT NOT NULL           -- JSON: {"typescript": 41200, ...} loc per language
+    languages       TEXT NOT NULL,          -- JSON: {"typescript": 41200, ...} loc per language
+    test_file_count INTEGER NOT NULL,       -- Coverage measure (not line coverage): metric_file rows with is_test = 1
+    source_file_count INTEGER NOT NULL,     -- metric_file rows with has_test NOT NULL (files that can have a test)
+    untested_file_count INTEGER NOT NULL    -- metric_file rows with has_test = 0
 );
 
 -- The health score's sub-scores. Keys are not fixed yet (Architecture §6).

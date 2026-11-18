@@ -11,12 +11,12 @@ import {
 } from '../../../../src/shared/report/healthScore.js';
 
 describe('healthScore · constants', () => {
-  it("exports WEIGHTS_VERSION = 'provisional-2'", () => {
-    expect(WEIGHTS_VERSION).toBe('provisional-2');
+  it("exports WEIGHTS_VERSION = 'provisional-3'", () => {
+    expect(WEIGHTS_VERSION).toBe('provisional-3');
   });
 
-  it('weights complexity, churn concentration, ownership and structure equally', () => {
-    expect(Object.keys(WEIGHTS).sort()).toEqual(['churn_concentration', 'complexity', 'ownership', 'structure']);
+  it('weights complexity, churn concentration, ownership, structure and quality equally', () => {
+    expect(Object.keys(WEIGHTS).sort()).toEqual(['churn_concentration', 'complexity', 'ownership', 'quality', 'structure']);
     const values = Object.values(WEIGHTS);
     expect(new Set(values).size).toBe(1);
     expect(values[0]).toBeGreaterThan(0);

@@ -18,8 +18,9 @@ import Database from 'better-sqlite3';
  * git), and a readonly open throws. 2: raw_function.cognitive (FNCPX-001). 3: metric_file churn/ownership/
  * quality columns nullable (FNCPX-003). 4: pipeline_run.exclusions / excluded_files (EXCL-002).
  * 5: metric_dead_code.possible_dynamic_use (CQUAL-003).
+ * 6: report_snapshot test_file_count / source_file_count / untested_file_count (CQUAL-006).
  */
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 export const DB_FILE_NAME = 'insight.db';
 export const REPOS_DIR_NAME = 'repos';

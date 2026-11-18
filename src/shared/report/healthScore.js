@@ -10,7 +10,7 @@
 // is not written and is left out of the health score, and the weights of the
 // sub-scores that remain are renormalised to sum to 1.
 //
-// Provisional sub-scores (provisional-2, equal weights):
+// Provisional sub-scores (provisional-3, equal weights):
 //   complexity           functions by band (metric_function.band): low and
 //                        moderate count fully, high counts half, very high
 //                        counts nothing;
@@ -21,11 +21,18 @@
 //                        a target of 3, weighted by lines of code;
 //   structure            share of the code (metric_module.loc) outside import
 //                        cycles (metric_module.cycle_id): no cycles is 100,
-//                        every module in a cycle 0 (MODST-005, FR-041).
+//                        every module in a cycle 0 (MODST-005, FR-041);
+//   quality              weighted mean of five parts (QUALITY_PARTS), each
+//                        100 without findings and 0 at its QUALITY_LIMITS
+//                        rate: duplication (redundant duplicated lines per
+//                        source line), dead code, smells (SMELL_POINTS by
+//                        severity) and TODOs + undocumented exports per source
+//                        file, and tests (share of source files with a test).
+//                        Null without source files (CQUAL-006, FR-048).
 // Pure: no I/O.
 
 /** Id of the scoring formula, stored in report_snapshot.weights_version. Bump it when the formula changes. */
-export const WEIGHTS_VERSION = 'provisional-2';
+export const WEIGHTS_VERSION = 'provisional-3';
 
 /** Weight per sub-score key (report_subscore.score_key). Relative; renormalised over the sub-scores present. */
 export const WEIGHTS = Object.freeze({
@@ -33,7 +40,21 @@ export const WEIGHTS = Object.freeze({
   churn_concentration: 1,
   ownership: 1,
   structure: 1,
+  quality: 1,
 });
+
+/** Share of each part in the quality sub-score (sums to 1). */
+export const QUALITY_PARTS = Object.freeze({ duplication: 0.25, dead_code: 0.15, smells: 0.15, docs_todo: 0.15, tests: 0.3 });
+
+/**
+ * Rate at which a quality part reaches 0: redundant duplicated lines per
+ * source line, dead-code findings per source file, smell points per source
+ * file, TODOs + undocumented exports per source file.
+ */
+export const QUALITY_LIMITS = Object.freeze({ duplication: 0.2, dead_code: 0.5, smells: 2, docs_todo: 3 });
+
+/** Points per smell by metric_smell.severity for the quality sub-score. */
+export const SMELL_POINTS = Object.freeze({ error: 3, warning: 1, info: 0.25 });
 
 /** Share of files counted as "the busiest" for churn concentration. */
 export const CHURN_TOP_SHARE = 0.1;
@@ -164,6 +185,58 @@ export function structureScore(modules, extra = {}) {
       cycles: cycleSizes.size,
       largest_cycle: Math.max(0, ...cycleSizes.values()),
       hidden_coupling_pairs: extra.hiddenCouplingPairs ?? 0,
+    },
+  };
+}
+
+const count = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
+
+/**
+ * Quality sub-score from the commit's quality signals. "Source files" are the
+ * files that can have a test (metric_file.has_test not NULL).
+ *
+ * @param {{sourceFiles: number, untestedFiles: number, testFiles?: number, sourceLoc?: number,
+ *          duplicatedLines?: number, deadCode?: number, smells?: {error?: number, warning?: number, info?: number},
+ *          todos?: number, undocumentedExports?: number}} input
+ *        duplicatedLines: redundant lines (line_count x (instance_count - 1) per cluster)
+ * @returns {{score: number, detail: object} | null}  null when there are no source files
+ */
+export function qualityScore(input) {
+  const sourceFiles = count(input?.sourceFiles);
+  if (sourceFiles === 0) return null;
+  const untestedFiles = Math.min(sourceFiles, count(input.untestedFiles));
+  const sourceLoc = count(input.sourceLoc);
+  const duplicatedLines = count(input.duplicatedLines);
+  const deadCode = count(input.deadCode);
+  const smells = { error: count(input.smells?.error), warning: count(input.smells?.warning), info: count(input.smells?.info) };
+  const todos = count(input.todos);
+  const undocumentedExports = count(input.undocumentedExports);
+
+  const smellPoints = smells.error * SMELL_POINTS.error + smells.warning * SMELL_POINTS.warning + smells.info * SMELL_POINTS.info;
+  const partOf = (rate, limit) => round1(clamp100(100 * (1 - rate / limit)));
+  const parts = {
+    duplication: partOf(duplicatedLines / Math.max(1, sourceLoc), QUALITY_LIMITS.duplication),
+    dead_code: partOf(deadCode / sourceFiles, QUALITY_LIMITS.dead_code),
+    smells: partOf(smellPoints / sourceFiles, QUALITY_LIMITS.smells),
+    docs_todo: partOf((todos + undocumentedExports) / sourceFiles, QUALITY_LIMITS.docs_todo),
+    tests: round1(100 * (1 - untestedFiles / sourceFiles)),
+  };
+  let score = 0;
+  for (const [k, w] of Object.entries(QUALITY_PARTS)) score += parts[k] * w;
+  return {
+    score: round1(clamp100(score)),
+    detail: {
+      source_files: sourceFiles,
+      test_files: count(input.testFiles),
+      untested_files: untestedFiles,
+      source_loc: sourceLoc,
+      duplicated_lines: duplicatedLines,
+      dead_code: deadCode,
+      smells,
+      todos,
+      undocumented_exports: undocumentedExports,
+      parts,
+      part_weights: { ...QUALITY_PARTS },
     },
   };
 }

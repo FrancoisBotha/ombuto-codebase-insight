@@ -178,10 +178,12 @@ describe('reportQueries', () => {
       const r = getReportRisks(db, COMMIT_A);
       expect(r.commitSha).toBe(COMMIT_A);
       expect(r.risks.map((x) => [x.rank, x.category, x.severity, x.targetKind, x.targetRef])).toEqual([
-        [1, 'complexity', 'high', 'file', 'src/app.js'],
-        [2, 'ownership', 'medium', 'file', 'src/b.js'],
-        [3, 'ownership', 'medium', 'file', 'README.md'],
-        [4, 'ownership', 'low', 'file', 'src/app.js'],
+        [1, 'quality', 'high', 'file', 'src/app.js'],
+        [2, 'complexity', 'high', 'file', 'src/app.js'],
+        [3, 'quality', 'high', 'file', 'src/b.js'],
+        [4, 'ownership', 'medium', 'file', 'src/b.js'],
+        [5, 'ownership', 'medium', 'file', 'README.md'],
+        [6, 'ownership', 'low', 'file', 'src/app.js'],
       ]);
       for (const x of r.risks) {
         expect(x.title).toContain(x.targetRef);

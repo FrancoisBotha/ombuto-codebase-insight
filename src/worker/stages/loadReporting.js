@@ -22,6 +22,9 @@
 //     (later times count, for clock skew; same window as Commit History);
 //   - history counts are 0 when Transform had no history (every
 //     metric_file.churn_commits NULL), as the columns are NOT NULL;
+//   - test_file_count, source_file_count, untested_file_count: the Coverage
+//     measure (test:source file ratio and untested files, not line
+//     coverage; providers.coverageCounts over metric_file is_test/has_test);
 //   - generated_at is raw_snapshot.analysed_at, so re-running the stage on
 //     the same inputs gives identical rows.
 //
@@ -30,7 +33,7 @@
 // for the commit is deleted and rewritten. The stage runner wraps `run` in
 // one transaction.
 import { WEIGHTS, WEIGHTS_VERSION, combineHealthScore } from '../../shared/report/healthScore.js';
-import { HOTSPOT_PROVIDER, RISK_PROVIDERS, SUBSCORE_PROVIDERS } from '../report/providers.js';
+import { HOTSPOT_PROVIDER, RISK_PROVIDERS, SUBSCORE_PROVIDERS, coverageCounts } from '../report/providers.js';
 import { orderNewestFirst } from '../transform/churn.js';
 
 const DAY = 86_400;
@@ -62,7 +65,8 @@ function loadFiles(db, commitSha) {
     .prepare(
       `SELECT path, module_path, language, loc, function_count, complexity_sum, complexity_max,
               churn_commits, churn_lines, first_commit_at, last_commit_at,
-              author_count, bus_factor, top_owner_id, top_owner_share, is_test
+              author_count, bus_factor, top_owner_id, top_owner_share, is_test,
+              has_test, todo_count, undocumented_exports
          FROM metric_file WHERE commit_sha = ? ORDER BY path`,
     )
     .all(commitSha)
@@ -83,6 +87,9 @@ function loadFiles(db, commitSha) {
       topOwnerId: r.top_owner_id,
       topOwnerShare: r.top_owner_share,
       isTest: r.is_test === 1,
+      hasTest: r.has_test,
+      todoCount: r.todo_count,
+      undocumentedExports: r.undocumented_exports,
     }));
 }
 
@@ -179,10 +186,12 @@ export function runLoadReporting(ctx, options = {}) {
     insertSnapshot: db.prepare(`
       INSERT INTO report_snapshot (
         commit_sha, generated_at, health_score, weights_version, file_count, loc,
-        commit_count, author_count, active_author_count, languages)
+        commit_count, author_count, active_author_count, languages,
+        test_file_count, source_file_count, untested_file_count)
       VALUES (
         @commitSha, @generatedAt, @healthScore, @weightsVersion, @fileCount, @loc,
-        @commitCount, @authorCount, @activeAuthorCount, @languages)`),
+        @commitCount, @authorCount, @activeAuthorCount, @languages,
+        @testFileCount, @sourceFileCount, @untestedFileCount)`),
     insertSubscore: db.prepare(`
       INSERT INTO report_subscore (commit_sha, score_key, score, weight, detail)
       VALUES (@commitSha, @key, @score, @weight, @detail)`),
@@ -206,7 +215,11 @@ export function runLoadReporting(ctx, options = {}) {
 
   const total = subscoreProviders.length + riskProviders.length;
   progress({ done: 0, total, unit: 'signals', message: 'Computing health sub-scores' });
-  const providerCtx = { db, commitSha, files };
+  // Hotspots first: risk providers see the ranking (untested hotspots).
+  const hotspots = hotspotProvider ? hotspotProvider.rank({ db, commitSha, files }) ?? [] : [];
+  for (const h of hotspots) validateHotspot(hotspotProvider.id, h);
+  const ranked = hotspots.map((h, i) => Object.freeze({ ...h, rank: i + 1 }));
+  const providerCtx = { db, commitSha, files, hotspots: ranked };
 
   const subscores = [];
   let done = 0;
@@ -233,14 +246,12 @@ export function runLoadReporting(ctx, options = {}) {
   risks.sort(compareRisks);
   risks.splice(Math.max(0, riskLimit));
 
-  const hotspots = hotspotProvider ? hotspotProvider.rank(providerCtx) ?? [] : [];
-  for (const h of hotspots) validateHotspot(hotspotProvider.id, h);
-
   const hasHistory = files.some((f) => f.churnCommits !== null);
   const counts = hasHistory
     ? historyCounts(db, commitSha, snap.committed_at)
     : { commitCount: 0, authorCount: 0, activeAuthorCount: 0 };
 
+  const coverage = coverageCounts(files);
   let rows = 0;
   q.insertSnapshot.run({
     commitSha,
@@ -251,6 +262,9 @@ export function runLoadReporting(ctx, options = {}) {
     loc: files.reduce((n, f) => n + f.loc, 0),
     ...counts,
     languages: JSON.stringify(languagesOf(files)),
+    testFileCount: coverage.testFiles,
+    sourceFileCount: coverage.sourceFiles,
+    untestedFileCount: coverage.untestedFiles,
   });
   rows++;
   for (const s of subscores) {
