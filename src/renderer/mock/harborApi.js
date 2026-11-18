@@ -128,16 +128,6 @@ export const ANSWER2=[
  {text:'Checkout calls buildInvoice(orderId, region) after the payment intent is created. It loads the order, then walks each item: a mid-cycle plan change is split into two prorated lines, and bundles expand into their child SKUs.',cites:[4]},
  {text:'Tax is resolved per region (falling back to the shipping country), applied to the subtotal and rounded. A negative or NaN tax is logged and silently zeroed — that path has no test and is worth covering.',cites:[5]}];
 export const STARTERS=['Where is auth handled?','How does an order become an invoice?','Which modules talk to Stripe?','What changed in billing this month?','Where are environment variables read?','Give me an onboarding tour of the API layer'];
-export const DEPS=[
- ['express','4.18.2','5.1.0','major',null,'MIT',208,'2025-03-31',14],['lodash','4.17.20','4.17.21','patch',['high','Prototype pollution in zipObjectDeep'],'MIT',1400,'2021-02-20',22],
- ['jsonwebtoken','8.5.1','9.0.2','major',['high','Insecure key type acceptance'],'MIT',43,'2023-08-30',6],['axios','1.6.0','1.7.9','minor',['high','SSRF via path-relative URLs'],'MIT',1900,'2024-12-11',9],
- ['pg','8.11.3','8.13.1','minor',null,'MIT',92,'2024-10-22',5],['zod','3.22.4','3.24.1','minor',null,'MIT',610,'2024-12-10',31],
- ['stripe','12.18.0','17.5.0','major',null,'MIT',3100,'2024-12-19',4],['bullmq','4.12.0','5.34.2','major',null,'MIT',1900,'2024-12-20',3],
- ['ioredis','5.3.2','5.4.2','minor',null,'MIT',410,'2024-12-12',4],['pino','8.16.0','9.6.0','major',null,'MIT',620,'2024-12-17',18],
- ['graphql','16.8.1','16.10.0','minor',null,'MIT',1300,'2024-12-15',7],['dayjs','1.11.13','1.11.13','current',null,'MIT',670,'2024-08-20',12],
- ['sharp','0.32.6','0.33.5','minor',['medium','Heap overflow in libvips (bundled)'],'Apache-2.0',7400,'2024-08-16',2],['node-forge','1.3.0','1.3.1','patch',['critical','RSA signature verification bypass'],'BSD-3-Clause',1600,'2022-03-17',1],
- ['ua-parser-js','0.7.31','2.0.0','major',null,'MIT',220,'2024-12-01',2,'Latest is AGPL-3.0'],['crypto-js','4.1.1','4.2.0','patch',['critical','Weak PBKDF2 defaults (1 iteration, SHA-1)'],'MIT',480,'2023-10-24',3],
- ['uuid','9.0.1','11.0.5','major',null,'MIT',130,'2025-01-09',16],['left-pad','1.3.0','1.3.0','deprecated',null,'WTFPL',3,'2018-04-09',1]];
 export const C4=[{id:'customer',kind:'person',x:500,y:70,t:'Customer',s:'Person',d:'Buys and manages subscriptions'},{id:'web',kind:'ext-sys',x:260,y:210,t:'Storefront',s:'Container · Next.js',d:'Separate repo: ledger-web'},{id:'api',kind:'sys',x:500,y:330,t:'Harbor API',s:'Container · Node.js / TypeScript',d:'REST + GraphQL, this repo'},{id:'worker',kind:'sys',x:800,y:450,t:'Job Worker',s:'Container · BullMQ',d:'Fulfilment, emails, retries'},{id:'pg',kind:'db',x:260,y:500,t:'PostgreSQL',s:'Database',d:'Orders, users, billing'},{id:'redis',kind:'db',x:540,y:520,t:'Redis',s:'Cache / Queue',d:'Sessions and job queue'},{id:'stripe',kind:'ext',x:830,y:210,t:'Stripe',s:'External System',d:'Payments and invoices'}];
 export const C4E=[['customer','web','Uses','HTTPS'],['web','api','Calls','GraphQL'],['api','pg','Reads / writes','SQL'],['api','redis','Sessions, enqueues',''],['worker','redis','Consumes jobs',''],['worker','pg','Writes',''],['api','stripe','Charges','HTTPS'],['stripe','api','Webhooks','']];
 export const DIAGRAMS=[

@@ -6,7 +6,8 @@
 // tab (epic 3 FR-022, FR-023), Commit History (epic 4 FR-027) and ownership /
 // blame (epic 4 FR-026, FR-028), Overview (epic 5 FR-030, FR-031) and the
 // Architecture Module Graph (epic 6 FR-037), Files Dependencies tab /
-// Hotspots co-change (epic 6 FR-038, FR-040), Code Quality (epic 7 FR-047)
+// Hotspots co-change (epic 6 FR-038, FR-040), Code Quality (epic 7 FR-047),
+// Dependencies (epic 8 FR-053)
 // and the per-repo analysis exclusions (epic 15 FR-093) are
 // real: their exports call the preload
 // bridge (window.insight.*, read-only IPC against main and the per-repo
@@ -74,7 +75,6 @@ export const onRunEvent = (callback) => bridge()?.run?.onEvent(callback) ?? (() 
 // --- Screens still on sample data ---------------------------------------------
 export * from '../mock/harborApi.js';
 export * from '../mock/screens/architecture.js';
-export * from '../mock/screens/deps.js';
 export * from '../mock/screens/ask.js';
 export * from '../mock/screens/diagrams.js';
 export * from '../mock/screens/report.js';
@@ -508,3 +508,34 @@ export async function fetchModuleGraph() {
     return null;
   }
 }
+
+// --- Dependencies: read-only IPC (epic 8 FR-053) -------------------------------
+// Header counts, the package table, a version's advisory details and "Used In"
+// (raw_import specifiers). Each call resolves to null when the bridge is absent
+// or the query fails; before the dependency transform has run the queries
+// answer zero counts / empty lists. Shapes: src/main/queries/dependencyQueries.js.
+
+async function dependencyCall(name, arg) {
+  const fn = bridge()?.dependencies?.[name];
+  if (typeof fn !== 'function') return null;
+  try {
+    return (await (arg === undefined ? fn() : fn(arg))) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** FR-053: header counts (total, direct, vulnerable, major behind, licence issues, deprecated, not checked, per severity), or null. */
+export const fetchDependencySummary = () => dependencyCall('summary');
+
+/**
+ * FR-053: the package table (one row per package version with flags), or null.
+ * @param {{filter?: string, search?: string, limit?: number}} [options]
+ */
+export const fetchDependencies = (options) => dependencyCall('list', options);
+
+/** FR-053: one package version's advisories, most severe first, or null. */
+export const fetchDependencyAdvisories = (target) => dependencyCall('advisories', target);
+
+/** FR-053: "Used In" files for one package ({ importsAvailable, files }), or null. */
+export const fetchDependencyUsage = (target) => dependencyCall('usedIn', target);

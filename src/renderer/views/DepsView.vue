@@ -1,98 +1,184 @@
 <script setup>
-// Dependencies screen (prototype `is.deps` block, lines 1386–1431; view-model out.dp in more()).
-import { computed } from 'vue';
+// Dependencies screen (prototype `is.deps` block, lines 1386–1431) on real data
+// (epic 8 FR-053, DEPHL-009): header counts, search, filter pills, sortable
+// table and "Used In" links, from the dependencies:* IPC queries
+// (src/main/queries/dependencyQueries.js) through the data seam. Packages that
+// were not looked up (lookups off, offline, failed) show "Not checked". Package
+// Size and Last Release have no data in the schema and show "-". "Used In"
+// reads raw_import; without import data for the commit it shows "-".
+// States: loading, unavailable (no repository), no supported lockfiles, loaded.
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
-import { SEV, VSEV, STAT } from '../lib/constants.js';
+import { useRepoStore } from '../stores/repoStore.js';
 import OmBadge from '../components/ds/OmBadge.vue';
-import OmPrototypeBanner from '../components/ds/OmPrototypeBanner.vue';
-import { DEPS, DEPS_VULN_RANK } from '../data/insightData.js';
+import {
+  fetchDependencySummary, fetchDependencies, fetchDependencyAdvisories, fetchDependencyUsage,
+} from '../data/insightData.js';
+import {
+  DEP_COLUMNS, depHeader, depSubtitle, depPills, depRow, filterDeps, sortDeps, packageKey, versionKey,
+} from '../lib/depsModel.js';
 
 const store = useInsightStore();
+const repo = useRepoStore();
 const S = store.state;
 
-const COLS = [['name', 'Package', 'left'], ['cur', 'Current', 'left'], ['latest', 'Latest', 'left'], ['status', 'Status', 'left'], ['vulns', 'Vulnerabilities', 'left'], ['lic', 'License', 'left'], ['size', 'Size', 'right'], ['rel', 'Last Release', 'left'], ['used', 'Used In', 'right']];
-const FILTERS = [['all', 'All'], ['vuln', 'Vulnerable'], ['major', 'Major Behind'], ['license', 'License Issues'], ['deprecated', 'Deprecated']];
-const mon = (d) => { const [y, m] = d.split('-'); return ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+m - 1] + ' ' + y; };
+// --- data ----------------------------------------------------------------------
 
-const dp = computed(() => {
-  const VR = DEPS_VULN_RANK;
-  let rows = DEPS.map(([name, cur, latest, status, vuln, lic, size, rel, used, licNote]) => ({ name, cur, latest, status, st: STAT[status], vuln, lic, licNote: licNote || (lic === 'WTFPL' ? 'Non-OSI license' : ''), size, rel, used }));
-  const cnt = { all: rows.length, vuln: rows.filter((r) => r.vuln).length, major: rows.filter((r) => r.status === 'major').length, license: rows.filter((r) => r.licNote).length, deprecated: rows.filter((r) => r.status === 'deprecated').length };
-  const fl = { all: () => true, vuln: (r) => r.vuln, major: (r) => r.status === 'major', license: (r) => r.licNote, deprecated: (r) => r.status === 'deprecated' }[S.depFilter];
-  rows = rows.filter(fl).filter((r) => !S.depQ || r.name.includes(S.depQ.toLowerCase()));
-  const key = { name: (r) => r.name, cur: (r) => r.cur, latest: (r) => r.latest, status: (r) => r.st.r, vulns: (r) => (r.vuln ? VR[r.vuln[0]] : 0), lic: (r) => r.lic, size: (r) => r.size, rel: (r) => r.rel, used: (r) => r.used }[S.sortKey];
-  rows.sort((a, b) => { const x = key(a), y = key(b); return (x > y ? 1 : x < y ? -1 : a.name.localeCompare(b.name)) * S.sortDir; });
-  return {
-    cols: COLS.map(([k, l, al]) => ({
-      k, l, al,
-      arrow: S.sortKey === k ? (S.sortDir > 0 ? 'mdi-arrow-up' : 'mdi-arrow-down') : '',
-      fg: S.sortKey === k ? 'var(--om-text-strong)' : 'var(--om-text-muted)',
-      pick: () => store.setState((s) => ({ sortKey: k, sortDir: s.sortKey === k ? -s.sortDir : (k === 'name' || k === 'lic' ? 1 : -1) })),
-    })),
-    rows: rows.map((r) => {
-      const vs = r.vuln ? SEV[VSEV[r.vuln[0]]] : null;
-      const old = +r.rel.slice(0, 4) <= 2022;
-      return {
-        name: r.name, cur: r.cur, latest: r.latest, same: r.cur === r.latest, stL: r.st.l, stT: r.st.tone,
-        hasV: !!r.vuln, noV: !r.vuln, vL: r.vuln ? r.vuln[0].toUpperCase() : '', vT: vs ? vs.tone : '', vD: r.vuln ? r.vuln[1] : '',
-        lic: r.lic, licNote: r.licNote, licFg: r.licNote ? 'var(--om-warning)' : 'var(--om-text-value)',
-        size: r.size >= 1000 ? (r.size / 1000).toFixed(1) + ' MB' : r.size + ' kB',
-        rel: mon(r.rel), relFg: old ? 'var(--om-warning)' : 'var(--om-text-value)', relNote: old ? 'stale' : '', used: r.used + ' files',
-      };
-    }),
-    empty: rows.length === 0,
-    count: rows.length,
-    filters: FILTERS.map(([k, l]) => ({
-      k, l, n: cnt[k],
-      bg: S.depFilter === k ? 'var(--om-mint-tint-strong)' : 'transparent',
-      fg: S.depFilter === k ? 'var(--om-mint)' : 'var(--om-text-muted)',
-      bd: S.depFilter === k ? 'rgba(109,212,160,.35)' : 'var(--om-border)',
-      pick: () => store.setState({ depFilter: k }),
-    })),
+const summary = ref(null);
+const list = ref([]);
+const loaded = ref(false);
+const usage = reactive({}); // packageKey → usedIn result (null: failed / no data)
+const advisories = reactive({}); // versionKey → advisories[]
+const open = ref(null); // versionKey of the row whose Used In list is expanded
+let seq = 0;
+
+/** Runs `fn` over `items` with at most `n` in flight; stops when `stop()` is true. */
+async function pool(items, n, fn, stop) {
+  let i = 0;
+  const worker = async () => {
+    while (i < items.length && !stop()) await fn(items[i++]);
   };
-});
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, worker));
+}
+
+async function load() {
+  const s = ++seq;
+  const [sum, res] = await Promise.all([fetchDependencySummary(), fetchDependencies({ filter: 'all' })]);
+  if (s !== seq) return;
+  for (const k of Object.keys(usage)) delete usage[k];
+  for (const k of Object.keys(advisories)) delete advisories[k];
+  open.value = null;
+  summary.value = sum;
+  list.value = res?.rows ?? [];
+  loaded.value = true;
+
+  const rows = list.value;
+  const vulnerable = rows.filter((r) => r.advisoryCount > 0);
+  const packages = [...new Map(rows.map((r) => [packageKey(r), r])).values()];
+  let noImports = false;
+  await Promise.all([
+    pool(vulnerable, 4, async (r) => {
+      const a = await fetchDependencyAdvisories({ ecosystem: r.ecosystem, package: r.package, version: r.version });
+      if (s === seq) advisories[versionKey(r)] = a?.advisories ?? [];
+    }, () => s !== seq),
+    pool(packages, 6, async (r) => {
+      const u = await fetchDependencyUsage({ ecosystem: r.ecosystem, package: r.package });
+      if (s !== seq) return;
+      usage[packageKey(r)] = u;
+      // No raw_import rows for the commit: every package answers the same.
+      if (u && u.importsAvailable === false) noImports = true;
+    }, () => s !== seq || noImports),
+  ]);
+  if (s === seq && noImports) for (const r of packages) usage[packageKey(r)] ??= { importsAvailable: false, files: [] };
+}
+
+onMounted(load);
+// Re-read when another repository opens or a run finishes.
+watch(() => [repo.repo?.repoId, repo.run?.status], () => load());
+
+const state = computed(() => ({
+  loading: !loaded.value,
+  unavailable: loaded.value && !summary.value,
+  empty: loaded.value && !!summary.value && list.value.length === 0,
+  loaded: loaded.value && !!summary.value && list.value.length > 0,
+}));
+
+// --- view-model ----------------------------------------------------------------
+
+const head = computed(() => depHeader(summary.value));
+const subtitle = computed(() => (state.value.loaded ? depSubtitle(summary.value, list.value) : 'Lockfiles · advisories · licences'));
+const allRows = computed(() => list.value.map((r) => depRow(r, { advisories: advisories[versionKey(r)], usage: usage[packageKey(r)] })));
+const rows = computed(() => sortDeps(filterDeps(allRows.value, S.depFilter, S.depQ), S.sortKey, S.sortDir));
+const pills = computed(() => depPills(summary.value, S.depFilter).map((p) => ({
+  ...p,
+  bg: p.active ? 'var(--om-mint-tint-strong)' : 'transparent',
+  fg: p.active ? 'var(--om-mint)' : 'var(--om-text-muted)',
+  bd: p.active ? 'var(--om-mint)' : 'var(--om-border)',
+  pick: () => store.setState({ depFilter: p.k }),
+})));
+const cols = computed(() => DEP_COLUMNS.map((c) => ({
+  ...c,
+  arrow: S.sortKey === c.k ? (S.sortDir > 0 ? 'mdi-arrow-up' : 'mdi-arrow-down') : '',
+  fg: S.sortKey === c.k ? 'var(--om-text-strong)' : 'var(--om-text-muted)',
+  pick: () => store.setState((s) => ({ sortKey: c.k, sortDir: s.sortKey === c.k ? -s.sortDir : c.dir })),
+})));
+
 const onQ = (e) => store.setState({ depQ: e.target.value });
+const toggleUsed = (r) => { if (r.used.link) open.value = open.value === r.key ? null : r.key; };
+const openFile = (f) => store.openFileAt(f.path, f.line, f.line);
+const analyse = () => (repo.repo ? repo.refresh() : store.go('welcome'));
 const GRID = 'minmax(140px,1.3fr) 80px 80px 120px minmax(200px,2fr) minmax(110px,1fr) 70px 110px 70px';
+const LOCKFILES = 'package-lock.json, yarn.lock, pnpm-lock.yaml, poetry.lock, requirements.txt, go.sum, Cargo.lock, packages.lock.json, gradle.lockfile, pom.xml';
 </script>
 
 <template>
-  <div style="display:flex;align-items:center;gap:12px;padding:12px 20px;border-bottom:1px solid var(--om-border);flex-shrink:0">
-    <div style="display:flex;flex-direction:column;gap:2px;margin-right:auto">
+  <div data-test="dp-head" style="display:flex;align-items:center;gap:12px;padding:12px 20px;border-bottom:1px solid var(--om-border);flex-shrink:0">
+    <div style="display:flex;flex-direction:column;gap:2px;margin-right:auto;min-width:0">
       <div style="font-size:1.05rem;font-weight:600;color:var(--om-text-strong)">Dependencies</div>
-      <div style="font-family:var(--font-mono);font-size:.7rem;color:var(--om-text-muted)">package-lock.json · 18 direct · 124 transitive · advisories synced 24 Oct</div>
+      <div data-test="dp-sub" style="font-family:var(--font-mono);font-size:.7rem;color:var(--om-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ subtitle }}</div>
     </div>
-    <div style="display:flex;gap:16px">
-      <div style="display:flex;flex-direction:column;align-items:flex-end"><span style="font-family:var(--font-mono);font-size:1rem;color:var(--om-danger)">2</span><span style="font-size:.6rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Critical</span></div>
-      <div style="display:flex;flex-direction:column;align-items:flex-end"><span style="font-family:var(--font-mono);font-size:1rem;color:var(--om-warning)">4</span><span style="font-size:.6rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Warning</span></div>
-      <div style="display:flex;flex-direction:column;align-items:flex-end"><span style="font-family:var(--font-mono);font-size:1rem;color:var(--om-text-strong)">7</span><span style="font-size:.6rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Major Behind</span></div>
+    <div v-if="state.loaded" style="display:flex;gap:16px">
+      <div v-for="h in head" :key="h.k" data-test="dp-count" style="display:flex;flex-direction:column;align-items:flex-end"><span :style="{ fontFamily: 'var(--font-mono)', fontSize: '1rem', color: h.fg }">{{ h.v }}</span><span style="font-size:.6rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">{{ h.k }}</span></div>
     </div>
   </div>
-  <OmPrototypeBanner />
-  <div style="display:flex;align-items:center;gap:8px;padding:10px 20px;border-bottom:1px solid var(--om-border);flex-wrap:wrap">
-    <div style="position:relative;width:240px"><span class="mdi mdi-magnify" style="position:absolute;left:9px;top:50%;transform:translateY(-50%);color:var(--om-text-muted)"></span><input class="om-input" :value="S.depQ" @input="onQ" placeholder="Filter packages" style="padding-left:28px;padding-top:5px;padding-bottom:5px;font-size:.78rem"></div>
-    <button v-for="f in dp.filters" :key="f.k" @click="f.pick" :style="{ display: 'flex', alignItems: 'center', gap: '6px', fontFamily: 'inherit', fontSize: '.72rem', fontWeight: 500, padding: '4px 10px', borderRadius: '999px', cursor: 'pointer', background: f.bg, color: f.fg, border: '1px solid ' + f.bd }">{{ f.l }}<span style="font-family:var(--font-mono);font-size:.64rem;opacity:.75">{{ f.n }}</span></button>
-    <span style="margin-left:auto;font-size:.68rem;color:var(--om-text-muted)">{{ dp.count }} shown · click a column to sort</span>
+
+  <div v-if="state.loading" data-test="dp-loading" style="flex:1;overflow:hidden;padding:16px 20px;display:flex;flex-direction:column;gap:14px">
+    <div style="display:flex;align-items:center;gap:8px;font-size:.75rem;color:var(--om-text-muted)"><span class="mdi mdi-loading mdi-spin" style="color:var(--om-teal)"></span>Loading dependencies…</div>
+    <div style="height:34px;border-bottom:1px solid var(--om-border)"></div>
+    <div style="height:260px;border-radius:8px;background:var(--om-card);border:1px solid var(--om-border)"></div>
   </div>
-  <div style="flex:1;min-height:0;overflow:auto">
-    <div style="min-width:1000px">
-      <div :style="{ position: 'sticky', top: 0, zIndex: 2, display: 'grid', gridTemplateColumns: GRID, gap: '12px', padding: '8px 20px', background: 'var(--om-surface)', borderBottom: '1px solid var(--om-border)' }">
-        <button v-for="c in dp.cols" :key="c.k" @click="c.pick" :style="{ display: 'flex', alignItems: 'center', gap: '3px', justifyContent: c.al, border: 'none', background: 'transparent', padding: 0, cursor: 'pointer', fontFamily: 'inherit', fontSize: '.62rem', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.5px', color: c.fg, textAlign: 'left' }">{{ c.l }}<span :class="'mdi ' + c.arrow"></span></button>
-      </div>
-      <div v-for="r in dp.rows" :key="r.name" v-hover="'background:var(--om-surface)'" :style="{ display: 'grid', gridTemplateColumns: GRID, gap: '12px', padding: '8px 20px', borderBottom: '1px solid var(--om-border)', alignItems: 'center', fontSize: '.76rem' }">
-        <span style="font-family:var(--font-mono);font-weight:500;color:var(--om-text-strong)">{{ r.name }}</span>
-        <span style="font-family:var(--font-mono);color:var(--om-text-value)">{{ r.cur }}</span>
-        <span style="font-family:var(--font-mono);color:var(--om-text-muted)">{{ r.latest }}</span>
-        <span><OmBadge kind="flag" :tone="r.stT">{{ r.stL }}</OmBadge></span>
-        <div style="display:flex;align-items:center;gap:8px;min-width:0">
-          <template v-if="r.hasV"><OmBadge kind="flag" :tone="r.vT" icon="shield-alert-outline">{{ r.vL }}</OmBadge><span style="font-size:.7rem;color:var(--om-text-value);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ r.vD }}</span></template>
-          <span v-if="r.noV" style="font-size:.7rem;color:var(--om-text-placeholder)">None known</span>
+
+  <div v-else-if="state.unavailable || state.empty" :data-test="state.empty ? 'dp-empty' : 'dp-unavailable'" style="flex:1;display:flex;align-items:center;justify-content:center;padding:40px">
+    <div style="max-width:460px;display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center">
+      <div style="width:52px;height:52px;border-radius:999px;background:var(--om-inset);display:flex;align-items:center;justify-content:center"><span class="mdi mdi-package-variant-closed" style="font-size:1.6rem;color:var(--om-text-muted)"></span></div>
+      <template v-if="state.empty">
+        <div style="font-size:1.1rem;font-weight:600;color:var(--om-text-strong)">No supported lockfiles found.</div>
+        <div style="font-size:.82rem;color:var(--om-text-muted);line-height:1.55;text-wrap:pretty">Dependencies are read from lockfiles at the analysed commit. None of the supported formats were found:</div>
+        <div style="font-family:var(--font-mono);font-size:.68rem;color:var(--om-text-value);line-height:1.6">{{ LOCKFILES }}</div>
+      </template>
+      <template v-else>
+        <div style="font-size:1.1rem;font-weight:600;color:var(--om-text-strong)">No repository is open.</div>
+        <div style="font-size:.82rem;color:var(--om-text-muted);line-height:1.55;text-wrap:pretty">Open a repository to see its dependency health.</div>
+      </template>
+      <button @click="analyse" style="border:1px solid var(--om-border);background:var(--om-card);color:var(--om-text-strong);font-family:inherit;font-size:.8rem;padding:6px 14px;border-radius:6px;cursor:pointer">{{ repo.repo ? 'Re-analyse' : 'Open Repository' }}</button>
+    </div>
+  </div>
+
+  <template v-else>
+    <div style="display:flex;align-items:center;gap:8px;padding:10px 20px;border-bottom:1px solid var(--om-border);flex-wrap:wrap;flex-shrink:0">
+      <div style="position:relative;width:240px"><span class="mdi mdi-magnify" style="position:absolute;left:9px;top:50%;transform:translateY(-50%);color:var(--om-text-muted)"></span><input data-test="dp-search" class="om-input" :value="S.depQ" @input="onQ" placeholder="Filter packages" style="padding-left:28px;padding-top:5px;padding-bottom:5px;font-size:.78rem"></div>
+      <button v-for="f in pills" :key="f.k" data-test="dp-pill" :data-filter="f.k" @click="f.pick" :style="{ display: 'flex', alignItems: 'center', gap: '6px', fontFamily: 'inherit', fontSize: '.72rem', fontWeight: 500, padding: '4px 10px', borderRadius: '999px', cursor: 'pointer', background: f.bg, color: f.fg, border: '1px solid ' + f.bd }">{{ f.l }}<span data-test="dp-pill-n" style="font-family:var(--font-mono);font-size:.64rem;opacity:.75">{{ f.n }}</span></button>
+      <span data-test="dp-shown" style="margin-left:auto;font-size:.68rem;color:var(--om-text-muted)">{{ rows.length }} shown · click a column to sort</span>
+    </div>
+    <div style="flex:1;min-height:0;overflow:auto">
+      <div style="min-width:1000px">
+        <div :style="{ position: 'sticky', top: 0, zIndex: 2, display: 'grid', gridTemplateColumns: GRID, gap: '12px', padding: '8px 20px', background: 'var(--om-surface)', borderBottom: '1px solid var(--om-border)' }">
+          <button v-for="c in cols" :key="c.k" data-test="dp-col" :data-col="c.k" @click="c.pick" :style="{ display: 'flex', alignItems: 'center', gap: '3px', justifyContent: c.al === 'right' ? 'flex-end' : 'flex-start', border: 'none', background: 'transparent', padding: 0, cursor: 'pointer', fontFamily: 'inherit', fontSize: '.62rem', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.5px', color: c.fg, textAlign: c.al }">{{ c.l }}<span :class="'mdi ' + c.arrow"></span></button>
         </div>
-        <div style="display:flex;flex-direction:column;min-width:0"><span :style="{ fontFamily: 'var(--font-mono)', fontSize: '.72rem', color: r.licFg }">{{ r.lic }}</span><span style="font-size:.62rem;color:var(--om-warning)">{{ r.licNote }}</span></div>
-        <span style="font-family:var(--font-mono);text-align:right;color:var(--om-text-value)">{{ r.size }}</span>
-        <div style="display:flex;gap:6px;align-items:baseline"><span :style="{ fontFamily: 'var(--font-mono)', fontSize: '.72rem', color: r.relFg }">{{ r.rel }}</span><span style="font-size:.6rem;color:var(--om-warning)">{{ r.relNote }}</span></div>
-        <span style="font-family:var(--font-mono);text-align:right;color:var(--om-text-muted)">{{ r.used }}</span>
+        <template v-for="r in rows" :key="r.key">
+          <div data-test="dp-row" :data-package="r.name" v-hover="'background:var(--om-surface)'" :style="{ display: 'grid', gridTemplateColumns: GRID, gap: '12px', padding: '8px 20px', borderBottom: '1px solid var(--om-border)', alignItems: 'center', fontSize: '.76rem' }">
+            <div style="display:flex;flex-direction:column;min-width:0"><span style="font-family:var(--font-mono);font-weight:500;color:var(--om-text-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="r.name">{{ r.name }}</span><span style="font-size:.6rem;color:var(--om-text-muted)">{{ r.scope }}</span></div>
+            <span style="font-family:var(--font-mono);color:var(--om-text-value);overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="r.cur">{{ r.cur }}</span>
+            <span style="font-family:var(--font-mono);color:var(--om-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="r.latest">{{ r.latest }}</span>
+            <span><OmBadge data-test="dp-status" kind="flag" :tone="r.status.tone">{{ r.status.l }}</OmBadge></span>
+            <div style="display:flex;align-items:center;gap:8px;min-width:0">
+              <template v-if="r.hasV"><OmBadge kind="flag" :tone="r.vT" icon="shield-alert-outline">{{ r.vL }}</OmBadge><span style="font-size:.7rem;color:var(--om-text-value);white-space:nowrap;overflow:hidden;text-overflow:ellipsis" :title="r.vD">{{ r.vD }}</span></template>
+              <span v-else-if="r.checked" style="font-size:.7rem;color:var(--om-text-placeholder)">None known</span>
+              <span v-else style="font-size:.7rem;color:var(--om-text-placeholder)">Not checked</span>
+            </div>
+            <div style="display:flex;flex-direction:column;min-width:0"><span :style="{ fontFamily: 'var(--font-mono)', fontSize: '.72rem', color: r.licFg, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }" :title="r.lic">{{ r.lic }}</span><span v-if="r.licNote" style="font-size:.62rem;color:var(--om-warning)">{{ r.licNote }}</span></div>
+            <span data-test="dp-size" style="font-family:var(--font-mono);text-align:right;color:var(--om-text-placeholder)">{{ r.size }}</span>
+            <span data-test="dp-rel" style="font-family:var(--font-mono);font-size:.72rem;color:var(--om-text-placeholder)">{{ r.rel }}</span>
+            <button v-if="r.used.link" data-test="dp-used" @click="toggleUsed(r)" :title="'Show the files that import ' + r.name" style="justify-self:end;border:none;background:transparent;padding:0;cursor:pointer;font-family:var(--font-mono);font-size:.76rem;color:var(--om-teal);text-decoration:underline;text-underline-offset:2px">{{ r.used.text }}</button>
+            <span v-else data-test="dp-used" style="font-family:var(--font-mono);text-align:right;color:var(--om-text-muted)">{{ r.used.text }}</span>
+          </div>
+          <div v-if="open === r.key" data-test="dp-used-list" style="display:flex;flex-wrap:wrap;gap:4px 14px;padding:6px 20px 8px;border-bottom:1px solid var(--om-border);background:var(--om-inset)">
+            <span style="font-size:.6rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);align-self:center">Imported in</span>
+            <button v-for="f in r.used.files" :key="f.path" data-test="dp-used-file" @click="openFile(f)" :title="f.specifier + ' · line ' + f.line" v-hover="'background:var(--om-card-raised)'" style="border:none;background:transparent;padding:1px 4px;border-radius:4px;cursor:pointer;font-family:var(--font-mono);font-size:.7rem;color:var(--om-text-strong)">{{ f.path }}</button>
+          </div>
+        </template>
+        <div v-if="!rows.length" data-test="dp-nomatch" style="padding:40px;text-align:center;font-size:.8rem;color:var(--om-text-muted)">No packages match this filter.</div>
       </div>
-      <div v-if="dp.empty" style="padding:40px;text-align:center;font-size:.8rem;color:var(--om-text-muted)">No packages match this filter.</div>
     </div>
-  </div>
+  </template>
 </template>
