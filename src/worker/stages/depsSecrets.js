@@ -22,6 +22,13 @@
 // `lookupRegistries: createSyncRegistryLookup()` too.
 // Secret scanning (epic 9) arrives in a later ticket.
 //
+// Dependency transform (DEPHL-006, FR-052): last, the commit's lockfile
+// entries and the lookup caches become metric_dependency and
+// metric_dependency_advisory (checked / not_checked, outdated, major behind,
+// licence flag, advisories); see src/worker/deps/dependencyMetrics.js. It
+// runs here rather than in the Transform stage because it needs this stage's
+// raw rows.
+//
 // Runs synchronously inside the runner's transaction. Returns
 // `{ rowsWritten }`, or `{ rowsWritten, warning }` when some lockfile could
 // not be parsed or some package could not be checked online; neither ever
@@ -29,6 +36,7 @@
 import { extractLockfiles } from '../deps/extractLockfiles.js';
 import { runAdvisoryLookups } from '../deps/advisoryLookups.js';
 import { runRegistryLookups } from '../deps/registryLookups.js';
+import { transformDependencies } from '../deps/dependencyMetrics.js';
 
 export const DEPS_SECRETS_STAGE_ID = 'deps_secrets';
 
@@ -54,7 +62,11 @@ export function runDepsSecrets(ctx, deps = {}) {
     lookupRegistries: deps.lookupRegistries ?? null,
     ...(deps.now ? { now: deps.now } : {}),
   });
-  const rowsWritten = lockfiles.rowsWritten + advisories.rowsWritten + registries.rowsWritten;
+  const metrics = transformDependencies(ctx, {
+    ...(deps.registry ? { registry: deps.registry } : {}),
+    ...(deps.now ? { now: deps.now } : {}),
+  });
+  const rowsWritten = lockfiles.rowsWritten + advisories.rowsWritten + registries.rowsWritten + metrics.rowsWritten;
   const warnings = [lockfiles.warning, advisories.warning, registries.warning].filter(Boolean);
   return warnings.length ? { rowsWritten, warning: warnings.join('; ') } : { rowsWritten };
 }

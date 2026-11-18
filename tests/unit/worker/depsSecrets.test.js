@@ -89,7 +89,9 @@ describe('deps_secrets stage: lockfile extraction', () => {
       ].sort((a, b) => a.format.localeCompare(b.format)),
     );
     const total = db.prepare('SELECT count(*) AS n FROM raw_lockfile_entry').get().n;
-    expect(stageRow(result.runId)).toEqual({ status: 'done', rows_written: 6 + total, error: null });
+    const metricRows = db.prepare('SELECT count(*) AS n FROM metric_dependency').get().n; // DEPHL-006: one per entry
+    expect(metricRows).toBe(total);
+    expect(stageRow(result.runId)).toEqual({ status: 'done', rows_written: 6 + total + metricRows, error: null });
   });
 
   it('writes raw_lockfile_entry with direct and dev flags from the sibling manifest', () => {
@@ -142,8 +144,8 @@ describe('deps_secrets stage: lockfile extraction', () => {
     const first = db.transaction(() => runDepsSecrets(ctx(COMMIT_A), { registry }))();
     const second = db.transaction(() => runDepsSecrets(ctx(COMMIT_B), { registry }))();
     expect(parse).toHaveBeenCalledTimes(1);
-    expect(first).toEqual({ rowsWritten: 2 });
-    expect(second).toEqual({ rowsWritten: 2 });
+    expect(first).toEqual({ rowsWritten: 3 }); // lockfile + entry + metric_dependency (DEPHL-006)
+    expect(second).toEqual({ rowsWritten: 3 });
     expect(entries(lock.sha)).toEqual([['left-pad', '1.3.0', 1, 0]]);
   });
 
@@ -159,14 +161,14 @@ describe('deps_secrets stage: lockfile extraction', () => {
     });
     const ctx = { db, commitSha: COMMIT_A, isExcluded: () => false, progress: () => {} };
     const result = db.transaction(() => runDepsSecrets(ctx))();
-    expect(result.rowsWritten).toBe(2);
+    expect(result.rowsWritten).toBe(3); // lockfile + entry + metric_dependency (DEPHL-006)
     expect(result.warning).toMatch(/package-lock\.json/);
     expect(warn).toHaveBeenCalled();
     expect(lockfiles().map((r) => r.format)).toEqual(['requirements']);
 
     const piped = run(COMMIT_A, []);
     expect(piped.status).toBe('done');
-    expect(stageRow(piped.runId)).toMatchObject({ status: 'done', rows_written: 2 });
+    expect(stageRow(piped.runId)).toMatchObject({ status: 'done', rows_written: 3 });
     expect(stageRow(piped.runId).error).toMatch(/malformed|package-lock\.json/i);
   });
 
