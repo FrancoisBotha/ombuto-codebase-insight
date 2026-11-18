@@ -31,10 +31,18 @@
 //      unresolved counts for local-looking specifiers go out as
 //      `stats.imports` on STAGE_COMPLETED and, when any are unresolved, as the
 //      stage's warning note (src/worker/transform/importEdges.js) — no schema
-//      change (MODST-001, FR-035).
+//      change (MODST-001, FR-035);
+//   6. builds the module graph from those edges (src/worker/transform/modules.js):
+//      metric_module per folder-level module (folder at MODULE_DEPTH) with
+//      file_count, loc, fan_in, fan_out, instability, bus_factor (from the
+//      files' blame ownership, MODULE_BUS_FACTOR_UNKNOWN without it) and
+//      cycle_id; metric_module_edge between distinct modules with in_cycle;
+//      metric_cycle per strongly connected component of more than one module
+//      (MODST-003, FR-036).
 //
 // Reads raw_* only; never re-parses. Writes are idempotent: metric_file,
-// metric_ownership and metric_import_edge rows for the commit are replaced wholesale and
+// metric_ownership, metric_import_edge, metric_module, metric_module_edge and
+// metric_cycle rows for the commit are replaced wholesale and
 // metric_function rows are upserted
 // by symbol id (Extract files replaces a blob's symbols, which cascades its old
 // metric_function rows away), so a re-run for the same commit leaves the same
@@ -44,6 +52,7 @@ import { countLoc, isTestPath, modulePathOf } from '../transform/fileMetrics.js'
 import { loadFileChurn } from '../transform/churn.js';
 import { authorCommitCounter, computeFileOwnership, loadBlameLines } from '../transform/ownership.js';
 import { formatImportStats, resolveImportEdges } from '../transform/importEdges.js';
+import { computeModuleGraph } from '../transform/modules.js';
 
 const NO_HISTORY = Object.freeze({ churnCommits: null, churnLines: null, firstCommitAt: null, lastCommitAt: null });
 const NO_OWNERSHIP = Object.freeze({ owners: [], authorCount: null, busFactor: null, topOwnerId: null, topOwnerShare: null });
@@ -51,7 +60,8 @@ const NO_OWNERSHIP = Object.freeze({ owners: [], authorCount: null, busFactor: n
 /**
  * Runs the Transform stage for `ctx.commitSha` inside the transaction the
  * stage runner opened. Returns the number of rows written (metric_function +
- * metric_file + metric_ownership + metric_import_edge), the import resolution
+ * metric_file + metric_ownership + metric_import_edge + metric_module +
+ * metric_module_edge + metric_cycle), the import resolution
  * stats, and a warning note when some local-looking imports did not resolve.
  * This is what the registered stage returns; runTransform is the row count only.
  *
@@ -116,6 +126,18 @@ export function transformCommit(ctx) {
     insertImportEdge: db.prepare(`
       INSERT INTO metric_import_edge (commit_sha, from_path, to_path, import_count)
       VALUES (?, ?, ?, ?)`),
+    deleteModules: db.prepare('DELETE FROM metric_module WHERE commit_sha = ?'),
+    insertModule: db.prepare(`
+      INSERT INTO metric_module (commit_sha, module_path, file_count, loc, fan_in, fan_out, instability, bus_factor, cycle_id)
+      VALUES (@commitSha, @modulePath, @fileCount, @loc, @fanIn, @fanOut, @instability, @busFactor, @cycleId)`),
+    deleteModuleEdges: db.prepare('DELETE FROM metric_module_edge WHERE commit_sha = ?'),
+    insertModuleEdge: db.prepare(`
+      INSERT INTO metric_module_edge (commit_sha, from_module, to_module, import_count, in_cycle)
+      VALUES (@commitSha, @fromModule, @toModule, @importCount, @inCycle)`),
+    deleteCycles: db.prepare('DELETE FROM metric_cycle WHERE commit_sha = ?'),
+    insertCycle: db.prepare(`
+      INSERT INTO metric_cycle (commit_sha, cycle_id, module_count, edge_count)
+      VALUES (@commitSha, @cycleId, @moduleCount, @edgeCount)`),
   };
 
   let rows = 0;
@@ -160,17 +182,20 @@ export function transformCommit(ctx) {
   };
   progress({ done: 0, total, unit: 'files', message: `Computing file metrics for ${total} files` });
   const progressStep = Math.max(1, Math.floor(total / 100));
+  const moduleFiles = []; // { path, loc, owners } for the module graph (step 6)
   let done = 0;
   for (const file of files) {
     const agg = perBlob.get(file.blob_sha) ?? { count: 0, sum: 0, max: 0 };
     const history = churn?.get(file.path) ?? NO_HISTORY;
     const own = ownershipOf(file.path);
+    const loc = countLoc(file.content ?? '', file.language);
+    moduleFiles.push({ path: file.path, loc, owners: own.owners });
     q.insertFile.run({
       commitSha,
       path: file.path,
       modulePath: modulePathOf(file.path),
       language: file.language,
-      loc: countLoc(file.content ?? '', file.language),
+      loc,
       functionCount: agg.count,
       complexitySum: agg.sum,
       complexityMax: agg.max,
@@ -225,6 +250,31 @@ export function transformCommit(ctx) {
     rows++;
   }
   progress({ done: total, total, unit: 'files', message: `Resolved ${edges.length} import edges` });
+
+  // 6. metric_module, metric_module_edge and metric_cycle, replaced wholesale.
+  progress({ done: total, total, unit: 'files', message: 'Building the module graph' });
+  const graph = computeModuleGraph({ files: moduleFiles, edges });
+  q.deleteModuleEdges.run(commitSha);
+  q.deleteModules.run(commitSha);
+  q.deleteCycles.run(commitSha);
+  for (const m of graph.modules) {
+    q.insertModule.run({ commitSha, ...m });
+    rows++;
+  }
+  for (const e of graph.edges) {
+    q.insertModuleEdge.run({ commitSha, ...e });
+    rows++;
+  }
+  for (const c of graph.cycles) {
+    q.insertCycle.run({ commitSha, ...c });
+    rows++;
+  }
+  progress({
+    done: total,
+    total,
+    unit: 'files',
+    message: `Built ${graph.modules.length} modules, ${graph.edges.length} module edges, ${graph.cycles.length} cycles`,
+  });
 
   const result = { rowsWritten: rows, stats: { imports: stats } };
   if (stats.unresolved > 0) result.warning = formatImportStats(stats);

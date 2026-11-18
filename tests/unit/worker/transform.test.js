@@ -163,7 +163,8 @@ describe('transform stage', () => {
     expect(db.prepare('SELECT count(*) AS n FROM metric_function').get().n).toBe(4);
     expect(db.prepare('SELECT count(*) AS n FROM metric_file').get().n).toBe(5);
     expect(second.stages[0].rowsWritten).toBe(first.stages[0].rowsWritten);
-    expect(first.stages[0].rowsWritten).toBe(4 + 5);
+    // 4 functions + 5 files + 5 modules ('.', dist, lib, src, tests); no import edges, so no module edges or cycles.
+    expect(first.stages[0].rowsWritten).toBe(4 + 5 + 5);
   });
 
   it('picks up changed inputs on a re-run (a function re-extracted with a different complexity)', () => {
@@ -177,7 +178,7 @@ describe('transform stage', () => {
   it('runTransform reports progress in files and returns the row count', () => {
     const progress = [];
     const rows = db.transaction(() => runTransform({ db, commitSha: COMMIT_A, progress: (p) => progress.push(p) }))();
-    expect(rows).toBe(9);
+    expect(rows).toBe(4 + 5 + 5); // functions + files + modules
     expect(progress.at(-1)).toMatchObject({ done: 5, total: 5, unit: 'files' });
   });
 });

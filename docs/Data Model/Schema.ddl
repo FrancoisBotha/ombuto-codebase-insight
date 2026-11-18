@@ -343,15 +343,18 @@ CREATE TABLE metric_import_edge (
 );
 CREATE INDEX ix_metric_import_edge_to ON metric_import_edge(commit_sha, to_path);
 
+-- Folder-level modules of the module graph. A module is the folder made of a
+-- file's first MODULE_DEPTH (2) folders (src/worker/transform/modules.js), so
+-- it can be an ancestor of metric_file.module_path; root files are in '.'.
 CREATE TABLE metric_module (
     commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
     module_path     TEXT NOT NULL,
-    file_count      INTEGER NOT NULL,
+    file_count      INTEGER NOT NULL,       -- analysed (metric_file) files in the module
     loc             INTEGER NOT NULL,
     fan_in          INTEGER NOT NULL,       -- modules depending on this one
     fan_out         INTEGER NOT NULL,       -- modules this one depends on
     instability     REAL,                   -- fan_out / (fan_in + fan_out); NULL when both are 0
-    bus_factor      INTEGER NOT NULL,
+    bus_factor      INTEGER NOT NULL,       -- over blamed lines summed per author; 0 = no ownership data
     cycle_id        INTEGER,                -- strongly connected component id; NULL = not in a cycle
     PRIMARY KEY (commit_sha, module_path)
 );
