@@ -30,8 +30,8 @@ function resolve(files, imports, resolvers) {
 const edgesOf = (result) => result.edges.map((e) => [e.fromPath, e.toPath, e.importCount]);
 
 describe('resolver registry', () => {
-  it('is keyed by language and covers javascript, typescript, tsx and python', () => {
-    expect(Object.keys(IMPORT_RESOLVERS).sort()).toEqual(['javascript', 'python', 'tsx', 'typescript']);
+  it('is keyed by language and covers every language with imports (MODST-002 adds java, c_sharp, go and rust)', () => {
+    expect(Object.keys(IMPORT_RESOLVERS).sort()).toEqual(['c_sharp', 'go', 'java', 'javascript', 'python', 'rust', 'tsx', 'typescript']);
     for (const r of Object.values(IMPORT_RESOLVERS)) {
       expect(typeof r.createContext).toBe('function');
       expect(typeof r.resolve).toBe('function');
@@ -55,8 +55,8 @@ describe('resolver registry', () => {
 
   it('ignores imports of languages without a resolver', () => {
     const result = resolveImportEdges({
-      paths: ['a.go', 'b.go'],
-      imports: [{ path: 'a.go', language: 'go', specifier: './b', kind: 'static', importedNames: null }],
+      paths: ['a.sql', 'b.sql'],
+      imports: [{ path: 'a.sql', language: 'sql', specifier: './b', kind: 'static', importedNames: null }],
       readText: () => null,
     });
     expect(result).toEqual({ edges: [], stats: { resolved: 0, unresolved: 0 } });

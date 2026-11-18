@@ -8,7 +8,7 @@ import { IMPORT_EXTRACTORS } from '../../../../src/worker/parse/imports/index.js
 
 let grammars;
 beforeAll(async () => {
-  grammars = await loadGrammars({ languages: ['javascript', 'typescript', 'tsx', 'python', 'go'] });
+  grammars = await loadGrammars({ languages: ['javascript', 'typescript', 'tsx', 'python', 'sql'] });
 });
 
 const importsOf = (language, text) => {
@@ -18,12 +18,12 @@ const importsOf = (language, text) => {
 };
 
 describe('import extractors registry', () => {
-  it('has an extractor for javascript, typescript, tsx and python', () => {
-    expect(Object.keys(IMPORT_EXTRACTORS).sort()).toEqual(['javascript', 'python', 'tsx', 'typescript']);
+  it('has an extractor for every language with imports (MODST-002 adds java, c_sharp, go and rust)', () => {
+    expect(Object.keys(IMPORT_EXTRACTORS).sort()).toEqual(['c_sharp', 'go', 'java', 'javascript', 'python', 'rust', 'tsx', 'typescript']);
   });
 
   it('returns no imports for a language without an import extractor', () => {
-    const result = parseSource({ language: 'go', text: 'package main\n\nimport "fmt"\n', grammars });
+    const result = parseSource({ language: 'sql', text: 'CREATE TABLE t (id INTEGER);\n', grammars });
     expect(result.status).toBe('parsed');
     expect(result.imports).toEqual([]);
   });

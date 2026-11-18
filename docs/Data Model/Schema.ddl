@@ -156,7 +156,7 @@ CREATE TABLE raw_import (
     id              INTEGER PRIMARY KEY,
     blob_sha        TEXT NOT NULL REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,
     specifier       TEXT NOT NULL,          -- as written: './util' | 'react' | 'java.util.List'
-    kind            TEXT NOT NULL,          -- static | dynamic | require | type_only | using | use
+    kind            TEXT NOT NULL,          -- static | dynamic | require | type_only | using | use | mod | extern_crate
     imported_names  TEXT,                   -- JSON array of names; NULL = whole module
     line            INTEGER NOT NULL
 );

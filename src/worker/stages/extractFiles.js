@@ -15,9 +15,9 @@
 //      `skipped` (binary, generated, or no extractor for the language) or
 //      `error` (grammar unavailable, syntax error, or the extractor threw)
 //      with the message in parse_error. A failing blob never stops the stage
-//      (NFR-007). The same parse yields the blob's imports for JS/JSX/TS/TSX
-//      and Python (src/worker/parse/imports/), written to raw_import
-//      (MODST-001, FR-034);
+//      (NFR-007). The same parse yields the blob's imports for JS/JSX/TS/TSX,
+//      Python, Java, C#, Go and Rust (src/worker/parse/imports/), written to
+//      raw_import (MODST-001, MODST-002, FR-034);
 //   4. writes one raw_tree_entry row per path → blob.
 //
 // The stage runner calls `run(ctx)` synchronously inside one transaction, so

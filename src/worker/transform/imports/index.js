@@ -1,12 +1,14 @@
-// Import resolver registry (MODST-001, FR-035), keyed by raw_blob.language of
-// the importing file. The transform core (../importEdges.js) only looks
-// resolvers up here, so a new language is one new module plus one entry below.
+// Import resolver registry (MODST-001/MODST-002, FR-035), keyed by
+// raw_blob.language of the importing file. The transform core
+// (../importEdges.js) only looks resolvers up here, so a new language is one
+// new module plus one entry below.
 //
 // A resolver is { createContext(repo), resolve(imp, fromPath, ctx) }:
 //   createContext({ paths: Set<string>, readText: (path) => string|null })
 //     runs once per commit per resolver object (languages sharing a resolver
 //     share the context) and may index the tree or read config files
-//     (package.json, tsconfig.json) through readText;
+//     (package.json, tsconfig.json, go.mod, package / namespace declarations)
+//     through readText;
 //   resolve({ specifier, kind, importedNames }, fromPath, ctx)
 //     → { inRepo: boolean, targets: string[] }
 //     `targets` are repo paths the import refers to (empty when unresolved);
@@ -14,10 +16,18 @@
 //     package), so an empty result counts as unresolved rather than external.
 import { javascriptResolver } from './javascript.js';
 import { pythonResolver } from './python.js';
+import { javaResolver } from './java.js';
+import { csharpResolver } from './csharp.js';
+import { goResolver } from './go.js';
+import { rustResolver } from './rust.js';
 
 export const IMPORT_RESOLVERS = Object.freeze({
   javascript: javascriptResolver,
   typescript: javascriptResolver,
   tsx: javascriptResolver,
   python: pythonResolver,
+  java: javaResolver,
+  c_sharp: csharpResolver,
+  go: goResolver,
+  rust: rustResolver,
 });
