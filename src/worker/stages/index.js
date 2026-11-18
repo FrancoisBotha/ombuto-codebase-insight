@@ -13,6 +13,7 @@ import { extractFilesStage } from './extractFiles.js';
 import { extractHistoryStage } from './extractHistory.js';
 import { extractBlameStage } from './extractBlame.js';
 import { transformStage } from './transform.js';
+import { loadReportingStage } from './loadReporting.js';
 
 export const STAGES = Object.freeze([
   extractFilesStage,
@@ -20,6 +21,6 @@ export const STAGES = Object.freeze([
   extractBlameStage,
   transformStage,
   { id: 'deps_secrets', label: 'Dependencies & secrets', run: null },
-  { id: 'load_reporting', label: 'Load reporting', run: null },
+  loadReportingStage,
   { id: 'ai_enrichment', label: 'AI enrichment', run: null },
 ]);

@@ -1,0 +1,149 @@
+// The health-score formula (FR-030, Architecture §6). PROVISIONAL: the final
+// weights and sub-score set are a deferred product decision. This module is
+// the only place that holds weights, so changing the formula means editing
+// this file, bumping WEIGHTS_VERSION and re-running only the Load reporting
+// stage (src/worker/stages/loadReporting.js) on the existing metric_* rows.
+//
+// Every sub-score is 0..100, higher is healthier, and comes with a JSON
+// `detail` of the inputs behind it (stored in report_subscore.detail). A
+// formula returns null when it has no inputs ("Not analysed"): that sub-score
+// is not written and is left out of the health score, and the weights of the
+// sub-scores that remain are renormalised to sum to 1.
+//
+// Provisional sub-scores (provisional-1, equal weights):
+//   complexity           functions by band (metric_function.band): low and
+//                        moderate count fully, high counts half, very high
+//                        counts nothing;
+//   churn_concentration  how much of the churn (metric_file.churn_commits)
+//                        the busiest 10% of files hold, above an even spread:
+//                        an even spread is 100, all churn in the top files 0;
+//   ownership            bus factor per file (metric_file.bus_factor) against
+//                        a target of 3, weighted by lines of code.
+// Pure: no I/O.
+
+/** Id of the scoring formula, stored in report_snapshot.weights_version. Bump it when the formula changes. */
+export const WEIGHTS_VERSION = 'provisional-1';
+
+/** Weight per sub-score key (report_subscore.score_key). Relative; renormalised over the sub-scores present. */
+export const WEIGHTS = Object.freeze({
+  complexity: 1,
+  churn_concentration: 1,
+  ownership: 1,
+});
+
+/** Share of files counted as "the busiest" for churn concentration. */
+export const CHURN_TOP_SHARE = 0.1;
+
+/** Bus factor at which a file counts as fully healthy for the ownership sub-score. */
+export const BUS_FACTOR_TARGET = 3;
+
+/** Credit per complexity band (metric_function.band), 0..1. */
+export const BAND_CREDIT = Object.freeze({ low: 1, moderate: 1, high: 0.5, very_high: 0 });
+
+const round1 = (x) => Math.round(x * 10) / 10;
+const round3 = (x) => Math.round(x * 1000) / 1000;
+const clamp100 = (x) => Math.min(100, Math.max(0, x));
+
+/**
+ * Complexity sub-score from function counts per band.
+ *
+ * @param {{low?: number, moderate?: number, high?: number, very_high?: number}} bands
+ * @returns {{score: number, detail: object} | null}  null when there are no functions
+ */
+export function complexityScore(bands) {
+  const counts = {
+    low: bands?.low ?? 0,
+    moderate: bands?.moderate ?? 0,
+    high: bands?.high ?? 0,
+    very_high: bands?.very_high ?? 0,
+  };
+  const functions = counts.low + counts.moderate + counts.high + counts.very_high;
+  if (functions === 0) return null;
+  let credit = 0;
+  for (const [band, n] of Object.entries(counts)) credit += BAND_CREDIT[band] * n;
+  return { score: round1(clamp100((100 * credit) / functions)), detail: { functions, ...counts, band_credit: { ...BAND_CREDIT } } };
+}
+
+/**
+ * Churn concentration sub-score from churn (commits) per file.
+ *
+ * @param {number[]} churnPerFile  metric_file.churn_commits of every file with history
+ * @returns {{score: number, detail: object} | null}  null when no file has churn data
+ */
+export function churnConcentrationScore(churnPerFile) {
+  const values = (churnPerFile ?? []).filter((v) => Number.isFinite(v) && v >= 0);
+  if (values.length === 0) return null;
+  const files = values.length;
+  const total = values.reduce((n, v) => n + v, 0);
+  const top = Math.max(1, Math.ceil(files * CHURN_TOP_SHARE));
+  const sorted = [...values].sort((a, b) => b - a);
+  const topChurn = sorted.slice(0, top).reduce((n, v) => n + v, 0);
+  const baseline = top / files;
+  const topShare = total === 0 ? baseline : topChurn / total;
+  const score = baseline >= 1 ? 100 : clamp100(100 * (1 - (topShare - baseline) / (1 - baseline)));
+  return {
+    score: round1(score),
+    detail: {
+      files,
+      total_churn_commits: total,
+      top_files: top,
+      top_churn_commits: topChurn,
+      top_share: round3(topShare),
+      even_share: round3(baseline),
+    },
+  };
+}
+
+/**
+ * Ownership / bus factor sub-score, weighted by lines of code (a file with 0
+ * loc still counts as 1 line).
+ *
+ * @param {Array<{busFactor: number, loc: number}>} files  every file with a bus factor
+ * @returns {{score: number, detail: object} | null}  null when no file has a bus factor
+ */
+export function ownershipBusFactorScore(files) {
+  const rows = (files ?? []).filter((f) => Number.isFinite(f?.busFactor));
+  if (rows.length === 0) return null;
+  let weight = 0;
+  let credit = 0;
+  let loc = 0;
+  const byBusFactor = { 1: 0, 2: 0, [`${BUS_FACTOR_TARGET}+`]: 0 };
+  for (const f of rows) {
+    const w = Math.max(1, f.loc ?? 0);
+    const bf = Math.max(0, f.busFactor);
+    weight += w;
+    loc += f.loc ?? 0;
+    credit += w * (Math.min(bf, BUS_FACTOR_TARGET) / BUS_FACTOR_TARGET);
+    const bucket = bf >= BUS_FACTOR_TARGET ? `${BUS_FACTOR_TARGET}+` : String(bf);
+    byBusFactor[bucket] = (byBusFactor[bucket] ?? 0) + 1;
+  }
+  return {
+    score: round1(clamp100((100 * credit) / weight)),
+    detail: { files: rows.length, loc, bus_factor_target: BUS_FACTOR_TARGET, files_by_bus_factor: byBusFactor },
+  };
+}
+
+/**
+ * Combines sub-scores into the health score: the weighted mean over the
+ * sub-scores present, with their weights renormalised to sum to 1.
+ *
+ * @param {Array<{key: string, score: number}>} subscores
+ * @param {Record<string, number>} weights  relative weight per key (normally WEIGHTS)
+ * @returns {{healthScore: number|null, weights: Record<string, number>}}  healthScore null when nothing is weighted
+ */
+export function combineHealthScore(subscores, weights) {
+  let total = 0;
+  for (const s of subscores) {
+    const w = weights[s.key];
+    if (!Number.isFinite(w) || w < 0) throw new Error(`healthScore: no weight for sub-score "${s.key}"; add it to WEIGHTS`);
+    total += w;
+  }
+  const normalised = {};
+  if (total === 0) return { healthScore: null, weights: normalised };
+  let sum = 0;
+  for (const s of subscores) {
+    normalised[s.key] = weights[s.key] / total;
+    sum += s.score * normalised[s.key];
+  }
+  return { healthScore: round1(clamp100(sum)), weights: normalised };
+}
