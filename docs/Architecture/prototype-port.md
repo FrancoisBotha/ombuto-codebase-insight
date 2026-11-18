@@ -79,7 +79,7 @@ src/renderer/
 | Code Quality (`is.quality`) | `views/QualityView.vue`, `mock/screens/quality.js` |
 | Dependencies (`is.deps`) | `views/DepsView.vue`, `mock/screens/deps.js` |
 | Hotspots (`is.hotspots`) | `views/HotspotsView.vue`, `mock/screens/hotspots.js` |
-| Commit History (`is.history`) | `views/HistoryView.vue`, `mock/screens/history.js` |
+| Commit History (`is.history`) | `views/HistoryView.vue`, `lib/commitHistoryModel.js` (on the `history:*` IPC queries since OWNHI-006; `mock/screens/history.js` deleted) |
 | Ask the Codebase (`is.ask`) | `views/AskView.vue`, `mock/screens/ask.js` |
 | Diagrams (`is.diagrams`) | `views/DiagramsView.vue` |
 | Files (`is.file`) | `views/FileView.vue` (on `files:tree` / `files:content` IPC since OPINV-007; its mock was deleted), `lib/codeLanguage.js` (CodeMirror mode by `raw_blob.language`) |

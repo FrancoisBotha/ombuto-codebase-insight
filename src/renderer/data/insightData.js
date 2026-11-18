@@ -2,7 +2,7 @@
 // nowhere else. Welcome and Indexing (epic 1 FR-001..FR-004, FR-006) and Size &
 // Inventory / Files (FR-007, FR-008, FR-015), Complexity (epic 2 FR-013, FR-014),
 // Hotspots (epic 3 FR-020, FR-021) and the git history status and Files History
-// tab (epic 3 FR-022, FR-023) are real: their exports call the preload
+// tab (epic 3 FR-022, FR-023) and Commit History (epic 4 FR-027) are real: their exports call the preload
 // bridge (window.insight.*, read-only IPC against main and the per-repo
 // insight.db). The other screens still re-export sample data from
 // src/renderer/mock/ until their tickets wire them. See
@@ -59,7 +59,6 @@ export * from '../mock/screens/overview.js';
 export * from '../mock/screens/architecture.js';
 export * from '../mock/screens/quality.js';
 export * from '../mock/screens/deps.js';
-export * from '../mock/screens/history.js';
 export * from '../mock/screens/ask.js';
 export * from '../mock/screens/diagrams.js';
 export * from '../mock/screens/report.js';
@@ -212,3 +211,37 @@ export async function fetchFileTimeline(filePath) {
   if (!api?.fileTimeline) return null;
   return (await api.fileTimeline(filePath)) ?? null;
 }
+
+// --- Commit History: read-only IPC (epic 4 FR-027) -----------------------------
+// Each call resolves to null when the bridge is absent or the query fails, so
+// the screen shows dashes / "History unavailable" instead of throwing.
+
+async function historyCall(name, ...args) {
+  const fn = bridge()?.history?.[name];
+  if (typeof fn !== 'function') return null;
+  try {
+    return (await fn(...args)) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+const tzOptions = () => ({ tzOffsetMinutes: new Date().getTimezoneOffset() });
+
+/** FR-027: the stat strip (commits 90d, authors, merged PRs estimate, reverts, avg size, off-hours), or null. */
+export const fetchCommitStats = () => historyCall('stats', tzOptions());
+
+/** FR-027: the 26-week activity heatmap in local days, or null. */
+export const fetchCommitHeatmap = () => historyCall('heatmap', tzOptions());
+
+/** FR-027: the reverts and review-concentration insight cards, or null. */
+export const fetchCommitInsights = () => historyCall('insights');
+
+/**
+ * FR-027: one page of the commit list behind the git graph, or null.
+ * @param {{offset?: number, limit?: number, firstParent?: boolean}} options
+ */
+export const fetchCommitPage = (options) => historyCall('commits', options);
+
+/** FR-027: the commit inspector for one sha, or null. */
+export const fetchCommitDetail = (sha) => historyCall('commit', sha);
