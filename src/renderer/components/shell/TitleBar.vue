@@ -19,6 +19,8 @@ const llmBadge = computed(() =>
       : S.llm === 'openrouter' ? 'OpenRouter · cloud' : 'Cloud API · opt-in',
 );
 const openPalette = () => store.setState({ pal: true, q: '', pi: 0 });
+// The repo name opens Repository Settings for that repo (epic 15 §14).
+const openRepoSettings = () => store.openRepoSettings();
 const win = (action) => window.insight?.window?.[action]?.();
 </script>
 
@@ -30,7 +32,7 @@ const win = (action) => window.insight?.window?.[action]?.();
     </div>
     <template v-if="hasRepo">
       <div style="width:1px;height:14px;background:rgba(255,255,255,.2)"></div>
-      <div data-titlebar-repo style="display:flex;align-items:center;gap:8px;font-family:var(--font-mono);font-size:.72rem;white-space:nowrap">
+      <div data-titlebar-repo class="app-no-drag" @click="openRepoSettings" title="Repository settings" v-hover="'background:rgba(255,255,255,.1)'" style="display:flex;align-items:center;gap:8px;font-family:var(--font-mono);font-size:.72rem;white-space:nowrap;cursor:pointer;padding:2px 6px;margin:0 -6px;border-radius:4px">
         <span style="color:rgba(255,255,255,.9)">{{ repoName }}</span>
         <span v-if="branch" style="display:flex;align-items:center;gap:3px;padding:1px 6px;border-radius:3px;background:rgba(255,255,255,.1);color:rgba(255,255,255,.7)"><span class="mdi mdi-source-branch"></span>{{ branch }}</span>
       </div>

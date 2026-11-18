@@ -206,7 +206,7 @@ export async function saveThresholds(preset) {
   }
 }
 
-// --- Settings → Analysis: per-repo exclusions (epic 15 FR-093, FR-095) ---------
+// --- Repository Settings: per-repo exclusions (epic 15 FR-093, FR-095) ---------
 
 // The shared pattern rules, for inline validation as the user types. Main
 // validates again on save through the exclusions store.

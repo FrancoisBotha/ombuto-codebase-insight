@@ -1,12 +1,11 @@
 // @vitest-environment happy-dom
 // EXCL-006 (epic 15 FR-097): Size & Inventory's header subline says
 // "Excluding N path(s) · M files" when the analysed run applied exclusions,
-// with a link to Settings → Analysis; nothing when none were applied.
-import { describe, it, expect, afterEach, vi } from 'vitest';
+// with a link to Repository Settings (EXCL-009); nothing when none were applied.
+import { describe, it, expect, afterEach } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { createPinia } from 'pinia';
 import InventoryView from '../../../src/renderer/views/InventoryView.vue';
-import SettingsView from '../../../src/renderer/views/SettingsView.vue';
 import { useInsightStore } from '../../../src/renderer/stores/insightStore.js';
 
 const INVENTORY = {
@@ -56,13 +55,14 @@ describe('InventoryView exclusion note (EXCL-006)', () => {
     wrapper.unmount();
   });
 
-  it('links to Settings → Analysis', async () => {
+  it('links to Repository Settings, not Settings → Analysis (EXCL-009)', async () => {
     bridge({ patterns: ['.ombutocode/'], applied: ['.ombutocode/'], excludedFiles: 3, pending: false });
     const { wrapper, store } = mountView();
+    store.go('inventory');
     await flushPromises();
     await wrapper.find('[data-test="inv-exclusions-link"]').trigger('click');
-    expect(store.scr).toBe('settings');
-    expect(store.state.ssec).toBe('analysis');
+    expect(store.state.rset).toBe(true);
+    expect(store.scr).toBe('inventory');
     wrapper.unmount();
   });
 
@@ -80,25 +80,6 @@ describe('InventoryView exclusion note (EXCL-006)', () => {
     const { wrapper } = mountView();
     await flushPromises();
     expect(wrapper.text()).not.toContain('Excluding');
-    wrapper.unmount();
-  });
-
-  it('Settings opened from the link scrolls to the Analysis section', async () => {
-    window.insight = { settings: { exclusions: async () => null } };
-    const scroll = vi.fn();
-    const orig = window.HTMLElement.prototype.scrollIntoView;
-    window.HTMLElement.prototype.scrollIntoView = scroll;
-    const pinia = createPinia();
-    const store = useInsightStore(pinia);
-    store.go('settings', { ssec: 'analysis' });
-    const wrapper = mount(SettingsView, {
-      global: { plugins: [pinia], directives: { hover: {} }, stubs: { Teleport: true } },
-    });
-    await flushPromises();
-    expect(scroll).toHaveBeenCalled();
-    expect(scroll.mock.contexts[0].hasAttribute('data-settings-analysis')).toBe(true);
-    expect(store.state.ssec).toBeUndefined();
-    window.HTMLElement.prototype.scrollIntoView = orig;
     wrapper.unmount();
   });
 });

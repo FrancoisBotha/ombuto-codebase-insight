@@ -14,8 +14,8 @@ const INITIAL = {
   sortKey: 'vulns', sortDir: -1, depFilter: 'all', depQ: '', badgeStyle: 'flat', copied: null,
   llm: 'local', t: 34, skipLlm: false,
   sections: { summary: true, health: true, hotspots: true, risks: true, deps: true, ai: true },
-  // The prototype's `ignored` sample globs are gone: Settings → Analysis →
-  // Ignored Paths reads the open repo's real exclusions (epic 15 FR-096).
+  // The prototype's `ignored` sample globs are gone: Repository Settings →
+  // Ignored Paths reads the open repo's real exclusions (epic 15 FR-096, §14).
 };
 
 // Keys the prototype sets later without declaring them up front. Declared here
@@ -28,9 +28,9 @@ const LATE_KEYS = [
   'palFiles',
   // Not from the prototype: the function lines Files scrolls to and highlights (FR-017).
   'fhl',
-  // Not from the prototype: the toast's optional action button, and the
-  // Settings section to scroll to on open (epic 15 FR-097).
-  'toastAction', 'ssec',
+  // Not from the prototype: the toast's optional action button (epic 15
+  // FR-097), and whether the Repository Settings panel is open (EXCL-009).
+  'toastAction', 'rset',
 ];
 
 // The prototype's dev-only "Tweaks" props. In dev builds they can be set with
@@ -64,7 +64,21 @@ export const useInsightStore = defineStore('insight', () => {
 
   /** Prototype go(): navigate, closing the palette and export menu. */
   function go(id, extra) {
-    setState({ screen: id, pal: false, exportOpen: false, ...(extra || {}) });
+    // Welcome has no open repo, so Repository Settings closes with it.
+    setState({ screen: id, pal: false, exportOpen: false, ...(id === 'welcome' ? { rset: false } : {}), ...(extra || {}) });
+  }
+
+  /**
+   * EXCL-009 (epic 15 §14): open the Repository Settings panel for the open
+   * repo, closing the palette. Not available on Welcome (no repo open).
+   */
+  function openRepoSettings() {
+    if (scr.value === 'welcome') return;
+    setState({ rset: true, pal: false, exportOpen: false });
+  }
+
+  function closeRepoSettings() {
+    setState({ rset: false });
   }
 
   /**
@@ -109,5 +123,5 @@ export const useInsightStore = defineStore('insight', () => {
     setState({ toast: null, toastAction: null });
   }
 
-  return { state, props, scr, theme, viewState, setState, go, openFileAt, later, toast };
+  return { state, props, scr, theme, viewState, setState, go, openFileAt, openRepoSettings, closeRepoSettings, later, toast };
 });

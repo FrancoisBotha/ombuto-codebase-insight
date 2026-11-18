@@ -7,7 +7,7 @@
 // (FR-015). Language units the schema can't count show "—" with a
 // "Not measured" tooltip.
 // The header subline says "Excluding N path(s) · M files" when the analysed
-// run applied exclusions (epic 15 FR-097), linking to Settings → Analysis.
+// run applied exclusions (epic 15 FR-097), linking to Repository Settings (§14).
 import { computed, onMounted, ref } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { fetchInventory, fetchInventorySymbols, getExclusions } from '@/data/insightData.js';
@@ -79,7 +79,8 @@ const exclusionNote = computed(() => {
   const files = excl.value.excludedFiles;
   return 'Excluding ' + paths + (Number.isInteger(files) ? ' · ' + n(files) + (files === 1 ? ' file' : ' files') : '');
 });
-const openAnalysisSettings = () => store.go('settings', { ssec: 'analysis' });
+// The exclusions are per repo: the note opens Repository Settings (epic 15 §14).
+const openRepoSettings = () => store.openRepoSettings();
 
 const counts = computed(() => {
   const t = data.value?.totals;
@@ -179,7 +180,7 @@ const folders = computed(() => {
 </script>
 
 <template>
-  <div style="display:flex;align-items:center;gap:12px;padding:10px 20px;border-bottom:1px solid var(--om-border);flex-shrink:0;flex-wrap:wrap"><div style="display:flex;flex-direction:column;gap:2px;margin-right:auto"><div style="font-size:1.05rem;font-weight:600;color:var(--om-text-strong)">Size &amp; Inventory</div><div style="font-family:var(--font-mono);font-size:.7rem;color:var(--om-text-muted)">{{ header }}<template v-if="exclusionNote"> · <span data-test="inv-exclusions">{{ exclusionNote }} · <a data-test="inv-exclusions-link" href="#" @click.prevent="openAnalysisSettings" title="Edit the exclusions in Settings → Analysis" style="font-family:var(--font-sans);color:var(--om-blue);text-decoration:none;cursor:pointer">Settings → Analysis</a></span></template></div></div></div>
+  <div style="display:flex;align-items:center;gap:12px;padding:10px 20px;border-bottom:1px solid var(--om-border);flex-shrink:0;flex-wrap:wrap"><div style="display:flex;flex-direction:column;gap:2px;margin-right:auto"><div style="font-size:1.05rem;font-weight:600;color:var(--om-text-strong)">Size &amp; Inventory</div><div style="font-family:var(--font-mono);font-size:.7rem;color:var(--om-text-muted)">{{ header }}<template v-if="exclusionNote"> · <span data-test="inv-exclusions">{{ exclusionNote }} · <a data-test="inv-exclusions-link" href="#" @click.prevent="openRepoSettings" title="Edit the exclusions in Repository Settings" style="font-family:var(--font-sans);color:var(--om-blue);text-decoration:none;cursor:pointer">Repository Settings</a></span></template></div></div></div>
   <div style="flex:1;overflow:auto;padding:16px 20px;display:flex;flex-direction:column;gap:14px">
     <div style="flex-shrink:0;background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:12px 16px;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:14px">
       <div v-for="c in counts" :key="c.k" style="display:flex;flex-direction:column;gap:1px;border-left:1px solid var(--om-border);padding-left:12px;min-width:0"><span style="font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ c.k }}</span><span style="font-family:var(--font-mono);font-size:1rem;color:var(--om-text-strong);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ c.v }}</span></div>

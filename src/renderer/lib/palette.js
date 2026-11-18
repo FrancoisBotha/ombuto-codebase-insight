@@ -45,6 +45,8 @@ export function palItems(store) {
     { label: 'Export report…', icon: 'export-variant', hint: '⌘⇧E', run: () => go('report') },
     { label: 'Toggle light / dark theme', icon: 'theme-light-dark', hint: '⌘⇧L', run: () => store.setState((s) => ({ pal: false, theme: (s.theme || store.props.theme || 'dark') === 'dark' ? 'light' : 'dark' })) },
     { label: 'Open repository…', icon: 'folder-open-outline', hint: '⌘O', run: () => go('welcome') },
+    // Repository Settings belongs to the open repo: not offered on Welcome (epic 15 §14).
+    ...(store.scr !== 'welcome' ? [{ label: 'Repository settings', icon: 'folder-cog-outline', hint: '', run: () => store.openRepoSettings() }] : []),
     { label: 'Toggle navigation drawer', icon: 'dock-left', hint: '⌘B', run: () => store.setState((s) => ({ pal: false, collapsed: !s.collapsed })) },
   ].filter((i) => m(i.label));
   const files = (q ? S.palFiles || [] : [])
