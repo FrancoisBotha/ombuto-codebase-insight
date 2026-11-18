@@ -1,7 +1,8 @@
 // Test helper (not a test): builds a temporary insight.db and seeds the
 // raw_snapshot / raw_blob / raw_blob_content / raw_tree_entry / pipeline_run
 // rows the main-process query modules read, plus history (raw_commit) and
-// blame (raw_blame_range) when a test needs them. Used by the queries, opener and
+// blame (raw_blame_range) when a test needs them, and the report_* layer via the
+// real Load reporting stage (seedReport). Used by the queries, opener and
 // worker-manager tests. Never writes outside the OS temp dir.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -167,6 +168,17 @@ export function seedSymbol(db, s) {
 export async function seedMetrics(db, commitSha, { runId = null } = {}) {
   const { runTransform } = await import('../../../../src/worker/stages/transform.js');
   return db.transaction(() => runTransform({ db, commitSha, runId }))();
+}
+
+/**
+ * Writes the report_* layer (report_snapshot, report_subscore, report_hotspot,
+ * report_risk) for a commit by running the real Load reporting stage in one
+ * transaction, after seedMetrics. Returns the stage's result (rows written,
+ * or `{ skipped }`).
+ */
+export async function seedReport(db, commitSha, options = {}) {
+  const { runLoadReporting } = await import('../../../../src/worker/stages/loadReporting.js');
+  return db.transaction(() => runLoadReporting({ db, commitSha }, options))();
 }
 
 /**

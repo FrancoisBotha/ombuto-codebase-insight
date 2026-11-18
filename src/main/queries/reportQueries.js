@@ -1,0 +1,261 @@
+// Read-only report queries for epic 5 (FR-029..FR-032): the Overview's
+// summary strip, health score and sub-scores, the key risks, the top hotspots
+// and mini treemap, and the lightweight score + tone for the sidebar pill and
+// Welcome rows. Over the report_* layer written by the Load reporting stage
+// (src/worker/stages/loadReporting.js), joined back to metric_file / raw_* for
+// display fields. Nothing writes.
+//
+// Not reported yet: when the load stage has not run for the commit (or was
+// skipped), there is no report_snapshot row and every query returns nulls /
+// empty lists, never an error. The sub-score list then holds every known key
+// as 'not_analysed'.
+import { SUBSCORE_PROVIDERS } from '../../worker/report/providers.js';
+import { orderNewestFirst } from '../../worker/transform/churn.js';
+import { healthTone, riskLevel, subscoreTone } from '../../shared/report/scoreTone.js';
+
+const DAY = 86_400;
+
+/** Sub-scores the Overview always lists, in report order (the providers' keys and labels). */
+export const KNOWN_SUBSCORES = Object.freeze(SUBSCORE_PROVIDERS.map((p) => Object.freeze({ key: p.key, label: p.label ?? p.key })));
+
+/** Rows in the Overview's Top Hotspots card when no limit is given. */
+export const DEFAULT_TOP_HOTSPOTS = 5;
+
+/** Most report_hotspot rows sent for the Overview's mini treemap when no limit is given. */
+export const DEFAULT_TREEMAP_LIMIT = 200;
+
+const isProvisional = (weightsVersion) => typeof weightsVersion === 'string' && weightsVersion.startsWith('provisional');
+
+function clampLimit(value, fallback) {
+  if (value === undefined || value === null) return fallback;
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 1) return fallback;
+  return Math.floor(n);
+}
+
+function parseJson(text) {
+  if (text === null || text === undefined) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+function snapshotOf(db, commitSha) {
+  return db.prepare('SELECT * FROM report_snapshot WHERE commit_sha = ?').get(commitSha) ?? null;
+}
+
+/** Oldest commit time reachable from `commitSha` (repo age); null without history. */
+function firstCommitAt(db, commitSha) {
+  const commits = db
+    .prepare('SELECT sha, parent_shas, committed_at FROM raw_commit')
+    .all()
+    .map((r) => ({ sha: r.sha, parentShas: r.parent_shas === '' ? [] : r.parent_shas.split(' '), committedAt: r.committed_at }));
+  if (commits.length === 0) return null;
+  const bySha = new Map(commits.map((c) => [c.sha, c]));
+  let first = null;
+  for (const sha of orderNewestFirst(commitSha, commits)) {
+    const at = bySha.get(sha).committedAt;
+    if (first === null || at < first) first = at;
+  }
+  return first;
+}
+
+function subscoreList(rows) {
+  const byKey = new Map(rows.map((r) => [r.score_key, r]));
+  const entry = (key, label, r) =>
+    r
+      ? { key, label, status: 'analysed', score: r.score, weight: r.weight, tone: subscoreTone(r.score), detail: parseJson(r.detail) }
+      : { key, label, status: 'not_analysed', score: null, weight: null, tone: 'neutral', detail: null };
+  const known = KNOWN_SUBSCORES.map(({ key, label }) => entry(key, label, byKey.get(key)));
+  // Keys written by a provider this build does not list (kept, after the known ones).
+  const knownKeys = new Set(KNOWN_SUBSCORES.map((k) => k.key));
+  const extra = rows.filter((r) => !knownKeys.has(r.score_key)).map((r) => entry(r.score_key, r.score_key, r));
+  return [...known, ...extra];
+}
+
+/**
+ * The Overview: summary strip, health score with tone, weights version,
+ * provisional flag and the sub-score list. Sub-scores: every known key (in
+ * report order) with `status` 'analysed' (score, weight, detail from
+ * report_subscore) or 'not_analysed' (no row: the signal had no data, or the
+ * load stage has not run; score / weight / detail null).
+ *
+ * Summary: languages as [{language, loc, share}] largest first (share of
+ * the summed language loc); loc and files over metric_file; contributors and
+ * commits over history reachable from the commit; ageDays from the oldest
+ * reachable commit to HEAD's commit time (null without history).
+ *
+ * @param {import('better-sqlite3').Database} db
+ * @param {string} commitSha
+ */
+export function getReportOverview(db, commitSha) {
+  const snap = snapshotOf(db, commitSha);
+  const subRows = snap ? db.prepare('SELECT score_key, score, weight, detail FROM report_subscore WHERE commit_sha = ?').all(commitSha) : [];
+  const base = { commitSha, available: snap !== null, subscores: subscoreList(subRows) };
+  if (!snap) {
+    return {
+      ...base,
+      generatedAt: null,
+      healthScore: null,
+      tone: healthTone(null),
+      weightsVersion: null,
+      provisional: null,
+      summary: null,
+    };
+  }
+
+  const langLoc = parseJson(snap.languages) ?? {};
+  const langTotal = Object.values(langLoc).reduce((n, v) => n + v, 0);
+  const languages = Object.entries(langLoc)
+    .map(([language, loc]) => ({ language, loc, share: langTotal > 0 ? loc / langTotal : 0 }))
+    .sort((a, b) => b.loc - a.loc || (a.language < b.language ? -1 : a.language > b.language ? 1 : 0));
+
+  const headCommittedAt = db.prepare('SELECT committed_at FROM raw_snapshot WHERE commit_sha = ?').get(commitSha)?.committed_at ?? null;
+  const first = snap.commit_count > 0 ? firstCommitAt(db, commitSha) : null;
+  const ageDays = first === null || headCommittedAt === null ? null : Math.max(0, Math.floor((headCommittedAt - first) / DAY));
+
+  return {
+    ...base,
+    generatedAt: snap.generated_at,
+    healthScore: snap.health_score,
+    tone: healthTone(snap.health_score),
+    weightsVersion: snap.weights_version,
+    provisional: isProvisional(snap.weights_version),
+    summary: {
+      files: snap.file_count,
+      loc: snap.loc,
+      languages,
+      contributors: snap.author_count,
+      activeContributors: snap.active_author_count,
+      commits: snap.commit_count,
+      firstCommitAt: first,
+      headCommittedAt,
+      ageDays,
+    },
+  };
+}
+
+/**
+ * The key risks: report_risk rows in rank order, each with its target
+ * (target_kind / target_ref) for deep linking and `level`, the shared
+ * severity system's key (critical | warning | info).
+ *
+ * @param {import('better-sqlite3').Database} db
+ * @param {string} commitSha
+ * @param {{limit?: number}} [options]  no limit = every stored risk
+ */
+export function getReportRisks(db, commitSha, options = {}) {
+  const limit = clampLimit(options.limit, -1);
+  const risks = db
+    .prepare(
+      `SELECT rank, category, severity, title, detail, target_kind, target_ref
+         FROM report_risk WHERE commit_sha = ? ORDER BY rank LIMIT ?`,
+    )
+    .all(commitSha, limit)
+    .map((r) => ({
+      rank: r.rank,
+      category: r.category,
+      severity: r.severity,
+      level: riskLevel(r.severity),
+      title: r.title,
+      detail: r.detail,
+      targetKind: r.target_kind,
+      targetRef: r.target_ref,
+    }));
+  return { commitSha, risks };
+}
+
+const HOTSPOT_ROWS = `
+  SELECT h.rank, h.path, h.score, h.churn_commits, h.complexity_sum, h.bus_factor, h.reason,
+         o.name AS top_owner_name, m.module_path, m.language, m.loc
+    FROM report_hotspot h
+    LEFT JOIN raw_author o ON o.id = h.top_owner_id
+    LEFT JOIN metric_file m ON m.commit_sha = h.commit_sha AND m.path = h.path
+   WHERE h.commit_sha = ?
+   ORDER BY h.rank
+   LIMIT ?`;
+
+/**
+ * The stored hotspot ranking (report_hotspot) by path, for the Hotspots
+ * screen (historyQueries.getHotspots). Empty when the load stage has not run.
+ *
+ * @param {import('better-sqlite3').Database} db
+ * @param {string} commitSha
+ * @returns {Map<string, {rank: number, score: number, reason: string}>}
+ */
+export function getReportHotspotRanks(db, commitSha) {
+  const rows = db.prepare('SELECT rank, path, score, reason FROM report_hotspot WHERE commit_sha = ? ORDER BY rank').all(commitSha);
+  return new Map(rows.map((r) => [r.path, { rank: r.rank, score: r.score, reason: r.reason }]));
+}
+
+/**
+ * The Overview's Top Hotspots: the first `limit` report_hotspot rows with
+ * their reason and top owner's name, plus `treemap`, the first
+ * `treemapLimit` rows of the same ranking (path, module, language, loc,
+ * score) for the mini treemap. `total` is the number of ranked files.
+ *
+ * @param {import('better-sqlite3').Database} db
+ * @param {string} commitSha
+ * @param {{limit?: number, treemapLimit?: number}} [options]
+ */
+export function getTopHotspots(db, commitSha, options = {}) {
+  const limit = clampLimit(options.limit, DEFAULT_TOP_HOTSPOTS);
+  const treemapLimit = clampLimit(options.treemapLimit, DEFAULT_TREEMAP_LIMIT);
+  const rows = db.prepare(HOTSPOT_ROWS).all(commitSha, Math.max(limit, treemapLimit));
+  const total = db.prepare('SELECT COUNT(*) AS n FROM report_hotspot WHERE commit_sha = ?').get(commitSha).n;
+  const hotspots = rows.slice(0, limit).map((r) => ({
+    rank: r.rank,
+    path: r.path,
+    modulePath: r.module_path ?? '',
+    language: r.language ?? null,
+    loc: r.loc ?? 0,
+    score: r.score,
+    churnCommits: r.churn_commits,
+    complexitySum: r.complexity_sum,
+    busFactor: r.bus_factor,
+    topOwnerName: r.top_owner_name ?? null,
+    reason: r.reason,
+  }));
+  const treemap = rows.slice(0, treemapLimit).map((r) => ({
+    rank: r.rank,
+    path: r.path,
+    modulePath: r.module_path ?? '',
+    language: r.language ?? null,
+    loc: r.loc ?? 0,
+    score: r.score,
+  }));
+  return { commitSha, total, hotspots, treemap };
+}
+
+/**
+ * The lightweight health score for the sidebar pill and Welcome rows: score,
+ * tone and badge label. For `commitSha` (the open repo's HEAD), or without
+ * one, the most recently generated snapshot (a recent repo that is not open).
+ * Null when the load stage has not run.
+ *
+ * @param {import('better-sqlite3').Database} db
+ * @param {string|null} [commitSha]
+ * @returns {{commitSha: string, score: number, tone: string, label: string|null,
+ *            weightsVersion: string, provisional: boolean} | null}
+ */
+export function getHealthScore(db, commitSha = null) {
+  const snap =
+    typeof commitSha === 'string' && commitSha !== ''
+      ? snapshotOf(db, commitSha)
+      : db
+          .prepare(
+            `SELECT s.* FROM report_snapshot s JOIN raw_snapshot r ON r.commit_sha = s.commit_sha
+              ORDER BY s.generated_at DESC, r.committed_at DESC, s.commit_sha LIMIT 1`,
+          )
+          .get() ?? null;
+  if (!snap) return null;
+  return {
+    commitSha: snap.commit_sha,
+    score: snap.health_score,
+    ...healthTone(snap.health_score),
+    weightsVersion: snap.weights_version,
+    provisional: isProvisional(snap.weights_version),
+  };
+}

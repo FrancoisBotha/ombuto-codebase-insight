@@ -25,6 +25,7 @@ import { getInventorySymbols } from './queries/symbolQueries.js';
 import { getHotspots, getFileTimeline, getFileHistory, getHistoryStatus } from './queries/historyQueries.js';
 import { getCommitStats, getCommitHeatmap, getCommitInsights, getCommitList, getCommitDetail } from './queries/commitHistoryQueries.js';
 import { getFileOwnership, getBlameStrip } from './queries/ownershipQueries.js';
+import { getReportOverview, getReportRisks, getTopHotspots, getHealthScore } from './queries/reportQueries.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const devServerUrl = process.env.VITE_DEV_SERVER_URL;
@@ -323,6 +324,44 @@ ipcMain.handle(IPC.FILE_OWNERSHIP, (_e, filePath, options) => {
 ipcMain.handle(IPC.BLAME_STRIP, (_e, filePath) => {
   requireString(filePath, 'path');
   return query((db, repo) => getBlameStrip(db, repo.headSha, filePath));
+});
+
+// --- Overview: summary strip, health score, key risks, top hotspots (epic 5) ---
+// Read-only over report_* for the analysed commit. Until the Load reporting
+// stage has run they return nulls / empty lists.
+
+ipcMain.handle(IPC.OVERVIEW, () => query((db, repo) => getReportOverview(db, repo.headSha)));
+
+ipcMain.handle(IPC.RISKS, (_e, options) =>
+  query((db, repo) => getReportRisks(db, repo.headSha, { limit: optionalLimit(options?.limit) })),
+);
+
+ipcMain.handle(IPC.TOP_HOTSPOTS, (_e, options) =>
+  query((db, repo) =>
+    getTopHotspots(db, repo.headSha, {
+      limit: optionalLimit(options?.limit),
+      treemapLimit: optionalLimit(options?.treemapLimit),
+    }),
+  ),
+);
+
+// Health score + tone for the sidebar pill (no repoId, or the open repo: its
+// HEAD) and Welcome's recent rows (any recent repo: its latest snapshot, read
+// through a short-lived readonly connection). Null when there is no score.
+ipcMain.handle(IPC.HEALTH_SCORE, (_e, repoId) => {
+  if (repoId !== undefined && repoId !== null) requireString(repoId, 'repoId');
+  if (!repoId || opener.current()?.repoId === repoId) return query((db, repo) => getHealthScore(db, repo.headSha));
+  const entry = recents.get(repoId);
+  if (!entry) return null;
+  let db = null;
+  try {
+    db = openInsightDb(entry.path, { readonly: true });
+    return getHealthScore(db);
+  } catch {
+    return null; // never analysed, data removed, or unreadable: no score
+  } finally {
+    if (db?.open) db.close();
+  }
 });
 
 // --- Settings: the Complexity thresholds preset (FR-014) ----------------------

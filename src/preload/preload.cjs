@@ -41,6 +41,10 @@ const IPC = {
   COMMIT_DETAIL: 'history:commit-detail',
   FILE_OWNERSHIP: 'hotspots:file-ownership',
   BLAME_STRIP: 'files:blame',
+  OVERVIEW: 'overview:summary',
+  RISKS: 'overview:risks',
+  TOP_HOTSPOTS: 'overview:top-hotspots',
+  HEALTH_SCORE: 'report:score',
 };
 
 /**
@@ -91,7 +95,7 @@ const IPC = {
  *             churnCommits: number|null, churnLines: number|null, firstCommitAt: number|null, lastCommitAt: number|null,
  *             codeAgeDays: number|null, fixCommits: number|null,
  *             authorCount: number|null, busFactor: number|null, topOwnerName: string|null, topOwnerShare: number|null,
- *             isTest: boolean, isGenerated: boolean,
+ *             isTest: boolean, isGenerated: boolean, reason: string|null,
  *             metrics: Record<HotspotMetric, number|null> }} HotspotFile
  * @typedef {{ commitSha: string, path: string, historyAvailable: boolean, blamed: boolean, lines: number|null,
  *             authorCount: number|null, busFactor: number|null,
@@ -101,7 +105,8 @@ const IPC = {
  *             headCommittedAt: number|null, oldestAt: number|null, newestAt: number|null,
  *             ranges: Array<{ startLine: number, endLine: number, lineCount: number, sha: string,
  *                             authoredAt: number, authorName: string }> }} BlameStrip
- * @typedef {{ commitSha: string, metric: HotspotMetric, historyAvailable: boolean, headCommittedAt: number|null,
+ * @typedef {{ commitSha: string, metric: HotspotMetric, rankingSource: 'report_hotspot'|'computed',
+ *             historyAvailable: boolean, headCommittedAt: number|null,
  *             fixKeywords: string[], files: HotspotFile[] }} Hotspots
  * @typedef {{ commitSha: string, path: string, modulePath: string, language: string|null, lines: number, loc: number,
  *             functionCount: number, complexitySum: number, complexityMax: number, historyAvailable: boolean,
@@ -143,6 +148,24 @@ const IPC = {
  *             files: Array<{ path: string, oldPath: string|null, changeType: string, linesAdded: number|null,
  *                            linesDeleted: number|null, isHotspot: boolean }> }} CommitDetail
  *
+ * @typedef {'green'|'yellow'|'red'|'neutral'} Tone
+ * @typedef {{ key: string, label: string, status: 'analysed'|'not_analysed', score: number|null, weight: number|null,
+ *             tone: Tone, detail: object|null }} SubScore
+ * @typedef {{ commitSha: string, available: boolean, generatedAt: number|null, healthScore: number|null,
+ *             tone: { tone: Tone, label: 'GOOD'|'FAIR'|'POOR'|null }, weightsVersion: string|null, provisional: boolean|null,
+ *             summary: { files: number, loc: number, languages: Array<{ language: string, loc: number, share: number }>,
+ *                        contributors: number, activeContributors: number, commits: number,
+ *                        firstCommitAt: number|null, headCommittedAt: number|null, ageDays: number|null } | null,
+ *             subscores: SubScore[] }} Overview
+ * @typedef {{ commitSha: string, risks: Array<{ rank: number, category: string, severity: 'low'|'medium'|'high'|'critical',
+ *             level: 'critical'|'warning'|'info', title: string, detail: string, targetKind: string, targetRef: string }> }} Risks
+ * @typedef {{ commitSha: string, total: number,
+ *             hotspots: Array<{ rank: number, path: string, modulePath: string, language: string|null, loc: number, score: number,
+ *                               churnCommits: number, complexitySum: number, busFactor: number, topOwnerName: string|null, reason: string }>,
+ *             treemap: Array<{ rank: number, path: string, modulePath: string, language: string|null, loc: number, score: number }> }} TopHotspots
+ * @typedef {{ commitSha: string, score: number, tone: Tone, label: 'GOOD'|'FAIR'|'POOR'|null,
+ *             weightsVersion: string, provisional: boolean }} HealthScore
+ *
  * @typedef {object} InsightApi
  * @property {() => Promise<{ name: string, version: string }>} getAppInfo
  * @property {{ minimize: () => void, toggleMaximize: () => void, close: () => void }} window
@@ -154,6 +177,7 @@ const IPC = {
  *   pathForFile: (file: File) => string,
  *   refresh: () => Promise<OpenResult>,
  *   info: () => Promise<(RepoSummary & { analysedAt: number|null, fileCount: number, lastRun: RunSummary|null }) | null>,
+ *   score: (repoId?: string) => Promise<HealthScore|null>,
  * }} repo
  * @property {{ list: () => Promise<RecentEntry[]>, remove: (repoId: string) => Promise<{ ok: boolean, message?: string, recents: RecentEntry[] }> }} recents
  * @property {{ status: () => Promise<RunStatus|null>, onEvent: (cb: (event: RunEvent) => void) => () => void }} run
@@ -182,6 +206,11 @@ const IPC = {
  *   commits: (options?: { offset?: number, limit?: number, firstParent?: boolean }) => Promise<CommitPage|null>,
  *   commit: (sha: string) => Promise<CommitDetail|null>,
  * }} history
+ * @property {{
+ *   summary: () => Promise<Overview|null>,
+ *   risks: (options?: { limit?: number }) => Promise<Risks|null>,
+ *   topHotspots: (options?: { limit?: number, treemapLimit?: number }) => Promise<TopHotspots|null>,
+ * }} overview
  * @property {{ summary: (options?: { warn?: number, critical?: number, limit?: number, moduleLimit?: number, tailLimit?: number }) => Promise<ComplexitySummary|null> }} complexity
  * @property {{ thresholds: () => Promise<'10/20'|'15/30'>, setThresholds: (preset: '10/20'|'15/30') => Promise<'10/20'|'15/30'> }} settings
  */
@@ -206,6 +235,7 @@ const api = {
     openDropped: (file) => ipcRenderer.invoke(IPC.REPO_OPEN_PATH, webUtils.getPathForFile(file)),
     refresh: () => ipcRenderer.invoke(IPC.REPO_REFRESH),
     info: () => ipcRenderer.invoke(IPC.REPO_INFO),
+    score: (repoId) => (repoId === undefined ? ipcRenderer.invoke(IPC.HEALTH_SCORE) : ipcRenderer.invoke(IPC.HEALTH_SCORE, repoId)),
   },
   recents: {
     list: () => ipcRenderer.invoke(IPC.RECENTS_LIST),
@@ -245,6 +275,12 @@ const api = {
     insights: () => ipcRenderer.invoke(IPC.HISTORY_INSIGHTS),
     commits: (options) => (options === undefined ? ipcRenderer.invoke(IPC.COMMIT_LIST) : ipcRenderer.invoke(IPC.COMMIT_LIST, options)),
     commit: (sha) => ipcRenderer.invoke(IPC.COMMIT_DETAIL, sha),
+  },
+  overview: {
+    summary: () => ipcRenderer.invoke(IPC.OVERVIEW),
+    risks: (options) => (options === undefined ? ipcRenderer.invoke(IPC.RISKS) : ipcRenderer.invoke(IPC.RISKS, options)),
+    topHotspots: (options) =>
+      options === undefined ? ipcRenderer.invoke(IPC.TOP_HOTSPOTS) : ipcRenderer.invoke(IPC.TOP_HOTSPOTS, options),
   },
   complexity: {
     summary: (options) => (options === undefined ? ipcRenderer.invoke(IPC.COMPLEXITY) : ipcRenderer.invoke(IPC.COMPLEXITY, options)),

@@ -158,6 +158,27 @@ describe('preload bridge', () => {
     ]);
   });
 
+  it('routes the epic 5 overview, risks, top hotspots and score queries to their channels', async () => {
+    for (const fn of ['summary', 'risks', 'topHotspots']) expect(typeof api.overview[fn]).toBe('function');
+    expect(typeof api.repo.score).toBe('function');
+    await api.overview.summary();
+    await api.overview.risks();
+    await api.overview.risks({ limit: 5 });
+    await api.overview.topHotspots();
+    await api.overview.topHotspots({ limit: 5, treemapLimit: 100 });
+    await api.repo.score();
+    await api.repo.score('abc');
+    expect(invoke.mock.calls).toEqual([
+      [IPC.OVERVIEW],
+      [IPC.RISKS],
+      [IPC.RISKS, { limit: 5 }],
+      [IPC.TOP_HOTSPOTS],
+      [IPC.TOP_HOTSPOTS, { limit: 5, treemapLimit: 100 }],
+      [IPC.HEALTH_SCORE],
+      [IPC.HEALTH_SCORE, 'abc'],
+    ]);
+  });
+
   it('routes the Complexity thresholds setting to main (FR-014)', async () => {
     expect(typeof api.settings.thresholds).toBe('function');
     expect(typeof api.settings.setThresholds).toBe('function');

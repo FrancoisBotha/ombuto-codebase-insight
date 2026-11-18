@@ -54,6 +54,13 @@ describe('ipcChannels', () => {
     expect(IPC.COMMIT_DETAIL).toBe('history:commit-detail');
   });
 
+  it('defines the epic 5 read-only report query channels', () => {
+    expect(IPC.OVERVIEW).toBe('overview:summary');
+    expect(IPC.RISKS).toBe('overview:risks');
+    expect(IPC.TOP_HOTSPOTS).toBe('overview:top-hotspots');
+    expect(IPC.HEALTH_SCORE).toBe('report:score');
+  });
+
   it('keeps renderer channels distinct from worker message types', () => {
     const ipc = new Set(Object.values(IPC));
     for (const msg of Object.values(WORKER_MSG)) expect(ipc.has(msg), msg).toBe(false);

@@ -27,6 +27,7 @@ import {
   isFixCommitSubject,
   ownershipScore,
 } from '../../shared/history/hotspotMetrics.js';
+import { getReportHotspotRanks } from './reportQueries.js';
 
 const DAY = 86_400;
 const WEEK = 7 * DAY;
@@ -221,8 +222,16 @@ function clampLimit(limit) {
  * Hotspots ranking for one commit: every file at HEAD (metric_file) with its
  * size, churn, complexity, code age, fix commits and a value for each metric
  * in HOTSPOT_METRICS, ranked by `metric` (highest first; ties by path; files
- * with no value last). Interim until Epic 5's report_hotspot; the score is
- * `churnComplexityScore`.
+ * with no value last).
+ *
+ * Churn x complexity (the default) is read from report_hotspot, written by
+ * the Load reporting stage (Epic 5): its files come first in the stored rank
+ * order with the stored score and `reason`; files the stage did not rank (no
+ * churn or no bus factor) follow in the computed order. The other metrics
+ * are not stored in report_hotspot and are computed here. `rankingSource`
+ * says which: 'report_hotspot' or 'computed' (another metric, or the load
+ * stage has not run for the commit, when churn x complexity falls back to
+ * `churnComplexityScore`). Every file carries `reason` (null when unranked).
  *
  * Metric values: churn_x_complexity = churnComplexityScore; churn =
  * churn_commits; complexity = complexity_sum; code_age = days since the last
@@ -241,6 +250,9 @@ export function getHotspots(db, commitSha, options = {}) {
   const status = getHistoryStatus(db, commitSha);
   const headAt = headCommittedAt(db, commitSha);
   const rows = db.prepare(FILE_ROWS).all(commitSha);
+  const reported = db.prepare('SELECT 1 FROM report_snapshot WHERE commit_sha = ?').get(commitSha) !== undefined;
+  const stored = reported ? getReportHotspotRanks(db, commitSha) : new Map();
+  const rankingSource = reported && metric === 'churn_x_complexity' ? 'report_hotspot' : 'computed';
 
   let traces = null;
   let info = null;
@@ -260,6 +272,7 @@ export function getHotspots(db, commitSha, options = {}) {
     // Transform leaves these NULL without history; gate anyway so a stale row never shows.
     const busFactor = history ? r.bus_factor : null;
     const topOwnerShare = history ? r.top_owner_share : null;
+    const storedRow = stored.get(r.path);
     const file = {
       path: r.path,
       modulePath: r.module_path,
@@ -281,9 +294,10 @@ export function getHotspots(db, commitSha, options = {}) {
       topOwnerShare,
       isTest: r.is_test === 1,
       isGenerated: r.is_generated === 1,
+      reason: storedRow?.reason ?? null,
     };
     file.metrics = {
-      churn_x_complexity: churnComplexityScore({ churnCommits, complexitySum: r.complexity_sum }),
+      churn_x_complexity: storedRow ? storedRow.score : churnComplexityScore({ churnCommits, complexitySum: r.complexity_sum }),
       churn: churnCommits,
       complexity: r.complexity_sum,
       code_age: age,
@@ -293,12 +307,23 @@ export function getHotspots(db, commitSha, options = {}) {
     return file;
   });
 
-  files.sort((a, b) => compareRankValues(a.metrics[metric], b.metrics[metric], a.path, b.path));
+  const storedRank = (f) => stored.get(f.path)?.rank ?? null;
+  files.sort((a, b) => {
+    if (rankingSource === 'report_hotspot') {
+      const ra = storedRank(a);
+      const rb = storedRank(b);
+      if (ra !== null && rb !== null) return ra - rb;
+      if (ra !== null) return -1;
+      if (rb !== null) return 1;
+    }
+    return compareRankValues(a.metrics[metric], b.metrics[metric], a.path, b.path);
+  });
   const ranked = (limit === null ? files : files.slice(0, limit)).map((f, i) => ({ rank: i + 1, ...f }));
 
   return {
     commitSha,
     metric,
+    rankingSource,
     historyAvailable: status.available,
     headCommittedAt: headAt,
     fixKeywords: [...FIX_COMMIT_KEYWORDS],

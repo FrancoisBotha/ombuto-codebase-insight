@@ -51,6 +51,18 @@
 // Ownership metric is HOTSPOTS with { metric: 'ownership' }:
 //   FILE_OWNERSHIP    (path, { limit }) → author count, bus factor, top owner, top authors (FR-026)
 //   BLAME_STRIP       (path) → blamed line ranges with commit sha, authored_at, author (FR-028)
+//
+// Epic 5 report channels (read-only, over report_snapshot / report_subscore /
+// report_hotspot / report_risk; see src/main/queries/reportQueries.js). Until
+// the Load reporting stage has run they return nulls / empty lists, never an
+// error. HOTSPOTS ranks churn × complexity from report_hotspot:
+//   OVERVIEW          → summary strip, health score + tone, weights_version, provisional
+//                     flag, sub-scores ('not_analysed' for known keys without a row) (FR-030, FR-031)
+//   RISKS             ({ limit }) → ranked key risks with target_kind / target_ref   (FR-031)
+//   TOP_HOTSPOTS      ({ limit, treemapLimit }) → first N report_hotspot rows with reason and
+//                     top owner, plus the mini treemap rows                          (FR-031)
+//   HEALTH_SCORE      (repoId?) → { score, tone, label } for the sidebar pill (open repo) or a
+//                     Welcome recent row (any recent repoId)                         (FR-032)
 export const IPC = Object.freeze({
   APP_INFO: 'app:info',
   WINDOW_MINIMIZE: 'window:minimize',
@@ -85,6 +97,10 @@ export const IPC = Object.freeze({
   COMMIT_DETAIL: 'history:commit-detail',
   FILE_OWNERSHIP: 'hotspots:file-ownership',
   BLAME_STRIP: 'files:blame',
+  OVERVIEW: 'overview:summary',
+  RISKS: 'overview:risks',
+  TOP_HOTSPOTS: 'overview:top-hotspots',
+  HEALTH_SCORE: 'report:score',
 });
 
 // Messages between main and the pipeline worker (utilityProcess).
