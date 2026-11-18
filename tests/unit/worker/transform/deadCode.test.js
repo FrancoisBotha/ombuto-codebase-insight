@@ -1,0 +1,312 @@
+// Likely dead code (CQUAL-003, FR-044): detectDeadCode over an in-memory
+// fixture repo (files, raw_symbol-shaped symbols and resolved imports), one
+// group per reason, plus the possible-dynamic-use flag and the entry-point,
+// config, test, generated and vendored exclusions.
+import { describe, it, expect } from 'vitest';
+import { classifyEntryPoint, detectDeadCode, packageEntryPoints } from '../../../../src/worker/transform/deadCode.js';
+
+let nextId = 1;
+
+/** A raw_symbol-shaped record. Top-level, exported function unless told otherwise. */
+function sym(path, name, opts = {}) {
+  return {
+    id: nextId++,
+    path,
+    kind: opts.kind ?? 'function',
+    name,
+    qualifiedName: opts.qualifiedName ?? name,
+    parentId: opts.parentId ?? null,
+    isExported: opts.isExported === undefined ? 1 : opts.isExported ? 1 : 0,
+    startLine: opts.startLine ?? 1,
+  };
+}
+
+/** One resolved import (what resolveImportEdges' `resolutions` carry). */
+const res = (fromPath, toPath, importedNames, kind = 'static', specifier = toPath) => ({ fromPath, toPath, kind, importedNames, specifier });
+
+const file = (path, content = '', extra = {}) => ({ path, language: extra.language ?? langOf(path), content, isGenerated: extra.isGenerated ? 1 : 0 });
+function langOf(p) {
+  const ext = p.slice(p.lastIndexOf('.'));
+  return { '.js': 'javascript', '.jsx': 'javascript', '.ts': 'typescript', '.tsx': 'tsx', '.py': 'python', '.go': 'go', '.rs': 'rust', '.java': 'java', '.cs': 'c_sharp', '.sql': 'sql', '.md': 'markdown', '.json': 'json' }[ext] ?? null;
+}
+
+/** Runs detectDeadCode; `readText` serves package.json contents from `manifests`. */
+function detect({ files, symbols = [], resolutions = [], manifests = {} }) {
+  const paths = [...files.map((f) => f.path), ...Object.keys(manifests)];
+  return detectDeadCode({
+    files,
+    symbols,
+    resolutions,
+    paths,
+    readText: (p) => manifests[p] ?? files.find((f) => f.path === p)?.content ?? null,
+  });
+}
+
+const byReason = (findings, reason) => findings.filter((f) => f.reason === reason);
+const names = (findings, symbols) => findings.map((f) => symbols.find((s) => s.id === f.symbolId)?.name ?? null);
+
+describe('detectDeadCode: unreferenced_export', () => {
+  it('records exports never named by any resolved import, with the symbol id and flag 0', () => {
+    const files = [file('src/a.js', 'export function a() {}\nexport function b() {}\n'), file('src/c.js', "import { a } from './a';\na();\n")];
+    const symbols = [sym('src/a.js', 'a'), sym('src/a.js', 'b')];
+    const out = byReason(detect({ files, symbols, resolutions: [res('src/c.js', 'src/a.js', ['a'])] }), 'unreferenced_export');
+    expect(out).toEqual([{ path: 'src/a.js', symbolId: symbols[1].id, reason: 'unreferenced_export', possibleDynamicUse: 0 }]);
+  });
+
+  it('flags possible dynamic use when the file is reached by a dynamic import or require', () => {
+    const files = [
+      file('src/lazy.js', 'export function load() {}\n'),
+      file('src/cjs.js', 'module.exports.one = 1;\nexport function two() {}\n'),
+      file('src/c.js', "const l = () => import('./lazy');\nconst m = require('./cjs');\n"),
+    ];
+    const symbols = [sym('src/lazy.js', 'load'), sym('src/cjs.js', 'two')];
+    const out = byReason(
+      detect({ files, symbols, resolutions: [res('src/c.js', 'src/lazy.js', null, 'dynamic'), res('src/c.js', 'src/cjs.js', null, 'require')] }),
+      'unreferenced_export',
+    );
+    expect(out.map((f) => [f.path, f.possibleDynamicUse])).toEqual([
+      ['src/cjs.js', 1],
+      ['src/lazy.js', 1],
+    ]);
+  });
+
+  it('follows `export *` barrels: names imported through the barrel are referenced, the rest are flagged', () => {
+    const files = [
+      file('src/x.js', 'export function a() {}\nexport function z() {}\n'),
+      file('src/barrel.js', "export * from './x';\n"),
+      file('src/c.js', "import { a } from './barrel';\na();\n"),
+    ];
+    const symbols = [sym('src/x.js', 'a'), sym('src/x.js', 'z')];
+    const out = byReason(
+      detect({ files, symbols, resolutions: [res('src/barrel.js', 'src/x.js', null, 'static', './x'), res('src/c.js', 'src/barrel.js', ['a'])] }),
+      'unreferenced_export',
+    );
+    expect(names(out, symbols)).toEqual(['z']);
+    expect(out[0].possibleDynamicUse).toBe(1);
+  });
+
+  it('checks the importing file’s identifiers for whole-module imports and flags what it cannot see', () => {
+    const files = [
+      file('src/util.js', 'export function one() {}\nexport function two() {}\nexport function three() {}\n'),
+      file('src/c.js', "import * as ns from './util';\nns.one();\n// ns.two() mentioned in a comment only\nconst s = 'three';\n"),
+    ];
+    const symbols = [sym('src/util.js', 'one'), sym('src/util.js', 'two'), sym('src/util.js', 'three')];
+    const out = byReason(detect({ files, symbols, resolutions: [res('src/c.js', 'src/util.js', null)] }), 'unreferenced_export');
+    expect(names(out, symbols)).toEqual(['two', 'three']); // symbol id order
+    expect(out.every((f) => f.possibleDynamicUse === 1)).toBe(true);
+  });
+
+  it('treats a Python `from . import mod` (the module’s own name) as a whole-module import of that file', () => {
+    const files = [
+      file('pkg/__init__.py', ''),
+      file('pkg/one.py', 'def f():\n    return 1\n\ndef g():\n    return 2\n'),
+      file('pkg/two.py', 'from . import one\n\ndef run():\n    return one.f()\n'),
+    ];
+    const symbols = [sym('pkg/one.py', 'f'), sym('pkg/one.py', 'g'), sym('pkg/two.py', 'run')];
+    const out = byReason(detect({ files, symbols, resolutions: [res('pkg/two.py', 'pkg/one.py', ['one'], 'static', '.')] }), 'unreferenced_export');
+    expect(out.map((f) => [f.path, names([f], symbols)[0], f.possibleDynamicUse])).toEqual([
+      ['pkg/one.py', 'g', 1],
+      ['pkg/two.py', 'run', 0],
+    ]);
+  });
+
+  it('matches a default import to the declared default export', () => {
+    const files = [file('src/d.js', 'export default function foo() {}\nexport function bar() {}\n'), file('src/c.js', "import foo from './d';\nfoo();\n")];
+    const symbols = [sym('src/d.js', 'foo'), sym('src/d.js', 'bar')];
+    const out = byReason(detect({ files, symbols, resolutions: [res('src/c.js', 'src/d.js', ['default'])] }), 'unreferenced_export');
+    expect(names(out, symbols)).toEqual(['bar']);
+  });
+
+  it('lets Go, Java and C# files reference a sibling file’s exports without an import', () => {
+    const files = [
+      file('pkg/a.go', 'package pkg\n\nfunc Helper() int { return 1 }\n\nfunc Unused() int { return 2 }\n'),
+      file('pkg/b.go', 'package pkg\n\nfunc use() int { return Helper() }\n'),
+    ];
+    const symbols = [sym('pkg/a.go', 'Helper'), sym('pkg/a.go', 'Unused'), sym('pkg/b.go', 'use', { isExported: false })];
+    const out = byReason(detect({ files, symbols }), 'unreferenced_export');
+    expect(out).toEqual([{ path: 'pkg/a.go', symbolId: symbols[1].id, reason: 'unreferenced_export', possibleDynamicUse: 0 }]);
+  });
+
+  it('skips the public API of package.json entry files, methods, nested symbols, namespaces and Python module variables', () => {
+    const files = [
+      file('src/index.js', 'export function api() {}\n'),
+      file('src/k.ts', 'export class K { run() {} }\nexport namespace N { export const n = 1; }\n'),
+      file('lib/m.py', 'x = 1\n\ndef f():\n    pass\n'),
+      file('db/q.sql', 'CREATE TABLE t (id INTEGER);\n'),
+    ];
+    const k = sym('src/k.ts', 'K', { kind: 'class' });
+    const n = sym('src/k.ts', 'N', { kind: 'module' });
+    const symbols = [
+      sym('src/index.js', 'api'),
+      k,
+      sym('src/k.ts', 'run', { kind: 'method', parentId: k.id, qualifiedName: 'K.run' }),
+      n,
+      sym('src/k.ts', 'n', { kind: 'variable', parentId: n.id, qualifiedName: 'N.n' }),
+      sym('lib/m.py', 'x', { kind: 'variable' }),
+      sym('lib/m.py', 'f'),
+      sym('db/q.sql', 't', { kind: 'table' }),
+    ];
+    const out = byReason(detect({ files, symbols, manifests: { 'package.json': JSON.stringify({ main: 'src/index.js' }) } }), 'unreferenced_export');
+    expect(out.map((f) => [f.path, names([f], symbols)[0]])).toEqual([
+      ['lib/m.py', 'f'],
+      ['src/k.ts', 'K'],
+    ]);
+  });
+});
+
+describe('detectDeadCode: unimported_file', () => {
+  it('records source files with no inbound import edge, with a NULL symbol and flag 0', () => {
+    const files = [file('src/a.js', 'export const a = 1;\n'), file('src/orphan.js', 'export const o = 1;\n'), file('src/c.js', "import { a } from './a';\n")];
+    const out = byReason(detect({ files, resolutions: [res('src/c.js', 'src/a.js', ['a'])] }), 'unimported_file');
+    expect(out).toEqual([
+      { path: 'src/c.js', symbolId: null, reason: 'unimported_file', possibleDynamicUse: 0 },
+      { path: 'src/orphan.js', symbolId: null, reason: 'unimported_file', possibleDynamicUse: 0 },
+    ]);
+  });
+
+  it('excludes test files, entry points, framework conventions, config files and declaration files', () => {
+    const files = [
+      file('tests/a.test.js'),
+      file('src/__tests__/b.js'),
+      file('src/index.js'),
+      file('src/main.ts'),
+      file('src/server.js'),
+      file('src/cli.js'),
+      file('cmd/tool/run.go', 'package tool\n'),
+      file('internal/worker.go', 'package main\n\nfunc main() {}\n'),
+      file('pages/about.jsx'),
+      file('app/dashboard/page.tsx'),
+      file('src/routes/+page.js'),
+      file('src/middleware.ts'),
+      file('manage.py'),
+      file('site/wsgi.py'),
+      file('shop/migrations/0001_initial.py'),
+      file('scripts/build.js'),
+      file('vite.config.js'),
+      file('.eslintrc.js'),
+      file('src/types.d.ts'),
+      file('lib/__init__.py'),
+      file('lib/__main__.py'),
+      file('src/lib.rs'),
+      file('src/bin/tool.rs'),
+      file('build.rs'),
+      file('src/Program.cs'),
+      file('src/Startup.cs'),
+      file('src/MainWindow.xaml.cs'),
+      file('src/main/java/com/x/ShopApplication.java'),
+      file('src/main/java/com/x/package-info.java'),
+      file('src/stories/Button.stories.tsx'),
+      file('src/__mocks__/fs.js'),
+      file('README.md', '# hi\n'),
+      file('data.json', '{}'),
+      file('db/schema.sql', 'CREATE TABLE t (id INTEGER);\n'),
+      file('src/plain.js', 'export const p = 1;\n'),
+    ];
+    const out = byReason(detect({ files }), 'unimported_file');
+    expect(out.map((f) => f.path)).toEqual(['src/plain.js']);
+  });
+
+  it('excludes files named by package.json main, module, bin and exports (string or object), resolving extensions and index files', () => {
+    const manifests = {
+      'package.json': JSON.stringify({ main: 'lib/entry', module: './lib/esm.mjs', bin: { tool: './bin-src/tool.js' }, exports: { '.': './lib/public.js', './sub': { import: './lib/sub' } } }),
+      'packages/cli/package.json': JSON.stringify({ bin: 'run.js' }),
+    };
+    const files = [
+      file('lib/entry.js'),
+      file('lib/esm.mjs'),
+      file('bin-src/tool.js'),
+      file('lib/public.js'),
+      file('lib/sub/index.js'),
+      file('packages/cli/run.js'),
+      file('lib/other.js', 'export const x = 1;\n'),
+    ];
+    expect([...packageEntryPoints({ paths: [...files.map((f) => f.path), ...Object.keys(manifests)], readText: (p) => manifests[p] ?? null })].sort()).toEqual([
+      'bin-src/tool.js',
+      'lib/entry.js',
+      'lib/esm.mjs',
+      'lib/public.js',
+      'lib/sub/index.js',
+      'packages/cli/run.js',
+    ]);
+    const out = byReason(detect({ files, manifests }), 'unimported_file');
+    expect(out.map((f) => f.path)).toEqual(['lib/other.js']);
+  });
+
+  it('names the convention that makes a path an entry point', () => {
+    expect(classifyEntryPoint('src/index.js', {})).toBe('index/main file');
+    expect(classifyEntryPoint('pages/a.jsx', {})).toMatch(/route/);
+    expect(classifyEntryPoint('x/main.go', { content: 'package main\n' })).toBe('index/main file');
+    expect(classifyEntryPoint('x/tool.go', { content: 'package main\n' })).toMatch(/Go/);
+    expect(classifyEntryPoint('jest.config.js', {})).toBe('config file');
+    expect(classifyEntryPoint('src/a.js', {})).toBeNull();
+  });
+});
+
+describe('detectDeadCode: unused_private', () => {
+  it('records private functions whose name appears nowhere else in their file (comments and strings do not count)', () => {
+    const content = ['function helper() {}', 'function used() {}', 'function inText() {}', 'used();', '// helper() is not a use', "const s = 'inText';", ''].join('\n');
+    const files = [file('src/index.js', content)];
+    const symbols = [
+      sym('src/index.js', 'helper', { isExported: false }),
+      sym('src/index.js', 'used', { isExported: false, startLine: 2 }),
+      sym('src/index.js', 'inText', { isExported: false, startLine: 3 }),
+    ];
+    const out = byReason(detect({ files, symbols }), 'unused_private');
+    expect(out).toEqual([
+      { path: 'src/index.js', symbolId: symbols[0].id, reason: 'unused_private', possibleDynamicUse: 0 },
+      { path: 'src/index.js', symbolId: symbols[2].id, reason: 'unused_private', possibleDynamicUse: 0 },
+    ]);
+  });
+
+  it('never reports exported functions, methods, runtime entry names, dunders, Rust test functions or decorated Python functions', () => {
+    const files = [
+      file('src/index.js', 'export function e() {}\nfunction main() {}\nclass C { helper() {} }\n'),
+      file('src/lib.rs', 'fn main() {}\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn it_works() {}\n}\n'),
+      file('app/__init__.py', '@app.route("/")\ndef _index():\n    pass\n\ndef __dunder__():\n    pass\n\ndef _dead():\n    pass\n'),
+    ];
+    const c = sym('src/index.js', 'C', { kind: 'class', isExported: false, startLine: 3 });
+    const symbols = [
+      sym('src/index.js', 'e'),
+      sym('src/index.js', 'main', { isExported: false, startLine: 2 }),
+      c,
+      sym('src/index.js', 'helper', { kind: 'method', isExported: false, parentId: c.id, qualifiedName: 'C.helper', startLine: 3 }),
+      sym('src/lib.rs', 'main', { isExported: false }),
+      sym('src/lib.rs', 'it_works', { isExported: false, startLine: 5 }),
+      sym('app/__init__.py', '_index', { isExported: false, startLine: 2 }),
+      sym('app/__init__.py', '__dunder__', { isExported: false, startLine: 5 }),
+      sym('app/__init__.py', '_dead', { isExported: false, startLine: 8 }),
+    ];
+    const out = byReason(detect({ files, symbols }), 'unused_private');
+    expect(names(out, symbols)).toEqual(['_dead']);
+  });
+});
+
+describe('detectDeadCode: generated and vendored files', () => {
+  it('produces no findings of any reason for generated, vendored or generated-header files', () => {
+    const src = 'export function x() {}\nfunction y() {}\n';
+    const files = [
+      file('dist/g.js', src, { isGenerated: true }),
+      file('vendor/v.js', src),
+      file('node_modules/m/i.js', src),
+      file('src/h.js', `// @generated by tool\n${src}`),
+      file('src/real.js', src),
+    ];
+    const symbols = files.flatMap((f) => [sym(f.path, 'x'), sym(f.path, 'y', { isExported: false, startLine: 2 })]);
+    const out = detect({ files, symbols });
+    expect(new Set(out.map((f) => f.path))).toEqual(new Set(['src/real.js']));
+    expect(out.map((f) => f.reason).sort()).toEqual(['unimported_file', 'unreferenced_export', 'unused_private']);
+  });
+
+  it('returns findings sorted by path, reason and symbol id', () => {
+    const files = [file('src/b.js', 'export function x() {}\nfunction y() {}\n'), file('src/a.js', 'export function q() {}\n')];
+    const symbols = [sym('src/b.js', 'x'), sym('src/b.js', 'y', { isExported: false, startLine: 2 }), sym('src/a.js', 'q')];
+    const out = detect({ files, symbols });
+    expect(out.map((f) => [f.path, f.reason])).toEqual([
+      ['src/a.js', 'unimported_file'],
+      ['src/a.js', 'unreferenced_export'],
+      ['src/b.js', 'unimported_file'],
+      ['src/b.js', 'unreferenced_export'],
+      ['src/b.js', 'unused_private'],
+    ]);
+  });
+});

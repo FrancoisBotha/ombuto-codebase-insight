@@ -408,12 +408,19 @@ CREATE TABLE metric_duplication_instance (
     PRIMARY KEY (commit_sha, cluster_id, path, start_line)
 );
 
+-- Likely dead code (src/worker/transform/deadCode.js). Static analysis cannot
+-- see reflection, dynamic imports or framework entry points, so findings are
+-- "likely", and possible_dynamic_use marks an unreferenced export whose file
+-- is reached by a dynamic import, a `*` re-export or a whole-module import.
+-- A symbol finding goes with its symbol when Extract files re-parses the blob
+-- (as metric_function does); Transform then rewrites the commit's findings.
 CREATE TABLE metric_dead_code (
     id              INTEGER PRIMARY KEY,
     commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
     path            TEXT NOT NULL,
-    symbol_id       INTEGER REFERENCES raw_symbol(id),  -- NULL for whole-file findings
-    reason          TEXT NOT NULL           -- unreferenced_export | unimported_file | unused_private
+    symbol_id       INTEGER REFERENCES raw_symbol(id) ON DELETE CASCADE,  -- NULL for whole-file findings
+    reason          TEXT NOT NULL,          -- unreferenced_export | unimported_file | unused_private
+    possible_dynamic_use INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX ix_metric_dead_code_commit ON metric_dead_code(commit_sha, path);
 

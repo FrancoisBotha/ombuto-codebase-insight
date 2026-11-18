@@ -13,6 +13,11 @@
 // `stats.imports`, and when anything is unresolved the stage's warning note
 // (pipeline_stage.error on a done stage) is formatImportStats' text, which
 // parseImportStats reads back for the UI.
+//
+// Besides the aggregated edges, the per-import `resolutions` (one per resolved
+// import and target, with the import's kind and imported names) are returned
+// for the dead-code detector (CQUAL-003), which needs to know *which* names
+// each edge carries and whether the target is taken whole or dynamically.
 import { IMPORT_RESOLVERS } from './imports/index.js';
 
 /**
@@ -22,6 +27,7 @@ import { IMPORT_RESOLVERS } from './imports/index.js';
  * @param {(path: string) => string|null} args.readText   text content of a tree path, or null
  * @param {Record<string, {createContext: Function, resolve: Function}>} [args.resolvers]
  * @returns {{edges: Array<{fromPath: string, toPath: string, importCount: number}>,
+ *            resolutions: Array<{fromPath: string, toPath: string, kind: string, importedNames: string[]|null, specifier: string}>,
  *            stats: {resolved: number, unresolved: number}}}
  */
 export function resolveImportEdges({ paths, imports, readText, resolvers = IMPORT_RESOLVERS }) {
@@ -33,6 +39,7 @@ export function resolveImportEdges({ paths, imports, readText, resolvers = IMPOR
   };
   const contexts = new Map(); // resolver object → its context for this commit
   const counts = new Map(); // from \0 to → count
+  const resolutions = [];
   let resolved = 0;
   let unresolved = 0;
 
@@ -48,6 +55,13 @@ export function resolveImportEdges({ paths, imports, readText, resolvers = IMPOR
       if (to === imp.path) continue;
       const key = `${imp.path}\0${to}`;
       counts.set(key, (counts.get(key) ?? 0) + 1);
+      resolutions.push({
+        fromPath: imp.path,
+        toPath: to,
+        kind: imp.kind,
+        importedNames: Array.isArray(imp.importedNames) ? imp.importedNames : null,
+        specifier: imp.specifier,
+      });
     }
   }
 
@@ -57,7 +71,7 @@ export function resolveImportEdges({ paths, imports, readText, resolvers = IMPOR
       return { fromPath, toPath, importCount };
     })
     .sort((a, b) => cmp(a.fromPath, b.fromPath) || cmp(a.toPath, b.toPath));
-  return { edges, stats: { resolved, unresolved } };
+  return { edges, resolutions, stats: { resolved, unresolved } };
 }
 
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);

@@ -63,12 +63,19 @@
 //      and one metric_duplication_instance row per occurrence (path,
 //      start_line, end_line). Detection goes through ix_raw_fingerprint_hash,
 //      never pairwise over files; generated and vendored files are never
-//      instances; cluster ids are deterministic (CQUAL-002, FR-043, NFR-012).
+//      instances; cluster ids are deterministic (CQUAL-002, FR-043, NFR-012);
+//   10. detects likely dead code (src/worker/transform/deadCode.js) from the
+//      commit's raw_symbol rows and step 5's per-import resolutions and writes
+//      one metric_dead_code row per finding (path, symbol_id, reason,
+//      possible_dynamic_use): unreferenced exports, unimported source files
+//      (tests, entry points and config files excluded) and unused private
+//      functions. Generated and vendored files produce no findings
+//      (CQUAL-003, FR-044).
 //
 // Reads raw_* only; never re-parses. Writes are idempotent: metric_file,
 // metric_ownership, metric_import_edge, metric_module, metric_module_edge,
-// metric_cycle, metric_cochange, metric_smell, metric_duplication_cluster and
-// metric_duplication_instance rows for the commit are replaced wholesale and
+// metric_cycle, metric_cochange, metric_smell, metric_duplication_cluster,
+// metric_duplication_instance and metric_dead_code rows for the commit are replaced wholesale and
 // metric_function rows are upserted
 // by symbol id (Extract files replaces a blob's symbols, which cascades its old
 // metric_function rows away), so a re-run for the same commit leaves the same
@@ -84,6 +91,7 @@ import { detectSmells } from '../transform/smells.js';
 import { mapTestsToSources } from '../transform/testMapping.js';
 import { isGeneratedPath } from '../../shared/files/fileHeuristics.js';
 import { loadDuplication } from '../transform/duplication.js';
+import { detectDeadCode } from '../transform/deadCode.js';
 
 const NO_HISTORY = Object.freeze({ churnCommits: null, churnLines: null, firstCommitAt: null, lastCommitAt: null });
 const NO_OWNERSHIP = Object.freeze({ owners: [], authorCount: null, busFactor: null, topOwnerId: null, topOwnerShare: null });
@@ -93,9 +101,9 @@ const NO_OWNERSHIP = Object.freeze({ owners: [], authorCount: null, busFactor: n
  * stage runner opened. Returns the number of rows written (metric_function +
  * metric_file + metric_ownership + metric_import_edge + metric_module +
  * metric_module_edge + metric_cycle + metric_cochange + metric_smell +
- * metric_duplication_cluster + metric_duplication_instance), the import
- * resolution stats, and a warning note when some local-looking imports did
- * not resolve.
+ * metric_duplication_cluster + metric_duplication_instance + metric_dead_code),
+ * the import resolution stats, and a warning note when some local-looking
+ * imports did not resolve.
  * This is what the registered stage returns; runTransform is the row count only.
  *
  * @param {{db: import('better-sqlite3').Database, commitSha: string,
@@ -190,6 +198,16 @@ export function transformCommit(ctx) {
       VALUES (?, ?, ?, ?)`),
     insertDuplicationInstance: db.prepare(`
       INSERT INTO metric_duplication_instance (commit_sha, cluster_id, path, start_line, end_line)
+      VALUES (?, ?, ?, ?, ?)`),
+    symbolsInCommit: db.prepare(`
+      SELECT s.id, t.path, s.kind, s.name, s.qualified_name, s.parent_id, s.is_exported, s.start_line
+      FROM raw_symbol s
+      JOIN raw_tree_entry t ON t.blob_sha = s.blob_sha
+      WHERE t.commit_sha = ?
+      ORDER BY t.path, s.id`),
+    deleteDeadCode: db.prepare('DELETE FROM metric_dead_code WHERE commit_sha = ?'),
+    insertDeadCode: db.prepare(`
+      INSERT INTO metric_dead_code (commit_sha, path, symbol_id, reason, possible_dynamic_use)
       VALUES (?, ?, ?, ?, ?)`),
   };
 
@@ -296,7 +314,7 @@ export function transformCommit(ctx) {
     kind: r.kind,
     importedNames: parseNames(r.imported_names),
   }));
-  const { edges, stats } = resolveImportEdges({
+  const { edges, resolutions, stats } = resolveImportEdges({
     paths: q.treePaths.pluck().all(commitSha),
     imports,
     readText: (p) => q.textAt.pluck().get(commitSha, p) ?? null,
@@ -385,6 +403,31 @@ export function transformCommit(ctx) {
     }
   }
   progress({ done: total, total, unit: 'files', message: `Found ${clusters.length} duplication clusters` });
+
+  // 10. metric_dead_code, replaced wholesale for the commit.
+  progress({ done: total, total, unit: 'files', message: 'Detecting likely dead code' });
+  const deadCode = detectDeadCode({
+    files: files.map((f) => ({ path: f.path, language: f.language, content: f.content, isGenerated: f.is_generated })),
+    symbols: q.symbolsInCommit.all(commitSha).map((s) => ({
+      id: s.id,
+      path: s.path,
+      kind: s.kind,
+      name: s.name,
+      qualifiedName: s.qualified_name,
+      parentId: s.parent_id,
+      isExported: s.is_exported,
+      startLine: s.start_line,
+    })),
+    resolutions,
+    paths: q.treePaths.pluck().all(commitSha),
+    readText: (p) => q.textAt.pluck().get(commitSha, p) ?? null,
+  });
+  q.deleteDeadCode.run(commitSha);
+  for (const d of deadCode) {
+    q.insertDeadCode.run(commitSha, d.path, d.symbolId, d.reason, d.possibleDynamicUse);
+    rows++;
+  }
+  progress({ done: total, total, unit: 'files', message: `Found ${deadCode.length} likely dead code findings` });
 
   const result = { rowsWritten: rows, stats: { imports: stats } };
   if (stats.unresolved > 0) result.warning = formatImportStats(stats);

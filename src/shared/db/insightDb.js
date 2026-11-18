@@ -17,8 +17,9 @@ import Database from 'better-sqlite3';
  * writable open deletes and recreates insight.db (its data is all derived from
  * git), and a readonly open throws. 2: raw_function.cognitive (FNCPX-001). 3: metric_file churn/ownership/
  * quality columns nullable (FNCPX-003). 4: pipeline_run.exclusions / excluded_files (EXCL-002).
+ * 5: metric_dead_code.possible_dynamic_use (CQUAL-003).
  */
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 export const DB_FILE_NAME = 'insight.db';
 export const REPOS_DIR_NAME = 'repos';

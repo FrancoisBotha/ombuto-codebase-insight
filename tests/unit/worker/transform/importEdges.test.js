@@ -59,7 +59,7 @@ describe('resolver registry', () => {
       imports: [{ path: 'a.sql', language: 'sql', specifier: './b', kind: 'static', importedNames: null }],
       readText: () => null,
     });
-    expect(result).toEqual({ edges: [], stats: { resolved: 0, unresolved: 0 } });
+    expect(result).toEqual({ edges: [], resolutions: [], stats: { resolved: 0, unresolved: 0 } });
   });
 });
 
