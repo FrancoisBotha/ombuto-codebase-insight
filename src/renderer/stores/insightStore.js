@@ -31,6 +31,8 @@ const LATE_KEYS = [
   // Not from the prototype: the toast's optional action button (epic 15
   // FR-097), and whether the Repository Settings panel is open (EXCL-009).
   'toastAction', 'rset',
+  // Not from the prototype: the Dependencies screen tab, 'packages' or 'secrets' (epic 9 FR-058).
+  'depTab',
 ];
 
 // The prototype's dev-only "Tweaks" props. In dev builds they can be set with

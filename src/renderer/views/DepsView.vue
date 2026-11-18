@@ -7,16 +7,24 @@
 // Size and Last Release have no data in the schema and show "-". "Used In"
 // reads raw_import; without import data for the commit it shows "-".
 // States: loading, unavailable (no repository), no supported lockfiles, loaded.
+// Secrets tab (epic 9 FR-058, SECRT-006): the secrets:list findings (rule,
+// file:line, masked preview, first-seen commit) in the same table pattern,
+// CRITICAL / WARNING tones from the severity system, each row opening Files at
+// the line. Empty state: nothing found, or the scan is off in Settings.
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
 import OmBadge from '../components/ds/OmBadge.vue';
 import {
   fetchDependencySummary, fetchDependencies, fetchDependencyAdvisories, fetchDependencyUsage,
+  fetchSecretFindings, getSecretScan,
 } from '../data/insightData.js';
 import {
   DEP_COLUMNS, depHeader, depSubtitle, depPills, depRow, filterDeps, sortDeps, packageKey, versionKey,
 } from '../lib/depsModel.js';
+import {
+  SECRET_COLUMNS, secretRow, secretPills, filterSecrets, sortSecrets, secretEmpty,
+} from '../lib/secretsModel.js';
 
 const store = useInsightStore();
 const repo = useRepoStore();
@@ -30,6 +38,8 @@ const loaded = ref(false);
 const usage = reactive({}); // packageKey → usedIn result (null: failed / no data)
 const advisories = reactive({}); // versionKey → advisories[]
 const open = ref(null); // versionKey of the row whose Used In list is expanded
+const secrets = ref(null); // secrets:list result, or null (no bridge / failed)
+const scanEnabled = ref(true); // Settings → Analysis "Secret scan"
 let seq = 0;
 
 /** Runs `fn` over `items` with at most `n` in flight; stops when `stop()` is true. */
@@ -43,13 +53,17 @@ async function pool(items, n, fn, stop) {
 
 async function load() {
   const s = ++seq;
-  const [sum, res] = await Promise.all([fetchDependencySummary(), fetchDependencies({ filter: 'all' })]);
+  const [sum, res, sec, scan] = await Promise.all([
+    fetchDependencySummary(), fetchDependencies({ filter: 'all' }), fetchSecretFindings(), getSecretScan(),
+  ]);
   if (s !== seq) return;
   for (const k of Object.keys(usage)) delete usage[k];
   for (const k of Object.keys(advisories)) delete advisories[k];
   open.value = null;
   summary.value = sum;
   list.value = res?.rows ?? [];
+  secrets.value = sec;
+  scanEnabled.value = scan !== false;
   loaded.value = true;
 
   const rows = list.value;
@@ -107,6 +121,43 @@ const onQ = (e) => store.setState({ depQ: e.target.value });
 const toggleUsed = (r) => { if (r.used.link) open.value = open.value === r.key ? null : r.key; };
 const openFile = (f) => store.openFileAt(f.path, f.line, f.line);
 const analyse = () => (repo.repo ? repo.refresh() : store.go('welcome'));
+// --- tabs and the Secrets tab ----------------------------------------------------
+
+const DT = computed(() => (S.depTab === 'secrets' ? 'secrets' : 'packages'));
+const tabs = computed(() => [
+  { k: 'packages', l: 'Packages', n: summary.value?.counts?.total ?? list.value.length },
+  { k: 'secrets', l: 'Secrets', n: secrets.value?.total ?? 0 },
+].map((t) => ({
+  ...t,
+  fg: DT.value === t.k ? 'var(--om-mint)' : 'var(--om-text-muted)',
+  bd: DT.value === t.k ? 'var(--om-mint)' : 'transparent',
+  pick: () => store.setState({ depTab: t.k }),
+})));
+
+const sFilter = ref('all');
+const sQ = ref('');
+const sSort = ref({ k: 'sev', dir: -1 });
+const sAll = computed(() => (secrets.value?.findings ?? []).map(secretRow));
+const sRows = computed(() => sortSecrets(filterSecrets(sAll.value, sFilter.value, sQ.value), sSort.value.k, sSort.value.dir));
+const sEmpty = computed(() => (sAll.value.length ? null : secretEmpty({ scanEnabled: scanEnabled.value })));
+const sPills = computed(() => secretPills(secrets.value, sFilter.value).map((p) => ({
+  ...p,
+  bg: p.active ? 'var(--om-mint-tint-strong)' : 'transparent',
+  fg: p.active ? 'var(--om-mint)' : 'var(--om-text-muted)',
+  bd: p.active ? 'var(--om-mint)' : 'var(--om-border)',
+  pick: () => { sFilter.value = p.k; },
+})));
+const sCols = computed(() => SECRET_COLUMNS.map((c) => ({
+  ...c,
+  arrow: sSort.value.k === c.k ? (sSort.value.dir > 0 ? 'mdi-arrow-up' : 'mdi-arrow-down') : '',
+  fg: sSort.value.k === c.k ? 'var(--om-text-strong)' : 'var(--om-text-muted)',
+  pick: () => { sSort.value = { k: c.k, dir: sSort.value.k === c.k ? -sSort.value.dir : c.dir }; },
+})));
+const onSQ = (e) => { sQ.value = e.target.value; };
+const openSecret = (r) => store.openFileAt(r.path, r.line, r.line);
+const openSettings = () => store.go('settings');
+const SGRID = '100px minmax(150px,1.2fr) minmax(200px,1.6fr) minmax(180px,1.4fr) minmax(180px,1.4fr)';
+
 const GRID = 'minmax(140px,1.3fr) 80px 80px 120px minmax(200px,2fr) minmax(110px,1fr) 70px 110px 70px';
 const LOCKFILES = 'package-lock.json, yarn.lock, pnpm-lock.yaml, poetry.lock, requirements.txt, go.sum, Cargo.lock, packages.lock.json, gradle.lockfile, pom.xml';
 </script>
@@ -122,13 +173,17 @@ const LOCKFILES = 'package-lock.json, yarn.lock, pnpm-lock.yaml, poetry.lock, re
     </div>
   </div>
 
+  <div v-if="!state.loading && !state.unavailable" data-test="dp-tabs" style="flex-shrink:0;display:flex;gap:4px;padding:0 20px;border-bottom:1px solid var(--om-border)">
+    <button v-for="t in tabs" :key="t.k" data-test="dp-tab" :data-tab="t.k" @click="t.pick" :style="{ display: 'flex', alignItems: 'center', gap: '7px', border: 'none', background: 'transparent', fontFamily: 'inherit', fontSize: '.8rem', fontWeight: 500, padding: '8px 12px 7px', cursor: 'pointer', color: t.fg, borderBottom: '2px solid ' + t.bd, marginBottom: '-1px', whiteSpace: 'nowrap' }">{{ t.l }}<span data-test="dp-tab-n" style="font-family:var(--font-mono);font-size:.64rem;padding:0 6px;border-radius:999px;background:var(--om-tone-neutral-bg);color:var(--om-tone-neutral-fg)">{{ t.n }}</span></button>
+  </div>
+
   <div v-if="state.loading" data-test="dp-loading" style="flex:1;overflow:hidden;padding:16px 20px;display:flex;flex-direction:column;gap:14px">
     <div style="display:flex;align-items:center;gap:8px;font-size:.75rem;color:var(--om-text-muted)"><span class="mdi mdi-loading mdi-spin" style="color:var(--om-teal)"></span>Loading dependencies…</div>
     <div style="height:34px;border-bottom:1px solid var(--om-border)"></div>
     <div style="height:260px;border-radius:8px;background:var(--om-card);border:1px solid var(--om-border)"></div>
   </div>
 
-  <div v-else-if="state.unavailable || state.empty" :data-test="state.empty ? 'dp-empty' : 'dp-unavailable'" style="flex:1;display:flex;align-items:center;justify-content:center;padding:40px">
+  <div v-else-if="state.unavailable || (state.empty && DT === 'packages')" :data-test="state.empty ? 'dp-empty' : 'dp-unavailable'" style="flex:1;display:flex;align-items:center;justify-content:center;padding:40px">
     <div style="max-width:460px;display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center">
       <div style="width:52px;height:52px;border-radius:999px;background:var(--om-inset);display:flex;align-items:center;justify-content:center"><span class="mdi mdi-package-variant-closed" style="font-size:1.6rem;color:var(--om-text-muted)"></span></div>
       <template v-if="state.empty">
@@ -143,6 +198,42 @@ const LOCKFILES = 'package-lock.json, yarn.lock, pnpm-lock.yaml, poetry.lock, re
       <button @click="analyse" style="border:1px solid var(--om-border);background:var(--om-card);color:var(--om-text-strong);font-family:inherit;font-size:.8rem;padding:6px 14px;border-radius:6px;cursor:pointer">{{ repo.repo ? 'Re-analyse' : 'Open Repository' }}</button>
     </div>
   </div>
+
+  <!-- Secrets tab (FR-058) -->
+  <div v-else-if="DT === 'secrets' && sEmpty" data-test="sc-empty" :data-kind="sEmpty.k" style="flex:1;display:flex;align-items:center;justify-content:center;padding:40px">
+    <div style="max-width:460px;display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center">
+      <div style="width:52px;height:52px;border-radius:999px;background:var(--om-inset);display:flex;align-items:center;justify-content:center"><span :class="'mdi ' + (sEmpty.k === 'off' ? 'mdi-shield-off-outline' : 'mdi-shield-check-outline')" style="font-size:1.6rem;color:var(--om-text-muted)"></span></div>
+      <div style="font-size:1.1rem;font-weight:600;color:var(--om-text-strong)">{{ sEmpty.title }}</div>
+      <div style="font-size:.82rem;color:var(--om-text-muted);line-height:1.55;text-wrap:pretty">{{ sEmpty.body }}</div>
+      <button v-if="sEmpty.k === 'off'" data-test="sc-settings" @click="openSettings" style="border:1px solid var(--om-border);background:var(--om-card);color:var(--om-text-strong);font-family:inherit;font-size:.8rem;padding:6px 14px;border-radius:6px;cursor:pointer">Open Settings</button>
+      <button v-else @click="analyse" style="border:1px solid var(--om-border);background:var(--om-card);color:var(--om-text-strong);font-family:inherit;font-size:.8rem;padding:6px 14px;border-radius:6px;cursor:pointer">Re-analyse</button>
+    </div>
+  </div>
+
+  <template v-else-if="DT === 'secrets'">
+    <div style="display:flex;align-items:center;gap:8px;padding:10px 20px;border-bottom:1px solid var(--om-border);flex-wrap:wrap;flex-shrink:0">
+      <div style="position:relative;width:240px"><span class="mdi mdi-magnify" style="position:absolute;left:9px;top:50%;transform:translateY(-50%);color:var(--om-text-muted)"></span><input data-test="sc-search" class="om-input" :value="sQ" @input="onSQ" placeholder="Filter by file or rule" style="padding-left:28px;padding-top:5px;padding-bottom:5px;font-size:.78rem"></div>
+      <button v-for="f in sPills" :key="f.k" data-test="sc-pill" :data-filter="f.k" @click="f.pick" :style="{ display: 'flex', alignItems: 'center', gap: '6px', fontFamily: 'inherit', fontSize: '.72rem', fontWeight: 500, padding: '4px 10px', borderRadius: '999px', cursor: 'pointer', background: f.bg, color: f.fg, border: '1px solid ' + f.bd }">{{ f.l }}<span style="font-family:var(--font-mono);font-size:.64rem;opacity:.75">{{ f.n }}</span></button>
+      <span v-if="!scanEnabled" data-test="sc-off-note" style="font-size:.68rem;color:var(--om-warning)">Secret scan is off in Settings · showing the last scan</span>
+      <span data-test="sc-shown" style="margin-left:auto;font-size:.68rem;color:var(--om-text-muted)">{{ sRows.length }} shown · click a row to open it in Files</span>
+    </div>
+    <div style="flex:1;min-height:0;overflow:auto">
+      <div data-test="sc-table" style="min-width:900px">
+        <div :style="{ position: 'sticky', top: 0, zIndex: 2, display: 'grid', gridTemplateColumns: SGRID, gap: '12px', padding: '8px 20px', background: 'var(--om-surface)', borderBottom: '1px solid var(--om-border)' }">
+          <button v-for="c in sCols" :key="c.k" data-test="sc-col" :data-col="c.k" @click="c.pick" :style="{ display: 'flex', alignItems: 'center', gap: '3px', justifyContent: 'flex-start', border: 'none', background: 'transparent', padding: 0, cursor: 'pointer', fontFamily: 'inherit', fontSize: '.62rem', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.5px', color: c.fg, textAlign: 'left' }">{{ c.l }}<span :class="'mdi ' + c.arrow"></span></button>
+        </div>
+        <div v-for="r in sRows" :key="r.key" data-test="sc-row" :data-path="r.path" :data-line="r.line" role="button" tabindex="0" :title="'Open ' + r.loc + ' in Files'" @click="openSecret(r)" @keydown.enter="openSecret(r)" v-hover="'background:var(--om-surface)'" :style="{ display: 'grid', gridTemplateColumns: SGRID, gap: '12px', padding: '8px 20px', borderBottom: '1px solid var(--om-border)', alignItems: 'center', fontSize: '.76rem', cursor: 'pointer' }">
+          <span><OmBadge data-test="sc-sev" kind="flag" :tone="r.sev.tone" :icon="r.sev.icon.replace(/^mdi-/, '')">{{ r.sev.label }}</OmBadge></span>
+          <span style="color:var(--om-text-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="r.ruleId">{{ r.rule }}</span>
+          <span data-test="sc-loc" style="font-family:var(--font-mono);font-size:.72rem;color:var(--om-teal);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left" :title="r.loc"><bdi>{{ r.loc }}</bdi></span>
+          <span data-test="sc-preview" style="font-family:var(--font-mono);font-size:.72rem;color:var(--om-text-value);overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="r.preview">{{ r.preview }}</span>
+          <div v-if="r.first" data-test="sc-first" style="display:flex;flex-direction:column;min-width:0" :title="r.first.full + (r.first.subject ? ' · ' + r.first.subject : '')"><span style="font-family:var(--font-mono);font-size:.72rem;color:var(--om-text-strong)">{{ r.first.sha }}<span v-if="r.first.date" style="color:var(--om-text-muted)"> · {{ r.first.date }}</span></span><span style="font-size:.62rem;color:var(--om-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ r.first.subject }}</span></div>
+          <span v-else data-test="sc-first" title="No blame for this line" style="font-family:var(--font-mono);color:var(--om-text-placeholder)">-</span>
+        </div>
+        <div v-if="!sRows.length" data-test="sc-nomatch" style="padding:40px;text-align:center;font-size:.8rem;color:var(--om-text-muted)">No findings match this filter.</div>
+      </div>
+    </div>
+  </template>
 
   <template v-else>
     <div style="display:flex;align-items:center;gap:8px;padding:10px 20px;border-bottom:1px solid var(--om-border);flex-wrap:wrap;flex-shrink:0">
