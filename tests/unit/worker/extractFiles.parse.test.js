@@ -227,6 +227,7 @@ describe('extractFiles · parsing into raw_symbol / raw_function', () => {
       symbols: db.prepare('SELECT blob_sha, kind, name, qualified_name, is_exported, has_doc, start_line, end_line FROM raw_symbol ORDER BY blob_sha, start_line, name').all(),
       functions: db.prepare('SELECT f.blob_sha, s.qualified_name, f.param_count, f.line_count, f.decision_points, f.max_nesting, f.nesting_weight, f.cognitive FROM raw_function f JOIN raw_symbol s ON s.id = f.symbol_id ORDER BY f.blob_sha, s.qualified_name').all(),
       blobs: db.prepare('SELECT * FROM raw_blob ORDER BY blob_sha').all(),
+      imports: db.prepare('SELECT blob_sha, specifier, kind, imported_names, line FROM raw_import ORDER BY blob_sha, line, specifier').all(),
     });
     const after1 = snapshot();
     expect(after1.symbols.length).toBeGreaterThan(10);
@@ -237,7 +238,9 @@ describe('extractFiles · parsing into raw_symbol / raw_function', () => {
     const fileCount = fixture.blobs.size;
     const distinctBlobs = new Set(fixture.blobs.values()).size;
     const textBlobs = distinctBlobs - 1;
-    expect(first.stages[0].rowsWritten).toBe(fileCount + distinctBlobs + textBlobs + after1.symbols.length + after1.functions.length);
+    expect(first.stages[0].rowsWritten).toBe(
+      fileCount + distinctBlobs + textBlobs + after1.symbols.length + after1.functions.length + after1.imports.length,
+    );
   });
 
   it("reports real n / total 'Parsing files' progress in files", () => {

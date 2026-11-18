@@ -23,10 +23,18 @@
 //      same rename-following history walk as churn. Files not blamed, and
 //      every file when history is unavailable, keep NULL ownership columns.
 //      The columns epic 7 fills (todo_count, undocumented_exports, has_test)
-//      are left NULL: "not analysed yet", never a misleading zero.
+//      are left NULL: "not analysed yet", never a misleading zero;
+//   5. resolves every raw_import of the commit's files to repo files with the
+//      per-language resolver registry (src/worker/transform/imports/) and
+//      writes metric_import_edge (from_path, to_path, import_count). Imports
+//      that resolve to no repo file are external and not stored. Resolved vs
+//      unresolved counts for local-looking specifiers go out as
+//      `stats.imports` on STAGE_COMPLETED and, when any are unresolved, as the
+//      stage's warning note (src/worker/transform/importEdges.js) — no schema
+//      change (MODST-001, FR-035).
 //
-// Reads raw_* only; never re-parses. Writes are idempotent: metric_file and
-// metric_ownership rows for the commit are replaced wholesale and
+// Reads raw_* only; never re-parses. Writes are idempotent: metric_file,
+// metric_ownership and metric_import_edge rows for the commit are replaced wholesale and
 // metric_function rows are upserted
 // by symbol id (Extract files replaces a blob's symbols, which cascades its old
 // metric_function rows away), so a re-run for the same commit leaves the same
@@ -35,6 +43,7 @@ import { bandOf, cyclomaticOf } from '../transform/complexityBands.js';
 import { countLoc, isTestPath, modulePathOf } from '../transform/fileMetrics.js';
 import { loadFileChurn } from '../transform/churn.js';
 import { authorCommitCounter, computeFileOwnership, loadBlameLines } from '../transform/ownership.js';
+import { formatImportStats, resolveImportEdges } from '../transform/importEdges.js';
 
 const NO_HISTORY = Object.freeze({ churnCommits: null, churnLines: null, firstCommitAt: null, lastCommitAt: null });
 const NO_OWNERSHIP = Object.freeze({ owners: [], authorCount: null, busFactor: null, topOwnerId: null, topOwnerShare: null });
@@ -42,14 +51,16 @@ const NO_OWNERSHIP = Object.freeze({ owners: [], authorCount: null, busFactor: n
 /**
  * Runs the Transform stage for `ctx.commitSha` inside the transaction the
  * stage runner opened. Returns the number of rows written (metric_function +
- * metric_file + metric_ownership).
+ * metric_file + metric_ownership + metric_import_edge), the import resolution
+ * stats, and a warning note when some local-looking imports did not resolve.
+ * This is what the registered stage returns; runTransform is the row count only.
  *
  * @param {{db: import('better-sqlite3').Database, commitSha: string,
  *          runId?: number|null,
  *          progress?: (p: {done?: number, total?: number, unit?: string, message?: string}) => void}} ctx
- * @returns {number}
+ * @returns {{rowsWritten: number, stats: {imports: {resolved: number, unresolved: number}}, warning?: string}}
  */
-export function runTransform(ctx) {
+export function transformCommit(ctx) {
   const { db, commitSha } = ctx;
   const progress = typeof ctx.progress === 'function' ? ctx.progress : () => {};
   if (typeof commitSha !== 'string' || commitSha === '') throw new Error('transform: commitSha is required');
@@ -89,6 +100,22 @@ export function runTransform(ctx) {
     insertOwnership: db.prepare(`
       INSERT INTO metric_ownership (commit_sha, path, author_id, lines_owned, commit_count, share)
       VALUES (@commitSha, @path, @authorId, @linesOwned, @commitCount, @share)`),
+    treePaths: db.prepare('SELECT path FROM raw_tree_entry WHERE commit_sha = ? ORDER BY path'),
+    importsInCommit: db.prepare(`
+      SELECT t.path, b.language, i.specifier, i.kind, i.imported_names
+      FROM raw_tree_entry t
+      JOIN raw_blob b ON b.blob_sha = t.blob_sha
+      JOIN raw_import i ON i.blob_sha = t.blob_sha
+      WHERE t.commit_sha = ?
+      ORDER BY t.path, i.line, i.id`),
+    textAt: db.prepare(`
+      SELECT c.content FROM raw_tree_entry t
+      JOIN raw_blob_content c ON c.blob_sha = t.blob_sha
+      WHERE t.commit_sha = ? AND t.path = ?`),
+    deleteImportEdges: db.prepare('DELETE FROM metric_import_edge WHERE commit_sha = ?'),
+    insertImportEdge: db.prepare(`
+      INSERT INTO metric_import_edge (commit_sha, from_path, to_path, import_count)
+      VALUES (?, ?, ?, ?)`),
   };
 
   let rows = 0;
@@ -168,12 +195,55 @@ export function runTransform(ctx) {
     }
   }
   progress({ done: total, total, unit: 'files', message: `Computed metrics for ${total} files` });
-  return rows;
+
+  // 5. metric_import_edge, replaced wholesale for the commit.
+  progress({ done: total, total, unit: 'files', message: 'Resolving imports' });
+  const parseNames = (json) => {
+    if (json === null || json === undefined) return null;
+    try {
+      const names = JSON.parse(json);
+      return Array.isArray(names) ? names : null;
+    } catch {
+      return null;
+    }
+  };
+  const imports = q.importsInCommit.all(commitSha).map((r) => ({
+    path: r.path,
+    language: r.language,
+    specifier: r.specifier,
+    kind: r.kind,
+    importedNames: parseNames(r.imported_names),
+  }));
+  const { edges, stats } = resolveImportEdges({
+    paths: q.treePaths.pluck().all(commitSha),
+    imports,
+    readText: (p) => q.textAt.pluck().get(commitSha, p) ?? null,
+  });
+  q.deleteImportEdges.run(commitSha);
+  for (const e of edges) {
+    q.insertImportEdge.run(commitSha, e.fromPath, e.toPath, e.importCount);
+    rows++;
+  }
+  progress({ done: total, total, unit: 'files', message: `Resolved ${edges.length} import edges` });
+
+  const result = { rowsWritten: rows, stats: { imports: stats } };
+  if (stats.unresolved > 0) result.warning = formatImportStats(stats);
+  return result;
+}
+
+/**
+ * Runs the Transform stage and returns only the number of rows written.
+ *
+ * @param {Parameters<typeof transformCommit>[0]} ctx
+ * @returns {number}
+ */
+export function runTransform(ctx) {
+  return transformCommit(ctx).rowsWritten;
 }
 
 /** Registry entry for src/worker/stages/index.js. */
 export const transformStage = Object.freeze({
   id: 'transform',
   label: 'Transform structure & history',
-  run: (ctx) => runTransform(ctx),
+  run: (ctx) => transformCommit(ctx),
 });

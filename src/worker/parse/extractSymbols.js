@@ -35,6 +35,7 @@
 //   recursion   +1 flat per direct recursive call
 import { defaultGrammars } from './grammarLoader.js';
 import { EXTRACTORS } from './languages/index.js';
+import { IMPORT_EXTRACTORS } from './imports/index.js';
 
 const FUNCTION_KINDS = new Set(['function', 'method']);
 
@@ -190,20 +191,31 @@ export function extractFromTree(root, spec) {
 }
 
 /**
- * Parses one blob's text and extracts its symbols. Never throws.
+ * Parses one blob's text and extracts its symbols and (for languages with an
+ * import extractor, src/worker/parse/imports/) its imports, from one parse.
+ * Never throws. Extract files uses this; extractSource below is the
+ * symbols-only view.
  *
  * @param {object} args
  * @param {string|null} args.language   raw_blob.language
  * @param {string} args.text
  * @param {import('./grammarLoader.js').GrammarRegistry} [args.grammars]
  * @param {Record<string, object>} [args.extractors]
- * @returns {{status: 'parsed'|'skipped'|'error', error: string|null, symbols: Array<object>}}
+ * @param {Record<string, (root: import('web-tree-sitter').Node) => Array<object>>} [args.importExtractors]
+ * @returns {{status: 'parsed'|'skipped'|'error', error: string|null, symbols: Array<object>,
+ *            imports: Array<{specifier: string, kind: string, importedNames: string[]|null, line: number}>}}
  */
-export function extractSource({ language, text, grammars = defaultGrammars(), extractors = EXTRACTORS }) {
+export function parseSource({
+  language,
+  text,
+  grammars = defaultGrammars(),
+  extractors = EXTRACTORS,
+  importExtractors = IMPORT_EXTRACTORS,
+}) {
   const spec = language ? extractors[language] : null;
-  if (!spec) return { status: 'skipped', error: null, symbols: [] };
+  if (!spec) return { status: 'skipped', error: null, symbols: [], imports: [] };
   const { error } = grammars.get(language);
-  if (error) return { status: 'error', error, symbols: [] };
+  if (error) return { status: 'error', error, symbols: [], imports: [] };
 
   let tree = null;
   try {
@@ -213,12 +225,26 @@ export function extractSource({ language, text, grammars = defaultGrammars(), ex
       const bad = firstErrorNode(root);
       const where = `line ${bad.startPosition.row + 1}`;
       const what = bad.isMissing ? `missing ${bad.type}` : 'unexpected input';
-      return { status: 'error', error: `syntax error at ${where}: ${what}`, symbols: [] };
+      return { status: 'error', error: `syntax error at ${where}: ${what}`, symbols: [], imports: [] };
     }
-    return { status: 'parsed', error: null, symbols: extractFromTree(root, spec) };
+    const symbols = extractFromTree(root, spec);
+    const extractImports = importExtractors[language];
+    return { status: 'parsed', error: null, symbols, imports: extractImports ? extractImports(root) : [] };
   } catch (err) {
-    return { status: 'error', error: errorMessage(err), symbols: [] };
+    return { status: 'error', error: errorMessage(err), symbols: [], imports: [] };
   } finally {
     if (tree) tree.delete();
   }
+}
+
+/**
+ * Parses one blob's text and extracts its symbols. Never throws. Same as
+ * parseSource without the imports.
+ *
+ * @param {Parameters<typeof parseSource>[0]} args
+ * @returns {{status: 'parsed'|'skipped'|'error', error: string|null, symbols: Array<object>}}
+ */
+export function extractSource(args) {
+  const { status, error, symbols } = parseSource(args);
+  return { status, error, symbols };
 }

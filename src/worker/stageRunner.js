@@ -21,11 +21,16 @@
 // blame failed) returns `{ rowsWritten, warning: '<text>' }`. It is recorded
 // as `done` with the warning in pipeline_stage.error and on STAGE_COMPLETED.
 //
+// A stage may also return `stats` (a plain JSON-safe object, e.g. transform's
+// `{ imports: { resolved, unresolved } }`). It is passed through on
+// STAGE_COMPLETED only; nothing is stored for it (no schema change), so a stage
+// that needs it after the run also writes a warning note.
+//
 // Events posted, in order, all carrying `runId`, `repoId` and `commitSha`:
 //   RUN_STARTED     { stages: [{ id, label }] }
 //   STAGE_STARTED   { stage, label }
 //   STAGE_PROGRESS  { stage, label, done, total, unit, message }   (from ctx.progress)
-//   STAGE_COMPLETED { stage, label, rowsWritten, durationMs, warning }   (warning: string|null)
+//   STAGE_COMPLETED { stage, label, rowsWritten, durationMs, warning, stats? }   (warning: string|null; stats only when the stage returned some)
 //   STAGE_SKIPPED   { stage, label, reason }
 //   STAGE_FAILED    { stage, label, error }
 //   RUN_COMPLETED   { stages: [{ stage, status, rowsWritten }] }
@@ -155,6 +160,7 @@ export function runPipeline({ db, stages, post = () => {}, startRun }) {
     let rowsWritten;
     let warning = null;
     let skipReason = null;
+    let stats = null;
     try {
       const runStage = () => {
         const result = stage.run(ctx);
@@ -166,7 +172,8 @@ export function runPipeline({ db, stages, post = () => {}, startRun }) {
         }
         const n = typeof result === 'number' ? result : result?.rowsWritten;
         const warning = typeof result?.warning === 'string' && result.warning !== '' ? result.warning : null;
-        return { rowsWritten: Number.isFinite(n) ? n : 0, warning };
+        const stats = result && typeof result === 'object' && result.stats && typeof result.stats === 'object' ? result.stats : null;
+        return { rowsWritten: Number.isFinite(n) ? n : 0, warning, stats };
       };
       // By default the stage's writes commit together or not at all; a stage
       // with `ownsTransactions` commits its own batches (large inputs).
@@ -174,6 +181,7 @@ export function runPipeline({ db, stages, post = () => {}, startRun }) {
       rowsWritten = outcome.rowsWritten;
       warning = outcome.warning ?? null;
       skipReason = outcome.skipped ?? null;
+      stats = outcome.stats ?? null;
     } catch (err) {
       const message = errorMessage(err);
       const t = nowSeconds();
@@ -195,7 +203,13 @@ export function runPipeline({ db, stages, post = () => {}, startRun }) {
     q.stageDone.run(nowSeconds(), rowsWritten, warning, runId, stage.id);
     summary[i].status = 'done';
     summary[i].rowsWritten = rowsWritten;
-    emit(WORKER_MSG.STAGE_COMPLETED, { ...stageFields, rowsWritten, durationMs: Date.now() - startedMs, warning });
+    emit(WORKER_MSG.STAGE_COMPLETED, {
+      ...stageFields,
+      rowsWritten,
+      durationMs: Date.now() - startedMs,
+      warning,
+      ...(stats ? { stats } : {}),
+    });
   }
 
   q.runDone.run(nowSeconds(), runId);

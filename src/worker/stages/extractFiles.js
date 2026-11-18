@@ -15,7 +15,9 @@
 //      `skipped` (binary, generated, or no extractor for the language) or
 //      `error` (grammar unavailable, syntax error, or the extractor threw)
 //      with the message in parse_error. A failing blob never stops the stage
-//      (NFR-007);
+//      (NFR-007). The same parse yields the blob's imports for JS/JSX/TS/TSX
+//      and Python (src/worker/parse/imports/), written to raw_import
+//      (MODST-001, FR-034);
 //   4. writes one raw_tree_entry row per path → blob.
 //
 // The stage runner calls `run(ctx)` synchronously inside one transaction, so
@@ -24,7 +26,7 @@
 // tests inject a registry through `deps.grammars`). Every write is idempotent:
 // tree entries for the commit are replaced wholesale, blobs are upserted by
 // sha, content (immutable per sha) is inserted only when missing, and a
-// blob's symbols are replaced wholesale, so re-running for the same commit
+// blob's symbols and imports are replaced wholesale, so re-running for the same commit
 // yields identical rows and no duplicate FTS entries.
 //
 // Every run is a full extract (epic 1 §3); re-using blobs already in raw_blob
@@ -34,7 +36,8 @@ import { languageForPath } from '../../shared/files/languageByExtension.js';
 import { countLines, isBinaryContent, isGenerated } from '../../shared/files/fileHeuristics.js';
 import { defaultGrammars } from '../parse/grammarLoader.js';
 import { EXTRACTORS } from '../parse/languages/index.js';
-import { extractSource } from '../parse/extractSymbols.js';
+import { parseSource } from '../parse/extractSymbols.js';
+import { IMPORT_EXTRACTORS } from '../parse/imports/index.js';
 
 /** Summed blob size per `cat-file --batch` call. Bounds memory on large repos. */
 export const DEFAULT_BATCH_BYTES = 32 * 1024 * 1024;
@@ -147,30 +150,31 @@ export function planBatches(blobs, budgetBytes = DEFAULT_BATCH_BYTES) {
 // --- the stage ----------------------------------------------------------------
 
 /**
- * Decides parse status for a blob and extracts its symbols. Never throws.
+ * Decides parse status for a blob and extracts its symbols and imports. Never throws.
  *
- * @returns {{status: 'parsed'|'skipped'|'error', error: string|null, symbols: Array<object>}}
+ * @returns {{status: 'parsed'|'skipped'|'error', error: string|null, symbols: Array<object>, imports: Array<object>}}
  */
-function parseBlob({ text, language, isBinary, isGenerated: isGen }, { grammars, extractors }) {
-  if (isBinary || isGen || !language) return { status: 'skipped', error: null, symbols: [] };
+function parseBlob({ text, language, isBinary, isGenerated: isGen }, { grammars, extractors, importExtractors }) {
+  if (isBinary || isGen || !language) return { status: 'skipped', error: null, symbols: [], imports: [] };
   try {
-    return extractSource({ language, text, grammars, extractors });
+    return parseSource({ language, text, grammars, extractors, importExtractors });
   } catch (err) {
-    // extractSource catches its own errors; this guards against a broken injected dependency.
-    return { status: 'error', error: err instanceof Error ? err.message : String(err), symbols: [] };
+    // parseSource catches its own errors; this guards against a broken injected dependency.
+    return { status: 'error', error: err instanceof Error ? err.message : String(err), symbols: [], imports: [] };
   }
 }
 
 /**
  * Runs the Extract files stage for `ctx.commitSha` inside the transaction the
  * stage runner opened. Returns the number of rows written (tree entries +
- * blobs + content rows + symbols + functions).
+ * blobs + content rows + symbols + functions + imports).
  *
  * @param {{db: import('better-sqlite3').Database, repoPath: string, commitSha: string,
  *          progress: (p: {done?: number, total?: number, unit?: string, message?: string}) => void}} ctx
  * @param {{runGitSync?: typeof defaultRunGitSync, batchBytes?: number,
  *          grammars?: import('../parse/grammarLoader.js').GrammarRegistry,
- *          extractors?: Record<string, object>}} [deps]
+ *          extractors?: Record<string, object>,
+ *          importExtractors?: Record<string, (root: object) => Array<object>>}} [deps]
  * @returns {number}
  */
 export function runExtractFiles(ctx, deps = {}) {
@@ -178,7 +182,11 @@ export function runExtractFiles(ctx, deps = {}) {
   const progress = typeof ctx.progress === 'function' ? ctx.progress : () => {};
   const runGitSync = deps.runGitSync ?? defaultRunGitSync;
   const batchBytes = deps.batchBytes ?? DEFAULT_BATCH_BYTES;
-  const parseDeps = { grammars: deps.grammars ?? defaultGrammars(), extractors: deps.extractors ?? EXTRACTORS };
+  const parseDeps = {
+    grammars: deps.grammars ?? defaultGrammars(),
+    extractors: deps.extractors ?? EXTRACTORS,
+    importExtractors: deps.importExtractors ?? IMPORT_EXTRACTORS,
+  };
   if (!SHA_RE.test(commitSha)) throw new Error(`extract_files: commitSha must be a full object sha (got ${commitSha})`);
 
   const q = {
@@ -205,6 +213,26 @@ export function runExtractFiles(ctx, deps = {}) {
     insertFunction: db.prepare(`
       INSERT INTO raw_function (symbol_id, blob_sha, param_count, line_count, decision_points, max_nesting, nesting_weight, cognitive)
       VALUES (@symbolId, @blobSha, @paramCount, @lineCount, @decisionPoints, @maxNesting, @nestingWeight, @cognitive)`),
+    // Imports are replaced wholesale per blob, like symbols.
+    deleteImports: db.prepare('DELETE FROM raw_import WHERE blob_sha = ?'),
+    insertImport: db.prepare(`
+      INSERT INTO raw_import (blob_sha, specifier, kind, imported_names, line)
+      VALUES (@blobSha, @specifier, @kind, @importedNames, @line)`),
+  };
+
+  /** Writes a blob's imports in document order and returns the row count. */
+  const writeImports = (blobSha, imports) => {
+    q.deleteImports.run(blobSha);
+    for (const imp of imports) {
+      q.insertImport.run({
+        blobSha,
+        specifier: imp.specifier,
+        kind: imp.kind,
+        importedNames: imp.importedNames ? JSON.stringify(imp.importedNames) : null,
+        line: imp.line,
+      });
+    }
+    return imports.length;
   };
 
   /** Writes a blob's symbols (parents before children) and returns the row count. */
@@ -300,6 +328,7 @@ export function runExtractFiles(ctx, deps = {}) {
         rows++;
       }
       rows += writeSymbols(b.sha, parsed.symbols);
+      rows += writeImports(b.sha, parsed.imports ?? []);
       done += b.paths.length;
       if (done - lastReported >= progressStep) {
         lastReported = done;
