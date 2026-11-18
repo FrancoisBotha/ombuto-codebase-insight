@@ -38,11 +38,17 @@
 //      files' blame ownership, MODULE_BUS_FACTOR_UNKNOWN without it) and
 //      cycle_id; metric_module_edge between distinct modules with in_cycle;
 //      metric_cycle per strongly connected component of more than one module
-//      (MODST-003, FR-036).
+//      (MODST-003, FR-036);
+//   7. pairs the HEAD files that change together over the history window into
+//      metric_cochange (co_commits, support, confidence, and has_import_edge
+//      from step 5's edges). Commits above MAX_FILES_PER_COMMIT files are
+//      skipped and pairs below MIN_CO_COMMITS / MIN_CONFIDENCE are not stored
+//      (src/worker/transform/cochange.js, MODST-004, FR-039, NFR-011). No
+//      history means no rows.
 //
 // Reads raw_* only; never re-parses. Writes are idempotent: metric_file,
-// metric_ownership, metric_import_edge, metric_module, metric_module_edge and
-// metric_cycle rows for the commit are replaced wholesale and
+// metric_ownership, metric_import_edge, metric_module, metric_module_edge,
+// metric_cycle and metric_cochange rows for the commit are replaced wholesale and
 // metric_function rows are upserted
 // by symbol id (Extract files replaces a blob's symbols, which cascades its old
 // metric_function rows away), so a re-run for the same commit leaves the same
@@ -53,6 +59,7 @@ import { loadFileChurn } from '../transform/churn.js';
 import { authorCommitCounter, computeFileOwnership, loadBlameLines } from '../transform/ownership.js';
 import { formatImportStats, resolveImportEdges } from '../transform/importEdges.js';
 import { computeModuleGraph } from '../transform/modules.js';
+import { loadCochange } from '../transform/cochange.js';
 
 const NO_HISTORY = Object.freeze({ churnCommits: null, churnLines: null, firstCommitAt: null, lastCommitAt: null });
 const NO_OWNERSHIP = Object.freeze({ owners: [], authorCount: null, busFactor: null, topOwnerId: null, topOwnerShare: null });
@@ -61,7 +68,7 @@ const NO_OWNERSHIP = Object.freeze({ owners: [], authorCount: null, busFactor: n
  * Runs the Transform stage for `ctx.commitSha` inside the transaction the
  * stage runner opened. Returns the number of rows written (metric_function +
  * metric_file + metric_ownership + metric_import_edge + metric_module +
- * metric_module_edge + metric_cycle), the import resolution
+ * metric_module_edge + metric_cycle + metric_cochange), the import resolution
  * stats, and a warning note when some local-looking imports did not resolve.
  * This is what the registered stage returns; runTransform is the row count only.
  *
@@ -138,6 +145,10 @@ export function transformCommit(ctx) {
     insertCycle: db.prepare(`
       INSERT INTO metric_cycle (commit_sha, cycle_id, module_count, edge_count)
       VALUES (@commitSha, @cycleId, @moduleCount, @edgeCount)`),
+    deleteCochange: db.prepare('DELETE FROM metric_cochange WHERE commit_sha = ?'),
+    insertCochange: db.prepare(`
+      INSERT INTO metric_cochange (commit_sha, path_a, path_b, co_commits, support, confidence, has_import_edge)
+      VALUES (?, ?, ?, ?, ?, ?, ?)`),
   };
 
   let rows = 0;
@@ -275,6 +286,21 @@ export function transformCommit(ctx) {
     unit: 'files',
     message: `Built ${graph.modules.length} modules, ${graph.edges.length} module edges, ${graph.cycles.length} cycles`,
   });
+
+  // 7. metric_cochange, replaced wholesale for the commit.
+  progress({ done: total, total, unit: 'files', message: 'Computing co-change pairs' });
+  const pairs = loadCochange(db, {
+    commitSha,
+    runId: ctx.runId ?? null,
+    headPaths: files.map((f) => f.path),
+    importEdges: edges,
+  });
+  q.deleteCochange.run(commitSha);
+  for (const p of pairs) {
+    q.insertCochange.run(commitSha, p.pathA, p.pathB, p.coCommits, p.support, p.confidence, p.hasImportEdge);
+    rows++;
+  }
+  progress({ done: total, total, unit: 'files', message: `Found ${pairs.length} co-change pairs` });
 
   const result = { rowsWritten: rows, stats: { imports: stats } };
   if (stats.unresolved > 0) result.warning = formatImportStats(stats);
