@@ -15,26 +15,34 @@
 //   3. fills the history columns churn_commits, churn_lines, first_commit_at
 //      and last_commit_at from raw_commit / raw_commit_file, following renames
 //      (src/worker/transform/churn.js). When Extract history was skipped
-//      (shallow or unreadable history) they stay NULL. The columns epics 4
-//      and 7 fill (author_count, bus_factor, todo_count, undocumented_exports,
-//      has_test, ownership) are left NULL: "not analysed yet", never a
-//      misleading zero.
+//      (shallow or unreadable history) they stay NULL;
+//   4. writes metric_ownership per (path, author) for every blamed file
+//      (raw_blame_range joined to raw_commit.author_id) and fills
+//      metric_file.author_count, bus_factor, top_owner_id and top_owner_share
+//      (src/worker/transform/ownership.js). commit_count is counted in the
+//      same rename-following history walk as churn. Files not blamed, and
+//      every file when history is unavailable, keep NULL ownership columns.
+//      The columns epic 7 fills (todo_count, undocumented_exports, has_test)
+//      are left NULL: "not analysed yet", never a misleading zero.
 //
-// Reads raw_* only; never re-parses. Writes are idempotent: metric_file rows
-// for the commit are replaced wholesale and metric_function rows are upserted
+// Reads raw_* only; never re-parses. Writes are idempotent: metric_file and
+// metric_ownership rows for the commit are replaced wholesale and
+// metric_function rows are upserted
 // by symbol id (Extract files replaces a blob's symbols, which cascades its old
 // metric_function rows away), so a re-run for the same commit leaves the same
 // rows. The stage runner wraps `run` in one transaction.
 import { bandOf, cyclomaticOf } from '../transform/complexityBands.js';
 import { countLoc, isTestPath, modulePathOf } from '../transform/fileMetrics.js';
 import { loadFileChurn } from '../transform/churn.js';
+import { authorCommitCounter, computeFileOwnership, loadBlameLines } from '../transform/ownership.js';
 
 const NO_HISTORY = Object.freeze({ churnCommits: null, churnLines: null, firstCommitAt: null, lastCommitAt: null });
+const NO_OWNERSHIP = Object.freeze({ owners: [], authorCount: null, busFactor: null, topOwnerId: null, topOwnerShare: null });
 
 /**
  * Runs the Transform stage for `ctx.commitSha` inside the transaction the
  * stage runner opened. Returns the number of rows written (metric_function +
- * metric_file).
+ * metric_file + metric_ownership).
  *
  * @param {{db: import('better-sqlite3').Database, commitSha: string,
  *          runId?: number|null,
@@ -75,8 +83,12 @@ export function runTransform(ctx) {
         top_owner_id, top_owner_share, todo_count, undocumented_exports, is_test, has_test)
       VALUES (
         @commitSha, @path, @modulePath, @language, @loc, @functionCount, @complexitySum, @complexityMax,
-        @churnCommits, @churnLines, @firstCommitAt, @lastCommitAt, NULL, NULL,
-        NULL, NULL, NULL, NULL, @isTest, NULL)`),
+        @churnCommits, @churnLines, @firstCommitAt, @lastCommitAt, @authorCount, @busFactor,
+        @topOwnerId, @topOwnerShare, NULL, NULL, @isTest, NULL)`),
+    deleteOwnership: db.prepare('DELETE FROM metric_ownership WHERE commit_sha = ?'),
+    insertOwnership: db.prepare(`
+      INSERT INTO metric_ownership (commit_sha, path, author_id, lines_owned, commit_count, share)
+      VALUES (@commitSha, @path, @authorId, @linesOwned, @commitCount, @share)`),
   };
 
   let rows = 0;
@@ -100,14 +112,32 @@ export function runTransform(ctx) {
   const total = files.length;
   progress({ done: 0, total, unit: 'files', message: `Computing file metrics for ${total} files` });
   q.deleteFiles.run(commitSha);
-  progress({ done: 0, total, unit: 'files', message: 'Computing churn from history' });
-  const churn = loadFileChurn(db, { commitSha, runId: ctx.runId ?? null, headPaths: files.map((f) => f.path) });
+  q.deleteOwnership.run(commitSha);
+  progress({ done: 0, total, unit: 'files', message: 'Computing churn and ownership from history' });
+  const blameLines = loadBlameLines(db, commitSha);
+  const authorCommits = authorCommitCounter(blameLines.keys());
+  const churn = loadFileChurn(db, {
+    commitSha,
+    runId: ctx.runId ?? null,
+    headPaths: files.map((f) => f.path),
+    onTouch: authorCommits.onTouch,
+  });
+  // No history means no trustworthy ownership either: blame rows left by an
+  // earlier run are not used.
+  const ownershipOf = (path) => {
+    if (churn === null) return NO_OWNERSHIP;
+    const lines = blameLines.get(path);
+    if (!lines) return NO_OWNERSHIP;
+    const own = computeFileOwnership(lines, authorCommits.counts.get(path) ?? new Map());
+    return own.authorCount > 0 ? own : NO_OWNERSHIP;
+  };
   progress({ done: 0, total, unit: 'files', message: `Computing file metrics for ${total} files` });
   const progressStep = Math.max(1, Math.floor(total / 100));
   let done = 0;
   for (const file of files) {
     const agg = perBlob.get(file.blob_sha) ?? { count: 0, sum: 0, max: 0 };
     const history = churn?.get(file.path) ?? NO_HISTORY;
+    const own = ownershipOf(file.path);
     q.insertFile.run({
       commitSha,
       path: file.path,
@@ -122,8 +152,16 @@ export function runTransform(ctx) {
       churnLines: history.churnLines,
       firstCommitAt: history.firstCommitAt,
       lastCommitAt: history.lastCommitAt,
+      authorCount: own.authorCount,
+      busFactor: own.busFactor,
+      topOwnerId: own.topOwnerId,
+      topOwnerShare: own.topOwnerShare,
     });
     rows++;
+    for (const o of own.owners) {
+      q.insertOwnership.run({ commitSha, path: file.path, ...o });
+      rows++;
+    }
     done++;
     if (done % progressStep === 0 && done < total) {
       progress({ done, total, unit: 'files', message: `File metrics ${done} / ${total}` });

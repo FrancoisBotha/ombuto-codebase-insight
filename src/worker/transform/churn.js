@@ -80,21 +80,19 @@ export function orderNewestFirst(headSha, commits) {
 }
 
 /**
- * Computes churn per HEAD path from history walked newest first.
+ * Walks history newest first, following renames as described at the top of
+ * this file, and calls `onTouch(headPath, commit, file)` for every commit
+ * file row credited to a HEAD path. A commit listing the same file twice
+ * calls it twice; visitors that count commits dedupe on `commit.sha`.
  *
+ * @template {{sha: string, files: Array<{path: string, oldPath: string|null, changeType: string}>}} C
  * @param {Iterable<string>} headPaths  paths at HEAD
- * @param {Iterable<{sha: string, committedAt: number,
- *          files: Array<{path: string, oldPath: string|null, changeType: string,
- *                        linesAdded: number|null, linesDeleted: number|null}>}>} commitsNewestFirst
- * @returns {Map<string, {churnCommits: number, churnLines: number, firstCommitAt: number|null, lastCommitAt: number|null}>}
+ * @param {Iterable<C>} commitsNewestFirst
+ * @param {(headPath: string, commit: C, file: C['files'][number]) => void} onTouch
  */
-export function computeChurn(headPaths, commitsNewestFirst) {
-  const churn = new Map();
+export function followRenames(headPaths, commitsNewestFirst, onTouch) {
   const nameToHead = new Map();
-  for (const p of headPaths) {
-    churn.set(p, { churnCommits: 0, churnLines: 0, firstCommitAt: null, lastCommitAt: null, lastSha: null });
-    nameToHead.set(p, p);
-  }
+  for (const p of headPaths) nameToHead.set(p, p);
 
   for (const commit of commitsNewestFirst) {
     if (nameToHead.size === 0) break; // every HEAD file's history is complete
@@ -102,14 +100,7 @@ export function computeChurn(headPaths, commitsNewestFirst) {
     for (const file of commit.files) {
       const head = nameToHead.get(file.path);
       if (head === undefined) continue;
-      const agg = churn.get(head);
-      if (agg.lastSha !== commit.sha) {
-        agg.lastSha = commit.sha;
-        agg.churnCommits++;
-        if (agg.lastCommitAt === null || commit.committedAt > agg.lastCommitAt) agg.lastCommitAt = commit.committedAt;
-        if (agg.firstCommitAt === null || commit.committedAt < agg.firstCommitAt) agg.firstCommitAt = commit.committedAt;
-      }
-      agg.churnLines += (file.linesAdded ?? 0) + (file.linesDeleted ?? 0);
+      onTouch(head, commit, file);
       if (file.changeType === 'R' && file.oldPath) renames.push([file.path, file.oldPath, head]);
       else if (STARTS_FILE.has(file.changeType)) nameToHead.delete(file.path);
     }
@@ -118,6 +109,38 @@ export function computeChurn(headPaths, commitsNewestFirst) {
     for (const [newPath] of renames) nameToHead.delete(newPath);
     for (const [, oldPath, head] of renames) nameToHead.set(oldPath, head);
   }
+}
+
+/**
+ * Computes churn per HEAD path from history walked newest first. `onTouch`,
+ * when given, is called alongside in the same walk (see `followRenames`), so
+ * other per-file history metrics need no second pass over raw_commit_file.
+ *
+ * @param {Iterable<string>} headPaths  paths at HEAD
+ * @param {Iterable<{sha: string, committedAt: number, authorId?: number,
+ *          files: Array<{path: string, oldPath: string|null, changeType: string,
+ *                        linesAdded: number|null, linesDeleted: number|null}>}>} commitsNewestFirst
+ * @param {Parameters<typeof followRenames>[2]} [onTouch]
+ * @returns {Map<string, {churnCommits: number, churnLines: number, firstCommitAt: number|null, lastCommitAt: number|null}>}
+ */
+export function computeChurn(headPaths, commitsNewestFirst, onTouch) {
+  const churn = new Map();
+  const paths = [...headPaths];
+  for (const p of paths) {
+    churn.set(p, { churnCommits: 0, churnLines: 0, firstCommitAt: null, lastCommitAt: null, lastSha: null });
+  }
+
+  followRenames(paths, commitsNewestFirst, (head, commit, file) => {
+    const agg = churn.get(head);
+    if (agg.lastSha !== commit.sha) {
+      agg.lastSha = commit.sha;
+      agg.churnCommits++;
+      if (agg.lastCommitAt === null || commit.committedAt > agg.lastCommitAt) agg.lastCommitAt = commit.committedAt;
+      if (agg.firstCommitAt === null || commit.committedAt < agg.firstCommitAt) agg.firstCommitAt = commit.committedAt;
+    }
+    agg.churnLines += (file.linesAdded ?? 0) + (file.linesDeleted ?? 0);
+    if (onTouch) onTouch(head, commit, file);
+  });
 
   for (const agg of churn.values()) delete agg.lastSha;
   return churn;
@@ -148,18 +171,27 @@ export function historyAvailable(db, commitSha, runId) {
  * returns churn per HEAD path, or `null` when history is not available
  * ("not analysed yet": the caller leaves the columns NULL).
  *
+ * `onTouch` is passed through to `computeChurn`; commits carry `authorId`
+ * (raw_commit.author_id).
+ *
  * @param {import('better-sqlite3').Database} db
- * @param {{commitSha: string, runId?: number|null, headPaths: Iterable<string>}} args
+ * @param {{commitSha: string, runId?: number|null, headPaths: Iterable<string>,
+ *          onTouch?: Parameters<typeof followRenames>[2]}} args
  * @returns {ReturnType<typeof computeChurn> | null}
  */
-export function loadFileChurn(db, { commitSha, runId = null, headPaths }) {
+export function loadFileChurn(db, { commitSha, runId = null, headPaths, onTouch }) {
   if (!historyAvailable(db, commitSha, runId)) return null;
 
   const commits = db
-    .prepare('SELECT sha, parent_shas, committed_at FROM raw_commit')
+    .prepare('SELECT sha, parent_shas, committed_at, author_id FROM raw_commit')
     .all()
-    .map((r) => ({ sha: r.sha, parentShas: r.parent_shas === '' ? [] : r.parent_shas.split(' '), committedAt: r.committed_at }));
-  const committedAt = new Map(commits.map((c) => [c.sha, c.committedAt]));
+    .map((r) => ({
+      sha: r.sha,
+      parentShas: r.parent_shas === '' ? [] : r.parent_shas.split(' '),
+      committedAt: r.committed_at,
+      authorId: r.author_id,
+    }));
+  const bySha = new Map(commits.map((c) => [c.sha, c]));
   const order = orderNewestFirst(commitSha, commits);
 
   const filesOf = db.prepare(`
@@ -167,9 +199,11 @@ export function loadFileChurn(db, { commitSha, runId = null, headPaths }) {
     FROM raw_commit_file WHERE commit_sha = ?`);
   function* history() {
     for (const sha of order) {
+      const c = bySha.get(sha);
       yield {
         sha,
-        committedAt: committedAt.get(sha),
+        committedAt: c.committedAt,
+        authorId: c.authorId,
         files: filesOf.all(sha).map((r) => ({
           path: r.path,
           oldPath: r.old_path,
@@ -180,5 +214,5 @@ export function loadFileChurn(db, { commitSha, runId = null, headPaths }) {
       };
     }
   }
-  return computeChurn(headPaths, history());
+  return computeChurn(headPaths, history(), onTouch);
 }
