@@ -35,7 +35,8 @@ export function attachWorker(port, { stages = STAGES, openDb = openInsightDb, re
   const settled = ready ? ready.then(() => undefined, () => undefined).then(() => { isReady = true; }) : null;
 
   function handleStartRun(msg) {
-    const { repoPath, repoId, userDataDir, headSha, branch, committedAt } = msg;
+    // exclusions (epic 15) is optional; the stage runner defaults it to [].
+    const { repoPath, repoId, userDataDir, headSha, branch, committedAt, exclusions } = msg;
     let db = null;
     try {
       if (typeof userDataDir !== 'string' || userDataDir === '') {
@@ -46,7 +47,7 @@ export function attachWorker(port, { stages = STAGES, openDb = openInsightDb, re
         db,
         stages,
         post,
-        startRun: { repoPath, repoId, headSha, branch, committedAt },
+        startRun: { repoPath, repoId, headSha, branch, committedAt, exclusions },
       });
     } catch (err) {
       // Stage failures are already reported by the runner; this catches

@@ -16,9 +16,9 @@ import Database from 'better-sqlite3';
  * Bump when Schema.ddl changes shape. There are no migrations: on a mismatch a
  * writable open deletes and recreates insight.db (its data is all derived from
  * git), and a readonly open throws. 2: raw_function.cognitive (FNCPX-001). 3: metric_file churn/ownership/
- * quality columns nullable (FNCPX-003).
+ * quality columns nullable (FNCPX-003). 4: pipeline_run.exclusions / excluded_files (EXCL-002).
  */
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 export const DB_FILE_NAME = 'insight.db';
 export const REPOS_DIR_NAME = 'repos';

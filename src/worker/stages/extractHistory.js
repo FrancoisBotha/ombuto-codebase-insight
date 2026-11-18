@@ -14,6 +14,12 @@
 //      raw_commit and raw_commit_file in batched transactions of
 //      `batchSize` commits (the stage is flagged `ownsTransactions`).
 //
+// Exclusions (epic 15, FR-094): changed-file rows whose path matches
+// `ctx.isExcluded` are dropped (a rename is judged by its new path, so a move
+// into an included folder is kept). A commit whose changed files are all
+// excluded is not written at all, nor are authors seen only on such commits.
+// A commit with no changed files (some merges, --allow-empty) is kept.
+//
 // The stage runner is synchronous (better-sqlite3 transactions can't span
 // awaits), so git runs to completion via runGitSyncToFile before parsing
 // starts. Writes are idempotent: authors are upserted by (name, email),
@@ -71,6 +77,7 @@ export function gitLogArgs(commitSha) {
  * or `{ skipped: reason }` when history can't be read.
  *
  * @param {{db: import('better-sqlite3').Database, repoPath: string, commitSha: string,
+ *          isExcluded?: (path: string) => boolean,
  *          progress?: (p: {done?: number, total?: number, unit?: string, message?: string}) => void}} ctx
  * @param {{runGitSync?: Function, runGitSyncToFile?: Function, batchSize?: number,
  *          chunkBytes?: number, tmpDir?: string}} [deps]
@@ -79,6 +86,7 @@ export function gitLogArgs(commitSha) {
 export function runExtractHistory(ctx, deps = {}) {
   const { db, repoPath, commitSha } = ctx;
   const progress = typeof ctx.progress === 'function' ? ctx.progress : () => {};
+  const isExcluded = typeof ctx.isExcluded === 'function' ? ctx.isExcluded : () => false;
   const runGitSync = deps.runGitSync ?? defaultRunGitSync;
   const runGitSyncToFile = deps.runGitSyncToFile ?? defaultRunGitSyncToFile;
   const batchSize = Math.max(1, deps.batchSize ?? DEFAULT_BATCH_SIZE);
@@ -201,6 +209,11 @@ export function runExtractHistory(ctx, deps = {}) {
     };
 
     const parser = createGitLogParser((commit) => {
+      if (commit.files.length > 0) {
+        const files = commit.files.filter((f) => !isExcluded(f.path));
+        if (files.length === 0) return;
+        commit = { ...commit, files };
+      }
       batch.push(commit);
       if (batch.length >= batchSize) flush();
     });

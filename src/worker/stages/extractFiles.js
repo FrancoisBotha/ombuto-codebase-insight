@@ -20,6 +20,11 @@
 //      raw_import (MODST-001, MODST-002, FR-034);
 //   4. writes one raw_tree_entry row per path → blob.
 //
+// Exclusions (epic 15, FR-094, NFR-025): paths matching `ctx.isExcluded` are
+// dropped straight after ls-tree, before cat-file, so their contents are never
+// read. A blob referenced only by excluded paths is not written anywhere. The
+// number of tracked files removed is written to pipeline_run.excluded_files.
+//
 // The stage runner calls `run(ctx)` synchronously inside one transaction, so
 // git is invoked through `runGitSync` and grammars must already be loaded
 // (src/worker/pipeline.js awaits ensureGrammarsLoaded before the first run;
@@ -169,7 +174,8 @@ function parseBlob({ text, language, isBinary, isGenerated: isGen }, { grammars,
  * stage runner opened. Returns the number of rows written (tree entries +
  * blobs + content rows + symbols + functions + imports).
  *
- * @param {{db: import('better-sqlite3').Database, repoPath: string, commitSha: string,
+ * @param {{db: import('better-sqlite3').Database, repoPath: string, commitSha: string, runId?: number,
+ *          isExcluded?: (path: string) => boolean,
  *          progress: (p: {done?: number, total?: number, unit?: string, message?: string}) => void}} ctx
  * @param {{runGitSync?: typeof defaultRunGitSync, batchBytes?: number,
  *          grammars?: import('../parse/grammarLoader.js').GrammarRegistry,
@@ -180,6 +186,7 @@ function parseBlob({ text, language, isBinary, isGenerated: isGen }, { grammars,
 export function runExtractFiles(ctx, deps = {}) {
   const { db, repoPath, commitSha } = ctx;
   const progress = typeof ctx.progress === 'function' ? ctx.progress : () => {};
+  const isExcluded = typeof ctx.isExcluded === 'function' ? ctx.isExcluded : () => false;
   const runGitSync = deps.runGitSync ?? defaultRunGitSync;
   const batchBytes = deps.batchBytes ?? DEFAULT_BATCH_BYTES;
   const parseDeps = {
@@ -268,10 +275,20 @@ export function runExtractFiles(ctx, deps = {}) {
   // 1. Tree listing.
   progress({ done: 0, total: null, unit: 'files', message: 'Listing tracked files' });
   const { stdout } = runGitSync(['ls-tree', '-r', '-l', '-z', commitSha], { cwd: repoPath });
-  const entries = parseLsTree(stdout).filter((e) => e.type === 'blob');
+  const tracked = parseLsTree(stdout).filter((e) => e.type === 'blob');
+  const entries = tracked.filter((e) => !isExcluded(e.path));
+  const excludedFiles = tracked.length - entries.length;
+  if (Number.isInteger(ctx.runId)) {
+    db.prepare('UPDATE pipeline_run SET excluded_files = ? WHERE id = ?').run(excludedFiles, ctx.runId);
+  }
   const total = entries.length;
   let rows = 0;
-  progress({ done: 0, total, unit: 'files', message: `Found ${total} tracked files` });
+  progress({
+    done: 0,
+    total,
+    unit: 'files',
+    message: excludedFiles === 0 ? `Found ${total} tracked files` : `Found ${total} tracked files (${excludedFiles} excluded)`,
+  });
 
   // 2. Distinct blobs, with every path they appear at (the generated flag is
   //    per blob, so a blob counts as generated if any of its paths is).

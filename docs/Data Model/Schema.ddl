@@ -61,7 +61,9 @@ CREATE TABLE pipeline_run (
     started_at      INTEGER NOT NULL,
     finished_at     INTEGER,
     status          TEXT NOT NULL,          -- running | done | failed | cancelled
-    error           TEXT
+    error           TEXT,
+    exclusions      TEXT NOT NULL DEFAULT '[]', -- JSON array of the normalised exclusion patterns applied (epic 15, FR-094)
+    excluded_files  INTEGER                 -- tracked files at HEAD removed by exclusions; NULL until extract_files has counted them
 );
 
 CREATE TABLE pipeline_stage (

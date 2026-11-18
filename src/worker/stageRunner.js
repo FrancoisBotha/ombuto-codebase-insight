@@ -36,6 +36,7 @@
 //   RUN_COMPLETED   { stages: [{ stage, status, rowsWritten }] }
 //   RUN_FAILED      { stage, error }
 import { WORKER_MSG } from '../shared/ipcChannels.js';
+import { createPathMatcher, normalisePatterns } from '../shared/files/pathExclusions.js';
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 
@@ -51,6 +52,9 @@ function validateStart(startRun) {
   if (typeof repoId !== 'string' || repoId === '') throw new TypeError('stageRunner: startRun.repoId is required');
   if (typeof headSha !== 'string' || !/^[0-9a-f]{7,64}$/i.test(headSha)) {
     throw new TypeError('stageRunner: startRun.headSha must be a commit sha');
+  }
+  if (startRun.exclusions !== undefined && startRun.exclusions !== null && !Array.isArray(startRun.exclusions)) {
+    throw new TypeError('stageRunner: startRun.exclusions must be an array of patterns');
   }
 }
 
@@ -76,7 +80,8 @@ function validateStages(stages) {
  * @param {import('better-sqlite3').Database} args.db  open, writable insight.db
  * @param {Array<{id: string, label: string, run: ((ctx: object) => number | {rowsWritten?: number}) | null}>} args.stages
  * @param {(event: object) => void} args.post  receives each progress event
- * @param {{repoPath: string, repoId: string, headSha: string, branch?: string|null, committedAt?: number|null}} args.startRun
+ * @param {{repoPath: string, repoId: string, headSha: string, branch?: string|null, committedAt?: number|null,
+ *          exclusions?: string[]}} args.startRun  exclusions: path patterns to leave out (epic 15), default []
  * @returns {{runId: number, status: 'done'|'failed', error: string|null, stages: Array<{stage: string, status: string, rowsWritten: number|null}>}}
  */
 export function runPipeline({ db, stages, post = () => {}, startRun }) {
@@ -84,6 +89,11 @@ export function runPipeline({ db, stages, post = () => {}, startRun }) {
   validateStages(stages);
   const { repoPath, repoId, headSha: commitSha } = startRun;
   const branch = startRun.branch ?? null;
+  // Exclusions (epic 15, FR-094): normalised once, recorded on pipeline_run and
+  // handed to every stage with a matcher. Extract files / Extract history
+  // filter paths; later stages read raw_* and need nothing more.
+  const exclusions = Object.freeze(normalisePatterns(startRun.exclusions ?? []));
+  const isExcluded = createPathMatcher(exclusions);
 
   const q = {
     upsertSnapshot: db.prepare(`
@@ -92,7 +102,11 @@ export function runPipeline({ db, stages, post = () => {}, startRun }) {
       ON CONFLICT(commit_sha) DO UPDATE SET
         branch = COALESCE(excluded.branch, raw_snapshot.branch),
         analysed_at = excluded.analysed_at`),
-    insertRun: db.prepare("INSERT INTO pipeline_run (commit_sha, started_at, status) VALUES (?, ?, 'running')"),
+    // excluded_files is 0 when nothing is excluded; otherwise extract_files
+    // counts the removed tracked files and updates it.
+    insertRun: db.prepare(
+      "INSERT INTO pipeline_run (commit_sha, started_at, status, exclusions, excluded_files) VALUES (?, ?, 'running', ?, ?)",
+    ),
     insertStage: db.prepare("INSERT INTO pipeline_stage (run_id, stage, status) VALUES (?, ?, 'pending')"),
     stageRunning: db.prepare("UPDATE pipeline_stage SET status = 'running', started_at = ? WHERE run_id = ? AND stage = ?"),
     stageDone: db.prepare(
@@ -118,7 +132,9 @@ export function runPipeline({ db, stages, post = () => {}, startRun }) {
       committedAt: startRun.committedAt ?? startedAt,
       analysedAt: startedAt,
     });
-    const id = Number(q.insertRun.run(commitSha, startedAt).lastInsertRowid);
+    const id = Number(
+      q.insertRun.run(commitSha, startedAt, JSON.stringify(exclusions), exclusions.length === 0 ? 0 : null).lastInsertRowid,
+    );
     for (const s of stages) q.insertStage.run(id, s.id);
     return id;
   })();
@@ -152,6 +168,8 @@ export function runPipeline({ db, stages, post = () => {}, startRun }) {
       repoPath,
       repoId,
       commitSha,
+      exclusions,
+      isExcluded,
       stage: { id: stage.id, label: stage.label },
       progress: ({ done = null, total = null, unit = null, message = null } = {}) =>
         emit(WORKER_MSG.STAGE_PROGRESS, { ...stageFields, done, total, unit, message }),
