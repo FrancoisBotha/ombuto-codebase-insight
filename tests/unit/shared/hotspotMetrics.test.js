@@ -31,8 +31,8 @@ describe('hotspotMetrics', () => {
     expect(isFixCommitSubject(null)).toBe(false);
   });
 
-  it('lists the five hotspot metrics, churn × complexity first', () => {
-    expect(HOTSPOT_METRICS).toEqual(['churn_x_complexity', 'churn', 'complexity', 'code_age', 'bug_fixes']);
+  it('lists the six hotspot metrics in picker order, churn × complexity first', () => {
+    expect(HOTSPOT_METRICS).toEqual(['churn_x_complexity', 'churn', 'complexity', 'code_age', 'ownership', 'bug_fixes']);
     expect(DEFAULT_HOTSPOT_METRIC).toBe('churn_x_complexity');
   });
 

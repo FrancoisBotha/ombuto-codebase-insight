@@ -24,6 +24,7 @@ import {
   HOTSPOT_METRICS,
   churnComplexityScore,
   isFixCommitSubject,
+  ownershipScore,
 } from '../../shared/history/hotspotMetrics.js';
 
 const DAY = 86_400;
@@ -200,10 +201,12 @@ function countFixes(list, info) {
 const FILE_ROWS = `
   SELECT m.path, m.module_path, m.language, m.loc, m.function_count, m.complexity_sum, m.complexity_max,
          m.churn_commits, m.churn_lines, m.first_commit_at, m.last_commit_at, m.is_test,
+         m.author_count, m.bus_factor, m.top_owner_share, o.name AS top_owner_name,
          b.line_count, b.is_generated
   FROM metric_file m
   JOIN raw_tree_entry t ON t.commit_sha = m.commit_sha AND t.path = m.path
   JOIN raw_blob b ON b.blob_sha = t.blob_sha
+  LEFT JOIN raw_author o ON o.id = m.top_owner_id
   WHERE m.commit_sha = ?`;
 
 function clampLimit(limit) {
@@ -222,8 +225,10 @@ function clampLimit(limit) {
  *
  * Metric values: churn_x_complexity = churnComplexityScore; churn =
  * churn_commits; complexity = complexity_sum; code_age = days since the last
- * change, at HEAD's commit time; bug_fixes = fix commits. Without history all
- * but complexity are null.
+ * change, at HEAD's commit time; ownership = ownershipScore (top owner share /
+ * bus factor, from blame); bug_fixes = fix commits. Without history all but
+ * complexity are null; ownership is also null for files that were not blamed.
+ * Each file also carries authorCount, busFactor, topOwnerName and topOwnerShare.
  *
  * @param {import('better-sqlite3').Database} db
  * @param {string} commitSha
@@ -251,6 +256,9 @@ export function getHotspots(db, commitSha, options = {}) {
     const churnCommits = history ? r.churn_commits : null;
     const fixCommits = traces ? countFixes(traces.get(r.path) ?? [], info) : null;
     const age = history ? codeAgeDays(headAt, r.last_commit_at) : null;
+    // Transform leaves these NULL without history; gate anyway so a stale row never shows.
+    const busFactor = history ? r.bus_factor : null;
+    const topOwnerShare = history ? r.top_owner_share : null;
     const file = {
       path: r.path,
       modulePath: r.module_path,
@@ -266,6 +274,10 @@ export function getHotspots(db, commitSha, options = {}) {
       lastCommitAt: history ? r.last_commit_at : null,
       codeAgeDays: age,
       fixCommits,
+      authorCount: history ? r.author_count : null,
+      busFactor,
+      topOwnerName: history && r.top_owner_share !== null ? r.top_owner_name : null,
+      topOwnerShare,
       isTest: r.is_test === 1,
       isGenerated: r.is_generated === 1,
     };
@@ -274,6 +286,7 @@ export function getHotspots(db, commitSha, options = {}) {
       churn: churnCommits,
       complexity: r.complexity_sum,
       code_age: age,
+      ownership: ownershipScore({ busFactor, topOwnerShare }),
       bug_fixes: fixCommits,
     };
     return file;

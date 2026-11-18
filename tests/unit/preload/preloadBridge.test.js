@@ -143,6 +143,21 @@ describe('preload bridge', () => {
     ]);
   });
 
+  it('routes the epic 4 ownership and blame strip queries to their channels', async () => {
+    expect(typeof api.hotspots.fileOwnership).toBe('function');
+    expect(typeof api.files.blame).toBe('function');
+    await api.hotspots.fileOwnership('src/a.js');
+    await api.hotspots.fileOwnership('src/a.js', { limit: 5 });
+    await api.files.blame('src/a.js');
+    await api.hotspots.summary({ metric: 'ownership' });
+    expect(invoke.mock.calls).toEqual([
+      [IPC.FILE_OWNERSHIP, 'src/a.js'],
+      [IPC.FILE_OWNERSHIP, 'src/a.js', { limit: 5 }],
+      [IPC.BLAME_STRIP, 'src/a.js'],
+      [IPC.HOTSPOTS, { metric: 'ownership' }],
+    ]);
+  });
+
   it('routes the Complexity thresholds setting to main (FR-014)', async () => {
     expect(typeof api.settings.thresholds).toBe('function');
     expect(typeof api.settings.setThresholds).toBe('function');

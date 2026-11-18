@@ -1,6 +1,7 @@
 // Test helper (not a test): builds a temporary insight.db and seeds the
 // raw_snapshot / raw_blob / raw_blob_content / raw_tree_entry / pipeline_run
-// rows the main-process query modules read. Used by the queries, opener and
+// rows the main-process query modules read, plus history (raw_commit) and
+// blame (raw_blame_range) when a test needs them. Used by the queries, opener and
 // worker-manager tests. Never writes outside the OS temp dir.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -101,10 +102,15 @@ export function seedCommit(db, opts) {
       runId = Number(insertRun.run(commitSha, analysedAt, finished, runStatus, runError).lastInsertRowid);
       const stageStatus = runStatus === 'done' ? 'done' : runStatus === 'failed' ? 'failed' : 'running';
       insertStage.run(runId, 'extract_files', stageStatus, analysedAt, finished, files.length, runStatus === 'failed' ? runError : null);
-      for (const s of ['extract_history', 'transform', 'deps_secrets', 'load_reporting', 'ai_enrichment']) {
+      const defaults = ['extract_history', 'transform', 'deps_secrets', 'load_reporting', 'ai_enrichment'];
+      for (const s of defaults) {
         const o = stages[s];
         if (o) insertStage.run(runId, s, o.status, finished, finished, null, o.error ?? null);
         else insertStage.run(runId, s, runStatus === 'running' ? 'pending' : 'skipped', finished, finished, null, null);
+      }
+      // Other stages (e.g. extract_blame) get a row only when a test asks for one.
+      for (const [s, o] of Object.entries(stages)) {
+        if (!defaults.includes(s)) insertStage.run(runId, s, o.status, finished, finished, null, o.error ?? null);
       }
     }
     return { runId };
@@ -208,6 +214,26 @@ export function seedHistory(db, commits) {
         );
       }
     }
+  })();
+}
+
+/**
+ * Seeds git blame the way Extract blame writes it: raw_blame_range rows for
+ * the exact (blob, path) of `path` at `commitSha` (looked up in
+ * raw_tree_entry, so seed the commit first). Blamed commits must already be
+ * in raw_commit (seedHistory).
+ *
+ * @param {import('better-sqlite3').Database} db
+ * @param {string} commitSha
+ * @param {string} filePath
+ * @param {Array<{start: number, count: number, sha: string}>} ranges
+ */
+export function seedBlame(db, commitSha, filePath, ranges) {
+  const entry = db.prepare('SELECT blob_sha FROM raw_tree_entry WHERE commit_sha = ? AND path = ?').get(commitSha, filePath);
+  if (!entry) throw new Error(`seedBlame: ${filePath} is not in the tree of ${commitSha}`);
+  const insert = db.prepare('INSERT INTO raw_blame_range (blob_sha, path, start_line, line_count, commit_sha) VALUES (?, ?, ?, ?, ?)');
+  db.transaction(() => {
+    for (const r of ranges) insert.run(entry.blob_sha, filePath, r.start, r.count, r.sha);
   })();
 }
 

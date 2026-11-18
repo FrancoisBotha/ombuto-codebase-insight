@@ -44,6 +44,13 @@
 //   HISTORY_INSIGHTS  → reverts card and review-concentration card
 //   COMMIT_LIST       ({ offset, limit, firstParent }) → one page of commits for the git graph
 //   COMMIT_DETAIL     (sha) → inspector: message, author, +/-, auto-notes, files changed
+//
+// Epic 4 ownership channels (read-only, over metric_file / metric_ownership and
+// raw_blame_range; see src/main/queries/ownershipQueries.js). Without history
+// or blame they return nulls / empty lists, never an error. The Hotspots
+// Ownership metric is HOTSPOTS with { metric: 'ownership' }:
+//   FILE_OWNERSHIP    (path, { limit }) → author count, bus factor, top owner, top authors (FR-026)
+//   BLAME_STRIP       (path) → blamed line ranges with commit sha, authored_at, author (FR-028)
 export const IPC = Object.freeze({
   APP_INFO: 'app:info',
   WINDOW_MINIMIZE: 'window:minimize',
@@ -76,6 +83,8 @@ export const IPC = Object.freeze({
   HISTORY_INSIGHTS: 'history:insights',
   COMMIT_LIST: 'history:commits',
   COMMIT_DETAIL: 'history:commit-detail',
+  FILE_OWNERSHIP: 'hotspots:file-ownership',
+  BLAME_STRIP: 'files:blame',
 });
 
 // Messages between main and the pipeline worker (utilityProcess).

@@ -39,6 +39,8 @@ const IPC = {
   HISTORY_INSIGHTS: 'history:insights',
   COMMIT_LIST: 'history:commits',
   COMMIT_DETAIL: 'history:commit-detail',
+  FILE_OWNERSHIP: 'hotspots:file-ownership',
+  BLAME_STRIP: 'files:blame',
 };
 
 /**
@@ -83,12 +85,22 @@ const IPC = {
  *                                       startLine: number, endLine: number, lines: number, cyclomatic: number|null }>,
  *             languageUnits: Array<{ language: string|null, symbols: number, exports: number, kinds: Record<string, number> }> }} InventorySymbols
  *
- * @typedef {'churn_x_complexity'|'churn'|'complexity'|'code_age'|'bug_fixes'} HotspotMetric
+ * @typedef {'churn_x_complexity'|'churn'|'complexity'|'code_age'|'ownership'|'bug_fixes'} HotspotMetric
  * @typedef {{ rank: number, path: string, modulePath: string, language: string|null, lines: number, loc: number,
  *             functionCount: number, complexitySum: number, complexityMax: number,
  *             churnCommits: number|null, churnLines: number|null, firstCommitAt: number|null, lastCommitAt: number|null,
- *             codeAgeDays: number|null, fixCommits: number|null, isTest: boolean, isGenerated: boolean,
+ *             codeAgeDays: number|null, fixCommits: number|null,
+ *             authorCount: number|null, busFactor: number|null, topOwnerName: string|null, topOwnerShare: number|null,
+ *             isTest: boolean, isGenerated: boolean,
  *             metrics: Record<HotspotMetric, number|null> }} HotspotFile
+ * @typedef {{ commitSha: string, path: string, historyAvailable: boolean, blamed: boolean, lines: number|null,
+ *             authorCount: number|null, busFactor: number|null,
+ *             topOwner: { name: string, email: string, share: number } | null,
+ *             authors: Array<{ name: string, email: string, linesOwned: number, share: number, commitCount: number }> }} FileOwnership
+ * @typedef {{ commitSha: string, path: string, historyAvailable: boolean, blamed: boolean, lines: number|null,
+ *             headCommittedAt: number|null, oldestAt: number|null, newestAt: number|null,
+ *             ranges: Array<{ startLine: number, endLine: number, lineCount: number, sha: string,
+ *                             authoredAt: number, authorName: string }> }} BlameStrip
  * @typedef {{ commitSha: string, metric: HotspotMetric, historyAvailable: boolean, headCommittedAt: number|null,
  *             fixKeywords: string[], files: HotspotFile[] }} Hotspots
  * @typedef {{ commitSha: string, path: string, modulePath: string, language: string|null, lines: number, loc: number,
@@ -155,10 +167,12 @@ const IPC = {
  *   search: (query: string, limit?: number) => Promise<FileSummary[]>,
  *   metrics: (path: string) => Promise<FileMetrics|null>,
  *   history: (path: string) => Promise<FileHistory|null>,
+ *   blame: (path: string) => Promise<BlameStrip|null>,
  * }} files
  * @property {{
  *   summary: (options?: { metric?: HotspotMetric, limit?: number }) => Promise<Hotspots|null>,
  *   fileTimeline: (path: string) => Promise<FileTimeline|null>,
+ *   fileOwnership: (path: string, options?: { limit?: number }) => Promise<FileOwnership|null>,
  * }} hotspots
  * @property {{
  *   status: () => Promise<HistoryStatus|null>,
@@ -216,10 +230,13 @@ const api = {
     search: (query, limit) => (limit === undefined ? ipcRenderer.invoke(IPC.FILE_SEARCH, query) : ipcRenderer.invoke(IPC.FILE_SEARCH, query, limit)),
     metrics: (filePath) => ipcRenderer.invoke(IPC.FILE_METRICS, filePath),
     history: (filePath) => ipcRenderer.invoke(IPC.FILE_HISTORY, filePath),
+    blame: (filePath) => ipcRenderer.invoke(IPC.BLAME_STRIP, filePath),
   },
   hotspots: {
     summary: (options) => (options === undefined ? ipcRenderer.invoke(IPC.HOTSPOTS) : ipcRenderer.invoke(IPC.HOTSPOTS, options)),
     fileTimeline: (filePath) => ipcRenderer.invoke(IPC.FILE_TIMELINE, filePath),
+    fileOwnership: (filePath, options) =>
+      options === undefined ? ipcRenderer.invoke(IPC.FILE_OWNERSHIP, filePath) : ipcRenderer.invoke(IPC.FILE_OWNERSHIP, filePath, options),
   },
   history: {
     status: () => ipcRenderer.invoke(IPC.HISTORY_STATUS),

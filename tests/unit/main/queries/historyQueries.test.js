@@ -163,7 +163,8 @@ describe('historyQueries', () => {
         fixCommits: 3, // fix:, Hotfix bug, Revert
       });
       expect(typeof app.loc).toBe('number');
-      expect(app.metrics).toEqual({ churn_x_complexity: 28, churn: 4, complexity: 7, code_age: 0, bug_fixes: 3 });
+      // No blame seeded here: ownership is null (ownershipQueries.test.js covers it).
+      expect(app.metrics).toEqual({ churn_x_complexity: 28, churn: 4, complexity: 7, code_age: 0, ownership: null, bug_fixes: 3 });
 
       const renamed = r.files.find((f) => f.path === 'src/new.js');
       expect(renamed).toMatchObject({ churnCommits: 3, churnLines: 15, fixCommits: 1, codeAgeDays: 10, firstCommitAt: T - 200 * DAY });
@@ -191,7 +192,7 @@ describe('historyQueries', () => {
       expect(r.files).toHaveLength(4);
       const app = r.files.find((f) => f.path === 'src/app.js');
       expect(app).toMatchObject({ churnCommits: null, churnLines: null, codeAgeDays: null, fixCommits: null, complexitySum: 7 });
-      expect(app.metrics).toEqual({ churn_x_complexity: null, churn: null, complexity: 7, code_age: null, bug_fixes: null });
+      expect(app.metrics).toEqual({ churn_x_complexity: null, churn: null, complexity: 7, code_age: null, ownership: null, bug_fixes: null });
       // Complexity still ranks.
       expect(getHotspots(db, COMMIT_A, { metric: 'complexity' }).files[0].path).toBe('src/new.js');
     });

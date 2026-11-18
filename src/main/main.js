@@ -24,6 +24,7 @@ import { getComplexity, getFileMetrics } from './queries/complexityQueries.js';
 import { getInventorySymbols } from './queries/symbolQueries.js';
 import { getHotspots, getFileTimeline, getFileHistory, getHistoryStatus } from './queries/historyQueries.js';
 import { getCommitStats, getCommitHeatmap, getCommitInsights, getCommitList, getCommitDetail } from './queries/commitHistoryQueries.js';
+import { getFileOwnership, getBlameStrip } from './queries/ownershipQueries.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const devServerUrl = process.env.VITE_DEV_SERVER_URL;
@@ -308,6 +309,20 @@ ipcMain.handle(IPC.COMMIT_LIST, (_e, options) =>
 ipcMain.handle(IPC.COMMIT_DETAIL, (_e, sha) => {
   requireString(sha, 'sha');
   return query((db, repo) => getCommitDetail(db, repo.headSha, sha));
+});
+
+// --- Ownership: Hotspots inspector authors and the Files blame strip (epic 4) ---
+// Read-only and scoped to the analysed commit. Without history or blame they
+// return nulls / empty lists. The Ownership metric goes through IPC.HOTSPOTS.
+
+ipcMain.handle(IPC.FILE_OWNERSHIP, (_e, filePath, options) => {
+  requireString(filePath, 'path');
+  return query((db, repo) => getFileOwnership(db, repo.headSha, filePath, { limit: optionalLimit(options?.limit) }));
+});
+
+ipcMain.handle(IPC.BLAME_STRIP, (_e, filePath) => {
+  requireString(filePath, 'path');
+  return query((db, repo) => getBlameStrip(db, repo.headSha, filePath));
 });
 
 // --- Settings: the Complexity thresholds preset (FR-014) ----------------------
