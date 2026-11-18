@@ -1,7 +1,7 @@
 <script setup>
 // Settings screen (prototype lines 1532–1700; view-model in more() "// settings" and orVals()),
 // plus the OpenRouter model picker dialog (prototype lines 1709–1751), teleported to the app root.
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
 import {
@@ -84,6 +84,16 @@ function onIgnoredInput(e) {
 
 /** "Re-analyse now": the same run as ⌘R, which goes to Indexing. */
 const reanalyse = () => repoStore.refresh();
+
+// Links into Settings → Analysis (Size & Inventory's exclusion note, epic 15
+// FR-097) open with S.ssec = 'analysis': scroll that section into view once.
+const analysisEl = ref(null);
+onMounted(async () => {
+  if (S.ssec !== 'analysis') return;
+  store.setState({ ssec: undefined });
+  await nextTick();
+  analysisEl.value?.scrollIntoView?.({ block: 'start' });
+});
 
 // Prototype orVals(S).
 const or = computed(() => {
@@ -273,7 +283,7 @@ const knobStyle = (t) => ({ position: 'absolute', top: '2px', left: t.kl, width:
         </div>
       </div>
 
-      <div style="display:flex;flex-direction:column;gap:12px">
+      <div ref="analysisEl" data-settings-analysis style="display:flex;flex-direction:column;gap:12px">
         <span style="font-size:.95rem;font-weight:600;color:var(--om-text-strong)">Analysis</span>
         <OmPrototypeBanner style="border-radius:6px;border-bottom:none" />
         <div style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px">

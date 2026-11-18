@@ -113,6 +113,6 @@ onBeforeUnmount(() => {
       <OmStatusBar :path="sb.path" :branch="sb.branch" :project="sb.project" :build="build" />
     </div>
     <CommandPalette />
-    <div v-if="S.toast" style="position:absolute;right:20px;bottom:40px;z-index:1300;display:flex;align-items:center;gap:8px;padding:9px 14px;border-radius:6px;background:var(--om-dialog);border:1px solid var(--om-border);box-shadow:0 4px 20px rgba(0,0,0,.5);font-size:.78rem;color:var(--om-text-strong)"><span class="mdi mdi-check-circle" style="color:var(--om-mint)"></span>{{ S.toast }}</div>
+    <div v-if="S.toast" style="position:absolute;right:20px;bottom:40px;z-index:1300;display:flex;align-items:center;gap:8px;padding:9px 14px;border-radius:6px;background:var(--om-dialog);border:1px solid var(--om-border);box-shadow:0 4px 20px rgba(0,0,0,.5);font-size:.78rem;color:var(--om-text-strong)"><span class="mdi mdi-check-circle" style="color:var(--om-mint)"></span>{{ S.toast }}<button v-if="S.toastAction" data-toast-action @click="S.toastAction.run()" style="margin-left:6px;border:none;background:transparent;padding:0;font-family:inherit;font-size:.78rem;font-weight:600;color:var(--om-mint);cursor:pointer">{{ S.toastAction.label }}</button></div>
   </div>
 </template>

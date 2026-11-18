@@ -210,7 +210,7 @@ export async function saveThresholds(preset) {
 
 // The shared pattern rules, for inline validation as the user types. Main
 // validates again on save through the exclusions store.
-export { normalisePattern, normalisePatterns } from '../../shared/files/pathExclusions.js';
+export { normalisePattern, normalisePatterns, createPathMatcher } from '../../shared/files/pathExclusions.js';
 
 /**
  * The open repo's exclusions: { patterns (saved), applied (the last completed

@@ -18,8 +18,12 @@
 // module graph the tab shows "Not analysed yet".
 // The AI summary arrives in a later epic; its panel shows "Not analysed yet"
 // (FR-010).
-import { computed, onMounted, ref, watch } from 'vue';
+// Folder rows offer "Exclude from analysis" (epic 15 FR-097): a hover icon and
+// a context-menu item append '<folder>/' to the open repo's exclusions and
+// toast "Re-analyse now" (the ⌘R refresh flow). File rows have no such action.
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
+import { useRepoStore } from '../stores/repoStore.js';
 import OmButton from '../components/ds/OmButton.vue';
 import OmBadge from '../components/ds/OmBadge.vue';
 import CodeView from '../components/CodeView.vue';
@@ -27,6 +31,7 @@ import { tabs } from '../lib/viewHelpers.js';
 import HistoryUnavailable from '../components/HistoryUnavailable.vue';
 import {
   fetchFileTree, fetchFileContent, fetchFileMetrics, fetchFileHistory, fetchHistoryStatus, fetchBlameStrip, fetchFileDependencies,
+  getExclusions, setExclusions, createPathMatcher,
 } from '../data/insightData.js';
 import { fileDependencyView } from '../lib/structureModel.js';
 import { historyUnavailable, monthBars, commitRows } from '../lib/historyModel.js';
@@ -44,7 +49,49 @@ const PANEL_HINTS = {
 };
 
 const store = useInsightStore();
+const repoStore = useRepoStore();
 const S = store.state;
+
+// --- Exclude from analysis (folder rows) ---
+/** Context menu for a folder row: { path, x, y } or null. */
+const menu = ref(null);
+let excluding = false;
+
+/** Key of the explorer row under the pointer (shows its hover action). */
+const hoverKey = ref(null);
+
+const closeMenu = () => { menu.value = null; };
+function onRowMenu(e, r) {
+  if (!r.isDir) { menu.value = null; return; }
+  e.preventDefault();
+  e.stopPropagation();
+  menu.value = { path: r.path, x: e.clientX ?? 0, y: e.clientY ?? 0 };
+}
+onMounted(() => window.addEventListener('click', closeMenu));
+onBeforeUnmount(() => window.removeEventListener('click', closeMenu));
+
+async function excludeFolder(folderPath) {
+  menu.value = null;
+  if (excluding) return;
+  excluding = true;
+  try {
+    const pattern = folderPath + '/';
+    const state = await getExclusions();
+    const saved = Array.isArray(state?.patterns) ? state.patterns : [];
+    if (saved.includes(pattern) || createPathMatcher(saved)(folderPath)) {
+      store.toast(pattern + ' is already excluded');
+      return;
+    }
+    const result = await setExclusions([...saved, pattern]);
+    if (!result?.ok) {
+      store.toast(result?.message || 'Could not save the exclusions.');
+      return;
+    }
+    store.toast('Excluded ' + pattern + ' · re-analyse to apply', { label: 'Re-analyse now', run: () => repoStore.refresh() });
+  } finally {
+    excluding = false;
+  }
+}
 
 const tree = ref(null);
 const file = ref(null);
@@ -239,12 +286,12 @@ const tr = computed(() => {
       if (c.type === 'dir') {
         if (q && !hasMatch(c)) continue;
         const o = isOpen(c, depth);
-        rows.push({ key: 'd:' + c.path, name: c.name, pad: 8 + depth * 14 + 'px', chev: o ? 'mdi-chevron-down' : 'mdi-chevron-right', icon: o ? 'mdi-folder-open-outline' : 'mdi-folder-outline', ifg: 'var(--om-text-label)', fg: 'var(--om-text-value)', font: 'var(--font-sans)', bg: 'transparent', bar: 'transparent', dot: 'transparent', tip: c.path + '/', pick: () => store.setState((s) => ({ topen: { ...(s.topen || {}), [c.path]: !o } })) });
+        rows.push({ key: 'd:' + c.path, path: c.path, isDir: true, name: c.name, pad: 8 + depth * 14 + 'px', chev: o ? 'mdi-chevron-down' : 'mdi-chevron-right', icon: o ? 'mdi-folder-open-outline' : 'mdi-folder-outline', ifg: 'var(--om-text-label)', fg: 'var(--om-text-value)', font: 'var(--font-sans)', bg: 'transparent', bar: 'transparent', dot: 'transparent', tip: c.path + '/', pick: () => store.setState((s) => ({ topen: { ...(s.topen || {}), [c.path]: !o } })) });
         if (o) walk(c, depth + 1);
       } else {
         if (q && !c.path.toLowerCase().includes(q)) continue;
         const on = c.path === fp, [ic, ifg] = fileIcon(c.language, c.isBinary);
-        rows.push({ key: 'f:' + c.path, name: c.name, pad: 8 + depth * 14 + 'px', chev: '', icon: ic, ifg, fg: on ? 'var(--om-mint)' : c.isBinary || c.isGenerated ? 'var(--om-text-muted)' : 'var(--om-text)', font: 'var(--font-mono)', bg: on ? 'var(--om-mint-tint-strong)' : 'transparent', bar: on ? 'var(--om-mint)' : 'transparent', dot: 'transparent', tip: c.path, pick: () => store.setState({ fsel: c.path, ftab: 'metrics' }) });
+        rows.push({ key: 'f:' + c.path, path: c.path, isDir: false, name: c.name, pad: 8 + depth * 14 + 'px', chev: '', icon: ic, ifg, fg: on ? 'var(--om-mint)' : c.isBinary || c.isGenerated ? 'var(--om-text-muted)' : 'var(--om-text)', font: 'var(--font-mono)', bg: on ? 'var(--om-mint-tint-strong)' : 'transparent', bar: on ? 'var(--om-mint)' : 'transparent', dot: 'transparent', tip: c.path, pick: () => store.setState({ fsel: c.path, ftab: 'metrics' }) });
       }
     }
   };
@@ -264,11 +311,15 @@ const collapseAll = () => store.setState({ topen: Object.fromEntries(allDirs(tre
       </div>
       <div style="padding:0 10px 8px;position:relative"><span class="mdi mdi-magnify" style="position:absolute;left:19px;top:7px;color:var(--om-text-muted);font-size:.85rem"></span><input class="om-input" :value="tr.q" @input="onQ" placeholder="Filter files" style="padding:4px 8px 4px 26px;font-size:.74rem"></div>
       <div style="flex:1;min-height:0;overflow:auto;padding-bottom:8px">
-        <div v-for="r in tr.rows" :key="r.key" @click="r.pick" :title="r.tip" v-hover="'background:var(--om-white-04)'" :style="{ display: 'flex', alignItems: 'center', gap: '5px', height: '24px', paddingRight: '10px', paddingLeft: r.pad, cursor: 'pointer', background: r.bg, boxShadow: 'inset 2px 0 0 ' + r.bar, fontSize: '.76rem', color: r.fg }">
+        <div v-for="r in tr.rows" :key="r.key" data-tree-row :data-path="r.path" @click="r.pick" @contextmenu="onRowMenu($event, r)" @mouseenter="hoverKey = r.key" @mouseleave="hoverKey = hoverKey === r.key ? null : hoverKey" :title="r.tip" v-hover="'background:var(--om-white-04)'" :style="{ display: 'flex', alignItems: 'center', gap: '5px', height: '24px', paddingRight: '10px', paddingLeft: r.pad, cursor: 'pointer', background: r.bg, boxShadow: 'inset 2px 0 0 ' + r.bar, fontSize: '.76rem', color: r.fg }">
           <span :class="'mdi ' + r.chev" style="width:12px;font-size:.85rem;color:var(--om-text-muted)"></span>
           <span :class="'mdi ' + r.icon" :style="{ fontSize: '.9rem', color: r.ifg }"></span>
           <span :style="{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontFamily: r.font }">{{ r.name }}</span>
+          <button v-if="r.isDir" v-show="hoverKey === r.key" data-exclude-folder class="om-ghost-icon" title="Exclude from analysis" @click.stop="excludeFolder(r.path)" style="padding:1px;font-size:.85rem;color:var(--om-text-muted);flex-shrink:0"><span class="mdi mdi-eye-off-outline"></span></button>
           <span :style="{ width: '6px', height: '6px', borderRadius: '50%', background: r.dot, flexShrink: 0 }"></span>
+        </div>
+        <div v-if="menu" data-tree-menu @click.stop @contextmenu.prevent :style="{ position: 'fixed', left: menu.x + 'px', top: menu.y + 'px', zIndex: 1200, minWidth: '180px', padding: '4px', borderRadius: '6px', background: 'var(--om-dialog)', border: '1px solid var(--om-border)', boxShadow: '0 4px 20px rgba(0,0,0,.5)' }">
+          <div data-menu-exclude @click="excludeFolder(menu.path)" v-hover="'background:var(--om-white-04)'" style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:4px;font-size:.76rem;color:var(--om-text-strong);cursor:pointer"><span class="mdi mdi-eye-off-outline" style="color:var(--om-text-muted)"></span>Exclude from analysis</div>
         </div>
         <div v-if="tr.empty" style="padding:16px;font-size:.74rem;color:var(--om-text-muted);text-align:center">{{ tr.emptyNote }}</div>
       </div>

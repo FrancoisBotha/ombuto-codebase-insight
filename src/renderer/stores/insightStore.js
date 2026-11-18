@@ -28,6 +28,9 @@ const LATE_KEYS = [
   'palFiles',
   // Not from the prototype: the function lines Files scrolls to and highlights (FR-017).
   'fhl',
+  // Not from the prototype: the toast's optional action button, and the
+  // Settings section to scroll to on open (epic 15 FR-097).
+  'toastAction', 'ssec',
 ];
 
 // The prototype's dev-only "Tweaks" props. In dev builds they can be set with
@@ -87,10 +90,23 @@ export const useInsightStore = defineStore('insight', () => {
     timers[key] = setTimeout(fn, ms);
   }
 
-  /** Prototype toast(): show for 2.6s and close the export menu. */
-  function toast(m) {
-    setState({ toast: m, exportOpen: false });
-    later('toast', 2600, () => setState({ toast: null }));
+  /**
+   * Prototype toast(): show for 2.6s and close the export menu. An optional
+   * `action` ({ label, run }) adds a button to the toast (epic 15 FR-097:
+   * "Re-analyse now"); such a toast stays up longer and closes when the
+   * action runs.
+   */
+  function toast(m, action) {
+    const act = action && typeof action.run === 'function'
+      ? { label: action.label, run: () => { clearToast(); return action.run(); } }
+      : null;
+    setState({ toast: m, toastAction: act, exportOpen: false });
+    later('toast', act ? 8000 : 2600, clearToast);
+  }
+
+  function clearToast() {
+    clearTimeout(timers.toast);
+    setState({ toast: null, toastAction: null });
   }
 
   return { state, props, scr, theme, viewState, setState, go, openFileAt, later, toast };
