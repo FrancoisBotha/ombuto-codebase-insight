@@ -1,0 +1,122 @@
+// Pure view-model for the Overview screen (epic 5 FR-030, FR-031, FR-033).
+import { describe, it, expect } from 'vitest';
+import {
+  NOT_ANALYSED,
+  formatRepoAge,
+  languageSegments,
+  summaryCells,
+  subscoreRows,
+  scoreTooltip,
+  riskLink,
+  riskCounts,
+  signalsReady,
+  splitPath,
+} from '../../../src/renderer/lib/overviewModel.js';
+
+const DAY = 86_400;
+
+describe('overviewModel', () => {
+  it('formats the repository age as years and months, months, or days', () => {
+    expect(formatRepoAge(null)).toBeNull();
+    expect(formatRepoAge(12)).toBe('12d');
+    expect(formatRepoAge(95)).toBe('3m');
+    expect(formatRepoAge(365 * 4 + 62)).toBe('4y 2m');
+    expect(formatRepoAge(366)).toBe('1y');
+  });
+
+  it('turns languages into bar segments with percentages and colours', () => {
+    const segs = languageSegments([
+      { language: 'javascript', loc: 750, share: 0.75 },
+      { language: 'sql', loc: 250, share: 0.25 },
+    ]);
+    expect(segs.map((s) => s.pct)).toEqual(['75%', '25%']);
+    expect(segs[0].name).toBe('JavaScript');
+    expect(segs.every((s) => typeof s.c === 'string' && s.c.length > 0)).toBe(true);
+    expect(languageSegments(null)).toEqual([]);
+  });
+
+  it('builds the summary cells from real data with Coverage and Cycles not analysed', () => {
+    const cells = summaryCells({
+      files: 612, loc: 48212, languages: [], contributors: 23, activeContributors: 7, commits: 8412,
+      firstCommitAt: Date.UTC(2022, 7, 10) / 1000, headCommittedAt: Date.UTC(2026, 9, 24) / 1000, ageDays: 1536,
+    });
+    const by = Object.fromEntries(cells.map((c) => [c.k, c]));
+    expect(cells.map((c) => c.k)).toEqual(['Lines', 'Contributors', 'Age', 'Commits', 'Coverage', 'Cycles']);
+    expect(by.Lines.v).toBe((48212).toLocaleString());
+    expect(by.Lines.sub).toContain('612 files');
+    expect(by.Contributors.v).toBe('23');
+    expect(by.Contributors.sub).toContain('7 active');
+    expect(by.Age.v).toBe('4y 2m');
+    expect(by.Age.sub).toMatch(/since Aug 2022/);
+    expect(by.Commits.v).toBe((8412).toLocaleString());
+    expect(by.Coverage.v).toBe(NOT_ANALYSED);
+    expect(by.Cycles.v).toBe(NOT_ANALYSED);
+  });
+
+  it('shows history cells as unavailable when there is no git history', () => {
+    const cells = summaryCells({
+      files: 3, loc: 30, languages: [], contributors: 0, activeContributors: 0, commits: 0,
+      firstCommitAt: null, headCommittedAt: null, ageDays: null,
+    });
+    const by = Object.fromEntries(cells.map((c) => [c.k, c]));
+    for (const k of ['Contributors', 'Age', 'Commits']) {
+      expect(by[k].v).toBe('—');
+      expect(by[k].sub).toBe('History unavailable');
+    }
+  });
+
+  it('maps sub-scores to bars and labels not-analysed ones', () => {
+    const rows = subscoreRows([
+      { key: 'maintainability', label: 'Maintainability', status: 'analysed', score: 72.4, tone: 'green' },
+      { key: 'knowledge', label: 'Knowledge spread', status: 'analysed', score: 50, tone: 'red' },
+      { key: 'coverage', label: 'Test coverage', status: 'not_analysed', score: null, tone: 'neutral' },
+    ]);
+    expect(rows[0]).toMatchObject({ label: 'Maintainability', analysed: true, v: '72', w: '72.4%' });
+    expect(rows[1].fg).toBe('var(--om-danger)');
+    expect(rows[2]).toMatchObject({ analysed: false, v: NOT_ANALYSED, w: '0%' });
+  });
+
+  it('labels the score tooltip as provisional with its weights_version', () => {
+    expect(scoreTooltip({ provisional: true, weightsVersion: 'provisional-1' })).toMatch(/provisional/i);
+    expect(scoreTooltip({ provisional: true, weightsVersion: 'provisional-1' })).toContain('provisional-1');
+    expect(scoreTooltip({ provisional: false, weightsVersion: 'v2' })).toContain('v2');
+  });
+
+  it('deep-links file risks to Hotspots or Files with the path', () => {
+    expect(riskLink({ category: 'ownership', targetKind: 'file', targetRef: 'src/a.js' }))
+      .toEqual({ id: 'hotspots', extra: { sel: 'src/a.js', metric: 'own', explain: 'idle' } });
+    expect(riskLink({ category: 'complexity', targetKind: 'file', targetRef: 'src/b.js' }))
+      .toEqual({ id: 'file', extra: { fsel: 'src/b.js', sel: 'src/b.js', ftab: 'metrics' } });
+    expect(riskLink({ category: 'other', targetKind: 'file', targetRef: 'src/c.js' }))
+      .toEqual({ id: 'hotspots', extra: { sel: 'src/c.js', explain: 'idle' } });
+    expect(riskLink({ category: 'cycle', targetKind: 'module', targetRef: 'billing' }))
+      .toEqual({ id: 'architecture', extra: { node: 'billing', arch: 'module' } });
+    expect(riskLink({ category: 'vuln', targetKind: 'package', targetRef: 'left-pad' }))
+      .toEqual({ id: 'deps', extra: { depQ: 'left-pad' } });
+  });
+
+  it('counts risks per shared severity level', () => {
+    expect(riskCounts([{ level: 'critical' }, { level: 'warning' }, { level: 'warning' }, { level: 'info' }]))
+      .toBe('1 critical · 2 warning · 1 info');
+    expect(riskCounts([])).toBe('0 critical · 0 warning · 0 info');
+  });
+
+  it('counts signals ready from the run model while stages are running', () => {
+    const run = {
+      status: 'running',
+      stages: [{ status: 'done' }, { status: 'skipped' }, { status: 'running' }, { status: 'pending' }],
+    };
+    expect(signalsReady(run)).toEqual({ running: true, ready: 2, total: 4 });
+    expect(signalsReady({ status: 'done', stages: [{ status: 'done' }] })).toEqual({ running: false, ready: 1, total: 1 });
+    expect(signalsReady(null)).toEqual({ running: false, ready: 0, total: 0 });
+  });
+
+  it('splits a path into name and folder', () => {
+    expect(splitPath('src/core/engine.js')).toEqual({ name: 'engine.js', dir: 'src/core' });
+    expect(splitPath('README.md')).toEqual({ name: 'README.md', dir: '' });
+  });
+
+  it('handles a day count used by firstCommitAt', () => {
+    expect(formatRepoAge((Date.UTC(2026, 0, 1) - Date.UTC(2025, 0, 1)) / 1000 / DAY)).toBe('1y');
+  });
+});

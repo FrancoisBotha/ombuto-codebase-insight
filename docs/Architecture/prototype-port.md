@@ -72,7 +72,7 @@ src/renderer/
 | `state={…}`, `setState`, `go`, `toast` | `stores/insightStore.js` |
 | Welcome (`is.welcome`) | `views/WelcomeView.vue` (real data since OPINV-006; `mock/screens/welcome.js` deleted) |
 | Indexing (`is.indexing`) | `views/IndexingView.vue` (real data since OPINV-006; `mock/screens/indexing.js` deleted) |
-| Overview (`is.overview`, 4 view states) | `views/OverviewView.vue`, `mock/screens/overview.js` |
+| Overview (`is.overview`, 4 view states) | `views/OverviewView.vue`, `lib/overviewModel.js` (on the `overview:*` IPC queries since OVHS-004; loaded / loading / empty states; `mock/screens/overview.js` deleted) |
 | Size & Inventory (`is.inventory`) | `views/InventoryView.vue` (on `inventory:summary` IPC since OPINV-007; its mock was deleted) |
 | Architecture (`is.architecture`) | `views/ArchitectureView.vue` |
 | Complexity (`is.complexity`) | `views/ComplexityView.vue`, `mock/screens/complexity.js` |

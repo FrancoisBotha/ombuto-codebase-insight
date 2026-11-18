@@ -1,0 +1,138 @@
+// Pure view-model for the Overview screen (epic 5 FR-030, FR-031, FR-033).
+// Turns the overview:* IPC answers (src/main/queries/reportQueries.js) and the
+// run model (src/renderer/lib/indexingModel.js) into the rows the view
+// renders. No DOM, no IPC, no Vue (tests/unit/renderer/overviewModel.test.js).
+import { languageColor, languageLabel } from './codeLanguage.js';
+import { HISTORY_UNAVAILABLE } from './historyModel.js';
+
+/** Label for signals the analysis does not produce yet (FR-030). */
+export const NOT_ANALYSED = 'Not analysed';
+
+const DASH = '—';
+const DAYS_PER_MONTH = 365.25 / 12;
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const num = (v) => Number(v).toLocaleString();
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+
+/** Days → "4y 2m", "7m" or "12d"; null when unknown. */
+export function formatRepoAge(days) {
+  if (!isNum(days)) return null;
+  if (days < 30) return `${Math.max(0, Math.round(days))}d`;
+  const months = Math.round(days / DAYS_PER_MONTH);
+  const y = Math.floor(months / 12);
+  const m = months % 12;
+  if (y === 0) return `${m}m`;
+  return m === 0 ? `${y}y` : `${y}y ${m}m`;
+}
+
+/** Seconds since epoch → "Aug 2022" (UTC); null when unknown. */
+function monthYear(seconds) {
+  if (!isNum(seconds)) return null;
+  const d = new Date(seconds * 1000);
+  return `${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+}
+
+/** Language bar segments, largest first: { key, name, pct, w, c }. */
+export function languageSegments(languages) {
+  if (!Array.isArray(languages)) return [];
+  return languages
+    .filter((l) => l.loc > 0)
+    .map((l, i) => {
+      const p = Math.round((l.share ?? 0) * 1000) / 10;
+      return { key: l.language ?? `other-${i}`, name: languageLabel(l.language), pct: `${p}%`, w: `${p}%`, c: languageColor(l.language, i) };
+    });
+}
+
+/**
+ * The summary strip cells after the language bar: Lines, Contributors, Age,
+ * Commits (real), Coverage and Cycles ("Not analysed" until epics 7 / 6).
+ */
+export function summaryCells(summary) {
+  const s = summary ?? {};
+  const history = isNum(s.commits) && s.commits > 0;
+  const noHistory = { v: DASH, sub: HISTORY_UNAVAILABLE };
+  const age = formatRepoAge(s.ageDays);
+  const since = monthYear(s.firstCommitAt);
+  return [
+    { k: 'Lines', v: isNum(s.loc) ? num(s.loc) : DASH, sub: isNum(s.files) ? `${num(s.files)} files` : '' },
+    { k: 'Contributors', ...(history ? { v: num(s.contributors ?? 0), sub: `${num(s.activeContributors ?? 0)} active · 90d` } : noHistory) },
+    { k: 'Age', ...(history && age ? { v: age, sub: since ? `since ${since}` : '' } : noHistory) },
+    { k: 'Commits', ...(history ? { v: num(s.commits), sub: 'reachable from HEAD' } : noHistory) },
+    { k: 'Coverage', v: NOT_ANALYSED, sub: '', na: true },
+    { k: 'Cycles', v: NOT_ANALYSED, sub: '', na: true },
+  ];
+}
+
+const TONE_FG = Object.freeze({
+  green: 'var(--om-success)', yellow: 'var(--om-warning)', red: 'var(--om-danger)', neutral: 'var(--om-text-muted)',
+});
+
+/** Sub-score bars: { key, label, analysed, v, w, fg }; not-analysed rows say so. */
+export function subscoreRows(subscores) {
+  if (!Array.isArray(subscores)) return [];
+  return subscores.map((s) => {
+    const analysed = s.status === 'analysed' && isNum(s.score);
+    return {
+      key: s.key,
+      label: s.label ?? s.key,
+      analysed,
+      v: analysed ? String(Math.round(s.score)) : NOT_ANALYSED,
+      w: analysed ? `${Math.max(0, Math.min(100, s.score))}%` : '0%',
+      fg: TONE_FG[s.tone] ?? TONE_FG.neutral,
+    };
+  });
+}
+
+/** Health score tooltip: provisional label (FR-030) and the formula's weights_version. */
+export function scoreTooltip(overview) {
+  const version = overview?.weightsVersion ?? 'unknown';
+  const head = overview?.provisional === false ? 'Health score' : 'Provisional health score — the weights are not final';
+  return `${head} · weights_version ${version} · sub-scores marked Not analysed are excluded`;
+}
+
+/**
+ * Deep link for a Key Risk: { id, extra } for insightStore.go(). File targets
+ * open Files (complexity) or Hotspots (ownership: Ownership metric; others:
+ * the default ranking) with that path selected.
+ */
+export function riskLink(risk) {
+  const ref = risk?.targetRef ?? null;
+  switch (risk?.targetKind) {
+    case 'file':
+      if (risk.category === 'complexity') return { id: 'file', extra: { fsel: ref, sel: ref, ftab: 'metrics' } };
+      if (risk.category === 'ownership') return { id: 'hotspots', extra: { sel: ref, metric: 'own', explain: 'idle' } };
+      return { id: 'hotspots', extra: { sel: ref, explain: 'idle' } };
+    case 'module':
+      return { id: 'architecture', extra: { node: ref, arch: 'module' } };
+    case 'package':
+      return { id: 'deps', extra: { depQ: ref } };
+    default:
+      return { id: 'hotspots', extra: {} };
+  }
+}
+
+/** "2 critical · 3 warning · 1 info" over the risks' shared severity levels. */
+export function riskCounts(risks) {
+  const n = { critical: 0, warning: 0, info: 0 };
+  for (const r of risks ?? []) if (r.level in n) n[r.level] += 1;
+  return `${n.critical} critical · ${n.warning} warning · ${n.info} info`;
+}
+
+const FINISHED = new Set(['done', 'skipped', 'failed']);
+
+/** FR-033: { running, ready, total } — stages finished out of the run's stages. */
+export function signalsReady(run) {
+  const stages = run?.stages ?? [];
+  return {
+    running: run?.status === 'running',
+    ready: stages.filter((s) => FINISHED.has(s.status)).length,
+    total: stages.length,
+  };
+}
+
+/** "src/core/engine.js" → { name: 'engine.js', dir: 'src/core' }. */
+export function splitPath(p) {
+  const s = String(p ?? '');
+  const i = s.lastIndexOf('/');
+  return i < 0 ? { name: s, dir: '' } : { name: s.slice(i + 1), dir: s.slice(0, i) };
+}

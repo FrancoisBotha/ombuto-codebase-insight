@@ -4,7 +4,8 @@
 // (epic 5 FR-032), Complexity (epic 2 FR-013, FR-014),
 // Hotspots (epic 3 FR-020, FR-021) and the git history status and Files History
 // tab (epic 3 FR-022, FR-023), Commit History (epic 4 FR-027) and ownership /
-// blame (epic 4 FR-026, FR-028) are real: their exports call the preload
+// blame (epic 4 FR-026, FR-028) and Overview (epic 5 FR-030, FR-031) are
+// real: their exports call the preload
 // bridge (window.insight.*, read-only IPC against main and the per-repo
 // insight.db). The other screens still re-export sample data from
 // src/renderer/mock/ until their tickets wire them. See
@@ -69,7 +70,6 @@ export const onRunEvent = (callback) => bridge()?.run?.onEvent(callback) ?? (() 
 
 // --- Screens still on sample data ---------------------------------------------
 export * from '../mock/harborApi.js';
-export * from '../mock/screens/overview.js';
 export * from '../mock/screens/architecture.js';
 export * from '../mock/screens/quality.js';
 export * from '../mock/screens/deps.js';
@@ -285,3 +285,34 @@ export const fetchCommitPage = (options) => historyCall('commits', options);
 
 /** FR-027: the commit inspector for one sha, or null. */
 export const fetchCommitDetail = (sha) => historyCall('commit', sha);
+
+// --- Overview: read-only report IPC (epic 5 FR-030, FR-031) --------------------
+// Over the report_* layer written by the Load reporting stage. Each call
+// resolves to null when the bridge is absent or the query fails; before the
+// stage has run the queries answer `available: false` / empty lists.
+
+async function overviewCall(name, ...args) {
+  const fn = bridge()?.overview?.[name];
+  if (typeof fn !== 'function') return null;
+  try {
+    return (await fn(...args)) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** FR-031: summary strip, health score + tone, weights_version and sub-scores, or null. */
+export const fetchOverview = () => overviewCall('summary');
+
+/**
+ * FR-031: the Key Risks in rank order (each with its shared severity level and target), or null.
+ * @param {{limit?: number}} [options]
+ */
+export const fetchRisks = (options) => (options === undefined ? overviewCall('risks') : overviewCall('risks', options));
+
+/**
+ * FR-031: the Top Hotspots (with reasons) and the mini treemap rows, or null.
+ * @param {{limit?: number, treemapLimit?: number}} [options]
+ */
+export const fetchTopHotspots = (options) =>
+  options === undefined ? overviewCall('topHotspots') : overviewCall('topHotspots', options);

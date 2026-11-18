@@ -1,0 +1,308 @@
+// @vitest-environment happy-dom
+// Overview screen on real data (epic 5 FR-030, FR-031, FR-033): the summary
+// strip, health score + sub-scores, Top Hotspots, Key Risks and mini treemap
+// from the overview:* IPC queries; the loading state ("n of m signals ready")
+// driven by stage events; the empty state; no Prototype banner; the deleted
+// overview mock.
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { mount, flushPromises } from '@vue/test-utils';
+import { createPinia, setActivePinia } from 'pinia';
+import OverviewView from '../../../src/renderer/views/OverviewView.vue';
+import ReportView from '../../../src/renderer/views/ReportView.vue';
+import { useInsightStore } from '../../../src/renderer/stores/insightStore.js';
+import { useRepoStore } from '../../../src/renderer/stores/repoStore.js';
+import { WORKER_MSG } from '../../../src/shared/ipcChannels.js';
+import * as data from '../../../src/renderer/data/insightData.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+const SHA = 'c0ffee1'.padEnd(40, '0');
+
+function overview({ available = true } = {}) {
+  const subscores = [
+    { key: 'maintainability', label: 'Maintainability', status: 'analysed', score: 74, weight: 0.5, tone: 'green', detail: null },
+    { key: 'knowledge_spread', label: 'Knowledge spread', status: 'analysed', score: 58, weight: 0.5, tone: 'yellow', detail: null },
+    { key: 'test_coverage', label: 'Test coverage', status: 'not_analysed', score: null, weight: null, tone: 'neutral', detail: null },
+  ];
+  if (!available) {
+    return {
+      commitSha: SHA, available: false, generatedAt: null, healthScore: null, tone: { tone: 'neutral', label: null },
+      weightsVersion: null, provisional: null, summary: null,
+      subscores: subscores.map((s) => ({ ...s, status: 'not_analysed', score: null, weight: null, tone: 'neutral' })),
+    };
+  }
+  return {
+    commitSha: SHA, available: true, generatedAt: 1_760_000_100, healthScore: 66, tone: { tone: 'yellow', label: 'FAIR' },
+    weightsVersion: 'provisional-1', provisional: true,
+    summary: {
+      files: 42, loc: 12345,
+      languages: [{ language: 'javascript', loc: 9000, share: 0.73 }, { language: 'sql', loc: 3345, share: 0.27 }],
+      contributors: 9, activeContributors: 4, commits: 321,
+      firstCommitAt: Date.UTC(2023, 2, 5) / 1000, headCommittedAt: 1_760_000_000, ageDays: 950,
+    },
+    subscores,
+  };
+}
+
+const HOT = [
+  ['src/core/engine.js', 'src/core', 'Changed in 30 commits with total complexity 80'],
+  ['src/core/parser.js', 'src/core', 'Changed in 12 commits with total complexity 40'],
+  ['lib/helpers.js', 'lib', 'Changed in 2 commits with total complexity 4'],
+];
+
+function topHotspots() {
+  const rows = HOT.map(([p, dir, reason], i) => ({
+    rank: i + 1, path: p, modulePath: dir, language: 'javascript', loc: 300 - i * 50, score: 1 - i * 0.3,
+    churnCommits: 30 - i * 10, complexitySum: 80 - i * 20, busFactor: 1, topOwnerName: 'Ada', reason,
+  }));
+  return {
+    commitSha: SHA, total: rows.length, hotspots: rows,
+    treemap: rows.map(({ rank, path: p, modulePath, language, loc, score }) => ({ rank, path: p, modulePath, language, loc, score })),
+  };
+}
+
+function risks() {
+  return {
+    commitSha: SHA,
+    risks: [
+      { rank: 1, category: 'complexity', severity: 'critical', level: 'critical', title: 'Complex code in src/core/engine.js', detail: 'Most complex function has cyclomatic complexity 40', targetKind: 'file', targetRef: 'src/core/engine.js' },
+      { rank: 2, category: 'ownership', severity: 'high', level: 'warning', title: 'Single owner for src/core/parser.js', detail: 'Ada wrote 95% of the current lines', targetKind: 'file', targetRef: 'src/core/parser.js' },
+      { rank: 3, category: 'ownership', severity: 'low', level: 'info', title: 'Single owner for lib/helpers.js', detail: 'Ada wrote 60%', targetKind: 'file', targetRef: 'lib/helpers.js' },
+    ],
+  };
+}
+
+let emit = null;
+
+function bridge({ available = true, empty = false } = {}) {
+  const state = { available };
+  window.insight = {
+    overview: {
+      summary: vi.fn(async () => overview({ available: state.available })),
+      risks: vi.fn(async () => (state.available ? risks() : { commitSha: SHA, risks: [] })),
+      topHotspots: vi.fn(async () => (state.available && !empty ? topHotspots() : { commitSha: SHA, total: 0, hotspots: [], treemap: [] })),
+    },
+    run: {
+      status: vi.fn(async () => null),
+      onEvent: vi.fn((cb) => {
+        emit = cb;
+        return () => {};
+      }),
+    },
+  };
+  return state;
+}
+
+function mountView(component = OverviewView) {
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  const wrapper = mount(component, {
+    global: { plugins: [pinia], directives: { hover: {} }, stubs: { Teleport: true } },
+  });
+  return { wrapper, store: useInsightStore(), repo: useRepoStore() };
+}
+
+const panel = (w, name) => w.find(`[data-test="ov-${name}"]`);
+
+describe('OverviewView', () => {
+  afterEach(() => {
+    delete window.insight;
+    emit = null;
+  });
+
+  it('renders the summary strip from real data with Coverage and Cycles not analysed (AC1)', async () => {
+    bridge();
+    const { wrapper } = mountView();
+    await flushPromises();
+    const strip = panel(wrapper, 'summary');
+    expect(strip.exists()).toBe(true);
+    expect(strip.findAll('[data-test="ov-lang"]')).toHaveLength(2);
+    expect(strip.text()).toContain('JavaScript');
+    expect(strip.text()).toContain((12345).toLocaleString());
+    expect(strip.text()).toContain('42 files');
+    expect(strip.text()).toContain('9');
+    expect(strip.text()).toContain('4 active');
+    expect(strip.text()).toContain('2y 7m');
+    expect(strip.text()).toContain('321');
+    const cell = (k) => strip.findAll('[data-test="ov-cell"]').find((c) => c.text().includes(k));
+    expect(cell('Coverage').text()).toContain('Not analysed');
+    expect(cell('Cycles').text()).toContain('Not analysed');
+    wrapper.unmount();
+  });
+
+  it('shows the health score, FAIR badge, sub-score bars and a provisional tooltip (AC2)', async () => {
+    bridge();
+    const { wrapper } = mountView();
+    await flushPromises();
+    const h = panel(wrapper, 'health');
+    expect(h.find('[data-test="ov-score"]').text()).toBe('66');
+    expect(h.find('.om-badge').text()).toBe('FAIR');
+    expect(h.find('.om-badge').classes()).toContain('om-tone-yellow');
+    const tip = h.find('[data-test="ov-score"]').attributes('title');
+    expect(tip).toMatch(/provisional/i);
+    expect(tip).toContain('provisional-1');
+    const rows = h.findAll('[data-test="ov-subscore"]');
+    expect(rows).toHaveLength(3);
+    expect(rows[0].text()).toContain('Maintainability');
+    expect(rows[0].text()).toContain('74');
+    expect(rows[2].text()).toContain('Test coverage');
+    expect(rows[2].text()).toContain('Not analysed');
+    wrapper.unmount();
+  });
+
+  it('lists Top Hotspots with path and reason; a row opens Hotspots with that file selected (AC3)', async () => {
+    bridge();
+    const { wrapper, store } = mountView();
+    await flushPromises();
+    const rows = wrapper.findAll('[data-test="ov-hotspot"]');
+    expect(rows).toHaveLength(3);
+    expect(rows[1].text()).toContain('parser.js');
+    expect(rows[1].text()).toContain('src/core');
+    expect(rows[1].text()).toContain('Changed in 12 commits with total complexity 40');
+    await rows[1].trigger('click');
+    expect(store.state.screen).toBe('hotspots');
+    expect(store.state.sel).toBe('src/core/parser.js');
+    wrapper.unmount();
+  });
+
+  it('shows Key Risks with the shared severity system and deep links (AC4)', async () => {
+    bridge();
+    const { wrapper, store } = mountView();
+    await flushPromises();
+    const rows = wrapper.findAll('[data-test="ov-risk"]');
+    expect(rows).toHaveLength(3);
+    expect(rows.map((r) => r.find('.om-badge').text())).toEqual(['CRITICAL', 'WARNING', 'INFO']);
+    expect(rows[0].find('.om-badge').classes()).toContain('om-tone-red');
+    expect(panel(wrapper, 'risks').text()).toContain('1 critical · 1 warning · 1 info');
+    await rows[0].trigger('click');
+    expect(store.state.screen).toBe('file');
+    expect(store.state.fsel).toBe('src/core/engine.js');
+    await rows[1].trigger('click');
+    expect(store.state.screen).toBe('hotspots');
+    expect(store.state.sel).toBe('src/core/parser.js');
+    expect(store.state.metric).toBe('own');
+    wrapper.unmount();
+  });
+
+  it('renders the mini treemap from hotspot data; clicking it opens Hotspots (AC5)', async () => {
+    bridge();
+    const { wrapper, store } = mountView();
+    await flushPromises();
+    const map = panel(wrapper, 'treemap');
+    const tiles = map.findAll('[data-test="ov-tile"]');
+    expect(tiles).toHaveLength(3);
+    expect(tiles.map((t) => t.attributes('title')).join(' ')).toContain('src/core/engine.js');
+    await map.trigger('click');
+    expect(store.state.screen).toBe('hotspots');
+    wrapper.unmount();
+  });
+
+  it('shows "n of m signals ready" while stages run and fills in as they finish (AC6)', async () => {
+    const state = bridge({ available: false });
+    const { wrapper, repo } = mountView();
+    repo.start();
+    await flushPromises();
+    emit({ type: WORKER_MSG.RUN_STARTED, stages: [{ id: 'extract_files' }, { id: 'transform' }, { id: 'load_reporting' }] });
+    await flushPromises();
+    expect(panel(wrapper, 'loading').exists()).toBe(true);
+    expect(panel(wrapper, 'loading').text()).toContain('0 of 3 signals ready');
+    expect(panel(wrapper, 'summary').exists()).toBe(false);
+    emit({ type: WORKER_MSG.STAGE_COMPLETED, stage: 'extract_files', rowsWritten: 1 });
+    await flushPromises();
+    expect(panel(wrapper, 'loading').text()).toContain('1 of 3 signals ready');
+    emit({ type: WORKER_MSG.STAGE_COMPLETED, stage: 'transform', rowsWritten: 1 });
+    await flushPromises();
+    expect(wrapper.text()).toContain('2 of 3 signals ready');
+    state.available = true;
+    emit({ type: WORKER_MSG.STAGE_COMPLETED, stage: 'load_reporting', rowsWritten: 1 });
+    await flushPromises();
+    expect(panel(wrapper, 'summary').exists()).toBe(true);
+    expect(panel(wrapper, 'health').find('[data-test="ov-score"]').text()).toBe('66');
+    emit({ type: WORKER_MSG.RUN_COMPLETED, stages: [] });
+    await flushPromises();
+    expect(wrapper.text()).not.toContain('signals ready');
+    repo.stop();
+    wrapper.unmount();
+  });
+
+  it('has no Prototype banner, keeps the legend and Share, and shows an empty AI Recent Activity (AC7)', async () => {
+    bridge();
+    const { wrapper, store } = mountView();
+    await flushPromises();
+    expect(wrapper.findAll('.om-prototype-banner')).toHaveLength(0);
+    expect(wrapper.text()).toContain('Computed');
+    expect(wrapper.text()).toContain('AI-interpreted');
+    const activity = panel(wrapper, 'activity');
+    expect(activity.exists()).toBe(true);
+    expect(activity.find('[data-test="ov-activity-empty"]').exists()).toBe(true);
+    expect(activity.text()).not.toMatch(/commits from|llama/);
+    const share = wrapper.findAll('button').find((b) => b.text().includes('Share'));
+    expect(share).toBeTruthy();
+    await share.trigger('click');
+    expect(store.state.screen).toBe('report');
+    wrapper.unmount();
+    const report = mountView(ReportView).wrapper;
+    expect(report.findAll('.om-prototype-banner')).toHaveLength(1);
+    report.unmount();
+  });
+
+  it('deletes the overview mock and shows no sample data (AC8)', async () => {
+    expect(fs.existsSync(path.join(ROOT, 'src/renderer/mock/screens/overview.js'))).toBe(false);
+    expect(data.OVERVIEW_LANGS).toBeUndefined();
+    expect(data.OVERVIEW_RISKS).toBeUndefined();
+    const seam = fs.readFileSync(path.join(ROOT, 'src/renderer/data/insightData.js'), 'utf8');
+    expect(seam).not.toMatch(/mock\/screens\/overview/);
+    const view = fs.readFileSync(path.join(ROOT, 'src/renderer/views/OverviewView.vue'), 'utf8');
+    expect(view).not.toMatch(/OVERVIEW_|FILES\b|OmPrototypeBanner/);
+    bridge();
+    const { wrapper } = mountView();
+    await flushPromises();
+    expect(wrapper.text()).not.toMatch(/invoice\.ts|billing|node-forge|proration|a91f3c2|llama3/);
+    wrapper.unmount();
+  });
+
+  it('shows an empty state without sample data when nothing has been reported (empty)', async () => {
+    bridge({ available: false });
+    const { wrapper } = mountView();
+    await flushPromises();
+    expect(panel(wrapper, 'empty').exists()).toBe(true);
+    expect(panel(wrapper, 'summary').exists()).toBe(false);
+    expect(wrapper.text()).not.toMatch(/feature\/proration|invoice\.ts|billing/);
+    wrapper.unmount();
+  });
+
+  it('shows the empty state without a bridge (no repository open)', async () => {
+    const { wrapper } = mountView();
+    await flushPromises();
+    expect(panel(wrapper, 'empty').exists()).toBe(true);
+    expect(wrapper.findAll('[data-test="ov-hotspot"]')).toHaveLength(0);
+    wrapper.unmount();
+  });
+
+  it('shows per-panel empty messages when a report has no hotspots or risks', async () => {
+    bridge({ empty: true });
+    window.insight.overview.risks = vi.fn(async () => ({ commitSha: SHA, risks: [] }));
+    const { wrapper } = mountView();
+    await flushPromises();
+    expect(panel(wrapper, 'summary').exists()).toBe(true);
+    expect(wrapper.findAll('[data-test="ov-hotspot"]')).toHaveLength(0);
+    expect(panel(wrapper, 'hotspots').text()).toMatch(/No hotspots/);
+    expect(panel(wrapper, 'risks').text()).toMatch(/No risks/);
+    expect(panel(wrapper, 'treemap').findAll('[data-test="ov-tile"]')).toHaveLength(0);
+    wrapper.unmount();
+  });
+
+  it('exposes the overview fetchers through the data seam', async () => {
+    bridge();
+    await expect(data.fetchOverview()).resolves.toMatchObject({ healthScore: 66 });
+    await expect(data.fetchRisks()).resolves.toMatchObject({ risks: expect.any(Array) });
+    await expect(data.fetchTopHotspots({ limit: 5 })).resolves.toMatchObject({ total: 3 });
+    expect(window.insight.overview.topHotspots).toHaveBeenCalledWith({ limit: 5 });
+    delete window.insight;
+    await expect(data.fetchOverview()).resolves.toBeNull();
+    await expect(data.fetchRisks()).resolves.toBeNull();
+    await expect(data.fetchTopHotspots()).resolves.toBeNull();
+  });
+});

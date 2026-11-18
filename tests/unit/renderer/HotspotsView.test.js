@@ -249,15 +249,15 @@ describe('HotspotsView on real data', () => {
     wrapper.unmount();
   });
 
-  it('has no Prototype banner while Overview keeps its banner and sample mini treemap (AC7)', async () => {
+  it('has no Prototype banner, and neither has Overview (epic 5 OVHS-004) (AC7)', async () => {
     bridge();
     const { wrapper } = mountView();
     await flushPromises();
     expect(wrapper.findAll('.om-prototype-banner')).toHaveLength(0);
     wrapper.unmount();
     const ov = mountView(OverviewView).wrapper;
-    expect(ov.findAll('.om-prototype-banner')).toHaveLength(1);
-    expect(ov.text()).toContain('invoice.ts');
+    expect(ov.findAll('.om-prototype-banner')).toHaveLength(0);
+    expect(ov.text()).not.toContain('invoice.ts');
     ov.unmount();
   });
 
