@@ -56,11 +56,19 @@
 //      each analysed file's text and writes one metric_smell row per finding
 //      (path, line, language, rule_id, severity, message). Generated and
 //      vendored files (raw_blob.is_generated, or a generated/vendored path)
-//      produce no smells (CQUAL-004, FR-045).
+//      produce no smells (CQUAL-004, FR-045);
+//   9. clusters the commit's matching raw_fingerprint windows into duplicated
+//      regions (src/worker/transform/duplication.js) and writes one
+//      metric_duplication_cluster row per cluster (line_count, instance_count)
+//      and one metric_duplication_instance row per occurrence (path,
+//      start_line, end_line). Detection goes through ix_raw_fingerprint_hash,
+//      never pairwise over files; generated and vendored files are never
+//      instances; cluster ids are deterministic (CQUAL-002, FR-043, NFR-012).
 //
 // Reads raw_* only; never re-parses. Writes are idempotent: metric_file,
 // metric_ownership, metric_import_edge, metric_module, metric_module_edge,
-// metric_cycle, metric_cochange and metric_smell rows for the commit are replaced wholesale and
+// metric_cycle, metric_cochange, metric_smell, metric_duplication_cluster and
+// metric_duplication_instance rows for the commit are replaced wholesale and
 // metric_function rows are upserted
 // by symbol id (Extract files replaces a blob's symbols, which cascades its old
 // metric_function rows away), so a re-run for the same commit leaves the same
@@ -75,6 +83,7 @@ import { loadCochange } from '../transform/cochange.js';
 import { detectSmells } from '../transform/smells.js';
 import { mapTestsToSources } from '../transform/testMapping.js';
 import { isGeneratedPath } from '../../shared/files/fileHeuristics.js';
+import { loadDuplication } from '../transform/duplication.js';
 
 const NO_HISTORY = Object.freeze({ churnCommits: null, churnLines: null, firstCommitAt: null, lastCommitAt: null });
 const NO_OWNERSHIP = Object.freeze({ owners: [], authorCount: null, busFactor: null, topOwnerId: null, topOwnerShare: null });
@@ -83,8 +92,10 @@ const NO_OWNERSHIP = Object.freeze({ owners: [], authorCount: null, busFactor: n
  * Runs the Transform stage for `ctx.commitSha` inside the transaction the
  * stage runner opened. Returns the number of rows written (metric_function +
  * metric_file + metric_ownership + metric_import_edge + metric_module +
- * metric_module_edge + metric_cycle + metric_cochange + metric_smell), the import resolution
- * stats, and a warning note when some local-looking imports did not resolve.
+ * metric_module_edge + metric_cycle + metric_cochange + metric_smell +
+ * metric_duplication_cluster + metric_duplication_instance), the import
+ * resolution stats, and a warning note when some local-looking imports did
+ * not resolve.
  * This is what the registered stage returns; runTransform is the row count only.
  *
  * @param {{db: import('better-sqlite3').Database, commitSha: string,
@@ -172,6 +183,14 @@ export function transformCommit(ctx) {
     insertSmell: db.prepare(`
       INSERT INTO metric_smell (commit_sha, path, line, language, rule_id, severity, message)
       VALUES (?, ?, ?, ?, ?, ?, ?)`),
+    deleteDuplicationInstances: db.prepare('DELETE FROM metric_duplication_instance WHERE commit_sha = ?'),
+    deleteDuplicationClusters: db.prepare('DELETE FROM metric_duplication_cluster WHERE commit_sha = ?'),
+    insertDuplicationCluster: db.prepare(`
+      INSERT INTO metric_duplication_cluster (commit_sha, cluster_id, line_count, instance_count)
+      VALUES (?, ?, ?, ?)`),
+    insertDuplicationInstance: db.prepare(`
+      INSERT INTO metric_duplication_instance (commit_sha, cluster_id, path, start_line, end_line)
+      VALUES (?, ?, ?, ?, ?)`),
   };
 
   let rows = 0;
@@ -351,6 +370,21 @@ export function transformCommit(ctx) {
   }
   rows += smellCount;
   progress({ done: total, total, unit: 'files', message: `Found ${smellCount} language smells` });
+
+  // 9. metric_duplication_cluster and metric_duplication_instance, replaced wholesale.
+  progress({ done: total, total, unit: 'files', message: 'Clustering duplicated code' });
+  const clusters = loadDuplication(db, { commitSha });
+  q.deleteDuplicationInstances.run(commitSha);
+  q.deleteDuplicationClusters.run(commitSha);
+  for (const c of clusters) {
+    q.insertDuplicationCluster.run(commitSha, c.clusterId, c.lineCount, c.instanceCount);
+    rows++;
+    for (const i of c.instances) {
+      q.insertDuplicationInstance.run(commitSha, c.clusterId, i.path, i.startLine, i.endLine);
+      rows++;
+    }
+  }
+  progress({ done: total, total, unit: 'files', message: `Found ${clusters.length} duplication clusters` });
 
   const result = { rowsWritten: rows, stats: { imports: stats } };
   if (stats.unresolved > 0) result.warning = formatImportStats(stats);
