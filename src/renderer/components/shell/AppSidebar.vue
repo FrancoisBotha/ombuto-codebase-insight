@@ -11,6 +11,18 @@ const repoStore = useRepoStore();
 const S = store.state;
 
 const repoName = computed(() => repoStore.repo?.name || '');
+// Health pill (epic 5 FR-032): the open repo's real score and tone from the
+// score query; a neutral dash until the repo has a report snapshot.
+const pill = computed(() => {
+  const s = repoStore.score;
+  if (!s || typeof s.score !== 'number') return { text: '—', tone: 'neutral', tip: 'Health score: not analysed yet' };
+  const tone = s.tone || 'neutral';
+  return {
+    text: String(Math.round(s.score)),
+    tone,
+    tip: 'Health score ' + Math.round(s.score) + (s.label ? ' · ' + s.label : '') + (s.provisional ? ' (provisional)' : ''),
+  };
+});
 // Footer "Analysed … · <sha>": real analysed time and HEAD; live while a run is in flight.
 const footer = computed(() => {
   const repo = repoStore.repo;
@@ -126,7 +138,7 @@ onBeforeUnmount(closeSwitcher);
             <span class="mdi mdi-unfold-more-horizontal" style="font-size:.85rem;color:rgba(255,255,255,.35)"></span>
           </span>
         </div>
-        <span data-health-pill style="font-family:var(--font-mono);font-size:.7rem;font-weight:600;padding:1px 6px;border-radius:999px;background:var(--om-tone-neutral-bg);color:var(--om-tone-neutral-fg)" title="Health score">—</span>
+        <span data-health-pill :data-tone="pill.tone" :style="{ fontFamily: 'var(--font-mono)', fontSize: '.7rem', fontWeight: 600, padding: '1px 6px', borderRadius: '999px', background: 'var(--om-tone-' + pill.tone + '-bg)', color: 'var(--om-tone-' + pill.tone + '-fg)' }" :title="pill.tip">{{ pill.text }}</span>
         <button class="om-ghost-icon" @click="toggleDrawer" title="Collapse  ⌘B"><span class="mdi mdi-chevron-double-left"></span></button>
       </div>
       <div style="flex:1;overflow:auto;padding:8px 0;display:flex;flex-direction:column;gap:2px">

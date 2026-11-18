@@ -1,6 +1,7 @@
 <script setup>
 // Welcome screen (prototype lines 134–180) on real data (epic 1 FR-001..FR-003):
-// native folder dialog, drop zone, git check and recents from the preload bridge.
+// native folder dialog, drop zone, git check and recents from the preload bridge,
+// with each recent's real health score chip (epic 5 FR-032).
 import { computed, onMounted } from 'vue';
 import { useRepoStore } from '../stores/repoStore.js';
 import { formatRelative } from '../lib/indexingModel.js';
@@ -12,15 +13,20 @@ const canOpen = computed(() => repoStore.canOpen);
 const gitMissing = computed(() => repoStore.gitMissing);
 const gitMessage = computed(() => repoStore.git?.message || '');
 const openError = computed(() => repoStore.openError);
+// Score chip (epic 5 FR-032): each repo's latest health score and tone from
+// the score query; no chip when the repo has no report snapshot.
+function chipFor(s) {
+  if (!s || typeof s.score !== 'number') return null;
+  const tone = s.tone || 'neutral';
+  return { text: String(Math.round(s.score)), tone, bg: 'var(--om-tone-' + tone + '-bg)', fg: 'var(--om-tone-' + tone + '-fg)', label: s.label || '' };
+}
 const recents = computed(() =>
   repoStore.recents.map((e) => ({
     id: e.repoId,
     name: e.displayName || e.path,
     path: e.path,
     lang: '',
-    score: '—',
-    bg: 'var(--om-tone-neutral-bg)',
-    fg: 'var(--om-tone-neutral-fg)',
+    chip: chipFor(repoStore.recentScores[e.repoId]),
     when: e.lastAnalysedAt ? 'Analysed ' + formatRelative(e.lastAnalysedAt) : 'Not analysed yet',
     status: 'Opened ' + formatRelative(e.lastOpenedAt),
     statusFg: 'var(--om-text-muted)',
@@ -75,7 +81,8 @@ onMounted(() => repoStore.loadWelcome());
         <div style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;overflow:hidden">
           <div v-if="!recents.length" style="padding:20px 14px;font-size:.78rem;color:var(--om-text-placeholder)">No recent repositories yet. Open a folder to get started.</div>
           <div v-for="r in recents" :key="r.id" data-recent @click="r.open" v-hover="'background:var(--om-card-raised)'" :style="{ display: 'grid', gridTemplateColumns: '40px minmax(0,1fr) auto auto', gap: '12px', alignItems: 'center', padding: '12px 14px', borderBottom: '1px solid var(--om-border)', cursor: canOpen ? 'pointer' : 'default', transition: 'background .12s' }">
-            <div :style="{ width: '40px', height: '40px', borderRadius: '999px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--font-mono)', fontSize: '.8rem', fontWeight: 600, background: r.bg, color: r.fg }" title="Health score">{{ r.score }}</div>
+            <div v-if="r.chip" data-score-chip :data-tone="r.chip.tone" :style="{ width: '40px', height: '40px', borderRadius: '999px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--font-mono)', fontSize: '.8rem', fontWeight: 600, background: r.chip.bg, color: r.chip.fg }" title="Health score">{{ r.chip.text }}</div>
+            <div v-else aria-hidden="true"></div>
             <div style="min-width:0;display:flex;flex-direction:column;gap:2px">
               <div style="display:flex;align-items:center;gap:8px"><span style="font-size:.88rem;font-weight:600;color:var(--om-text-strong)">{{ r.name }}</span><span v-if="r.lang" style="font-size:.65rem;padding:0 6px;border-radius:999px;background:var(--om-tone-neutral-bg);color:var(--om-tone-neutral-fg)">{{ r.lang }}</span></div>
               <span style="font-family:var(--font-mono);font-size:.7rem;color:var(--om-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ r.path }}</span>

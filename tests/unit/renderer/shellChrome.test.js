@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 // Shell chrome on real data (epic UI notes §6): title bar repo name and
 // branch pill, sidebar repo name, footer "Analysed … · <sha>", status bar
-// path/branch/file count, neutral health pill, ⌘O and ⌘R shortcuts.
+// path/branch/file count, neutral health pill without a score, ⌘O and ⌘R
+// shortcuts.
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
@@ -101,7 +102,7 @@ describe('shell chrome', () => {
     key('o');
     await flushPromises();
     expect(window.insight.repo.openDialog).toHaveBeenCalledTimes(1);
-    expect(useInsightStore().scr).toBe('inventory');
+    expect(useInsightStore().scr).toBe('overview');
     w.unmount();
   });
 

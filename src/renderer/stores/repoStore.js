@@ -3,14 +3,15 @@
 // (src/renderer/data/insightData.js → window.insight); this store only keeps
 // the latest answer and folds worker events into the run model
 // (src/renderer/lib/indexingModel.js). Welcome, Indexing, the title bar, the
-// sidebar and the status bar all read from here.
+// sidebar and the status bar all read from here, including the health score
+// for the sidebar pill and Welcome's recent rows (epic 5 FR-032).
 import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
 import { WORKER_MSG } from '../../shared/ipcChannels.js';
 import { useInsightStore } from './insightStore.js';
 import {
   checkGit, listRecents, removeRecent, openRepoDialog, openRepoPath, openDroppedFolder,
-  refreshRepo, getRepoInfo, getRunStatus, onRunEvent,
+  refreshRepo, getRepoInfo, getRunStatus, onRunEvent, getHealthScore,
 } from '../data/insightData.js';
 import { emptyRun, runFromStatus, applyRunEvent, overallProgress, canExplore, readyItems } from '../lib/indexingModel.js';
 import { historyIssue } from '../lib/historyModel.js';
@@ -38,6 +39,10 @@ export const useRepoStore = defineStore('repo', () => {
   const openError = ref(null);
   /** True while an open/refresh call is in flight. */
   const busy = ref(false);
+  /** HealthScore of the open repo (score, tone, label, …) or null without a snapshot. */
+  const score = ref(null);
+  /** repoId → HealthScore|null for the recents (Welcome chips). */
+  const recentScores = ref({});
 
   const gitMissing = computed(() => git.value !== null && !git.value.available);
   const canOpen = computed(() => !gitMissing.value && !busy.value);
@@ -54,11 +59,12 @@ export const useRepoStore = defineStore('repo', () => {
     run.value = applyRunEvent(run.value, event);
     if (event.type === WORKER_MSG.RUN_COMPLETED) {
       loadInfo();
+      loadScore();
       loadRecents();
-      // The end of a run lands on Size & Inventory (UI notes §6), unless git
+      // The end of a run lands on Overview (epic 5 FR-032), unless git
       // history could not be read: Indexing then keeps its explanation up
       // until the user picks "Continue Without History" (epic 3 FR-023).
-      if (insight.scr === 'indexing' && !historyIssue(run.value)) insight.go('inventory');
+      if (insight.scr === 'indexing' && !historyIssue(run.value)) insight.go('overview');
     } else if (event.type === WORKER_MSG.RUN_FAILED) {
       loadInfo();
     }
@@ -84,9 +90,30 @@ export const useRepoStore = defineStore('repo', () => {
     return info.value;
   }
 
+  /** The open repo's health score (sidebar pill); null without a repo or snapshot. */
+  async function loadScore() {
+    const repoId = repo.value?.repoId ?? null;
+    if (!repoId) {
+      score.value = null;
+      return null;
+    }
+    const s = await getHealthScore();
+    // A switch while the query was in flight: the answer is for the old repo.
+    if (repo.value?.repoId === repoId) score.value = s;
+    return s;
+  }
+
   async function loadRecents() {
     recents.value = (await listRecents()) || [];
+    loadRecentScores(recents.value);
     return recents.value;
+  }
+
+  /** Each recent's latest health score (Welcome chips); null without a snapshot. */
+  async function loadRecentScores(list) {
+    const entries = await Promise.all(list.map(async (e) => [e.repoId, await getHealthScore(e.repoId)]));
+    recentScores.value = Object.fromEntries(entries);
+    return recentScores.value;
   }
 
   /** Welcome screen data: git availability and the recents list. */
@@ -110,7 +137,7 @@ export const useRepoStore = defineStore('repo', () => {
 
   /**
    * Applies an OpenResult: records the repo, resets the run model and
-   * navigates (ready → Size & Inventory, indexing → Indexing). Errors other
+   * navigates (ready → Overview, epic 5 FR-032; indexing → Indexing). Errors other
    * than a cancelled dialog are kept in `openError` (Welcome) or toasted.
    */
   async function setOpened(result) {
@@ -126,12 +153,13 @@ export const useRepoStore = defineStore('repo', () => {
     if (repo.value?.repoId !== result.repo?.repoId) {
       // Switching repos: drop everything that described the previous one.
       info.value = null;
+      score.value = null;
       insight.setState(Object.fromEntries(REPO_KEYED_STATE.map((k) => [k, undefined])));
     }
     repo.value = result.repo;
     run.value = result.status === 'ready' ? runFromStatus(result.run) : emptyRun();
-    await loadInfo();
-    insight.go(result.status === 'ready' ? 'inventory' : 'indexing');
+    await Promise.all([loadInfo(), loadScore()]);
+    insight.go(result.status === 'ready' ? 'overview' : 'indexing');
     // The open moved this repo to the top of recents (sidebar switcher order).
     loadRecents();
     return result;
@@ -184,6 +212,7 @@ export const useRepoStore = defineStore('repo', () => {
       if (repo.value?.repoId === repoId) {
         repo.value = null;
         info.value = null;
+        score.value = null;
         run.value = emptyRun();
       }
     } else {
@@ -193,9 +222,9 @@ export const useRepoStore = defineStore('repo', () => {
   }
 
   return {
-    repo, info, run, git, recents, openError, busy,
+    repo, info, run, git, recents, openError, busy, score, recentScores,
     gitMissing, canOpen, progress, exploring, ready, indexing,
-    start, stop, loadWelcome, loadInfo, loadRecents, ensureRun, setOpened,
+    start, stop, loadWelcome, loadInfo, loadScore, loadRecents, ensureRun, setOpened,
     openDialog, openPath, openDropped, refresh, remove,
   };
 });

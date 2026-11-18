@@ -178,14 +178,14 @@ describe('IndexingView · git history', () => {
     w.unmount();
   });
 
-  it('a run with readable history still lands on Size & Inventory', async () => {
+  it('a run with readable history still lands on Overview', async () => {
     const w = await mountIndexing();
     push(ev(WORKER_MSG.RUN_STARTED, { stages: STAGES }));
     push(ev(WORKER_MSG.STAGE_COMPLETED, { stage: 'extract_files', label: 'Extract files', rowsWritten: 12, durationMs: 5 }));
     push(ev(WORKER_MSG.STAGE_COMPLETED, { stage: 'extract_history', label: 'Extract history', rowsWritten: 90, durationMs: 5 }));
     push(ev(WORKER_MSG.RUN_COMPLETED, { stages: [] }));
     await flushPromises();
-    expect(useInsightStore().scr).toBe('inventory');
+    expect(useInsightStore().scr).toBe('overview');
     w.unmount();
   });
 });

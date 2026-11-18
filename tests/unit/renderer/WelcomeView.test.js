@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // Welcome screen on real data (FR-001..FR-003): native dialog, drop zone,
-// git check, recents with open/remove, neutral score chip.
+// git check, recents with open/remove, no score chip without a snapshot
+// (real chips: healthScoreLanding.test.js).
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
@@ -57,7 +58,7 @@ describe('WelcomeView.vue', () => {
     delete window.insight;
   });
 
-  it('lists real recents with path, last-analysed time and a neutral dash chip', async () => {
+  it('lists real recents with path and last-analysed time, and no score chip without a snapshot', async () => {
     window.insight = makeBridge();
     const w = mountWelcome();
     await flushPromises();
@@ -67,12 +68,8 @@ describe('WelcomeView.vue', () => {
     expect(text).toContain('ledger-web');
     expect(text).toContain('2h ago');
     expect(text).not.toContain('infra-terraform');
-    const chips = w.findAll('[title="Health score"]');
-    expect(chips.length).toBe(2);
-    for (const c of chips) {
-      expect(c.text()).toBe('—');
-      expect(c.attributes('style')).toContain('--om-tone-neutral-bg');
-    }
+    expect(w.findAll('[data-recent]')).toHaveLength(2);
+    expect(w.findAll('[title="Health score"]')).toHaveLength(0);
     w.unmount();
   });
 
@@ -88,14 +85,14 @@ describe('WelcomeView.vue', () => {
     w.unmount();
   });
 
-  it('lands on Size & Inventory when a recent is already analysed for its HEAD', async () => {
+  it('lands on Overview when a recent is already analysed for its HEAD', async () => {
     window.insight = makeBridge();
     window.insight.repo.openPath = vi.fn(async () => ({ ok: true, status: 'ready', repo: REPO, run: { runId: 1, status: 'done' } }));
     const w = mountWelcome();
     await flushPromises();
     await w.find('[data-recent]').trigger('click');
     await flushPromises();
-    expect(useInsightStore().scr).toBe('inventory');
+    expect(useInsightStore().scr).toBe('overview');
     w.unmount();
   });
 

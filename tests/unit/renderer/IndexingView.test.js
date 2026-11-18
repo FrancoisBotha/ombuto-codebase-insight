@@ -143,14 +143,14 @@ describe('IndexingView.vue', () => {
     w.unmount();
   });
 
-  it('the end of a run lands on Size & Inventory', async () => {
+  it('the end of a run lands on Overview', async () => {
     const w = await mountIndexing();
     push(ev(WORKER_MSG.RUN_STARTED, { stages: STAGES }));
     push(ev(WORKER_MSG.STAGE_COMPLETED, { stage: 'extract_files', label: 'Extract files', rowsWritten: 600, durationMs: 10 }));
     for (const s of STAGES.slice(1)) push(ev(WORKER_MSG.STAGE_SKIPPED, { stage: s.id, label: s.label, reason: 'not implemented' }));
     push(ev(WORKER_MSG.RUN_COMPLETED, { stages: [] }));
     await flushPromises();
-    expect(useInsightStore().scr).toBe('inventory');
+    expect(useInsightStore().scr).toBe('overview');
     w.unmount();
   });
 

@@ -1,6 +1,7 @@
 // The renderer's single data seam. Every view reads its data from here and
 // nowhere else. Welcome and Indexing (epic 1 FR-001..FR-004, FR-006) and Size &
-// Inventory / Files (FR-007, FR-008, FR-015), Complexity (epic 2 FR-013, FR-014),
+// Inventory / Files (FR-007, FR-008, FR-015), the health score pill and chips
+// (epic 5 FR-032), Complexity (epic 2 FR-013, FR-014),
 // Hotspots (epic 3 FR-020, FR-021) and the git history status and Files History
 // tab (epic 3 FR-022, FR-023), Commit History (epic 4 FR-027) and ownership /
 // blame (epic 4 FR-026, FR-028) are real: their exports call the preload
@@ -40,6 +41,18 @@ export const refreshRepo = () =>
 
 /** Title bar / sidebar / status bar facts for the open repo, or null. */
 export const getRepoInfo = () => bridge()?.repo?.info() ?? Promise.resolve(null);
+
+/**
+ * FR-032: the health score (score, tone, label) for the sidebar pill and the
+ * Welcome recent rows. No argument: the open repo; a repoId: that recent's
+ * latest snapshot. Null when the repo has no report_snapshot (never analysed,
+ * load stage not run) or there is no bridge.
+ */
+export const getHealthScore = (repoId) => {
+  const score = bridge()?.repo?.score;
+  if (typeof score !== 'function') return Promise.resolve(null);
+  return Promise.resolve(repoId === undefined ? score() : score(repoId)).then((r) => r ?? null, () => null);
+};
 
 /** FR-003: recent repositories, most recently opened first. */
 export const listRecents = () => bridge()?.recents?.list() ?? Promise.resolve([]);

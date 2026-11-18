@@ -104,7 +104,7 @@ describe('sidebar repo switcher', () => {
     expect(window.insight.repo.openPath).not.toHaveBeenCalled();
   });
 
-  it('choosing another recent calls repoStore.openPath(path) and lands on Size & Inventory', async () => {
+  it('choosing another recent calls repoStore.openPath(path) and lands on Overview', async () => {
     const w = await mountSidebar();
     const repoStore = useRepoStore();
     const spy = vi.spyOn(repoStore, 'openPath');
@@ -115,7 +115,7 @@ describe('sidebar repo switcher', () => {
     expect(spy).toHaveBeenCalledWith(BETA.path);
     expect(window.insight.repo.openPath).toHaveBeenCalledWith(BETA.path);
     expect(repoStore.repo.repoId).toBe('rb');
-    expect(useInsightStore().scr).toBe('inventory');
+    expect(useInsightStore().scr).toBe('overview');
     expect(w.find('[data-repo-switcher]').exists()).toBe(false);
     expect(w.find('[data-sidebar-repo]').text()).toBe('beta');
   });
@@ -193,6 +193,7 @@ describe('switching repo resets renderer state keyed to the old repo', () => {
     const repoStore = useRepoStore();
     const insight = useInsightStore();
     await repoStore.setOpened({ ok: true, status: 'ready', repo: ALPHA, run: { runId: 1, status: 'done' } });
+    insight.go('inventory');
     insight.setState({ fsel: 'src/alpha.js', topen: { src: true }, tq: 'alp', palFiles: [{ path: 'src/alpha.js' }], cxSel: 'alphaFn', unitLang: 'ts' });
     await flushPromises();
     const callsBefore = window.insight.inventory.summary.mock.calls.length;
@@ -206,7 +207,11 @@ describe('switching repo resets renderer state keyed to the old repo', () => {
     expect(insight.state.palFiles).toBeUndefined();
     expect(insight.state.cxSel).toBeUndefined();
     expect(insight.state.unitLang).toBeUndefined();
-    // Size & Inventory → Size & Inventory: the view reloads for the new repo.
+    // The switch lands on Overview (epic 5 FR-032); Size & Inventory then
+    // reloads for the new repo.
+    expect(insight.scr).toBe('overview');
+    insight.go('inventory');
+    await flushPromises();
     expect(window.insight.inventory.summary.mock.calls.length).toBeGreaterThan(callsBefore);
     expect(w.find('[data-sidebar-repo]').text()).toBe('beta');
     expect(w.text()).not.toContain('alpha');
