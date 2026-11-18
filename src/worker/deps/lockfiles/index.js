@@ -1,8 +1,9 @@
 // Lockfile format registry (DEPHL-001, FR-049).
 //
 // Each format is `{ format, ecosystem, match, manifest, parse }`:
-//   format     raw_lockfile.format (package-lock | yarn | pnpm | poetry | requirements | cargo …)
-//   ecosystem  raw_lockfile.ecosystem (npm | pypi | crates …)
+//   format     raw_lockfile.format (package-lock | yarn | pnpm | poetry | requirements | cargo |
+//              go.sum | nuget-lock | gradle | maven)
+//   ecosystem  raw_lockfile.ecosystem (npm | pypi | crates | go | nuget | maven)
 //   match      (fileName) => boolean, the lockfile's base name
 //   manifest   sibling manifest file name read for direct/dev flags, or null
 //   parse      (text, { path, manifestText }) => [{ package, version, isDirect, isDev }]
@@ -10,15 +11,35 @@
 //              Throws on a malformed lockfile; manifestText is null when the
 //              manifest is missing.
 //
-// The deps_secrets stage only talks to a registry, so a new format (DEPHL-002:
-// go.sum, nuget-lock, gradle, maven) is added by appending to LOCKFILE_FORMATS
-// without touching the stage.
+// The deps_secrets stage only talks to a registry, so a new format is added by
+// appending to LOCKFILE_FORMATS without touching the stage. DEPHL-002 added
+// go.sum, nuget-lock, gradle and maven this way.
+//
+// Follow-ups (formats or cases left incomplete by DEPHL-002):
+//   - gradle: only the single-file gradle.lockfile (Gradle 6.0+) is read. The
+//     legacy per-configuration gradle/dependency-locks/*.lockfile layout and
+//     settings-gradle.lockfile / buildscript-gradle.lockfile are not matched.
+//     Direct dependencies come from a sibling Groovy build.gradle only;
+//     build.gradle.kts and version catalogs (libs.versions.toml) are not read,
+//     because a format has a single manifest name. Supporting them needs the
+//     registry to accept several manifest names, a stage change.
+//   - maven: pom.xml is a manifest, not a lockfile, so only the pom's own
+//     direct <dependencies> are listed, no transitive ones. Versions managed by
+//     an imported BOM or by the parent pom, properties defined in the parent,
+//     and version ranges are skipped (the count is logged per pom); resolving
+//     them needs the parent/BOM poms or Maven's resolver.
+//   - nuget-lock: only packages.lock.json is matched, not a custom
+//     NuGetLockFilePath (packages.<project>.lock.json).
 import { parsePackageLock } from './packageLock.js';
 import { parseYarnLock } from './yarnLock.js';
 import { parsePnpmLock } from './pnpmLock.js';
 import { parsePoetryLock } from './poetryLock.js';
 import { parseRequirements } from './requirements.js';
 import { parseCargoLock } from './cargoLock.js';
+import { parseGoSum } from './goSum.js';
+import { parseNugetLock } from './nugetLock.js';
+import { parseGradleLock } from './gradleLock.js';
+import { parseMavenPom } from './mavenPom.js';
 
 const exactName = (name) => (fileName) => fileName === name;
 
@@ -41,6 +62,23 @@ export const LOCKFILE_FORMATS = Object.freeze([
     parse: parseRequirements,
   }),
   Object.freeze({ format: 'cargo', ecosystem: 'crates', match: exactName('Cargo.lock'), manifest: 'Cargo.toml', parse: parseCargoLock }),
+  // DEPHL-002
+  Object.freeze({ format: 'go.sum', ecosystem: 'go', match: exactName('go.sum'), manifest: 'go.mod', parse: parseGoSum }),
+  Object.freeze({
+    format: 'nuget-lock',
+    ecosystem: 'nuget',
+    match: exactName('packages.lock.json'),
+    manifest: null,
+    parse: parseNugetLock,
+  }),
+  Object.freeze({
+    format: 'gradle',
+    ecosystem: 'maven',
+    match: exactName('gradle.lockfile'),
+    manifest: 'build.gradle',
+    parse: parseGradleLock,
+  }),
+  Object.freeze({ format: 'maven', ecosystem: 'maven', match: exactName('pom.xml'), manifest: null, parse: parseMavenPom }),
 ]);
 
 function validate(def) {

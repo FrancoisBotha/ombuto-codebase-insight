@@ -171,7 +171,19 @@ describe('deps_secrets stage: lockfile extraction', () => {
   });
 
   it('exposes a format registry the stage uses, so new formats need no stage change', () => {
-    expect(LOCKFILE_FORMATS.map((f) => f.format)).toEqual(['package-lock', 'yarn', 'pnpm', 'poetry', 'requirements', 'cargo']);
+    expect(LOCKFILE_FORMATS.map((f) => f.format)).toEqual([
+      'package-lock',
+      'yarn',
+      'pnpm',
+      'poetry',
+      'requirements',
+      'cargo',
+      // DEPHL-002
+      'go.sum',
+      'nuget-lock',
+      'gradle',
+      'maven',
+    ]);
     expect(defaultLockfileRegistry.formatForPath('a/b/Cargo.lock').format).toBe('cargo');
     expect(defaultLockfileRegistry.formatForPath('requirements-prod.txt').format).toBe('requirements');
     expect(defaultLockfileRegistry.formatForPath('docs/requirements.md')).toBeNull();
@@ -185,7 +197,8 @@ describe('deps_secrets stage: lockfile extraction', () => {
         { package: 'github.com/pkg/errors', version: text.trim(), isDirect: manifestText.includes('pkg/errors'), isDev: false },
       ],
     };
-    const registry = createLockfileRegistry([...LOCKFILE_FORMATS, goSum]);
+    // Swap the built-in go.sum parser (DEPHL-002) for the stub.
+    const registry = createLockfileRegistry([...LOCKFILE_FORMATS.filter((f) => f.format !== 'go.sum'), goSum]);
     seedCommit(db, {
       commitSha: COMMIT_A,
       files: [
