@@ -6,7 +6,9 @@
 // The metric ids are the prototype's (S.metric: 'cxc', 'churn', 'cx', 'age',
 // 'own', 'bugs') so deep links and the Overview's sample mini treemap keep
 // working; `key` is the query's metric (src/shared/history/hotspotMetrics.js).
-// Ownership is Epic 4: it is listed, disabled.
+// Ownership (epic 4 FR-026) ranks by ownershipScore (top owner share / bus
+// factor, 0..1, higher = more siloed); its label shows the top owner's share
+// and the bus factor.
 import { hierarchy, treemap as d3treemap, treemapSquarify } from 'd3-hierarchy';
 import { HEAT, AGE, ramp, lum } from './color.js';
 
@@ -21,13 +23,21 @@ export function formatCodeAge(days) {
   return `${(d / 365.25).toFixed(1)} y`;
 }
 
+/** Ownership tile / ranked-list label: "93% top · bf 1" (score as % when the file's share is missing). */
+function formatOwnership(v, f) {
+  const share = f?.topOwnerShare;
+  if (share === null || share === undefined || !Number.isFinite(share)) return `${Math.round(v * 100)}%`;
+  const bf = f?.busFactor;
+  return `${Math.round(share * 100)}% top` + (bf === null || bf === undefined ? '' : ` · bf ${bf}`);
+}
+
 /** Metric switcher entries, in the prototype's order. */
 export const HOTSPOT_VIEW_METRICS = Object.freeze([
   { id: 'cxc', key: 'churn_x_complexity', label: 'Churn × Complexity', lo: 'low', hi: 'high risk', sqrt: true, fmt: (v) => num(v) },
   { id: 'churn', key: 'churn', label: 'Churn', lo: 'stable', hi: 'frequent', fmt: (v) => `${num(v)} commits` },
   { id: 'cx', key: 'complexity', label: 'Complexity', lo: 'simple', hi: 'complex', fmt: (v) => `cc ${num(v)}` },
   { id: 'age', key: 'code_age', label: 'Code Age', lo: 'new', hi: 'old', age: true, fmt: (v) => formatCodeAge(v) },
-  { id: 'own', key: null, label: 'Ownership', disabled: true, note: 'Ownership: Not analysed yet (Epic 4)' },
+  { id: 'own', key: 'ownership', label: 'Ownership', lo: 'shared', hi: 'siloed', fmt: (v, f) => formatOwnership(v, f) },
   { id: 'bugs', key: 'bug_fixes', label: 'Bug Fixes', lo: 'few', hi: 'bug-prone', fmt: (v) => `${num(v)} fixes` },
 ]);
 
@@ -40,7 +50,7 @@ export function resolveHotspotMetric(id) {
 /** A file's value for `metric`, formatted; '—' when unknown (no history). */
 export function formatMetricValue(metric, file) {
   const v = file?.metrics?.[metric.key];
-  return v === null || v === undefined ? '—' : metric.fmt(v);
+  return v === null || v === undefined ? '—' : metric.fmt(v, file);
 }
 
 // Tile colour for files with no value (history unavailable).

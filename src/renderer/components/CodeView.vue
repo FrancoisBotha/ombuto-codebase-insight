@@ -25,7 +25,7 @@ const props = defineProps({
   hlKey: { type: [Number, String], default: 0 },
   /** (lineNo) => heat 0..1 from the file's functions (lib/complexityHeat.js); null = prototype heuristic. */
   heat: { type: Function, default: null },
-  /** (lineNo) => age in days, for the blame strip (variant "file"); null = no blame yet. */
+  /** (lineNo) => { bg, tip } | null for the blame-age strip (variant "file", lib/ownershipModel.js blameLineFn); null = no blame. */
   blame: { type: Function, default: null },
   /** raw_blob.language id (see lib/codeLanguage.js); unknown ids render as plain text. */
   language: { type: String, default: 'typescript' },
@@ -54,10 +54,6 @@ function lineHeat(v, line) {
   if (props.heat) return props.heat(lineNo(v, line.from));
   return heatOf(v.state.doc.sliceString(line.from, line.to));
 }
-function ageBg(age) {
-  if (age === null) return 'var(--om-inset)'; // no blame data yet (git history arrives in a later epic)
-  return age < 7 ? '#6dd4a0' : age < 60 ? '#4fa077' : age < 365 ? '#444c56' : '#2d333b';
-}
 
 class HeatMarker extends GutterMarker {
   constructor(heat) { super(); this.heat = heat; }
@@ -74,14 +70,16 @@ class HeatMarker extends GutterMarker {
     return wrap;
   }
 }
+// Blame-age strip: colour and tooltip come from the `blame` prop; a line
+// without blame gets the inset colour.
 class AgeMarker extends GutterMarker {
-  constructor(age) { super(); this.age = age; }
-  eq(o) { return o.age === this.age; }
+  constructor(mark) { super(); this.bg = mark?.bg ?? 'var(--om-inset)'; this.tip = mark?.tip ?? 'No blame for this line'; }
+  eq(o) { return o.bg === this.bg && o.tip === this.tip; }
   toDOM() {
     const el = document.createElement('span');
     el.className = 'cv-age-bar';
-    el.style.background = ageBg(this.age);
-    el.title = this.age === null ? 'Blame not analysed yet' : this.age ? (this.age < 1 ? 'today' : this.age + ' days ago') : '';
+    el.style.background = this.bg;
+    el.title = this.tip;
     return el;
   }
 }

@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 // Hotspots screen on real data (epic 3 FR-020, FR-021): the treemap (area =
 // LOC, colour = metric) with folder frames, legend and ranked list from the
-// hotspots:summary IPC query; the metric switcher (Ownership disabled, Epic 4);
-// tile selection and the inspector from hotspots:file-timeline with the
-// 26-week change timeline; the "heuristic" fix-commit tooltip; "Not analysed
-// yet" for ownership cells; no sample data for co-change / Explain; Open File;
+// hotspots:summary IPC query; the metric switcher (Ownership is enabled by
+// OWNHI-005, see HotspotsView.ownership.test.js); tile selection and the
+// inspector from hotspots:file-timeline with the 26-week change timeline; the
+// "heuristic" fix-commit tooltip; no sample data for co-change / Explain; Open File;
 // no Prototype banner; and the deleted hotspots mock.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import fs from 'node:fs';
@@ -161,18 +161,14 @@ describe('HotspotsView on real data', () => {
     wrapper.unmount();
   });
 
-  it('offers the five metrics with Ownership disabled and re-queries on switch (AC2)', async () => {
+  it('offers the six metrics and re-queries on switch (AC2)', async () => {
     const api = bridge();
     const { wrapper, store } = mountView();
     await flushPromises();
     const buttons = wrapper.findAll('[data-test="hs-metric"]');
     expect(buttons.map((b) => b.text())).toEqual(['Churn × Complexity', 'Churn', 'Complexity', 'Code Age', 'Ownership', 'Bug Fixes']);
-    const own = buttons.find((b) => b.text() === 'Ownership');
-    expect(own.attributes('disabled')).toBeDefined();
-    expect(own.attributes('title')).toMatch(/Not analysed yet/);
-    await own.trigger('click');
-    expect(store.state.metric).toBe('cxc');
-    for (const [label, key] of [['Churn', 'churn'], ['Complexity', 'complexity'], ['Code Age', 'code_age'], ['Bug Fixes', 'bug_fixes']]) {
+    for (const b of buttons) expect(b.attributes('disabled')).toBeUndefined();
+    for (const [label, key] of [['Churn', 'churn'], ['Complexity', 'complexity'], ['Code Age', 'code_age'], ['Ownership', 'ownership'], ['Bug Fixes', 'bug_fixes']]) {
       await wrapper.findAll('[data-test="hs-metric"]').find((b) => b.text() === label).trigger('click');
       await flushPromises();
       expect(api.hotspots.summary).toHaveBeenLastCalledWith({ metric: key });
@@ -181,10 +177,10 @@ describe('HotspotsView on real data', () => {
     wrapper.unmount();
   });
 
-  it('a deep link to the Ownership metric falls back to Churn × Complexity', async () => {
+  it('a deep link to an unknown metric falls back to Churn × Complexity', async () => {
     const api = bridge();
     const pinia = createPinia();
-    useInsightStore(pinia).setState({ metric: 'own' });
+    useInsightStore(pinia).setState({ metric: 'nope' });
     const wrapper = mount(HotspotsView, { global: { plugins: [pinia], directives: { hover: {} } } });
     await flushPromises();
     expect(api.hotspots.summary).toHaveBeenCalledWith({ metric: 'churn_x_complexity' });
@@ -225,12 +221,11 @@ describe('HotspotsView on real data', () => {
     wrapper.unmount();
   });
 
-  it('shows Not analysed yet for ownership cells and no sample co-change or Explain data (AC5)', async () => {
+  it('shows — for ownership cells without an ownership bridge, and no sample co-change or Explain data (AC5)', async () => {
     bridge();
     const { wrapper } = mountView();
     await flushPromises();
-    for (const k of ['Authors', 'Top owner', 'Bus factor']) expect(cell(wrapper, k).text()).toContain('Not analysed yet');
-    expect(wrapper.find('[data-test="hs-authors"]').text()).toContain('Not analysed yet');
+    for (const k of ['Authors', 'Top owner', 'Bus factor']) expect(cell(wrapper, k).text()).toContain('—');
     const co = wrapper.find('[data-test="hs-cochange"]');
     expect(co.text()).toContain('Changes Together With');
     expect(co.text()).toContain('Not analysed yet');

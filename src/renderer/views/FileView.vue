@@ -6,7 +6,11 @@
 // (FR-016); store.openFileAt(path, startLine, endLine) scrolls to and
 // highlights a function's lines (FR-017). The History tab shows monthly change
 // bars and the commits that touched the file from files:history (FR-022), or
-// "History unavailable" with the reason from history:status (FR-023).
+// "History unavailable" with the reason from history:status (FR-023). The
+// code pane's 4px blame-age strip comes from files:blame (epic 4 FR-028),
+// coloured new → old with design tokens and a date / author tooltip per line
+// (src/renderer/lib/ownershipModel.js); its legend says "history unavailable"
+// or "—" when the file has no blame.
 // Dependencies and the AI summary arrive in later epics; their panels show
 // "Not analysed yet" (FR-010).
 import { computed, onMounted, ref, watch } from 'vue';
@@ -15,10 +19,11 @@ import OmButton from '../components/ds/OmButton.vue';
 import CodeView from '../components/CodeView.vue';
 import { tabs } from '../lib/viewHelpers.js';
 import HistoryUnavailable from '../components/HistoryUnavailable.vue';
-import { fetchFileTree, fetchFileContent, fetchFileMetrics, fetchFileHistory, fetchHistoryStatus } from '../data/insightData.js';
+import { fetchFileTree, fetchFileContent, fetchFileMetrics, fetchFileHistory, fetchHistoryStatus, fetchBlameStrip } from '../data/insightData.js';
 import { historyUnavailable, monthBars, commitRows } from '../lib/historyModel.js';
 import { languageLabel, fileIcon } from '../lib/codeLanguage.js';
 import { lineHeatFn, DEFAULT_HEAT_THRESHOLDS } from '../lib/complexityHeat.js';
+import { BLAME_AGE_BUCKETS, blameLineFn, blameStripNote } from '../lib/ownershipModel.js';
 
 const NOT_YET = 'Not analysed yet';
 const NOT_MEASURED = 'Not measured';
@@ -35,6 +40,8 @@ const S = store.state;
 const tree = ref(null);
 const file = ref(null);
 const metrics = ref(null);
+/** files:blame answer for the open file's blame-age strip. */
+const blameStrip = ref(null);
 const loading = ref(false);
 /** files:history answer for the History tab, and history:status beside it. */
 const history = ref(null);
@@ -50,12 +57,13 @@ watch(
   () => S.fsel,
   async (fp) => {
     const s = ++seq;
-    if (!fp) { file.value = null; metrics.value = null; loading.value = false; return; }
+    if (!fp) { file.value = null; metrics.value = null; blameStrip.value = null; loading.value = false; return; }
     loading.value = true;
-    const [res, m] = await Promise.all([fetchFileContent(fp), fetchFileMetrics(fp)]);
+    const [res, m, b] = await Promise.all([fetchFileContent(fp), fetchFileMetrics(fp), fetchBlameStrip(fp).catch(() => null)]);
     if (s !== seq) return;
     file.value = res;
     metrics.value = m;
+    blameStrip.value = b;
     loading.value = false;
   },
   { immediate: true },
@@ -97,6 +105,13 @@ const hl = computed(() => {
 
 /** Per-line heat from the file's functions; all zero until the Transform stage has run. */
 const heat = computed(() => lineHeatFn(metrics.value?.functions || [], thresholds.value));
+
+/** Blame strip: (lineNo) => { bg, tip } for the open file, null without blame. */
+const blame = computed(() => blameLineFn(blameStrip.value));
+const blameLegend = computed(() => ({
+  swatches: BLAME_AGE_BUCKETS.map((b) => ({ color: b.color, tip: b.label })),
+  note: blameStripNote(blameStrip.value),
+}));
 
 const fl = computed(() => {
   const fp = S.fsel || '';
@@ -255,7 +270,7 @@ const collapseAll = () => store.setState({ topen: Object.fromEntries(allDirs(tre
         <div style="flex:1;min-width:0;display:flex;flex-direction:column;min-height:0;background:var(--om-inset)">
           <div style="display:flex;align-items:center;gap:16px;padding:6px 14px;border-bottom:1px solid var(--om-border);font-size:.64rem;color:var(--om-text-muted)">
             <span style="display:flex;align-items:center;gap:5px"><span style="width:12px;height:6px;border-radius:1px;background:#b8553c"></span>Complexity per line</span>
-            <span style="display:flex;align-items:center;gap:5px">Blame age <span style="width:6px;height:10px;background:#6dd4a0"></span><span style="width:6px;height:10px;background:#4fa077"></span><span style="width:6px;height:10px;background:#444c56"></span><span style="width:6px;height:10px;background:#2d333b"></span> new → old · {{ NOT_YET.toLowerCase() }}</span>
+            <span data-test="blame-legend" style="display:flex;align-items:center;gap:5px">Blame age <span v-for="b in blameLegend.swatches" :key="b.color" data-test="blame-swatch" :title="b.tip" :style="{ width: '6px', height: '10px', background: b.color }"></span> new → old<template v-if="blameLegend.note"> · <span :title="blameLegend.note === '—' ? 'No blame for this file (binary, generated, empty, or blame failed)' : undefined">{{ blameLegend.note }}</span></template></span>
             <span style="margin-left:auto;font-family:var(--font-mono)">⌘G go to line · ⌘F find</span>
           </div>
           <div v-if="fl.state !== 'code'" style="flex:1;min-height:0;overflow:auto;padding:6px 0;font-family:var(--font-mono);font-size:.74rem;line-height:1.7">
@@ -263,7 +278,7 @@ const collapseAll = () => store.setState({ topen: Object.fromEntries(allDirs(tre
           </div>
           <div v-else style="flex:1;min-height:0;display:flex;flex-direction:column;font-family:var(--font-mono);font-size:.74rem;line-height:1.7">
             <div style="flex:1;min-height:0">
-              <CodeView variant="file" :code="fl.code" :start="1" :language="fl.lang" :heat="heat" :hl-a="hl.a" :hl-b="hl.b" :hl-key="hl.key" />
+              <CodeView variant="file" :code="fl.code" :start="1" :language="fl.lang" :heat="heat" :blame="blame" :hl-a="hl.a" :hl-b="hl.b" :hl-key="hl.key" />
             </div>
           </div>
         </div>

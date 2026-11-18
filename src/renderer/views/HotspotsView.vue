@@ -11,22 +11,25 @@
 // inspector's change timeline say "History unavailable" with the reason, the
 // history metrics are disabled, and the ranking falls back to Complexity (the
 // stored metric choice is kept for when history returns).
-// Out of scope here: Ownership, authors and bus factor (Epic 4, "Not analysed
-// yet", Ownership metric disabled), "Changes Together With" (Epic 6), Explain
-// This Hotspot (Epic 12) and the period select (Epic 14; analysis uses full
-// history).
+// Ownership (epic 4 FR-026): the Ownership metric ranks and recolours the
+// treemap from the summary; the inspector's Authors, Top owner and Bus factor
+// cells and Top Authors bars come from hotspots:file-ownership (git blame at
+// HEAD). Without history they say "History unavailable"; for a file that was
+// not blamed, "—" (src/renderer/lib/ownershipModel.js).
+// Out of scope here: "Changes Together With" (Epic 6), Explain This Hotspot
+// (Epic 12) and the period select (Epic 14; analysis uses full history).
 import { computed, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
-import { fetchHotspots, fetchFileTimeline, fetchHistoryStatus } from '../data/insightData.js';
+import { fetchHotspots, fetchFileTimeline, fetchFileOwnership, fetchHistoryStatus } from '../data/insightData.js';
 import {
   HOTSPOT_VIEW_METRICS, buildHotspotTreemap, formatCodeAge, formatMetricValue, resolveHotspotMetric,
 } from '../lib/hotspotTreemap.js';
 import { HISTORY_UNAVAILABLE, historyUnavailable } from '../lib/historyModel.js';
+import { ownershipCells, topAuthorBars } from '../lib/ownershipModel.js';
 import OmButton from '../components/ds/OmButton.vue';
 import OmBadge from '../components/ds/OmBadge.vue';
 import HistoryUnavailable from '../components/HistoryUnavailable.vue';
 
-const NOT_ANALYSED = 'Not analysed yet';
 const NO_HISTORY = HISTORY_UNAVAILABLE;
 const DASH = '—';
 const RANK_LIMIT = 10;
@@ -93,9 +96,27 @@ async function loadTimeline(p) {
   if (s === tlSeq) tl.value = r;
 }
 
+// The selected file's line ownership (Authors, Top owner, Bus factor, Top Authors).
+const own = ref(null);
+let ownSeq = 0;
+async function loadOwnership(p) {
+  const s = ++ownSeq;
+  if (!p) {
+    own.value = null;
+    return;
+  }
+  let r = null;
+  try {
+    r = await fetchFileOwnership(p);
+  } catch {
+    r = null;
+  }
+  if (s === ownSeq) own.value = r;
+}
+
 let started = false;
 watch(() => metric.value.key, (key) => { if (started && key !== requested) load(); });
-watch(selPath, (p) => loadTimeline(p));
+watch(selPath, (p) => { loadTimeline(p); loadOwnership(p); });
 onMounted(async () => {
   // Read the history status first so a history-less repo is queried by
   // complexity straight away rather than ranked by a null metric.
@@ -152,21 +173,31 @@ const hs = computed(() => {
   const hasHist = !off && (T ? T.historyAvailable : history);
   const hv = (v, fmt = num) => (!hasHist ? NO_HISTORY : v === null || v === undefined ? DASH : fmt(v));
   const src = T ?? sf;
+  const O = own.value && own.value.path === selPath.value ? own.value : null;
+  const ownOff = off || O?.historyAvailable === false;
+  const [authorsCell, ownerCell, busCell] = ownershipCells(O, { historyOff: ownOff })
+    .map(({ missing, ...c }) => ({ ...c, small: missing }));
   const cells = [
     { k: 'Churn', v: hv(src.churnCommits), u: 'commits · all history' },
     { k: 'Complexity', v: num(src.complexitySum), u: 'cyclomatic' },
     { k: 'Lines', v: num(src.loc), u: 'LOC' },
     { k: 'Code age', v: hv(src.codeAgeDays, formatCodeAge), u: 'since last change' },
-    { k: 'Authors', v: NOT_ANALYSED, u: 'Epic 4', na: true },
-    { k: 'Top owner', v: NOT_ANALYSED, u: 'Epic 4', na: true },
+    authorsCell,
+    ownerCell,
     { k: 'Fix commits', v: hv(src.fixCommits), u: 'heuristic', tip: fixTip },
-    { k: 'Bus factor', v: NOT_ANALYSED, u: 'Epic 4', na: true },
+    busCell,
     {
       k: 'Fix ratio',
       v: T ? hv(T.fixRatio, (r) => Math.round(r * 100) + '%') : hasHist ? DASH : NO_HISTORY,
       u: 'heuristic · of all changes', tip: fixTip,
     },
-  ].map((c) => ({ ...c, small: c.na || c.v === NO_HISTORY }));
+  ].map((c) => ({ ...c, small: c.small || c.v === NO_HISTORY }));
+
+  // Top Authors: bars when blamed; "History unavailable" without history; "—"
+  // when the file was not blamed or its ownership is unknown.
+  const authorBars = topAuthorBars(O, { historyOff: ownOff });
+  const authorsIssue = ownOff ? (off ? issue.value : historyUnavailable({ available: false, reason: null, message: null })) : null;
+  const authorsNote = authorsIssue || authorBars.length ? '' : DASH;
 
   let timeline = null;
   let months = [];
@@ -186,6 +217,9 @@ const hs = computed(() => {
     shownNote: tm.shown < tm.total ? `Showing the ${num(tm.shown)} largest of ${num(tm.total)} files` : '',
     f: { name: sf.path.split('/').pop(), path: sf.path, rank: `#${sf.rank} · ${m.label}` },
     cells,
+    authors: authorBars,
+    authorsIssue,
+    authorsNote,
     timeline,
     // The inspector timeline's "History unavailable" reason: the screen's
     // issue, or the not-analysed copy when only this file's query says so.
@@ -211,7 +245,7 @@ const hs = computed(() => {
   </div>
   <div v-if="hs.issue" data-test="hs-no-history" data-hotspots-history style="padding:6px 20px;border-bottom:1px solid var(--om-border);display:flex;flex-direction:column;gap:2px;flex-shrink:0">
     <HistoryUnavailable compact :title="hs.issue.title" :reason="hs.issue.reason" />
-    <span style="font-size:.7rem;color:var(--om-text-muted)">Churn, code age and bug fixes need the repository's git history. Ranking by complexity only.</span>
+    <span style="font-size:.7rem;color:var(--om-text-muted)">Churn, code age, ownership and bug fixes need the repository's git history. Ranking by complexity only.</span>
   </div>
   <div v-if="!hs.has" data-test="hs-empty" style="flex:1;display:flex;align-items:center;justify-content:center;padding:40px;font-size:.85rem;color:var(--om-text-muted)">
     <span v-if="hs.loading"><span class="mdi mdi-loading mdi-spin"></span> Loading hotspots…</span>
@@ -254,7 +288,7 @@ const hs = computed(() => {
         </div>
       </div>
       <div style="padding:12px 16px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 8px;border-bottom:1px solid var(--om-border)">
-        <div v-for="m in hs.cells" :key="m.k" data-test="hs-cell" :data-key="m.k" :title="m.tip || (m.na ? m.k + ': ' + m.v : undefined)" style="display:flex;flex-direction:column;gap:1px;min-width:0">
+        <div v-for="m in hs.cells" :key="m.k" data-test="hs-cell" :data-key="m.k" :title="m.tip || (m.small ? m.k + ': ' + m.v : undefined)" style="display:flex;flex-direction:column;gap:1px;min-width:0">
           <span style="font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);white-space:nowrap">{{ m.k }}<span v-if="m.tip" class="mdi mdi-information-outline" style="margin-left:3px"></span></span>
           <span :style="{ fontFamily: 'var(--font-mono)', fontSize: m.small ? '.68rem' : '.95rem', color: m.small ? 'var(--om-text-muted)' : 'var(--om-text-strong)' }">{{ m.v }}</span>
           <span style="font-size:.6rem;color:var(--om-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ m.u }}</span>
@@ -273,7 +307,13 @@ const hs = computed(() => {
       </div>
       <div data-test="hs-authors" style="padding:12px 16px;border-bottom:1px solid var(--om-border);display:flex;flex-direction:column;gap:7px">
         <span style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Top Authors</span>
-        <span style="font-size:.72rem;color:var(--om-text-muted)">Not analysed yet</span>
+        <div v-for="a in hs.authors" :key="a.key" data-test="hs-author" :title="a.tip" style="display:grid;grid-template-columns:90px minmax(0,1fr) 34px;gap:8px;align-items:center;font-size:.72rem">
+          <span style="font-family:var(--font-mono);color:var(--om-text-value);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ a.name }}</span>
+          <div style="height:4px;border-radius:2px;background:var(--om-inset);overflow:hidden"><div data-test="hs-author-bar" :style="{ height: '100%', width: a.w, background: 'var(--om-blue)' }"></div></div>
+          <span style="font-family:var(--font-mono);text-align:right;color:var(--om-text-muted)">{{ a.pct }}</span>
+        </div>
+        <HistoryUnavailable v-if="hs.authorsIssue" compact :title="hs.authorsIssue.title" :reason="hs.authorsIssue.reason" />
+        <span v-else-if="hs.authorsNote" data-test="hs-authors-note" :title="hs.authorsNote === '—' ? 'No blame for this file (binary, generated, empty, or blame failed)' : undefined" style="font-size:.72rem;color:var(--om-text-muted)">{{ hs.authorsNote }}</span>
       </div>
       <div data-test="hs-cochange" style="padding:12px 16px;border-bottom:1px solid var(--om-border);display:flex;flex-direction:column;gap:6px">
         <span style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Changes Together With</span>

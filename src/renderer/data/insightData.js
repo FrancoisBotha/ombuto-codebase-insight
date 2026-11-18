@@ -2,7 +2,8 @@
 // nowhere else. Welcome and Indexing (epic 1 FR-001..FR-004, FR-006) and Size &
 // Inventory / Files (FR-007, FR-008, FR-015), Complexity (epic 2 FR-013, FR-014),
 // Hotspots (epic 3 FR-020, FR-021) and the git history status and Files History
-// tab (epic 3 FR-022, FR-023) and Commit History (epic 4 FR-027) are real: their exports call the preload
+// tab (epic 3 FR-022, FR-023), Commit History (epic 4 FR-027) and ownership /
+// blame (epic 4 FR-026, FR-028) are real: their exports call the preload
 // bridge (window.insight.*, read-only IPC against main and the per-repo
 // insight.db). The other screens still re-export sample data from
 // src/renderer/mock/ until their tickets wire them. See
@@ -210,6 +211,32 @@ export async function fetchFileTimeline(filePath) {
   const api = bridge()?.hotspots;
   if (!api?.fileTimeline) return null;
   return (await api.fileTimeline(filePath)) ?? null;
+}
+
+// --- Ownership: Hotspots inspector authors and the Files blame strip (epic 4) --
+
+/** Authors listed in the Hotspots inspector's Top Authors bars. */
+export const TOP_AUTHORS_LIMIT = 5;
+
+/**
+ * FR-026: one file's line ownership (author count, bus factor, top owner and
+ * the top authors), or null. `blamed` is false without history or blame.
+ */
+export async function fetchFileOwnership(filePath) {
+  const api = bridge()?.hotspots;
+  if (!api?.fileOwnership) return null;
+  return (await api.fileOwnership(filePath, { limit: TOP_AUTHORS_LIMIT })) ?? null;
+}
+
+/**
+ * FR-028: the Files blame-age strip for one file (blamed line ranges with
+ * commit, authored time and author), or null. `blamed` is false without
+ * history or blame.
+ */
+export async function fetchBlameStrip(filePath) {
+  const api = bridge()?.files;
+  if (!api?.blame) return null;
+  return (await api.blame(filePath)) ?? null;
 }
 
 // --- Commit History: read-only IPC (epic 4 FR-027) -----------------------------
