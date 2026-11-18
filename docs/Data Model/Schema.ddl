@@ -316,10 +316,10 @@ CREATE TABLE metric_file (
     bus_factor      INTEGER,                -- fewest authors owning >= 50% of lines; NULL = not analysed yet
     top_owner_id    INTEGER REFERENCES raw_author(id),
     top_owner_share REAL,                   -- 0..1
-    todo_count      INTEGER,                -- NULL = not analysed yet
-    undocumented_exports INTEGER,           -- NULL = not analysed yet
+    todo_count      INTEGER,                -- raw_todo rows of the blob; NULL = not analysed (unparsed, generated or vendored)
+    undocumented_exports INTEGER,           -- exported raw_symbol rows with has_doc = 0; NULL as todo_count
     is_test         INTEGER NOT NULL,       -- from path conventions (test folders, *.test.*, *_test.*, ...)
-    has_test        INTEGER,                -- some test file maps to this file; NULL = not analysed yet
+    has_test        INTEGER,                -- a test maps to it by name or imports it (rules: src/worker/transform/testMapping.js); NULL = not analysed (test, non-code, generated or vendored file)
     PRIMARY KEY (commit_sha, path)
 );
 CREATE INDEX ix_metric_file_module ON metric_file(commit_sha, module_path);

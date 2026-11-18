@@ -7,7 +7,7 @@ import { WORKER_MSG } from '../../../src/shared/ipcChannels.js';
 import { runPipeline } from '../../../src/worker/stageRunner.js';
 import { STAGES } from '../../../src/worker/stages/index.js';
 import { transformStage, runTransform } from '../../../src/worker/stages/transform.js';
-import { makeTempDb, seedCommit, fakeBlobSha, COMMIT_A, COMMIT_B } from '../main/queries/seedInsightDb.js';
+import { makeTempDb, seedCommit, seedSymbol, fakeBlobSha, COMMIT_A, COMMIT_B } from '../main/queries/seedInsightDb.js';
 
 const JS_SRC = [
   '// header',
@@ -133,12 +133,16 @@ describe('transform stage', () => {
     expect(byPath['lib/util.py']).toMatchObject({ module_path: 'lib', language: 'python', loc: 3, function_count: 1, complexity_sum: 8, complexity_max: 8, is_test: 0 });
     expect(byPath['tests/app.test.js']).toMatchObject({ module_path: 'tests', language: 'javascript', loc: 1, function_count: 0, complexity_sum: 0, complexity_max: 0, is_test: 1 });
     expect(byPath['README.md']).toMatchObject({ module_path: '.', language: 'markdown', loc: 2, function_count: 0, is_test: 0 });
+    // Quality columns (CQUAL-005): parsed sources get counts; tests/app.test.js maps to src/app.js by name.
+    expect(byPath['src/app.js']).toMatchObject({ todo_count: 0, undocumented_exports: 0, has_test: 1 });
+    expect(byPath['lib/util.py']).toMatchObject({ todo_count: 0, undocumented_exports: 0, has_test: 0 });
+    expect(byPath['dist/bundle.min.js']).toMatchObject({ todo_count: null, undocumented_exports: null, has_test: null });
   });
 
-  it('writes NULL, not zeros, for the columns later epics fill', () => {
+  it('writes NULL, not zeros, for the history and ownership columns when there is no history', () => {
     run();
     for (const r of metricFiles()) {
-      for (const col of ['churn_commits', 'churn_lines', 'author_count', 'bus_factor', 'todo_count', 'undocumented_exports', 'has_test']) {
+      for (const col of ['churn_commits', 'churn_lines', 'author_count', 'bus_factor']) {
         expect(r[col], `${r.path}.${col}`).toBeNull();
       }
       expect(r.first_commit_at).toBeNull();
@@ -280,10 +284,10 @@ describe('transform stage · history columns', () => {
     expect(fileRow('src/app.js')).toMatchObject({ churn_commits: 3, churn_lines: 12, first_commit_at: 1000, last_commit_at: 3000 });
   });
 
-  it('leaves the other epics columns NULL when history is filled', () => {
+  it('leaves the ownership columns NULL when history is filled but nothing was blamed', () => {
     run(0);
     const r = fileRow('src/app.js');
-    for (const col of ['author_count', 'bus_factor', 'top_owner_id', 'todo_count', 'undocumented_exports', 'has_test']) {
+    for (const col of ['author_count', 'bus_factor', 'top_owner_id']) {
       expect(r[col], col).toBeNull();
     }
   });
@@ -321,6 +325,94 @@ describe('transform stage · history columns', () => {
     run(0);
     const before = db.prepare('SELECT * FROM metric_file ORDER BY path').all();
     run(0);
+    expect(db.prepare('SELECT * FROM metric_file ORDER BY path').all()).toEqual(before);
+  });
+});
+
+// --- quality columns (CQUAL-005, FR-046) ---------------------------------------
+
+describe('transform stage · todo_count, undocumented_exports, has_test', () => {
+  let t;
+  let db;
+  const sha = (p) => fakeBlobSha(`${COMMIT_A}:${p}`);
+  const QFILES = [
+    { path: 'src/app.js', content: 'export function a() {}\n' },
+    { path: 'src/helper.js', content: 'export const h = 1;\n' },
+    { path: 'src/lonely.js', content: 'export const l = 1;\n' },
+    { path: 'src/broken.js', content: 'export function (\n' },
+    { path: 'tests/app.test.js', content: "import { h } from '../src/helper.js';\n" },
+    { path: 'vendor/lib.js', content: '// TODO vendored\n', generated: true },
+    { path: 'README.md', content: '# hi\n' },
+  ];
+  const parsed = ['src/app.js', 'src/helper.js', 'src/lonely.js', 'tests/app.test.js', 'vendor/lib.js'];
+
+  beforeEach(() => {
+    t = makeTempDb();
+    db = t.db;
+    seedCommit(db, { commitSha: COMMIT_A, files: QFILES, runStatus: null });
+    for (const p of parsed) db.prepare("UPDATE raw_blob SET parse_status = 'parsed' WHERE blob_sha = ?").run(sha(p));
+    db.prepare("UPDATE raw_blob SET parse_status = 'error', parse_error = 'syntax' WHERE blob_sha = ?").run(sha('src/broken.js'));
+    const todo = db.prepare('INSERT INTO raw_todo (blob_sha, line, tag, text) VALUES (?, ?, ?, ?)');
+    todo.run(sha('src/app.js'), 3, 'TODO', 'a');
+    todo.run(sha('src/app.js'), 7, 'FIXME', 'b');
+    todo.run(sha('src/helper.js'), 1, 'HACK', 'c');
+    todo.run(sha('vendor/lib.js'), 1, 'TODO', 'vendored');
+    const sym = (p, name, { isExported = true, hasDoc = false } = {}) =>
+      seedSymbol(db, { blobSha: sha(p), kind: 'function', name, isExported, hasDoc });
+    sym('src/app.js', 'a');
+    sym('src/app.js', 'b', { hasDoc: true });
+    sym('src/app.js', 'c');
+    sym('src/app.js', 'priv', { isExported: false });
+    sym('src/helper.js', 'h', { hasDoc: true });
+    sym('vendor/lib.js', 'v');
+    db.prepare("INSERT INTO raw_import (blob_sha, specifier, kind, imported_names, line) VALUES (?, '../src/helper.js', 'static', '[\"h\"]', 1)").run(
+      sha('tests/app.test.js'),
+    );
+  });
+
+  afterEach(() => t.cleanup());
+
+  const run = () => db.transaction(() => runTransform({ db, commitSha: COMMIT_A }))();
+  const fileRow = (p) => db.prepare('SELECT * FROM metric_file WHERE commit_sha = ? AND path = ?').get(COMMIT_A, p);
+
+  it('todo_count is the number of raw_todo rows of the file blob (0 for a parsed file with none)', () => {
+    run();
+    expect(fileRow('src/app.js').todo_count).toBe(2);
+    expect(fileRow('src/helper.js').todo_count).toBe(1);
+    expect(fileRow('src/lonely.js').todo_count).toBe(0);
+  });
+
+  it('undocumented_exports counts exported symbols with has_doc = 0', () => {
+    run();
+    expect(fileRow('src/app.js').undocumented_exports).toBe(2);
+    expect(fileRow('src/helper.js').undocumented_exports).toBe(0);
+    expect(fileRow('src/lonely.js').undocumented_exports).toBe(0);
+  });
+
+  it('has_test: 1 by naming convention or by a test import, 0 otherwise, NULL for test and non-source files', () => {
+    run();
+    expect(fileRow('src/app.js').has_test).toBe(1); // tests/app.test.js by name
+    expect(fileRow('src/helper.js').has_test).toBe(1); // imported by tests/app.test.js
+    expect(fileRow('src/lonely.js').has_test).toBe(0);
+    expect(fileRow('tests/app.test.js')).toMatchObject({ is_test: 1, has_test: null });
+    expect(fileRow('README.md').has_test).toBeNull();
+  });
+
+  it('keeps the counts NULL for files that were not parsed (not analysed)', () => {
+    run();
+    expect(fileRow('src/broken.js')).toMatchObject({ todo_count: null, undocumented_exports: null });
+    expect(fileRow('README.md')).toMatchObject({ todo_count: null, undocumented_exports: null });
+  });
+
+  it('excludes generated and vendored files from has_test and the counts', () => {
+    run();
+    expect(fileRow('vendor/lib.js')).toMatchObject({ todo_count: null, undocumented_exports: null, has_test: null });
+  });
+
+  it('is idempotent across re-runs', () => {
+    run();
+    const before = db.prepare('SELECT * FROM metric_file ORDER BY path').all();
+    run();
     expect(db.prepare('SELECT * FROM metric_file ORDER BY path').all()).toEqual(before);
   });
 });

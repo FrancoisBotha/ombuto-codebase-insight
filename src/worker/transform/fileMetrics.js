@@ -163,13 +163,19 @@ export const TEST_DIRS = Object.freeze([
   'unit-tests',
 ]);
 
-/** Base-name patterns (case-insensitive) of test files. */
+/**
+ * Base-name patterns of test files. The JVM/.NET ones are case-sensitive on
+ * the capital T (FooTest.java, FooTests.cs, TestFoo.java), so names that merely
+ * end in "test" (Latest.java, Contest.cs) are not tests. The mapping of tests
+ * to source files is documented in src/worker/transform/testMapping.js.
+ */
 const TEST_NAME_PATTERNS = Object.freeze([
   /\.(test|spec|cy)\.[^.]+$/i, // foo.test.js, foo.spec.ts, login.cy.ts
   /_(test|spec)\.[^.]+$/i, // foo_test.go, foo_test.py, foo_spec.rb
   /^test_[^.]+\.py$/i, // test_foo.py
   /^conftest\.py$/i,
-  /tests?\.(java|cs|kt|scala|groovy)$/i, // FooTest.java, FooTests.cs
+  /Tests?\.(java|cs|kt|scala|groovy)$/, // FooTest.java, FooTests.cs
+  /^Test[A-Z][^.]*\.(java|kt|scala|groovy)$/, // TestFoo.java (JUnit 3 style)
 ]);
 
 /** Folder patterns: .NET test projects (Foo.Tests/, Foo.Test/). */

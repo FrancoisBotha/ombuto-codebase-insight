@@ -22,8 +22,11 @@
 //      (src/worker/transform/ownership.js). commit_count is counted in the
 //      same rename-following history walk as churn. Files not blamed, and
 //      every file when history is unavailable, keep NULL ownership columns.
-//      The columns epic 7 fills (todo_count, undocumented_exports, has_test)
-//      are left NULL: "not analysed yet", never a misleading zero;
+//      The same pass fills todo_count (raw_todo rows of the file's blob) and
+//      undocumented_exports (the blob's raw_symbol rows with is_exported = 1
+//      and has_doc = 0) for files whose blob was parsed; unparsed files and
+//      generated / vendored files keep NULL ("not analysed"), never a
+//      misleading zero (CQUAL-005, FR-046);
 //   5. resolves every raw_import of the commit's files to repo files with the
 //      per-language resolver registry (src/worker/transform/imports/) and
 //      writes metric_import_edge (from_path, to_path, import_count). Imports
@@ -31,7 +34,11 @@
 //      unresolved counts for local-looking specifiers go out as
 //      `stats.imports` on STAGE_COMPLETED and, when any are unresolved, as the
 //      stage's warning note (src/worker/transform/importEdges.js) — no schema
-//      change (MODST-001, FR-035);
+//      change (MODST-001, FR-035). With those edges it then fills
+//      metric_file.has_test: 1 when a test file maps to the source file by
+//      naming convention or imports it, 0 otherwise, NULL for test, non-code,
+//      generated and vendored files (src/worker/transform/testMapping.js,
+//      where the mapping rules are documented; CQUAL-005, FR-046);
 //   6. builds the module graph from those edges (src/worker/transform/modules.js):
 //      metric_module per folder-level module (folder at MODULE_DEPTH) with
 //      file_count, loc, fan_in, fan_out, instability, bus_factor (from the
@@ -66,6 +73,8 @@ import { formatImportStats, resolveImportEdges } from '../transform/importEdges.
 import { computeModuleGraph } from '../transform/modules.js';
 import { loadCochange } from '../transform/cochange.js';
 import { detectSmells } from '../transform/smells.js';
+import { mapTestsToSources } from '../transform/testMapping.js';
+import { isGeneratedPath } from '../../shared/files/fileHeuristics.js';
 
 const NO_HISTORY = Object.freeze({ churnCommits: null, churnLines: null, firstCommitAt: null, lastCommitAt: null });
 const NO_OWNERSHIP = Object.freeze({ owners: [], authorCount: null, busFactor: null, topOwnerId: null, topOwnerShare: null });
@@ -103,7 +112,10 @@ export function transformCommit(ctx) {
         cognitive = excluded.cognitive,
         band = excluded.band`),
     filesInCommit: db.prepare(`
-      SELECT t.path, t.blob_sha, b.language, b.is_generated, c.content
+      SELECT t.path, t.blob_sha, b.language, b.is_generated, b.parse_status, c.content,
+             (SELECT count(*) FROM raw_todo td WHERE td.blob_sha = t.blob_sha) AS todo_count,
+             (SELECT count(*) FROM raw_symbol s
+               WHERE s.blob_sha = t.blob_sha AND s.is_exported = 1 AND s.has_doc = 0) AS undocumented_exports
       FROM raw_tree_entry t
       JOIN raw_blob b ON b.blob_sha = t.blob_sha
       LEFT JOIN raw_blob_content c ON c.blob_sha = t.blob_sha
@@ -118,7 +130,8 @@ export function transformCommit(ctx) {
       VALUES (
         @commitSha, @path, @modulePath, @language, @loc, @functionCount, @complexitySum, @complexityMax,
         @churnCommits, @churnLines, @firstCommitAt, @lastCommitAt, @authorCount, @busFactor,
-        @topOwnerId, @topOwnerShare, NULL, NULL, @isTest, NULL)`),
+        @topOwnerId, @topOwnerShare, @todoCount, @undocumentedExports, @isTest, NULL)`),
+    updateHasTest: db.prepare('UPDATE metric_file SET has_test = ? WHERE commit_sha = ? AND path = ?'),
     deleteOwnership: db.prepare('DELETE FROM metric_ownership WHERE commit_sha = ?'),
     insertOwnership: db.prepare(`
       INSERT INTO metric_ownership (commit_sha, path, author_id, lines_owned, commit_count, share)
@@ -210,6 +223,8 @@ export function transformCommit(ctx) {
     const history = churn?.get(file.path) ?? NO_HISTORY;
     const own = ownershipOf(file.path);
     const loc = countLoc(file.content ?? '', file.language);
+    // Quality counts only for parsed, non-generated files (NULL = not analysed).
+    const quality = file.parse_status === 'parsed' && !file.is_generated && !isGeneratedPath(file.path);
     moduleFiles.push({ path: file.path, loc, owners: own.owners });
     q.insertFile.run({
       commitSha,
@@ -229,6 +244,8 @@ export function transformCommit(ctx) {
       busFactor: own.busFactor,
       topOwnerId: own.topOwnerId,
       topOwnerShare: own.topOwnerShare,
+      todoCount: quality ? file.todo_count : null,
+      undocumentedExports: quality ? file.undocumented_exports : null,
     });
     rows++;
     for (const o of own.owners) {
@@ -271,6 +288,15 @@ export function transformCommit(ctx) {
     rows++;
   }
   progress({ done: total, total, unit: 'files', message: `Resolved ${edges.length} import edges` });
+
+  // 5b. metric_file.has_test from test naming conventions and test imports.
+  const hasTest = mapTestsToSources({
+    files: files.map((f) => ({ path: f.path, language: f.language, isGenerated: f.is_generated === 1 })),
+    importEdges: edges,
+  });
+  for (const [path, value] of hasTest) {
+    if (value !== null) q.updateHasTest.run(value, commitSha, path);
+  }
 
   // 6. metric_module, metric_module_edge and metric_cycle, replaced wholesale.
   progress({ done: total, total, unit: 'files', message: 'Building the module graph' });
