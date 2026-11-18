@@ -4,7 +4,8 @@
 // (epic 5 FR-032), Complexity (epic 2 FR-013, FR-014),
 // Hotspots (epic 3 FR-020, FR-021) and the git history status and Files History
 // tab (epic 3 FR-022, FR-023), Commit History (epic 4 FR-027) and ownership /
-// blame (epic 4 FR-026, FR-028) and Overview (epic 5 FR-030, FR-031) are
+// blame (epic 4 FR-026, FR-028), Overview (epic 5 FR-030, FR-031) and the
+// Files Dependencies tab / Hotspots co-change (epic 6 FR-038, FR-040) are
 // real: their exports call the preload
 // bridge (window.insight.*, read-only IPC against main and the per-repo
 // insight.db). The other screens still re-export sample data from
@@ -250,6 +251,40 @@ export async function fetchBlameStrip(filePath) {
   const api = bridge()?.files;
   if (!api?.blame) return null;
   return (await api.blame(filePath)) ?? null;
+}
+
+// --- Module structure: Files Dependencies and Hotspots co-change (epic 6) -----
+
+/** Partners listed in the Hotspots inspector's "Changes Together With". */
+export const COCHANGE_LIMIT = 5;
+
+/**
+ * FR-038: one file's imports and importers with their modules' cycle flags,
+ * and whether the file's own module is in a cycle, or null (no bridge, or the
+ * query failed). modulePath is null before Transform wrote a module graph.
+ */
+export async function fetchFileDependencies(filePath) {
+  const api = bridge()?.files;
+  if (typeof api?.dependencies !== 'function') return null;
+  try {
+    return (await api.dependencies(filePath)) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * FR-040: the files that change together with one file (confidence and
+ * has_import_edge per partner), or null (no bridge, or the query failed).
+ */
+export async function fetchCochange(filePath) {
+  const api = bridge()?.hotspots;
+  if (typeof api?.cochange !== 'function') return null;
+  try {
+    return (await api.cochange(filePath, { limit: COCHANGE_LIMIT })) ?? null;
+  } catch {
+    return null;
+  }
 }
 
 // --- Commit History: read-only IPC (epic 4 FR-027) -----------------------------

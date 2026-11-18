@@ -16,11 +16,16 @@
 // cells and Top Authors bars come from hotspots:file-ownership (git blame at
 // HEAD). Without history they say "History unavailable"; for a file that was
 // not blamed, "—" (src/renderer/lib/ownershipModel.js).
-// Out of scope here: "Changes Together With" (Epic 6), Explain This Hotspot
-// (Epic 12) and the period select (Epic 14; analysis uses full history).
+// "Changes Together With" (epic 6 FR-040) comes from hotspots:cochange: the
+// files that change with the selected one, with a coupling score (confidence)
+// and a NO IMPORT tag on pairs that don't import each other; a row opens that
+// file in Files.
+// Out of scope here: Explain This Hotspot (Epic 12) and the period select
+// (Epic 14; analysis uses full history).
 import { computed, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
-import { fetchHotspots, fetchFileTimeline, fetchFileOwnership, fetchHistoryStatus } from '../data/insightData.js';
+import { fetchHotspots, fetchFileTimeline, fetchFileOwnership, fetchHistoryStatus, fetchCochange } from '../data/insightData.js';
+import { cochangeRows } from '../lib/structureModel.js';
 import {
   HOTSPOT_VIEW_METRICS, buildHotspotTreemap, formatCodeAge, formatMetricValue, resolveHotspotMetric,
 } from '../lib/hotspotTreemap.js';
@@ -114,9 +119,22 @@ async function loadOwnership(p) {
   if (s === ownSeq) own.value = r;
 }
 
+// The selected file's co-change partners ("Changes Together With", epic 6).
+const co = ref(null);
+let coSeq = 0;
+async function loadCochange(p) {
+  const s = ++coSeq;
+  if (!p) {
+    co.value = null;
+    return;
+  }
+  const r = await fetchCochange(p);
+  if (s === coSeq) co.value = r;
+}
+
 let started = false;
 watch(() => metric.value.key, (key) => { if (started && key !== requested) load(); });
-watch(selPath, (p) => { loadTimeline(p); loadOwnership(p); });
+watch(selPath, (p) => { loadTimeline(p); loadOwnership(p); loadCochange(p); });
 onMounted(async () => {
   // Read the history status first so a history-less repo is queried by
   // complexity straight away rather than ranked by a null metric.
@@ -211,9 +229,19 @@ const hs = computed(() => {
     months = [0, 8, 17, T.timeline.length - 1].map((i) => month(T.timeline[i].weekEnd));
   }
 
+  // Changes Together With: partners by coupling score (confidence), NO IMPORT
+  // on pairs without an import edge. Without history: "History unavailable";
+  // no answer yet (no bridge, query failed): "Not analysed yet".
+  const C = co.value && co.value.path === sf.path ? co.value : null;
+  const cochange = off ? [] : cochangeRows(C).map((r) => ({ ...r, pick: () => store.openFileAt(r.path) }));
+  const cochangeNote = off || cochange.length ? '' : C ? 'No files changed together with this file.' : 'Not analysed yet';
+
   return {
     ...base,
     tm, ranked,
+    cochange,
+    cochangeIssue: off ? issue.value : null,
+    cochangeNote,
     shownNote: tm.shown < tm.total ? `Showing the ${num(tm.shown)} largest of ${num(tm.total)} files` : '',
     f: { name: sf.path.split('/').pop(), path: sf.path, rank: `#${sf.rank} · ${m.label}` },
     cells,
@@ -317,7 +345,14 @@ const hs = computed(() => {
       </div>
       <div data-test="hs-cochange" style="padding:12px 16px;border-bottom:1px solid var(--om-border);display:flex;flex-direction:column;gap:6px">
         <span style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Changes Together With</span>
-        <span style="font-size:.72rem;color:var(--om-text-muted)">Not analysed yet</span>
+        <div v-for="c in hs.cochange" :key="c.key" data-test="hs-cochange-row" :data-path="c.path" @click="c.pick" :title="c.tip" v-hover="'color:var(--om-text-strong)'" style="display:flex;align-items:center;gap:8px;font-size:.72rem;cursor:pointer;padding:2px 0">
+          <span style="font-family:var(--font-mono);color:var(--om-text-value);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ c.name }}</span>
+          <span style="font-family:var(--font-mono);font-size:.62rem;color:var(--om-text-muted);max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ c.dir }}</span>
+          <span v-if="c.hidden" data-test="hs-no-import" title="These files change together but neither imports the other — hidden coupling" style="font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.04em;padding:0 5px;border-radius:999px;background:var(--om-tone-yellow-bg);color:var(--om-tone-yellow-fg);white-space:nowrap">No import</span>
+          <span style="font-family:var(--font-mono);color:var(--om-teal)" title="Coupling score: share of this file's commits that also changed the other file">{{ c.score }}</span>
+        </div>
+        <HistoryUnavailable v-if="hs.cochangeIssue" compact :title="hs.cochangeIssue.title" :reason="hs.cochangeIssue.reason" />
+        <span v-else-if="hs.cochangeNote" data-test="hs-cochange-note" style="font-size:.72rem;color:var(--om-text-muted)">{{ hs.cochangeNote }}</span>
       </div>
       <div data-test="hs-explain" style="padding:14px 16px;display:flex;flex-direction:column;gap:10px">
         <button disabled title="Not available yet" style="display:flex;align-items:center;justify-content:center;gap:8px;padding:9px 12px;border-radius:6px;border:1px dashed var(--ai-line);background:var(--ai-bg);color:var(--ai);font-family:inherit;font-size:.82rem;font-weight:500;cursor:not-allowed;opacity:.5">

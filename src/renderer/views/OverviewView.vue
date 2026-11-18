@@ -6,8 +6,10 @@
 // States: loading (first fetch, or stages still running with no report yet —
 // "n of m signals ready" from the run's stage events, re-fetched as each stage
 // finishes), loaded, and empty (no report for this commit / no repository).
-// Recent Activity is an empty AI block until Epic 12. Coverage and Cycles
-// read "Not analysed" until Epics 7 and 6.
+// Recent Activity is an empty AI block until Epic 12. Coverage reads "Not
+// analysed" until Epic 7. Cycles shows the commit's import-cycle count, and the
+// structure risks (import cycles, hidden coupling) arrive in Key Risks with
+// the other risks (epic 6 FR-041).
 import { computed, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
@@ -83,7 +85,12 @@ const subtitle = computed(() => {
 // --- panels --------------------------------------------------------------------
 
 const langs = computed(() => languageSegments(ovData.value?.summary?.languages));
-const summary = computed(() => summaryCells(ovData.value?.summary));
+// Cycles reads the real count once the structure sub-score was analysed
+// (epic 6 FR-041); a report without that sub-score keeps the summary's count.
+const summary = computed(() => {
+  const structure = (ovData.value?.subscores ?? []).find((s) => s.key === 'structure');
+  return summaryCells(ovData.value?.summary, { structureAnalysed: structure ? structure.status === 'analysed' : undefined });
+});
 const subscores = computed(() => subscoreRows(ovData.value?.subscores));
 const analysedCount = computed(() => subscores.value.filter((s) => s.analysed).length);
 const score = computed(() => {

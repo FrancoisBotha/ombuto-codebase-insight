@@ -11,15 +11,24 @@
 // coloured new → old with design tokens and a date / author tooltip per line
 // (src/renderer/lib/ownershipModel.js); its legend says "history unavailable"
 // or "—" when the file has no blame.
-// Dependencies and the AI summary arrive in later epics; their panels show
-// "Not analysed yet" (FR-010).
+// The Dependencies tab (epic 6 FR-038) lists the file's resolved imports and
+// importers from files:dependencies, each opening that file, with a CYCLE
+// badge on entries whose module is in an import cycle; the header shows CYCLE
+// when the open file's own module is in one. Before Transform has written the
+// module graph the tab shows "Not analysed yet".
+// The AI summary arrives in a later epic; its panel shows "Not analysed yet"
+// (FR-010).
 import { computed, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import OmButton from '../components/ds/OmButton.vue';
+import OmBadge from '../components/ds/OmBadge.vue';
 import CodeView from '../components/CodeView.vue';
 import { tabs } from '../lib/viewHelpers.js';
 import HistoryUnavailable from '../components/HistoryUnavailable.vue';
-import { fetchFileTree, fetchFileContent, fetchFileMetrics, fetchFileHistory, fetchHistoryStatus, fetchBlameStrip } from '../data/insightData.js';
+import {
+  fetchFileTree, fetchFileContent, fetchFileMetrics, fetchFileHistory, fetchHistoryStatus, fetchBlameStrip, fetchFileDependencies,
+} from '../data/insightData.js';
+import { fileDependencyView } from '../lib/structureModel.js';
 import { historyUnavailable, monthBars, commitRows } from '../lib/historyModel.js';
 import { languageLabel, fileIcon } from '../lib/codeLanguage.js';
 import { lineHeatFn, DEFAULT_HEAT_THRESHOLDS } from '../lib/complexityHeat.js';
@@ -30,7 +39,7 @@ const NOT_MEASURED = 'Not measured';
 const DASH = '—';
 const PANEL_HINTS = {
   metrics: 'Function metrics and complexity come from the syntax tree once code analysis runs.',
-  deps: 'Imports and importers arrive with dependency analysis.',
+  deps: 'Imports and importers come from the module graph once code analysis runs.',
   summary: 'AI file summaries arrive with AI enrichment.',
 };
 
@@ -42,6 +51,8 @@ const file = ref(null);
 const metrics = ref(null);
 /** files:blame answer for the open file's blame-age strip. */
 const blameStrip = ref(null);
+/** files:dependencies answer: the Dependencies tab and the header CYCLE badge. */
+const deps = ref(null);
 const loading = ref(false);
 /** files:history answer for the History tab, and history:status beside it. */
 const history = ref(null);
@@ -57,13 +68,16 @@ watch(
   () => S.fsel,
   async (fp) => {
     const s = ++seq;
-    if (!fp) { file.value = null; metrics.value = null; blameStrip.value = null; loading.value = false; return; }
+    if (!fp) { file.value = null; metrics.value = null; blameStrip.value = null; deps.value = null; loading.value = false; return; }
     loading.value = true;
-    const [res, m, b] = await Promise.all([fetchFileContent(fp), fetchFileMetrics(fp), fetchBlameStrip(fp).catch(() => null)]);
+    const [res, m, b, d] = await Promise.all([
+      fetchFileContent(fp), fetchFileMetrics(fp), fetchBlameStrip(fp).catch(() => null), fetchFileDependencies(fp),
+    ]);
     if (s !== seq) return;
     file.value = res;
     metrics.value = m;
     blameStrip.value = b;
+    deps.value = d;
     loading.value = false;
   },
   { immediate: true },
@@ -135,6 +149,7 @@ const fl = computed(() => {
     tabs: tabs([['metrics', 'Metrics'], ['history', 'History'], ['deps', 'Dependencies'], ['summary', 'Summary']], ftab, 'ftab', store.setState),
     isMetrics: ftab === 'metrics',
     isHistory: ftab === 'history',
+    isDeps: ftab === 'deps',
     panelHint: PANEL_HINTS[ftab] || PANEL_HINTS.metrics,
   };
 });
@@ -193,6 +208,14 @@ const fh = computed(() => {
     count: commits.length,
     empty: !historyLoading.value && !unavailable && commits.length === 0,
   };
+});
+// Dependencies tab and header CYCLE badge (epic 6 FR-038). Only the answer
+// for the open file counts (a stale one from the previous file is ignored).
+const fd = computed(() => {
+  const D = deps.value && deps.value.path === S.fsel ? deps.value : null;
+  const v = fileDependencyView(D);
+  const open = (r) => ({ ...r, pick: () => store.setState({ fsel: r.path, ftab: 'deps' }) });
+  return { ...v, imports: v.imports.map(open), importers: v.importers.map(open) };
 });
 const askFile = () => store.go('ask');
 const openEditor = () => store.toast('Open in Editor is not available yet');
@@ -261,6 +284,7 @@ const collapseAll = () => store.setState({ topen: Object.fromEntries(allDirs(tre
           <div style="display:flex;align-items:center;gap:6px;font-family:var(--font-mono);font-size:.8rem;color:var(--om-text-muted)"><span>{{ fl.dir }}</span><span v-if="fl.dir">/</span><span style="color:var(--om-text-strong);font-weight:500;font-size:.9rem">{{ fl.name }}</span></div>
           <div style="display:flex;gap:6px;align-items:center">
             <span style="font-family:var(--font-mono);font-size:.66rem;color:var(--om-text-muted)">{{ fl.metaLine }}</span>
+            <OmBadge v-if="fd.inCycle" data-test="fl-cycle" kind="flag" tone="red" icon="sync" title="This file's module is in an import cycle">CYCLE</OmBadge>
           </div>
         </div>
         <OmButton variant="secondary" icon="chat-question-outline" @click="askFile">Ask About File</OmButton>
@@ -327,6 +351,24 @@ const collapseAll = () => store.setState({ topen: Object.fromEntries(allDirs(tre
                 </div>
               </template>
             </template>
+            <div v-else-if="fl.isDeps && S.fsel && fd.analysed" data-test="fl-deps" style="display:flex;flex-direction:column;gap:14px">
+              <div style="display:flex;flex-direction:column;gap:6px">
+                <span style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Imports · {{ fd.imports.length.toLocaleString() }}</span>
+                <div v-for="i in fd.imports" :key="i.key" data-test="fl-dep-import" :data-path="i.path" @click="i.pick" :title="i.tip" v-hover="'border-color:var(--om-border-hover)'" style="display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:4px;background:var(--om-card);border:1px solid var(--om-border);cursor:pointer">
+                  <div style="display:flex;flex-direction:column;flex:1;min-width:0"><span style="font-family:var(--font-mono);font-size:.72rem;color:var(--om-text-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ i.name }}</span><span style="font-family:var(--font-mono);font-size:.62rem;color:var(--om-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ i.path }}</span></div>
+                  <OmBadge v-if="i.cycle" kind="flag" tone="red" icon="sync">CYCLE</OmBadge>
+                </div>
+                <span v-if="!fd.imports.length" style="font-size:.7rem;color:var(--om-text-muted)">No imports of other files in this repository.</span>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:6px">
+                <span style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Imported By · {{ fd.importers.length.toLocaleString() }}</span>
+                <div v-for="i in fd.importers" :key="i.key" data-test="fl-dep-importer" :data-path="i.path" @click="i.pick" :title="i.tip" v-hover="'border-color:var(--om-border-hover)'" style="display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:4px;background:var(--om-card);border:1px solid var(--om-border);cursor:pointer">
+                  <span style="font-family:var(--font-mono);font-size:.72rem;color:var(--om-text-strong);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ i.path }}</span>
+                  <OmBadge v-if="i.cycle" kind="flag" tone="red" icon="sync">CYCLE</OmBadge>
+                </div>
+                <span v-if="!fd.importers.length" style="font-size:.7rem;color:var(--om-text-muted)">No importers: no other file in this repository imports this one.</span>
+              </div>
+            </div>
             <div v-else style="display:flex;flex-direction:column;align-items:center;gap:6px;padding:28px 12px;text-align:center">
               <span class="mdi mdi-flask-empty-outline" style="font-size:1.4rem;color:var(--om-text-placeholder)"></span>
               <span style="font-size:.8rem;color:var(--om-text-strong)">{{ NOT_YET }}</span>

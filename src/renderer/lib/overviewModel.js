@@ -45,10 +45,18 @@ export function languageSegments(languages) {
 
 /**
  * The summary strip cells after the language bar: Lines, Contributors, Age,
- * Commits (real), Coverage and Cycles ("Not analysed" until epics 7 / 6).
+ * Commits (real), Coverage ("Not analysed" until epic 7) and Cycles: the
+ * commit's import-cycle count (epic 6 FR-041) when the summary carries it and
+ * the structure signal was analysed (`structureAnalysed` false = Transform
+ * wrote no module graph, so 0 would be misleading).
+ * @param {object} summary
+ * @param {{structureAnalysed?: boolean}} [options]
  */
-export function summaryCells(summary) {
+export function summaryCells(summary, { structureAnalysed } = {}) {
   const s = summary ?? {};
+  const cycles = isNum(s.cycles) && structureAnalysed !== false
+    ? { v: num(s.cycles), sub: s.cycles === 0 ? 'no import cycles' : `import ${s.cycles === 1 ? 'cycle' : 'cycles'} between modules` }
+    : { v: NOT_ANALYSED, sub: '', na: true };
   const history = isNum(s.commits) && s.commits > 0;
   const noHistory = { v: DASH, sub: HISTORY_UNAVAILABLE };
   const age = formatRepoAge(s.ageDays);
@@ -59,7 +67,7 @@ export function summaryCells(summary) {
     { k: 'Age', ...(history && age ? { v: age, sub: since ? `since ${since}` : '' } : noHistory) },
     { k: 'Commits', ...(history ? { v: num(s.commits), sub: 'reachable from HEAD' } : noHistory) },
     { k: 'Coverage', v: NOT_ANALYSED, sub: '', na: true },
-    { k: 'Cycles', v: NOT_ANALYSED, sub: '', na: true },
+    { k: 'Cycles', ...cycles },
   ];
 }
 
@@ -93,7 +101,8 @@ export function scoreTooltip(overview) {
 /**
  * Deep link for a Key Risk: { id, extra } for insightStore.go(). File targets
  * open Files (complexity) or Hotspots (ownership: Ownership metric; others:
- * the default ranking) with that path selected.
+ * the default ranking) with that path selected. Import-cycle risks (epic 6,
+ * target kind 'cycle') open the Architecture module graph with cycles shown.
  */
 export function riskLink(risk) {
   const ref = risk?.targetRef ?? null;
@@ -104,6 +113,8 @@ export function riskLink(risk) {
       return { id: 'hotspots', extra: { sel: ref, explain: 'idle' } };
     case 'module':
       return { id: 'architecture', extra: { node: ref, arch: 'module' } };
+    case 'cycle':
+      return { id: 'architecture', extra: { arch: 'module', cycles: true } };
     case 'package':
       return { id: 'deps', extra: { depQ: ref } };
     default:
