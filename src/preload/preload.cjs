@@ -65,6 +65,8 @@ const IPC = {
   DEPENDENCY_LIST: 'dependencies:list',
   DEPENDENCY_ADVISORIES: 'dependencies:advisories',
   DEPENDENCY_USED_IN: 'dependencies:used-in',
+  SECRET_LIST: 'secrets:list',
+  SECRET_FILE_LINES: 'secrets:file-lines',
 };
 
 /**
@@ -274,6 +276,10 @@ const IPC = {
  *   usedIn: (target: { ecosystem: string, package: string }) => Promise<object|null>,
  * }} dependencies  Dependencies (epic 8); the shapes are documented in src/main/queries/dependencyQueries.js
  * @property {{
+ *   list: (options?: { limit?: number }) => Promise<object|null>,
+ *   fileLines: (path: string) => Promise<object|null>,
+ * }} secrets  Secret findings (epic 9), masked previews only; the shapes are documented in src/main/queries/secretQueries.js
+ * @property {{
  *   thresholds: () => Promise<'10/20'|'15/30'>,
  *   setThresholds: (preset: '10/20'|'15/30') => Promise<'10/20'|'15/30'>,
  *   exclusions: () => Promise<ExclusionsState|null>,
@@ -378,6 +384,11 @@ const api = {
     list: (options) => (options === undefined ? ipcRenderer.invoke(IPC.DEPENDENCY_LIST) : ipcRenderer.invoke(IPC.DEPENDENCY_LIST, options)),
     advisories: (target) => ipcRenderer.invoke(IPC.DEPENDENCY_ADVISORIES, target),
     usedIn: (target) => ipcRenderer.invoke(IPC.DEPENDENCY_USED_IN, target),
+  },
+  // Secret findings (epic 9 FR-058 / FR-059): read-only, masked previews only.
+  secrets: {
+    list: (options) => (options === undefined ? ipcRenderer.invoke(IPC.SECRET_LIST) : ipcRenderer.invoke(IPC.SECRET_LIST, options)),
+    fileLines: (filePath) => ipcRenderer.invoke(IPC.SECRET_FILE_LINES, filePath),
   },
   complexity: {
     summary: (options) => (options === undefined ? ipcRenderer.invoke(IPC.COMPLEXITY) : ipcRenderer.invoke(IPC.COMPLEXITY, options)),

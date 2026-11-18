@@ -107,6 +107,18 @@
 //   SETTINGS_SECRET_SCAN_GET → boolean, true by default (or when the stored value is corrupt) (FR-060)
 //   SETTINGS_SECRET_SCAN_SET (enabled: boolean) → stores it and returns it; rejects non-booleans
 //
+// Epic 9 secret findings channels (read-only, over metric_secret_finding with
+// the first-seen commit from raw_commit; see src/main/queries/secretQueries.js).
+// NFR-015: payloads carry only the stored masked preview, never the secret
+// value. Null without a repo or insight.db; zero counts / empty lists when the
+// scan was off, found nothing or has not run, never an error:
+//   SECRET_LIST       ({ limit }) → { commitSha, total, counts: { critical, warning }, findings: [{ id,
+//                     ruleId, ruleLabel, severity ('provider'|'entropy'), tone ('critical'|'warning'),
+//                     path, line, maskedPreview, entropy, firstSeen: { sha, shortSha, subject,
+//                     committedAt } | null }] }, critical first then path / line (FR-058)
+//   SECRET_FILE_LINES (path: string) → { path, lines: [{ line, ruleId, ruleLabel, severity, tone,
+//                     maskedPreview }] } for the Files gutter (FR-059)
+//
 // Epic 7 Code Quality channels (read-only, over metric_file /
 // metric_duplication_* / metric_dead_code / metric_smell and raw_todo with blame;
 // see src/main/queries/qualityQueries.js). Every finding has path, startLine and
@@ -180,6 +192,8 @@ export const IPC = Object.freeze({
   DEPENDENCY_LIST: 'dependencies:list',
   DEPENDENCY_ADVISORIES: 'dependencies:advisories',
   DEPENDENCY_USED_IN: 'dependencies:used-in',
+  SECRET_LIST: 'secrets:list',
+  SECRET_FILE_LINES: 'secrets:file-lines',
 });
 
 // Messages between main and the pipeline worker (utilityProcess).

@@ -237,6 +237,26 @@ describe('preload bridge', () => {
     ]);
   });
 
+  it('routes the epic 9 secret findings queries to their channels, passing options only when given (SECRT-005)', async () => {
+    for (const fn of ['list', 'fileLines']) expect(typeof api.secrets[fn]).toBe('function');
+    await api.secrets.list();
+    await api.secrets.list({ limit: 50 });
+    await api.secrets.fileLines('config/app.env');
+    expect(invoke.mock.calls).toEqual([
+      [IPC.SECRET_LIST],
+      [IPC.SECRET_LIST, { limit: 50 }],
+      [IPC.SECRET_FILE_LINES, 'config/app.env'],
+    ]);
+    expect(IPC.SECRET_LIST).toBe('secrets:list');
+    expect(IPC.SECRET_FILE_LINES).toBe('secrets:file-lines');
+  });
+
+  it('registers main handlers for the epic 9 secret findings channels (SECRT-005)', () => {
+    const main = fs.readFileSync(MAIN, 'utf8');
+    expect(main).toContain('ipcMain.handle(IPC.SECRET_LIST');
+    expect(main).toContain('ipcMain.handle(IPC.SECRET_FILE_LINES');
+  });
+
   it('routes the Complexity thresholds setting to main (FR-014)', async () => {
     expect(typeof api.settings.thresholds).toBe('function');
     expect(typeof api.settings.setThresholds).toBe('function');

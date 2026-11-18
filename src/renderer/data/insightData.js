@@ -7,7 +7,7 @@
 // blame (epic 4 FR-026, FR-028), Overview (epic 5 FR-030, FR-031) and the
 // Architecture Module Graph (epic 6 FR-037), Files Dependencies tab /
 // Hotspots co-change (epic 6 FR-038, FR-040), Code Quality (epic 7 FR-047),
-// Dependencies (epic 8 FR-053)
+// Dependencies (epic 8 FR-053), secret findings (epic 9 FR-058, FR-059)
 // and the per-repo analysis exclusions (epic 15 FR-093) are
 // real: their exports call the preload
 // bridge (window.insight.*, read-only IPC against main and the per-repo
@@ -490,6 +490,38 @@ export const fetchDocsTodos = (options) => qualityCall('docsTodos', options);
  * @param {{limit?: number}} [options]
  */
 export const fetchUntestedFiles = (options) => qualityCall('untested', options);
+
+// --- Secret findings: read-only IPC (epic 9 FR-058, FR-059) ---------------------
+// The Secrets tab list and the Files gutter lines. Payloads carry masked
+// previews only (NFR-015). Each call resolves to null when the bridge is absent
+// or the query fails; with the scan off or nothing found, main answers empty
+// lists.
+
+async function secretsCall(name, ...args) {
+  const fn = bridge()?.secrets?.[name];
+  if (typeof fn !== 'function') return null;
+  try {
+    return (await fn(...args)) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * FR-058: every finding at HEAD (rule id / label, severity tone, path, line,
+ * masked preview, entropy, first-seen commit) with counts by tone, or null.
+ * @param {{limit?: number}} [options]
+ */
+export const fetchSecretFindings = (options) =>
+  options === undefined ? secretsCall('list') : secretsCall('list', options);
+
+/**
+ * FR-059: the finding lines (line, rule, severity tone, masked preview) for one
+ * file, or null (also for an empty path).
+ * @param {string} filePath
+ */
+export const fetchFileSecretLines = (filePath) =>
+  typeof filePath === 'string' && filePath !== '' ? secretsCall('fileLines', filePath) : Promise.resolve(null);
 
 // --- Architecture Module Graph: read-only IPC (epic 6 FR-037) ------------------
 

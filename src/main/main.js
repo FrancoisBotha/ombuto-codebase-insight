@@ -40,6 +40,7 @@ import {
 } from './queries/moduleQueries.js';
 import { getQualityStats, getDuplication, getDeadCode, getSmells, getDocsTodos, getUntestedFiles } from './queries/qualityQueries.js';
 import { getDependencySummary, getDependencies, getDependencyAdvisories, getDependencyUsage } from './queries/dependencyQueries.js';
+import { getSecretFindings, getFileSecretLines } from './queries/secretQueries.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const devServerUrl = process.env.VITE_DEV_SERVER_URL;
@@ -465,6 +466,20 @@ ipcMain.handle(IPC.DEPENDENCY_ADVISORIES, (_e, target) => {
 ipcMain.handle(IPC.DEPENDENCY_USED_IN, (_e, target) => {
   const t = packageTarget(target, { withVersion: false });
   return query((db, repo) => getDependencyUsage(db, repo.headSha, t));
+});
+
+// --- Secret findings: Secrets tab list and Files gutter lines (epic 9 FR-058, FR-059) ---
+// Read-only over metric_secret_finding for the analysed commit; masked previews
+// only (NFR-015). Null without a repo or insight.db; empty when the scan was
+// off or found nothing.
+
+ipcMain.handle(IPC.SECRET_LIST, (_e, options) =>
+  query((db, repo) => getSecretFindings(db, repo.headSha, { limit: optionalLimit(options?.limit) })),
+);
+
+ipcMain.handle(IPC.SECRET_FILE_LINES, (_e, filePath) => {
+  requireString(filePath, 'path');
+  return query((db, repo) => getFileSecretLines(db, repo.headSha, filePath));
 });
 
 // Health score + tone for the sidebar pill (no repoId, or the open repo: its
