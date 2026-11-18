@@ -153,9 +153,9 @@ describe('load_reporting stage', () => {
       }),
     );
     expect(subscores().map((r) => r.score_key)).toContain('extra');
-    expect(db.prepare('SELECT * FROM report_risk WHERE commit_sha = ?').all(COMMIT_A)).toEqual([
-      { commit_sha: COMMIT_A, rank: 1, category: 'complexity', severity: 'high', title: 'Hard file', detail: 'd', target_kind: 'file', target_ref: 'src/app.js' },
-    ]);
+    const { rank, ...row } = db.prepare("SELECT * FROM report_risk WHERE commit_sha = ? AND title = 'Hard file'").get(COMMIT_A);
+    expect(rank).toBeGreaterThan(0);
+    expect(row).toEqual({ commit_sha: COMMIT_A, category: 'complexity', severity: 'high', title: 'Hard file', detail: 'd', target_kind: 'file', target_ref: 'src/app.js' });
   });
 
   it('writes the three sub-scores 0..100 with equal weights and a JSON detail of their inputs', () => {

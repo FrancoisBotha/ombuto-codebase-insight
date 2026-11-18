@@ -4,9 +4,10 @@
 // Three pieces of interpretation live here and nowhere else (the third, the
 // Ownership metric of epic 4, is `ownershipScore` below):
 //
-//   1. The churn × complexity score. It is interim: Epic 5 moves hotspot
-//      ranking into report_hotspot (stage 5). Keep the formula in
-//      `churnComplexityScore` only, so moving it is a one-function change.
+//   1. The churn × complexity score and the ranking order. Both the interim
+//      Hotspots query and the Load reporting stage (report_hotspot, Epic 5)
+//      use `churnComplexityScore` and `compareRankValues`, so the two
+//      rankings cannot drift apart.
 //
 //   2. Fix-commit detection. A commit counts as a fix when its subject
 //      (raw_commit.subject, first line of the message) contains one of
@@ -61,7 +62,7 @@ export const DEFAULT_HOTSPOT_METRIC = 'churn_x_complexity';
  * times the file's summed cyclomatic complexity. Null when the file's churn
  * is not known (history unavailable or not analysed yet).
  *
- * Epic 5 moves this function into the Load reporting stage (report_hotspot.score).
+ * Also report_hotspot.score, written by the Load reporting stage.
  *
  * @param {{churnCommits: number|null, complexitySum: number}} file
  * @returns {number|null}
@@ -69,6 +70,40 @@ export const DEFAULT_HOTSPOT_METRIC = 'churn_x_complexity';
 export function churnComplexityScore({ churnCommits, complexitySum }) {
   if (churnCommits === null || churnCommits === undefined) return null;
   return churnCommits * complexitySum;
+}
+
+/**
+ * Hotspot ranking order, shared by the interim Hotspots query and the Load
+ * reporting stage (report_hotspot): highest value first, files with no value
+ * (null) last, ties by path (code-unit order). Use as a sort comparator body.
+ *
+ * @param {number|null} va
+ * @param {number|null} vb
+ * @param {string} pathA
+ * @param {string} pathB
+ * @returns {number}
+ */
+export function compareRankValues(va, vb, pathA, pathB) {
+  const na = va === null || va === undefined;
+  const nb = vb === null || vb === undefined;
+  if (na && !nb) return 1;
+  if (nb && !na) return -1;
+  if (!na && va !== vb) return vb - va;
+  return pathA < pathB ? -1 : pathA > pathB ? 1 : 0;
+}
+
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/**
+ * The computed (never AI) reason stored in report_hotspot.reason, e.g.
+ * "Changed in 42 commits, complexity 310, 1 owner". "Owners" is the bus
+ * factor: the fewest authors who own at least half the lines.
+ *
+ * @param {{churnCommits: number, complexitySum: number, busFactor: number}} file
+ * @returns {string}
+ */
+export function hotspotReason({ churnCommits, complexitySum, busFactor }) {
+  return `Changed in ${plural(churnCommits, 'commit')}, complexity ${complexitySum}, ${plural(busFactor, 'owner')}`;
 }
 
 /**

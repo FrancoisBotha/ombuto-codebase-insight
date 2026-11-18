@@ -23,6 +23,7 @@ import {
   FIX_COMMIT_KEYWORDS,
   HOTSPOT_METRICS,
   churnComplexityScore,
+  compareRankValues,
   isFixCommitSubject,
   ownershipScore,
 } from '../../shared/history/hotspotMetrics.js';
@@ -292,14 +293,7 @@ export function getHotspots(db, commitSha, options = {}) {
     return file;
   });
 
-  files.sort((a, b) => {
-    const va = a.metrics[metric];
-    const vb = b.metrics[metric];
-    if (va === null && vb !== null) return 1;
-    if (vb === null && va !== null) return -1;
-    if (va !== vb) return vb - va;
-    return a.path < b.path ? -1 : a.path > b.path ? 1 : 0;
-  });
+  files.sort((a, b) => compareRankValues(a.metrics[metric], b.metrics[metric], a.path, b.path));
   const ranked = (limit === null ? files : files.slice(0, limit)).map((f, i) => ({ rank: i + 1, ...f }));
 
   return {

@@ -1,10 +1,12 @@
 // Stage 5, Load reporting (FR-029/030, NFR-010, Architecture §3). Runs after
 // Transform and turns the commit's metric_* / raw_* rows into the report_*
 // layer: report_snapshot (health score and summary counts), report_subscore
-// (one row per sub-score with data) and report_risk (from the risk
-// providers). report_hotspot follows in OVHS-002.
+// (one row per sub-score with data), report_hotspot (the churn x complexity
+// ranking, with a computed reason) and report_risk (from the risk
+// providers, ranked by severity, then score, then target, capped at
+// RISK_LIMIT).
 //
-// The sub-scores and risks come from the provider lists in
+// The sub-scores, hotspots and risks come from the providers in
 // src/worker/report/providers.js; the weights and formula from
 // src/shared/report/healthScore.js (the only place weights live). A provider
 // that returns null (inputs missing) writes no row and is left out of the
@@ -28,7 +30,7 @@
 // for the commit is deleted and rewritten. The stage runner wraps `run` in
 // one transaction.
 import { WEIGHTS, WEIGHTS_VERSION, combineHealthScore } from '../../shared/report/healthScore.js';
-import { RISK_PROVIDERS, SUBSCORE_PROVIDERS } from '../report/providers.js';
+import { HOTSPOT_PROVIDER, RISK_PROVIDERS, SUBSCORE_PROVIDERS } from '../report/providers.js';
 import { orderNewestFirst } from '../transform/churn.js';
 
 const DAY = 86_400;
@@ -38,6 +40,22 @@ export const ACTIVE_AUTHOR_DAYS = 90;
 
 /** report_risk.severity values, most severe first (ranking order). */
 const SEVERITY_ORDER = Object.freeze(['critical', 'high', 'medium', 'low']);
+
+/** Most report_risk rows kept per commit: the Overview's short list of priorities. */
+export const RISK_LIMIT = 10;
+
+const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
+/** Risk ranking: severity, then score (higher first), then target, then provider order. */
+function compareRisks(a, b) {
+  return (
+    SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity) ||
+    b.score - a.score ||
+    byText(a.targetRef, b.targetRef) ||
+    a.order - b.order ||
+    a.seq - b.seq
+  );
+}
 
 function loadFiles(db, commitSha) {
   return db
@@ -113,6 +131,14 @@ function validateRisk(providerId, r) {
   const bad = fields.find((k) => typeof r?.[k] !== 'string' || r[k] === '');
   if (bad) throw new Error(`load_reporting: risk from ${providerId} needs a non-empty ${bad}`);
   if (!SEVERITY_ORDER.includes(r.severity)) throw new Error(`load_reporting: risk from ${providerId} has unknown severity ${r.severity}`);
+  if (r.score !== undefined && !Number.isFinite(r.score)) throw new Error(`load_reporting: risk from ${providerId} has a non-numeric score`);
+}
+
+function validateHotspot(providerId, h) {
+  const bad = ['score', 'churnCommits', 'complexitySum', 'busFactor'].find((k) => !Number.isFinite(h?.[k]));
+  if (bad || typeof h.path !== 'string' || h.path === '' || typeof h.reason !== 'string' || h.reason === '') {
+    throw new Error(`load_reporting: hotspot from ${providerId} needs a path, a reason and a numeric ${bad ?? 'score'}`);
+  }
 }
 
 /**
@@ -127,6 +153,7 @@ function validateRisk(providerId, r) {
  * @param {{db: import('better-sqlite3').Database, commitSha: string,
  *          progress?: (p: {done?: number, total?: number, unit?: string, message?: string}) => void}} ctx
  * @param {{subscoreProviders?: ReadonlyArray<object>, riskProviders?: ReadonlyArray<object>,
+ *          hotspotProvider?: object, riskLimit?: number,
  *          weights?: Record<string, number>, weightsVersion?: string}} [options]
  * @returns {number | {skipped: string}}
  */
@@ -137,6 +164,8 @@ export function runLoadReporting(ctx, options = {}) {
   const {
     subscoreProviders = SUBSCORE_PROVIDERS,
     riskProviders = RISK_PROVIDERS,
+    hotspotProvider = HOTSPOT_PROVIDER,
+    riskLimit = RISK_LIMIT,
     weights = WEIGHTS,
     weightsVersion = WEIGHTS_VERSION,
   } = options;
@@ -160,6 +189,9 @@ export function runLoadReporting(ctx, options = {}) {
     insertRisk: db.prepare(`
       INSERT INTO report_risk (commit_sha, rank, category, severity, title, detail, target_kind, target_ref)
       VALUES (@commitSha, @rank, @category, @severity, @title, @detail, @targetKind, @targetRef)`),
+    insertHotspot: db.prepare(`
+      INSERT INTO report_hotspot (commit_sha, rank, path, score, churn_commits, complexity_sum, bus_factor, top_owner_id, reason)
+      VALUES (@commitSha, @rank, @path, @score, @churnCommits, @complexitySum, @busFactor, @topOwnerId, @reason)`),
   };
 
   // Replace wholesale: children first (they also cascade from report_snapshot).
@@ -194,11 +226,15 @@ export function runLoadReporting(ctx, options = {}) {
   for (const [order, provider] of riskProviders.entries()) {
     for (const r of provider.collect(providerCtx) ?? []) {
       validateRisk(provider.id, r);
-      risks.push({ ...r, order, seq: risks.length });
+      risks.push({ ...r, score: r.score ?? 0, order, seq: risks.length });
     }
     done++;
   }
-  risks.sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity) || a.order - b.order || a.seq - b.seq);
+  risks.sort(compareRisks);
+  risks.splice(Math.max(0, riskLimit));
+
+  const hotspots = hotspotProvider ? hotspotProvider.rank(providerCtx) ?? [] : [];
+  for (const h of hotspots) validateHotspot(hotspotProvider.id, h);
 
   const hasHistory = files.some((f) => f.churnCommits !== null);
   const counts = hasHistory
@@ -221,6 +257,20 @@ export function runLoadReporting(ctx, options = {}) {
     q.insertSubscore.run({ commitSha, key: s.key, score: s.score, weight: combined.weights[s.key], detail: JSON.stringify(s.detail) });
     rows++;
   }
+  hotspots.forEach((h, i) => {
+    q.insertHotspot.run({
+      commitSha,
+      rank: i + 1,
+      path: h.path,
+      score: h.score,
+      churnCommits: h.churnCommits,
+      complexitySum: h.complexitySum,
+      busFactor: h.busFactor,
+      topOwnerId: h.topOwnerId ?? null,
+      reason: h.reason,
+    });
+    rows++;
+  });
   risks.forEach((r, i) => {
     q.insertRisk.run({
       commitSha,
