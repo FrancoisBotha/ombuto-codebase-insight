@@ -20,7 +20,13 @@
 // crates.io into raw_package / raw_package_version, with a freshness cache;
 // see src/worker/deps/registryLookups.js. The real worker wires in
 // `lookupRegistries: createSyncRegistryLookup()` too.
-// Secret scanning (epic 9) arrives in a later ticket.
+//
+// Secret scan (SECRT-003, FR-057, NFR-015): the commit's text blobs (minus
+// lockfiles, generated, binary and excluded files) are scanned with the shared
+// secret-rules module into metric_secret_finding, with first_seen_sha from
+// blame; see src/worker/secrets/scanSecrets.js. ctx.secretScan === false skips
+// it (and clears the commit's old findings). Full secret values never leave
+// the detector: rows, warnings and progress carry masked previews only.
 //
 // Dependency transform (DEPHL-006, FR-052): last, the commit's lockfile
 // entries and the lookup caches become metric_dependency and
@@ -31,9 +37,10 @@
 //
 // Runs synchronously inside the runner's transaction. Returns
 // `{ rowsWritten }`, or `{ rowsWritten, warning }` when some lockfile could
-// not be parsed or some package could not be checked online; neither ever
-// fails the run.
+// not be parsed, some package could not be checked online or some file could
+// not be scanned for secrets; none of these ever fails the run.
 import { extractLockfiles } from '../deps/extractLockfiles.js';
+import { scanSecrets } from '../secrets/scanSecrets.js';
 import { runAdvisoryLookups } from '../deps/advisoryLookups.js';
 import { runRegistryLookups } from '../deps/registryLookups.js';
 import { transformDependencies } from '../deps/dependencyMetrics.js';
@@ -42,9 +49,11 @@ export const DEPS_SECRETS_STAGE_ID = 'deps_secrets';
 
 /**
  * @param {{db: import('better-sqlite3').Database, commitSha: string, onlineLookups?: boolean,
- *          isExcluded?: (path: string) => boolean, progress?: Function}} ctx
+ *          secretScan?: boolean, isExcluded?: (path: string) => boolean, progress?: Function}} ctx
  * @param {{registry?: object, warn?: (message: string) => void,
- *          lookupAdvisories?: Function|null, lookupRegistries?: Function|null, now?: () => number}} [deps]
+ *          lookupAdvisories?: Function|null, lookupRegistries?: Function|null, now?: () => number,
+ *          detectSecrets?: Function}} [deps]
+ *        detectSecrets: the secret detector (tests); default src/shared/secretRules.js detect.
  *        lookupAdvisories: synchronous OSV lookup (see advisoryLookups.js); none = no advisory lookups.
  *        lookupRegistries: synchronous registry lookup (see registryLookups.js); none = no registry lookups.
  *        now: seconds, for the lookup caches (tests).
@@ -66,9 +75,32 @@ export function runDepsSecrets(ctx, deps = {}) {
     ...(deps.registry ? { registry: deps.registry } : {}),
     ...(deps.now ? { now: deps.now } : {}),
   });
-  const rowsWritten = lockfiles.rowsWritten + advisories.rowsWritten + registries.rowsWritten + metrics.rowsWritten;
-  const warnings = [lockfiles.warning, advisories.warning, registries.warning].filter(Boolean);
+  const secrets = runSecretScan(ctx, deps);
+  const rowsWritten =
+    lockfiles.rowsWritten + advisories.rowsWritten + registries.rowsWritten + metrics.rowsWritten + secrets.rowsWritten;
+  const warnings = [lockfiles.warning, advisories.warning, registries.warning, secrets.warning].filter(Boolean);
   return warnings.length ? { rowsWritten, warning: warnings.join('; ') } : { rowsWritten };
+}
+
+/**
+ * The secret scan, guarded so that nothing in it can fail the run: an
+ * unexpected error becomes a warning (named by kind only, NFR-015). Nested in
+ * the runner's transaction, db.transaction is a savepoint, so a failed scan
+ * rolls back its own partial writes and nothing else.
+ */
+function runSecretScan(ctx, deps) {
+  try {
+    const scan = () =>
+      scanSecrets(ctx, {
+        ...(deps.registry ? { registry: deps.registry } : {}),
+        ...(deps.warn ? { warn: deps.warn } : {}),
+        ...(deps.detectSecrets ? { detectSecrets: deps.detectSecrets } : {}),
+      });
+    return ctx.db.transaction(scan)();
+  } catch (err) {
+    const kind = err && typeof err.name === 'string' && err.name !== '' ? err.name : 'Error';
+    return { rowsWritten: 0, warning: `Secret scan could not run (${kind})` };
+  }
 }
 
 /**
