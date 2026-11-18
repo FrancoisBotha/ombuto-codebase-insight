@@ -20,6 +20,16 @@
 // excluded is not written at all, nor are authors seen only on such commits.
 // A commit with no changed files (some merges, --allow-empty) is kept.
 //
+// Dropped commits and parent_shas (EXCL-008): a kept commit's parents may be
+// dropped commits, which are not in raw_commit, and every walk from HEAD
+// (Commit History, the Overview commit count, churn) would stop at that gap.
+// So once all commits are written, each kept commit whose parents include a
+// dropped sha has its parent_shas rewritten to the nearest kept ancestors,
+// following dropped commits through their own parents (a dropped merge
+// contributes all of its parents). raw_commit therefore always holds a
+// connected graph of the kept commits; with no exclusions nothing is dropped
+// and parent_shas stay exactly as git reports them.
+//
 // The stage runner is synchronous (better-sqlite3 transactions can't span
 // awaits), so git runs to completion via runGitSyncToFile before parsing
 // starts. Writes are idempotent: authors are upserted by (name, email),
@@ -69,6 +79,55 @@ export function gitLogArgs(commitSha) {
     commitSha,
     '--',
   ];
+}
+
+const splitParents = (text) => (text === '' ? [] : text.split(' '));
+
+/**
+ * The nearest kept ancestors of `parents`: a dropped parent is replaced by its
+ * own parents, recursively, in order and without duplicates.
+ *
+ * @param {string[]} parents
+ * @param {Map<string, string[]>} dropped  dropped sha → its parent shas
+ * @returns {string[]}
+ */
+export function resolveKeptParents(parents, dropped) {
+  const out = [];
+  const seen = new Set();
+  const visit = (sha) => {
+    if (seen.has(sha)) return;
+    seen.add(sha);
+    const through = dropped.get(sha);
+    if (through === undefined) out.push(sha);
+    else for (const p of through) visit(p);
+  };
+  for (const p of parents) visit(p);
+  return out;
+}
+
+/**
+ * Rewrites parent_shas of every raw_commit row that names a dropped sha so it
+ * points at the nearest kept ancestors instead. One transaction; a row whose
+ * parents are all kept is left untouched. Returns the number of rows rewritten.
+ *
+ * @param {import('better-sqlite3').Database} db
+ * @param {Map<string, string[]>} dropped
+ * @returns {number}
+ */
+export function relinkParents(db, dropped) {
+  if (dropped.size === 0) return 0;
+  const updates = [];
+  for (const row of db.prepare("SELECT sha, parent_shas FROM raw_commit WHERE parent_shas <> ''").iterate()) {
+    const parents = splitParents(row.parent_shas);
+    if (!parents.some((p) => dropped.has(p))) continue;
+    updates.push({ sha: row.sha, parentShas: resolveKeptParents(parents, dropped).join(' ') });
+  }
+  if (updates.length === 0) return 0;
+  const update = db.prepare('UPDATE raw_commit SET parent_shas = @parentShas WHERE sha = @sha');
+  db.transaction((rows) => {
+    for (const r of rows) update.run(r);
+  })(updates);
+  return updates.length;
 }
 
 /**
@@ -208,10 +267,16 @@ export function runExtractHistory(ctx, deps = {}) {
       });
     };
 
+    // Dropped commits (all changed files excluded): sha → its parent shas, so
+    // kept descendants can be pointed past them once everything is written.
+    const dropped = new Map();
     const parser = createGitLogParser((commit) => {
       if (commit.files.length > 0) {
         const files = commit.files.filter((f) => !isExcluded(f.path));
-        if (files.length === 0) return;
+        if (files.length === 0) {
+          dropped.set(commit.sha, splitParents(commit.parentShas));
+          return;
+        }
         commit = { ...commit, files };
       }
       batch.push(commit);
@@ -220,6 +285,11 @@ export function runExtractHistory(ctx, deps = {}) {
     readLinesSync(logFile, (line) => parser.push(line), deps.chunkBytes ? { chunkBytes: deps.chunkBytes } : undefined);
     parser.end();
     flush();
+
+    if (dropped.size > 0) {
+      progress({ done: commitRows, total, unit: 'commits', message: 'Linking history across excluded commits' });
+      relinkParents(db, dropped);
+    }
 
     progress({ done: commitRows, total: total ?? commitRows, unit: 'commits', message: `Processed ${commitRows} commits` });
     return { rowsWritten: authorIds.size + commitRows + fileRows };

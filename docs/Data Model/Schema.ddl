@@ -199,7 +199,7 @@ CREATE TABLE raw_commit (
     committer_id    INTEGER NOT NULL REFERENCES raw_author(id),
     authored_at     INTEGER NOT NULL,
     committed_at    INTEGER NOT NULL,
-    parent_shas     TEXT NOT NULL,          -- space-separated; more than one = merge
+    parent_shas     TEXT NOT NULL,          -- space-separated; more than one = merge; nearest kept ancestors when exclusions dropped a parent (EXCL-008)
     subject         TEXT NOT NULL,
     body            TEXT
 );

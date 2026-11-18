@@ -53,7 +53,9 @@ So that the statistics describe only the code I care about.
     commit whose changed files are all excluded is left out entirely, so it
     no longer counts in commit totals, authors or Commit History. Commits
     with no file changes at all (for example some merges) are kept as
-    today.
+    today. A kept commit whose parent was left out points at its nearest
+    kept ancestors instead (EXCL-008), so the included history behind a
+    left-out commit still shows and still counts.
   - Each pipeline run records the exclusions it applied and how many
     tracked files they removed.
   - Re-analysis: when the saved exclusions differ from those of the last

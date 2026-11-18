@@ -246,22 +246,22 @@ describe('analysis exclusions · end to end through the worker and main queries'
       expect(excluded.stats.totalAuthors).toBe(1);
     });
 
-    // Defect EXCL-008: dropping a commit whose files are all excluded leaves
+    // EXCL-008: dropping a commit whose files are all excluded used to leave
     // its child's parent_shas pointing at a sha that is not in raw_commit, so
     // every walk from HEAD (Commit History, Overview commit count, churn)
-    // stops there and loses the included commits behind it (here c1 'Initial').
-    // These are `it.fails` until EXCL-008 lands; EXCL-008 turns them into `it`.
-    describe('included commits behind a dropped commit (defect EXCL-008)', () => {
-      it.fails('Commit History keeps every included commit', () => {
+    // stopped there and lost the included commits behind it (here c1
+    // 'Initial'). Extract history now points kept commits past dropped ones.
+    describe('included commits behind a dropped commit (EXCL-008)', () => {
+      it('Commit History keeps every included commit', () => {
         expect(excluded.commitTotal).toBe(2);
         expect(excluded.commitSubjects).toEqual(['Mixed change', 'Initial']);
       });
 
-      it.fails('Overview counts every included commit', () => {
+      it('Overview counts every included commit', () => {
         expect(excluded.overview.summary.commits).toBe(2); // c1, c4
       });
 
-      it.fails('Hotspots churn of an included file counts its commits behind the dropped one', () => {
+      it('Hotspots churn of an included file counts its commits behind the dropped one', () => {
         expect(excluded.appChurn).toBe(2); // c1, c4
       });
     });
