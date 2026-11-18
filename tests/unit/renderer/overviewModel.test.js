@@ -96,6 +96,29 @@ describe('overviewModel', () => {
     expect(rows[2]).toMatchObject({ analysed: false, v: NOT_ANALYSED, w: '0%' });
   });
 
+  it('links the dependency sub-score to the Dependencies screen, and shows it Not analysed when nothing was checked (DEPHL-007)', () => {
+    const [deps, other, unchecked] = subscoreRows([
+      { key: 'dependencies', label: 'Dependencies', status: 'analysed', score: 81.2, tone: 'green' },
+      { key: 'quality', label: 'Quality', status: 'analysed', score: 70, tone: 'yellow' },
+      { key: 'dependencies', label: 'Dependencies', status: 'not_analysed', score: null, tone: 'neutral' },
+    ]);
+    expect(deps).toMatchObject({ analysed: true, v: '81', link: { id: 'deps', extra: { depFilter: 'all', depQ: '' } } });
+    expect(other.link).toBeNull();
+    expect(unchecked).toMatchObject({ analysed: false, v: NOT_ANALYSED, w: '0%' });
+    expect(unchecked.v).not.toBe('100');
+    expect(unchecked.link).toEqual({ id: 'deps', extra: { depFilter: 'all', depQ: '' } });
+  });
+
+  it('deep-links dependency risks to Dependencies, filtered to the package and the risk kind (DEPHL-007)', () => {
+    const pkg = (title, targetRef) => riskLink({ category: 'dependency', title, targetKind: 'package', targetRef });
+    expect(pkg('Vulnerable dependency: lodash@4.17.20', 'lodash@4.17.20'))
+      .toEqual({ id: 'deps', extra: { depQ: 'lodash', depFilter: 'vuln' } });
+    expect(pkg('Deprecated dependency: @scope/req@2.0.0', '@scope/req@2.0.0'))
+      .toEqual({ id: 'deps', extra: { depQ: '@scope/req', depFilter: 'deprecated' } });
+    expect(pkg('Copyleft licence: gpl-thing@1.2.3', 'gpl-thing@1.2.3'))
+      .toEqual({ id: 'deps', extra: { depQ: 'gpl-thing', depFilter: 'license' } });
+  });
+
   it('labels the score tooltip as provisional with its weights_version', () => {
     expect(scoreTooltip({ provisional: true, weightsVersion: 'provisional-1' })).toMatch(/provisional/i);
     expect(scoreTooltip({ provisional: true, weightsVersion: 'provisional-1' })).toContain('provisional-1');

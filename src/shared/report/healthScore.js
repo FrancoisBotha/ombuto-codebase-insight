@@ -10,7 +10,7 @@
 // is not written and is left out of the health score, and the weights of the
 // sub-scores that remain are renormalised to sum to 1.
 //
-// Provisional sub-scores (provisional-3, equal weights):
+// Provisional sub-scores (provisional-4, equal weights):
 //   complexity           functions by band (metric_function.band): low and
 //                        moderate count fully, high counts half, very high
 //                        counts nothing;
@@ -29,10 +29,22 @@
 //                        severity) and TODOs + undocumented exports per source
 //                        file, and tests (share of source files with a test).
 //                        Null without source files (CQUAL-006, FR-048).
+//   dependencies         mean credit per checked package version
+//                        (metric_dependency, check_status = 'checked'), direct
+//                        dependencies weighted DEPENDENCY_DIRECT_WEIGHT,
+//                        transitive 1. A package's credit is the product of
+//                        ADVISORY_CREDIT[max_severity] (no advisory: 1),
+//                        DEPRECATED_CREDIT when deprecated,
+//                        LICENSE_CREDIT[license_flag] and MAJOR_BEHIND_CREDIT
+//                        when at least one major version behind. Null when no
+//                        package was checked (no lockfiles, or lookups off /
+//                        offline: every package not_checked), so an unchecked
+//                        repo shows "Not analysed", never a perfect score
+//                        (DEPHL-007, FR-055).
 // Pure: no I/O.
 
 /** Id of the scoring formula, stored in report_snapshot.weights_version. Bump it when the formula changes. */
-export const WEIGHTS_VERSION = 'provisional-3';
+export const WEIGHTS_VERSION = 'provisional-4';
 
 /** Weight per sub-score key (report_subscore.score_key). Relative; renormalised over the sub-scores present. */
 export const WEIGHTS = Object.freeze({
@@ -41,7 +53,23 @@ export const WEIGHTS = Object.freeze({
   ownership: 1,
   structure: 1,
   quality: 1,
+  dependencies: 1,
 });
+
+/** Dependency sub-score: credit of a package version by its worst advisory severity (metric_dependency.max_severity). */
+export const ADVISORY_CREDIT = Object.freeze({ critical: 0, high: 0.25, moderate: 0.6, medium: 0.6, low: 0.85 });
+
+/** Dependency sub-score: credit factor for a deprecated package version. */
+export const DEPRECATED_CREDIT = 0.5;
+
+/** Dependency sub-score: credit factor per licence flag (metric_dependency.license_flag; NULL = 1). */
+export const LICENSE_CREDIT = Object.freeze({ ok: 1, copyleft: 0.75, unknown: 0.9, none: 0.9 });
+
+/** Dependency sub-score: credit factor for a package at least one major version behind its latest. */
+export const MAJOR_BEHIND_CREDIT = 0.9;
+
+/** Dependency sub-score: weight of a direct dependency relative to a transitive one (1). */
+export const DEPENDENCY_DIRECT_WEIGHT = 2;
 
 /** Share of each part in the quality sub-score (sums to 1). */
 export const QUALITY_PARTS = Object.freeze({ duplication: 0.25, dead_code: 0.15, smells: 0.15, docs_todo: 0.15, tests: 0.3 });
@@ -237,6 +265,65 @@ export function qualityScore(input) {
       undocumented_exports: undocumentedExports,
       parts,
       part_weights: { ...QUALITY_PARTS },
+    },
+  };
+}
+
+/**
+ * Dependency sub-score from the commit's package versions (one entry per
+ * package version; the caller merges the same version listed by several
+ * lockfiles). Only checked packages count.
+ *
+ * @param {Array<{checkStatus: string, isDirect: boolean, isDev?: boolean, isDeprecated?: boolean|null,
+ *                 majorBehind?: number|null, licenseFlag?: string|null, maxSeverity?: string|null}>} packages
+ * @returns {{score: number, detail: object} | null}  null when no package was checked
+ */
+export function dependencyScore(packages) {
+  const rows = (packages ?? []).filter((p) => p && typeof p === 'object');
+  const checked = rows.filter((p) => p.checkStatus === 'checked');
+  if (checked.length === 0) return null;
+  let weight = 0;
+  let credit = 0;
+  let direct = 0;
+  let deprecated = 0;
+  let majorBehind = 0;
+  const vulnerable = {};
+  const licenseFlags = {};
+  for (const p of checked) {
+    const w = p.isDirect ? DEPENDENCY_DIRECT_WEIGHT : 1;
+    let c = 1;
+    if (p.maxSeverity) {
+      c *= ADVISORY_CREDIT[p.maxSeverity] ?? 1;
+      vulnerable[p.maxSeverity] = (vulnerable[p.maxSeverity] ?? 0) + 1;
+    }
+    if (p.isDeprecated) {
+      c *= DEPRECATED_CREDIT;
+      deprecated++;
+    }
+    if (p.licenseFlag && p.licenseFlag !== 'ok') {
+      c *= LICENSE_CREDIT[p.licenseFlag] ?? 1;
+      licenseFlags[p.licenseFlag] = (licenseFlags[p.licenseFlag] ?? 0) + 1;
+    }
+    if (Number.isFinite(p.majorBehind) && p.majorBehind > 0) {
+      c *= MAJOR_BEHIND_CREDIT;
+      majorBehind++;
+    }
+    if (p.isDirect) direct++;
+    weight += w;
+    credit += w * c;
+  }
+  return {
+    score: round1(clamp100((100 * credit) / weight)),
+    detail: {
+      packages: rows.length,
+      checked: checked.length,
+      not_checked: rows.length - checked.length,
+      direct,
+      vulnerable,
+      deprecated,
+      license_flags: licenseFlags,
+      major_behind: majorBehind,
+      direct_weight: DEPENDENCY_DIRECT_WEIGHT,
     },
   };
 }

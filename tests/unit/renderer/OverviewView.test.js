@@ -212,6 +212,34 @@ describe('OverviewView', () => {
     wrapper.unmount();
   });
 
+  it('shows the dependency sub-score and dependency risks, both opening Dependencies (DEPHL-007)', async () => {
+    bridge();
+    const o = overview();
+    o.subscores.push({ key: 'dependencies', label: 'Dependencies', status: 'analysed', score: 62.5, weight: 0.25, tone: 'yellow', detail: null });
+    window.insight.overview.summary = vi.fn(async () => o);
+    window.insight.overview.risks = vi.fn(async () => ({
+      commitSha: SHA,
+      risks: [
+        { rank: 1, category: 'dependency', severity: 'critical', level: 'critical', title: 'Vulnerable dependency: lodash@4.17.20', detail: '2 known advisories', targetKind: 'package', targetRef: 'lodash@4.17.20' },
+        { rank: 2, category: 'dependency', severity: 'medium', level: 'warning', title: 'Deprecated dependency: request@2.88.2', detail: 'deprecated', targetKind: 'package', targetRef: 'request@2.88.2' },
+      ],
+    }));
+    const { wrapper, store } = mountView();
+    await flushPromises();
+    const dep = panel(wrapper, 'health').findAll('[data-test="ov-subscore"]').find((r) => r.text().includes('Dependencies'));
+    expect(dep.text()).toContain('63');
+    expect(dep.attributes('data-link')).toBe('deps');
+    await dep.trigger('click');
+    expect(store.state.screen).toBe('deps');
+    const rows = wrapper.findAll('[data-test="ov-risk"]');
+    expect(rows[0].text()).toContain('Vulnerable dependency: lodash@4.17.20');
+    await rows[1].trigger('click');
+    expect(store.state.screen).toBe('deps');
+    expect(store.state.depQ).toBe('request');
+    expect(store.state.depFilter).toBe('deprecated');
+    wrapper.unmount();
+  });
+
   it('renders the mini treemap from hotspot data; clicking it opens Hotspots (AC5)', async () => {
     bridge();
     const { wrapper, store } = mountView();

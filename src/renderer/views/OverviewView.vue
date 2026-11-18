@@ -10,7 +10,9 @@
 // test:source file ratio with the untested-files count (epic 7 FR-048), and
 // quality risks (duplication, untested hotspots) arrive in Key Risks. Cycles shows the commit's import-cycle count, and the
 // structure risks (import cycles, hidden coupling) arrive in Key Risks with
-// the other risks (epic 6 FR-041).
+// the other risks (epic 6 FR-041). The Dependencies sub-score bar and the
+// dependency risks (advisories, deprecated direct dependencies, licence flags;
+// epic 8 FR-055) open the Dependencies screen.
 import { computed, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
@@ -94,6 +96,10 @@ const summary = computed(() => {
 });
 const subscores = computed(() => subscoreRows(ovData.value?.subscores));
 const analysedCount = computed(() => subscores.value.filter((s) => s.analysed).length);
+// The dependency sub-score bar opens Dependencies (epic 8 FR-055).
+const openSubscore = (s) => {
+  if (s.link) store.go(s.link.id, s.link.extra);
+};
 const score = computed(() => {
   const v = ovData.value?.healthScore;
   return typeof v === 'number' ? String(Math.round(v)) : '—';
@@ -181,8 +187,8 @@ const analyse = () => (repo.repo ? repo.refresh() : store.go('welcome'));
           </div>
         </div>
         <div style="display:flex;flex-direction:column;gap:9px">
-          <div v-for="s in subscores" :key="s.key" data-test="ov-subscore" style="display:flex;flex-direction:column;gap:3px">
-            <div style="display:flex;justify-content:space-between;font-size:.72rem"><span style="color:var(--om-text-label)">{{ s.label }}</span><span :style="s.analysed ? { fontFamily: 'var(--font-mono)', color: s.fg } : { color: 'var(--om-text-placeholder)' }">{{ s.v }}</span></div>
+          <div v-for="s in subscores" :key="s.key" data-test="ov-subscore" :data-link="s.link ? s.link.id : null" @click="openSubscore(s)" :title="s.link ? `Open ${s.label}` : null" :style="{ display: 'flex', flexDirection: 'column', gap: '3px', cursor: s.link ? 'pointer' : 'default' }">
+            <div style="display:flex;justify-content:space-between;font-size:.72rem"><span style="color:var(--om-text-label)">{{ s.label }}<span v-if="s.link" class="mdi mdi-arrow-right" style="margin-left:4px;color:var(--om-text-muted)"></span></span><span :style="s.analysed ? { fontFamily: 'var(--font-mono)', color: s.fg } : { color: 'var(--om-text-placeholder)' }">{{ s.v }}</span></div>
             <div style="height:4px;border-radius:2px;background:var(--om-inset);overflow:hidden"><div :style="{ height: '100%', width: s.w, background: s.fg }"></div></div>
           </div>
         </div>

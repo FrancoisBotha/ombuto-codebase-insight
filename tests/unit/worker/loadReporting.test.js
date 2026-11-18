@@ -133,7 +133,7 @@ describe('load_reporting stage', () => {
   it('keeps sub-score and risk providers as plain lists', () => {
     expect(Array.isArray(SUBSCORE_PROVIDERS)).toBe(true);
     expect(Array.isArray(RISK_PROVIDERS)).toBe(true);
-    expect(SUBSCORE_PROVIDERS.map((p) => p.key).sort()).toEqual(['churn_concentration', 'complexity', 'ownership', 'quality', 'structure']);
+    expect(SUBSCORE_PROVIDERS.map((p) => p.key).sort()).toEqual(['churn_concentration', 'complexity', 'dependencies', 'ownership', 'quality', 'structure']);
     for (const p of SUBSCORE_PROVIDERS) expect(typeof p.compute).toBe('function');
     for (const p of RISK_PROVIDERS) expect(typeof p.collect).toBe('function');
   });

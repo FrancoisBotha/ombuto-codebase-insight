@@ -26,6 +26,12 @@
 // duplication cluster risks and untested hotspot risks (report_hotspot files
 // with has_test = 0), both category 'quality'.
 //
+// Dependencies (DEPHL-007, FR-055): the 'dependencies' sub-score
+// (dependencyScore over the checked metric_dependency rows; none when every
+// package is not_checked) and risks of category 'dependency' targeting the
+// package version (target_kind 'package', target_ref package@version):
+// critical/high advisories, deprecated direct dependencies and licence flags.
+//
 // The hotspot provider (HOTSPOT_PROVIDER, one) ranks report_hotspot.
 //
 // `ctx` is `{ db, commitSha, files, hotspots }`: `files` are the commit's
@@ -36,6 +42,7 @@
 import {
   churnConcentrationScore,
   complexityScore,
+  dependencyScore,
   ownershipBusFactorScore,
   qualityScore,
   structureScore,
@@ -115,6 +122,64 @@ function qualityInputs({ db, commitSha, files }) {
   return { ...coverageCounts(files), duplicatedLines, deadCode, smells, todos, undocumentedExports };
 }
 
+/**
+ * The commit's package versions from metric_dependency, one per (ecosystem,
+ * package, version): a version listed by several lockfiles is merged (direct
+ * if any lockfile has it direct, dev only if every lockfile has it dev,
+ * checked if any lockfile row is checked), with its lockfile paths. Ordered by
+ * ecosystem, package, version.
+ */
+function dependencyRows(db, commitSha) {
+  const rows = db
+    .prepare(
+      `SELECT lockfile_path, ecosystem, package, version, is_direct, is_dev, check_status, latest_version,
+              major_behind, is_deprecated, license, license_flag, advisory_count, max_severity
+         FROM metric_dependency WHERE commit_sha = ?
+        ORDER BY ecosystem, package, version, lockfile_path`,
+    )
+    .all(commitSha);
+  const byKey = new Map();
+  for (const r of rows) {
+    const key = `${r.ecosystem}\u0000${r.package}\u0000${r.version}`;
+    let d = byKey.get(key);
+    if (!d) {
+      d = {
+        ecosystem: r.ecosystem,
+        package: r.package,
+        version: r.version,
+        isDirect: false,
+        isDev: true,
+        checkStatus: 'not_checked',
+        latestVersion: null,
+        majorBehind: null,
+        isDeprecated: null,
+        license: null,
+        licenseFlag: null,
+        advisoryCount: 0,
+        maxSeverity: null,
+        lockfiles: [],
+      };
+      byKey.set(key, d);
+    }
+    d.lockfiles.push(r.lockfile_path);
+    d.isDirect = d.isDirect || r.is_direct === 1;
+    d.isDev = d.isDev && r.is_dev === 1;
+    if (r.check_status === 'checked' && d.checkStatus !== 'checked') {
+      Object.assign(d, {
+        checkStatus: 'checked',
+        latestVersion: r.latest_version,
+        majorBehind: r.major_behind,
+        isDeprecated: r.is_deprecated === null ? null : r.is_deprecated === 1,
+        license: r.license,
+        licenseFlag: r.license_flag,
+        advisoryCount: r.advisory_count,
+        maxSeverity: r.max_severity,
+      });
+    }
+  }
+  return [...byKey.values()];
+}
+
 /** Sub-score providers, in report order. */
 export const SUBSCORE_PROVIDERS = Object.freeze([
   Object.freeze({
@@ -143,6 +208,11 @@ export const SUBSCORE_PROVIDERS = Object.freeze([
     key: 'quality',
     label: 'Quality',
     compute: (ctx) => qualityScore(qualityInputs(ctx)),
+  }),
+  Object.freeze({
+    key: 'dependencies',
+    label: 'Dependencies',
+    compute: ({ db, commitSha }) => dependencyScore(dependencyRows(db, commitSha)),
   }),
 ]);
 
@@ -461,7 +531,132 @@ function untestedHotspotRisks({ files, hotspots = [] }) {
   return out;
 }
 
-/** Risk providers. Epics 8-9 append theirs. */
+// --- Dependency risks (category 'dependency', DEPHL-007) ------------------------------
+
+/** Advisory severities (metric_dependency.max_severity) that raise a dependency risk. */
+export const DEPENDENCY_RISK_SEVERITIES = Object.freeze(['critical', 'high']);
+
+/** Advisories named in a vulnerable-dependency risk's detail. */
+const ADVISORY_DETAIL_LIMIT = 3;
+
+/** Lockfile paths named in a dependency risk's detail. */
+const LOCKFILE_DETAIL_LIMIT = 3;
+
+/** Most licence-flag risks offered per commit (copyleft first, then unknown, then none; direct first). */
+export const LICENSE_RISK_LIMIT = 5;
+
+/** Licence-flag risk score per flag (higher = worse); direct dependencies add 0.5. */
+const LICENSE_RISK_SCORE = Object.freeze({ copyleft: 3, unknown: 2, none: 1 });
+
+const LICENSE_TITLE = Object.freeze({ copyleft: 'Copyleft licence', unknown: 'Unknown licence', none: 'No licence' });
+
+const ADVISORY_RANK = Object.freeze({ critical: 4, high: 3, moderate: 2, medium: 2, low: 1 });
+
+const packageRef = (d) => `${d.package}@${d.version}`;
+const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
+function dependencyKind(d) {
+  return `${d.isDirect ? 'direct' : 'transitive'} ${d.isDev ? 'dev ' : ''}dependency`;
+}
+
+function lockfileText(d) {
+  const shown = d.lockfiles.slice(0, LOCKFILE_DETAIL_LIMIT).join(', ');
+  const more = d.lockfiles.length > LOCKFILE_DETAIL_LIMIT ? ` and ${d.lockfiles.length - LOCKFILE_DETAIL_LIMIT} more` : '';
+  return `${shown}${more}`;
+}
+
+const latestText = (d) => (d.latestVersion && d.latestVersion !== d.version ? ` Latest version is ${d.latestVersion}.` : '');
+
+/**
+ * Vulnerable-dependency risks: one per checked package version whose worst
+ * advisory is critical or high. Severity = that advisory severity; score =
+ * advisory count (+0.5 when direct). The detail names up to
+ * ADVISORY_DETAIL_LIMIT advisories, worst first.
+ */
+function dependencyAdvisoryRisks({ db, commitSha }) {
+  const deps = dependencyRows(db, commitSha).filter(
+    (d) => d.checkStatus === 'checked' && DEPENDENCY_RISK_SEVERITIES.includes(d.maxSeverity),
+  );
+  if (deps.length === 0) return [];
+  const advisoriesOf = db.prepare(
+    `SELECT a.id AS id, a.severity AS severity, a.summary AS summary
+       FROM metric_dependency_advisory m JOIN raw_advisory a ON a.id = m.advisory_id
+      WHERE m.commit_sha = ? AND m.ecosystem = ? AND m.package = ? AND m.version = ?
+      ORDER BY a.id`,
+  );
+  return deps.map((d) => {
+    const advisories = advisoriesOf
+      .all(commitSha, d.ecosystem, d.package, d.version)
+      .sort((a, b) => (ADVISORY_RANK[b.severity] ?? 0) - (ADVISORY_RANK[a.severity] ?? 0));
+    const count = Math.max(d.advisoryCount ?? 0, advisories.length);
+    const shown = advisories
+      .slice(0, ADVISORY_DETAIL_LIMIT)
+      .map((a) => `${a.id}${a.severity ? ` (${a.severity})` : ''}${a.summary ? `: ${a.summary}` : ''}`);
+    const more = advisories.length > shown.length ? `; and ${advisories.length - shown.length} more` : '';
+    return {
+      category: 'dependency',
+      severity: d.maxSeverity,
+      score: count + (d.isDirect ? 0.5 : 0),
+      title: `Vulnerable dependency: ${packageRef(d)}`,
+      detail:
+        `${count} known ${count === 1 ? 'advisory' : 'advisories'} (worst ${d.maxSeverity}) for this ${d.ecosystem} ` +
+        `${dependencyKind(d)} in ${lockfileText(d)}` +
+        (shown.length ? `: ${shown.join('; ')}${more}.` : '.') +
+        latestText(d),
+      targetKind: 'package',
+      targetRef: packageRef(d),
+    };
+  });
+}
+
+/**
+ * Deprecated-dependency risks: one per checked direct dependency the registry
+ * marks deprecated (transitive ones only lower the sub-score). Medium, or low
+ * for a dev-only dependency. Score 1.
+ */
+function dependencyDeprecatedRisks({ db, commitSha }) {
+  return dependencyRows(db, commitSha)
+    .filter((d) => d.checkStatus === 'checked' && d.isDirect && d.isDeprecated === true)
+    .map((d) => ({
+      category: 'dependency',
+      severity: d.isDev ? 'low' : 'medium',
+      score: 1,
+      title: `Deprecated dependency: ${packageRef(d)}`,
+      detail: `The ${d.ecosystem} registry marks ${d.package} ${d.version} as deprecated; it is a ${dependencyKind(d)} in ${lockfileText(d)}.${latestText(d)}`,
+      targetKind: 'package',
+      targetRef: packageRef(d),
+    }));
+}
+
+/**
+ * Licence-flag risks: checked package versions whose license_flag is
+ * copyleft, unknown or none (src/worker/deps/licenses.js), the
+ * LICENSE_RISK_LIMIT worst (copyleft, then unknown, then none; direct first;
+ * then by package). Medium for a copyleft non-dev dependency, else low.
+ */
+function dependencyLicenseRisks({ db, commitSha }) {
+  return dependencyRows(db, commitSha)
+    .filter((d) => d.checkStatus === 'checked' && d.licenseFlag in LICENSE_RISK_SCORE)
+    .map((d) => ({ d, score: LICENSE_RISK_SCORE[d.licenseFlag] + (d.isDirect ? 0.5 : 0) }))
+    .sort((a, b) => b.score - a.score || byText(packageRef(a.d), packageRef(b.d)))
+    .slice(0, LICENSE_RISK_LIMIT)
+    .map(({ d, score }) => ({
+      category: 'dependency',
+      severity: d.licenseFlag === 'copyleft' && !d.isDev ? 'medium' : 'low',
+      score,
+      title: `${LICENSE_TITLE[d.licenseFlag]}: ${packageRef(d)}`,
+      detail:
+        (d.licenseFlag === 'none'
+          ? `${d.package} ${d.version} declares no licence`
+          : `${d.package} ${d.version} is licensed ${d.license ?? 'under an unrecognised licence'}` +
+            (d.licenseFlag === 'copyleft' ? ' (copyleft: obligations may apply when you distribute it)' : ' (not a recognised licence)')) +
+        `; it is a ${dependencyKind(d)} in ${lockfileText(d)}.`,
+      targetKind: 'package',
+      targetRef: packageRef(d),
+    }));
+}
+
+/** Risk providers. Epic 9 appends its own. */
 export const RISK_PROVIDERS = Object.freeze([
   Object.freeze({ id: 'complexity', collect: complexityRisks }),
   Object.freeze({ id: 'ownership', collect: ownershipRisks }),
@@ -469,4 +664,7 @@ export const RISK_PROVIDERS = Object.freeze([
   Object.freeze({ id: 'hidden_coupling', collect: hiddenCouplingRisks }),
   Object.freeze({ id: 'duplication', collect: duplicationRisks }),
   Object.freeze({ id: 'untested_hotspot', collect: untestedHotspotRisks }),
+  Object.freeze({ id: 'dependency_advisory', collect: dependencyAdvisoryRisks }),
+  Object.freeze({ id: 'dependency_deprecated', collect: dependencyDeprecatedRisks }),
+  Object.freeze({ id: 'dependency_license', collect: dependencyLicenseRisks }),
 ]);

@@ -84,11 +84,23 @@ const TONE_FG = Object.freeze({
   green: 'var(--om-success)', yellow: 'var(--om-warning)', red: 'var(--om-danger)', neutral: 'var(--om-text-muted)',
 });
 
-/** Sub-score bars: { key, label, analysed, v, w, fg }; not-analysed rows say so. */
+/**
+ * Screens a sub-score bar opens ({ id, extra } for insightStore.go()). The
+ * dependency sub-score (epic 8 FR-055) opens Dependencies, unfiltered.
+ */
+const SUBSCORE_LINKS = Object.freeze({ dependencies: Object.freeze({ id: 'deps', extra: Object.freeze({ depFilter: 'all', depQ: '' }) }) });
+
+/**
+ * Sub-score bars: { key, label, analysed, v, w, fg, link }; not-analysed rows
+ * say so (a dependency sub-score with every package not_checked is not
+ * written, so it shows Not analysed, never 100). `link` is null for bars that
+ * open nothing.
+ */
 export function subscoreRows(subscores) {
   if (!Array.isArray(subscores)) return [];
   return subscores.map((s) => {
     const analysed = s.status === 'analysed' && isNum(s.score);
+    const link = SUBSCORE_LINKS[s.key];
     return {
       key: s.key,
       label: s.label ?? s.key,
@@ -96,8 +108,24 @@ export function subscoreRows(subscores) {
       v: analysed ? String(Math.round(s.score)) : NOT_ANALYSED,
       w: analysed ? `${Math.max(0, Math.min(100, s.score))}%` : '0%',
       fg: TONE_FG[s.tone] ?? TONE_FG.neutral,
+      link: link ? { id: link.id, extra: { ...link.extra } } : null,
     };
   });
+}
+
+/** "lodash@4.17.20" → "lodash", "@scope/pkg@1.0.0" → "@scope/pkg", "left-pad" → "left-pad". */
+function packageName(ref) {
+  const s = String(ref ?? '');
+  const i = s.lastIndexOf('@');
+  return i > 0 ? s.slice(0, i) : s;
+}
+
+/** Dependencies filter pill for a dependency risk, from its title (providers.js titles). */
+function dependencyFilter(title) {
+  const t = String(title ?? '');
+  if (/deprecated/i.test(t)) return 'deprecated';
+  if (/licen[cs]e/i.test(t)) return 'license';
+  return 'vuln';
 }
 
 /** Health score tooltip: provisional label (FR-030) and the formula's weights_version. */
@@ -113,6 +141,7 @@ export function scoreTooltip(overview) {
  * the default ranking) with that path selected; quality risks open Code
  * Quality on the matching tab. Import-cycle risks (epic 6,
  * target kind 'cycle') open the Architecture module graph with cycles shown.
+ * Package risks open Dependencies searched for the package.
  */
 export function riskLink(risk) {
   const ref = risk?.targetRef ?? null;
@@ -129,6 +158,9 @@ export function riskLink(risk) {
     case 'cycle':
       return { id: 'architecture', extra: { arch: 'module', cycles: true } };
     case 'package':
+      // Dependency risks (epic 8 FR-055, target_ref package@version): the
+      // package name in the search, the matching filter pill.
+      if (risk.category === 'dependency') return { id: 'deps', extra: { depQ: packageName(ref), depFilter: dependencyFilter(risk.title) } };
       return { id: 'deps', extra: { depQ: ref } };
     default:
       return { id: 'hotspots', extra: {} };
