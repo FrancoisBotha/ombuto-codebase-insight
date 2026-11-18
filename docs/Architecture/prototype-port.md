@@ -130,8 +130,10 @@ Each item is intentional. The reason is the constraint that forced it.
 5. **Treemap layout uses d3-hierarchy** (`treemapSquarify.ratio(1)`, same padding).
    *Architecture §2 names d3-hierarchy (user's decision).* Tile arrangement can differ
    slightly from the prototype's own `squarify`. Affects Hotspots and the Overview mini map.
-6. **Module graph keeps the prototype's fixed node positions.** *Architecture §2 names
-   elkjs; the positions are sample data.* elkjs comes in with real graph data.
+6. **Module graph is laid out by elkjs.** *The prototype used fixed sample node
+   positions.* Since MODST-007 the Module Graph shows real modules, laid out by elkjs in a
+   renderer web worker with folder clusters as compound nodes. Edges are drawn as straight
+   lines between node centres. C4 · Containers keeps its fixed sample positions.
 7. **Frameless Electron window.** *The prototype draws its own title bar with window
    buttons.* `BrowserWindow` uses `frame: false`; the title bar is the drag region
    (`.app-drag` / `.app-no-drag` in `main.css`); the buttons call
@@ -208,7 +210,7 @@ Each item is intentional. The reason is the constraint that forced it.
   parser-derived cells show "Not analysed yet" until the owning epic wires them, the
   Files blame strip is neutral until git history exists, and `Open in Editor` only
   toasts (opening untrusted repo files needs its own ticket).
-- Lay out the module graph with elkjs once real module data exists.
+- Lay out the module graph with elkjs once real module data exists. Done (MODST-007).
 - Real "Open Folder…" (native dialog via main process) and drag-and-drop on Welcome.
 - Decide whether ⌘E / ⌘J / ⌘R should be wired (product decision; unwired in the prototype).
 - Optional `CodeView` slot so the Files "N more lines" fold scrolls with the code.

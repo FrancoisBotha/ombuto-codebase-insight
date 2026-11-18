@@ -5,7 +5,8 @@
 // Hotspots (epic 3 FR-020, FR-021) and the git history status and Files History
 // tab (epic 3 FR-022, FR-023), Commit History (epic 4 FR-027) and ownership /
 // blame (epic 4 FR-026, FR-028), Overview (epic 5 FR-030, FR-031) and the
-// Files Dependencies tab / Hotspots co-change (epic 6 FR-038, FR-040) are
+// Architecture Module Graph (epic 6 FR-037), Files Dependencies tab /
+// Hotspots co-change (epic 6 FR-038, FR-040) are
 // real: their exports call the preload
 // bridge (window.insight.*, read-only IPC against main and the per-repo
 // insight.db). The other screens still re-export sample data from
@@ -351,3 +352,21 @@ export const fetchRisks = (options) => (options === undefined ? overviewCall('ri
  */
 export const fetchTopHotspots = (options) =>
   options === undefined ? overviewCall('topHotspots') : overviewCall('topHotspots', options);
+
+// --- Architecture Module Graph: read-only IPC (epic 6 FR-037) ------------------
+
+/**
+ * FR-037: the module graph at HEAD (modules with stats and cycle ids, module
+ * edges with in_cycle, cycles, unresolved-import share), or null without a
+ * bridge or on error. An analysed repo without structure metrics returns
+ * empty lists.
+ */
+export async function fetchModuleGraph() {
+  const api = bridge()?.architecture;
+  if (typeof api?.moduleGraph !== 'function') return null;
+  try {
+    return (await api.moduleGraph()) ?? null;
+  } catch {
+    return null;
+  }
+}

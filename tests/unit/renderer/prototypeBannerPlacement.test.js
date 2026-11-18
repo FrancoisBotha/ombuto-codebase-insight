@@ -2,6 +2,8 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { createPinia } from 'pinia';
+import { nextTick } from 'vue';
+import { useInsightStore } from '../../../src/renderer/stores/insightStore.js';
 import OverviewView from '../../../src/renderer/views/OverviewView.vue';
 import ComplexityView from '../../../src/renderer/views/ComplexityView.vue';
 import HotspotsView from '../../../src/renderer/views/HotspotsView.vue';
@@ -32,12 +34,12 @@ function mountView(component) {
 }
 
 const WITH_BANNER = [
-  ['Architecture', ArchitectureView], ['Quality', QualityView],
+  ['Quality', QualityView],
   ['Deps', DepsView], ['Ask', AskView], ['Diagrams', DiagramsView], ['Report', ReportView],
 ];
 
 const WITHOUT_BANNER = [
-  ['Welcome', WelcomeView], ['Indexing', IndexingView], ['Inventory', InventoryView], ['File', FileView],
+  ['Architecture · Module Graph', ArchitectureView], ['Welcome', WelcomeView], ['Indexing', IndexingView], ['Inventory', InventoryView], ['File', FileView],
   ['Complexity', ComplexityView], ['Hotspots', HotspotsView], ['History', HistoryView],
   ['Overview', OverviewView],
 ];
@@ -63,6 +65,17 @@ describe('Prototype banner placement', () => {
       expect(wrapper.findAll(BANNER)).toHaveLength(0);
       wrapper.unmount();
     });
+  });
+
+  it('Architecture keeps the banner on C4 · Containers only (epic 6)', async () => {
+    const pinia = createPinia();
+    const wrapper = mount(ArchitectureView, { global: { plugins: [pinia], directives: { hover: {} }, stubs: { Teleport: true } } });
+    useInsightStore(pinia).setState({ arch: 'c4' });
+    await nextTick();
+    const banners = wrapper.findAll(BANNER);
+    expect(banners).toHaveLength(1);
+    expect(banners[0].text()).toBe(TEXT);
+    wrapper.unmount();
   });
 
   it('Settings shows a banner under the mock-backed LLM Provider and Analysis sections only', () => {
