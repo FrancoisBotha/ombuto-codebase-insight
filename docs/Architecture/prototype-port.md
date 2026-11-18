@@ -76,7 +76,7 @@ src/renderer/
 | Size & Inventory (`is.inventory`) | `views/InventoryView.vue` (on `inventory:summary` IPC since OPINV-007; its mock was deleted) |
 | Architecture (`is.architecture`) | `views/ArchitectureView.vue` |
 | Complexity (`is.complexity`) | `views/ComplexityView.vue`, `mock/screens/complexity.js` |
-| Code Quality (`is.quality`) | `views/QualityView.vue`, `mock/screens/quality.js` |
+| Code Quality (`is.quality`) | `views/QualityView.vue`, `lib/qualityModel.js` (on the `quality:*` IPC queries since CQUAL-008; loading / unavailable / per-tab empty states; `mock/screens/quality.js` deleted) |
 | Dependencies (`is.deps`) | `views/DepsView.vue`, `mock/screens/deps.js` |
 | Hotspots (`is.hotspots`) | `views/HotspotsView.vue`, `mock/screens/hotspots.js` |
 | Commit History (`is.history`) | `views/HistoryView.vue`, `lib/commitHistoryModel.js` (on the `history:*` IPC queries since OWNHI-006; `mock/screens/history.js` deleted) |

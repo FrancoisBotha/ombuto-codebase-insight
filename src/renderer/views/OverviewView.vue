@@ -6,8 +6,9 @@
 // States: loading (first fetch, or stages still running with no report yet —
 // "n of m signals ready" from the run's stage events, re-fetched as each stage
 // finishes), loaded, and empty (no report for this commit / no repository).
-// Recent Activity is an empty AI block until Epic 12. Coverage reads "Not
-// analysed" until Epic 7. Cycles shows the commit's import-cycle count, and the
+// Recent Activity is an empty AI block until Epic 12. Coverage is the
+// test:source file ratio with the untested-files count (epic 7 FR-048), and
+// quality risks (duplication, untested hotspots) arrive in Key Risks. Cycles shows the commit's import-cycle count, and the
 // structure risks (import cycles, hidden coupling) arrive in Key Risks with
 // the other risks (epic 6 FR-041).
 import { computed, onMounted, ref, watch } from 'vue';

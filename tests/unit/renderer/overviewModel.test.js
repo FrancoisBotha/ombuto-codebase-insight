@@ -53,6 +53,26 @@ describe('overviewModel', () => {
     expect(by.Cycles.v).toBe(NOT_ANALYSED);
   });
 
+  it('shows the real Coverage measure (test:source ratio, untested files) when the summary carries it (CQUAL-008)', () => {
+    const cells = summaryCells({ files: 10, loc: 100, commits: 0, coverage: { testFiles: 41, sourceFiles: 100, untestedFiles: 37, testToSourceRatio: 0.41 } });
+    const cov = cells.find((c) => c.k === 'Coverage');
+    expect(cov.na).toBeFalsy();
+    expect(cov.v).toBe('0.41');
+    expect(cov.sub).toBe('test:source · 37 untested files');
+    const one = summaryCells({ coverage: { testFiles: 1, sourceFiles: 2, untestedFiles: 1, testToSourceRatio: 0.5 } }).find((c) => c.k === 'Coverage');
+    expect(one.sub).toBe('test:source · 1 untested file');
+    for (const coverage of [null, { testFiles: 0, sourceFiles: 0, untestedFiles: 0, testToSourceRatio: null }, { testFiles: null, sourceFiles: null, untestedFiles: null, testToSourceRatio: null }]) {
+      expect(summaryCells({ coverage }).find((c) => c.k === 'Coverage')).toMatchObject({ v: NOT_ANALYSED, na: true });
+    }
+  });
+
+  it('deep-links quality risks to the Code Quality tab (CQUAL-008)', () => {
+    expect(riskLink({ category: 'quality', title: 'Untested hotspot: src/a.js', targetKind: 'file', targetRef: 'src/a.js' }))
+      .toEqual({ id: 'quality', extra: { qtab: 'tests', sel: 'src/a.js' } });
+    expect(riskLink({ category: 'quality', title: '40 duplicated lines in src/b.js', targetKind: 'file', targetRef: 'src/b.js' }))
+      .toEqual({ id: 'quality', extra: { qtab: 'dup', sel: 'src/b.js' } });
+  });
+
   it('shows history cells as unavailable when there is no git history', () => {
     const cells = summaryCells({
       files: 3, loc: 30, languages: [], contributors: 0, activeContributors: 0, commits: 0,

@@ -186,6 +186,32 @@ describe('OverviewView', () => {
     wrapper.unmount();
   });
 
+  it('shows the real Coverage measure and lists quality risks in Key Risks (CQUAL-008)', async () => {
+    bridge();
+    const o = overview();
+    o.summary.coverage = { testFiles: 41, sourceFiles: 100, untestedFiles: 37, testToSourceRatio: 0.41 };
+    window.insight.overview.summary = vi.fn(async () => o);
+    window.insight.overview.risks = vi.fn(async () => ({
+      commitSha: SHA,
+      risks: [
+        { rank: 1, category: 'quality', severity: 'high', level: 'warning', title: 'Untested hotspot: src/core/engine.js', detail: 'Ranked #1 of 3 hotspots', targetKind: 'file', targetRef: 'src/core/engine.js' },
+        { rank: 2, category: 'quality', severity: 'medium', level: 'warning', title: '40 duplicated lines in src/core/parser.js', detail: 'The same 40 lines', targetKind: 'file', targetRef: 'src/core/parser.js' },
+      ],
+    }));
+    const { wrapper, store } = mountView();
+    await flushPromises();
+    const cell = panel(wrapper, 'summary').findAll('[data-test="ov-cell"]').find((c) => c.text().includes('Coverage'));
+    expect(cell.text()).toContain('0.41');
+    expect(cell.text()).toContain('37 untested files');
+    expect(cell.text()).not.toContain('Not analysed');
+    const rows = wrapper.findAll('[data-test="ov-risk"]');
+    expect(rows.map((r) => r.text())).toEqual([expect.stringContaining('Untested hotspot: src/core/engine.js'), expect.stringContaining('40 duplicated lines')]);
+    await rows[0].trigger('click');
+    expect(store.state.screen).toBe('quality');
+    expect(store.state.qtab).toBe('tests');
+    wrapper.unmount();
+  });
+
   it('renders the mini treemap from hotspot data; clicking it opens Hotspots (AC5)', async () => {
     bridge();
     const { wrapper, store } = mountView();

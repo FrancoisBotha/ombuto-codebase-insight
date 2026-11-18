@@ -194,6 +194,23 @@ describe('HistoryView (real data)', () => {
     wrapper.unmount();
   });
 
+  it('shows the "hotspot touched without tests" auto-note in the inspector (CQUAL-008)', async () => {
+    const { wrapper } = mountView();
+    const base = window.insight.history.commit;
+    window.insight.history.commit = async (sha) => {
+      const d = await base(sha);
+      return d && { ...d, notes: [...d.notes, { kind: 'hotspot_untested', paths: ['src/billing/invoice.ts'] }] };
+    };
+    await flushPromises();
+    await wrapper.findAll('[data-commit-row]')[2].trigger('click');
+    await flushPromises();
+    const notes = wrapper.find('[data-inspector]').findAll('[data-note]');
+    expect(notes).toHaveLength(2);
+    expect(notes[1].text()).toContain('Hotspot touched without tests');
+    expect(notes[1].text()).toContain('invoice.ts');
+    wrapper.unmount();
+  });
+
   it('shows dashes or disables refs, branches, author/period selects and AI', async () => {
     const { wrapper } = mountView();
     await flushPromises();

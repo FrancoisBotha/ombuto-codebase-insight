@@ -6,8 +6,8 @@
 // tab (epic 3 FR-022, FR-023), Commit History (epic 4 FR-027) and ownership /
 // blame (epic 4 FR-026, FR-028), Overview (epic 5 FR-030, FR-031) and the
 // Architecture Module Graph (epic 6 FR-037), Files Dependencies tab /
-// Hotspots co-change (epic 6 FR-038, FR-040) and the per-repo analysis
-// exclusions (epic 15 FR-093) are
+// Hotspots co-change (epic 6 FR-038, FR-040), Code Quality (epic 7 FR-047)
+// and the per-repo analysis exclusions (epic 15 FR-093) are
 // real: their exports call the preload
 // bridge (window.insight.*, read-only IPC against main and the per-repo
 // insight.db). The other screens still re-export sample data from
@@ -74,7 +74,6 @@ export const onRunEvent = (callback) => bridge()?.run?.onEvent(callback) ?? (() 
 // --- Screens still on sample data ---------------------------------------------
 export * from '../mock/harborApi.js';
 export * from '../mock/screens/architecture.js';
-export * from '../mock/screens/quality.js';
 export * from '../mock/screens/deps.js';
 export * from '../mock/screens/ask.js';
 export * from '../mock/screens/diagrams.js';

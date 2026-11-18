@@ -45,7 +45,10 @@ export function languageSegments(languages) {
 
 /**
  * The summary strip cells after the language bar: Lines, Contributors, Age,
- * Commits (real), Coverage ("Not analysed" until epic 7) and Cycles: the
+ * Commits (real), Coverage (epic 7 FR-048: the test:source file ratio and
+ * the untested source files from the snapshot; "Not analysed" without source
+ * files or before CQUAL-006 wrote the counts. File counts, not line coverage)
+ * and Cycles: the
  * commit's import-cycle count (epic 6 FR-041) when the summary carries it and
  * the structure signal was analysed (`structureAnalysed` false = Transform
  * wrote no module graph, so 0 would be misleading).
@@ -66,9 +69,15 @@ export function summaryCells(summary, { structureAnalysed } = {}) {
     { k: 'Contributors', ...(history ? { v: num(s.contributors ?? 0), sub: `${num(s.activeContributors ?? 0)} active · 90d` } : noHistory) },
     { k: 'Age', ...(history && age ? { v: age, sub: since ? `since ${since}` : '' } : noHistory) },
     { k: 'Commits', ...(history ? { v: num(s.commits), sub: 'reachable from HEAD' } : noHistory) },
-    { k: 'Coverage', v: NOT_ANALYSED, sub: '', na: true },
+    { k: 'Coverage', ...coverageCell(s.coverage) },
     { k: 'Cycles', ...cycles },
   ];
+}
+
+function coverageCell(c) {
+  if (!c || !isNum(c.testToSourceRatio) || !isNum(c.untestedFiles) || !(c.sourceFiles > 0)) return { v: NOT_ANALYSED, sub: '', na: true };
+  const n = c.untestedFiles;
+  return { v: c.testToSourceRatio.toFixed(2), sub: `test:source · ${num(n)} untested ${n === 1 ? 'file' : 'files'}` };
 }
 
 const TONE_FG = Object.freeze({
@@ -101,13 +110,17 @@ export function scoreTooltip(overview) {
 /**
  * Deep link for a Key Risk: { id, extra } for insightStore.go(). File targets
  * open Files (complexity) or Hotspots (ownership: Ownership metric; others:
- * the default ranking) with that path selected. Import-cycle risks (epic 6,
+ * the default ranking) with that path selected; quality risks open Code
+ * Quality on the matching tab. Import-cycle risks (epic 6,
  * target kind 'cycle') open the Architecture module graph with cycles shown.
  */
 export function riskLink(risk) {
   const ref = risk?.targetRef ?? null;
   switch (risk?.targetKind) {
     case 'file':
+      // Quality risks (epic 7 FR-048): untested hotspots open the Tests tab,
+      // large duplication clusters the Duplication tab.
+      if (risk.category === 'quality') return { id: 'quality', extra: { qtab: /^untested/i.test(risk.title ?? '') ? 'tests' : 'dup', sel: ref } };
       if (risk.category === 'complexity') return { id: 'file', extra: { fsel: ref, sel: ref, ftab: 'metrics' } };
       if (risk.category === 'ownership') return { id: 'hotspots', extra: { sel: ref, metric: 'own', explain: 'idle' } };
       return { id: 'hotspots', extra: { sel: ref, explain: 'idle' } };
