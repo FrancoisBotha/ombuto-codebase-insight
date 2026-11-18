@@ -10,7 +10,8 @@ import { simpleGit } from 'simple-git';
 import { createRepoOpener, resolveHead } from '../../../src/main/repo/openRepo.js';
 import { createRecentsStore } from '../../../src/main/repo/recentsStore.js';
 import Database from 'better-sqlite3';
-import { openInsightDb, repoId, insightDbPath } from '../../../src/shared/db/insightDb.js';
+import { openInsightDb, repoId, insightDbPath, repoDataDir } from '../../../src/shared/db/insightDb.js';
+import { createExclusionsStore } from '../../../src/main/settings/exclusionsStore.js';
 import { runPipeline } from '../../../src/worker/stageRunner.js';
 
 function memoryStore() {
@@ -32,13 +33,13 @@ async function makeRepo() {
 }
 
 /** Records a completed run for `headSha` in the repo's insight.db, as the worker would. */
-function seedCompletedRun(repoPath, userDataPath, headSha) {
+function seedCompletedRun(repoPath, userDataPath, headSha, exclusions = []) {
   const db = openInsightDb(repoPath, { userDataPath });
   try {
     const r = runPipeline({
       db,
       stages: [{ id: 'extract_files', label: 'Extract files', run: () => 0 }],
-      startRun: { repoPath, repoId: repoId(repoPath), headSha, branch: 'main' },
+      startRun: { repoPath, repoId: repoId(repoPath), headSha, branch: 'main', exclusions },
     });
     return r.runId;
   } finally {
@@ -52,6 +53,9 @@ describe('openRepo', () => {
   let recents;
   let started;
   let opener;
+  let exclusions;
+  /** repoIds passed to closeRepoHandles, with whether the data folder still existed at that moment. */
+  let closed;
 
   beforeAll(async () => {
     repo = await makeRepo();
@@ -61,12 +65,18 @@ describe('openRepo', () => {
   beforeEach(() => {
     userDataPath = fs.mkdtempSync(path.join(os.tmpdir(), 'insight-userdata-'));
     recents = createRecentsStore({ store: memoryStore() });
+    exclusions = createExclusionsStore({ store: memoryStore() });
     started = [];
+    closed = [];
     opener = createRepoOpener({
       recents,
+      exclusions,
       userDataPath,
       startRun: async (msg) => {
         started.push(msg);
+      },
+      closeRepoHandles: (id) => {
+        closed.push({ id, dirExisted: fs.existsSync(repoDataDir(id, { userDataPath })) });
       },
     });
   });
@@ -231,6 +241,7 @@ describe('openRepo', () => {
     it('surfaces a failing worker start as an error result instead of throwing', async () => {
       const failing = createRepoOpener({
         recents,
+        exclusions,
         userDataPath,
         startRun: async () => {
           throw new Error('worker unavailable');
@@ -240,6 +251,135 @@ describe('openRepo', () => {
       expect(result.ok).toBe(false);
       expect(result.reason).toBe('run-failed');
       expect(result.message).toMatch(/worker unavailable/);
+    });
+  });
+
+  describe('exclusions (EXCL-003, FR-095)', () => {
+    const headOf = async () => (await repo.git.revparse(['HEAD'])).trim();
+    const dataDir = () => repoDataDir(repoId(repo.dir), { userDataPath });
+
+    it('needs the exclusions store', () => {
+      expect(() => createRepoOpener({ recents, userDataPath, startRun: () => {} })).toThrow(/exclusions/);
+    });
+
+    it('first open with no completed run starts a run with the saved list, not a rebuild', async () => {
+      exclusions.set(repoId(repo.dir), ['vendor/', '*.min.js']);
+      const result = await opener.open(repo.dir);
+      expect(result).toMatchObject({ ok: true, status: 'indexing', rebuild: false });
+      expect(started).toHaveLength(1);
+      expect(started[0].exclusions).toEqual(['vendor/', '*.min.js']);
+      expect(closed).toEqual([]);
+    });
+
+    it('unchanged exclusions open ready with no run and keep the data', async () => {
+      const sha = await headOf();
+      exclusions.set(repoId(repo.dir), ['vendor/', '*.min.js']);
+      const runId = seedCompletedRun(repo.dir, userDataPath, sha, ['*.min.js', './vendor/']); // same list, other spelling/order
+      const result = await opener.open(repo.dir);
+      expect(result).toMatchObject({ ok: true, status: 'ready', rebuild: false });
+      expect(result.run).toMatchObject({ runId, exclusions: ['*.min.js', 'vendor/'] });
+      expect(started).toEqual([]);
+      expect(closed).toEqual([]);
+      expect(fs.existsSync(dataDir())).toBe(true);
+    });
+
+    it('changed exclusions remove the data folder (after closing handles) and start a run with the new list', async () => {
+      const sha = await headOf();
+      seedCompletedRun(repo.dir, userDataPath, sha, ['vendor/']);
+      fs.writeFileSync(path.join(dataDir(), 'marker.txt'), 'old snapshot');
+      exclusions.set(repoId(repo.dir), ['.ombutocode/']);
+
+      const result = await opener.open(repo.dir);
+      expect(result).toMatchObject({ ok: true, status: 'indexing', rebuild: true });
+      expect(closed).toEqual([{ id: repoId(repo.dir), dirExisted: true }]);
+      expect(fs.existsSync(dataDir())).toBe(false);
+      expect(started).toHaveLength(1);
+      expect(started[0]).toMatchObject({ headSha: sha, exclusions: ['.ombutocode/'] });
+    });
+
+    it('clearing the list also counts as changed', async () => {
+      const sha = await headOf();
+      seedCompletedRun(repo.dir, userDataPath, sha, ['vendor/']);
+      const result = await opener.open(repo.dir);
+      expect(result).toMatchObject({ status: 'indexing', rebuild: true });
+      expect(started[0].exclusions).toEqual([]);
+      expect(fs.existsSync(dataDir())).toBe(false);
+    });
+
+    it('compares with the last completed run of any commit, so a new HEAD after a list change is a rebuild', async () => {
+      const oldSha = await headOf();
+      seedCompletedRun(repo.dir, userDataPath, oldSha, []);
+      fs.writeFileSync(path.join(repo.dir, 'src', 'c.js'), 'const c = 3;\n');
+      await repo.git.add('.');
+      await repo.git.commit('three');
+      const newSha = await headOf();
+      exclusions.set(repoId(repo.dir), ['src/']);
+
+      const result = await opener.open(repo.dir);
+      expect(result).toMatchObject({ status: 'indexing', rebuild: true });
+      expect(started.map((s) => s.headSha)).toEqual([newSha]);
+      expect(fs.existsSync(dataDir())).toBe(false);
+    });
+
+    it('a new HEAD with unchanged exclusions starts an ordinary run, keeping earlier snapshots', async () => {
+      const oldSha = await headOf();
+      exclusions.set(repoId(repo.dir), ['src/']);
+      seedCompletedRun(repo.dir, userDataPath, oldSha, ['src/']);
+      fs.writeFileSync(path.join(repo.dir, 'src', 'd.js'), 'const d = 4;\n');
+      await repo.git.add('.');
+      await repo.git.commit('four');
+
+      const result = await opener.open(repo.dir);
+      expect(result).toMatchObject({ status: 'indexing', rebuild: false });
+      expect(started[0].exclusions).toEqual(['src/']);
+      expect(fs.existsSync(dataDir())).toBe(true);
+      expect(closed).toEqual([]);
+    });
+
+    it('refresh with matching exclusions re-runs as today: saved list sent, data kept, no rebuild', async () => {
+      const sha = await headOf();
+      exclusions.set(repoId(repo.dir), ['docs/']);
+      seedCompletedRun(repo.dir, userDataPath, sha, ['docs/']);
+      expect((await opener.open(repo.dir)).status).toBe('ready');
+
+      const refreshed = await opener.refresh();
+      expect(refreshed).toMatchObject({ ok: true, status: 'indexing', rebuild: false });
+      expect(started).toHaveLength(1);
+      expect(started[0]).toMatchObject({ headSha: sha, exclusions: ['docs/'] });
+      expect(fs.existsSync(dataDir())).toBe(true);
+      expect(closed).toEqual([]);
+    });
+
+    it('refresh after the list changed removes the data folder and starts a fresh run with the new list', async () => {
+      const sha = await headOf();
+      seedCompletedRun(repo.dir, userDataPath, sha, []);
+      expect((await opener.open(repo.dir)).status).toBe('ready');
+
+      exclusions.set(repoId(repo.dir), ['src/legacy/']);
+      const refreshed = await opener.refresh();
+      expect(refreshed).toMatchObject({ ok: true, status: 'indexing', rebuild: true });
+      expect(closed).toEqual([{ id: repoId(repo.dir), dirExisted: true }]);
+      expect(fs.existsSync(dataDir())).toBe(false);
+      expect(started[0]).toMatchObject({ headSha: sha, exclusions: ['src/legacy/'] });
+    });
+
+    it('a data folder that cannot be removed is reported instead of starting a run', async () => {
+      const sha = await headOf();
+      seedCompletedRun(repo.dir, userDataPath, sha, []);
+      exclusions.set(repoId(repo.dir), ['src/']);
+      const stuck = createRepoOpener({
+        recents,
+        exclusions,
+        userDataPath,
+        startRun: (msg) => started.push(msg),
+        removeData: () => {
+          throw new Error('EBUSY: resource busy or locked');
+        },
+      });
+      const result = await stuck.open(repo.dir);
+      expect(result).toMatchObject({ ok: false, reason: 'rebuild-failed' });
+      expect(result.message).toMatch(/EBUSY/);
+      expect(started).toEqual([]);
     });
   });
 });

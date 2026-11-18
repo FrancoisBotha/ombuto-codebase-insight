@@ -14,6 +14,7 @@ import { checkGit } from '../shared/git/checkGit.js';
 import { configureInsightDb, openInsightDb, removeRepoData } from '../shared/db/insightDb.js';
 import { openRecentsStore } from './repo/recentsStore.js';
 import { openSettingsStore } from './settings/settingsStore.js';
+import { openExclusionsStore } from './settings/exclusionsStore.js';
 import { createRepoOpener } from './repo/openRepo.js';
 import { createGuardedOpen } from './repo/openGuard.js';
 import { createWorkerManager } from './pipeline/workerManager.js';
@@ -42,6 +43,7 @@ const devServerUrl = process.env.VITE_DEV_SERVER_URL;
 
 let recents = null;
 let settings = null;
+let exclusions = null;
 let opener = null;
 let workerManager = null;
 /** opener.open behind the busy guard: no switching repos mid-run (OPINV-009). */
@@ -416,6 +418,7 @@ app.whenReady().then(async () => {
   configureInsightDb({ userDataPath });
   recents = await openRecentsStore();
   settings = await openSettingsStore();
+  exclusions = await openExclusionsStore();
   workerManager = createWorkerManager({
     fork: () =>
       utilityProcess.fork(path.join(__dirname, '../worker/pipeline.js'), [], {
@@ -426,8 +429,16 @@ app.whenReady().then(async () => {
   });
   opener = createRepoOpener({
     recents,
+    exclusions,
     userDataPath,
     startRun: (msg) => workerManager.startRun(msg),
+    // Before an exclusions rebuild removes the data folder (Windows won't
+    // delete an open database file). HEALTH_SCORE's handles are short-lived.
+    // The worker holds the file during a run, so a rebuild waits for it.
+    closeRepoHandles: (repoId) => {
+      if (workerManager.isRunning(repoId)) throw new Error('this repository is being analysed. Wait for the run to finish, then try again.');
+      if (session.repoId === repoId) closeSessionDb();
+    },
   });
   guardedOpen = createGuardedOpen({ workerManager, open: (folderPath) => opener.open(folderPath) });
 

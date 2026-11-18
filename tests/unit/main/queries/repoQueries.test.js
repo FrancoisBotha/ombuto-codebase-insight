@@ -1,7 +1,7 @@
 // Read-only repo / run queries for the title bar, sidebar footer, status bar
 // and Indexing screen: repo info, completed-run lookup (FR-009) and run status.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { getRepoInfo, findCompletedRun, getRunStatus } from '../../../../src/main/queries/repoQueries.js';
+import { getRepoInfo, findCompletedRun, findLastCompletedRun, getRunStatus } from '../../../../src/main/queries/repoQueries.js';
 import { makeTempDb, seedCommit, COMMIT_A, COMMIT_B } from './seedInsightDb.js';
 
 describe('repoQueries', () => {
@@ -48,6 +48,26 @@ describe('repoQueries', () => {
     expect(findCompletedRun(t.db, COMMIT_B)).toBeNull();
     seedCommit(t.db, { commitSha: COMMIT_B, files: [{ path: 'z.js', lines: 1 }], runStatus: 'running' });
     expect(findCompletedRun(t.db, COMMIT_B)).toBeNull();
+  });
+
+  it('findCompletedRun and findLastCompletedRun return the exclusions the run applied (EXCL-003)', () => {
+    const a = seedCommit(t.db, { commitSha: COMMIT_A, files: [{ path: 'a.js', lines: 1 }], runStatus: 'done' });
+    expect(findCompletedRun(t.db, COMMIT_A).exclusions).toEqual([]);
+    t.db.prepare('UPDATE pipeline_run SET exclusions = ? WHERE id = ?').run(JSON.stringify(['vendor/', '*.min.js']), a.runId);
+    expect(findCompletedRun(t.db, COMMIT_A).exclusions).toEqual(['vendor/', '*.min.js']);
+
+    // Latest done run of any commit; running / failed runs are ignored.
+    expect(findLastCompletedRun(t.db)).toMatchObject({ runId: a.runId, commitSha: COMMIT_A, exclusions: ['vendor/', '*.min.js'] });
+    const b = seedCommit(t.db, { commitSha: COMMIT_B, files: [{ path: 'b.js', lines: 1 }], runStatus: 'done' });
+    seedCommit(t.db, { commitSha: COMMIT_A, files: [{ path: 'a.js', lines: 1 }], runStatus: 'failed', runError: 'x' });
+    expect(findLastCompletedRun(t.db)).toMatchObject({ runId: b.runId, commitSha: COMMIT_B, exclusions: [] });
+  });
+
+  it('findLastCompletedRun is null with no completed run, and a corrupt exclusions value reads as []', () => {
+    expect(findLastCompletedRun(t.db)).toBeNull();
+    const a = seedCommit(t.db, { commitSha: COMMIT_A, files: [{ path: 'a.js', lines: 1 }], runStatus: 'done' });
+    t.db.prepare("UPDATE pipeline_run SET exclusions = 'not json' WHERE id = ?").run(a.runId);
+    expect(findLastCompletedRun(t.db).exclusions).toEqual([]);
   });
 
   it('getRunStatus returns the run row with every stage, by id or latest', () => {

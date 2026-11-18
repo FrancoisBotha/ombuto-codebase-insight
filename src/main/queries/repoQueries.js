@@ -3,6 +3,17 @@
 // "open straight from the database" decision. Every function takes an open
 // insight.db (readonly in main) and never writes.
 
+/** pipeline_run.exclusions (a JSON array, epic 15) as an array; [] when missing or unreadable. */
+function parseExclusions(value) {
+  if (typeof value !== 'string') return [];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed.filter((p) => typeof p === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
 function runFromRow(row) {
   if (!row) return null;
   return {
@@ -12,6 +23,7 @@ function runFromRow(row) {
     startedAt: row.started_at,
     finishedAt: row.finished_at,
     error: row.error,
+    exclusions: parseExclusions(row.exclusions),
   };
 }
 
@@ -37,6 +49,15 @@ export function findCompletedRun(db, commitSha) {
       .prepare("SELECT * FROM pipeline_run WHERE commit_sha = ? AND status = 'done' ORDER BY id DESC LIMIT 1")
       .get(commitSha),
   );
+}
+
+/**
+ * Latest completed (`done`) run of any commit, or null. The repo opener
+ * compares its exclusions with the saved list (FR-095).
+ * @param {import('better-sqlite3').Database} db
+ */
+export function findLastCompletedRun(db) {
+  return runFromRow(db.prepare("SELECT * FROM pipeline_run WHERE status = 'done' ORDER BY id DESC LIMIT 1").get());
 }
 
 /**
