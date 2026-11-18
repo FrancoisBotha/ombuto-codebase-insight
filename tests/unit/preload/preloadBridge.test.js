@@ -179,6 +179,25 @@ describe('preload bridge', () => {
     ]);
   });
 
+  it('routes the epic 6 module graph, module detail, file dependencies and co-change queries to their channels', async () => {
+    expect(typeof api.architecture.moduleGraph).toBe('function');
+    expect(typeof api.architecture.module).toBe('function');
+    expect(typeof api.files.dependencies).toBe('function');
+    expect(typeof api.hotspots.cochange).toBe('function');
+    await api.architecture.moduleGraph();
+    await api.architecture.module('src/a');
+    await api.files.dependencies('src/a/one.js');
+    await api.hotspots.cochange('src/a/one.js');
+    await api.hotspots.cochange('src/a/one.js', { limit: 5 });
+    expect(invoke.mock.calls).toEqual([
+      [IPC.MODULE_GRAPH],
+      [IPC.MODULE_DETAIL, 'src/a'],
+      [IPC.FILE_DEPENDENCIES, 'src/a/one.js'],
+      [IPC.COCHANGE, 'src/a/one.js'],
+      [IPC.COCHANGE, 'src/a/one.js', { limit: 5 }],
+    ]);
+  });
+
   it('routes the Complexity thresholds setting to main (FR-014)', async () => {
     expect(typeof api.settings.thresholds).toBe('function');
     expect(typeof api.settings.setThresholds).toBe('function');

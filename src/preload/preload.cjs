@@ -45,6 +45,10 @@ const IPC = {
   RISKS: 'overview:risks',
   TOP_HOTSPOTS: 'overview:top-hotspots',
   HEALTH_SCORE: 'report:score',
+  MODULE_GRAPH: 'architecture:module-graph',
+  MODULE_DETAIL: 'architecture:module',
+  FILE_DEPENDENCIES: 'files:dependencies',
+  COCHANGE: 'hotspots:cochange',
 };
 
 /**
@@ -166,6 +170,21 @@ const IPC = {
  * @typedef {{ commitSha: string, score: number, tone: Tone, label: 'GOOD'|'FAIR'|'POOR'|null,
  *             weightsVersion: string, provisional: boolean }} HealthScore
  *
+ * @typedef {{ path: string, fileCount: number, loc: number, fanIn: number, fanOut: number, instability: number|null,
+ *             busFactor: number, cycleId: number|null }} ModuleStats
+ * @typedef {{ commitSha: string|null, modules: ModuleStats[],
+ *             edges: Array<{ from: string, to: string, importCount: number, inCycle: boolean }>,
+ *             cycles: Array<{ cycleId: number, moduleCount: number, edgeCount: number }>,
+ *             unresolvedImports: { resolved: number|null, unresolved: number, total: number|null, share: number } | null }} ModuleGraph
+ * @typedef {{ commitSha: string|null, path: string, module: ModuleStats|null,
+ *             imports: Array<{ path: string, importCount: number, inCycle: boolean, cycleId: number|null }>,
+ *             importedBy: Array<{ path: string, importCount: number, inCycle: boolean, cycleId: number|null }> }} ModuleDetail
+ * @typedef {{ commitSha: string|null, path: string, modulePath: string|null, inCycle: boolean, cycleId: number|null,
+ *             imports: Array<{ path: string, modulePath: string, importCount: number, inCycle: boolean }>,
+ *             importers: Array<{ path: string, modulePath: string, importCount: number, inCycle: boolean }> }} FileDependencies
+ * @typedef {{ commitSha: string|null, path: string,
+ *             partners: Array<{ path: string, coCommits: number, support: number, confidence: number, hasImportEdge: boolean }> }} Cochange
+ *
  * @typedef {object} InsightApi
  * @property {() => Promise<{ name: string, version: string }>} getAppInfo
  * @property {{ minimize: () => void, toggleMaximize: () => void, close: () => void }} window
@@ -192,12 +211,18 @@ const IPC = {
  *   metrics: (path: string) => Promise<FileMetrics|null>,
  *   history: (path: string) => Promise<FileHistory|null>,
  *   blame: (path: string) => Promise<BlameStrip|null>,
+ *   dependencies: (path: string) => Promise<FileDependencies>,
  * }} files
  * @property {{
  *   summary: (options?: { metric?: HotspotMetric, limit?: number }) => Promise<Hotspots|null>,
  *   fileTimeline: (path: string) => Promise<FileTimeline|null>,
  *   fileOwnership: (path: string, options?: { limit?: number }) => Promise<FileOwnership|null>,
+ *   cochange: (path: string, options?: { limit?: number }) => Promise<Cochange>,
  * }} hotspots
+ * @property {{
+ *   moduleGraph: () => Promise<ModuleGraph>,
+ *   module: (modulePath: string) => Promise<ModuleDetail>,
+ * }} architecture
  * @property {{
  *   status: () => Promise<HistoryStatus|null>,
  *   stats: (options?: { tzOffsetMinutes?: number }) => Promise<CommitStats|null>,
@@ -261,12 +286,19 @@ const api = {
     metrics: (filePath) => ipcRenderer.invoke(IPC.FILE_METRICS, filePath),
     history: (filePath) => ipcRenderer.invoke(IPC.FILE_HISTORY, filePath),
     blame: (filePath) => ipcRenderer.invoke(IPC.BLAME_STRIP, filePath),
+    dependencies: (filePath) => ipcRenderer.invoke(IPC.FILE_DEPENDENCIES, filePath),
   },
   hotspots: {
     summary: (options) => (options === undefined ? ipcRenderer.invoke(IPC.HOTSPOTS) : ipcRenderer.invoke(IPC.HOTSPOTS, options)),
     fileTimeline: (filePath) => ipcRenderer.invoke(IPC.FILE_TIMELINE, filePath),
     fileOwnership: (filePath, options) =>
       options === undefined ? ipcRenderer.invoke(IPC.FILE_OWNERSHIP, filePath) : ipcRenderer.invoke(IPC.FILE_OWNERSHIP, filePath, options),
+    cochange: (filePath, options) =>
+      options === undefined ? ipcRenderer.invoke(IPC.COCHANGE, filePath) : ipcRenderer.invoke(IPC.COCHANGE, filePath, options),
+  },
+  architecture: {
+    moduleGraph: () => ipcRenderer.invoke(IPC.MODULE_GRAPH),
+    module: (modulePath) => ipcRenderer.invoke(IPC.MODULE_DETAIL, modulePath),
   },
   history: {
     status: () => ipcRenderer.invoke(IPC.HISTORY_STATUS),

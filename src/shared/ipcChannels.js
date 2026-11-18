@@ -63,6 +63,16 @@
 //                     top owner, plus the mini treemap rows                          (FR-031)
 //   HEALTH_SCORE      (repoId?) → { score, tone, label } for the sidebar pill (open repo) or a
 //                     Welcome recent row (any recent repoId)                         (FR-032)
+//
+// Epic 6 module structure channels (read-only, over metric_module /
+// metric_module_edge / metric_cycle / metric_import_edge / metric_cochange; see
+// src/main/queries/moduleQueries.js). Without structure metrics (or without an
+// insight.db) they return empty lists / nulls, never an error:
+//   MODULE_GRAPH      → modules, module edges with in_cycle, cycles, unresolved-import share (FR-037)
+//   MODULE_DETAIL     (modulePath) → module stats, Imports / Imported By                     (FR-037)
+//   FILE_DEPENDENCIES (path) → imports and importers with cycle flags, own module's cycle   (FR-038)
+//   COCHANGE          (path, { limit }) → top co-change partners with confidence and
+//                     has_import_edge (Hotspots "Changes Together With")                    (FR-040)
 export const IPC = Object.freeze({
   APP_INFO: 'app:info',
   WINDOW_MINIMIZE: 'window:minimize',
@@ -101,6 +111,10 @@ export const IPC = Object.freeze({
   RISKS: 'overview:risks',
   TOP_HOTSPOTS: 'overview:top-hotspots',
   HEALTH_SCORE: 'report:score',
+  MODULE_GRAPH: 'architecture:module-graph',
+  MODULE_DETAIL: 'architecture:module',
+  FILE_DEPENDENCIES: 'files:dependencies',
+  COCHANGE: 'hotspots:cochange',
 });
 
 // Messages between main and the pipeline worker (utilityProcess).

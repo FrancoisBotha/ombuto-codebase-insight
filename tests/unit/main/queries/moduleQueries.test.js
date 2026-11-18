@@ -1,0 +1,225 @@
+// Read-only module structure queries (MODST-006, epic 6 §8): module graph,
+// module detail, file dependencies and co-change partners. Seeded with fixture
+// metric_module / metric_module_edge / metric_cycle / metric_import_edge /
+// metric_cochange rows written straight into a temp insight.db.
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import {
+  getModuleGraph,
+  getModuleDetail,
+  getFileDependencies,
+  getCochangePartners,
+  emptyModuleGraph,
+  emptyModuleDetail,
+  emptyFileDependencies,
+  emptyCochange,
+  DEFAULT_COCHANGE_LIMIT,
+} from '../../../../src/main/queries/moduleQueries.js';
+import { formatImportStats } from '../../../../src/worker/transform/importEdges.js';
+import { makeTempDb, seedCommit, COMMIT_A, COMMIT_B } from './seedInsightDb.js';
+
+const FILES = [
+  'src/a/one.js',
+  'src/a/two.js',
+  'src/b/three.js',
+  'src/c/four.js',
+  'main.js',
+].map((path) => ({ path, lines: 5 }));
+
+// Modules: src/a <-> src/b is a cycle (id 1); src/c and '.' are not in one.
+const MODULES = [
+  { path: '.', files: 1, loc: 5, fanIn: 0, fanOut: 1, instability: 1, bus: 1, cycle: null },
+  { path: 'src/a', files: 2, loc: 10, fanIn: 2, fanOut: 1, instability: 1 / 3, bus: 2, cycle: 1 },
+  { path: 'src/b', files: 1, loc: 5, fanIn: 1, fanOut: 2, instability: 2 / 3, bus: 1, cycle: 1 },
+  { path: 'src/c', files: 1, loc: 5, fanIn: 1, fanOut: 0, instability: 0, bus: 0, cycle: null },
+];
+const MODULE_EDGES = [
+  { from: '.', to: 'src/a', count: 1, inCycle: 0 },
+  { from: 'src/a', to: 'src/b', count: 2, inCycle: 1 },
+  { from: 'src/b', to: 'src/a', count: 1, inCycle: 1 },
+  { from: 'src/b', to: 'src/c', count: 3, inCycle: 0 },
+];
+const FILE_EDGES = [
+  { from: 'main.js', to: 'src/a/one.js', count: 1 },
+  { from: 'src/a/one.js', to: 'src/b/three.js', count: 2 },
+  { from: 'src/b/three.js', to: 'src/a/two.js', count: 1 },
+  { from: 'src/b/three.js', to: 'src/c/four.js', count: 3 },
+];
+const COCHANGE = [
+  // path_a < path_b
+  { a: 'src/a/one.js', b: 'src/b/three.js', co: 4, support: 0.4, confidence: 0.8, edge: 1 },
+  { a: 'src/a/one.js', b: 'src/c/four.js', co: 3, support: 0.3, confidence: 0.6, edge: 0 },
+  { a: 'main.js', b: 'src/a/one.js', co: 2, support: 0.2, confidence: 0.9, edge: 1 },
+  { a: 'src/a/one.js', b: 'src/a/two.js', co: 5, support: 0.5, confidence: 0.6, edge: 0 },
+  { a: 'src/b/three.js', b: 'src/c/four.js', co: 2, support: 0.2, confidence: 0.5, edge: 1 },
+];
+
+function seedStructure(db, commitSha = COMMIT_A, { importNote = formatImportStats({ resolved: 9, unresolved: 1 }) } = {}) {
+  seedCommit(db, { commitSha, files: FILES, stages: { transform: { status: 'done', error: importNote } } });
+  const m = db.prepare(
+    `INSERT INTO metric_module (commit_sha, module_path, file_count, loc, fan_in, fan_out, instability, bus_factor, cycle_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  for (const r of MODULES) m.run(commitSha, r.path, r.files, r.loc, r.fanIn, r.fanOut, r.instability, r.bus, r.cycle);
+  const me = db.prepare('INSERT INTO metric_module_edge (commit_sha, from_module, to_module, import_count, in_cycle) VALUES (?, ?, ?, ?, ?)');
+  for (const e of MODULE_EDGES) me.run(commitSha, e.from, e.to, e.count, e.inCycle);
+  db.prepare('INSERT INTO metric_cycle (commit_sha, cycle_id, module_count, edge_count) VALUES (?, 1, 2, 2)').run(commitSha);
+  const fe = db.prepare('INSERT INTO metric_import_edge (commit_sha, from_path, to_path, import_count) VALUES (?, ?, ?, ?)');
+  for (const e of FILE_EDGES) fe.run(commitSha, e.from, e.to, e.count);
+  const cc = db.prepare(
+    `INSERT INTO metric_cochange (commit_sha, path_a, path_b, co_commits, support, confidence, has_import_edge)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  );
+  for (const c of COCHANGE) cc.run(commitSha, c.a, c.b, c.co, c.support, c.confidence, c.edge);
+}
+
+describe('moduleQueries', () => {
+  let ctx;
+  beforeEach(() => {
+    ctx = makeTempDb();
+  });
+  afterEach(() => ctx.cleanup());
+
+  describe('getModuleGraph', () => {
+    it('returns modules, module edges with in_cycle, cycles and the unresolved-import share', () => {
+      seedStructure(ctx.db);
+      const g = getModuleGraph(ctx.db, COMMIT_A);
+      expect(g.commitSha).toBe(COMMIT_A);
+      expect(g.modules).toEqual([
+        { path: '.', fileCount: 1, loc: 5, fanIn: 0, fanOut: 1, instability: 1, busFactor: 1, cycleId: null },
+        { path: 'src/a', fileCount: 2, loc: 10, fanIn: 2, fanOut: 1, instability: 1 / 3, busFactor: 2, cycleId: 1 },
+        { path: 'src/b', fileCount: 1, loc: 5, fanIn: 1, fanOut: 2, instability: 2 / 3, busFactor: 1, cycleId: 1 },
+        { path: 'src/c', fileCount: 1, loc: 5, fanIn: 1, fanOut: 0, instability: 0, busFactor: 0, cycleId: null },
+      ]);
+      expect(g.edges).toEqual([
+        { from: '.', to: 'src/a', importCount: 1, inCycle: false },
+        { from: 'src/a', to: 'src/b', importCount: 2, inCycle: true },
+        { from: 'src/b', to: 'src/a', importCount: 1, inCycle: true },
+        { from: 'src/b', to: 'src/c', importCount: 3, inCycle: false },
+      ]);
+      expect(g.cycles).toEqual([{ cycleId: 1, moduleCount: 2, edgeCount: 2 }]);
+      expect(g.unresolvedImports).toEqual({ resolved: 9, unresolved: 1, total: 10, share: 0.1 });
+    });
+
+    it('reports a zero unresolved share when the done transform stage left no import note', () => {
+      seedStructure(ctx.db, COMMIT_A, { importNote: null });
+      expect(getModuleGraph(ctx.db, COMMIT_A).unresolvedImports).toEqual({ resolved: null, unresolved: 0, total: null, share: 0 });
+    });
+
+    it('returns empty lists and a null share, never an error, for a repo without data', () => {
+      expect(getModuleGraph(ctx.db, COMMIT_A)).toEqual(emptyModuleGraph(COMMIT_A));
+      expect(emptyModuleGraph(COMMIT_A)).toEqual({ commitSha: COMMIT_A, modules: [], edges: [], cycles: [], unresolvedImports: null });
+      seedCommit(ctx.db, { commitSha: COMMIT_B, files: FILES }); // analysed, transform skipped
+      expect(getModuleGraph(ctx.db, COMMIT_B)).toEqual(emptyModuleGraph(COMMIT_B));
+    });
+
+    it('is scoped to the requested commit', () => {
+      seedStructure(ctx.db, COMMIT_A);
+      seedCommit(ctx.db, { commitSha: COMMIT_B, files: FILES });
+      expect(getModuleGraph(ctx.db, COMMIT_B).modules).toEqual([]);
+    });
+  });
+
+  describe('getModuleDetail', () => {
+    it("returns a module's stats plus the modules it imports and is imported by", () => {
+      seedStructure(ctx.db);
+      const d = getModuleDetail(ctx.db, COMMIT_A, 'src/b');
+      expect(d.commitSha).toBe(COMMIT_A);
+      expect(d.path).toBe('src/b');
+      expect(d.module).toEqual({ path: 'src/b', fileCount: 1, loc: 5, fanIn: 1, fanOut: 2, instability: 2 / 3, busFactor: 1, cycleId: 1 });
+      expect(d.imports).toEqual([
+        { path: 'src/c', importCount: 3, inCycle: false, cycleId: null },
+        { path: 'src/a', importCount: 1, inCycle: true, cycleId: 1 },
+      ]);
+      expect(d.importedBy).toEqual([{ path: 'src/a', importCount: 2, inCycle: true, cycleId: 1 }]);
+    });
+
+    it('returns a null module and empty lists for an unknown module or a repo without data', () => {
+      expect(getModuleDetail(ctx.db, COMMIT_A, 'src/a')).toEqual(emptyModuleDetail(COMMIT_A, 'src/a'));
+      seedStructure(ctx.db);
+      expect(getModuleDetail(ctx.db, COMMIT_A, 'nope')).toEqual({ commitSha: COMMIT_A, path: 'nope', module: null, imports: [], importedBy: [] });
+    });
+
+    it('rejects a non-string module path', () => {
+      expect(() => getModuleDetail(ctx.db, COMMIT_A, 42)).toThrow(TypeError);
+    });
+  });
+
+  describe('getFileDependencies', () => {
+    it("returns a file's imports and importers with import_count and the other file's module cycle flag", () => {
+      seedStructure(ctx.db);
+      const f = getFileDependencies(ctx.db, COMMIT_A, 'src/b/three.js');
+      expect(f).toEqual({
+        commitSha: COMMIT_A,
+        path: 'src/b/three.js',
+        modulePath: 'src/b',
+        inCycle: true,
+        cycleId: 1,
+        imports: [
+          { path: 'src/c/four.js', modulePath: 'src/c', importCount: 3, inCycle: false },
+          { path: 'src/a/two.js', modulePath: 'src/a', importCount: 1, inCycle: true },
+        ],
+        importers: [{ path: 'src/a/one.js', modulePath: 'src/a', importCount: 2, inCycle: true }],
+      });
+    });
+
+    it("reports the file's own module as not in a cycle when it is not", () => {
+      seedStructure(ctx.db);
+      const f = getFileDependencies(ctx.db, COMMIT_A, 'main.js');
+      expect(f.modulePath).toBe('.');
+      expect(f.inCycle).toBe(false);
+      expect(f.cycleId).toBeNull();
+      expect(f.imports).toEqual([{ path: 'src/a/one.js', modulePath: 'src/a', importCount: 1, inCycle: true }]);
+      expect(f.importers).toEqual([]);
+    });
+
+    it('returns empty lists, not an error, for a repo without data', () => {
+      expect(getFileDependencies(ctx.db, COMMIT_A, 'src/a/one.js')).toEqual(emptyFileDependencies(COMMIT_A, 'src/a/one.js'));
+      expect(emptyFileDependencies(COMMIT_A, 'src/a/one.js')).toEqual({
+        commitSha: COMMIT_A,
+        path: 'src/a/one.js',
+        modulePath: null,
+        inCycle: false,
+        cycleId: null,
+        imports: [],
+        importers: [],
+      });
+    });
+
+    it('rejects a non-string path', () => {
+      expect(() => getFileDependencies(ctx.db, COMMIT_A, null)).toThrow(TypeError);
+    });
+  });
+
+  describe('getCochangePartners', () => {
+    it('returns the top N partners with co_commits, confidence and has_import_edge, strongest coupling first', () => {
+      seedStructure(ctx.db);
+      const c = getCochangePartners(ctx.db, COMMIT_A, 'src/a/one.js');
+      expect(c.commitSha).toBe(COMMIT_A);
+      expect(c.path).toBe('src/a/one.js');
+      expect(c.partners).toEqual([
+        { path: 'main.js', coCommits: 2, support: 0.2, confidence: 0.9, hasImportEdge: true },
+        { path: 'src/b/three.js', coCommits: 4, support: 0.4, confidence: 0.8, hasImportEdge: true },
+        { path: 'src/a/two.js', coCommits: 5, support: 0.5, confidence: 0.6, hasImportEdge: false },
+        { path: 'src/c/four.js', coCommits: 3, support: 0.3, confidence: 0.6, hasImportEdge: false },
+      ]);
+    });
+
+    it('limits to N partners', () => {
+      seedStructure(ctx.db);
+      const c = getCochangePartners(ctx.db, COMMIT_A, 'src/a/one.js', { limit: 2 });
+      expect(c.partners.map((p) => p.path)).toEqual(['main.js', 'src/b/three.js']);
+      expect(DEFAULT_COCHANGE_LIMIT).toBeGreaterThan(0);
+      // A bad limit falls back to the default rather than failing.
+      expect(getCochangePartners(ctx.db, COMMIT_A, 'src/a/one.js', { limit: -3 }).partners).toHaveLength(4);
+    });
+
+    it('returns empty partners, not an error, for a repo without data', () => {
+      expect(getCochangePartners(ctx.db, COMMIT_A, 'src/a/one.js')).toEqual(emptyCochange(COMMIT_A, 'src/a/one.js'));
+      expect(emptyCochange(COMMIT_A, 'x.js')).toEqual({ commitSha: COMMIT_A, path: 'x.js', partners: [] });
+    });
+
+    it('rejects a non-string path', () => {
+      expect(() => getCochangePartners(ctx.db, COMMIT_A, undefined)).toThrow(TypeError);
+    });
+  });
+});

@@ -26,6 +26,16 @@ import { getHotspots, getFileTimeline, getFileHistory, getHistoryStatus } from '
 import { getCommitStats, getCommitHeatmap, getCommitInsights, getCommitList, getCommitDetail } from './queries/commitHistoryQueries.js';
 import { getFileOwnership, getBlameStrip } from './queries/ownershipQueries.js';
 import { getReportOverview, getReportRisks, getTopHotspots, getHealthScore } from './queries/reportQueries.js';
+import {
+  getModuleGraph,
+  getModuleDetail,
+  getFileDependencies,
+  getCochangePartners,
+  emptyModuleGraph,
+  emptyModuleDetail,
+  emptyFileDependencies,
+  emptyCochange,
+} from './queries/moduleQueries.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const devServerUrl = process.env.VITE_DEV_SERVER_URL;
@@ -344,6 +354,33 @@ ipcMain.handle(IPC.TOP_HOTSPOTS, (_e, options) =>
     }),
   ),
 );
+
+// --- Module structure: graph, module inspector, file dependencies, co-change (epic 6) ---
+// Read-only over metric_module* / metric_import_edge / metric_cochange for the
+// analysed commit. Without data (no structure metrics, or no insight.db yet)
+// they return the empty shapes rather than null or an error.
+
+const headSha = () => opener?.current()?.headSha ?? null;
+
+ipcMain.handle(IPC.MODULE_GRAPH, () => query((db, repo) => getModuleGraph(db, repo.headSha)) ?? emptyModuleGraph(headSha()));
+
+ipcMain.handle(IPC.MODULE_DETAIL, (_e, modulePath) => {
+  requireString(modulePath, 'module path');
+  return query((db, repo) => getModuleDetail(db, repo.headSha, modulePath)) ?? emptyModuleDetail(headSha(), modulePath);
+});
+
+ipcMain.handle(IPC.FILE_DEPENDENCIES, (_e, filePath) => {
+  requireString(filePath, 'path');
+  return query((db, repo) => getFileDependencies(db, repo.headSha, filePath)) ?? emptyFileDependencies(headSha(), filePath);
+});
+
+ipcMain.handle(IPC.COCHANGE, (_e, filePath, options) => {
+  requireString(filePath, 'path');
+  return (
+    query((db, repo) => getCochangePartners(db, repo.headSha, filePath, { limit: optionalLimit(options?.limit) })) ??
+    emptyCochange(headSha(), filePath)
+  );
+});
 
 // Health score + tone for the sidebar pill (no repoId, or the open repo: its
 // HEAD) and Welcome's recent rows (any recent repo: its latest snapshot, read
