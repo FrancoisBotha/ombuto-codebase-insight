@@ -3,7 +3,7 @@
 Status: NEW
 Owner: human
 Created: 2026-11-15
-Last Updated: 2026-11-15
+Last Updated: 2026-11-18
 Depends On: epic_04_OWNERSHIP_AND_HISTORY, epic_05_OVERVIEW_AND_HEALTH_SCORE
 
 ---
@@ -16,8 +16,8 @@ analysed commit turns the database into a trend source ("▼ 3 since 10 Oct").
 
 **Working increment:** A user can pull new commits or switch branch,
 re-analyse in seconds, and see on Overview how the health score and risks
-moved since the previous snapshot. They can control the history range and
-ignored paths in Settings.
+moved since the previous snapshot. They can control the history range in
+Settings. (Ignored paths moved to Epic 15.)
 
 ## 2. User Story
 As a tech lead using the app over several weeks,
@@ -42,8 +42,11 @@ So that I can track the codebase's direction, not just its state.
   - Branch switch: Overview's empty state "This branch hasn't been
     analysed" with Analyse Branch, and the Settings toggle "Auto re-analyse
     on branch switch".
-  - Settings → Analysis: Ignored Paths globs and the git history range
-    select, applied by the pipeline (`raw_snapshot.history_since`).
+  - Settings → Analysis: the git history range select, applied by the
+    pipeline (`raw_snapshot.history_since`). Ignored Paths are delivered by
+    epic_15_ANALYSIS_EXCLUSIONS. Incremental extraction must respect them:
+    when a repo's exclusions differ from the previous run's, the run
+    rebuilds from an empty database (Epic 15 FR-095).
   - Hotspots period select and Commit History period select, bound to the
     history window.
 - **Out of Scope:**
@@ -70,8 +73,8 @@ So that I can track the codebase's direction, not just its state.
    shows "This branch hasn't been analysed" with Analyse Branch. With "Auto
    re-analyse on branch switch" on, analysis starts on its own when the app
    regains focus on a new HEAD.
-6. FR-092 — Settings → Analysis Ignored Paths (globs) and the history range
-   select are saved and applied by the pipeline. The history window is
+6. FR-092 — Settings → Analysis history range select is saved and applied
+   by the pipeline. (Ignored Paths: Epic 15, FR-093 to FR-097.) The history window is
    recorded in `raw_snapshot.history_since`, and the Hotspots and Commit
    History period selects use it.
 
@@ -103,7 +106,8 @@ So that I can track the codebase's direction, not just its state.
       an analysed repo, re-analyse in seconds and see the Overview trend
       versus the previous snapshot, end to end, without any later epic.
 - [ ] NFR-023 is measured and recorded. The NFR-024 equivalence test passes.
-- [ ] Ignored paths remove files from all screens after re-analysis.
+- [ ] An incremental run on a repo with exclusions (Epic 15) still leaves
+      excluded paths out of every screen.
 - [ ] `npx vitest run` passes.
 
 ## 10. Risks & Unknowns
@@ -138,8 +142,8 @@ Before modifying a module, use `docs/Code Map/codemap.json` to answer three ques
 Do NOT regenerate the code map inside a feature ticket. Mid-epic the map is expected to lag the code, and that drift is normal. If the map is missing, stale, or cannot answer the three questions, read the affected code directly and record in the ticket notes which questions it could not answer. The epic's final closeout ticket regenerates `codemap.html`, `codemap.json`, and `codemap.lock` together.
 
 Suggested tickets (complexity: medium-high, about 7 tickets):
-1. Incremental Extract files (skip known blobs) and ignored paths
-   (back end).
+1. Incremental Extract files (skip known blobs), keeping Epic 15's
+   exclusions (back end).
 2. Incremental history and blame, plus the history range (back end).
 3. Snapshot retention and pruning, plus the equivalence test (back end).
 4. Trend and delta queries, and the HEAD-change detection IPC

@@ -1,9 +1,9 @@
 # Epic 1: Open & Inventory a Repo
 
-Status: NEW
+Status: DONE
 Owner: human
 Created: 2026-11-15
-Last Updated: 2026-11-15
+Last Updated: 2026-11-17
 
 ---
 

@@ -26,3 +26,4 @@
 | NFR-022 | AI · Local CLI | CLI runs have a timeout, are killed on cancel, run with a working directory outside the repo when tools are off, and never inherit API keys from Codebase Insight's own key store. | NEW | epic_13_LOCAL_CLI_AND_LLM_GUARD |
 | NFR-023 | Re-analysis & Trends | Re-analysis after a pull that changes 50 files on a repo of about 100k lines completes within 10 seconds on a typical laptop. | NEW | epic_14_FAST_REANALYSIS_AND_TRENDS |
 | NFR-024 | Re-analysis & Trends | An incremental run produces the same `metric_*` and `report_*` rows as a full run from an empty database for the same commit (an equivalence test on a fixture repo). | NEW | epic_14_FAST_REANALYSIS_AND_TRENDS |
+| NFR-025 | Analysis Exclusions | The contents of excluded files are never read, stored or sent anywhere. Only their paths are listed (by `git ls-tree`) and counted. | NEW | epic_15_ANALYSIS_EXCLUSIONS |

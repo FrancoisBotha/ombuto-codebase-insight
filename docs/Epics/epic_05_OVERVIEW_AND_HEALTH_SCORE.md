@@ -1,9 +1,9 @@
 # Epic 5: Overview & Health Score
 
-Status: NEW
+Status: DONE
 Owner: human
 Created: 2026-11-15
-Last Updated: 2026-11-15
+Last Updated: 2026-11-18
 Depends On: epic_03_HOTSPOTS, epic_04_OWNERSHIP_AND_HISTORY
 
 ---

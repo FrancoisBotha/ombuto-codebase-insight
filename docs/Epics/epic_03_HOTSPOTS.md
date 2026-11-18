@@ -1,9 +1,9 @@
 # Epic 3: Hotspots
 
-Status: NEW
+Status: DONE
 Owner: human
 Created: 2026-11-15
-Last Updated: 2026-11-15
+Last Updated: 2026-11-18
 Depends On: epic_02_FUNCTION_COMPLEXITY
 
 ---

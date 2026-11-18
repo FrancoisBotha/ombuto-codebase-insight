@@ -1,6 +1,6 @@
 # Epic 15: Analysis Exclusions
 
-Status: TICKETS
+Status: BUILDING
 Owner: human
 Created: 2026-11-18
 Last Updated: 2026-11-18
@@ -249,3 +249,18 @@ Tickets (EXCL-001 … EXCL-007), chained where they share files:
 6. Files "Exclude from analysis" and the Size & Inventory exclusion note
    (front end).
 7. Closeout: end-to-end check on an Ombuto Code project.
+
+## 14. Change: exclusions live in Repository Settings (EXCL-009)
+Exclusions are stored per repository, but EXCL-005 put the editor in the
+app-wide Settings screen with no repo name on it, so the list read as a
+global setting. EXCL-009 moves it:
+- A **Repository Settings** panel, opened from the repo name in the title
+  bar and from the command palette ("Repository settings"). Its header shows
+  the open repo's name and path. It holds Ignored Paths, the helper text,
+  the pending notice and "Re-analyse now", unchanged in behaviour.
+- The app-wide Settings → Analysis section loses Ignored Paths.
+- Size & Inventory's exclusion note and the Files "Exclude from analysis"
+  follow-up link open Repository Settings instead of Settings → Analysis.
+- Storage, IPC and pipeline behaviour do not change.
+FR-096 and FR-097 are updated to match. Where this section and §3/§6 differ,
+this section wins.

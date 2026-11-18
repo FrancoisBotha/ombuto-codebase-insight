@@ -123,6 +123,8 @@ function createWindow() {
     // Frameless: the renderer draws the prototype's own title bar and window buttons.
     frame: false,
     backgroundColor: '#161a1f',
+    // Taskbar / window icon. Without it Windows shows electron.exe's default icon.
+    icon: path.join(__dirname, '../../resources/icons/icon.png'),
     webPreferences: {
       preload: path.join(__dirname, '../preload/preload.cjs'),
       contextIsolation: true,
@@ -425,6 +427,10 @@ ipcMain.handle(IPC.SETTINGS_EXCLUSIONS_GET, () => exclusionsHandlers.get());
 ipcMain.handle(IPC.SETTINGS_EXCLUSIONS_SET, (_e, patterns) => exclusionsHandlers.set(patterns));
 
 // --- lifecycle -------------------------------------------------------------------
+
+// Own taskbar identity on Windows, so the window isn't grouped under (and
+// iconed as) the generic electron.exe when running unpackaged.
+if (process.platform === 'win32') app.setAppUserModelId('com.ombuto.codebase-insight');
 
 app.whenReady().then(async () => {
   const userDataPath = app.getPath('userData');

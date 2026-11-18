@@ -1,9 +1,9 @@
 # Epic 4: Ownership & History
 
-Status: NEW
+Status: DONE
 Owner: human
 Created: 2026-11-15
-Last Updated: 2026-11-15
+Last Updated: 2026-11-18
 Depends On: epic_03_HOTSPOTS
 
 ---
