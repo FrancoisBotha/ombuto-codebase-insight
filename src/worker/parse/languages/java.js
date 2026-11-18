@@ -15,9 +15,9 @@
 // is_exported: the declaration has the `public` modifier, or it is a member of
 // an interface (implicitly public). Package-private and protected members are
 // not exported.
-// has_doc: the declaration is preceded by a `/** ... */` block comment
-// (annotations are part of the declaration's modifiers, so they never sit in
-// between).
+// has_doc: the declaration is preceded by a `/** ... */` block comment, or by
+// a `///` Markdown doc comment (JEP 467, Java 23) (annotations are part of the
+// declaration's modifiers, so they never sit in between).
 // param_count: named children of formal_parameters (spread parameters count,
 // the explicit receiver parameter does not).
 //
@@ -126,7 +126,9 @@ export const javaSpec = Object.freeze({
 
   hasDoc(node) {
     const prev = node.previousNamedSibling;
-    return Boolean(prev && prev.type === 'block_comment' && prev.text.startsWith('/**'));
+    if (!prev) return false;
+    if (prev.type === 'block_comment') return prev.text.startsWith('/**');
+    return prev.type === 'line_comment' && prev.text.startsWith('///');
   },
 
   paramCount(fnNode) {

@@ -228,6 +228,8 @@ describe('extractFiles · parsing into raw_symbol / raw_function', () => {
       functions: db.prepare('SELECT f.blob_sha, s.qualified_name, f.param_count, f.line_count, f.decision_points, f.max_nesting, f.nesting_weight, f.cognitive FROM raw_function f JOIN raw_symbol s ON s.id = f.symbol_id ORDER BY f.blob_sha, s.qualified_name').all(),
       blobs: db.prepare('SELECT * FROM raw_blob ORDER BY blob_sha').all(),
       imports: db.prepare('SELECT blob_sha, specifier, kind, imported_names, line FROM raw_import ORDER BY blob_sha, line, specifier').all(),
+      fingerprints: db.prepare('SELECT blob_sha, hash, start_line, end_line FROM raw_fingerprint ORDER BY blob_sha, start_line, hash').all(),
+      todos: db.prepare('SELECT blob_sha, line, tag, text FROM raw_todo ORDER BY blob_sha, line').all(),
     });
     const after1 = snapshot();
     expect(after1.symbols.length).toBeGreaterThan(10);
@@ -239,7 +241,14 @@ describe('extractFiles · parsing into raw_symbol / raw_function', () => {
     const distinctBlobs = new Set(fixture.blobs.values()).size;
     const textBlobs = distinctBlobs - 1;
     expect(first.stages[0].rowsWritten).toBe(
-      fileCount + distinctBlobs + textBlobs + after1.symbols.length + after1.functions.length + after1.imports.length,
+      fileCount +
+        distinctBlobs +
+        textBlobs +
+        after1.symbols.length +
+        after1.functions.length +
+        after1.imports.length +
+        after1.fingerprints.length +
+        after1.todos.length,
     );
   });
 

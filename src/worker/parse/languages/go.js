@@ -17,7 +17,8 @@
 // is_exported: the name starts with an upper-case letter (Go's rule).
 // has_doc: a comment immediately precedes the declaration, or precedes a
 // grouped `type ( ... )` / `var ( ... )` / `const ( ... )` block whose first
-// spec this is.
+// spec this is. As in go/doc, the comment must end on the line directly above
+// (no blank line in between) and must not trail code on its own line.
 // param_count: one per declared name in parameter_list (`a, b int` is two;
 // an unnamed `func(int, string)` parameter counts one per type).
 //
@@ -59,6 +60,16 @@ const SWITCHES = new Set(['expression_switch_statement', 'type_switch_statement'
 const CASES = new Set(['expression_case', 'type_case', 'communication_case']);
 const BOOLEAN_OPERATORS = new Set(['&&', '||']);
 const SPEC_WRAPPERS = new Set(['type_declaration', 'var_declaration', 'const_declaration', 'var_spec_list', 'const_spec_list']);
+
+/**
+ * True when `comment` is a doc comment for `decl`: it ends on the line directly
+ * above `decl` and is not a trailing comment after other code on its line.
+ */
+function isLeadingComment(comment, decl) {
+  if (comment.endPosition.row !== decl.startPosition.row - 1) return false;
+  const before = comment.previousSibling;
+  return !before || before.endPosition.row < comment.startPosition.row;
+}
 const PARAM_NODES = new Set(['parameter_declaration', 'variadic_parameter_declaration']);
 const JUMPS = new Set(['break_statement', 'continue_statement', 'goto_statement']);
 
@@ -148,7 +159,7 @@ export const goSpec = Object.freeze({
     let cur = node;
     for (;;) {
       const prev = cur.previousNamedSibling;
-      if (prev) return prev.type === 'comment';
+      if (prev) return prev.type === 'comment' && isLeadingComment(prev, cur);
       const p = cur.parent;
       if (!p || !SPEC_WRAPPERS.has(p.type)) return false;
       cur = p;

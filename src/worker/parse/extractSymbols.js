@@ -36,6 +36,8 @@
 import { defaultGrammars } from './grammarLoader.js';
 import { EXTRACTORS } from './languages/index.js';
 import { IMPORT_EXTRACTORS } from './imports/index.js';
+import { fingerprintTokens, scanTokens } from './fingerprints.js';
+import { todosFromComments } from './todos.js';
 
 const FUNCTION_KINDS = new Set(['function', 'method']);
 
@@ -191,10 +193,13 @@ export function extractFromTree(root, spec) {
 }
 
 /**
- * Parses one blob's text and extracts its symbols and (for languages with an
- * import extractor, src/worker/parse/imports/) its imports, from one parse.
- * Never throws. Extract files uses this; extractSource below is the
- * symbols-only view.
+ * Parses one blob's text and extracts its symbols, (for languages with an
+ * import extractor, src/worker/parse/imports/) its imports, and its
+ * normalised token-window fingerprints and TODO/FIXME/HACK/XXX comments
+ * (CQUAL-001; fingerprints.js, todos.js), all from one parse. Never throws.
+ * Extract files uses this; extractSource below is the symbols-only view.
+ * Pass `quality: false` to skip fingerprints and TODOs (Extract files does
+ * for a blob it already fingerprinted in an earlier run); both come back empty.
  *
  * @param {object} args
  * @param {string|null} args.language   raw_blob.language
@@ -202,8 +207,11 @@ export function extractFromTree(root, spec) {
  * @param {import('./grammarLoader.js').GrammarRegistry} [args.grammars]
  * @param {Record<string, object>} [args.extractors]
  * @param {Record<string, (root: import('web-tree-sitter').Node) => Array<object>>} [args.importExtractors]
+ * @param {boolean} [args.quality]   compute fingerprints and todos (default true)
  * @returns {{status: 'parsed'|'skipped'|'error', error: string|null, symbols: Array<object>,
- *            imports: Array<{specifier: string, kind: string, importedNames: string[]|null, line: number}>}}
+ *            imports: Array<{specifier: string, kind: string, importedNames: string[]|null, line: number}>,
+ *            fingerprints: Array<{hash: number, startLine: number, endLine: number}>,
+ *            todos: Array<{line: number, tag: string, text: string}>}}
  */
 export function parseSource({
   language,
@@ -211,11 +219,13 @@ export function parseSource({
   grammars = defaultGrammars(),
   extractors = EXTRACTORS,
   importExtractors = IMPORT_EXTRACTORS,
+  quality = true,
 }) {
+  const empty = { symbols: [], imports: [], fingerprints: [], todos: [] };
   const spec = language ? extractors[language] : null;
-  if (!spec) return { status: 'skipped', error: null, symbols: [], imports: [] };
+  if (!spec) return { status: 'skipped', error: null, ...empty };
   const { error } = grammars.get(language);
-  if (error) return { status: 'error', error, symbols: [], imports: [] };
+  if (error) return { status: 'error', error, ...empty };
 
   let tree = null;
   try {
@@ -225,13 +235,21 @@ export function parseSource({
       const bad = firstErrorNode(root);
       const where = `line ${bad.startPosition.row + 1}`;
       const what = bad.isMissing ? `missing ${bad.type}` : 'unexpected input';
-      return { status: 'error', error: `syntax error at ${where}: ${what}`, symbols: [], imports: [] };
+      return { status: 'error', error: `syntax error at ${where}: ${what}`, ...empty };
     }
     const symbols = extractFromTree(root, spec);
     const extractImports = importExtractors[language];
-    return { status: 'parsed', error: null, symbols, imports: extractImports ? extractImports(root) : [] };
+    const imports = extractImports ? extractImports(root) : [];
+    let fingerprints = [];
+    let todos = [];
+    if (quality) {
+      const scan = scanTokens(root);
+      fingerprints = fingerprintTokens(scan.tokens);
+      todos = todosFromComments(scan.comments);
+    }
+    return { status: 'parsed', error: null, symbols, imports, fingerprints, todos };
   } catch (err) {
-    return { status: 'error', error: errorMessage(err), symbols: [], imports: [] };
+    return { status: 'error', error: errorMessage(err), ...empty };
   } finally {
     if (tree) tree.delete();
   }

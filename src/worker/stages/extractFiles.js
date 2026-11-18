@@ -17,8 +17,18 @@
 //      with the message in parse_error. A failing blob never stops the stage
 //      (NFR-007). The same parse yields the blob's imports for JS/JSX/TS/TSX,
 //      Python, Java, C#, Go and Rust (src/worker/parse/imports/), written to
-//      raw_import (MODST-001, MODST-002, FR-034);
+//      raw_import (MODST-001, MODST-002, FR-034). It also yields the blob's
+//      normalised token-window fingerprints (raw_fingerprint) and its TODO /
+//      FIXME / HACK / XXX comments (raw_todo) (CQUAL-001, FR-042;
+//      src/worker/parse/fingerprints.js, todos.js). Binary and generated or
+//      vendored blobs are never parsed, so they get neither;
 //   4. writes one raw_tree_entry row per path → blob.
+//
+// raw_fingerprint and raw_todo are keyed by blob_sha. A blob that already has
+// raw_fingerprint rows from an earlier run is not fingerprinted (or
+// TODO-scanned) again: its content is immutable, so its rows still hold. A
+// blob shorter than one fingerprint window has no fingerprints and is simply
+// re-scanned, which is cheap.
 //
 // Exclusions (epic 15, FR-094, NFR-025): paths matching `ctx.isExcluded` are
 // dropped straight after ls-tree, before cat-file, so their contents are never
@@ -159,20 +169,23 @@ export function planBatches(blobs, budgetBytes = DEFAULT_BATCH_BYTES) {
  *
  * @returns {{status: 'parsed'|'skipped'|'error', error: string|null, symbols: Array<object>, imports: Array<object>}}
  */
-function parseBlob({ text, language, isBinary, isGenerated: isGen }, { grammars, extractors, importExtractors }) {
-  if (isBinary || isGen || !language) return { status: 'skipped', error: null, symbols: [], imports: [] };
+function parseBlob({ text, language, isBinary, isGenerated: isGen, quality }, { grammars, extractors, importExtractors }) {
+  const empty = { symbols: [], imports: [], fingerprints: [], todos: [] };
+  if (isBinary || isGen || !language) return { status: 'skipped', error: null, ...empty };
   try {
-    return parseSource({ language, text, grammars, extractors, importExtractors });
+    return parseSource({ language, text, grammars, extractors, importExtractors, quality });
   } catch (err) {
     // parseSource catches its own errors; this guards against a broken injected dependency.
-    return { status: 'error', error: err instanceof Error ? err.message : String(err), symbols: [], imports: [] };
+    return { status: 'error', error: err instanceof Error ? err.message : String(err), ...empty };
   }
 }
 
 /**
  * Runs the Extract files stage for `ctx.commitSha` inside the transaction the
  * stage runner opened. Returns the number of rows written (tree entries +
- * blobs + content rows + symbols + functions + imports).
+ * blobs + content rows + symbols + functions + imports + fingerprints +
+ * todos; fingerprint and TODO rows kept from an earlier run count too, so the
+ * figure is stable across re-runs).
  *
  * @param {{db: import('better-sqlite3').Database, repoPath: string, commitSha: string, runId?: number,
  *          isExcluded?: (path: string) => boolean,
@@ -225,6 +238,24 @@ export function runExtractFiles(ctx, deps = {}) {
     insertImport: db.prepare(`
       INSERT INTO raw_import (blob_sha, specifier, kind, imported_names, line)
       VALUES (@blobSha, @specifier, @kind, @importedNames, @line)`),
+    // Fingerprints and TODOs are computed once per blob (see the header).
+    countFingerprints: db.prepare('SELECT count(*) AS n FROM raw_fingerprint WHERE blob_sha = ?'),
+    countTodos: db.prepare('SELECT count(*) AS n FROM raw_todo WHERE blob_sha = ?'),
+    deleteFingerprints: db.prepare('DELETE FROM raw_fingerprint WHERE blob_sha = ?'),
+    // OR IGNORE: two selected windows can share a start line and hash (the primary key).
+    insertFingerprint: db.prepare('INSERT OR IGNORE INTO raw_fingerprint (blob_sha, hash, start_line, end_line) VALUES (?, ?, ?, ?)'),
+    deleteTodos: db.prepare('DELETE FROM raw_todo WHERE blob_sha = ?'),
+    insertTodo: db.prepare('INSERT OR IGNORE INTO raw_todo (blob_sha, line, tag, text) VALUES (?, ?, ?, ?)'),
+  };
+
+  /** Replaces a blob's fingerprints and TODOs and returns the row count. */
+  const writeQuality = (blobSha, fingerprints, todos) => {
+    q.deleteFingerprints.run(blobSha);
+    q.deleteTodos.run(blobSha);
+    let n = 0;
+    for (const f of fingerprints) n += q.insertFingerprint.run(blobSha, f.hash, f.startLine, f.endLine).changes;
+    for (const t of todos) n += q.insertTodo.run(blobSha, t.line, t.tag, t.text).changes;
+    return n;
   };
 
   /** Writes a blob's imports in document order and returns the row count. */
@@ -325,7 +356,9 @@ export function runExtractFiles(ctx, deps = {}) {
       const language = isBinary ? null : b.paths.map(languageForPath).find((l) => l !== null) ?? null;
       const isGen = b.paths.some((p) => isGenerated({ path: p, content, isBinary }));
       const text = isBinary ? null : content.toString('utf8');
-      const parsed = parseBlob({ text, language, isBinary, isGenerated: isGen }, parseDeps);
+      const keptFingerprints = q.countFingerprints.get(b.sha).n;
+      const quality = keptFingerprints === 0;
+      const parsed = parseBlob({ text, language, isBinary, isGenerated: isGen, quality }, parseDeps);
 
       q.upsertBlob.run({
         sha: b.sha,
@@ -346,6 +379,11 @@ export function runExtractFiles(ctx, deps = {}) {
       }
       rows += writeSymbols(b.sha, parsed.symbols);
       rows += writeImports(b.sha, parsed.imports ?? []);
+      if (quality || parsed.status !== 'parsed') {
+        rows += writeQuality(b.sha, parsed.fingerprints ?? [], parsed.todos ?? []);
+      } else {
+        rows += keptFingerprints + q.countTodos.get(b.sha).n;
+      }
       done += b.paths.length;
       if (done - lastReported >= progressStep) {
         lastReported = done;
