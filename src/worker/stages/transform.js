@@ -44,11 +44,16 @@
 //      from step 5's edges). Commits above MAX_FILES_PER_COMMIT files are
 //      skipped and pairs below MIN_CO_COMMITS / MIN_CONFIDENCE are not stored
 //      (src/worker/transform/cochange.js, MODST-004, FR-039, NFR-011). No
-//      history means no rows.
+//      history means no rows;
+//   8. runs the per-language smell rules (src/worker/transform/smells.js) over
+//      each analysed file's text and writes one metric_smell row per finding
+//      (path, line, language, rule_id, severity, message). Generated and
+//      vendored files (raw_blob.is_generated, or a generated/vendored path)
+//      produce no smells (CQUAL-004, FR-045).
 //
 // Reads raw_* only; never re-parses. Writes are idempotent: metric_file,
 // metric_ownership, metric_import_edge, metric_module, metric_module_edge,
-// metric_cycle and metric_cochange rows for the commit are replaced wholesale and
+// metric_cycle, metric_cochange and metric_smell rows for the commit are replaced wholesale and
 // metric_function rows are upserted
 // by symbol id (Extract files replaces a blob's symbols, which cascades its old
 // metric_function rows away), so a re-run for the same commit leaves the same
@@ -60,6 +65,7 @@ import { authorCommitCounter, computeFileOwnership, loadBlameLines } from '../tr
 import { formatImportStats, resolveImportEdges } from '../transform/importEdges.js';
 import { computeModuleGraph } from '../transform/modules.js';
 import { loadCochange } from '../transform/cochange.js';
+import { detectSmells } from '../transform/smells.js';
 
 const NO_HISTORY = Object.freeze({ churnCommits: null, churnLines: null, firstCommitAt: null, lastCommitAt: null });
 const NO_OWNERSHIP = Object.freeze({ owners: [], authorCount: null, busFactor: null, topOwnerId: null, topOwnerShare: null });
@@ -68,7 +74,7 @@ const NO_OWNERSHIP = Object.freeze({ owners: [], authorCount: null, busFactor: n
  * Runs the Transform stage for `ctx.commitSha` inside the transaction the
  * stage runner opened. Returns the number of rows written (metric_function +
  * metric_file + metric_ownership + metric_import_edge + metric_module +
- * metric_module_edge + metric_cycle + metric_cochange), the import resolution
+ * metric_module_edge + metric_cycle + metric_cochange + metric_smell), the import resolution
  * stats, and a warning note when some local-looking imports did not resolve.
  * This is what the registered stage returns; runTransform is the row count only.
  *
@@ -97,7 +103,7 @@ export function transformCommit(ctx) {
         cognitive = excluded.cognitive,
         band = excluded.band`),
     filesInCommit: db.prepare(`
-      SELECT t.path, t.blob_sha, b.language, c.content
+      SELECT t.path, t.blob_sha, b.language, b.is_generated, c.content
       FROM raw_tree_entry t
       JOIN raw_blob b ON b.blob_sha = t.blob_sha
       LEFT JOIN raw_blob_content c ON c.blob_sha = t.blob_sha
@@ -148,6 +154,10 @@ export function transformCommit(ctx) {
     deleteCochange: db.prepare('DELETE FROM metric_cochange WHERE commit_sha = ?'),
     insertCochange: db.prepare(`
       INSERT INTO metric_cochange (commit_sha, path_a, path_b, co_commits, support, confidence, has_import_edge)
+      VALUES (?, ?, ?, ?, ?, ?, ?)`),
+    deleteSmells: db.prepare('DELETE FROM metric_smell WHERE commit_sha = ?'),
+    insertSmell: db.prepare(`
+      INSERT INTO metric_smell (commit_sha, path, line, language, rule_id, severity, message)
       VALUES (?, ?, ?, ?, ?, ?, ?)`),
   };
 
@@ -301,6 +311,20 @@ export function transformCommit(ctx) {
     rows++;
   }
   progress({ done: total, total, unit: 'files', message: `Found ${pairs.length} co-change pairs` });
+
+  // 8. metric_smell, replaced wholesale for the commit.
+  progress({ done: total, total, unit: 'files', message: 'Checking language smell rules' });
+  q.deleteSmells.run(commitSha);
+  let smellCount = 0;
+  for (const file of files) {
+    if (file.is_generated) continue;
+    for (const s of detectSmells({ path: file.path, language: file.language, content: file.content })) {
+      q.insertSmell.run(commitSha, file.path, s.line, s.language, s.ruleId, s.severity, s.message);
+      smellCount++;
+    }
+  }
+  rows += smellCount;
+  progress({ done: total, total, unit: 'files', message: `Found ${smellCount} language smells` });
 
   const result = { rowsWritten: rows, stats: { imports: stats } };
   if (stats.unresolved > 0) result.warning = formatImportStats(stats);
