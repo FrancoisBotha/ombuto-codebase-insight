@@ -66,12 +66,12 @@ CREATE TABLE pipeline_run (
 
 CREATE TABLE pipeline_stage (
     run_id          INTEGER NOT NULL REFERENCES pipeline_run(id) ON DELETE CASCADE,
-    stage           TEXT NOT NULL,          -- extract_files | extract_history | transform | deps_secrets | load_reporting | ai_enrichment
+    stage           TEXT NOT NULL,          -- extract_files | extract_history | extract_blame | transform | deps_secrets | load_reporting | ai_enrichment
     status          TEXT NOT NULL,          -- pending | running | done | failed | skipped
     started_at      INTEGER,
     finished_at     INTEGER,
     rows_written    INTEGER,
-    error           TEXT,
+    error           TEXT,                   -- failure or skip reason; on a done stage, a non-fatal warning
     PRIMARY KEY (run_id, stage)
 );
 

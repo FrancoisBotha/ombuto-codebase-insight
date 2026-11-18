@@ -92,6 +92,7 @@ describe('pipeline worker', () => {
     expect(STAGES.map((s) => s.id)).toEqual([
       'extract_files',
       'extract_history',
+      'extract_blame',
       'transform',
       'deps_secrets',
       'load_reporting',

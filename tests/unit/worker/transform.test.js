@@ -82,10 +82,10 @@ describe('transform stage', () => {
   const metricFiles = (commit = COMMIT_A) => db.prepare('SELECT * FROM metric_file WHERE commit_sha = ? ORDER BY path').all(commit);
 
   it('is registered after extract_files under the id transform and records its pipeline_stage status', () => {
-    // Run order is extract_files → extract_history → transform (Architecture §3).
+    // Run order is extract_files → extract_history → extract_blame → transform (Architecture §3).
     const ids = STAGES.map((s) => s.id);
     expect(ids.indexOf('transform')).toBeGreaterThan(ids.indexOf('extract_files'));
-    expect(ids.slice(0, 3)).toEqual(['extract_files', 'extract_history', 'transform']);
+    expect(ids.slice(0, 4)).toEqual(['extract_files', 'extract_history', 'extract_blame', 'transform']);
     expect(STAGES.find((s) => s.id === 'transform')).toBe(transformStage);
     expect(typeof transformStage.run).toBe('function');
 

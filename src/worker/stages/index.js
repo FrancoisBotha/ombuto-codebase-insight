@@ -7,14 +7,17 @@
 // `run: null` means the stage is not implemented yet and the runner records
 // it as `skipped`. The ticket that implements a stage replaces its `null`.
 // A stage may also set `ownsTransactions: true` (it commits its own batches)
-// and return `{ skipped: reason }` at run time.
+// and return `{ skipped: reason }` at run time, or `{ rowsWritten, warning }`
+// when it finished with non-fatal problems.
 import { extractFilesStage } from './extractFiles.js';
 import { extractHistoryStage } from './extractHistory.js';
+import { extractBlameStage } from './extractBlame.js';
 import { transformStage } from './transform.js';
 
 export const STAGES = Object.freeze([
   extractFilesStage,
   extractHistoryStage,
+  extractBlameStage,
   transformStage,
   { id: 'deps_secrets', label: 'Dependencies & secrets', run: null },
   { id: 'load_reporting', label: 'Load reporting', run: null },

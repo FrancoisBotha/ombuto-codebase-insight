@@ -17,11 +17,15 @@
 // runner transaction and commits its own batches (large inputs such as git
 // history); it must still be idempotent.
 //
+// A stage that finished but hit non-fatal problems (extract_blame: one file's
+// blame failed) returns `{ rowsWritten, warning: '<text>' }`. It is recorded
+// as `done` with the warning in pipeline_stage.error and on STAGE_COMPLETED.
+//
 // Events posted, in order, all carrying `runId`, `repoId` and `commitSha`:
 //   RUN_STARTED     { stages: [{ id, label }] }
 //   STAGE_STARTED   { stage, label }
 //   STAGE_PROGRESS  { stage, label, done, total, unit, message }   (from ctx.progress)
-//   STAGE_COMPLETED { stage, label, rowsWritten, durationMs }
+//   STAGE_COMPLETED { stage, label, rowsWritten, durationMs, warning }   (warning: string|null)
 //   STAGE_SKIPPED   { stage, label, reason }
 //   STAGE_FAILED    { stage, label, error }
 //   RUN_COMPLETED   { stages: [{ stage, status, rowsWritten }] }
@@ -87,7 +91,7 @@ export function runPipeline({ db, stages, post = () => {}, startRun }) {
     insertStage: db.prepare("INSERT INTO pipeline_stage (run_id, stage, status) VALUES (?, ?, 'pending')"),
     stageRunning: db.prepare("UPDATE pipeline_stage SET status = 'running', started_at = ? WHERE run_id = ? AND stage = ?"),
     stageDone: db.prepare(
-      "UPDATE pipeline_stage SET status = 'done', finished_at = ?, rows_written = ? WHERE run_id = ? AND stage = ?",
+      "UPDATE pipeline_stage SET status = 'done', finished_at = ?, rows_written = ?, error = ? WHERE run_id = ? AND stage = ?",
     ),
     stageSkipped: db.prepare("UPDATE pipeline_stage SET status = 'skipped', started_at = ?, finished_at = ? WHERE run_id = ? AND stage = ?"),
     // A stage that ran but decided it could not do its work (e.g. shallow history).
@@ -149,6 +153,7 @@ export function runPipeline({ db, stages, post = () => {}, startRun }) {
     };
 
     let rowsWritten;
+    let warning = null;
     let skipReason = null;
     try {
       const runStage = () => {
@@ -160,12 +165,14 @@ export function runPipeline({ db, stages, post = () => {}, startRun }) {
           return { skipped: result.skipped };
         }
         const n = typeof result === 'number' ? result : result?.rowsWritten;
-        return { rowsWritten: Number.isFinite(n) ? n : 0 };
+        const warning = typeof result?.warning === 'string' && result.warning !== '' ? result.warning : null;
+        return { rowsWritten: Number.isFinite(n) ? n : 0, warning };
       };
       // By default the stage's writes commit together or not at all; a stage
       // with `ownsTransactions` commits its own batches (large inputs).
       const outcome = stage.ownsTransactions ? runStage() : db.transaction(runStage)();
       rowsWritten = outcome.rowsWritten;
+      warning = outcome.warning ?? null;
       skipReason = outcome.skipped ?? null;
     } catch (err) {
       const message = errorMessage(err);
@@ -185,10 +192,10 @@ export function runPipeline({ db, stages, post = () => {}, startRun }) {
       continue;
     }
 
-    q.stageDone.run(nowSeconds(), rowsWritten, runId, stage.id);
+    q.stageDone.run(nowSeconds(), rowsWritten, warning, runId, stage.id);
     summary[i].status = 'done';
     summary[i].rowsWritten = rowsWritten;
-    emit(WORKER_MSG.STAGE_COMPLETED, { ...stageFields, rowsWritten, durationMs: Date.now() - startedMs });
+    emit(WORKER_MSG.STAGE_COMPLETED, { ...stageFields, rowsWritten, durationMs: Date.now() - startedMs, warning });
   }
 
   q.runDone.run(nowSeconds(), runId);

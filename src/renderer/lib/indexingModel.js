@@ -9,6 +9,7 @@ import { WORKER_MSG } from '../../shared/ipcChannels.js';
 export const STAGE_META = Object.freeze({
   extract_files: { label: 'Extract files', detail: 'Tracked files at HEAD · language, size, lines, binary and generated flags', unit: 'files' },
   extract_history: { label: 'Extract history', detail: 'Commits, churn, co-change, ownership, code age', unit: 'commits' },
+  extract_blame: { label: 'Extract blame', detail: 'Line ownership of each text file at HEAD (git blame)', unit: 'files' },
   transform: { label: 'Transform structure & history', detail: 'Import graph, call graph, cycle detection, hotspots', unit: 'edges' },
   deps_secrets: { label: 'Dependencies & secrets', detail: 'Lockfiles, advisories, licenses, secret patterns', unit: 'packages' },
   load_reporting: { label: 'Load reporting', detail: 'Health score, risks and report tables', unit: 'rows' },
