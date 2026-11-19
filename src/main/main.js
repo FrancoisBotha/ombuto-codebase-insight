@@ -7,6 +7,7 @@
 //   src/main/queries/*.js                read-only SQL over insight.db
 // This file only wires them to Electron: dialog, windows, ipcMain, utilityProcess.
 import { app, BrowserWindow, dialog, ipcMain, utilityProcess } from 'electron';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { IPC, WORKER_MSG } from '../shared/ipcChannels.js';
@@ -41,6 +42,14 @@ import {
 import { getQualityStats, getDuplication, getDeadCode, getSmells, getDocsTodos, getUntestedFiles } from './queries/qualityQueries.js';
 import { getDependencySummary, getDependencies, getDependencyAdvisories, getDependencyUsage } from './queries/dependencyQueries.js';
 import { getSecretFindings, getFileSecretLines } from './queries/secretQueries.js';
+import { createModelDownloader } from './models/modelDownloader.js';
+import { openModelStore } from './models/modelStore.js';
+import { openProviderSettingsStore } from './settings/providerSettingsStore.js';
+import { createInferenceClient } from './ai/inferenceClient.js';
+import { createEmbeddedProvider } from './ai/providers/embeddedProvider.js';
+import { createOllamaProvider } from './ai/providers/ollamaProvider.js';
+import { listAnswers } from './ai/answerStore.js';
+import { createAiHandlers } from './ai/aiIpc.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const devServerUrl = process.env.VITE_DEV_SERVER_URL;
@@ -54,6 +63,10 @@ let opener = null;
 let workerManager = null;
 /** opener.open behind the busy guard: no switching repos mid-run (OPINV-009). */
 let guardedOpen = null;
+/** The inference host client (epic 10 ASK-003); the host is forked on first use. */
+let inferenceClient = null;
+/** Models, providers and Ask handlers (epic 10 ASK-007). */
+let aiHandlers = null;
 
 // --- current repo session ------------------------------------------------------
 // One readonly connection to the open repo's insight.db, opened lazily (the
@@ -535,6 +548,63 @@ ipcMain.handle(IPC.SETTINGS_SECRET_SCAN_GET, () => settings.getSecretScan());
 
 ipcMain.handle(IPC.SETTINGS_SECRET_SCAN_SET, (_e, enabled) => settings.setSecretScan(enabled));
 
+// --- Ask the Codebase: models, providers and Ask (epic 10 ASK-007) -------------
+// Logic in src/main/ai/aiIpc.js. Streamed calls pass the requesting window's
+// webContents (e.sender): its events go to that window only and stop when it
+// closes. Models are downloaded by registry id only (NFR-027).
+
+ipcMain.handle(IPC.MODELS_LIST, () => aiHandlers.listModels());
+ipcMain.handle(IPC.MODEL_DOWNLOAD, (e, modelId) => aiHandlers.downloadModel(e.sender, modelId));
+ipcMain.handle(IPC.MODEL_DOWNLOAD_CANCEL, (_e, modelId) => aiHandlers.cancelDownload(modelId));
+ipcMain.handle(IPC.MODEL_DELETE, (_e, modelId) => aiHandlers.deleteModel(modelId));
+ipcMain.handle(IPC.MODEL_SELECT, (_e, modelId) => aiHandlers.selectModel(modelId));
+
+ipcMain.handle(IPC.PROVIDER_SETTINGS_GET, () => aiHandlers.getProviderSettings());
+ipcMain.handle(IPC.PROVIDER_SETTINGS_SET, (_e, patch) => aiHandlers.setProviderSettings(patch));
+ipcMain.handle(IPC.PROVIDER_TEST, (_e, candidate) => aiHandlers.testProvider(candidate));
+ipcMain.handle(IPC.PROVIDER_RUNTIME_STATUS, () => aiHandlers.runtimeStatus());
+
+ipcMain.handle(IPC.ASK_START, (e, request) => aiHandlers.startAsk(e.sender, request));
+ipcMain.handle(IPC.ASK_CANCEL, (e, requestId) => aiHandlers.cancelAsk(e.sender, requestId));
+ipcMain.handle(IPC.ASK_HISTORY, (_e, options) => aiHandlers.askHistory(options));
+
+/** Wires the epic 10 services: model store and downloader, provider settings, inference host, providers. */
+async function createAiServices(userDataPath) {
+  const modelsDir = path.join(userDataPath, 'models');
+  const downloader = createModelDownloader({ modelsDir });
+  const modelStore = await openModelStore({ modelsDir, downloader });
+  const providerSettings = await openProviderSettingsStore();
+  inferenceClient = createInferenceClient({
+    fork: () =>
+      utilityProcess.fork(path.join(__dirname, '../inference/host.js'), [], {
+        serviceName: 'insight-inference',
+      }),
+  });
+  const embedded = createEmbeddedProvider({
+    client: inferenceClient,
+    modelStore,
+    modelsDir,
+    getSettings: () => ({ cpuOnly: providerSettings.getCpuOnly() }),
+  });
+  const ollama = createOllamaProvider({ getConfig: () => providerSettings.getOllamaConfig() });
+  aiHandlers = createAiHandlers({
+    modelStore,
+    modelsDir,
+    providerSettings,
+    providers: { embedded, ollama },
+    totalMemBytes: os.totalmem(),
+    currentRepo: () => opener?.current() ?? null,
+    // Ask writes its answers, so it gets its own short-lived writable
+    // connection; the session's readonly one serves the history. A writable
+    // open would create an empty insight.db, so the readonly one must exist.
+    openAskDb: (repo) => {
+      if (!sessionDb()) throw new Error('no analysis data yet');
+      return openInsightDb(repo.path);
+    },
+    readHistory: (options) => query((db) => listAnswers(db, options)) ?? [],
+  });
+}
+
 // --- lifecycle -------------------------------------------------------------------
 
 // Own taskbar identity on Windows, so the window isn't grouped under (and
@@ -577,6 +647,7 @@ app.whenReady().then(async () => {
     },
   });
   guardedOpen = createGuardedOpen({ workerManager, open: (folderPath) => opener.open(folderPath) });
+  await createAiServices(userDataPath);
 
   createWindow();
   app.on('activate', () => {
@@ -589,6 +660,8 @@ app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', () => {
+  aiHandlers?.dispose();
+  inferenceClient?.dispose();
   closeSessionDb();
   workerManager?.dispose();
 });

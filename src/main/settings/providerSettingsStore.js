@@ -1,6 +1,7 @@
 // AI provider settings (epic 10 ASK-004), persisted in main with
 // electron-store: the active provider ('embedded' by default, or 'ollama')
-// and the Ollama endpoint and model (FR-098). Only a loopback Ollama endpoint
+// the Ollama endpoint and model (FR-098), and the embedded runtime's "Use CPU
+// only" switch (FR-099, ASK-007). Only a loopback Ollama endpoint
 // is stored (NFR-017). `createProviderSettingsStore` takes any object with
 // `get`/`set` so unit tests can use an in-memory store;
 // `openProviderSettingsStore` wires the real electron-store.
@@ -14,10 +15,12 @@ export const DEFAULT_ACTIVE_PROVIDER = PROVIDER_IDS.EMBEDDED;
 /** Ollama's standard port on the IPv4 loopback (avoids localhost resolving to ::1 first). */
 export const DEFAULT_OLLAMA_ENDPOINT = 'http://127.0.0.1:11434';
 export const DEFAULT_OLLAMA_MODEL = '';
+export const DEFAULT_CPU_ONLY = false;
 
 const ACTIVE_KEY = 'activeProvider';
 const ENDPOINT_KEY = 'ollamaEndpoint';
 const MODEL_KEY = 'ollamaModel';
+const CPU_ONLY_KEY = 'cpuOnly';
 
 /**
  * @param {object} options
@@ -79,6 +82,18 @@ export function createProviderSettingsStore({ store } = {}) {
       return name;
     },
 
+    /** FR-099 "Use CPU only" for the embedded runtime; false when unset or corrupt. */
+    getCpuOnly() {
+      return store.get(CPU_ONLY_KEY, DEFAULT_CPU_ONLY) === true;
+    },
+
+    /** Stores the boolean and returns it; throws on anything else, keeping the stored value. */
+    setCpuOnly(value) {
+      if (typeof value !== 'boolean') throw new TypeError('"Use CPU only" must be a boolean');
+      store.set(CPU_ONLY_KEY, value);
+      return value;
+    },
+
     /** { endpoint, model } — the shape createOllamaProvider's getConfig expects. */
     getOllamaConfig() {
       return { endpoint: api.getOllamaEndpoint(), model: api.getOllamaModel() };
@@ -105,6 +120,7 @@ export async function openProviderSettingsStore({ cwd, name = 'provider-settings
       [ACTIVE_KEY]: DEFAULT_ACTIVE_PROVIDER,
       [ENDPOINT_KEY]: DEFAULT_OLLAMA_ENDPOINT,
       [MODEL_KEY]: DEFAULT_OLLAMA_MODEL,
+      [CPU_ONLY_KEY]: DEFAULT_CPU_ONLY,
     },
   });
   return createProviderSettingsStore({ store });

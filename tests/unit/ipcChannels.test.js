@@ -103,6 +103,30 @@ describe('ipcChannels', () => {
     expect(IPC.QUALITY_UNTESTED).toBe('quality:untested');
   });
 
+  it('defines the epic 10 models, providers and Ask channels (ASK-007), documented in the header', async () => {
+    const expected = {
+      MODELS_LIST: 'models:list',
+      MODEL_DOWNLOAD: 'models:download',
+      MODEL_DOWNLOAD_EVENT: 'models:download-event',
+      MODEL_DOWNLOAD_CANCEL: 'models:download-cancel',
+      MODEL_DELETE: 'models:delete',
+      MODEL_SELECT: 'models:select',
+      PROVIDER_SETTINGS_GET: 'providers:settings:get',
+      PROVIDER_SETTINGS_SET: 'providers:settings:set',
+      PROVIDER_TEST: 'providers:test',
+      PROVIDER_RUNTIME_STATUS: 'providers:runtime-status',
+      ASK_START: 'ask:start',
+      ASK_EVENT: 'ask:event',
+      ASK_CANCEL: 'ask:cancel',
+      ASK_HISTORY: 'ask:history',
+    };
+    for (const [key, value] of Object.entries(expected)) expect(IPC[key], key).toBe(value);
+    const fs = await import('node:fs');
+    const text = fs.readFileSync(new URL('../../src/shared/ipcChannels.js', import.meta.url), 'utf8');
+    const header = text.slice(0, text.indexOf('export const IPC'));
+    for (const key of Object.keys(expected)) expect(header, key).toMatch(new RegExp(`^//\\s+${key}\\b`, 'm'));
+  });
+
   it('keeps renderer channels distinct from worker message types', () => {
     const ipc = new Set(Object.values(IPC));
     for (const msg of Object.values(WORKER_MSG)) expect(ipc.has(msg), msg).toBe(false);

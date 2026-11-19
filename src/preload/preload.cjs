@@ -67,6 +67,20 @@ const IPC = {
   DEPENDENCY_USED_IN: 'dependencies:used-in',
   SECRET_LIST: 'secrets:list',
   SECRET_FILE_LINES: 'secrets:file-lines',
+  MODELS_LIST: 'models:list',
+  MODEL_DOWNLOAD: 'models:download',
+  MODEL_DOWNLOAD_EVENT: 'models:download-event',
+  MODEL_DOWNLOAD_CANCEL: 'models:download-cancel',
+  MODEL_DELETE: 'models:delete',
+  MODEL_SELECT: 'models:select',
+  PROVIDER_SETTINGS_GET: 'providers:settings:get',
+  PROVIDER_SETTINGS_SET: 'providers:settings:set',
+  PROVIDER_TEST: 'providers:test',
+  PROVIDER_RUNTIME_STATUS: 'providers:runtime-status',
+  ASK_START: 'ask:start',
+  ASK_EVENT: 'ask:event',
+  ASK_CANCEL: 'ask:cancel',
+  ASK_HISTORY: 'ask:history',
 };
 
 /**
@@ -289,7 +303,48 @@ const IPC = {
  *   secretScan: () => Promise<boolean>,
  *   setSecretScan: (enabled: boolean) => Promise<boolean>,
  * }} settings
+ * @property {{
+ *   list: () => Promise<ModelList>,
+ *   download: (modelId: string) => Promise<{ ok: boolean, modelId: string|null, started?: boolean, code?: string, message?: string }>,
+ *   cancel: (modelId: string) => Promise<boolean>,
+ *   delete: (modelId: string) => Promise<{ ok: boolean, modelId: string|null, code?: string, message?: string }>,
+ *   select: (modelId: string) => Promise<{ ok: boolean, activeModelId?: string, code?: string, message?: string }>,
+ *   onDownloadEvent: (callback: (event: ModelDownloadEvent) => void) => () => void,
+ * }} models  Local models (epic 10 FR-061): by registry id only, never a URL
+ * @property {{
+ *   settings: () => Promise<ProviderSettings>,
+ *   setSettings: (patch: { activeProvider?: 'embedded'|'ollama', ollama?: { endpoint?: string, model?: string }, cpuOnly?: boolean })
+ *     => Promise<{ ok: true, settings: ProviderSettings } | { ok: false, code: string, message: string }>,
+ *   test: (candidate?: { endpoint?: string, model?: string }) => Promise<object>,
+ *   runtimeStatus: () => Promise<object>,
+ * }} providers  AI providers (epic 10 FR-067, FR-098, FR-099)
+ * @property {{
+ *   start: (request: { question: string, scope?: { path: string, mode?: 'restrict'|'boost' } })
+ *     => Promise<{ ok: true, requestId: string } | { ok: false, code: string, message: string }>,
+ *   cancel: (requestId: string) => Promise<boolean>,
+ *   history: (options?: { limit?: number }) => Promise<object[]|null>,
+ *   onEvent: (callback: (event: AskEvent) => void) => () => void,
+ * }} ask  Ask the Codebase (epic 10 FR-063, FR-064); events go to the window that started the Ask
  */
+/**
+ * @typedef {{ modelsDir: string, totalMemBytes: number|null, activeModelId: string,
+ *             models: Array<{ id: string, name: string, sizeBytes: number, licence: string, minRamMb: number,
+ *             contextLength: number, default: boolean, state: 'not_downloaded'|'downloading'|'ready'|'corrupt',
+ *             downloadedBytes: number, active: boolean, recommended: boolean }> }} ModelList
+ * @typedef {{ type: 'progress'|'done'|'cancelled'|'error', modelId: string, receivedBytes?: number,
+ *             totalBytes?: number, state?: string, code?: string, message?: string }} ModelDownloadEvent
+ * @typedef {{ activeProvider: 'embedded'|'ollama', badge: string, ollama: { endpoint: string, model: string },
+ *             cpuOnly: boolean }} ProviderSettings
+ * @typedef {{ requestId: string, type: 'node'|'token'|'done'|'cancelled'|'error', node?: string, step?: string,
+ *             attempt?: number, token?: string, result?: object, error?: { code: string, message: string } }} AskEvent
+ */
+
+/** Subscribes `callback` to a main → renderer push channel (payload only); returns an unsubscribe. */
+function subscribe(channel, callback) {
+  const listener = (_event, payload) => callback(payload);
+  ipcRenderer.on(channel, listener);
+  return () => ipcRenderer.removeListener(channel, listener);
+}
 
 /** @type {InsightApi} */
 const api = {
@@ -405,6 +460,31 @@ const api = {
     // Secret scan (epic 9 FR-060); applies from the next run.
     secretScan: () => ipcRenderer.invoke(IPC.SETTINGS_SECRET_SCAN_GET),
     setSecretScan: (enabled) => ipcRenderer.invoke(IPC.SETTINGS_SECRET_SCAN_SET, enabled),
+  },
+  // Local models (epic 10 FR-061). Download by registry id; progress arrives
+  // on onDownloadEvent, in the window that asked.
+  models: {
+    list: () => ipcRenderer.invoke(IPC.MODELS_LIST),
+    download: (modelId) => ipcRenderer.invoke(IPC.MODEL_DOWNLOAD, modelId),
+    cancel: (modelId) => ipcRenderer.invoke(IPC.MODEL_DOWNLOAD_CANCEL, modelId),
+    delete: (modelId) => ipcRenderer.invoke(IPC.MODEL_DELETE, modelId),
+    select: (modelId) => ipcRenderer.invoke(IPC.MODEL_SELECT, modelId),
+    onDownloadEvent: (callback) => subscribe(IPC.MODEL_DOWNLOAD_EVENT, callback),
+  },
+  // AI providers (epic 10 FR-067, FR-098, FR-099).
+  providers: {
+    settings: () => ipcRenderer.invoke(IPC.PROVIDER_SETTINGS_GET),
+    setSettings: (patch) => ipcRenderer.invoke(IPC.PROVIDER_SETTINGS_SET, patch),
+    test: (candidate) => (candidate === undefined ? ipcRenderer.invoke(IPC.PROVIDER_TEST) : ipcRenderer.invoke(IPC.PROVIDER_TEST, candidate)),
+    runtimeStatus: () => ipcRenderer.invoke(IPC.PROVIDER_RUNTIME_STATUS),
+  },
+  // Ask the Codebase (epic 10 FR-063, FR-064). start resolves with a request
+  // id; node / token / done / cancelled / error events follow on onEvent.
+  ask: {
+    start: (request) => ipcRenderer.invoke(IPC.ASK_START, request),
+    cancel: (requestId) => ipcRenderer.invoke(IPC.ASK_CANCEL, requestId),
+    history: (options) => (options === undefined ? ipcRenderer.invoke(IPC.ASK_HISTORY) : ipcRenderer.invoke(IPC.ASK_HISTORY, options)),
+    onEvent: (callback) => subscribe(IPC.ASK_EVENT, callback),
   },
 };
 

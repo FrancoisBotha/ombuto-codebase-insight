@@ -79,6 +79,16 @@ describe('providerSettingsStore', () => {
     expect(settings.getOllamaModel()).toBe('');
   });
 
+  it('stores "Use CPU only" (FR-099): false by default and when corrupt, rejects non-booleans (ASK-007)', () => {
+    const settings = createProviderSettingsStore({ store: memoryStore() });
+    expect(settings.getCpuOnly()).toBe(false);
+    expect(settings.setCpuOnly(true)).toBe(true);
+    expect(settings.getCpuOnly()).toBe(true);
+    expect(() => settings.setCpuOnly('yes')).toThrow(TypeError);
+    expect(settings.getCpuOnly()).toBe(true);
+    expect(createProviderSettingsStore({ store: memoryStore({ cpuOnly: 'true' }) }).getCpuOnly()).toBe(false);
+  });
+
   it('persists across reopen with electron-store', async () => {
     const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'provider-settings-'));
     try {
@@ -87,10 +97,12 @@ describe('providerSettingsStore', () => {
       first.setActiveProvider('ollama');
       first.setOllamaEndpoint('http://localhost:11434');
       first.setOllamaModel('llama3.2:3b');
+      first.setCpuOnly(true);
 
       const second = await openProviderSettingsStore({ cwd });
       expect(second.getActiveProvider()).toBe('ollama');
       expect(second.getOllamaConfig()).toEqual({ endpoint: 'http://localhost:11434', model: 'llama3.2:3b' });
+      expect(second.getCpuOnly()).toBe(true);
     } finally {
       fs.rmSync(cwd, { recursive: true, force: true });
     }

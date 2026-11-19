@@ -8,8 +8,8 @@
 // Architecture Module Graph (epic 6 FR-037), Files Dependencies tab /
 // Hotspots co-change (epic 6 FR-038, FR-040), Code Quality (epic 7 FR-047),
 // Dependencies (epic 8 FR-053), secret findings (epic 9 FR-058, FR-059)
-// and the per-repo analysis exclusions (epic 15 FR-093) are
-// real: their exports call the preload
+// the per-repo analysis exclusions (epic 15 FR-093) and the models, providers
+// and Ask calls (epic 10, ASK-007) are real: their exports call the preload
 // bridge (window.insight.*, read-only IPC against main and the per-repo
 // insight.db). The other screens still re-export sample data from
 // src/renderer/mock/ until their tickets wire them. See
@@ -71,6 +71,73 @@ export const getRunStatus = () => bridge()?.run?.status() ?? Promise.resolve(nul
 
 /** FR-006: subscribe to worker run events; returns an unsubscribe function. */
 export const onRunEvent = (callback) => bridge()?.run?.onEvent(callback) ?? (() => {});
+
+// --- Ask the Codebase: models, providers and Ask (epic 10 FR-061..FR-067, FR-098, FR-099) ---
+// Models are downloaded by registry id only. Download progress and Ask events
+// are pushed to this window only; subscribe with onModelDownloadEvent /
+// onAskEvent (each returns an unsubscribe). Failures resolve to
+// { ok: false, code, message } (or null / false / []) instead of throwing.
+
+const failed = (message = NO_BRIDGE, code = 'no-bridge') => ({ ok: false, code, message });
+
+async function aiCall(group, name, args, fallback) {
+  const fn = bridge()?.[group]?.[name];
+  if (typeof fn !== 'function') return typeof fallback === 'function' ? fallback() : fallback;
+  try {
+    return (await fn(...args)) ?? (typeof fallback === 'function' ? fallback() : fallback);
+  } catch (err) {
+    return typeof fallback === 'function' ? fallback(err) : fallback;
+  }
+}
+
+const failure = (err) => (err ? failed(err?.message ?? String(err), 'ipc-error') : failed());
+
+/** FR-061: registry models with state, active and recommended, plus the model folder; or null. */
+export const fetchModels = () => aiCall('models', 'list', [], null);
+
+/** FR-061: starts downloading a registry model; progress follows on onModelDownloadEvent. */
+export const downloadModel = (modelId) => aiCall('models', 'download', [modelId], failure);
+
+/** FR-061: cancels a running download (the partial file is kept for resume). */
+export const cancelModelDownload = (modelId) => aiCall('models', 'cancel', [modelId], false);
+
+/** FR-061: deletes a downloaded model. */
+export const deleteModel = (modelId) => aiCall('models', 'delete', [modelId], failure);
+
+/** FR-061: makes a model the active embedded model. */
+export const selectModel = (modelId) => aiCall('models', 'select', [modelId], failure);
+
+/** FR-061: subscribe to download events for this window; returns an unsubscribe function. */
+export const onModelDownloadEvent = (callback) => bridge()?.models?.onDownloadEvent?.(callback) ?? (() => {});
+
+/** FR-067 / FR-098 / FR-099: { activeProvider, badge, ollama: { endpoint, model }, cpuOnly }, or null. */
+export const fetchProviderSettings = () => aiCall('providers', 'settings', [], null);
+
+/** Saves provider settings ({ activeProvider?, ollama?: { endpoint?, model? }, cpuOnly? }); all or nothing. */
+export const saveProviderSettings = (patch) => aiCall('providers', 'setSettings', [patch], failure);
+
+/** FR-098: tests the Ollama connection with the saved settings, or a candidate { endpoint, model }. */
+export const testOllamaConnection = (candidate) =>
+  aiCall('providers', 'test', candidate === undefined ? [] : [candidate], failure);
+
+/** FR-099: the active provider and the embedded runtime (backend in use, cpuOnly), or null. */
+export const fetchRuntimeStatus = () => aiCall('providers', 'runtimeStatus', [], null);
+
+/**
+ * FR-063 / FR-066: asks a question, optionally scoped to one file
+ * ({ question, scope?: { path, mode? } }). Resolves { ok: true, requestId };
+ * events tagged with that requestId follow on onAskEvent.
+ */
+export const startAsk = (request) => aiCall('ask', 'start', [request], failure);
+
+/** FR-063: Stop. True when the Ask was running. */
+export const cancelAsk = (requestId) => aiCall('ask', 'cancel', [requestId], false);
+
+/** FR-064: previous answers for the open repo, newest first ([] when unavailable). */
+export const fetchAskHistory = (options) => aiCall('ask', 'history', options === undefined ? [] : [options], []);
+
+/** FR-063 / FR-065: subscribe to Ask events for this window; returns an unsubscribe function. */
+export const onAskEvent = (callback) => bridge()?.ask?.onEvent?.(callback) ?? (() => {});
 
 // --- Screens still on sample data ---------------------------------------------
 export * from '../mock/harborApi.js';

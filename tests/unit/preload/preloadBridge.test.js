@@ -307,6 +307,56 @@ describe('preload bridge', () => {
     expect(text).toMatch(/setSecretScan: \(enabled: boolean\) => Promise<boolean>/);
   });
 
+  it('routes the epic 10 models, providers and Ask calls to their channels (ASK-007)', async () => {
+    await api.models.list();
+    await api.models.download('qwen-3b');
+    await api.models.cancel('qwen-3b');
+    await api.models.delete('qwen-3b');
+    await api.models.select('qwen-3b');
+    await api.providers.settings();
+    await api.providers.setSettings({ activeProvider: 'ollama' });
+    await api.providers.test();
+    await api.providers.test({ endpoint: 'http://127.0.0.1:11434', model: 'm' });
+    await api.providers.runtimeStatus();
+    await api.ask.start({ question: 'where?', scope: { path: 'src/a.js' } });
+    await api.ask.cancel('ask-1');
+    await api.ask.history();
+    await api.ask.history({ limit: 20 });
+    expect(invoke.mock.calls).toEqual([
+      [IPC.MODELS_LIST],
+      [IPC.MODEL_DOWNLOAD, 'qwen-3b'],
+      [IPC.MODEL_DOWNLOAD_CANCEL, 'qwen-3b'],
+      [IPC.MODEL_DELETE, 'qwen-3b'],
+      [IPC.MODEL_SELECT, 'qwen-3b'],
+      [IPC.PROVIDER_SETTINGS_GET],
+      [IPC.PROVIDER_SETTINGS_SET, { activeProvider: 'ollama' }],
+      [IPC.PROVIDER_TEST],
+      [IPC.PROVIDER_TEST, { endpoint: 'http://127.0.0.1:11434', model: 'm' }],
+      [IPC.PROVIDER_RUNTIME_STATUS],
+      [IPC.ASK_START, { question: 'where?', scope: { path: 'src/a.js' } }],
+      [IPC.ASK_CANCEL, 'ask-1'],
+      [IPC.ASK_HISTORY],
+      [IPC.ASK_HISTORY, { limit: 20 }],
+    ]);
+  });
+
+  it('models.onDownloadEvent and ask.onEvent subscribe to their push channels and return an unsubscribe (ASK-007)', () => {
+    for (const [subscribe, channel] of [
+      [api.models.onDownloadEvent, IPC.MODEL_DOWNLOAD_EVENT],
+      [api.ask.onEvent, IPC.ASK_EVENT],
+    ]) {
+      listeners.clear();
+      const cb = vi.fn();
+      const off = subscribe(cb);
+      const [[fn, ch]] = [...listeners];
+      expect(ch).toBe(channel);
+      fn({ sender: 'ignored' }, { type: 'token', token: 'x' });
+      expect(cb).toHaveBeenCalledWith({ type: 'token', token: 'x' });
+      off();
+      expect(listeners.size).toBe(0);
+    }
+  });
+
   it('documents the exclusions API with JSDoc types', () => {
     const text = fs.readFileSync(PRELOAD, 'utf8');
     expect(text).toMatch(/@typedef\s*\{[\s\S]*?patterns: string\[\][\s\S]*?\}\s*ExclusionsState/);
@@ -382,11 +432,30 @@ describe('main process hardening and handlers (text contract; main.js needs Elec
   });
 
   it('registers a handler for every renderer → main query channel', () => {
-    const queryChannels = Object.keys(IPC).filter((k) => !k.startsWith('WINDOW_') && k !== 'RUN_EVENT');
+    // *_EVENT channels are main → renderer pushes, not handlers.
+    const queryChannels = Object.keys(IPC).filter((k) => !k.startsWith('WINDOW_') && !k.endsWith('_EVENT'));
     for (const key of queryChannels) {
       expect(text, `ipcMain.handle(IPC.${key}`).toMatch(new RegExp(`ipcMain\\.handle\\(\\s*IPC\\.${key}\\b`));
     }
     expect(text).toMatch(/IPC\.RUN_EVENT/);
+  });
+
+  it('wires the epic 10 handlers to aiHandlers, passing the requesting window for streamed calls (ASK-007)', () => {
+    const handler = (key) => {
+      const start = text.search(new RegExp(`ipcMain\\.handle\\(\\s*IPC\\.${key}\\b`));
+      expect(start, key).toBeGreaterThan(-1);
+      return text.slice(start, text.indexOf('\n', start));
+    };
+    for (const key of ['MODEL_DOWNLOAD', 'ASK_START', 'ASK_CANCEL']) expect(handler(key)).toMatch(/aiHandlers\.\w+\(e\.sender,/);
+    for (const key of ['MODELS_LIST', 'MODEL_DOWNLOAD_CANCEL', 'MODEL_DELETE', 'MODEL_SELECT', 'PROVIDER_SETTINGS_GET', 'PROVIDER_SETTINGS_SET', 'PROVIDER_TEST', 'PROVIDER_RUNTIME_STATUS', 'ASK_HISTORY']) {
+      expect(handler(key)).toMatch(/aiHandlers\.\w+\(/);
+    }
+    // Downloads are by registry id only: main never calls the URL entry point.
+    expect(text).not.toMatch(/downloadUrl/);
+    // The inference host is its own utilityProcess and is shut down on quit.
+    expect(text).toMatch(/utilityProcess\.fork\([^)]*inference\/host\.js/);
+    expect(text).toMatch(/inferenceClient\?\.dispose\(\)/);
+    expect(text).toMatch(/aiHandlers\?\.dispose\(\)/);
   });
 
   it('wires the exclusions handlers without starting a run (EXCL-004)', () => {

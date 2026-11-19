@@ -134,6 +134,43 @@
 //   QUALITY_DOCS_TODOS  ({ limit }) → TODO rows with tag, text, line and blame age, plus
 //                       undocumented exports per file                                  (FR-046)
 //   QUALITY_UNTESTED    ({ limit }) → source files without tests, churn descending    (FR-046, FR-047)
+//
+// Epic 10 Ask the Codebase channels (local AI; see src/main/ai/aiIpc.js). The
+// renderer gets no file system path except the model folder, and downloads are
+// by registry model id only, never a URL (NFR-027). Streams go only to the
+// window that asked, and end when the stream finishes or the window closes:
+//   MODELS_LIST       → { modelsDir, totalMemBytes, activeModelId, models: [{ id, name, sizeBytes,
+//                     sha256, licence, licenceUrl, minRamMb, contextLength, default, state
+//                     ('not_downloaded'|'downloading'|'ready'|'corrupt'), downloadedBytes, active,
+//                     recommended (minRamMb fits this machine) }] }                          (FR-061, FR-099)
+//   MODEL_DOWNLOAD    (modelId) → { ok: true, modelId, started } at once (started false: already
+//                     running, this window joins its stream) | { ok: false, code: 'UNKNOWN_MODEL', message }
+//   MODEL_DOWNLOAD_EVENT main → requesting window: { type: 'progress', modelId, receivedBytes, totalBytes }
+//                     then one of { type: 'done', modelId, state } | { type: 'cancelled', modelId } |
+//                     { type: 'error', modelId, code (e.g. CHECKSUM_MISMATCH), message }
+//   MODEL_DOWNLOAD_CANCEL (modelId) → boolean (true when a download was running; the .partial is kept)
+//   MODEL_DELETE      (modelId) → { ok: true, modelId } | { ok: false, code, message }
+//   MODEL_SELECT      (modelId) → { ok: true, activeModelId } | { ok: false, code, message }
+//   PROVIDER_SETTINGS_GET → { activeProvider ('embedded'|'ollama'), badge ('Local · Embedded'|'Local · Ollama'),
+//                     ollama: { endpoint, model }, cpuOnly }                               (FR-067, FR-098, FR-099)
+//   PROVIDER_SETTINGS_SET ({ activeProvider?, ollama?: { endpoint?, model? }, cpuOnly? }) → { ok: true, settings }
+//                     | { ok: false, code ('not_loopback'|'invalid_endpoint'|'bad_request'), message };
+//                     all or nothing, loopback Ollama endpoints only                        (NFR-017)
+//   PROVIDER_TEST     ({ endpoint?, model? }) → Ollama connection test: { ok, status, message, endpoint?,
+//                     models?: string[], modelAvailable? } with the saved or the candidate settings
+//   PROVIDER_RUNTIME_STATUS → { activeProvider, badge, model, running, loaded, loadedModelId, generating,
+//                     backend ('vulkan'|'cuda'|'metal'|'cpu'|null), cpuOnly (the setting), cpuOnlyInUse,
+//                     contextSize, threads }                                                   (FR-099)
+//   ASK_START         ({ question, scope?: { path, mode?: 'restrict'|'boost' } }) → { ok: true, requestId } |
+//                     { ok: false, code ('no_repo'|'bad_request'|'busy'|'model_not_downloaded'|
+//                     'no_ollama_model'), message }; one Ask at a time                       (FR-063, FR-066)
+//   ASK_EVENT         main → requesting window: { requestId, type: 'node', node, step, attempt } |
+//                     { requestId, type: 'token', token, attempt } and finally one of
+//                     { requestId, type: 'done', result } | { requestId, type: 'cancelled' } |
+//                     { requestId, type: 'error', error: { code, message } }                 (FR-063, FR-065)
+//   ASK_CANCEL        (requestId) → boolean; only the window that started the Ask can stop it
+//   ASK_HISTORY       ({ limit }) → the open repo's stored answers with citations, newest first, or
+//                     null with no repo open                                                   (FR-064)
 export const IPC = Object.freeze({
   APP_INFO: 'app:info',
   WINDOW_MINIMIZE: 'window:minimize',
@@ -194,6 +231,20 @@ export const IPC = Object.freeze({
   DEPENDENCY_USED_IN: 'dependencies:used-in',
   SECRET_LIST: 'secrets:list',
   SECRET_FILE_LINES: 'secrets:file-lines',
+  MODELS_LIST: 'models:list',
+  MODEL_DOWNLOAD: 'models:download',
+  MODEL_DOWNLOAD_EVENT: 'models:download-event',
+  MODEL_DOWNLOAD_CANCEL: 'models:download-cancel',
+  MODEL_DELETE: 'models:delete',
+  MODEL_SELECT: 'models:select',
+  PROVIDER_SETTINGS_GET: 'providers:settings:get',
+  PROVIDER_SETTINGS_SET: 'providers:settings:set',
+  PROVIDER_TEST: 'providers:test',
+  PROVIDER_RUNTIME_STATUS: 'providers:runtime-status',
+  ASK_START: 'ask:start',
+  ASK_EVENT: 'ask:event',
+  ASK_CANCEL: 'ask:cancel',
+  ASK_HISTORY: 'ask:history',
 });
 
 // Messages between main and the pipeline worker (utilityProcess).
