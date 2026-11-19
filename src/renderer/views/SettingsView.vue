@@ -6,11 +6,13 @@
 // Settings panel (components/shell/RepoSettingsPanel.vue, epic 15 §14).
 // Analysis → "Module summaries (LLM)" (epic 12 FR-079) is real: off by default,
 // saved in main, with the count / time / cost estimate for the open commit.
+// The Local CLI pane is real too (epic 13, LCLI-006: components/settings/LocalCliPane.vue),
+// so no Prototype banner remains under LLM Provider.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { usePrivacyStore } from '../stores/privacyStore.js';
 import {
-  SETTINGS_TOGGLES, SETTINGS_CLIS, SETTINGS_PROVIDERS, SETTINGS_LANGS, SETTINGS_THEMES, SETTINGS_SWATCHES, SETTINGS_KEYS,
+  SETTINGS_TOGGLES, SETTINGS_LANGS, SETTINGS_THEMES, SETTINGS_SWATCHES, SETTINGS_KEYS,
   getOnlineLookups, saveOnlineLookups, getSecretScan, saveSecretScan, fetchProviderSettings, saveProviderSettings,
   getModuleSummaries, saveModuleSummaries, fetchModuleSummaryEstimate,
 } from '../data/insightData.js';
@@ -22,6 +24,7 @@ import LocalEmbeddedPane from '../components/settings/LocalEmbeddedPane.vue';
 import LocalOllamaPane from '../components/settings/LocalOllamaPane.vue';
 import OpenRouterPane from '../components/settings/OpenRouterPane.vue';
 import DirectApiPane from '../components/settings/DirectApiPane.vue';
+import LocalCliPane from '../components/settings/LocalCliPane.vue';
 import GuardSettingsSection from '../components/settings/GuardSettingsSection.vue';
 import WhatWasSentSection from '../components/settings/WhatWasSentSection.vue';
 import OmButton from '../components/ds/OmButton.vue';
@@ -34,16 +37,17 @@ const S = store.state;
 // --- LLM Provider (epic 10 FR-061, FR-067, FR-098, FR-099; epic 11 FR-068, FR-069) ---
 // `S.llm === 'local'` means a local provider is active; which one
 // (S.localProvider: 'embedded' | 'ollama') is saved in main. 'openrouter' and
-// 'cloud' (main's 'direct') are the remote providers. The local, OpenRouter and
-// Direct API tabs are real; Local CLI is still a prototype pane (epic 13).
+// 'cloud' (main's 'direct') are the remote providers; 'cli' is a local CLI
+// (main's 'cli:<name>', epic 13), which sends prompts to its own provider.
+// Every tab is real.
 const LOCAL_TABS = ['embedded', 'ollama'];
-const REMOTE_TABS = ['openrouter', 'cloud'];
+const REMOTE_TABS = ['openrouter', 'cloud', 'cli'];
 const PROVIDER_TABS = [
   ['embedded', 'Local · Embedded', 'Runs a downloaded model inside the app. Nothing is sent over the network.', 'laptop'],
   ['ollama', 'Local · Ollama', 'Uses an Ollama server. On this machine nothing leaves it; a remote server is guarded.', 'server'],
   ['openrouter', 'OpenRouter', 'One key for Anthropic, OpenAI, Google and open models. Guarded snippets are sent via openrouter.ai.', 'router-network'],
   ['cloud', 'Direct API', 'Use an Anthropic or OpenAI API key directly. Guarded snippets are sent to that provider.', 'cloud-outline'],
-  ...SETTINGS_PROVIDERS,
+  ['cli', 'Local CLI', 'Reuse a coding CLI already signed in here — Claude Code, Codex or Gemini CLI.', 'console'],
 ];
 const localProvider = computed(() => (S.localProvider === 'ollama' ? 'ollama' : 'embedded'));
 const providerTab = computed(() => {
@@ -77,15 +81,28 @@ onMounted(() => privacy.start());
 onBeforeUnmount(() => privacy.stop());
 watch(() => privacy.mode, (now, before) => { if (before) loadProviderSettings(); });
 const activeMode = computed(() => privacyModeFromState({ llm: S.llm, localProvider: localProvider.value, privacyMode: privacy.mode }));
+// The Local CLI pane reports the bypass setting as soon as it changes; main's
+// privacy mode carries it too (it is null until the pane has loaded).
+const cliBypass = ref(null);
 const panels = computed(() => privacyPanels(activeMode.value, {
   endpoint: providerSettings.value?.ollama?.endpoint,
   askBeforeEachRequest: providerSettings.value?.direct?.askBeforeEachRequest === true,
+  ...(typeof cliBypass.value === 'boolean' ? { bypass: cliBypass.value } : {}),
 }));
+const sentBypass = computed(() => activeMode.value.mode === 'local_cli' && (typeof cliBypass.value === 'boolean' ? cliBypass.value : activeMode.value.bypass === true));
 
-// "Use This Provider" on the OpenRouter / Direct API tabs: saved in main first.
+// --- Local CLI (epic 13 FR-082..FR-084, LCLI-006) ---
+// The pane reports the selected CLI; "Use This Provider" activates it through
+// the existing provider flow (main's 'cli:<name>'). A missing CLI cannot be used.
+const cliSelected = ref(null); // { id, installed, displayName }
+const onCliSelected = (sel) => { cliSelected.value = sel; };
+const onCliBypass = (on) => { cliBypass.value = on === true; };
+
+// "Use This Provider" on the OpenRouter / Direct API / Local CLI tabs: saved in main first.
 const activating = ref(false);
 async function useRemote(tab, title) {
-  const id = activeProviderForTab(tab);
+  if (tab === 'cli' && cliSelected.value?.installed !== true) return;
+  const id = activeProviderForTab(tab, cliSelected.value?.id);
   if (!id || activating.value) return;
   activating.value = true;
   try {
@@ -95,7 +112,8 @@ async function useRemote(tab, title) {
       return;
     }
     applyActiveProvider(res.settings?.activeProvider ?? id);
-    store.toast(title + ' is now the active LLM provider');
+    if (tab === 'cli') privacy.refresh();
+    store.toast((tab === 'cli' && cliSelected.value?.displayName ? 'Local CLI · ' + cliSelected.value.displayName : title) + ' is now the active LLM provider');
   } finally {
     activating.value = false;
   }
@@ -198,15 +216,6 @@ const st = computed(() => {
   return {
     isEmbedded: PT === 'embedded', isOllama: PT === 'ollama', isLocalTab,
     isCloud: PT === 'cloud', isOR: PT === 'openrouter', isCli: PT === 'cli',
-    clis: SETTINGS_CLIS.map(([id, l, bin, ver, path]) => {
-      const on = (S.cli || 'claude') === id, found = !!path;
-      return {
-        id, l, bin, ver, path, found, missing: !found, status: found ? 'v' + ver + ' · signed in' : 'Not found on PATH', sfg: found ? 'var(--om-success)' : 'var(--om-text-muted)',
-        radio: on ? 'mdi-radiobox-marked' : 'mdi-radiobox-blank', rfg: on ? 'var(--om-mint)' : 'var(--om-text-muted)', bd: on ? 'var(--om-mint)' : 'var(--om-border)', bg: on ? 'var(--om-mint-tint)' : 'transparent', op: found ? 1 : 0.6,
-        pick: () => found && store.setState({ cli: id }),
-      };
-    }),
-    cliTest: () => store.toast('claude responded in 1.8 s · non-interactive mode OK'),
     cards: PROVIDER_TABS.map(([id, t, d, ic]) => {
       const cur = PT === id, act = tabActive(id);
       return { id, t, d, ic, act, cur, fg: cur ? 'var(--om-mint)' : 'var(--om-text-muted)', bd: cur ? 'var(--om-mint)' : 'transparent', dot: act ? 'var(--om-mint)' : 'transparent', pick: () => store.setState({ ptab: id }) };
@@ -215,16 +224,14 @@ const st = computed(() => {
     // which save the choice in main first.
     pane: {
       t: c[1], d: c[2], ic: c[3], isActive: tabActive(PT), notActive: !tabActive(PT) && !isLocalTab,
-      use: () => {
-        if (REMOTE_TABS.includes(PT)) return useRemote(PT, c[1]);
-        store.setState({ llm: PT });
-        store.toast(c[1] + ' is now the active LLM provider');
-      },
+      // A missing (or not yet detected) CLI cannot be made the provider.
+      unavailable: PT === 'cli' && cliSelected.value?.installed !== true,
+      use: () => (REMOTE_TABS.includes(PT) ? useRemote(PT, c[1]) : undefined),
     },
-    // Local CLI is still a prototype (epic 13); every other mode comes from main.
-    activeName: !privacy.mode && S.llm === 'cli' ? 'Local CLI' : privacyBadge(activeMode.value).label,
+    // Every mode, the local CLIs included, comes from main.
+    activeName: privacyBadge(activeMode.value).label,
     sent: panels.value.sent,
-    dest: !privacy.mode && S.llm === 'cli' ? 'the CLI’s own provider (' + ((S.cli || 'claude') === 'codex' ? 'OpenAI' : 'Anthropic') + '), under your existing CLI login' : panels.value.dest,
+    dest: panels.value.dest,
     never: panels.value.never,
     tHistory: T('history'), tBranch: T('branch'),
     langs: SETTINGS_LANGS.map(([l, cnt, on]) => ({ l, c: cnt, ic: on ? 'mdi-checkbox-marked' : 'mdi-checkbox-blank-outline', fg: on ? 'var(--om-mint)' : 'var(--om-text-muted)' })),
@@ -259,33 +266,16 @@ const knobStyle = (t) => ({ position: 'absolute', top: '2px', left: t.kl, width:
           <span :class="'mdi mdi-' + st.pane.ic" style="font-size:1.2rem;color:var(--om-text-muted)"></span>
           <div style="flex:1;display:flex;flex-direction:column;gap:2px;min-width:0"><span style="font-size:.88rem;font-weight:600;color:var(--om-text-strong)">{{ st.pane.t }}</span><span style="font-size:.74rem;color:var(--om-text-muted)">{{ st.pane.d }}</span></div>
           <OmBadge v-if="st.pane.isActive" kind="flag" tone="green" icon="check">ACTIVE</OmBadge>
-          <OmButton v-if="st.pane.notActive" data-use-provider variant="primary" icon="swap-horizontal" :disabled="activating" @click="st.pane.use">Use This Provider</OmButton>
+          <OmButton v-if="st.pane.notActive" data-use-provider variant="primary" icon="swap-horizontal" :disabled="activating || st.pane.unavailable" @click="st.pane.use">Use This Provider</OmButton>
         </div>
-        <!-- The local panes (ASK-008), OpenRouter and Direct API (GUARD-006) are real; only Local CLI is still a prototype (epic 13). -->
-        <OmPrototypeBanner v-if="st.isCli" style="border-radius:6px;border-bottom:none" />
+        <!-- Every LLM Provider pane is real (ASK-008, GUARD-006, LCLI-006): no Prototype banner here. -->
         <LocalEmbeddedPane v-if="st.isEmbedded" :is-active="st.pane.isActive" @activated="onLocalActivated" />
         <LocalOllamaPane v-if="st.isOllama" :is-active="st.pane.isActive" @activated="onLocalActivated" @saved="onLocalSaved" />
         <OpenRouterPane v-if="st.isOR" />
-        <div v-if="st.isCli" style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:14px;display:flex;flex-direction:column;gap:12px">
-          <div style="display:flex;flex-direction:column;gap:3px"><span style="font-size:.86rem;font-weight:600;color:var(--om-text-strong)">Detected CLIs</span><span style="font-size:.74rem;color:var(--om-text-muted);line-height:1.45">Runs the CLI non-interactively with a read-only prompt. No API key is stored here — the CLI uses its own login and billing.</span></div>
-          <div style="display:flex;flex-direction:column;gap:6px">
-            <div v-for="c in st.clis" :key="c.id" @click="c.pick" :style="{ display: 'flex', alignItems: 'center', gap: '10px', padding: '9px 12px', borderRadius: '6px', border: '1px solid ' + c.bd, background: c.bg, opacity: c.op, cursor: 'pointer' }">
-              <span :class="'mdi ' + c.radio" :style="{ color: c.rfg, fontSize: '1rem' }"></span>
-              <span style="font-size:.82rem;font-weight:500;color:var(--om-text-strong);width:110px">{{ c.l }}</span>
-              <span style="font-family:var(--font-mono);font-size:.7rem;color:var(--om-text-muted);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ c.path }}</span>
-              <span :style="{ fontSize: '.7rem', color: c.sfg }">{{ c.status }}</span>
-              <span v-if="c.missing" style="font-family:var(--font-mono);font-size:.64rem;color:var(--om-text-muted)">npm i -g @google/gemini-cli</span>
-            </div>
-          </div>
-          <div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:end">
-            <label style="display:flex;flex-direction:column;gap:4px"><span style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Command</span><input class="om-input" value="claude -p --output-format json --allowedTools Read" style="font-family:var(--font-mono);font-size:.74rem"></label>
-            <OmButton variant="secondary" icon="console" @click="st.cliTest">Test</OmButton>
-          </div>
-          <div style="display:flex;gap:8px;padding:8px 12px;border-radius:6px;background:var(--om-tone-yellow-bg);color:var(--om-tone-yellow-fg);font-size:.72rem;line-height:1.45"><span class="mdi mdi-alert-outline"></span><span>The CLI runs locally but sends prompts to its own cloud provider. It is restricted to read-only tools inside this repository.</span></div>
-        </div>
+        <LocalCliPane v-if="st.isCli" @selected="onCliSelected" @bypass="onCliBypass" />
         <DirectApiPane v-if="st.isCloud" />
         <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
-          <div data-sent-panel :data-privacy-mode="activeMode.mode" style="border-radius:8px;padding:12px 14px;background:var(--om-tone-blue-bg);display:flex;flex-direction:column;gap:6px">
+          <div data-sent-panel :data-privacy-mode="activeMode.mode" :data-bypass="String(sentBypass)" style="border-radius:8px;padding:12px 14px;background:var(--om-tone-blue-bg);display:flex;flex-direction:column;gap:6px">
             <span style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-tone-blue-fg)">Sent per request</span>
             <div v-for="s in st.sent" :key="s" style="display:flex;gap:6px;font-size:.76rem;color:var(--om-text)"><span class="mdi mdi-arrow-right" style="color:var(--om-tone-blue-fg)"></span>{{ s }}</div>
             <span style="font-family:var(--font-mono);font-size:.66rem;color:var(--om-tone-blue-fg);margin-top:2px">To: {{ st.dest }}</span>

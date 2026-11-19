@@ -49,7 +49,7 @@ export function privacyBadge(privacyMode) {
   };
 }
 
-const STORE_MODES = Object.freeze({ openrouter: M.OPENROUTER, cloud: M.DIRECT });
+const STORE_MODES = Object.freeze({ openrouter: M.OPENROUTER, cloud: M.DIRECT, cli: M.LOCAL_CLI });
 
 /**
  * The active privacy mode: main's (state.privacyMode) when it has answered,
@@ -74,6 +74,17 @@ const SENT_REMOTE = [
 const NEVER_COMMON = ['The full repository or any file not retrieved for the question', 'Git history and commit messages', 'Files matching ignored paths'];
 const NEVER_LOCAL = ['Anything over the network: the model runs on this machine', ...NEVER_COMMON];
 const NEVER_REMOTE = ['API keys: they stay in the OS keychain and are added in the main process only', ...NEVER_COMMON];
+// A local CLI with "Let the CLI read the repo directly (bypasses guardrails)" on (epic 13 FR-084).
+const SENT_CLI_BYPASS = [
+  'Your question',
+  'Retrieved snippets (file path, blob and line range), not checked by the outbound guard',
+  'Any file in this repository the CLI chooses to read with its read-only tools',
+  'Guardrails are bypassed: each request is logged in "What was sent" as bypassed',
+];
+const NEVER_CLI_BYPASS = [
+  'API keys from this app’s key store: the CLI uses its own login and never inherits them',
+  'Write access: the CLI gets read-only tools only',
+];
 
 function hostOf(endpoint) {
   const text = typeof endpoint === 'string' ? endpoint.trim() : '';
@@ -88,12 +99,20 @@ function hostOf(endpoint) {
 /**
  * The Settings panels for a privacy mode: { sent, dest, never }.
  * @param {object} privacyMode  main's { mode, provider, model }
- * @param {{ endpoint?: string, askBeforeEachRequest?: boolean }} [options]  from the provider settings
+ * @param {{ endpoint?: string, askBeforeEachRequest?: boolean, bypass?: boolean }} [options]  from the provider
+ *        settings; bypass (a local CLI only) overrides the mode's own bypass flag
  */
-export function privacyPanels(privacyMode, { endpoint, askBeforeEachRequest = false } = {}) {
+export function privacyPanels(privacyMode, { endpoint, askBeforeEachRequest = false, bypass } = {}) {
   const mode = KNOWN.has(privacyMode?.mode) ? privacyMode.mode : M.LOCAL_EMBEDDED;
   const model = typeof privacyMode?.model === 'string' && privacyMode.model ? privacyMode.model : '';
   const via = model ? ` → ${model}` : '';
+  if (mode === M.LOCAL_CLI && (typeof bypass === 'boolean' ? bypass : privacyMode?.bypass === true)) {
+    return {
+      sent: [...SENT_CLI_BYPASS],
+      dest: `${model || 'the CLI'}'s own provider, under your existing CLI login — guardrails bypassed`,
+      never: [...NEVER_CLI_BYPASS],
+    };
+  }
   if (mode === M.LOCAL_EMBEDDED) {
     return { sent: [...SENT_LOCAL], dest: 'the embedded model in this app — never leaves this machine', never: [...NEVER_LOCAL] };
   }
