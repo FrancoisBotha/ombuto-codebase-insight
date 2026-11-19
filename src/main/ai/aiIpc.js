@@ -43,6 +43,7 @@ import { IPC } from '../../shared/ipcChannels.js';
 import { findModel, modelFilename } from '../models/modelRegistry.js';
 import { MODEL_STATE } from '../models/modelStore.js';
 import { PROVIDER_BADGES, PROVIDER_IDS, REMOTE_OLLAMA_BADGE } from './providers/provider.js';
+import { isCliProviderId } from './providers/cli/cliTemplates.js';
 import { validateOllamaEndpoint } from './providers/ollamaProvider.js';
 import {
   ACTIVE_PROVIDERS,
@@ -226,7 +227,9 @@ export function createAiHandlers({
 
   // --- providers -----------------------------------------------------------------
 
-  const selectableProviders = guardedSend ? ACTIVE_PROVIDERS : LOCAL_PROVIDERS;
+  // The local CLI providers run through guardedSend (LCLI-002) but are not
+  // selectable over IPC until the CLI settings IPC and privacy mode land (LCLI-004).
+  const selectableProviders = guardedSend ? ACTIVE_PROVIDERS.filter((p) => !isCliProviderId(p)) : LOCAL_PROVIDERS;
   const has = (name) => typeof providerSettings[name] === 'function';
   const remoteSettingsSupported = () => has('getOpenRouterConfig') && has('getDirectProvider');
   const isRemoteEndpoint = (endpoint) => validateOllamaEndpoint(endpoint).remote === true;

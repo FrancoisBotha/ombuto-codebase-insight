@@ -18,8 +18,9 @@
 //     provider  a PROVIDER_IDS value, stored as ai_answer.provider
 //     model     the model id (registry id or server model name)
 //     badge     the privacy badge text, e.g. 'Local · Embedded' (FR-067, FR-075)
-//     remote    true when requests leave this machine (the remote clients and
-//               a non-loopback Ollama endpoint); such providers are only
+//     remote    true when requests leave this machine (the remote clients, the
+//               local CLI providers — the CLI sends the prompt to its own
+//               provider — and a non-loopback Ollama endpoint); such providers are only
 //               called through the guarded send path (Epic 11, NFR-019)
 
 export const PROVIDER_IDS = Object.freeze({
@@ -28,6 +29,9 @@ export const PROVIDER_IDS = Object.freeze({
   OPENROUTER: 'openrouter',
   ANTHROPIC: 'anthropic',
   OPENAI: 'openai',
+  CLI_CLAUDE: 'cli:claude',
+  CLI_CODEX: 'cli:codex',
+  CLI_GEMINI: 'cli:gemini',
 });
 
 export const PROVIDER_BADGES = Object.freeze({
@@ -36,6 +40,9 @@ export const PROVIDER_BADGES = Object.freeze({
   [PROVIDER_IDS.OPENROUTER]: 'OpenRouter',
   [PROVIDER_IDS.ANTHROPIC]: 'Direct API',
   [PROVIDER_IDS.OPENAI]: 'Direct API',
+  [PROVIDER_IDS.CLI_CLAUDE]: 'Local CLI · Claude Code',
+  [PROVIDER_IDS.CLI_CODEX]: 'Local CLI · Codex',
+  [PROVIDER_IDS.CLI_GEMINI]: 'Local CLI · Gemini CLI',
 });
 
 /** The badge for an Ollama provider on a non-loopback (remote, guarded) endpoint. */

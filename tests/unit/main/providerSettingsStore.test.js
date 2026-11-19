@@ -15,7 +15,10 @@ import {
   ACTIVE_PROVIDERS,
   DIRECT_PROVIDERS,
   DEFAULT_OPENROUTER_ROUTING,
+  MIN_CLI_TIMEOUT_MS,
+  MAX_CLI_TIMEOUT_MS,
 } from '../../../src/main/settings/providerSettingsStore.js';
+import { DEFAULT_CLI_TEMPLATES, DEFAULT_CLI_TIMEOUT_MS } from '../../../src/main/ai/providers/cli/cliTemplates.js';
 
 function memoryStore(initial = {}) {
   const data = { ...initial };
@@ -30,7 +33,7 @@ describe('providerSettingsStore', () => {
 
   it("defaults to the embedded provider, the standard loopback Ollama endpoint and no model", () => {
     expect(DEFAULT_ACTIVE_PROVIDER).toBe('embedded');
-    expect(ACTIVE_PROVIDERS).toEqual(['embedded', 'ollama', 'openrouter', 'direct']);
+    expect(ACTIVE_PROVIDERS).toEqual(['embedded', 'ollama', 'openrouter', 'direct', 'cli:claude', 'cli:codex', 'cli:gemini']);
     expect(DEFAULT_OLLAMA_ENDPOINT).toBe('http://127.0.0.1:11434');
     const settings = createProviderSettingsStore({ store: memoryStore() });
     expect(settings.getActiveProvider()).toBe('embedded');
@@ -171,6 +174,71 @@ describe('providerSettingsStore', () => {
     expect(createProviderSettingsStore({ store: memoryStore({ askBeforeEachRequest: 'true' }) }).getAskBeforeEachRequest()).toBe(false);
   });
 
+  describe('local CLI providers (LCLI-002)', () => {
+    const CLIS = ['cli:claude', 'cli:codex', 'cli:gemini'];
+
+    it('accepts the CLI providers as active providers', () => {
+      const settings = createProviderSettingsStore({ store: memoryStore() });
+      for (const id of CLIS) expect(settings.setActiveProvider(id)).toBe(id);
+      expect(settings.getActiveProvider()).toBe('cli:gemini');
+    });
+
+    it.each(CLIS)('%s: the default template is an argument array, returned as a copy', (id) => {
+      const settings = createProviderSettingsStore({ store: memoryStore() });
+      const t = settings.getCliTemplate(id);
+      expect(t).toEqual([...DEFAULT_CLI_TEMPLATES[id]]);
+      expect(settings.isCliTemplateDefault(id)).toBe(true);
+      t.push('--mutated');
+      expect(settings.getCliTemplate(id)).toEqual([...DEFAULT_CLI_TEMPLATES[id]]);
+    });
+
+    it.each(CLIS)('%s: the template is editable, persisted, and resets to the default', (id) => {
+      const mem = memoryStore();
+      const settings = createProviderSettingsStore({ store: mem });
+      expect(settings.setCliTemplate(id, ['--print', '{prompt}'])).toEqual(['--print', '{prompt}']);
+      expect(settings.getCliTemplate(id)).toEqual(['--print', '{prompt}']);
+      expect(settings.isCliTemplateDefault(id)).toBe(false);
+      // Persisted in the backing store; other CLIs keep their defaults.
+      expect(createProviderSettingsStore({ store: mem }).getCliTemplate(id)).toEqual(['--print', '{prompt}']);
+      for (const other of CLIS.filter((o) => o !== id)) expect(settings.getCliTemplate(other)).toEqual([...DEFAULT_CLI_TEMPLATES[other]]);
+      expect(settings.resetCliTemplate(id)).toEqual([...DEFAULT_CLI_TEMPLATES[id]]);
+      expect(settings.getCliTemplate(id)).toEqual([...DEFAULT_CLI_TEMPLATES[id]]);
+      expect(settings.isCliTemplateDefault(id)).toBe(true);
+    });
+
+    it('rejects shell strings and bad templates, keeping the stored one', () => {
+      const settings = createProviderSettingsStore({ store: memoryStore() });
+      settings.setCliTemplate('cli:claude', ['-p']);
+      expect(() => settings.setCliTemplate('cli:claude', 'claude -p --tools ""')).toThrow(TypeError);
+      expect(() => settings.setCliTemplate('cli:claude', ['-p', 1])).toThrow(TypeError);
+      expect(() => settings.setCliTemplate('cli:nope', ['-p'])).toThrow(TypeError);
+      expect(settings.getCliTemplate('cli:claude')).toEqual(['-p']);
+    });
+
+    it('falls back to the default template when the stored one is corrupt', () => {
+      const settings = createProviderSettingsStore({ store: memoryStore({ cliTemplates: { 'cli:claude': 'claude -p' } }) });
+      expect(settings.getCliTemplate('cli:claude')).toEqual([...DEFAULT_CLI_TEMPLATES['cli:claude']]);
+    });
+
+    it('the run timeout is configurable within bounds', () => {
+      const settings = createProviderSettingsStore({ store: memoryStore() });
+      expect(settings.getCliTimeoutMs()).toBe(DEFAULT_CLI_TIMEOUT_MS);
+      expect(settings.setCliTimeoutMs(30_000)).toBe(30_000);
+      expect(settings.getCliTimeoutMs()).toBe(30_000);
+      expect(() => settings.setCliTimeoutMs(MIN_CLI_TIMEOUT_MS - 1)).toThrow(TypeError);
+      expect(() => settings.setCliTimeoutMs(MAX_CLI_TIMEOUT_MS + 1)).toThrow(TypeError);
+      expect(() => settings.setCliTimeoutMs('60')).toThrow(TypeError);
+      expect(settings.getCliTimeoutMs()).toBe(30_000);
+      expect(createProviderSettingsStore({ store: memoryStore({ cliTimeoutMs: -5 }) }).getCliTimeoutMs()).toBe(DEFAULT_CLI_TIMEOUT_MS);
+    });
+
+    it('getCliConfig gives the runner its template and timeout', () => {
+      const settings = createProviderSettingsStore({ store: memoryStore() });
+      settings.setCliTimeoutMs(20_000);
+      expect(settings.getCliConfig('cli:codex')).toEqual({ args: [...DEFAULT_CLI_TEMPLATES['cli:codex']], timeoutMs: 20_000 });
+    });
+  });
+
   it('persists across reopen with electron-store', async () => {
     const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'provider-settings-'));
     try {
@@ -185,6 +253,8 @@ describe('providerSettingsStore', () => {
       first.setDirectProvider('openai');
       first.setDirectModel('gpt-test');
       first.setAskBeforeEachRequest(true);
+      first.setCliTemplate('cli:codex', ['exec', '{prompt}']);
+      first.setCliTimeoutMs(45_000);
 
       const second = await openProviderSettingsStore({ cwd });
       expect(second.getActiveProvider()).toBe('ollama');
@@ -193,6 +263,11 @@ describe('providerSettingsStore', () => {
       expect(second.getOpenRouterConfig()).toEqual({ model: 'openai/gpt-test', routing: DEFAULT_OPENROUTER_ROUTING, allowedProviders: ['openai'] });
       expect(second.getDirectConfig()).toEqual({ provider: 'openai', model: 'gpt-test' });
       expect(second.getAskBeforeEachRequest()).toBe(true);
+      expect(second.getCliTemplate('cli:codex')).toEqual(['exec', '{prompt}']);
+      expect(second.getCliTemplate('cli:claude')).toEqual([...DEFAULT_CLI_TEMPLATES['cli:claude']]);
+      expect(second.getCliTimeoutMs()).toBe(45_000);
+      second.setActiveProvider('cli:gemini');
+      expect((await openProviderSettingsStore({ cwd })).getActiveProvider()).toBe('cli:gemini');
     } finally {
       fs.rmSync(cwd, { recursive: true, force: true });
     }

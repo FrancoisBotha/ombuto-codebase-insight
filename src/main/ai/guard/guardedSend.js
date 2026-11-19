@@ -1,8 +1,10 @@
 // The single guarded send path (epic 11 GUARD-004, FR-071 to FR-073, NFR-019).
 //
 // This is the ONLY module that constructs the remote provider clients
-// (OpenRouter, Anthropic, OpenAI, from ../providers/remote/internal.js) and an
-// Ollama provider allowed to reach a non-loopback endpoint. Callers get a
+// (OpenRouter, Anthropic, OpenAI, from ../providers/remote/internal.js), the
+// local CLI providers (Claude Code, Codex, Gemini CLI, epic 13 LCLI-002: the
+// CLI sends the prompt to its own provider, so it is remote) and an Ollama
+// provider allowed to reach a non-loopback endpoint. Callers get a
 // guarded wrapper that implements the provider interface
 // (../providers/provider.js); every generate() call on it:
 //
@@ -40,6 +42,8 @@ import crypto from 'node:crypto';
 import { createGenerationStream, ProviderError } from '../providers/provider.js';
 import { createOllamaProvider, isRemoteOllamaEndpoint } from '../providers/ollamaProvider.js';
 import { createRemoteClient, listOpenRouterModels as listOpenRouterModelsInternal } from '../providers/remote/internal.js';
+import { createCliProvider } from '../providers/cli/cliProvider.js';
+import { isCliProviderId } from '../providers/cli/cliTemplates.js';
 import { DIRECT_ACTIVE_PROVIDER } from '../../settings/providerSettingsStore.js';
 import { runGuard as defaultRunGuard, DECISIONS, GUARD_ACTIONS, redactText } from './guard.js';
 import { runLlmGuard, LlmGuardFailure, LLM_GUARD_FAILURES, DEFAULT_LLM_GUARD_TIMEOUT_MS } from './llmGuard.js';
@@ -339,6 +343,7 @@ function guardedProvider({ client, db, guardSettings, requestKind, confirm, askB
  *        without it an enabled tier fails closed
  * @param {number} [deps.llmGuardTimeoutMs]  how long one LLM guard check may take
  * @param {() => number} [deps.clock]  monotonic milliseconds, for the check latency
+ * @param {object} [deps.cli]  extra createCliProvider options (spawn, findCli, platform, ...; tests stub spawn)
  */
 export function createGuardedSend({
   providerSettings,
@@ -350,6 +355,7 @@ export function createGuardedSend({
   resolveLocalGuardProvider = null,
   llmGuardTimeoutMs = DEFAULT_LLM_GUARD_TIMEOUT_MS,
   clock = () => performance.now(),
+  cli = {},
 } = {}) {
   if (!providerSettings || typeof providerSettings.getActiveProvider !== 'function') {
     throw new TypeError('createGuardedSend needs the provider settings store');
@@ -359,15 +365,20 @@ export function createGuardedSend({
   if (typeof runGuard !== 'function') throw new TypeError('runGuard must be a function');
   const llm = { resolveProvider: resolveLocalGuardProvider, timeoutMs: llmGuardTimeoutMs, clock };
 
-  /** 'client' for OpenRouter / Direct API, 'ollama' for a non-loopback Ollama endpoint, else null (local). */
+  /** 'client' for OpenRouter / Direct API, 'cli' for a local CLI, 'ollama' for a non-loopback Ollama endpoint, else null (local). */
   function remoteKind() {
     const active = providerSettings.getActiveProvider();
     if (active === 'openrouter' || active === DIRECT_ACTIVE_PROVIDER) return 'client';
+    if (isCliProviderId(active)) return 'cli';
     if (active === 'ollama' && isRemoteOllamaEndpoint(providerSettings.getOllamaConfig?.()?.endpoint)) return 'ollama';
     return null;
   }
 
   function buildClient(kind) {
+    if (kind === 'cli') {
+      const id = providerSettings.getActiveProvider();
+      return createCliProvider({ ...cli, id, keyStore, getConfig: () => providerSettings.getCliConfig(id) });
+    }
     if (kind === 'ollama') {
       return createOllamaProvider({ getConfig: () => providerSettings.getOllamaConfig(), allowRemote: true, fetch });
     }

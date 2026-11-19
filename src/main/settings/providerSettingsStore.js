@@ -8,7 +8,10 @@
 // - the embedded runtime's "Use CPU only" switch (FR-099, ASK-007);
 // - OpenRouter (FR-068): model, routing preferences and allowed providers;
 // - the Direct API (FR-069): provider (anthropic | openai), a model per
-//   provider, and "ask before each request" (default off).
+//   provider, and "ask before each request" (default off);
+// - the local CLI providers (epic 13 LCLI-002, FR-083): a command template per
+//   CLI, stored as an argument array (never a shell string), editable and
+//   resettable to its guardrails-on default, and the run timeout (NFR-022).
 // Model ids live here, never in code: the remote models default to '' (none
 // chosen). API keys are NOT here: they live in the safeStorage key store
 // (apiKeyStore.js, NFR-020).
@@ -17,16 +20,28 @@
 // electron-store.
 import { PROVIDER_IDS } from '../ai/providers/provider.js';
 import { validateOllamaEndpoint } from '../ai/providers/ollamaProvider.js';
+import {
+  CLI_PROVIDER_IDS,
+  DEFAULT_CLI_TEMPLATES,
+  DEFAULT_CLI_TIMEOUT_MS,
+  MIN_CLI_TIMEOUT_MS,
+  MAX_CLI_TIMEOUT_MS,
+  isCliProviderId,
+  validateCliTemplate,
+} from '../ai/providers/cli/cliTemplates.js';
+
+export { MIN_CLI_TIMEOUT_MS, MAX_CLI_TIMEOUT_MS };
 
 /** The active provider value for the Direct API; the concrete provider is getDirectProvider(). */
 export const DIRECT_ACTIVE_PROVIDER = 'direct';
 
-/** The providers that can be active; Epic 13 adds the CLI providers. */
+/** The providers that can be active, including the local CLI providers (Epic 13). */
 export const ACTIVE_PROVIDERS = Object.freeze([
   PROVIDER_IDS.EMBEDDED,
   PROVIDER_IDS.OLLAMA,
   PROVIDER_IDS.OPENROUTER,
   DIRECT_ACTIVE_PROVIDER,
+  ...CLI_PROVIDER_IDS,
 ]);
 export const DEFAULT_ACTIVE_PROVIDER = PROVIDER_IDS.EMBEDDED;
 
@@ -57,6 +72,8 @@ const OPENROUTER_ALLOWED_KEY = 'openRouterAllowedProviders';
 const DIRECT_PROVIDER_KEY = 'directProvider';
 const DIRECT_MODELS_KEY = 'directModels';
 const ASK_BEFORE_KEY = 'askBeforeEachRequest';
+const CLI_TEMPLATES_KEY = 'cliTemplates';
+const CLI_TIMEOUT_KEY = 'cliTimeoutMs';
 
 const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const trimmedString = (value) => (typeof value === 'string' ? value.trim() : '');
@@ -79,6 +96,12 @@ function modelString(value, what) {
   if (typeof value !== 'string') throw new TypeError(`${what} model must be a string`);
   return value.trim();
 }
+
+function assertCliProvider(value) {
+  if (!isCliProviderId(value)) throw new TypeError(`CLI provider must be one of ${CLI_PROVIDER_IDS.join(', ')}`);
+}
+
+const validTimeout = (ms) => Number.isInteger(ms) && ms >= MIN_CLI_TIMEOUT_MS && ms <= MAX_CLI_TIMEOUT_MS;
 
 function assertDirectProvider(value) {
   if (!DIRECT_PROVIDERS.includes(value)) {
@@ -284,6 +307,69 @@ export function createProviderSettingsStore({ store } = {}) {
       store.set(ASK_BEFORE_KEY, value);
       return value;
     },
+
+    // --- Local CLI providers (FR-083, NFR-022) --------------------------------------
+
+    /** The CLI's command template (a fresh array); its default when unset or corrupt. */
+    getCliTemplate(id) {
+      assertCliProvider(id);
+      const stored = store.get(CLI_TEMPLATES_KEY, {});
+      const value = isPlainObject(stored) ? stored[id] : undefined;
+      if (value !== undefined) {
+        try {
+          return validateCliTemplate(value);
+        } catch {
+          // corrupt: fall back to the default
+        }
+      }
+      return [...DEFAULT_CLI_TEMPLATES[id]];
+    },
+
+    /** Validates and stores the CLI's template (an argument array), returning a copy. Throws a TypeError, storing nothing, otherwise. */
+    setCliTemplate(id, args) {
+      assertCliProvider(id);
+      const checked = validateCliTemplate(args);
+      const stored = store.get(CLI_TEMPLATES_KEY, {});
+      store.set(CLI_TEMPLATES_KEY, { ...(isPlainObject(stored) ? stored : {}), [id]: checked });
+      return [...checked];
+    },
+
+    /** Drops the CLI's stored template, so its guardrails-on default applies again; returns the default. */
+    resetCliTemplate(id) {
+      assertCliProvider(id);
+      const stored = store.get(CLI_TEMPLATES_KEY, {});
+      const next = { ...(isPlainObject(stored) ? stored : {}) };
+      delete next[id];
+      store.set(CLI_TEMPLATES_KEY, next);
+      return [...DEFAULT_CLI_TEMPLATES[id]];
+    },
+
+    /** True when the CLI runs its default template. */
+    isCliTemplateDefault(id) {
+      const current = api.getCliTemplate(id);
+      const def = DEFAULT_CLI_TEMPLATES[id];
+      return current.length === def.length && current.every((a, i) => a === def[i]);
+    },
+
+    /** The CLI run timeout in milliseconds; the default when unset or out of range. */
+    getCliTimeoutMs() {
+      const value = store.get(CLI_TIMEOUT_KEY, DEFAULT_CLI_TIMEOUT_MS);
+      return validTimeout(value) ? value : DEFAULT_CLI_TIMEOUT_MS;
+    },
+
+    /** Stores an integer timeout within [MIN_CLI_TIMEOUT_MS, MAX_CLI_TIMEOUT_MS] and returns it; throws otherwise. */
+    setCliTimeoutMs(value) {
+      if (!validTimeout(value)) {
+        throw new TypeError(`The CLI timeout must be a whole number of milliseconds from ${MIN_CLI_TIMEOUT_MS} to ${MAX_CLI_TIMEOUT_MS}`);
+      }
+      store.set(CLI_TIMEOUT_KEY, value);
+      return value;
+    },
+
+    /** { args, timeoutMs } — the shape the CLI provider's getConfig expects. */
+    getCliConfig(id) {
+      return { args: api.getCliTemplate(id), timeoutMs: api.getCliTimeoutMs() };
+    },
   };
   return api;
 }
@@ -313,6 +399,8 @@ export async function openProviderSettingsStore({ cwd, name = 'provider-settings
       [DIRECT_PROVIDER_KEY]: DEFAULT_DIRECT_PROVIDER,
       [DIRECT_MODELS_KEY]: {},
       [ASK_BEFORE_KEY]: DEFAULT_ASK_BEFORE_EACH_REQUEST,
+      [CLI_TEMPLATES_KEY]: {},
+      [CLI_TIMEOUT_KEY]: DEFAULT_CLI_TIMEOUT_MS,
     },
   });
   return createProviderSettingsStore({ store });
