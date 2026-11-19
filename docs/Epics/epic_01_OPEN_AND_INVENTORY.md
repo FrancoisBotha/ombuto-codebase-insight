@@ -3,7 +3,7 @@
 Status: DONE
 Owner: human
 Created: 2026-11-15
-Last Updated: 2026-11-17
+Last Updated: 2026-11-19
 
 ---
 
@@ -67,7 +67,7 @@ anywhere.
     ticket and a safety decision.
   - Persisting Appearance settings (theme, title bar colour).
   - The Diagrams and Share Report screens. They keep the Prototype banner;
-    they aren't PRD must-haves.
+    they aren't PRD must-haves. (Diagrams is now covered by Epics 17–20.)
 
 ## 4. Functional Requirements
 1. FR-001 — Welcome "Open Folder…" (⌘O) opens a native folder dialog, and

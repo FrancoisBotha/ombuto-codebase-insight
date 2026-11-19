@@ -3,7 +3,7 @@
 Status: DONE
 Owner: human
 Created: 2026-11-15
-Last Updated: 2026-11-18
+Last Updated: 2026-11-19
 Depends On: epic_02_FUNCTION_COMPLEXITY, epic_03_HOTSPOTS, epic_05_OVERVIEW_AND_HEALTH_SCORE
 
 ---
@@ -47,7 +47,7 @@ So that I know which boundaries are real and which changes will ripple.
   - Structure sub-score, cycle risks, and the Overview Cycles stat.
 - **Out of Scope:**
   - The C4 · Containers view. It is not in the PRD; keep it with a
-    Prototype banner.
+    Prototype banner. (Epic 18 replaces it with an AI-assisted C4 view.)
   - The Classes table (DIT, NOC, LCOM). The schema has no class metrics,
     so it shows "Not measured".
   - The Layer stat, unless derivable from folder conventions. Otherwise
@@ -87,7 +87,7 @@ So that I know which boundaries are real and which changes will ripple.
 
 ## 6. UI/UX Notes
 - Remove the Prototype banner from Architecture's Module Graph view only.
-  C4 keeps it.
+  C4 keeps it until Epic 18.
 - Node positions come from `elkjs` (prototype-port deviation 6 says elkjs
   comes in with real data).
 - Unresolved-import share is shown in the graph footer, so users know how

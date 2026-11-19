@@ -3,7 +3,7 @@
 Status: NEW
 Owner: human
 Created: 2026-11-15
-Last Updated: 2026-11-15
+Last Updated: 2026-11-19
 Depends On: epic_04_OWNERSHIP_AND_HISTORY, epic_06_MODULE_STRUCTURE, epic_11_REMOTE_AI_WITH_GUARD
 
 ---
@@ -43,7 +43,7 @@ computed fact.
   - Cached per commit and target. Regenerate replaces.
 - **Out of Scope:**
   - AI refactoring candidates on Complexity (not a PRD must-have).
-  - AI-assisted Diagrams (the Diagrams screen stays a prototype).
+  - AI-assisted Diagrams and the C4 view (Epic 18).
   - Any use of AI output in scores, ranks or risks (forbidden by design).
 
 ## 4. Functional Requirements

@@ -112,8 +112,8 @@ So that I can track the codebase's direction, not just its state.
 ## 6. UI/UX Notes
 - Trends use ▲/▼ with green and red tones per direction of "better".
 - Remove the last Prototype banners from the Settings Analysis card.
-- After this epic, only Diagrams, Share Report and Architecture C4 keep the
-  Prototype banner.
+- After this epic, only Diagrams (Epics 17–20), Share Report and
+  Architecture C4 (Epic 18) keep the Prototype banner.
 
 ## 7. Data Model Impact
 - Uses the existing per-commit keys. No new tables expected.

@@ -38,6 +38,10 @@ cloud service to find out.
   licensed packages, and a local scan for committed secrets.
 - Ask the codebase — questions answered with citations to specific lines;
   explanations of hotspots and commits on request; all clearly labelled AI.
+- Diagrams — schema, class, infrastructure, dependency, call-graph,
+  request-flow, state-machine, test and API diagrams computed from the code,
+  plus AI-assisted sequence, C4 and domain diagrams that contain only
+  elements found in the code; exportable as Mermaid, PlantUML, SVG and PNG.
 
 Every feature drills down to a per-file view showing that file's code,
 metrics, history and dependencies.

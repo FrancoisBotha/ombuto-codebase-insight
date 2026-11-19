@@ -201,8 +201,8 @@ columns.
 
 ## 8. Integration Impact
 - `tree-sitter-yaml` vendored in `resources/grammars/` through
-  `scripts/vendor-grammars.mjs`, with its licence and manifest entry. Update
-  the grammar list in Architecture §2 in the same ticket.
+  `scripts/vendor-grammars.mjs`, with its licence and manifest entry
+  (Architecture §2 already lists it).
 - `elkjs` layout worker from Epic 06 (`src/renderer/workers/moduleLayout.worker.js`)
   generalised for box and graph diagrams.
 - New IPC queries: `diagrams:list`, `diagrams:get` (type, scope, options),
