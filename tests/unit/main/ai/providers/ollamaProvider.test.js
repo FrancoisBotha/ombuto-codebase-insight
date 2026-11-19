@@ -7,6 +7,7 @@ import {
   createOllamaProvider,
   validateOllamaEndpoint,
   OLLAMA_TEST_STATUS,
+  OLLAMA_CONTEXT_SIZE,
 } from '../../../../../src/main/ai/providers/ollamaProvider.js';
 import { assertProvider, ProviderError, PROVIDER_IDS, REMOTE_OLLAMA_BADGE } from '../../../../../src/main/ai/providers/provider.js';
 import { startOllamaStub, unusedEndpoint } from './ollamaStubServer.js';
@@ -155,6 +156,16 @@ describe('createOllamaProvider', () => {
       options: { num_predict: 128, temperature: 0.2 },
     });
     expect(chat.body.format).toBeUndefined();
+  });
+
+  it('runs every chat with a known context (num_ctx) and reports it for the snippet budget (ASK-011)', async () => {
+    stub = await startOllamaStub({ tokens: ['ok'] });
+    const provider = createOllamaProvider({ endpoint: stub.endpoint, model: 'm' });
+    await provider.generate({ messages: MESSAGES }).result;
+    const chat = stub.requests.find((r) => r.path === '/api/chat');
+    expect(chat.body.options).toMatchObject({ num_ctx: OLLAMA_CONTEXT_SIZE });
+    expect(OLLAMA_CONTEXT_SIZE).toBe(4096);
+    await expect(provider.budgetInfo()).resolves.toEqual({ contextSize: OLLAMA_CONTEXT_SIZE });
   });
 
   it('passes json and schema formats through to Ollama', async () => {

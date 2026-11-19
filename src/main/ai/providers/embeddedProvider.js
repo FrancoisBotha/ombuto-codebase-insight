@@ -9,13 +9,22 @@
 //   cancel that restarted the host, the next generate reloads it.
 // - The 'cpuOnly' setting (FR-099 "Use CPU only") is read on every load and
 //   passed to the host, which then skips GPU detection.
+// - budgetInfo() reports the host's context size, the backend and the prompt
+//   throughput measured from previous answers, for the Ask snippet budget
+//   (ASK-011, ../snippetBudget.js).
 // - The provider makes no network requests (NFR-027).
 import path from 'node:path';
 import { MODEL_STATE } from '../../models/modelStore.js';
 import { findModel, modelFilename } from '../../models/modelRegistry.js';
 import { createGenerationStream, PROVIDER_BADGES, PROVIDER_IDS, ProviderError } from './provider.js';
+import { backendClass, estimatePromptTokens } from '../snippetBudget.js';
 
 export const MODEL_NOT_DOWNLOADED = 'model not downloaded';
+
+/** Throughput measurements kept per loaded model (the slowest is used). */
+export const THROUGHPUT_SAMPLES = 3;
+/** Shorter prompts are dominated by fixed costs and aren't measured. */
+export const MIN_MEASURED_PROMPT_TOKENS = 256;
 
 /**
  * @param {object} deps
@@ -41,6 +50,36 @@ export function createEmbeddedProvider({ client, modelStore, modelsDir, getSetti
       ...(Number.isFinite(s.threads) ? { threads: s.threads } : {}),
     };
   };
+
+  // Prompt throughput (ASK-011, NFR-028), per loaded model and runtime: the
+  // estimated prompt tokens of each first-attempt answer over its time to
+  // first token. The slowest of the last few is used, so one fast outlier
+  // (e.g. a prompt the KV cache mostly covered) can't inflate the budget.
+  let throughputKey = null;
+  let samples = [];
+  const runtimeKey = (info) =>
+    info ? JSON.stringify([info.modelPath, info.gpu ?? null, info.cpuOnly ?? null, info.contextSize ?? null, info.threads ?? null]) : null;
+
+  function recordSample(info, tokensPerSec) {
+    const key = runtimeKey(info);
+    if (key === null || !Number.isFinite(tokensPerSec) || tokensPerSec <= 0) return;
+    if (key !== throughputKey) {
+      throughputKey = key;
+      samples = [];
+    }
+    samples.push(tokensPerSec);
+    if (samples.length > THROUGHPUT_SAMPLES) samples.shift();
+  }
+
+  /** Records the answer's prompt throughput, unless it isn't a fair measurement. */
+  function measure(info, messages, result) {
+    // A retry re-sends the first prompt, which the context mostly still holds.
+    if (!Array.isArray(messages) || messages.some((m) => m?.role === 'assistant')) return;
+    const promptTokens = estimatePromptTokens(messages);
+    const ms = result?.firstTokenMs;
+    if (promptTokens < MIN_MEASURED_PROMPT_TOKENS || !Number.isFinite(ms) || ms <= 0) return;
+    recordSample(info, promptTokens / (ms / 1000));
+  }
 
   /** Loads `modelId` (default: the active model), reusing it when already resident. */
   async function load({ modelId } = {}) {
@@ -72,11 +111,31 @@ export function createEmbeddedProvider({ client, modelStore, modelsDir, getSetti
       return { ...current, modelId: id };
     }
     const info = await client.load(modelPath, options);
+    // A host that benchmarks the prompt at load can report it here.
+    if (Number.isFinite(info?.promptTokensPerSec)) recordSample(info, info.promptTokensPerSec);
     return { ...info, modelId: id };
   }
 
   return {
     load,
+
+    /**
+     * For the Ask snippet budget (ASK-011): loads the active model if needed
+     * (as generate would), then reports the host's context, the backend class
+     * and the measured prompt throughput (null until an answer measured it).
+     *
+     * @returns {Promise<{contextSize: number|null, backend: 'cpu'|'gpu', promptTokensPerSec: number|null}>}
+     */
+    async budgetInfo() {
+      const info = await load();
+      const key = runtimeKey(info);
+      const measured = key !== null && key === throughputKey && samples.length > 0 ? Math.min(...samples) : null;
+      return {
+        contextSize: Number.isFinite(info.contextSize) ? info.contextSize : null,
+        backend: backendClass(info.gpu),
+        promptTokensPerSec: measured,
+      };
+    },
 
     describe() {
       return {
@@ -113,6 +172,7 @@ export function createEmbeddedProvider({ client, modelStore, modelsDir, getSetti
         signal?.addEventListener('abort', onAbort, { once: true });
         try {
           const result = await handle.result;
+          measure(info, messages, result);
           if (!stream && result.text) push(result.text);
           return { ...base, ...runtime, ...result };
         } finally {

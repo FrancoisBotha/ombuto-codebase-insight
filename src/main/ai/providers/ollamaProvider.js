@@ -14,6 +14,8 @@
 //   Listing models and test() carry no repository content and work on either.
 // - An AbortSignal aborts the HTTP request; generate() then resolves with
 //   cancelled: true and the text received so far.
+// - Every chat sets num_ctx to OLLAMA_CONTEXT_SIZE, and budgetInfo() reports
+//   it, so the Ask snippet budget fits the context Ollama runs with (ASK-011).
 // - test() reports ok / not reachable / no models with a readable message for
 //   Settings → LLM Provider → Local · Ollama.
 import { createGenerationStream, PROVIDER_BADGES, PROVIDER_IDS, ProviderError, REMOTE_OLLAMA_BADGE } from './provider.js';
@@ -27,6 +29,15 @@ export const OLLAMA_TEST_STATUS = Object.freeze({
   NOT_LOOPBACK: 'not_loopback',
   INVALID_ENDPOINT: 'invalid_endpoint',
 });
+
+/**
+ * The context every chat runs with, sent as options.num_ctx (ASK-011). Ollama's
+ * own default depends on its version and the server's OLLAMA_CONTEXT_LENGTH,
+ * so it is set explicitly: the snippet budget is then sized to a context that
+ * is known (FR-062). 4,096 is Ollama's current default, so a model already
+ * loaded with the default is not reloaded.
+ */
+export const OLLAMA_CONTEXT_SIZE = 4096;
 
 /** How long test() and listModels() wait for /api/tags before giving up. */
 export const DEFAULT_TAGS_TIMEOUT_MS = 5000;
@@ -191,6 +202,11 @@ export function createOllamaProvider({
       };
     },
 
+    /** For the snippet budget (ASK-011): the context chats run with. Not throughput-scaled (NFR-028 covers Embedded). */
+    async budgetInfo() {
+      return { contextSize: OLLAMA_CONTEXT_SIZE };
+    },
+
     /** The server's models from /api/tags: [{name, sizeBytes?, family?, parameterSize?}]. */
     async listModels({ signal } = {}) {
       return fetchTags(requireEndpoint(config().endpoint), signal);
@@ -272,6 +288,7 @@ export function createOllamaProvider({
         }
 
         const options = {
+          num_ctx: OLLAMA_CONTEXT_SIZE,
           ...(Number.isFinite(maxTokens) ? { num_predict: maxTokens } : {}),
           ...(Number.isFinite(temperature) ? { temperature } : {}),
         };
@@ -280,7 +297,7 @@ export function createOllamaProvider({
           messages,
           stream: stream !== false,
           ...(format && format !== 'text' ? { format } : {}),
-          ...(Object.keys(options).length > 0 ? { options } : {}),
+          options,
         };
 
         let text = '';

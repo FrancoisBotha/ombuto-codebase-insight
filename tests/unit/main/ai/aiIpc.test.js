@@ -6,6 +6,8 @@ import { describe, it, expect, vi } from 'vitest';
 import { EventEmitter } from 'node:events';
 import { createAiHandlers, DEFAULT_SNIPPET_BUDGET } from '../../../../src/main/ai/aiIpc.js';
 import { IPC } from '../../../../src/shared/ipcChannels.js';
+import { ANSWER_RESERVE_TOKENS, promptOverheadTokens } from '../../../../src/main/ai/snippetBudget.js';
+import { OLLAMA_CONTEXT_SIZE } from '../../../../src/main/ai/providers/ollamaProvider.js';
 
 const MODELS_DIR = 'C:\\Users\\me\\AppData\\Roaming\\insight\\models';
 const REPO = { repoId: 'repo-1', path: 'C:\\code\\secret-repo', headSha: 'a'.repeat(40) };
@@ -395,6 +397,29 @@ describe('Ask (AC3)', () => {
     });
     expect(runs[0].opts.provider.describe().provider).toBe('embedded');
     expect(runs[0].opts.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("sizes the snippet budget to the embedded host's context and measured throughput (ASK-011)", async () => {
+    const { handlers, runs, embedded } = setup();
+    embedded.budgetInfo = vi.fn(async () => ({ contextSize: 2048, backend: 'cpu', promptTokensPerSec: 60 }));
+    handlers.startAsk(fakeSender(), { question: 'where is auth?' });
+    await flush();
+    expect(embedded.budgetInfo).toHaveBeenCalled();
+    const budget = runs[0].opts.tokenBudget;
+    const overhead = promptOverheadTokens('where is auth?');
+    expect(budget).toBeGreaterThan(0);
+    expect(budget + overhead + ANSWER_RESERVE_TOKENS).toBeLessThanOrEqual(2048);
+    expect((budget + overhead) / 60).toBeLessThan(20);
+  });
+
+  it("sizes the snippet budget to Ollama's num_ctx (ASK-011)", async () => {
+    const { handlers, runs, providerSettings } = setup();
+    providerSettings.s.active = 'ollama';
+    providerSettings.s.model = 'qwen2.5-coder:3b';
+    handlers.startAsk(fakeSender(), { question: 'where is auth?' });
+    await flush();
+    const budget = runs[0].opts.tokenBudget;
+    expect(budget + promptOverheadTokens('where is auth?') + ANSWER_RESERVE_TOKENS).toBeLessThanOrEqual(OLLAMA_CONTEXT_SIZE);
   });
 
   it('gives every Ask a new request id', () => {

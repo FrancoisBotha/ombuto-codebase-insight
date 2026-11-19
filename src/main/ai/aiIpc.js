@@ -33,6 +33,10 @@
 //   Embedded, Local · Ollama, OpenRouter, Direct API, Remote · Ollama) is
 //   readable, and the injected notifyPrivacyMode(mode) is called whenever a
 //   settings change here changes it.
+// - Each Ask's snippet budget is sized for the provider that will answer it
+//   (ASK-011, ./snippetBudget.js): its context (the embedded host's
+//   contextSize, Ollama's num_ctx) and, for Embedded, its measured prompt
+//   throughput against the NFR-028 target.
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { IPC } from '../../shared/ipcChannels.js';
@@ -49,9 +53,10 @@ import {
 } from '../settings/providerSettingsStore.js';
 import { KEY_PROVIDERS } from '../settings/apiKeyStore.js';
 import { runAsk as defaultRunAsk } from './askGraph.js';
+import { createSnippetBudgeter, DEFAULT_SNIPPET_BUDGET } from './snippetBudget.js';
 
-/** The default snippet budget in prompt tokens (NFR-028, revised by ASK-001). */
-export const DEFAULT_SNIPPET_BUDGET = 3000;
+/** The default snippet budget in prompt tokens (NFR-028, revised by ASK-001); the per-Ask budget never exceeds it. */
+export { DEFAULT_SNIPPET_BUDGET };
 
 const MIB = 1024 * 1024;
 const SCOPE_MODES = ['restrict', 'boost'];
@@ -100,7 +105,8 @@ function redact(text, hidden) {
  * @param {(repo: object) => import('better-sqlite3').Database} deps.openAskDb  a writable insight.db; closed after each Ask
  * @param {(options: {limit?: number}) => object[] | null} deps.readHistory      the open repo's answers, newest first
  * @param {typeof defaultRunAsk} [deps.runAsk]
- * @param {() => number} [deps.tokenBudget]
+ * @param {(provider: object, ask: {question: string}) => number | Promise<number>} [deps.tokenBudget]
+ *        the snippet budget for an Ask, sized to the provider's context and prompt throughput (ASK-011)
  * @param {() => string} [deps.newRequestId]
  * @param {(fn: () => void) => void} [deps.defer]  runs the Ask after the start reply has gone out
  * @param {ReturnType<import('./guard/guardedSend.js').createGuardedSend>} [deps.guardedSend]  the only way to a remote provider
@@ -120,7 +126,7 @@ export function createAiHandlers({
   openAskDb,
   readHistory,
   runAsk = defaultRunAsk,
-  tokenBudget = () => DEFAULT_SNIPPET_BUDGET,
+  tokenBudget = createSnippetBudgeter(),
   newRequestId = () => `ask-${crypto.randomUUID()}`,
   defer = (fn) => setImmediate(fn),
   guardedSend = null,
@@ -497,12 +503,16 @@ export function createAiHandlers({
         emit({ type: 'error', error: { code: 'provider_changed', message: 'The provider changed while starting. Ask again.' } });
         return;
       }
+      // The embedded provider loads its model here to learn the host's context.
+      let budget = tokenBudget(provider, { question });
+      if (typeof budget?.then === 'function') budget = await budget;
+      if (!Number.isFinite(budget) || budget <= 0) budget = DEFAULT_SNIPPET_BUDGET;
       const outcome = await runAsk({
         db,
         provider,
         question,
         commitSha: repo.headSha,
-        tokenBudget: tokenBudget(),
+        tokenBudget: Math.floor(budget),
         ...(scope ? { scope } : {}),
         signal: entry.controller.signal,
         onEvent: emit,
