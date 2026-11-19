@@ -80,8 +80,8 @@ So that I get better answers without breaking policy.
 7. FR-074 — A "What was sent" view lists `guard_log` entries with
    findings, actions and (when kept) the exact text, and links each answer
    to its log entry.
-8. FR-075 — The privacy badge shows the active mode (Local · Ollama,
-   OpenRouter, Direct API) at all times, and Settings' "Sent per request" /
+8. FR-075 — The privacy badge shows the active mode (Local · Embedded,
+   Local · Ollama, OpenRouter, Direct API) at all times, and Settings' "Sent per request" /
    "Never sent" panels describe the real behaviour.
 
 ## 5. Non-Functional Requirements

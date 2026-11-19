@@ -18,7 +18,7 @@ Codex or Gemini) as the provider and ask questions. By default the CLI gets
 no tools and only guarded snippets. The user can turn on "Let the CLI read
 the repo directly", which shows a yellow "Guard bypassed" badge and logs
 each request, or turn on the local-LLM guard check, which blocks the
-request if Ollama is unavailable.
+request if the local model is unavailable.
 
 ## 2. User Story
 As a developer who already uses an AI coding CLI,
@@ -38,11 +38,13 @@ what is sent.
   - The "Let the CLI read the repo directly (bypasses guardrails)" setting:
     read-only tools enabled, yellow "Guard bypassed" badge, and every
     request logged in `guard_log` as `bypassed`.
-  - Local-LLM guard tier (optional, off by default): an Ollama model
+  - Local-LLM guard tier (optional, off by default): the active local
+    provider from Epic 10 (the embedded model by default, or Ollama)
     reviews the outgoing payload with a fixed classification prompt and
     returns structured findings, which go through the same off / warn /
     redact / block actions.
-  - Fail closed: if the LLM tier is on and Ollama is unavailable, the
+  - Fail closed: if the LLM tier is on and the local model is
+    unavailable (not downloaded, fails to load, or Ollama unreachable), the
     request is blocked with the reason, and logged as `failed_closed`.
   - Privacy badge "Local CLI · <name>".
 - **Out of Scope:**
@@ -64,11 +66,12 @@ what is sent.
    yellow "Guard bypassed" and each request is logged with action
    `bypassed`.
 4. FR-085 — The optional local-LLM guard tier sends the outgoing payload to
-   the configured Ollama model with a fixed classification prompt, parses
+   the active local provider (embedded by default, or Ollama) with a fixed
+   classification prompt, parses
    structured findings, and applies the configured action. It is off by
    default.
-5. FR-086 — When the LLM tier is on but Ollama is unreachable or returns an
-   invalid result, the request is blocked, the user is told why, and the
+5. FR-086 — When the LLM tier is on but the local model is not downloaded,
+   fails to load, is unreachable (Ollama) or returns an invalid result, the request is blocked, the user is told why, and the
    request is logged as `failed_closed`.
 
 ## 5. Non-Functional Requirements
@@ -90,7 +93,9 @@ what is sent.
 - No schema change expected.
 
 ## 8. Integration Impact
-- `child_process` for the CLIs, and the Ollama API for the guard tier.
+- `child_process` for the CLIs, and the Epic 10 provider interface
+  (embedded inference host or Ollama) for the guard tier. The guard is a
+  node in the Epic 10 Ask graph.
 - Extends the Epic 11 guard with a second tier and the provider registry
   with CLI providers.
 
@@ -99,7 +104,7 @@ what is sent.
       select it, ask a question about their real repo with guardrails on,
       and see the bypass state and log entries when they turn bypass on,
       end to end.
-- [ ] With the LLM tier on and Ollama stopped, a request is blocked and
+- [ ] With the LLM tier on and the local model unavailable, a request is blocked and
       logged `failed_closed`.
 - [ ] Tests prove the CLI is spawned without a shell and without tools by
       default (spawn stubbed).
