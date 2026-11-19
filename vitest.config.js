@@ -1,4 +1,4 @@
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 import vue from '@vitejs/plugin-vue';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,7 +16,30 @@ export default defineConfig({
     },
   },
   test: {
-    include: ['tests/**/*.test.js'],
     environment: 'node',
+    // Two lanes. Wall-clock budget tests (*.perf.test.js) go in `perf`, which
+    // has a higher groupOrder, so it starts only after every `unit` file has
+    // finished, and runs its files one at a time. Parallel test files then
+    // cannot slow a timing check past its budget (MODST-009).
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'unit',
+          include: ['tests/**/*.test.js'],
+          exclude: [...configDefaults.exclude, 'tests/**/*.perf.test.js'],
+          sequence: { groupOrder: 0 },
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'perf',
+          include: ['tests/**/*.perf.test.js'],
+          sequence: { groupOrder: 1 },
+          fileParallelism: false,
+        },
+      },
+    ],
   },
 });

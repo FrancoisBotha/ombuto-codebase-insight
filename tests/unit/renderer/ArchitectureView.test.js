@@ -5,7 +5,9 @@
 // itself is covered by moduleLayout.test.js), cycle highlighting, filter chips,
 // zoom and fit, the inspector with stats and Imports / Imported By chips, the
 // unresolved-import footer, the banner only on C4, "Not measured" classes, the
-// Layer stat, loading / empty states and the 300-module budget.
+// Layer stat and loading / empty states. The 300-module 2-second budget
+// (NFR-011) is in ArchitectureView.budget.perf.test.js, which runs in its own
+// lane after the other test files (see vitest.config.js).
 import { describe, it, expect, afterEach, beforeEach } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
@@ -242,32 +244,4 @@ describe('ArchitectureView · Module Graph on real data', () => {
     await until(() => w2.text().includes('No module graph yet'));
     w2.unmount();
   });
-
-  it('lays out and renders a 300-module synthetic graph within 2 seconds', async () => {
-    const N = 300;
-    const C = 20;
-    const paths = Array.from({ length: N }, (_, i) => `pkg${i % C}/m${i}`);
-    let s = 7;
-    const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
-    const seen = new Set();
-    const edges = [];
-    while (edges.length < N * 2) {
-      const a = paths[Math.floor(rnd() * N)], b = paths[Math.floor(rnd() * N)];
-      if (a === b || seen.has(a + '>' + b)) continue;
-      seen.add(a + '>' + b);
-      edges.push({ from: a, to: b, importCount: 1, inCycle: false });
-    }
-    edges.sort((x, y) => (x.from + x.to).localeCompare(y.from + y.to));
-    const graph = { commitSha: 'syn', modules: paths.map((p) => mod(p)), edges, cycles: [], unresolvedImports: null };
-    bridge(graph);
-    // warm elkjs (first-use JIT) so the budget measures a steady-state layout
-    await runElkLayout(elk, { id: 'w', children: [{ id: 'a', width: 1, height: 1 }], edges: [] });
-    const t0 = performance.now();
-    const w = mountView();
-    await until(() => nodes(w).length === N, 10_000);
-    const ms = performance.now() - t0;
-    expect(w.findAll('[data-edge]')).toHaveLength(edges.length);
-    expect(ms).toBeLessThan(2000);
-    w.unmount();
-  }, 15_000);
 });
