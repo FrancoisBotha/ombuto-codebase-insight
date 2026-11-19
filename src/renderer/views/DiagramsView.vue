@@ -47,6 +47,21 @@
 // over the box / node limit says "Showing N of M" and offers to narrow the
 // scope. The prototype's AI-assisted and request-flow sample cards and the
 // Prototype banner are gone.
+//
+// AI-assisted diagrams (AIDIAG-006, epic 18 FR-121, FR-122, FR-124..FR-127,
+// NFR-036): the gallery's AI-assisted group lists the repo domain map and the
+// AI diagrams generated this session as cards in the --ai colour with the
+// sparkle icon. "+ Generate diagram" also offers sequence, domain map and
+// question types (disabled with the reason when unavailable). Opening an AI
+// diagram shows the indigo notice strip (provider and model, items dropped by
+// validation, "out of date" with Regenerate, the privacy badge and Guard
+// bypassed state as in Ask, citations for question diagrams) and draws the
+// stored result with the Epic 17 graph renderer (src/renderer/lib/aiDiagramModel.js
+// aiResultToModel). Generation shows the graph steps like Ask's thinking steps,
+// with Cancel (stores/aiDiagramStore.js). Computed diagrams get an Annotate
+// action: the caption and notes appear in a side panel
+// (components/diagrams/AnnotatePanel.vue) and the computed diagram is not
+// changed. Model-written text is only ever rendered by text interpolation.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
@@ -66,6 +81,13 @@ import { galleryGroups, hasAnyDiagram, emptyStateItems, firstCard, cardKey, TYPE
 import { buildGraphView, nodeTarget } from '../lib/graphDiagramModel.js';
 import { buildGitView, gitCountChoices, GIT_ROW_HEIGHT } from '../lib/gitDiagramModel.js';
 import OmButton from '../components/ds/OmButton.vue';
+import AiNoticeStrip from '../components/diagrams/AiNoticeStrip.vue';
+import AiDiagramProgress from '../components/diagrams/AiDiagramProgress.vue';
+import AnnotatePanel from '../components/diagrams/AnnotatePanel.vue';
+import { useAiDiagramStore } from '../stores/aiDiagramStore.js';
+import { usePrivacyStore } from '../stores/privacyStore.js';
+import { privacyBadge, privacyModeFromState } from '../lib/privacyModel.js';
+import { aiGalleryGroup, aiResultToModel, aiRunKey, aiTypeStatus, AI_KIND_LABELS } from '../lib/aiDiagramModel.js';
 
 const store = useInsightStore();
 const S = store.state;
@@ -105,18 +127,36 @@ const openedCard = computed(() => {
     computed: 'Computed', icon: 'mdi-function-variant', thumb: `mdi-${TYPE_ICONS[o.type] ?? 'shape-outline'}`, selected: true,
   };
 });
-const groups = computed(() => galleryGroups(list.value, selectedKey.value));
+const ai = useAiDiagramStore();
+const privacy = usePrivacyStore();
+onMounted(() => {
+  ai.start();
+  privacy.start();
+});
+onBeforeUnmount(() => privacy.stop());
+
+const computedGroups = computed(() => galleryGroups(list.value, selectedKey.value));
+// The AI-assisted group (AIDIAG-006): last, only when main reports AI types.
+const aiGroup = computed(() => aiGalleryGroup(list.value, ai.recent, S.diagram));
+const groups = computed(() => (aiGroup.value ? [...computedGroups.value, aiGroup.value] : computedGroups.value));
 const allCards = computed(() => groups.value.flatMap((g) => g.cards));
-const selectedCard = computed(() => allCards.value.find((c) => c.key === S.diagram) ?? openedCard.value ?? firstCard(groups.value));
+const selectedAiCard = computed(() => (aiGroup.value?.cards ?? []).find((c) => c.key === S.diagram) ?? null);
+const selectedCard = computed(() => allCards.value.find((c) => c.key === S.diagram) ?? openedCard.value ?? firstCard(computedGroups.value));
 const selectedKey = computed(() => {
   const cards = galleryGroups(list.value, null).flatMap((g) => g.cards);
   return (cards.find((c) => c.key === S.diagram) ?? openedCard.value ?? cards[0])?.key ?? null;
 });
-const isEmpty = computed(() => !listLoading.value && !openedCard.value && !hasAnyDiagram(list.value));
+const isEmpty = computed(() => !listLoading.value && !openedCard.value && !hasAnyDiagram(list.value) && !(aiGroup.value?.cards.length));
 const emptyItems = computed(() => emptyStateItems(list.value));
 const pick = (c) => store.setState({ diagram: c.key, exportOpen: false });
 
 // --- the selected diagram ---------------------------------------------------------
+
+// The selected AI card's request and stored result (AIDIAG-006); defined before
+// the model watch below, which reads them on its first (immediate) run.
+const aiRequest = (c) => ({ kind: c.aiKind, scopeRef: c.scopeRef ?? '', question: c.question ?? null });
+const aiSelectedKey = computed(() => (selectedAiCard.value ? aiRunKey(aiRequest(selectedAiCard.value)) : null));
+const aiResult = computed(() => (aiSelectedKey.value ? ai.results[aiSelectedKey.value] ?? null : null));
 
 const model = ref(null);
 const modelLoading = ref(false);
@@ -154,6 +194,13 @@ watch(
       model.value = null;
       return;
     }
+    if (c.ai) {
+      // An AI diagram: the latest stored result, kept in step by the watch on aiResult.
+      model.value = aiResultToModel(aiResult.value);
+      modelLoading.value = false;
+      if (!(aiSelectedKey.value in ai.results)) await ai.load(aiRequest(c));
+      return;
+    }
     modelLoading.value = true;
     const m = await fetchDiagram(c.type, c.scope, optionsFor(c.type));
     if (s !== modelSeq || !alive) return;
@@ -162,6 +209,59 @@ watch(
   },
   { immediate: true },
 );
+
+// --- AI-assisted diagrams (AIDIAG-006) ---------------------------------------------
+
+const aiRun =computed(() => (aiSelectedKey.value && ai.run?.key === aiSelectedKey.value ? ai.run : null));
+const aiRunning = computed(() => Boolean(aiRun.value && (aiRun.value.status === 'starting' || aiRun.value.status === 'running')));
+const aiBusy = computed(() => Boolean(ai.run && (ai.run.status === 'starting' || ai.run.status === 'running')));
+const aiAvailable = computed(() => (selectedAiCard.value ? aiTypeStatus(list.value, selectedAiCard.value.aiKind) : null));
+watch(aiResult, (r) => {
+  if (selectedAiCard.value) model.value = aiResultToModel(r);
+});
+const badge = computed(() => privacyBadge(privacyModeFromState({ llm: S.llm, localProvider: S.localProvider, privacyMode: privacy.mode })));
+const generateAiSelected = () => {
+  if (selectedAiCard.value) ai.generate(aiRequest(selectedAiCard.value));
+};
+const openSent = (id) => store.go('settings', { guardLogSel: id });
+const openCite = (c) => store.openFileAt(c.path, c.startLine, c.endLine);
+
+// Annotate (FR-125): the annotation of the open computed diagram, in a side panel.
+// Shown only when main reports AI types (diagrams:list aiGroups), like the AI gallery group.
+const aiEnabled = computed(() => Array.isArray(list.value?.aiGroups) && list.value.aiGroups.length > 0);
+const annotateOpen = ref(false);
+const annotateRef = computed(() => (selectedCard.value && !selectedCard.value.ai && model.value && model.value.available !== false ? cardKey(model.value.type, model.value.scope) : null));
+const annotateReq = computed(() => (annotateRef.value ? { kind: 'annotation', scopeRef: annotateRef.value, question: null } : null));
+const annotateKey = computed(() => (annotateReq.value ? aiRunKey(annotateReq.value) : null));
+const annotation = computed(() => (annotateKey.value ? ai.results[annotateKey.value] ?? null : null));
+const annotateRun = computed(() => (annotateKey.value && ai.run?.key === annotateKey.value ? ai.run : null));
+const annotateLoading = computed(() => Boolean(annotateKey.value && ai.loading[annotateKey.value]));
+/** Why Annotate is off, or null. */
+const annotateBlocked = computed(() => {
+  if (!annotateRef.value) return 'No computed diagram is open';
+  if (model.value?.kind === 'git') return 'The git graph shows commits, not source lines, so it cannot be annotated.';
+  const st = aiTypeStatus(list.value, 'annotation');
+  return st.available ? null : st.reason;
+});
+async function annotate() {
+  closeExport();
+  if (annotateBlocked.value) {
+    store.toast(annotateBlocked.value);
+    return;
+  }
+  annotateOpen.value = true;
+  const req = annotateReq.value;
+  const key = annotateKey.value;
+  const stored = key in ai.results ? ai.results[key] : await ai.load(req);
+  if (!stored && !ai.isRunning(key) && annotateKey.value === key) ai.generate(req);
+}
+const generateAnnotation = () => {
+  if (annotateReq.value) ai.generate(annotateReq.value);
+};
+watch(annotateKey, (k) => {
+  if (!k) annotateOpen.value = false;
+  else if (annotateOpen.value && !(k in ai.results)) ai.load(annotateReq.value);
+});
 
 const isBox = computed(() => model.value?.kind === 'box');
 const isGraph = computed(() => model.value?.kind === 'graph');
@@ -180,6 +280,9 @@ const header = computed(() => {
   const c = selectedCard.value;
   const type = m?.type ?? c?.type ?? null;
   const sha = m?.commitSha ? String(m.commitSha).slice(0, 7) : '';
+  if (c?.ai) {
+    return { title: m?.title ?? c.title, type: AI_KIND_LABELS[c.aiKind] ?? c.typeLabel, source: m?.source ?? c.source, sha, ai: true };
+  }
   return {
     title: m?.title ?? c?.title ?? 'Diagrams',
     type: type ? DIAGRAM_LABELS[type] ?? type : '',
@@ -406,6 +509,12 @@ function generate({ type, scope }) {
   genOpen.value = false;
   store.openDiagram(type, scope);
 }
+/** An AI type from the dialog: start it and open its card, which shows the progress. */
+function generateAi(req) {
+  genOpen.value = false;
+  store.setState({ diagram: aiRunKey(req), dtab: 'canvas', exportOpen: false });
+  ai.generate(req);
+}
 const truncation = computed(() => (model.value && model.value.available !== false ? truncationNotice(model.value) : null));
 const narrowScope = () => openGenerate(model.value ? { type: model.value.type, scope: model.value.scope } : null);
 </script>
@@ -420,22 +529,22 @@ const narrowScope = () => openGenerate(model.value ? { type: model.value.type, s
       <div style="flex:1;overflow:auto;padding:10px;display:flex;flex-direction:column;gap:8px">
         <div v-if="listLoading" style="font-size:.74rem;color:var(--om-text-muted);padding:4px">Loading diagrams…</div>
         <div v-for="g in groups" :key="g.type" data-test="dg-group" style="display:flex;flex-direction:column;gap:6px">
-          <div data-test="dg-group-label" style="font-size:.64rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--om-text-label);padding:4px 2px 0">{{ g.label }}</div>
+          <div data-test="dg-group-label" :style="{ fontSize: '.64rem', fontWeight: 600, letterSpacing: '.06em', textTransform: 'uppercase', color: g.ai ? 'var(--ai)' : 'var(--om-text-label)', padding: '4px 2px 0', display: 'flex', alignItems: 'center', gap: '4px' }"><span v-if="g.ai" class="mdi mdi-creation"></span>{{ g.label }}</div>
           <div v-if="g.note" data-test="dg-group-note" :style="{ fontSize: '.68rem', color: g.available ? 'var(--om-text-muted)' : 'var(--om-text-placeholder)', padding: '0 2px', display: 'flex', gap: '5px' }">
             <span v-if="!g.available" class="mdi mdi-lock-outline"></span><span>{{ g.note }}</span>
           </div>
           <div
-            v-for="c in g.cards" :key="c.key" data-test="dg-card" @click="pick(c)" v-hover="'border-color:var(--om-border-hover)'"
-            :style="{ border: '1px solid ' + (c.selected ? 'var(--om-mint)' : 'var(--om-border)'), background: c.selected ? 'var(--om-card-raised)' : 'var(--om-card)', borderRadius: '6px', padding: '10px', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: '8px', transition: 'border-color .15s' }"
+            v-for="c in g.cards" :key="c.key" data-test="dg-card" :data-ai="c.ai ? 'true' : null" @click="pick(c)" v-hover="c.ai ? 'border-color:var(--ai)' : 'border-color:var(--om-border-hover)'"
+            :style="{ border: (c.ai ? '1px dashed ' : '1px solid ') + (c.selected ? (c.ai ? 'var(--ai)' : 'var(--om-mint)') : (c.ai ? 'var(--ai-line)' : 'var(--om-border)')), background: c.ai ? 'var(--ai-bg)' : c.selected ? 'var(--om-card-raised)' : 'var(--om-card)', borderRadius: '6px', padding: '10px', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: '8px', transition: 'border-color .15s' }"
           >
-            <div style="height:54px;border-radius:4px;background:var(--om-inset);display:flex;align-items:center;justify-content:center"><span :class="'mdi ' + c.thumb" style="font-size:1.4rem;color:var(--om-text-muted)"></span></div>
+            <div style="height:54px;border-radius:4px;background:var(--om-inset);display:flex;align-items:center;justify-content:center"><span :class="'mdi ' + c.thumb" :style="{ fontSize: '1.4rem', color: c.ai ? 'var(--ai)' : 'var(--om-text-muted)' }"></span></div>
             <div style="display:flex;flex-direction:column;gap:2px;min-width:0">
               <span style="font-size:.8rem;font-weight:600;color:var(--om-text-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="c.title">{{ c.title }}</span>
               <span data-test="dg-card-source" style="font-family:var(--font-mono);font-size:.64rem;color:var(--om-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="c.source">{{ c.source }}</span>
               <span data-test="dg-card-counts" style="font-size:.64rem;color:var(--om-text-value)">{{ c.counts }}</span>
               <div style="display:flex;justify-content:space-between;gap:6px;font-size:.64rem;color:var(--om-text-muted)">
                 <span data-test="dg-card-type">{{ c.typeLabel }}</span>
-                <span data-test="dg-card-computed" style="display:flex;align-items:center;gap:3px;color:var(--om-text-muted)"><span :class="'mdi ' + c.icon"></span>{{ c.computed }}</span>
+                <span data-test="dg-card-computed" :style="{ display: 'flex', alignItems: 'center', gap: '3px', color: c.ai ? 'var(--ai)' : 'var(--om-text-muted)' }"><span :class="'mdi ' + c.icon"></span>{{ c.computed }}</span>
               </div>
             </div>
           </div>
@@ -463,7 +572,7 @@ const narrowScope = () => openGenerate(model.value ? { type: model.value.type, s
           <div style="display:flex;flex-direction:column;gap:2px;margin-right:auto;min-width:0">
             <div style="display:flex;align-items:center;gap:8px;min-width:0">
               <span data-test="dg-title" style="font-size:.95rem;font-weight:600;color:var(--om-text-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ header.title }}</span>
-              <span v-if="header.type" data-test="dg-type-pill" style="font-size:.66rem;padding:0 7px;border-radius:999px;background:var(--om-tone-neutral-bg);color:var(--om-tone-neutral-fg);white-space:nowrap">{{ header.type }}</span>
+              <span v-if="header.type" data-test="dg-type-pill" :style="{ fontSize: '.66rem', padding: '0 7px', borderRadius: '999px', background: header.ai ? 'var(--ai-bg)' : 'var(--om-tone-neutral-bg)', color: header.ai ? 'var(--ai)' : 'var(--om-tone-neutral-fg)', border: header.ai ? '1px solid var(--ai-line)' : 'none', whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: '3px' }"><span v-if="header.ai" class="mdi mdi-creation"></span>{{ header.ai ? 'AI-assisted · ' + header.type : header.type }}</span>
             </div>
             <span data-test="dg-source" style="font-family:var(--font-mono);font-size:.68rem;color:var(--om-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">from {{ header.source }}<template v-if="header.sha"> · {{ header.sha }}</template></span>
           </div>
@@ -478,6 +587,10 @@ const narrowScope = () => openGenerate(model.value ? { type: model.value.type, s
           <div style="display:flex;gap:2px;padding:2px;border-radius:6px;background:var(--om-inset);border:1px solid var(--om-border)">
             <button v-for="m in vtabs" :key="m.id" data-test="dg-tab" @click="m.pick" :style="{ border: 'none', fontFamily: 'inherit', fontSize: '.72rem', fontWeight: 500, padding: '4px 10px', borderRadius: '4px', cursor: 'pointer', background: m.bg, color: m.fg }">{{ m.label }}</button>
           </div>
+          <OmButton
+            v-if="!header.ai && aiEnabled" variant="secondary" icon="creation" data-test="dg-annotate" :disabled="!!annotateBlocked" :title="annotateBlocked || 'AI caption and notes on this diagram, in a side panel; the diagram is not changed'"
+            :aria-pressed="annotateOpen ? 'true' : 'false'" @click="annotate"
+          >Annotate</OmButton>
           <div style="position:relative">
             <OmButton
               variant="primary" icon="tray-arrow-down" data-test="dg-export" :disabled="!!exportBlocked" :title="exportBlocked || 'Export this diagram'"
@@ -506,7 +619,23 @@ const narrowScope = () => openGenerate(model.value ? { type: model.value.type, s
           <button data-test="dg-narrow" class="om-btn om-btn--secondary" style="font-size:.7rem;padding:2px 10px" @click="narrowScope">Narrow scope…</button>
         </div>
 
-        <div @click="closeExport" style="flex:1;min-height:0;display:flex;flex-direction:column;background:var(--om-inset);position:relative">
+        <AiNoticeStrip
+          v-if="header.ai && aiResult && !aiRunning" :result="aiResult" :badge="badge" :busy="aiBusy" :citations="selectedAiCard?.aiKind === 'question'"
+          @regenerate="generateAiSelected" @sent="openSent" @cite="openCite"
+        />
+
+        <div style="flex:1;min-height:0;display:flex">
+        <div @click="closeExport" style="flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--om-inset);position:relative">
+          <div v-if="header.ai && (aiRun || !aiResult)" data-test="dg-ai-state" style="padding:24px;display:flex;flex-direction:column;gap:12px">
+            <AiDiagramProgress v-if="aiRun" :run="aiRun" @cancel="ai.cancel()" @retry="generateAiSelected" @dismiss="ai.dismiss()" />
+            <div v-if="!aiResult && !aiRunning && !(aiSelectedKey && ai.loading[aiSelectedKey])" data-test="dg-ai-empty" style="display:flex;flex-direction:column;gap:10px;max-width:520px;font-size:.78rem;color:var(--om-text-muted)">
+              <span v-if="aiAvailable && !aiAvailable.available" style="display:flex;gap:5px"><span class="mdi mdi-lock-outline"></span>{{ aiAvailable.reason }}</span>
+              <template v-else>
+                <span>Not generated yet for this commit. The code supplies every element; the AI model groups, orders and labels them.</span>
+                <div><OmButton data-test="dg-ai-generate" variant="primary" icon="creation" :disabled="aiBusy" @click="generateAiSelected">Generate</OmButton></div>
+              </template>
+            </div>
+          </div>
           <div v-if="isSource" style="flex:1;min-height:0;overflow:auto;padding:20px;display:flex;justify-content:center">
             <pre data-test="dg-mermaid" style="margin:0;width:100%;max-width:760px;padding:16px 18px;background:var(--om-terminal);border:1px solid var(--om-border);border-radius:6px;font-family:var(--font-mono);font-size:.74rem;line-height:1.65;color:var(--om-text-value);white-space:pre;overflow:auto">{{ mermaid }}</pre>
           </div>
@@ -637,9 +766,14 @@ const narrowScope = () => openGenerate(model.value ? { type: model.value.type, s
             <span v-for="(f, i) in footer" :key="i" style="display:flex;align-items:center;gap:4px"><span class="mdi mdi-information-outline"></span>{{ f }}</span>
           </div>
         </div>
+        <AnnotatePanel
+          v-if="annotateOpen && annotateKey && !header.ai" :model="model" :result="annotation" :run="annotateRun" :loading="annotateLoading" :badge="badge" :busy="aiBusy"
+          @close="annotateOpen = false" @generate="generateAnnotation" @cancel="ai.cancel()" @sent="openSent" @dismiss="ai.dismiss()"
+        />
+        </div>
       </template>
     </div>
 
-    <GenerateDiagramDialog v-if="genOpen" :list="list" :initial="genInitial" :current-file="S.fsel || null" @close="closeGenerate" @generate="generate" />
+    <GenerateDiagramDialog v-if="genOpen" :list="list" :initial="genInitial" :current-file="S.fsel || null" @close="closeGenerate" @generate="generate" @generate-ai="generateAi" />
   </div>
 </template>

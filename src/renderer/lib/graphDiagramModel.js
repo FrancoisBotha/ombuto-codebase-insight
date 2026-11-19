@@ -153,6 +153,16 @@ function midpoint(points) {
   return { x: points[0].x, y: points[0].y };
 }
 
+/** Characters of an AI edge label that fit. */
+const EDGE_LABEL_CHARS = 40;
+
+/** Tooltip facts of an AI-assisted node: its description and members (plain text). */
+function aiNodeFacts(n, facts) {
+  const a = n?.attrs ?? {};
+  if (typeof a.description === 'string' && a.description.trim() !== '') facts.push(oneLine(a.description, 400));
+  if (Array.isArray(a.members) && a.members.length > 0) facts.push(oneLine(a.members.map(String).join(', '), 400));
+}
+
 const TARGET_KINDS = new Set(['module', 'file', 'package']);
 
 /**
@@ -175,12 +185,15 @@ export function buildGraphView(model, layout) {
   const routes = layout?.edges ?? {};
   const type = model?.type ?? null;
   const modelNodes = Array.isArray(model?.nodes) ? model.nodes : [];
+  const ai = Boolean(model?.aiAssisted);
   const focusIds = new Set(modelNodes.filter((n) => n?.attrs?.isFocus || n?.attrs?.hop === 0).map((n) => n.id));
   const nodes = [];
   for (const n of modelNodes) {
     const f = frames[n.id];
     if (!f) continue;
     const st = nodeStyle(type, n);
+    // AI-assisted diagrams (AIDIAG-006): the model-written description and members go in the tooltip, as plain text.
+    if (ai) aiNodeFacts(n, st.facts);
     const target = nodeTarget(n);
     const label = String(n.label ?? n.id);
     nodes.push({
@@ -208,6 +221,8 @@ export function buildGraphView(model, layout) {
     const d = orthogonalPath(r?.points);
     if (!d) continue;
     const st = edgeStyle(type, e, focusIds);
+    // AI-assisted diagrams (AIDIAG-006): the model-written edge label, one clipped line of plain text.
+    if (ai && !st.label && e.label) st.label = oneLine(String(e.label), EDGE_LABEL_CHARS);
     const mid = midpoint(r.points);
     const facts = [e.kind];
     if (type === 'cochange') {

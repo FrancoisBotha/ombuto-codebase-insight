@@ -6,8 +6,16 @@
 // reason. The choices and the request come from
 // src/renderer/lib/generateDiagramModel.js; DiagramsView opens the result
 // through store.openDiagram. Escape or Cancel closes it.
+//
+// AI-assisted types (AIDIAG-006, epic 18 FR-122, FR-124, FR-126): a second
+// group offers a sequence diagram (a route or function), a domain map (the
+// repo or a folder) and a diagram from a question, each disabled with the
+// reason when it can't be generated (diagrams:list aiGroups,
+// src/renderer/lib/aiDiagramModel.js). Choosing one emits 'generate-ai' with
+// { kind, scopeRef, question } for diagrams:generateAi.
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { generateTypeOptions, scopeOptions, generateRequest, pathSuggestions, pathHint } from '../../lib/generateDiagramModel.js';
+import { aiGenerateOptions, aiGenerateRequest } from '../../lib/aiDiagramModel.js';
 import OmButton from '../ds/OmButton.vue';
 
 const props = defineProps({
@@ -18,9 +26,10 @@ const props = defineProps({
   /** The file open on Files, offered for a file scope. */
   currentFile: { type: String, default: null },
 });
-const emit = defineEmits(['close', 'generate']);
+const emit = defineEmits(['close', 'generate', 'generate-ai']);
 
 const types = computed(() => generateTypeOptions(props.list));
+const aiTypes = computed(() => aiGenerateOptions(props.list));
 const firstType = () => {
   const t = props.initial?.type;
   if (t && types.value.some((o) => o.type === t)) return t;
@@ -36,6 +45,11 @@ const initialKind = () => {
 const scopeKind = ref(initialKind());
 const path = ref(props.initial?.type === type.value && typeof props.initial?.scope?.path === 'string' ? props.initial.scope.path : '');
 const error = ref(null);
+const aiTarget = ref('');
+const aiQuestion = ref('');
+
+const aiType = computed(() => aiTypes.value.find((o) => o.value === type.value) ?? null);
+watch([aiTarget, aiQuestion], () => { error.value = null; });
 
 watch(type, () => {
   if (!scopes.value.some((s) => s.kind === scopeKind.value)) scopeKind.value = scopes.value[0]?.kind ?? 'repo';
@@ -49,7 +63,24 @@ const suggestions = computed(() => pathSuggestions(props.list, type.value, scope
 const selectedType = computed(() => types.value.find((o) => o.type === type.value) ?? null);
 const optionText = (o) => (o.available ? o.label : `${o.label} — ${o.reason}`);
 
+function submitAi(o) {
+  if (!o.available) {
+    error.value = o.reason;
+    return;
+  }
+  const r = aiGenerateRequest({ kind: o.kind, target: aiTarget.value, question: aiQuestion.value });
+  if (!r.ok) {
+    error.value = r.error;
+    return;
+  }
+  emit('generate-ai', { kind: r.kind, scopeRef: r.scopeRef, question: r.question });
+}
+
 function submit() {
+  if (aiType.value) {
+    submitAi(aiType.value);
+    return;
+  }
   if (selectedType.value && !selectedType.value.available) {
     error.value = selectedType.value.reason;
     return;
@@ -84,16 +115,29 @@ onMounted(async () => {
       style="width:460px;max-width:100%;background:var(--om-dialog);border:1px solid var(--om-border);border-radius:12px;box-shadow:0 4px 20px rgba(0,0,0,.5);display:flex;flex-direction:column;overflow:hidden;outline:none"
     >
       <div style="display:flex;align-items:center;gap:8px;padding:14px 18px;border-bottom:1px solid var(--om-border)">
-        <span class="mdi mdi-function-variant" style="color:var(--om-text-muted)"></span>
+        <span :class="'mdi ' + (aiType ? 'mdi-creation' : 'mdi-function-variant')" :style="{ color: aiType ? 'var(--ai)' : 'var(--om-text-muted)' }"></span>
         <span id="dg-gen-title" style="font-size:.92rem;font-weight:600;color:var(--om-text-strong)">Generate diagram</span>
       </div>
       <form style="display:flex;flex-direction:column;gap:14px;padding:16px 18px" @submit.prevent>
         <label style="display:flex;flex-direction:column;gap:5px;font-size:.72rem;color:var(--om-text-label)">Type
           <select v-model="type" data-test="dg-gen-type" class="om-select om-select--md">
-            <option v-for="o in types" :key="o.type" :value="o.type" :disabled="!o.available">{{ optionText(o) }}</option>
+            <optgroup label="Computed">
+              <option v-for="o in types" :key="o.type" :value="o.type" :disabled="!o.available">{{ optionText(o) }}</option>
+            </optgroup>
+            <optgroup label="AI-assisted">
+              <option v-for="o in aiTypes" :key="o.value" data-test="dg-gen-ai-option" :value="o.value" :disabled="!o.available">{{ optionText(o) }}</option>
+            </optgroup>
           </select>
         </label>
-        <div style="display:flex;flex-direction:column;gap:5px">
+        <template v-if="aiType">
+          <label v-if="aiType.needs === 'question'" style="display:flex;flex-direction:column;gap:5px;font-size:.72rem;color:var(--om-text-label)">Question
+            <textarea v-model="aiQuestion" data-test="dg-gen-question" class="om-input" rows="3" :placeholder="aiType.hint" style="font-family:inherit;font-size:.78rem;resize:vertical"></textarea>
+          </label>
+          <label v-else style="display:flex;flex-direction:column;gap:5px;font-size:.72rem;color:var(--om-text-label)">{{ aiType.needs === 'target' ? 'Route or function' : 'Folder (optional)' }}
+            <input v-model="aiTarget" data-test="dg-gen-ai-target" class="om-input" spellcheck="false" autocomplete="off" :placeholder="aiType.hint" style="font-family:var(--font-mono);font-size:.76rem" @keydown.enter.prevent="submit">
+          </label>
+        </template>
+        <div v-else style="display:flex;flex-direction:column;gap:5px">
           <span style="font-size:.72rem;color:var(--om-text-label)">Scope</span>
           <div role="radiogroup" aria-label="Scope" style="display:flex;gap:2px;padding:2px;border-radius:6px;background:var(--om-inset);border:1px solid var(--om-border);align-self:flex-start">
             <button
@@ -103,7 +147,7 @@ onMounted(async () => {
             >{{ s.label }}</button>
           </div>
         </div>
-        <label v-if="needsPath" style="display:flex;flex-direction:column;gap:5px;font-size:.72rem;color:var(--om-text-label)">{{ scope.label }} path
+        <label v-if="needsPath && !aiType" style="display:flex;flex-direction:column;gap:5px;font-size:.72rem;color:var(--om-text-label)">{{ scope.label }} path
           <input
             v-model="path" data-test="dg-gen-path" class="om-input" list="dg-gen-paths" spellcheck="false" autocomplete="off" @keydown.enter.prevent="submit"
             :placeholder="pathHint(scopeKind)" style="font-family:var(--font-mono);font-size:.76rem"
@@ -111,10 +155,11 @@ onMounted(async () => {
           <datalist id="dg-gen-paths"><option v-for="p in suggestions" :key="p" :value="p"></option></datalist>
         </label>
         <div v-if="error" data-test="dg-gen-error" role="alert" style="font-size:.72rem;color:var(--om-danger);display:flex;gap:5px"><span class="mdi mdi-alert-circle-outline"></span>{{ error }}</div>
-        <div style="font-size:.68rem;color:var(--om-text-muted)">Computed from the analysed commit. Large scopes show the largest elements; narrow the scope to see the rest.</div>
+        <div v-if="aiType" data-test="dg-gen-ai-note" style="font-size:.68rem;color:var(--ai);display:flex;gap:5px"><span class="mdi mdi-creation"></span><span>AI-assisted: the code supplies every element; the AI model only groups, orders and labels them. Check against source before sharing.</span></div>
+        <div v-else style="font-size:.68rem;color:var(--om-text-muted)">Computed from the analysed commit. Large scopes show the largest elements; narrow the scope to see the rest.</div>
         <div style="display:flex;justify-content:flex-end;gap:8px">
           <OmButton type="button" variant="secondary" data-test="dg-gen-cancel" @click="emit('close')">Cancel</OmButton>
-          <OmButton type="button" variant="primary" icon="function-variant" data-test="dg-gen-submit" @click="submit">Generate</OmButton>
+          <OmButton type="button" variant="primary" :icon="aiType ? 'creation' : 'function-variant'" data-test="dg-gen-submit" @click="submit">Generate</OmButton>
         </div>
       </form>
     </div>
