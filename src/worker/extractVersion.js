@@ -10,9 +10,11 @@
 //
 // Bump EXTRACT_VERSION in any ticket that changes what extraction writes for
 // a blob or commit (new columns, new kinds, new raw_* tables).
+//
+// History: 1 = baseline (CDIAG-001). 2 = SQL DDL in raw_sql_statement (CDIAG-002).
 
 /** Version of what the extract stages write. Bump to force a full re-parse. */
-export const EXTRACT_VERSION = 1;
+export const EXTRACT_VERSION = 2;
 
 /** schema_meta key holding the version the database was last analysed with. */
 export const EXTRACT_VERSION_KEY = 'extract_version';

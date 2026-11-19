@@ -22,12 +22,20 @@
 //      FIXME / HACK / XXX comments (raw_todo) (CQUAL-001, FR-042;
 //      src/worker/parse/fingerprints.js, todos.js). Binary and generated or
 //      vendored blobs are never parsed, so they get neither;
-//   4. writes one raw_tree_entry row per path → blob.
+//   4. reads the table DDL of every text SQL blob (language sql, generated or
+//      not) with src/worker/parse/sqlDdl.js into raw_sql_statement: CREATE /
+//      ALTER / RENAME / DROP TABLE with blob, ordinal, line, operation, table
+//      and JSON detail. This does not depend on the tree-sitter parse, so a
+//      file the SQL grammar rejects still yields its tables. A table
+//      statement that cannot be read is one 'unparsed' row, counted per blob,
+//      and never fails the stage (CDIAG-002, FR-106);
+//   5. writes one raw_tree_entry row per path → blob.
 //
 // Incremental extraction (epic 14 FR-087, TREND-001): a blob whose sha is
 // already in raw_blob is neither read with cat-file nor parsed again. Its
 // content is immutable, so its raw_blob, raw_blob_content, raw_symbol,
-// raw_function, raw_import, raw_fingerprint and raw_todo rows still hold; the
+// raw_function, raw_import, raw_fingerprint, raw_todo and raw_sql_statement
+// rows still hold; the
 // new commit reuses them through its raw_tree_entry rows, and they count
 // towards rows_written exactly as a fresh parse would, so the figure matches a
 // full run from an empty database. Only new or changed blobs are fetched and
@@ -61,6 +69,7 @@ import { defaultGrammars } from '../parse/grammarLoader.js';
 import { EXTRACTORS } from '../parse/languages/index.js';
 import { parseSource } from '../parse/extractSymbols.js';
 import { IMPORT_EXTRACTORS } from '../parse/imports/index.js';
+import { extractSqlDdl } from '../parse/sqlDdl.js';
 
 /** Summed blob size per `cat-file --batch` call. Bounds memory on large repos. */
 export const DEFAULT_BATCH_BYTES = 32 * 1024 * 1024;
@@ -192,7 +201,7 @@ function parseBlob({ text, language, isBinary, isGenerated: isGen, quality }, { 
  * Runs the Extract files stage for `ctx.commitSha` inside the transaction the
  * stage runner opened. Returns the number of rows written (tree entries +
  * blobs + content rows + symbols + functions + imports + fingerprints +
- * todos; fingerprint and TODO rows kept from an earlier run count too, so the
+ * todos + SQL statements; fingerprint and TODO rows kept from an earlier run count too, so the
  * figure is stable across re-runs).
  *
  * @param {{db: import('better-sqlite3').Database, repoPath: string, commitSha: string, runId?: number,
@@ -254,6 +263,11 @@ export function runExtractFiles(ctx, deps = {}) {
     insertFingerprint: db.prepare('INSERT OR IGNORE INTO raw_fingerprint (blob_sha, hash, start_line, end_line) VALUES (?, ?, ?, ?)'),
     deleteTodos: db.prepare('DELETE FROM raw_todo WHERE blob_sha = ?'),
     insertTodo: db.prepare('INSERT OR IGNORE INTO raw_todo (blob_sha, line, tag, text) VALUES (?, ?, ?, ?)'),
+    // SQL DDL statements are replaced wholesale per blob, like symbols.
+    deleteSqlStatements: db.prepare('DELETE FROM raw_sql_statement WHERE blob_sha = ?'),
+    insertSqlStatement: db.prepare(`
+      INSERT INTO raw_sql_statement (blob_sha, ordinal, line, operation, schema_name, table_name, detail)
+      VALUES (@blobSha, @ordinal, @line, @operation, @schemaName, @tableName, @detail)`),
     // Incremental extraction: a known blob's stored rows, counted as a fresh parse would write them.
     storedRows: db.prepare(`
       SELECT 1
@@ -262,7 +276,8 @@ export function runExtractFiles(ctx, deps = {}) {
         + (SELECT count(*) FROM raw_function WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_import WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_fingerprint WHERE blob_sha = @sha)
-        + (SELECT count(*) FROM raw_todo WHERE blob_sha = @sha) AS n
+        + (SELECT count(*) FROM raw_todo WHERE blob_sha = @sha)
+        + (SELECT count(*) FROM raw_sql_statement WHERE blob_sha = @sha) AS n
       FROM raw_blob WHERE blob_sha = @sha`),
   };
 
@@ -274,6 +289,25 @@ export function runExtractFiles(ctx, deps = {}) {
     for (const f of fingerprints) n += q.insertFingerprint.run(blobSha, f.hash, f.startLine, f.endLine).changes;
     for (const t of todos) n += q.insertTodo.run(blobSha, t.line, t.tag, t.text).changes;
     return n;
+  };
+
+  /** Replaces a blob's SQL DDL statements (none unless it is SQL text) and returns the row count. */
+  const writeSqlStatements = (blobSha, language, text) => {
+    q.deleteSqlStatements.run(blobSha);
+    if (language !== 'sql' || text === null) return 0;
+    const { statements } = extractSqlDdl(text);
+    for (const st of statements) {
+      q.insertSqlStatement.run({
+        blobSha,
+        ordinal: st.ordinal,
+        line: st.line,
+        operation: st.operation,
+        schemaName: st.schemaName,
+        tableName: st.tableName,
+        detail: JSON.stringify(st.detail ?? {}),
+      });
+    }
+    return statements.length;
   };
 
   /** Writes a blob's imports in document order and returns the row count. */
@@ -413,6 +447,7 @@ export function runExtractFiles(ctx, deps = {}) {
       }
       rows += writeSymbols(b.sha, parsed.symbols);
       rows += writeImports(b.sha, parsed.imports ?? []);
+      rows += writeSqlStatements(b.sha, language, text);
       if (quality || parsed.status !== 'parsed') {
         rows += writeQuality(b.sha, parsed.fingerprints ?? [], parsed.todos ?? []);
       } else {
@@ -427,7 +462,7 @@ export function runExtractFiles(ctx, deps = {}) {
   }
   progress({ done: total, total, unit: 'files', message: `Parsed ${total} files` });
 
-  // 4. Tree entries for this commit, after their blobs exist (raw_tree_entry
+  // 5. Tree entries for this commit, after their blobs exist (raw_tree_entry
   //    references raw_blob and foreign keys are checked immediately). Replaced
   //    wholesale so a re-run leaves exactly the same rows.
   q.deleteTree.run(commitSha);

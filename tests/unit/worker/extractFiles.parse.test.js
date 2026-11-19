@@ -230,6 +230,7 @@ describe('extractFiles · parsing into raw_symbol / raw_function', () => {
       imports: db.prepare('SELECT blob_sha, specifier, kind, imported_names, line FROM raw_import ORDER BY blob_sha, line, specifier').all(),
       fingerprints: db.prepare('SELECT blob_sha, hash, start_line, end_line FROM raw_fingerprint ORDER BY blob_sha, start_line, hash').all(),
       todos: db.prepare('SELECT blob_sha, line, tag, text FROM raw_todo ORDER BY blob_sha, line').all(),
+      sqlStatements: db.prepare('SELECT blob_sha, ordinal, line, operation, table_name, detail FROM raw_sql_statement ORDER BY blob_sha, ordinal').all(),
     });
     const after1 = snapshot();
     expect(after1.symbols.length).toBeGreaterThan(10);
@@ -248,8 +249,10 @@ describe('extractFiles · parsing into raw_symbol / raw_function', () => {
         after1.functions.length +
         after1.imports.length +
         after1.fingerprints.length +
-        after1.todos.length,
+        after1.todos.length +
+        after1.sqlStatements.length,
     );
+    expect(after1.sqlStatements.map((s) => [s.operation, s.table_name])).toEqual([['create_table', 'users']]);
   });
 
   it("reports real n / total 'Parsing files' progress in files", () => {

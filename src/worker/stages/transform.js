@@ -70,12 +70,20 @@
 //      possible_dynamic_use): unreferenced exports, unimported source files
 //      (tests, entry points and config files excluded) and unused private
 //      functions. Generated and vendored files produce no findings
-//      (CQUAL-003, FR-044).
+//      (CQUAL-003, FR-044);
+//   11. replays the commit's raw_sql_statement rows in path then line order
+//      into the effective schema (src/worker/transform/sqlSchema.js, where the
+//      replay rules are documented) and writes metric_sql_table,
+//      metric_sql_column and metric_sql_relation, each row pointing at the
+//      statement that last defined it. SQL files under generated or vendored
+//      paths are left out. Statement, not-parsed and unresolved-key counts go
+//      out as `stats.sql` when the commit has any SQL statements (CDIAG-002,
+//      FR-107).
 //
 // Reads raw_* only; never re-parses. Writes are idempotent: metric_file,
 // metric_ownership, metric_import_edge, metric_module, metric_module_edge,
 // metric_cycle, metric_cochange, metric_smell, metric_duplication_cluster,
-// metric_duplication_instance and metric_dead_code rows for the commit are replaced wholesale and
+// metric_duplication_instance, metric_dead_code and metric_sql_* rows for the commit are replaced wholesale and
 // metric_function rows are upserted
 // by symbol id (Extract files replaces a blob's symbols, which cascades its old
 // metric_function rows away), so a re-run for the same commit leaves the same
@@ -92,6 +100,7 @@ import { mapTestsToSources } from '../transform/testMapping.js';
 import { isGeneratedPath } from '../../shared/files/fileHeuristics.js';
 import { loadDuplication } from '../transform/duplication.js';
 import { detectDeadCode } from '../transform/deadCode.js';
+import { loadSqlSchema } from '../transform/sqlSchema.js';
 
 const NO_HISTORY = Object.freeze({ churnCommits: null, churnLines: null, firstCommitAt: null, lastCommitAt: null });
 const NO_OWNERSHIP = Object.freeze({ owners: [], authorCount: null, busFactor: null, topOwnerId: null, topOwnerShare: null });
@@ -101,15 +110,18 @@ const NO_OWNERSHIP = Object.freeze({ owners: [], authorCount: null, busFactor: n
  * stage runner opened. Returns the number of rows written (metric_function +
  * metric_file + metric_ownership + metric_import_edge + metric_module +
  * metric_module_edge + metric_cycle + metric_cochange + metric_smell +
- * metric_duplication_cluster + metric_duplication_instance + metric_dead_code),
- * the import resolution stats, and a warning note when some local-looking
+ * metric_duplication_cluster + metric_duplication_instance + metric_dead_code +
+ * metric_sql_table + metric_sql_column + metric_sql_relation), the import
+ * resolution and SQL schema stats, and a warning note when some local-looking
  * imports did not resolve.
  * This is what the registered stage returns; runTransform is the row count only.
  *
  * @param {{db: import('better-sqlite3').Database, commitSha: string,
  *          runId?: number|null,
  *          progress?: (p: {done?: number, total?: number, unit?: string, message?: string}) => void}} ctx
- * @returns {{rowsWritten: number, stats: {imports: {resolved: number, unresolved: number}}, warning?: string}}
+ * @returns {{rowsWritten: number, stats: {imports: {resolved: number, unresolved: number},
+ *            sql?: {statements: number, unparsed: number, tables: number, columns: number,
+ *                  relations: number, unresolvedRelations: number}}, warning?: string}}
  */
 export function transformCommit(ctx) {
   const { db, commitSha } = ctx;
@@ -209,6 +221,20 @@ export function transformCommit(ctx) {
     insertDeadCode: db.prepare(`
       INSERT INTO metric_dead_code (commit_sha, path, symbol_id, reason, possible_dynamic_use)
       VALUES (?, ?, ?, ?, ?)`),
+    deleteSqlTables: db.prepare('DELETE FROM metric_sql_table WHERE commit_sha = ?'),
+    deleteSqlColumns: db.prepare('DELETE FROM metric_sql_column WHERE commit_sha = ?'),
+    deleteSqlRelations: db.prepare('DELETE FROM metric_sql_relation WHERE commit_sha = ?'),
+    insertSqlTable: db.prepare(`
+      INSERT INTO metric_sql_table (commit_sha, table_name, schema_name, path, line, statement_id)
+      VALUES (@commitSha, @name, @schema, @path, @line, @statementId)`),
+    insertSqlColumn: db.prepare(`
+      INSERT INTO metric_sql_column (commit_sha, table_name, column_name, position, data_type, is_primary_key,
+        is_unique, is_not_null, path, line, statement_id)
+      VALUES (@commitSha, @tableName, @name, @position, @type, @isPrimaryKey, @isUnique, @isNotNull, @path, @line, @statementId)`),
+    insertSqlRelation: db.prepare(`
+      INSERT INTO metric_sql_relation (commit_sha, relation_id, constraint_name, from_table, from_columns, to_table,
+        to_columns, is_resolved, path, line, statement_id)
+      VALUES (@commitSha, @relationId, @name, @fromTable, @fromColumns, @toTable, @toColumns, @isResolved, @path, @line, @statementId)`),
   };
 
   let rows = 0;
@@ -429,7 +455,45 @@ export function transformCommit(ctx) {
   }
   progress({ done: total, total, unit: 'files', message: `Found ${deadCode.length} likely dead code findings` });
 
+  // 11. metric_sql_table, metric_sql_column and metric_sql_relation, replaced wholesale.
+  progress({ done: total, total, unit: 'files', message: 'Replaying SQL schema statements' });
+  const schema = loadSqlSchema(db, { commitSha, isExcludedPath: isGeneratedPath });
+  q.deleteSqlRelations.run(commitSha);
+  q.deleteSqlColumns.run(commitSha);
+  q.deleteSqlTables.run(commitSha);
+  for (const t of schema.tables) {
+    q.insertSqlTable.run({ commitSha, ...t });
+    rows++;
+  }
+  for (const c of schema.columns) {
+    q.insertSqlColumn.run({
+      commitSha,
+      ...c,
+      isPrimaryKey: c.isPrimaryKey ? 1 : 0,
+      isUnique: c.isUnique ? 1 : 0,
+      isNotNull: c.isNotNull ? 1 : 0,
+    });
+    rows++;
+  }
+  for (const r of schema.relations) {
+    q.insertSqlRelation.run({
+      commitSha,
+      ...r,
+      fromColumns: JSON.stringify(r.fromColumns),
+      toColumns: r.toColumns ? JSON.stringify(r.toColumns) : null,
+      isResolved: r.isResolved ? 1 : 0,
+    });
+    rows++;
+  }
+  progress({
+    done: total,
+    total,
+    unit: 'files',
+    message: `Found ${schema.tables.length} SQL tables and ${schema.relations.length} foreign keys`,
+  });
+
   const result = { rowsWritten: rows, stats: { imports: stats } };
+  if (schema.stats.statements > 0) result.stats.sql = schema.stats;
   if (stats.unresolved > 0) result.warning = formatImportStats(stats);
   return result;
 }

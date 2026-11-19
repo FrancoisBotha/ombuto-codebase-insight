@@ -187,6 +187,26 @@ CREATE TABLE raw_fingerprint (
 );
 CREATE INDEX ix_raw_fingerprint_hash ON raw_fingerprint(hash);
 
+-- Table DDL read from SQL blobs (CDIAG-002, FR-106; src/worker/parse/sqlDdl.js):
+-- one row per create, alter action, rename or drop of a table, and one
+-- 'unparsed' row per table statement that could not be read (counted, never
+-- fatal). Other statements (INSERT, indexes, views, ...) are not stored.
+-- detail is JSON, its shape per operation documented in sqlDdl.js: columns
+-- (name, type, primaryKey, unique, notNull, references) and constraints
+-- (primary_key | unique | foreign_key with columns and referenced table and
+-- columns), each with its line.
+CREATE TABLE raw_sql_statement (
+    id              INTEGER PRIMARY KEY,
+    blob_sha        TEXT NOT NULL REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,
+    ordinal         INTEGER NOT NULL,       -- 0-based order of the row within the blob
+    line            INTEGER NOT NULL,       -- line of the statement, or of the ALTER action
+    operation       TEXT NOT NULL,          -- create_table | add_column | drop_column | alter_column | rename_column | add_constraint | drop_constraint | rename_table | drop_table | unparsed
+    schema_name     TEXT,                   -- schema qualifier as written; NULL = none
+    table_name      TEXT,                   -- unquoted name as written; NULL only for an unparsed row with no readable name
+    detail          TEXT NOT NULL,          -- JSON; for unparsed, the error
+    UNIQUE (blob_sha, ordinal)
+);
+
 -- -----------------------------------------------------------------------------
 -- raw_*: git history (stage 2, Extract history)
 -- -----------------------------------------------------------------------------
@@ -460,6 +480,56 @@ CREATE TABLE metric_smell (
     message         TEXT NOT NULL
 );
 CREATE INDEX ix_metric_smell_commit ON metric_smell(commit_sha, path);
+
+-- Effective SQL schema at the commit (CDIAG-002, FR-107): the commit's
+-- raw_sql_statement rows replayed in path then line order
+-- (src/worker/transform/sqlSchema.js, where the replay rules are documented).
+-- Files under generated or vendored paths are left out. Every row names the
+-- statement that last defined it (statement_id, with its path and line for
+-- click-through); like metric_function, a row goes with its statement when
+-- Extract files re-parses the blob, and Transform rewrites the commit's rows.
+-- Table names are unquoted as last written; matching is case-insensitive.
+CREATE TABLE metric_sql_table (
+    commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
+    table_name      TEXT NOT NULL,
+    schema_name     TEXT,                   -- schema qualifier as written; NULL = none
+    path            TEXT NOT NULL,          -- file of the statement that created or last renamed the table
+    line            INTEGER NOT NULL,
+    statement_id    INTEGER NOT NULL REFERENCES raw_sql_statement(id) ON DELETE CASCADE,
+    PRIMARY KEY (commit_sha, table_name)
+);
+
+CREATE TABLE metric_sql_column (
+    commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
+    table_name      TEXT NOT NULL,          -- metric_sql_table.table_name
+    column_name     TEXT NOT NULL,
+    position        INTEGER NOT NULL,       -- 1-based order in the table
+    data_type       TEXT,                   -- declared type text, e.g. varchar(255); NULL = none declared (SQLite)
+    is_primary_key  INTEGER NOT NULL,
+    is_unique       INTEGER NOT NULL,       -- a single-column UNIQUE constraint covers it
+    is_not_null     INTEGER NOT NULL,       -- declared NOT NULL or in the primary key
+    path            TEXT NOT NULL,          -- file of the statement that last defined or changed the column
+    line            INTEGER NOT NULL,
+    statement_id    INTEGER NOT NULL REFERENCES raw_sql_statement(id) ON DELETE CASCADE,
+    PRIMARY KEY (commit_sha, table_name, column_name)
+);
+
+-- Foreign keys. Resolved when the target table and columns exist in the
+-- effective schema; REFERENCES without columns targets the primary key.
+CREATE TABLE metric_sql_relation (
+    commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
+    relation_id     INTEGER NOT NULL,       -- 1-based, ordered by from_table then declaration
+    constraint_name TEXT,                   -- NULL = unnamed
+    from_table      TEXT NOT NULL,
+    from_columns    TEXT NOT NULL,          -- JSON array
+    to_table        TEXT NOT NULL,          -- as resolved, or as written when unresolved
+    to_columns      TEXT,                   -- JSON array; NULL = unresolved with no columns written
+    is_resolved     INTEGER NOT NULL,
+    path            TEXT NOT NULL,          -- file of the statement that declared the key
+    line            INTEGER NOT NULL,
+    statement_id    INTEGER NOT NULL REFERENCES raw_sql_statement(id) ON DELETE CASCADE,
+    PRIMARY KEY (commit_sha, relation_id)
+);
 
 CREATE TABLE metric_dependency (
     commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,

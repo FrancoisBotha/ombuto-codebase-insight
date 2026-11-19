@@ -21,8 +21,9 @@ import Database from 'better-sqlite3';
  * 6: report_snapshot test_file_count / source_file_count / untested_file_count (CQUAL-006).
  * 7: raw_advisory_query (DEPHL-004).
  * 8: ix_raw_blame_range_commit / ix_raw_commit_committer for snapshot pruning (TREND-003).
+ * 9: raw_sql_statement, metric_sql_table / metric_sql_column / metric_sql_relation (CDIAG-002).
  */
-export const SCHEMA_VERSION = 8;
+export const SCHEMA_VERSION = 9;
 
 export const DB_FILE_NAME = 'insight.db';
 export const REPOS_DIR_NAME = 'repos';
