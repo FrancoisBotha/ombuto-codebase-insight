@@ -39,6 +39,10 @@ export function aiErrorView(failure) {
   if (!failure) return null;
   const code = typeof failure.code === 'string' ? failure.code : 'provider_failed';
   const given = typeof failure.message === 'string' ? failure.message.trim() : '';
+  if (code === 'guard_failed_closed') {
+    // FR-086: the Local-LLM check is on but could not run; the message is main's reason.
+    return { code, kind: 'blocked', title: 'Blocked: the local-LLM guard check couldn’t run', message: given || 'The request was not sent.' };
+  }
   if (BLOCKED.has(code)) {
     return { code, kind: 'blocked', title: 'Blocked by the outbound guard', message: given || 'The request was not sent.' };
   }

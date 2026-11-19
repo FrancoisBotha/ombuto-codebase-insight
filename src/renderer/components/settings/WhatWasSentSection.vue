@@ -118,7 +118,7 @@ const label = 'font-size:.62rem;font-weight:600;text-transform:uppercase;letter-
               <td style="padding:7px 10px;font-family:var(--font-mono);font-size:.68rem;color:var(--om-text);max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="r.model">{{ r.model }}</td>
               <td style="padding:7px 10px;color:var(--om-text)">{{ r.kind }}</td>
               <td style="padding:7px 10px;font-family:var(--font-mono);font-size:.68rem;color:var(--om-text-value);text-align:right;white-space:nowrap">{{ r.bytes }}</td>
-              <td style="padding:7px 10px"><OmBadge kind="flag" :tone="r.actionTone">{{ r.action }}</OmBadge></td>
+              <td style="padding:7px 10px" :title="r.actionTitle || null"><OmBadge kind="flag" :tone="r.actionTone">{{ r.action }}</OmBadge></td>
               <td style="padding:7px 10px;color:var(--om-text-value);white-space:nowrap">{{ r.findings }}</td>
             </tr>
           </tbody>
@@ -133,7 +133,7 @@ const label = 'font-size:.62rem;font-weight:600;text-transform:uppercase;letter-
       <div style="display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--om-border);background:var(--om-surface)">
         <span class="mdi mdi-shield-search" style="font-size:1.1rem;color:var(--om-text-muted)"></span>
         <span style="flex:1;font-size:.86rem;font-weight:600;color:var(--om-text-strong)">Request #{{ selectedId }}</span>
-        <OmBadge v-if="detail" kind="flag" :tone="detail.actionTone">{{ detail.action }}</OmBadge>
+        <OmBadge v-if="detail" kind="flag" :tone="detail.actionTone" :title="detail.actionTitle || null">{{ detail.action }}</OmBadge>
         <button class="om-ghost-icon" title="Close" @click="closeDetail" style="color:var(--om-text-muted)"><span class="mdi mdi-close"></span></button>
       </div>
       <div v-if="entryLoading" style="padding:14px;font-size:.76rem;color:var(--om-text-muted)">Loading…</div>

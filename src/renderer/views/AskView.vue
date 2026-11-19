@@ -13,7 +13,7 @@ import CodeView from '../components/CodeView.vue';
 import AskMarkdown from '../components/AskMarkdown.vue';
 import {
   ASK_STARTERS, stepLabel, citationChip, groundingFooter, followUps, downloadLabel, defaultModel, findModel,
-  shortModelName, SMALL_MODEL_ID,
+  shortModelName, SMALL_MODEL_ID, guardBlockCopy,
 } from '../lib/askModel.js';
 import { answerGuardLogId } from '../lib/guardLogModel.js';
 
@@ -166,7 +166,7 @@ watch(
               <button v-if="m.sentLogId" data-test="ask-what-was-sent" title="Open this request in Settings → What was sent" @click="openSent(m.sentLogId)" style="display:flex;align-items:center;gap:4px;border:none;background:transparent;padding:0;font-family:inherit;font-size:.62rem;color:var(--om-tone-blue-fg);cursor:pointer;text-decoration:underline"><span class="mdi mdi-shield-search"></span>What was sent</button>
             </div>
           </div>
-          <div v-else-if="m.kind === 'error'" data-test="ask-error" :data-kind="m.errorKind" style="display:flex;flex-direction:column;gap:10px;padding:12px 14px;border:1px solid var(--om-tone-red-border);background:var(--om-tone-red-bg);border-radius:6px;max-width:520px">
+          <div v-else-if="m.kind === 'error'" data-test="ask-error" :data-kind="m.errorKind" :data-code="m.code" style="display:flex;flex-direction:column;gap:10px;padding:12px 14px;border:1px solid var(--om-tone-red-border);background:var(--om-tone-red-bg);border-radius:6px;max-width:520px">
             <div style="display:flex;gap:8px;align-items:flex-start">
               <span :class="'mdi ' + (m.errorKind === 'ollama' ? 'mdi-lan-disconnect' : m.errorKind === 'blocked' ? 'mdi-shield-off-outline' : m.errorKind === 'no_model' ? 'mdi-download-outline' : m.errorKind === 'generic' ? 'mdi-alert-circle-outline' : 'mdi-memory')" style="color:var(--om-tone-red-fg);font-size:1rem"></span>
               <div style="display:flex;flex-direction:column;gap:3px">
@@ -175,9 +175,9 @@ watch(
                   <span style="font-size:.74rem;color:var(--om-text-value);line-height:1.5">No reply from <span style="font-family:var(--font-mono)">{{ endpoint }}</span>. Start it with <span style="font-family:var(--font-mono)">ollama serve</span>, or switch provider. Your question was not sent anywhere else.</span>
                 </template>
                 <template v-else-if="m.errorKind === 'blocked'">
-                  <span style="font-size:.84rem;font-weight:600;color:var(--om-tone-red-fg)">Blocked by the outbound guard.</span>
+                  <span data-test="ask-blocked-title" style="font-size:.84rem;font-weight:600;color:var(--om-tone-red-fg)">{{ guardBlockCopy(m.code).title }}</span>
                   <span data-test="ask-blocked-reason" style="font-size:.74rem;color:var(--om-text-value);line-height:1.5">{{ m.message }}</span>
-                  <span style="font-size:.7rem;color:var(--om-text-muted);line-height:1.5">Nothing was sent. Change the guard settings or the question, then ask again.</span>
+                  <span style="font-size:.7rem;color:var(--om-text-muted);line-height:1.5">{{ guardBlockCopy(m.code).hint }}</span>
                 </template>
                 <template v-else-if="m.errorKind === 'no_model'">
                   <span style="font-size:.84rem;font-weight:600;color:var(--om-tone-red-fg)">No model downloaded yet.</span>

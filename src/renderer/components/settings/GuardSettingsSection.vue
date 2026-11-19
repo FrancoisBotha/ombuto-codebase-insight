@@ -4,11 +4,19 @@
 // (defaults redact / warn / block), edits the deny-list terms and paths, and
 // toggles "Keep full sent text". Applies to every remote request (OpenRouter,
 // the Direct API and a remote Ollama server). Saved in main straight away.
-import { ref } from 'vue';
-import { fetchGuardSettings, saveGuardSettings } from '../../data/insightData.js';
+// Epic 13 (FR-085, FR-086, LCLI-007): the optional Local-LLM check — a toggle
+// (off by default), its off / warn / redact / block action, the fail-closed
+// note, and the measured check latency once a check has run.
+import { computed, ref } from 'vue';
+import {
+  fetchGuardSettings, saveGuardSettings, fetchLlmGuardSettings, saveLlmGuardSettings, fetchLlmGuardLatency,
+} from '../../data/insightData.js';
 import {
   GUARD_CHECKS, GUARD_ACTIONS, GUARD_ACTION_LABELS, DEFAULT_GUARD_SETTINGS, normalizeGuardSettings,
 } from '../../lib/remoteAiModel.js';
+import {
+  DEFAULT_LLM_GUARD_SETTINGS, normalizeLlmGuardSettings, llmGuardLatencyText, LLM_GUARD_FAIL_CLOSED_NOTE,
+} from '../../lib/llmGuardModel.js';
 import ListEditor from './ListEditor.vue';
 
 const settings = ref(normalizeGuardSettings(DEFAULT_GUARD_SETTINGS));
@@ -32,6 +40,35 @@ async function save(patch) {
     saving.value = false;
   }
 }
+
+// --- the Local-LLM check (epic 13) ---
+const llm = ref(normalizeLlmGuardSettings(DEFAULT_LLM_GUARD_SETTINGS));
+const llmLatencyMs = ref(null);
+const llmSaving = ref(false);
+const llmError = ref('');
+const llmLatency = computed(() => llmGuardLatencyText(llmLatencyMs.value ?? llm.value.llmTierLastLatencyMs));
+
+fetchLlmGuardSettings().then((s) => { if (s) llm.value = normalizeLlmGuardSettings(s); });
+fetchLlmGuardLatency().then((r) => { if (Number.isFinite(r?.latencyMs)) llmLatencyMs.value = r.latencyMs; });
+
+async function saveLlm(patch) {
+  if (llmSaving.value) return;
+  llmSaving.value = true;
+  llmError.value = '';
+  try {
+    const res = await saveLlmGuardSettings(patch);
+    if (!res?.ok) {
+      llmError.value = res?.message || 'Could not save the Local-LLM check.';
+      return;
+    }
+    llm.value = normalizeLlmGuardSettings(res.settings);
+  } finally {
+    llmSaving.value = false;
+  }
+}
+
+const toggleLlm = () => saveLlm({ llmTierEnabled: !llm.value.llmTierEnabled });
+const setLlmAction = (action) => { if (llm.value.llmTierAction !== action) saveLlm({ llmTierAction: action }); };
 
 const setAction = (check, action) => { if (settings.value.actions[check] !== action) save({ actions: { [check]: action } }); };
 const toggleKeep = () => save({ keepFullSentText: !settings.value.keepFullSentText });
@@ -65,6 +102,18 @@ const knobStyle = (on) => ({ position: 'absolute', top: '2px', left: on ? '16px'
       <div style="padding:12px 14px;display:flex;flex-direction:column;gap:8px;border-bottom:1px solid var(--om-border)">
         <div style="display:flex;flex-direction:column;gap:2px"><span style="font-size:.82rem;font-weight:500;color:var(--om-text-strong)">Deny-list paths</span><span style="font-size:.72rem;color:var(--om-text-muted)">Paths that must not appear in a request (matched on folder boundaries; * and ** wildcards), e.g. internal/billing or config/*.yml.</span></div>
         <ListEditor name="deny-paths" :items="settings.denyPaths" placeholder="Add a path or glob, e.g. internal/**" empty-text="No paths." mono :disabled="saving" @change="(list) => save({ denyPaths: list })" />
+      </div>
+      <div data-llm-guard style="padding:12px 14px;display:flex;flex-direction:column;gap:8px;border-bottom:1px solid var(--om-border)">
+        <div style="display:flex;align-items:center;gap:12px">
+          <div style="flex:1;display:flex;flex-direction:column;gap:2px;min-width:0"><span style="font-size:.82rem;font-weight:500;color:var(--om-text-strong)">Local-LLM check</span><span style="font-size:.72rem;color:var(--om-text-muted)">A second check: the local model reviews each outgoing request and its findings get this action. Off by default.</span></div>
+          <div data-llm-guard-action role="group" aria-label="Local-LLM check action" :style="{ display: 'flex', border: '1px solid var(--om-border)', borderRadius: '6px', overflow: 'hidden', flexShrink: 0, opacity: llm.llmTierEnabled ? 1 : 0.55 }">
+            <button v-for="a in GUARD_ACTIONS" :key="a" :data-action="a" :aria-pressed="String(llm.llmTierAction === a)" :disabled="llmSaving" @click="setLlmAction(a)" :style="actionStyle(llm.llmTierAction === a, a)">{{ GUARD_ACTION_LABELS[a] }}</button>
+          </div>
+          <div data-llm-guard-toggle role="switch" :aria-checked="String(llm.llmTierEnabled)" aria-label="Local-LLM check" @click="toggleLlm" :style="toggleStyle(llm.llmTierEnabled)"><div :style="knobStyle(llm.llmTierEnabled)"></div></div>
+        </div>
+        <span data-llm-guard-note style="font-size:.72rem;color:var(--om-tone-yellow-fg);display:flex;gap:6px;align-items:flex-start"><span class="mdi mdi-shield-alert-outline"></span><span>{{ LLM_GUARD_FAIL_CLOSED_NOTE }}</span></span>
+        <span v-if="llmLatency" data-llm-guard-latency style="font-family:var(--font-mono);font-size:.7rem;color:var(--om-text-muted)">{{ llmLatency }}</span>
+        <span v-if="llmError" data-llm-guard-error role="alert" style="font-size:.72rem;color:var(--om-danger)">{{ llmError }}</span>
       </div>
       <div style="padding:12px 14px;display:flex;align-items:center;gap:10px">
         <span style="flex:1;font-size:.8rem;color:var(--om-text)">Keep full sent text <span style="color:var(--om-text-muted);font-size:.72rem">— stores the exact text of each remote request in “What was sent”; otherwise only its hash and size</span></span>

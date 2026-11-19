@@ -25,8 +25,17 @@ const ACTIONS = Object.freeze({
   blocked: { label: 'Blocked', tone: 'red' },
   cancelled: { label: 'Cancelled', tone: 'neutral' },
   failed: { label: 'Failed', tone: 'red' },
-  failed_closed: { label: 'Failed closed', tone: 'red' },
-  bypassed: { label: 'Bypassed', tone: 'orange' },
+  // Epic 13 (FR-084, FR-086).
+  failed_closed: {
+    label: 'Failed closed',
+    tone: 'red',
+    title: 'Blocked because the local-LLM check could not run (the local model was unavailable). Nothing was sent.',
+  },
+  bypassed: {
+    label: 'Bypassed',
+    tone: 'orange',
+    title: 'Guard bypassed: the CLI was allowed to read the repo directly with read-only tools, so the outbound guard did not check it.',
+  },
 });
 
 // A finding's own action (the per-check setting that applied to it).
@@ -36,8 +45,20 @@ const TIERS = Object.freeze([
   ['secret', 'secret', 'Secret'],
   ['pii', 'PII', 'PII'],
   ['denyList', 'deny-list', 'Deny-list'],
+  ['llm', 'local-LLM', 'Local LLM'],
 ]);
 const TIER_TITLES = Object.fromEntries(TIERS.map(([t, , title]) => [t, title]));
+
+// The local-LLM guard tier's rules (src/main/ai/guard/llmGuard.js LLM_GUARD_RULES, epic 13 FR-085).
+const LLM_RULES = Object.freeze({
+  credential: 'Credential',
+  personal_data: 'Personal data',
+  confidential: 'Confidential',
+  internal_infrastructure: 'Internal infrastructure',
+  other: 'Other',
+});
+
+const ruleLabel = (f) => (f?.tier === 'llm' && LLM_RULES[f?.rule]) || String(f?.rule ?? DASH);
 
 const DASH = '—';
 
@@ -64,7 +85,7 @@ export function formatLogTime(seconds) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-/** { label, tone } of a guard_log action; tone is an OmBadge tone. */
+/** { label, tone, title? } of a guard_log action; tone is an OmBadge tone, title (when set) explains it. */
 export const actionInfo = (action) => ACTIONS[action] ?? { label: String(action ?? DASH), tone: 'neutral' };
 
 /** Finding counts per tier: { total, text: "2 secret · 1 PII" | "None", items }. */
@@ -92,6 +113,7 @@ export function guardLogRows(page, selectedId = null) {
       bytes: formatBytes(e.payloadBytes),
       action: a.label,
       actionTone: a.tone,
+      actionTitle: a.title ?? '',
       findings: findingCounts(e.findingsByTier).text,
       selected: selectedId !== null && e.id === selectedId,
     };
@@ -111,7 +133,7 @@ export function guardLogDetail(entry) {
   const findings = (Array.isArray(entry.findings) ? entry.findings : []).map((f, i) => ({
     key: `${i}:${f?.rule ?? ''}`,
     tier: TIER_TITLES[f?.tier] ?? String(f?.tier ?? DASH),
-    rule: String(f?.rule ?? DASH),
+    rule: ruleLabel(f),
     action: FINDING_ACTIONS[f?.action] ?? String(f?.action ?? DASH),
     span: spanText(f?.span),
     message: f?.message ? String(f.message) : '',
@@ -127,6 +149,7 @@ export function guardLogDetail(entry) {
     bytes: formatBytes(entry.payloadBytes),
     action: a.label,
     actionTone: a.tone,
+    actionTitle: a.title ?? '',
     findings,
     noFindings: findings.length === 0,
     hasSentText,

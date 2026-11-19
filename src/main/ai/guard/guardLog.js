@@ -41,7 +41,8 @@ export function setGuardLogAction(db, id, action) {
 export const DEFAULT_GUARD_LOG_PAGE = 50;
 export const MAX_GUARD_LOG_PAGE = 200;
 
-const TIERS = ['secret', 'pii', 'denyList'];
+// 'llm': the epic 13 local-LLM guard tier (FR-085).
+const TIERS = ['secret', 'pii', 'denyList', 'llm'];
 
 function parseFindings(json) {
   try {

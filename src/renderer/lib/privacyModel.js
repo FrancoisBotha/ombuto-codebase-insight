@@ -33,19 +33,37 @@ const LABELS = Object.freeze({
 const LOCAL_TITLE = 'All analysis and LLM calls run on this machine';
 const REMOTE_TITLE = 'Questions go to a remote model after the outbound guard checks them; see "What was sent" in Settings';
 
-/** The title-bar badge for a privacy mode: { mode, label, remote, icon, title }. */
+/** The badge state while "Let the CLI read the repo directly" is on (epic 13 FR-084). */
+export const GUARD_BYPASSED_LABEL = 'Guard bypassed';
+const BYPASSED_TITLE = 'Guard bypassed: the CLI reads the repository directly with read-only tools, so the outbound guard does not check what it sends. Each request is logged as "bypassed" in "What was sent".';
+
+/**
+ * The title-bar badge for a privacy mode: { mode, label, remote, icon, color, title,
+ * state, stateLabel, bypassed }. state is 'local' | 'guarded' | 'guard_bypassed';
+ * 'guard_bypassed' (yellow, stateLabel "Guard bypassed") only for a local CLI with bypass on.
+ */
 export function privacyBadge(privacyMode) {
   const mode = KNOWN.has(privacyMode?.mode) ? privacyMode.mode : M.LOCAL_EMBEDDED;
   const remote = REMOTE.has(mode);
   // A CLI's label names it ("Local CLI · Codex"): main's label is used as-is.
   const cliLabel = mode === M.LOCAL_CLI && typeof privacyMode?.label === 'string' && privacyMode.label ? privacyMode.label : null;
+  const bypassed = mode === M.LOCAL_CLI && privacyMode?.bypass === true;
+  let state = remote ? 'guarded' : 'local';
+  if (bypassed) state = 'guard_bypassed';
+  let icon = remote ? 'shield-sync-outline' : 'shield-lock-outline';
+  if (bypassed) icon = 'shield-off-outline';
+  let title = remote ? REMOTE_TITLE : LOCAL_TITLE;
+  if (bypassed) title = BYPASSED_TITLE;
   return {
     mode,
     label: cliLabel ?? LABELS[mode],
     remote,
-    icon: remote ? 'shield-sync-outline' : 'shield-lock-outline',
+    icon,
     color: remote ? 'var(--om-tone-yellow-fg)' : 'var(--om-mint)',
-    title: remote ? REMOTE_TITLE : LOCAL_TITLE,
+    title,
+    state,
+    stateLabel: bypassed ? GUARD_BYPASSED_LABEL : '',
+    bypassed,
   };
 }
 

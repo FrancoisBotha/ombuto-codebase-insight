@@ -23,7 +23,8 @@ fetchProviderSettings().then((settings) => {
 // FR-075 (GUARD-007): the badge shows main's privacy mode at all times —
 // Local · Embedded, Local · Ollama, OpenRouter, Direct API or Remote · Ollama —
 // and follows PRIVACY_MODE_EVENT when the provider changes. Until main has
-// answered it is derived from the store. Local CLI (epic 13) is still a prototype.
+// answered it is derived from the store. An active local CLI (epic 13) shows
+// "Local CLI · <name>" and, while bypass is on, a yellow "Guard bypassed" chip.
 const privacy = usePrivacyStore();
 onMounted(() => privacy.start());
 onBeforeUnmount(() => privacy.stop());
@@ -57,9 +58,10 @@ const win = (action) => window.insight?.window?.[action]?.();
         <span style="font-family:var(--font-mono);font-size:.62rem;padding:0 5px;border:1px solid rgba(255,255,255,.2);border-radius:3px;line-height:1.5">⌘K</span>
       </div>
     </div>
-    <div :data-privacy-mode="badge.mode" :data-remote="String(badge.remote)" style="display:flex;align-items:center;gap:6px;font-size:.68rem;color:rgba(255,255,255,.65);white-space:nowrap" :title="badge.title">
+    <div :data-privacy-mode="badge.mode" :data-remote="String(badge.remote)" :data-guard-state="badge.state" style="display:flex;align-items:center;gap:6px;font-size:.68rem;color:rgba(255,255,255,.65);white-space:nowrap" :title="badge.title">
       <span :class="'mdi mdi-' + badge.icon" :style="{ color: badge.color, fontSize: '.85rem' }"></span>
       <span data-privacy-badge>{{ llmBadge }}</span>
+      <span v-if="badge.bypassed" data-guard-bypassed style="padding:0 6px;border-radius:3px;line-height:1.6;font-weight:600;background:var(--om-tone-yellow-bg);color:var(--om-tone-yellow-fg);border:1px solid var(--om-tone-yellow-border)">{{ badge.stateLabel }}</span>
     </div>
     <div class="app-no-drag" style="display:flex">
       <div class="om-win-btn" @click="win('minimize')"><span class="mdi mdi-window-minimize"></span></div>

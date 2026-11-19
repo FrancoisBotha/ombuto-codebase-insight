@@ -62,7 +62,10 @@ export function explainFailureMessage(f) {
     case 'guard_blocked':
       return 'Blocked by the outbound guard. Nothing was sent.' + (msg && !/guard/i.test(msg) ? ` ${msg}` : '');
     case 'guard_failed_closed':
-      return 'The outbound guard could not check the request, so nothing was sent.';
+      // FR-086: the Local-LLM check could not run; main's message is the reason.
+      return msg && msg !== 'The outbound guard could not check this request, so nothing was sent.'
+        ? `Blocked: the local-LLM guard check couldn’t run, so nothing was sent. ${msg}`
+        : 'The outbound guard could not check the request, so nothing was sent.';
     case 'cancelled':
       return 'Cancelled. Nothing was sent.';
     case 'provider_failed':

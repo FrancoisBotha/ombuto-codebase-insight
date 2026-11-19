@@ -93,6 +93,21 @@ export function askErrorKind(error) {
   return 'generic';
 }
 
+/**
+ * The title and hint over a guard error's reason (the message): guard_blocked is a
+ * block by the guard's findings; guard_failed_closed (epic 13 FR-086) means the
+ * Local-LLM check is on but could not run, so the request was blocked.
+ */
+export function guardBlockCopy(code) {
+  if (code === 'guard_failed_closed') {
+    return {
+      title: 'Blocked: the local-LLM guard check couldn’t run.',
+      hint: 'Nothing was sent. Make the local model available, or turn off the Local-LLM check in Settings → Outbound Guard, then ask again.',
+    };
+  }
+  return { title: 'Blocked by the outbound guard.', hint: 'Nothing was sent. Change the guard settings or the question, then ask again.' };
+}
+
 /** "Qwen2.5-Coder 3B Instruct (Q4_K_M)" → "Qwen2.5-Coder 3B". */
 export const shortModelName = (name) => String(name ?? '').replace(/\s+Instruct\b.*$/i, '').trim();
 
