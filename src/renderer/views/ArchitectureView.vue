@@ -9,8 +9,9 @@
 // work on the laid-out canvas, and the inspector shows the selected module's
 // stats with Imports / Imported By chips. The footer shows the
 // unresolved-import share. Not measured: the Classes table (no class metrics
-// in the schema); the Layer stat comes from folder conventions or is "—"; the
-// AI module summary waits for Epic 12.
+// in the schema); the Layer stat comes from folder conventions or is "—". The
+// inspector's AI block shows the module summary (epic 12 FR-080) with
+// provider, model, commit and date, and Regenerate (components/ModuleSummaryBlock.vue).
 // C4 · Containers is out of the PRD and stays on sample data with the
 // Prototype banner. See docs/Architecture/prototype-port.md.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
@@ -23,6 +24,7 @@ import {
 } from '../lib/moduleGraphModel.js';
 import { layoutModuleGraph } from '../lib/moduleLayout.js';
 import OmBadge from '../components/ds/OmBadge.vue';
+import ModuleSummaryBlock from '../components/ModuleSummaryBlock.vue';
 import OmPrototypeBanner from '../components/ds/OmPrototypeBanner.vue';
 
 const store = useInsightStore();
@@ -328,10 +330,7 @@ const chipStyle = 'font-family:var(--font-mono);font-size:.68rem;padding:2px 8px
             <span style="font-size:.62rem;color:var(--om-text-muted)">Class metrics (DIT, NOC, LCOM) are not part of this analysis yet.</span>
           </div>
           <div style="padding:14px 16px">
-            <div style="border:1px dashed var(--ai-line);background:var(--ai-bg);border-radius:6px;padding:12px;display:flex;flex-direction:column;gap:6px">
-              <span style="display:flex;align-items:center;gap:4px;font-size:.6rem;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--ai)"><span class="mdi mdi-creation"></span>Module summary · AI</span>
-              <span style="font-size:.74rem;line-height:1.55;color:var(--om-text-muted)">Not generated. AI module summaries are not available yet.</span>
-            </div>
+            <ModuleSummaryBlock :module-path="insp.path" />
           </div>
         </template>
       </div>

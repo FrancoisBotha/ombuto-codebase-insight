@@ -4,14 +4,18 @@
 // the Outbound Guard section are real (epic 11, GUARD-006): see components/settings/.
 // Ignored Paths is not here: it is per repository and lives in the Repository
 // Settings panel (components/shell/RepoSettingsPanel.vue, epic 15 §14).
+// Analysis → "Module summaries (LLM)" (epic 12 FR-079) is real: off by default,
+// saved in main, with the count / time / cost estimate for the open commit.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { usePrivacyStore } from '../stores/privacyStore.js';
 import {
   SETTINGS_TOGGLES, SETTINGS_CLIS, SETTINGS_PROVIDERS, SETTINGS_LANGS, SETTINGS_THEMES, SETTINGS_SWATCHES, SETTINGS_KEYS,
   getOnlineLookups, saveOnlineLookups, getSecretScan, saveSecretScan, fetchProviderSettings, saveProviderSettings,
+  getModuleSummaries, saveModuleSummaries, fetchModuleSummaryEstimate,
 } from '../data/insightData.js';
 import { localBadge } from '../lib/localAiModel.js';
+import { SUMMARIES_SETTING_LABEL, summaryEstimateView } from '../lib/moduleSummaryModel.js';
 import { privacyBadge, privacyModeFromState, privacyPanels } from '../lib/privacyModel.js';
 import { tabForActiveProvider, activeProviderForTab } from '../lib/remoteAiModel.js';
 import LocalEmbeddedPane from '../components/settings/LocalEmbeddedPane.vue';
@@ -151,6 +155,37 @@ async function toggleSecretScan() {
 }
 const secretScanToggle = computed(() => ({ bg: secretScan.value ? 'var(--om-teal-btn)' : 'var(--om-gray-500)', kl: secretScan.value ? '16px' : '2px' }));
 
+// --- Analysis → Module summaries (LLM) (epic 12 FR-079, §10) ---
+// App-wide switch persisted in main; off by default. Applies from the next run.
+// The estimate (modules without a summary for the open commit, rough time, and
+// rough cost for a remote provider) is shown before the first enabled run.
+const moduleSummaries = ref(false);
+const moduleSummariesSaving = ref(false);
+const summaryEstimate = ref(null);
+getModuleSummaries().then((value) => { moduleSummaries.value = value; });
+fetchModuleSummaryEstimate().then((e) => { summaryEstimate.value = e; });
+
+async function toggleModuleSummaries() {
+  if (moduleSummariesSaving.value) return;
+  const next = !moduleSummaries.value;
+  moduleSummariesSaving.value = true;
+  try {
+    const saved = await saveModuleSummaries(next);
+    if (saved === null) {
+      store.toast('Could not save the module summaries setting');
+      return;
+    }
+    moduleSummaries.value = saved;
+  } finally {
+    moduleSummariesSaving.value = false;
+  }
+}
+const moduleSummariesToggle = computed(() => ({ bg: moduleSummaries.value ? 'var(--om-teal-btn)' : 'var(--om-gray-500)', kl: moduleSummaries.value ? '16px' : '2px' }));
+const estimateView = computed(() => {
+  const badge = privacyBadge(activeMode.value);
+  return summaryEstimateView(summaryEstimate.value, { remote: badge.remote, providerLabel: badge.label });
+});
+
 const st = computed(() => {
   const theme = store.theme;
   const tg = S.tg || SETTINGS_TOGGLES;
@@ -191,7 +226,7 @@ const st = computed(() => {
     sent: panels.value.sent,
     dest: !privacy.mode && S.llm === 'cli' ? 'the CLI’s own provider (' + ((S.cli || 'claude') === 'codex' ? 'OpenAI' : 'Anthropic') + '), under your existing CLI login' : panels.value.dest,
     never: panels.value.never,
-    tHistory: T('history'), tSummaries: T('summaries'), tBranch: T('branch'),
+    tHistory: T('history'), tBranch: T('branch'),
     langs: SETTINGS_LANGS.map(([l, cnt, on]) => ({ l, c: cnt, ic: on ? 'mdi-checkbox-marked' : 'mdi-checkbox-blank-outline', fg: on ? 'var(--om-mint)' : 'var(--om-text-muted)' })),
     themes: SETTINGS_THEMES.map(([id, l, ic]) => {
       const on = id === theme;
@@ -282,7 +317,17 @@ const knobStyle = (t) => ({ position: 'absolute', top: '2px', left: t.kl, width:
             <span v-if="onlineLookups" data-online-lookups-note style="display:flex;align-items:center;gap:6px;font-size:.7rem;color:var(--om-tone-blue-fg)"><span class="mdi mdi-earth"></span>{{ ONLINE_LOOKUPS_NOTE }}</span>
           </div>
           <div data-secret-scan style="padding:12px 14px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--om-border)"><span style="flex:1;font-size:.8rem;color:var(--om-text)">Scan for secrets <span style="color:var(--om-text-muted);font-size:.72rem">— known key and token patterns, results stay local</span></span><div data-secret-scan-toggle role="switch" :aria-checked="String(secretScan)" aria-label="Scan for secrets" @click="toggleSecretScan" :style="toggleStyle(secretScanToggle)"><div :style="knobStyle(secretScanToggle)"></div></div></div>
-          <div style="padding:12px 14px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--om-border)"><span style="flex:1;font-size:.8rem;color:var(--om-text)">Write module summaries after indexing <span style="color:var(--ai);font-size:.72rem">— uses the LLM</span></span><div @click="st.tSummaries.pick" :style="toggleStyle(st.tSummaries)"><div :style="knobStyle(st.tSummaries)"></div></div></div>
+          <div data-module-summaries style="padding:12px 14px;display:flex;flex-direction:column;gap:6px;border-bottom:1px solid var(--om-border)">
+            <div style="display:flex;align-items:center;gap:10px"><span style="flex:1;font-size:.8rem;color:var(--om-text)">{{ SUMMARIES_SETTING_LABEL }} <span style="color:var(--ai);font-size:.72rem">— writes one AI summary per module after indexing, using the LLM provider</span></span><div data-module-summaries-toggle role="switch" :aria-checked="String(moduleSummaries)" :aria-label="SUMMARIES_SETTING_LABEL" @click="toggleModuleSummaries" :style="toggleStyle(moduleSummariesToggle)"><div :style="knobStyle(moduleSummariesToggle)"></div></div></div>
+            <div data-module-summaries-estimate style="display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;font-size:.7rem;color:var(--om-text-muted)">
+              <span style="display:flex;align-items:center;gap:5px;color:var(--om-text-value)"><span class="mdi mdi-cube-outline"></span>{{ estimateView.countText }}</span>
+              <span v-if="estimateView.timeText" data-estimate-time><span class="mdi mdi-timer-outline"></span> {{ estimateView.timeText }}</span>
+              <span v-if="estimateView.costText" data-estimate-cost><span class="mdi mdi-cash"></span> {{ estimateView.costText }}</span>
+              <span v-if="estimateView.tokensText" style="font-family:var(--font-mono);font-size:.64rem">{{ estimateView.tokensText }}</span>
+              <span v-if="estimateView.timeText" style="font-size:.64rem">Rough estimate for the open commit.</span>
+            </div>
+            <span v-if="estimateView.remoteNote" data-module-summaries-remote style="display:flex;align-items:flex-start;gap:6px;padding:6px 10px;border-radius:6px;background:var(--om-tone-yellow-bg);color:var(--om-tone-yellow-fg);font-size:.7rem;line-height:1.45"><span class="mdi mdi-alert-outline"></span>{{ estimateView.remoteNote }}</span>
+          </div>
           <div style="padding:12px 14px;display:flex;align-items:center;gap:10px"><span style="flex:1;font-size:.8rem;color:var(--om-text)">Re-analyse automatically on branch switch</span><div @click="st.tBranch.pick" :style="toggleStyle(st.tBranch)"><div :style="knobStyle(st.tBranch)"></div></div></div>
         </div>
       </div>

@@ -22,8 +22,9 @@
 // Files at a finding's line from the Secrets tab) shows a finding panel with
 // the rule and the masked preview only; the code pane itself still shows the
 // file as committed. Files without findings get no secret gutter.
-// The AI summary arrives in a later epic; its panel shows "Not analysed yet"
-// (FR-010).
+// The Summary tab shows the AI summary of the file's module (epic 12 FR-080)
+// with provider, model, commit and date and Regenerate, or a Generate action
+// when the module has none (components/ModuleSummaryBlock.vue).
 // Folder rows offer "Exclude from analysis" (epic 15 FR-097): a hover icon and
 // a context-menu item append '<folder>/' to the open repo's exclusions and
 // toast "Re-analyse now" (the ⌘R refresh flow). File rows have no such action.
@@ -35,6 +36,7 @@ import OmBadge from '../components/ds/OmBadge.vue';
 import CodeView from '../components/CodeView.vue';
 import { tabs } from '../lib/viewHelpers.js';
 import HistoryUnavailable from '../components/HistoryUnavailable.vue';
+import ModuleSummaryBlock from '../components/ModuleSummaryBlock.vue';
 import {
   fetchFileTree, fetchFileContent, fetchFileMetrics, fetchFileHistory, fetchHistoryStatus, fetchBlameStrip, fetchFileDependencies, fetchFileSecretLines,
   getExclusions, setExclusions, createPathMatcher,
@@ -53,7 +55,6 @@ const DASH = '—';
 const PANEL_HINTS = {
   metrics: 'Function metrics and complexity come from the syntax tree once code analysis runs.',
   deps: 'Imports and importers come from the module graph once code analysis runs.',
-  summary: 'AI file summaries arrive with AI enrichment.',
 };
 
 const store = useInsightStore();
@@ -232,6 +233,7 @@ const fl = computed(() => {
     isMetrics: ftab === 'metrics',
     isHistory: ftab === 'history',
     isDeps: ftab === 'deps',
+    isSummary: ftab === 'summary',
     panelHint: PANEL_HINTS[ftab] || PANEL_HINTS.metrics,
   };
 });
@@ -298,6 +300,14 @@ const fd = computed(() => {
   const v = fileDependencyView(D);
   const open = (r) => ({ ...r, pick: () => store.setState({ fsel: r.path, ftab: 'deps' }) });
   return { ...v, imports: v.imports.map(open), importers: v.importers.map(open) };
+});
+// Summary tab (FR-080): the open file's module, from metric_file or the
+// dependencies answer; null until Transform has assigned the file a module.
+const fileModule = computed(() => {
+  const fromMetrics = metrics.value?.file?.modulePath;
+  if (fromMetrics) return fromMetrics;
+  const D = deps.value && deps.value.path === S.fsel ? deps.value : null;
+  return D?.modulePath || null;
 });
 const askFile = () => store.askAbout(S.fsel);
 const openEditor = () => store.toast('Open in Editor is not available yet');
@@ -465,6 +475,10 @@ const collapseAll = () => store.setState({ topen: Object.fromEntries(allDirs(tre
                 </div>
                 <span v-if="!fd.importers.length" style="font-size:.7rem;color:var(--om-text-muted)">No importers: no other file in this repository imports this one.</span>
               </div>
+            </div>
+            <div v-else-if="fl.isSummary && S.fsel" data-test="fl-summary" style="display:flex;flex-direction:column;gap:8px">
+              <span v-if="fileModule" style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Module · <span style="font-family:var(--font-mono);text-transform:none;letter-spacing:0">{{ fileModule }}</span></span>
+              <ModuleSummaryBlock :module-path="loading ? null : fileModule" />
             </div>
             <div v-else style="display:flex;flex-direction:column;align-items:center;gap:6px;padding:28px 12px;text-align:center">
               <span class="mdi mdi-flask-empty-outline" style="font-size:1.4rem;color:var(--om-text-placeholder)"></span>

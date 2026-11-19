@@ -6,17 +6,23 @@
 // unreadable (epic 3 FR-023) a card explains why and "Continue Without
 // History" goes on to the complexity-only results. "Fetch Full History"
 // stays disabled: the app never modifies the repository.
+// AI enrichment (epic 12 FR-079) is the optional LLM stage: it reads "Off in
+// Settings" with the skip reason while "Module summaries (LLM)" is off.
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
 import { stageFraction, shortSha, formatElapsed } from '../lib/indexingModel.js';
 import { historyIssue, HISTORY_UNAVAILABLE } from '../lib/historyModel.js';
+import { aiStageLabels } from '../lib/moduleSummaryModel.js';
+import { getModuleSummaries } from '../data/insightData.js';
 import OmButton from '../components/ds/OmButton.vue';
 
 const store = useInsightStore();
 const repoStore = useRepoStore();
 
 const LOG_LINES = 8;
+/** The "Module summaries (LLM)" setting (null until main answers). */
+const summariesOn = ref(null);
 const now = ref(Date.now());
 let ticker = null;
 
@@ -49,12 +55,13 @@ const idx = computed(() => {
   const stages = run.stages.map((s) => {
     const st = STATUS[s.status] || STATUS.pending;
     const noHistory = s.id === 'extract_history' && issue !== null && s.status === 'skipped';
+    const ai = aiStageLabels(s, { enabled: summariesOn.value });
     return {
       ...s,
       w: (stageFraction(s) * 100).toFixed(1) + '%',
       count: count(s),
-      unitLabel: noHistory ? HISTORY_UNAVAILABLE : s.status === 'skipped' ? 'not built yet' : s.unit || '',
-      note: s.status === 'running' && s.message ? s.message : null,
+      unitLabel: ai ? ai.unitLabel : noHistory ? HISTORY_UNAVAILABLE : s.status === 'skipped' ? 'not built yet' : s.unit || '',
+      note: ai ? ai.note : s.status === 'running' && s.message ? s.message : null,
       icon: st.icon,
       iconFg: st.fg,
       barFg: s.status === 'failed' ? 'var(--om-danger)' : s.optional ? 'var(--om-indigo)' : s.status === 'done' ? 'var(--om-mint)' : 'var(--om-teal)',
@@ -86,6 +93,7 @@ const FETCH_TIP = 'Codebase Insight never modifies your repository. Fetch the fu
 
 onMounted(() => {
   repoStore.ensureRun();
+  getModuleSummaries().then((on) => { summariesOn.value = on; });
   ticker = setInterval(() => { now.value = Date.now(); }, 1000);
 });
 onBeforeUnmount(() => clearInterval(ticker));
