@@ -12,6 +12,13 @@
 //   loadError      message thrown by loadModel
 //   generateError  message thrown by prompt()
 //   cpuMathCores   physical cores reported by the runtime
+//   embeddingDims  length of the vectors an embedding context returns (SEMRET-002)
+//   embedMs        delay per getEmbeddingFor call
+//   embedError     message thrown by getEmbeddingFor
+//
+// calls.log records 'prompt:start' / 'prompt:end' / 'embed:<text>' in the
+// order they happen, so tests can check that generate runs before queued
+// embed batches.
 
 export function createFakeLlama({
   gpu = 'vulkan',
@@ -22,8 +29,21 @@ export function createFakeLlama({
   loadError = null,
   generateError = null,
   cpuMathCores = 8,
+  embeddingDims = 768,
+  embedMs = 0,
+  embedError = null,
 } = {}) {
-  const calls = { getLlama: [], loadModel: [], createContext: [], prompt: [], setChatHistory: [], dispose: [] };
+  const calls = {
+    getLlama: [],
+    loadModel: [],
+    createContext: [],
+    createEmbeddingContext: [],
+    embed: [],
+    prompt: [],
+    setChatHistory: [],
+    dispose: [],
+    log: [],
+  };
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
   class LlamaChatSession {
@@ -37,6 +57,14 @@ export function createFakeLlama({
     }
     async prompt(text, options) {
       calls.prompt.push({ text, options, history: this.history });
+      calls.log.push('prompt:start');
+      try {
+        return await this.#run(options);
+      } finally {
+        calls.log.push('prompt:end');
+      }
+    }
+    async #run(options) {
       if (generateError) throw new Error(generateError);
       const { signal, onTextChunk, maxTokens = Infinity } = options;
       if (firstTokenMs) await sleep(firstTokenMs);
@@ -84,8 +112,32 @@ export function createFakeLlama({
         async loadModel(opts) {
           calls.loadModel.push(opts);
           if (loadError) throw new Error(loadError);
+          const modelPath = opts.modelPath;
           return {
-            path: opts.modelPath,
+            path: modelPath,
+            embeddingVectorSize: embeddingDims,
+            trainContextSize: 8192,
+            // One token per whitespace-separated word.
+            tokenize: (text) => text.split(/\s+/).filter(Boolean),
+            detokenize: (tokens) => tokens.join(' '),
+            async createEmbeddingContext(ctxOpts) {
+              calls.createEmbeddingContext.push({ modelPath, ...ctxOpts });
+              return {
+                async getEmbeddingFor(input) {
+                  const text = Array.isArray(input) ? input.join(' ') : input;
+                  calls.embed.push({ modelPath, input });
+                  calls.log.push(`embed:${text}`);
+                  if (embedMs) await sleep(embedMs);
+                  if (embedError) throw new Error(embedError);
+                  // A deterministic, not-normalised vector: the host must normalise it.
+                  const seed = [...text].reduce((a, c) => a + c.charCodeAt(0), 1);
+                  return { vector: Array.from({ length: embeddingDims }, (_, i) => ((seed * (i + 1)) % 17) + 1) };
+                },
+                async dispose() {
+                  calls.dispose.push('embeddingContext');
+                },
+              };
+            },
             async createContext(ctxOpts) {
               calls.createContext.push(ctxOpts);
               return {

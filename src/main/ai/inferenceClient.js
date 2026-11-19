@@ -12,6 +12,9 @@
 //   token the runtime is still evaluating the prompt and ignores the signal,
 //   so the host is killed and restarted instead (ASK-001 recommendation). If
 //   an abort is not acknowledged within `cancelKillMs`, the host is killed too.
+// - embed(texts) (epic 16 SEMRET-002) sends a batch to the host's embed op and
+//   returns Float32Array vectors of the embedding model's dimension. The host
+//   runs batches behind any generate request (embedding yields to Ask).
 //
 // Pure of Electron: main injects `fork` (a utilityProcess.fork wrapper); tests
 // inject a fake child that runs the host in-process.
@@ -19,6 +22,7 @@ import {
   INFERENCE_ERROR,
   INFERENCE_MSG,
   INFERENCE_OP,
+  isEmbedResult,
   isOutOfMemoryMessage,
   unwrapMessage,
 } from '../../shared/inferenceProtocol.js';
@@ -46,12 +50,21 @@ const errorMessage = (err) => (err instanceof Error ? err.message || String(err)
 const withoutUndefined = (obj) => Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined));
 
 /**
+ * @typedef {object} EmbeddingModelRef
+ * @property {string} modelPath     the local GGUF file
+ * @property {number} [dimensions]  the registry's vector length; embed() checks every vector against it
+ * @property {{cpuOnly?: boolean, contextSize?: number, threads?: number}} [options]
+ */
+
+/**
  * @param {object} deps
  * @param {() => {on: Function, postMessage: Function, kill: Function, pid?: number}} deps.fork
  * @param {number} [deps.cancelKillMs]
  * @param {number} [deps.readyTimeoutMs]
  * @param {(event: {code: number|null, expected: boolean, oom: boolean, message: string}) => void} [deps.onHostExit]
  * @param {(...args: any[]) => void} [deps.log]
+ * @param {() => (EmbeddingModelRef | null | Promise<EmbeddingModelRef | null>)} [deps.resolveEmbeddingModel]
+ *   the embedding model embed() uses when the call names none (SEMRET-002); null when none is downloaded
  */
 export function createInferenceClient({
   fork,
@@ -59,6 +72,7 @@ export function createInferenceClient({
   readyTimeoutMs = DEFAULT_READY_TIMEOUT_MS,
   onHostExit,
   log = console.error,
+  resolveEmbeddingModel,
 } = {}) {
   if (typeof fork !== 'function') throw new TypeError('createInferenceClient needs fork()');
 
@@ -279,6 +293,45 @@ export function createInferenceClient({
     generate(messages, { format, maxTokens, temperature, onToken } = {}) {
       const { id, promise } = request(INFERENCE_OP.GENERATE, { messages, format, maxTokens, temperature }, { onToken });
       return { id, result: promise };
+    },
+
+    /**
+     * Embeds a batch of texts with the embedding model (SEMRET-002) and
+     * resolves with one unit-length Float32Array per text, each of the
+     * model's dimension. The host loads the model on demand and runs the
+     * batch behind any generate request (embedding yields to Ask).
+     * @param {string[]} texts
+     * @param {{modelPath?: string, dimensions?: number, options?: object, maxTokens?: number}} [opts]
+     *   modelPath / dimensions / options override resolveEmbeddingModel()
+     * @returns {Promise<Float32Array[]>}
+     */
+    async embed(texts, { modelPath, dimensions, options, maxTokens } = {}) {
+      if (!Array.isArray(texts) || !texts.every((t) => typeof t === 'string')) {
+        throw new InferenceError('embed needs an array of strings', { code: INFERENCE_ERROR.BAD_REQUEST });
+      }
+      if (texts.length === 0) return [];
+      let ref = modelPath ? { modelPath, dimensions, options } : null;
+      if (!ref) {
+        const resolved = typeof resolveEmbeddingModel === 'function' ? await resolveEmbeddingModel() : null;
+        if (resolved?.modelPath) ref = { ...resolved, dimensions: dimensions ?? resolved.dimensions, options: options ?? resolved.options };
+      }
+      if (!ref?.modelPath) {
+        throw new InferenceError('No embedding model is downloaded.', { code: INFERENCE_ERROR.NO_MODEL });
+      }
+      const result = await request(INFERENCE_OP.EMBED, {
+        texts,
+        modelPath: ref.modelPath,
+        maxTokens,
+        options: ref.options,
+      }).promise;
+      const expected = Number.isSafeInteger(ref.dimensions) && ref.dimensions > 0 ? ref.dimensions : result?.dimensions;
+      if (!isEmbedResult({ vectors: result?.vectors, dimensions: expected }) || result.vectors.length !== texts.length) {
+        throw new InferenceError(
+          `The embedding model returned vectors that do not match its dimension (${expected ?? 'unknown'}).`,
+          { code: INFERENCE_ERROR.EMBED_FAILED },
+        );
+      }
+      return result.vectors.map((v) => Float32Array.from(v));
     },
 
     /** Stops generation `id`. Returns false when it is unknown or already finished. */

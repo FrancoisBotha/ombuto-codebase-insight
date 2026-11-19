@@ -2,6 +2,14 @@
 // the app as resources/models/registry.json. It is the allow-list for model
 // downloads (NFR-027): only its URLs are ever fetched, and every file is
 // checked against its SHA-256 before it is used.
+//
+// Two kinds of model (epic 16 SEMRET-002):
+//   models           chat models for Ask (kind 'chat', the default when absent).
+//                    The chat model pickers list only these.
+//   embeddingModels  embedding models for semantic retrieval (kind 'embedding',
+//                    with `dimensions`). Optional; an empty list when absent.
+// Ids, URLs and file names are unique across both lists, and both are on the
+// download allow-list: findModel / findModelByUrl search both.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,6 +19,8 @@ export const REGISTRY_PATH = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   '../../../resources/models/registry.json',
 );
+
+export const MODEL_KIND = Object.freeze({ CHAT: 'chat', EMBEDDING: 'embedding' });
 
 const SHA256_RE = /^[0-9a-f]{64}$/;
 const ID_RE = /^[a-z0-9][a-z0-9._-]*$/;
@@ -78,13 +88,18 @@ export function validateRegistry(json, { allowInsecureHttp = false, requireHuggi
     return { ok: false, errors: ['registry.models must be a non-empty array'] };
   }
 
+  if (json.embeddingModels !== undefined && !Array.isArray(json.embeddingModels)) {
+    return { ok: false, errors: ['registry.embeddingModels must be an array when present'] };
+  }
+
   const ids = new Set();
   const urls = new Set();
   const filenames = new Set();
   let defaults = 0;
+  let embeddingDefaults = 0;
 
-  json.models.forEach((model, index) => {
-    const at = `models[${index}]${isPlainObject(model) && isNonEmptyString(model.id) ? ` (${model.id})` : ''}`;
+  const checkModel = (list, kind) => (model, index) => {
+    const at = `${list}[${index}]${isPlainObject(model) && isNonEmptyString(model.id) ? ` (${model.id})` : ''}`;
     if (!isPlainObject(model)) {
       errors.push(`${at} must be an object`);
       return;
@@ -118,14 +133,27 @@ export function validateRegistry(json, { allowInsecureHttp = false, requireHuggi
     }
 
     if (!isNonEmptyString(model.licence)) errors.push(`${at}.licence is required`);
-    if (!isPositiveInt(model.minRamMb)) errors.push(`${at}.minRamMb must be a positive integer`);
     if (!isPositiveInt(model.contextLength)) errors.push(`${at}.contextLength must be a positive integer`);
 
     if (model.default !== undefined && typeof model.default !== 'boolean') errors.push(`${at}.default must be a boolean`);
-    if (model.default === true) defaults += 1;
-  });
+
+    if (kind === MODEL_KIND.CHAT) {
+      if (model.kind !== undefined && model.kind !== MODEL_KIND.CHAT) errors.push(`${at}.kind must be 'chat' (embedding models go in embeddingModels)`);
+      if (!isPositiveInt(model.minRamMb)) errors.push(`${at}.minRamMb must be a positive integer`);
+      if (model.default === true) defaults += 1;
+    } else {
+      if (model.kind !== MODEL_KIND.EMBEDDING) errors.push(`${at}.kind must be 'embedding'`);
+      if (!isPositiveInt(model.dimensions)) errors.push(`${at}.dimensions must be a positive integer`);
+      if (model.minRamMb !== undefined && !isPositiveInt(model.minRamMb)) errors.push(`${at}.minRamMb must be a positive integer`);
+      if (model.default === true) embeddingDefaults += 1;
+    }
+  };
+
+  json.models.forEach(checkModel('models', MODEL_KIND.CHAT));
+  (json.embeddingModels ?? []).forEach(checkModel('embeddingModels', MODEL_KIND.EMBEDDING));
 
   if (defaults !== 1) errors.push(`registry must mark exactly one model as default (found ${defaults})`);
+  if (embeddingDefaults > 1) errors.push(`registry must mark at most one embedding model as default (found ${embeddingDefaults})`);
   return { ok: errors.length === 0, errors };
 }
 
@@ -136,8 +164,14 @@ export function validateRegistry(json, { allowInsecureHttp = false, requireHuggi
 export function assertRegistry(json, options) {
   const { ok, errors } = validateRegistry(json, options);
   if (!ok) throw new TypeError(`Invalid model registry:\n- ${errors.join('\n- ')}`);
-  const models = json.models.map((model) => Object.freeze({ ...model, default: model.default === true }));
-  return Object.freeze({ schemaVersion: json.schemaVersion ?? 1, models: Object.freeze(models) });
+  const freeze = (kind) => (model) => Object.freeze({ ...model, kind, default: model.default === true });
+  const models = json.models.map(freeze(MODEL_KIND.CHAT));
+  const embeddingModels = (json.embeddingModels ?? []).map(freeze(MODEL_KIND.EMBEDDING));
+  return Object.freeze({
+    schemaVersion: json.schemaVersion ?? 1,
+    models: Object.freeze(models),
+    embeddingModels: Object.freeze(embeddingModels),
+  });
 }
 
 /** Reads and validates the bundled registry (or `file`). */
@@ -145,15 +179,36 @@ export function loadRegistry(file = REGISTRY_PATH) {
   return assertRegistry(JSON.parse(fs.readFileSync(file, 'utf8')));
 }
 
+/** Every model of either kind (the download allow-list). */
+export const allModels = (registry) => [...registry.models, ...(registry.embeddingModels ?? [])];
+
+/** A chat or embedding model by id. */
 export function findModel(registry, id) {
+  return allModels(registry).find((model) => model.id === id) ?? null;
+}
+
+/** A chat model by id; null for embedding models. */
+export function findChatModel(registry, id) {
   return registry.models.find((model) => model.id === id) ?? null;
+}
+
+/** An embedding model by id; null for chat models. */
+export function findEmbeddingModel(registry, id) {
+  return (registry.embeddingModels ?? []).find((model) => model.id === id) ?? null;
 }
 
 /** Exact match only: the allow-list is the literal URL set of the registry. */
 export function findModelByUrl(registry, url) {
-  return registry.models.find((model) => model.url === url) ?? null;
+  return allModels(registry).find((model) => model.url === url) ?? null;
 }
 
+/** The default chat model. */
 export function getDefaultModel(registry) {
   return registry.models.find((model) => model.default) ?? registry.models[0];
+}
+
+/** The default embedding model, else the first; null when the registry lists none. */
+export function getDefaultEmbeddingModel(registry) {
+  const list = registry.embeddingModels ?? [];
+  return list.find((model) => model.default) ?? list[0] ?? null;
 }

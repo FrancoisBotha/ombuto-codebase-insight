@@ -4,6 +4,10 @@
 // main → host   { type: 'request', op, id, ...payload }
 //   op 'load'      { modelPath, options: { cpuOnly?, contextSize?, threads?, modelContextLength?, modelSizeBytes? } }
 //   op 'generate'  { messages: [{ role: 'system'|'user'|'assistant', content }], format?, maxTokens?, temperature? }
+//   op 'embed'     { texts: string[], modelPath, maxTokens?, options?: { cpuOnly?, contextSize?, threads? } }
+//                  a batch of texts -> one vector each (epic 16 SEMRET-002). The
+//                  host loads the embedding model at modelPath on demand, beside
+//                  the chat model, and keeps it resident.
 //   op 'cancel'    { targetId }   the id of the generate request to stop
 //   op 'unload'    {}
 //   op 'status'    {}
@@ -12,10 +16,15 @@
 //   { type: 'ready', pid }                          once, when the host is listening
 //   { type: 'token', id, text }                     streamed text for generate request `id`
 //   { type: 'result', id, op, result }              a request finished
+//     embed result: { vectors: number[][] (unit length), dimensions, modelPath,
+//                     tokens: number[], truncated, durationMs }
 //   { type: 'error', id, op, code, message }        a request failed (id is null for unparseable requests)
 //
 // Every request has a unique string id; every reply echoes it. The host
-// holds at most one model and runs at most one generation at a time.
+// holds at most one chat model (plus one embedding model) and runs at most
+// one generation at a time. Generate requests take priority over embed
+// batches: a queued batch waits, and a running batch pauses between texts,
+// while any generate is pending (embedding yields to Ask).
 
 export const INFERENCE_MSG = Object.freeze({
   READY: 'ready',
@@ -28,6 +37,7 @@ export const INFERENCE_MSG = Object.freeze({
 export const INFERENCE_OP = Object.freeze({
   LOAD: 'load',
   GENERATE: 'generate',
+  EMBED: 'embed',
   CANCEL: 'cancel',
   UNLOAD: 'unload',
   STATUS: 'status',
@@ -40,11 +50,41 @@ export const INFERENCE_ERROR = Object.freeze({
   BUSY: 'busy',
   LOAD_FAILED: 'load_failed',
   GENERATE_FAILED: 'generate_failed',
+  EMBED_FAILED: 'embed_failed',
   OOM: 'oom',
   HOST_EXITED: 'host_exited',
   HOST_START_FAILED: 'host_start_failed',
   DISPOSED: 'disposed',
 });
+
+/**
+ * Embedding defaults measured in SEMRET-001: a 2048-token context, and chunks
+ * capped at 512 tokens before they are embedded.
+ */
+export const EMBED_DEFAULTS = Object.freeze({ contextSize: 2048, maxTokens: 512 });
+
+const isFiniteNumber = (x) => typeof x === 'number' && Number.isFinite(x);
+
+/** True for an embed request payload: `texts` is an array of strings and `modelPath` a non-empty string. */
+export function isEmbedRequest(msg) {
+  return (
+    msg !== null &&
+    typeof msg === 'object' &&
+    Array.isArray(msg.texts) &&
+    msg.texts.every((t) => typeof t === 'string') &&
+    typeof msg.modelPath === 'string' &&
+    msg.modelPath !== ''
+  );
+}
+
+/** True for an embed result: every vector is `dimensions` finite numbers long. */
+export function isEmbedResult(result) {
+  if (result === null || typeof result !== 'object') return false;
+  if (!Number.isSafeInteger(result.dimensions) || result.dimensions <= 0 || !Array.isArray(result.vectors)) return false;
+  return result.vectors.every(
+    (v) => v != null && typeof v.length === 'number' && v.length === result.dimensions && Array.prototype.every.call(v, isFiniteNumber),
+  );
+}
 
 /** The host's entry file, relative to the repo / app root. */
 export const INFERENCE_HOST_ENTRY = 'src/inference/host.js';

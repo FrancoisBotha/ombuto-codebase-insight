@@ -45,7 +45,7 @@ import { getQualityStats, getDuplication, getDeadCode, getSmells, getDocsTodos, 
 import { getDependencySummary, getDependencies, getDependencyAdvisories, getDependencyUsage } from './queries/dependencyQueries.js';
 import { getSecretFindings, getFileSecretLines } from './queries/secretQueries.js';
 import { createModelDownloader } from './models/modelDownloader.js';
-import { openModelStore } from './models/modelStore.js';
+import { MODEL_STATE, openModelStore } from './models/modelStore.js';
 import { openProviderSettingsStore } from './settings/providerSettingsStore.js';
 import { openApiKeyStore } from './settings/apiKeyStore.js';
 import { openGuardSettingsStore } from './settings/guardSettingsStore.js';
@@ -707,6 +707,12 @@ async function createAiServices(userDataPath) {
       utilityProcess.fork(path.join(__dirname, '../inference/host.js'), [], {
         serviceName: 'insight-inference',
       }),
+    // embed(texts) uses the registry's embedding model once it is downloaded and verified (SEMRET-002).
+    resolveEmbeddingModel: () => {
+      const model = modelStore.getEmbeddingModel();
+      if (!model || model.state !== MODEL_STATE.READY) return null;
+      return { modelPath: model.path, dimensions: model.dimensions, options: { cpuOnly: providerSettings.getCpuOnly() } };
+    },
   });
   const embedded = createEmbeddedProvider({
     client: inferenceClient,

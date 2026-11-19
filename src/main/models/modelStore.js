@@ -10,6 +10,12 @@
 //                   current registry hash, or changed since
 //   not_downloaded  no model file (a resumable .partial may exist)
 //
+// Embedding models (epic 16 SEMRET-002) share the download, verify and
+// delete paths, but are kept apart from the chat models: listModels() (the
+// chat model pickers) lists chat models only, listEmbeddingModels() and
+// getEmbeddingModel() the embedding models, and only a chat model can be the
+// active model.
+//
 // `createModelStore` takes any object with `get`/`set` so unit tests can use
 // an in-memory store; `openModelStore` wires the real electron-store.
 
@@ -17,7 +23,15 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import { findModel, getDefaultModel, loadRegistry, modelFilename } from './modelRegistry.js';
+import {
+  MODEL_KIND,
+  findChatModel,
+  findModel,
+  getDefaultEmbeddingModel,
+  getDefaultModel,
+  loadRegistry,
+  modelFilename,
+} from './modelRegistry.js';
 
 const KEY = 'models';
 
@@ -110,17 +124,26 @@ export function createModelStore({ store, modelsDir, registry, downloader } = {}
     return matches ? MODEL_STATE.READY : MODEL_STATE.CORRUPT;
   };
 
+  const rowFor = (model, extra) => {
+    const { file, partial } = filesFor(model);
+    const state = stateOf(model);
+    const downloadedBytes = statOrNull(file)?.size ?? statOrNull(partial)?.size ?? 0;
+    return { ...model, state, downloadedBytes, ...extra };
+  };
+
   return {
     registry: models,
 
-    /** The persisted active model, or the registry default when unset or no longer listed. */
+    /** The persisted active chat model, or the registry default when unset or no longer listed. */
     getActiveModelId() {
       const { activeModelId } = readAll();
-      return activeModelId && findModel(models, activeModelId) ? activeModelId : getDefaultModel(models).id;
+      return activeModelId && findChatModel(models, activeModelId) ? activeModelId : getDefaultModel(models).id;
     },
 
+    /** Makes a chat model the active one; an embedding model is refused. */
     setActiveModelId(modelId) {
-      requireModel(modelId);
+      const model = requireModel(modelId);
+      if (model.kind === MODEL_KIND.EMBEDDING) throw new TypeError(`"${modelId}" is an embedding model, not a chat model`);
       writeAll({ activeModelId: modelId });
       return modelId;
     },
@@ -130,15 +153,22 @@ export function createModelStore({ store, modelsDir, registry, downloader } = {}
       return stateOf(requireModel(modelId));
     },
 
-    /** Every registry model with its state, bytes on disk and whether it is active. */
+    /** Every chat model with its state, bytes on disk and whether it is active. Embedding models are not listed. */
     listModels() {
       const activeId = this.getActiveModelId();
-      return models.models.map((model) => {
-        const { file, partial } = filesFor(model);
-        const state = stateOf(model);
-        const downloadedBytes = statOrNull(file)?.size ?? statOrNull(partial)?.size ?? 0;
-        return { ...model, state, downloadedBytes, active: model.id === activeId };
-      });
+      return models.models.map((model) => rowFor(model, { active: model.id === activeId }));
+    },
+
+    /** Every embedding model with its state, bytes on disk and whether it is the one in use (the default). */
+    listEmbeddingModels() {
+      const inUse = getDefaultEmbeddingModel(models)?.id ?? null;
+      return (models.embeddingModels ?? []).map((model) => rowFor(model, { active: model.id === inUse }));
+    },
+
+    /** The embedding model in use with its state and local file path, or null when the registry lists none. */
+    getEmbeddingModel() {
+      const model = getDefaultEmbeddingModel(models);
+      return model ? rowFor(model, { active: true, path: filesFor(model).file }) : null;
     },
 
     /** Downloads through the downloader and records the file as verified on success. */

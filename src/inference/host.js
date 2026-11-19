@@ -1,12 +1,18 @@
 // Inference host (epic 10 ASK-003, NFR-026). Runs node-llama-cpp in its own
 // Electron utilityProcess, never in main or the renderer, and serves the
 // protocol in src/shared/inferenceProtocol.js: load, generate (streamed),
-// cancel, unload and status, each request tagged with an id.
+// embed, cancel, unload and status, each request tagged with an id.
 //
 // - One model at a time: loading another model disposes the current one
 //   first; loading the same model with the same options reuses it, so the
 //   model stays resident between questions.
 // - One generation at a time; a second generate is refused with 'busy'.
+// - Embed (epic 16 SEMRET-002): the embedding model named by the request
+//   loads on demand into its own slot beside the chat model and stays
+//   resident. Batches run one at a time, in order. Generate requests take
+//   priority: a queued batch does not start, and a running batch pauses
+//   between texts, while any generate is pending (embedding yields to Ask).
+//   Vectors are returned unit-normalised, so cosine is a dot product.
 // - Backend: node-llama-cpp's auto-detection (CUDA, Vulkan or Metal, else
 //   CPU), or CPU when the load asks for cpuOnly (FR-099). `build: 'never'`, so
 //   a machine with no matching prebuilt fails clearly instead of compiling
@@ -31,16 +37,31 @@ import {
   INFERENCE_ERROR,
   INFERENCE_MSG,
   INFERENCE_OP,
+  EMBED_DEFAULTS,
+  isEmbedRequest,
   isOutOfMemoryMessage,
   unwrapMessage,
 } from '../shared/inferenceProtocol.js';
-import { deriveRuntimeConfig } from './runtimeConfig.js';
+import { deriveRuntimeConfig, deriveThreads } from './runtimeConfig.js';
 
 const ROLES = new Set(['system', 'user', 'assistant']);
 const DEFAULT_MAX_TOKENS = 1024;
+/** A URL scheme of two or more letters (a Windows drive letter has one). Models load from local files only (NFR-030). */
+const URL_LIKE = /^[a-z][a-z0-9+.-]+:\/\//i;
+/** Tokens left for the BOS/EOS node-llama-cpp adds to each embedded text. */
+const EMBED_SPECIAL_TOKENS = 4;
 
 const errorMessage = (err) => (err instanceof Error ? err.message || String(err) : String(err));
 const isAbortError = (err) => err?.name === 'AbortError';
+const isPositiveInt = (x) => Number.isSafeInteger(x) && x > 0;
+
+/** Scales a vector to unit length (a zero vector stays zero). */
+export function normalizeVector(vector) {
+  let sum = 0;
+  for (const x of vector) sum += x * x;
+  const n = Math.sqrt(sum);
+  return n > 0 ? Array.from(vector, (x) => x / n) : Array.from(vector, () => 0);
+}
 
 class HostError extends Error {
   constructor(code, message) {
@@ -113,6 +134,20 @@ export function attachHost(port, { loadLlamaModule = () => import('node-llama-cp
   let running = null;
   /** Serialises load/unload so they never interleave. */
   let lifecycle = Promise.resolve();
+  /** @type {{modelPath: string, key: string, model: any, context: any, contextSize: number, threads: number, dimensions: number|null} | null} */
+  let embedLoaded = null;
+  /** The embedding step in progress; the embedding model is not disposed under it. */
+  let embedStep = Promise.resolve();
+  /** Embed batches waiting their turn, in arrival order. */
+  const embedQueue = [];
+  let embedPumping = false;
+  /** Generate requests received and not yet answered, including those waiting for a load. */
+  let generatesPending = 0;
+  let generateIdleWaiters = [];
+
+  /** Resolves once no generate request is pending: embedding yields to Ask. */
+  const generateIdle = () =>
+    generatesPending === 0 ? Promise.resolve() : new Promise((resolve) => generateIdleWaiters.push(resolve));
 
   const getModule = () => {
     llamaModulePromise ??= loadLlamaModule();
@@ -128,9 +163,19 @@ export function attachHost(port, { loadLlamaModule = () => import('node-llama-cp
     await current.model?.dispose?.();
   }
 
+  async function disposeEmbedding() {
+    await embedStep;
+    const current = embedLoaded;
+    embedLoaded = null;
+    if (!current) return;
+    await current.context?.dispose?.();
+    await current.model?.dispose?.();
+  }
+
   async function ensureLlama(cpuOnly) {
     if (llama && llama.cpuOnly === cpuOnly) return llama.instance;
     if (llama) {
+      await disposeEmbedding(); // it lives on the old backend; the next batch reloads it
       const old = llama.instance;
       llama = null;
       await old?.dispose?.();
@@ -226,6 +271,20 @@ export function attachHost(port, { loadLlamaModule = () => import('node-llama-cp
   }
 
   async function handleGenerate(msg) {
+    generatesPending += 1;
+    try {
+      await runGenerate(msg);
+    } finally {
+      generatesPending -= 1;
+      if (generatesPending === 0) {
+        const waiters = generateIdleWaiters;
+        generateIdleWaiters = [];
+        for (const resolve of waiters) resolve();
+      }
+    }
+  }
+
+  async function runGenerate(msg) {
     const { id } = msg;
     let parsed;
     try {
@@ -301,6 +360,154 @@ export function attachHost(port, { loadLlamaModule = () => import('node-llama-cp
     }
   }
 
+  async function doLoadEmbedding(modelPath, options) {
+    const contextSizeWanted = isPositiveInt(options.contextSize) ? options.contextSize : EMBED_DEFAULTS.contextSize;
+    const threadsWanted = isPositiveInt(options.threads) ? options.threads : null;
+    const key = JSON.stringify({ modelPath, contextSize: contextSizeWanted, threads: threadsWanted });
+    if (embedLoaded && embedLoaded.key === key) return embedLoaded;
+
+    await disposeEmbedding();
+    // Share the chat model's backend when there is one, so loading the
+    // embedding model never disposes the chat model.
+    const instance = llama ? llama.instance : await ensureLlama(options.cpuOnly === true);
+    const cores = Number.isFinite(instance.cpuMathCores) && instance.cpuMathCores > 0 ? instance.cpuMathCores : system.physicalCores();
+    const threads = threadsWanted ?? deriveThreads(cores);
+    const model = await instance.loadModel({ modelPath });
+    let context;
+    let contextSize;
+    try {
+      const trained = isPositiveInt(model.trainContextSize) ? model.trainContextSize : contextSizeWanted;
+      contextSize = Math.min(contextSizeWanted, trained);
+      context = await model.createEmbeddingContext({ contextSize, batchSize: contextSize, threads });
+    } catch (err) {
+      await model.dispose?.();
+      throw err;
+    }
+    embedLoaded = {
+      modelPath,
+      key,
+      model,
+      context,
+      contextSize,
+      threads,
+      dimensions: isPositiveInt(model.embeddingVectorSize) ? model.embeddingVectorSize : null,
+    };
+    return embedLoaded;
+  }
+
+  /** Embeds one text, capped at `cap` tokens. The embedding model is not disposed meanwhile. */
+  function embedOne(current, text, cap) {
+    const step = (async () => {
+      let tokens = current.model.tokenize(text);
+      const truncated = tokens.length > cap;
+      if (truncated) tokens = tokens.slice(0, cap);
+      const embedding = await current.context.getEmbeddingFor(tokens);
+      return { vector: normalizeVector(embedding.vector), tokenCount: tokens.length, truncated };
+    })();
+    embedStep = step.then(
+      () => {},
+      () => {},
+    );
+    return step;
+  }
+
+  function failEmbed(id, err, { loading }) {
+    const message = errorMessage(err);
+    if (isOutOfMemoryMessage(message)) {
+      fail(id, INFERENCE_OP.EMBED, INFERENCE_ERROR.OOM, `Out of memory while ${loading ? 'loading the embedding model' : 'embedding'}: ${message}`);
+    } else if (loading) {
+      fail(id, INFERENCE_OP.EMBED, INFERENCE_ERROR.LOAD_FAILED, `Could not load the embedding model: ${message}`);
+    } else {
+      fail(id, INFERENCE_OP.EMBED, INFERENCE_ERROR.EMBED_FAILED, `Embedding failed: ${message}`);
+    }
+  }
+
+  async function runEmbed(msg) {
+    const { id } = msg;
+    const options = msg.options && typeof msg.options === 'object' ? msg.options : {};
+    const load = () => runLifecycle(() => doLoadEmbedding(msg.modelPath, options));
+    let current;
+    try {
+      current = await load();
+    } catch (err) {
+      failEmbed(id, err, { loading: true });
+      return;
+    }
+    const maxTokens = isPositiveInt(msg.maxTokens) ? msg.maxTokens : EMBED_DEFAULTS.maxTokens;
+    const t0 = performance.now();
+    const vectors = [];
+    const tokens = [];
+    let truncated = 0;
+    for (const text of msg.texts) {
+      await generateIdle(); // Ask goes first, checked before every text
+      if (embedLoaded !== current) {
+        // Freed meanwhile (unload, or a backend switch for the chat model): load it again.
+        try {
+          current = await load();
+        } catch (err) {
+          failEmbed(id, err, { loading: true });
+          return;
+        }
+      }
+      try {
+        const cap = Math.max(1, Math.min(maxTokens, current.contextSize - EMBED_SPECIAL_TOKENS));
+        const one = await embedOne(current, text, cap);
+        vectors.push(one.vector);
+        tokens.push(one.tokenCount);
+        if (one.truncated) truncated += 1;
+      } catch (err) {
+        failEmbed(id, err, { loading: false });
+        return;
+      }
+    }
+    reply(id, INFERENCE_OP.EMBED, {
+      vectors,
+      dimensions: current.dimensions ?? vectors[0]?.length ?? null,
+      modelPath: current.modelPath,
+      tokens,
+      truncated,
+      durationMs: Math.round(performance.now() - t0),
+    });
+  }
+
+  async function pumpEmbedQueue() {
+    if (embedPumping) return;
+    embedPumping = true;
+    try {
+      while (embedQueue.length > 0) {
+        await generateIdle(); // a queued batch never starts while a generate is pending
+        await runEmbed(embedQueue.shift());
+      }
+    } finally {
+      embedPumping = false;
+    }
+  }
+
+  function handleEmbed(msg) {
+    const { id } = msg;
+    if (!isEmbedRequest(msg)) {
+      fail(id, INFERENCE_OP.EMBED, INFERENCE_ERROR.BAD_REQUEST, 'embed needs a texts array of strings and a modelPath');
+      return;
+    }
+    if (URL_LIKE.test(msg.modelPath)) {
+      fail(id, INFERENCE_OP.EMBED, INFERENCE_ERROR.BAD_REQUEST, 'embed loads models from a local path only');
+      return;
+    }
+    if (msg.texts.length === 0) {
+      reply(id, INFERENCE_OP.EMBED, {
+        vectors: [],
+        dimensions: embedLoaded?.modelPath === msg.modelPath ? embedLoaded.dimensions : null,
+        modelPath: msg.modelPath,
+        tokens: [],
+        truncated: 0,
+        durationMs: 0,
+      });
+      return;
+    }
+    embedQueue.push(msg);
+    pumpEmbedQueue().catch((err) => fail(id, INFERENCE_OP.EMBED, INFERENCE_ERROR.EMBED_FAILED, errorMessage(err)));
+  }
+
   function handleCancel(msg) {
     const hit = running && running.id === msg.targetId;
     if (hit) running.controller.abort();
@@ -309,7 +516,10 @@ export function attachHost(port, { loadLlamaModule = () => import('node-llama-cp
 
   async function handleUnload(msg) {
     try {
-      await runLifecycle(disposeModel);
+      await runLifecycle(async () => {
+        await disposeModel();
+        await disposeEmbedding();
+      });
       reply(msg.id, INFERENCE_OP.UNLOAD, { unloaded: true });
     } catch (err) {
       fail(msg.id, INFERENCE_OP.UNLOAD, INFERENCE_ERROR.LOAD_FAILED, errorMessage(err));
@@ -325,6 +535,8 @@ export function attachHost(port, { loadLlamaModule = () => import('node-llama-cp
       contextSize: loaded?.info.contextSize ?? null,
       threads: loaded?.info.threads ?? null,
       generating: running !== null,
+      embeddingModelPath: embedLoaded?.modelPath ?? null,
+      embedQueued: embedQueue.length,
       pid: system.pid(),
       rssBytes: process.memoryUsage().rss,
     });
@@ -333,6 +545,7 @@ export function attachHost(port, { loadLlamaModule = () => import('node-llama-cp
   const handlers = {
     [INFERENCE_OP.LOAD]: handleLoad,
     [INFERENCE_OP.GENERATE]: handleGenerate,
+    [INFERENCE_OP.EMBED]: handleEmbed,
     [INFERENCE_OP.CANCEL]: handleCancel,
     [INFERENCE_OP.UNLOAD]: handleUnload,
     [INFERENCE_OP.STATUS]: handleStatus,

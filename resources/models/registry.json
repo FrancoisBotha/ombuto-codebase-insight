@@ -1,5 +1,5 @@
 {
-  "$comment": "Curated local-model registry for Ask (epic 10, ASK-002). Shipped with the app; models are downloaded on demand into <userData>/models/ and never bundled. Only these URLs may be downloaded (NFR-027). URLs, sizeBytes and sha256 come from the Hugging Face API (lfs oid) for the official Qwen GGUF repos, checked 2026-11-19. minRamMb is the smallest total RAM the model is offered on (peak host RAM measured in ASK-001 plus headroom for the app).",
+  "$comment": "Curated local-model registry for Ask (epic 10, ASK-002). Shipped with the app; models are downloaded on demand into <userData>/models/ and never bundled. Only these URLs may be downloaded (NFR-027). URLs, sizeBytes and sha256 come from the Hugging Face API (lfs oid) for the official Qwen GGUF repos, checked 2026-11-19. minRamMb is the smallest total RAM the model is offered on (peak host RAM measured in ASK-001 plus headroom for the app). embeddingModels (epic 16, SEMRET-002) holds the embedding model chosen in SEMRET-001 (docs/Epics/epic_16_SEMANTIC_RETRIEVAL.md, decision record); it is kept apart from the chat models, so the chat model pickers never list it. Its URL, sizeBytes and sha256 come from the Hugging Face API (lfs oid) for the ggml-org GGUF repo, checked 2026-11-19, and the downloaded file was hashed locally and matched.",
   "schemaVersion": 1,
   "models": [
     {
@@ -40,6 +40,22 @@
       "licenceUrl": "https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF/blob/main/LICENSE",
       "minRamMb": 12288,
       "contextLength": 32768
+    }
+  ],
+  "embeddingModels": [
+    {
+      "id": "jina-embeddings-v2-base-code-q8_0",
+      "name": "Jina Embeddings v2 Base Code (Q8_0)",
+      "kind": "embedding",
+      "default": true,
+      "filename": "jina-embeddings-v2-base-code-q8_0.gguf",
+      "url": "https://huggingface.co/ggml-org/jina-embeddings-v2-base-code-Q8_0-GGUF/resolve/main/jina-embeddings-v2-base-code-q8_0.gguf",
+      "sizeBytes": 172869280,
+      "sha256": "3bd1722f09350209aa3ada93df55882666c58194bfbbbe81c30545d731cb4e7a",
+      "licence": "Apache-2.0",
+      "licenceUrl": "https://huggingface.co/jinaai/jina-embeddings-v2-base-code",
+      "dimensions": 768,
+      "contextLength": 8192
     }
   ]
 }
