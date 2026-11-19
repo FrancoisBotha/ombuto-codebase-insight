@@ -128,6 +128,8 @@ const IPC = {
   SETTINGS_RETRIEVAL_MODE_SET: 'settings:retrieval-mode:set',
   ASK_RETRIEVAL_MODES: 'ask:retrieval-modes',
   ASK_AGAIN: 'ask:again',
+  DIAGRAMS_LIST: 'diagrams:list',
+  DIAGRAMS_GET: 'diagrams:get',
 };
 
 /**
@@ -616,6 +618,12 @@ const api = {
   },
   complexity: {
     summary: (options) => (options === undefined ? ipcRenderer.invoke(IPC.COMPLEXITY) : ipcRenderer.invoke(IPC.COMPLEXITY, options)),
+  },
+  // Computed diagrams (epic 17 FR-112, FR-118): read-only models for the
+  // analysed commit. get(type, scope?, options?) always sends all three.
+  diagrams: {
+    list: () => ipcRenderer.invoke(IPC.DIAGRAMS_LIST),
+    get: (type, scope, options) => ipcRenderer.invoke(IPC.DIAGRAMS_GET, type, scope ?? null, options ?? null),
   },
   // Trends versus the previous snapshot (epic 14 FR-089): read-only.
   trends: {

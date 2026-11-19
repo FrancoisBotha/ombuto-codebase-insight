@@ -326,6 +326,19 @@
 //                     answer's question in that mode as a new answer on ASK_EVENT; the original is left as it is
 //   MODELS_LIST       also answers embeddingModels: [{ id, name, kind: 'embedding', sizeBytes, dimensions, licence,
 //                     state, downloadedBytes, active }]; MODEL_DOWNLOAD / _CANCEL / MODEL_DELETE take their ids
+//
+// Epic 17 computed diagrams (read-only, built in main from raw_* / metric_* for the analysed commit;
+// see src/main/diagrams/diagramQueries.js, model shape in src/shared/diagrams/diagramModel.js). Each
+// type is unavailable, with a reason, until the stage it reads from has finished (FR-119); excluded
+// paths never appear. Without a repo or insight.db every type is unavailable, never an error:
+//   DIAGRAMS_LIST     → { commitSha, groups: [{ type, label, kind ('box'|'graph'|'git'), stage, scopes,
+//                     available, reason, diagrams: [{ type, scope, title, source, counts }] }] }, one
+//                     group per type in gallery order                                       (FR-112)
+//   DIAGRAMS_GET      (type, scope?, options?) → the diagram model: boxes / nodes / edges / commits with
+//                     source locations and completeness { shown, total, limit, truncated, notes }.
+//                     options: limit (boxes / nodes; over it the largest are kept), hops (import
+//                     neighbourhood, 1 or 2), commits (git graph, capped at GIT_GRAPH_MAX_COMMITS);
+//                     a bad type or scope rejects with a TypeError                       (FR-118, FR-119)
 export const IPC = Object.freeze({
   APP_INFO: 'app:info',
   WINDOW_MINIMIZE: 'window:minimize',
@@ -447,6 +460,8 @@ export const IPC = Object.freeze({
   SETTINGS_RETRIEVAL_MODE_SET: 'settings:retrieval-mode:set',
   ASK_RETRIEVAL_MODES: 'ask:retrieval-modes',
   ASK_AGAIN: 'ask:again',
+  DIAGRAMS_LIST: 'diagrams:list',
+  DIAGRAMS_GET: 'diagrams:get',
 });
 
 // Messages between main and the pipeline worker (utilityProcess).

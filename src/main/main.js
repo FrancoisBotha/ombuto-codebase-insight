@@ -44,6 +44,7 @@ import {
 import { getQualityStats, getDuplication, getDeadCode, getSmells, getDocsTodos, getUntestedFiles } from './queries/qualityQueries.js';
 import { getDependencySummary, getDependencies, getDependencyAdvisories, getDependencyUsage } from './queries/dependencyQueries.js';
 import { getSecretFindings, getFileSecretLines } from './queries/secretQueries.js';
+import { createDiagramHandlers } from './diagrams/diagramIpc.js';
 import { createModelDownloader } from './models/modelDownloader.js';
 import { MODEL_STATE, openModelStore } from './models/modelStore.js';
 import { openProviderSettingsStore } from './settings/providerSettingsStore.js';
@@ -580,6 +581,17 @@ ipcMain.handle(IPC.TREND_COMPLEXITY, (_e, options) =>
 );
 
 ipcMain.handle(IPC.CHANGE_SUMMARY, (_e, repoId) => queryRepo(repoId, (db, sha) => getChangeSummary(db, sha)));
+
+// --- Computed diagrams: gallery list and one model (epic 17 FR-112, FR-118, FR-119) ---
+// Read-only over raw_* / metric_* for the analysed commit; arguments are
+// validated in src/main/diagrams/diagramIpc.js. Without a repo or database
+// every type is unavailable with a reason.
+
+const diagramHandlers = createDiagramHandlers({ query, headSha });
+
+ipcMain.handle(IPC.DIAGRAMS_LIST, () => diagramHandlers.list());
+
+ipcMain.handle(IPC.DIAGRAMS_GET, (_e, type, scope, options) => diagramHandlers.get(type, scope, options));
 
 // --- Settings: the Complexity thresholds preset (FR-014) ----------------------
 // Persisted with electron-store so the choice survives a restart. The store
