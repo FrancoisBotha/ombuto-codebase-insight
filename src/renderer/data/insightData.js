@@ -980,6 +980,25 @@ export async function exportDiagram(request) {
   }
 }
 
+// --- AI-assisted diagrams (epic 18 AIDIAG-005), following the Ask pattern ------
+// generateAiDiagram resolves { ok: true, requestId, kind, scopeRef }; progress
+// (node steps), tokens and done / cancelled / error / unavailable (with a reason)
+// follow on onAiDiagramEvent.
+// fetchAiDiagram reads the latest stored result for the open commit. Failures
+// resolve to { ok: false, code, message } (cancel: false) instead of throwing.
+
+/** Starts an AI diagram run: (kind, scope?, options?: { question }). */
+export const generateAiDiagram = (kind, scope = null, options = null) => aiCall('diagrams', 'generateAi', [kind, scope ?? null, options ?? null], failure);
+
+/** Cancel. True when the run was going; a cancelled run stores nothing. */
+export const cancelAiDiagram = (requestId) => aiCall('diagrams', 'cancelAi', [requestId], false);
+
+/** The latest stored AI diagram for (kind, scope, options) with provider, model, dropped, citations, guard and outOfDate. */
+export const fetchAiDiagram = (kind, scope = null, options = null) => aiCall('diagrams', 'getAi', [kind, scope ?? null, options ?? null], failure);
+
+/** Subscribe to AI diagram events for this window; returns an unsubscribe function. */
+export const onAiDiagramEvent = (callback) => bridge()?.diagrams?.onAiEvent?.(callback) ?? (() => {});
+
 /** Copy Mermaid (FR-117): the text on the clipboard through diagrams:copy, else the web clipboard. Resolves to true on success. */
 export async function copyDiagramText(text) {
   const api = bridge()?.diagrams;

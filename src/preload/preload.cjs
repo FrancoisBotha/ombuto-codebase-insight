@@ -132,6 +132,10 @@ const IPC = {
   DIAGRAMS_GET: 'diagrams:get',
   DIAGRAMS_EXPORT: 'diagrams:export',
   DIAGRAMS_COPY: 'diagrams:copy',
+  DIAGRAMS_GENERATE_AI: 'diagrams:generateAi',
+  DIAGRAMS_CANCEL_AI: 'diagrams:cancelAi',
+  DIAGRAMS_GET_AI: 'diagrams:getAi',
+  DIAGRAMS_AI_EVENT: 'diagrams:aiEvent',
 };
 
 /**
@@ -630,6 +634,13 @@ const api = {
     get: (type, scope, options) => ipcRenderer.invoke(IPC.DIAGRAMS_GET, type, scope ?? null, options ?? null),
     export: (request) => ipcRenderer.invoke(IPC.DIAGRAMS_EXPORT, request),
     copy: (text) => ipcRenderer.invoke(IPC.DIAGRAMS_COPY, text),
+    // AI-assisted diagrams (epic 18), like Ask: generateAi(kind, scope?, options?)
+    // resolves with a request id; node / token / done / cancelled / error /
+    // unavailable events follow on onAiEvent. getAi reads the latest stored result; no AI request.
+    generateAi: (kind, scope, options) => ipcRenderer.invoke(IPC.DIAGRAMS_GENERATE_AI, kind, scope ?? null, options ?? null),
+    cancelAi: (requestId) => ipcRenderer.invoke(IPC.DIAGRAMS_CANCEL_AI, requestId),
+    getAi: (kind, scope, options) => ipcRenderer.invoke(IPC.DIAGRAMS_GET_AI, kind, scope ?? null, options ?? null),
+    onAiEvent: (callback) => subscribe(IPC.DIAGRAMS_AI_EVENT, callback),
   },
   // Trends versus the previous snapshot (epic 14 FR-089): read-only.
   trends: {

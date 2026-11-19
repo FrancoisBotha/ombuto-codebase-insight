@@ -63,6 +63,7 @@ import { createLocalGuardProviderResolver } from './ai/guard/llmGuard.js';
 import { createModuleSummaryService } from './ai/moduleSummaries.js';
 import { createEmbedRequestHandler } from './ai/embedRequests.js';
 import { createExplanationHandlers } from './ai/explanationIpc.js';
+import { createAiDiagramHandlers, unavailableAiTypes } from './ai/aiDiagramIpc.js';
 import { createGuardDecisionBroker } from './ai/guard/guardDecisions.js';
 import { createGuardHandlers } from './ai/guard/guardIpc.js';
 import { createCliHandlers } from './ai/cliIpc.js';
@@ -98,6 +99,8 @@ let embedRequests = null;
 let embeddingModelForRun = () => null;
 /** Explanations, module summaries and the "Module summaries (LLM)" setting for the renderer (epic 12 AIEXP-003). */
 let explanationHandlers = null;
+/** AI-assisted diagrams: generate with streamed progress, cancel, get and the AI types' availability (epic 18 AIDIAG-005). */
+let aiDiagramHandlers = null;
 /** HEAD-change check on window focus (epic 14 TREND-005, FR-091). */
 let headMonitor = null;
 
@@ -589,7 +592,10 @@ ipcMain.handle(IPC.CHANGE_SUMMARY, (_e, repoId) => queryRepo(repoId, (db, sha) =
 // validated in src/main/diagrams/diagramIpc.js. Without a repo or database
 // every type is unavailable with a reason.
 
-const diagramHandlers = createDiagramHandlers({ query, headSha });
+// The list also carries the AI types (epic 18 AIDIAG-005) as aiGroups, each
+// available or unavailable with a reason; before the AI services are up, all
+// unavailable.
+const diagramHandlers = createDiagramHandlers({ query, headSha, aiTypes: () => aiDiagramHandlers?.types() ?? unavailableAiTypes() });
 
 ipcMain.handle(IPC.DIAGRAMS_LIST, () => diagramHandlers.list());
 
@@ -609,6 +615,16 @@ const diagramExports = createDiagramExportHandlers({
 ipcMain.handle(IPC.DIAGRAMS_EXPORT, (e, request) => diagramExports.exportFile(request, BrowserWindow.fromWebContents(e.sender) ?? null));
 
 ipcMain.handle(IPC.DIAGRAMS_COPY, (_e, text) => diagramExports.copy(text));
+
+// --- AI-assisted diagrams (epic 18 AIDIAG-005) ------------------------------------
+// Logic in src/main/ai/aiDiagramIpc.js, following the Ask pattern: generate
+// passes the requesting window (e.sender), whose progress events arrive on
+// DIAGRAMS_AI_EVENT, and only that window can cancel. Failures resolve to
+// { ok: false, code, message }, never a rejected invoke.
+
+ipcMain.handle(IPC.DIAGRAMS_GENERATE_AI, (e, kind, scope, options) => aiDiagramHandlers.generate(e.sender, kind, scope, options));
+ipcMain.handle(IPC.DIAGRAMS_CANCEL_AI, (e, requestId) => aiDiagramHandlers.cancel(e.sender, requestId));
+ipcMain.handle(IPC.DIAGRAMS_GET_AI, (_e, kind, scope, options) => aiDiagramHandlers.get(kind, scope, options));
 
 // --- Settings: the Complexity thresholds preset (FR-014) ----------------------
 // Persisted with electron-store so the choice survives a restart. The store
@@ -870,6 +886,21 @@ async function createAiServices(userDataPath) {
     settings,
     moduleSummaries,
   });
+  // AI-assisted diagrams (epic 18 AIDIAG-005). Results are stored when
+  // generated, so runs get a short-lived writable connection; the readonly
+  // session one must exist first (a writable open would create an empty
+  // insight.db). The provider (guarded when remote, request_kind 'diagram') is
+  // resolved per run; guard confirmations go to the requesting window.
+  aiDiagramHandlers = createAiDiagramHandlers({
+    currentRepo: () => opener?.current() ?? null,
+    openDb: (repo) => {
+      if (!sessionDb()) throw new Error('no analysis data yet');
+      return openInsightDb(repo.path);
+    },
+    resolveProvider: (opts) => aiHandlers.resolveProvider(opts),
+    providerStatus: () => aiHandlers.providerStatus(),
+    confirmSend: (request, context) => guardDecisions.confirm(request, context),
+  });
 }
 
 // --- lifecycle -------------------------------------------------------------------
@@ -964,6 +995,7 @@ app.on('window-all-closed', () => {
 app.on('before-quit', () => {
   guardDecisions?.dispose();
   aiHandlers?.dispose();
+  aiDiagramHandlers?.dispose();
   inferenceClient?.dispose();
   closeSessionDb();
   workerManager?.dispose();

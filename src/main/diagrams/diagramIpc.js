@@ -3,17 +3,29 @@
 // against the open repo's readonly insight.db, or returns null without a repo
 // or database) and `headSha` (the open repo's analysed commit, or null).
 // Arguments from the renderer are validated here; without data every type is
-// unavailable with a reason, never an error.
+// unavailable with a reason, never an error. The list also carries the AI
+// types (epic 18 AIDIAG-005) as aiGroups, each available or unavailable with
+// a reason, from the injected aiTypes() (src/main/ai/aiDiagramIpc.js).
 import { listDiagrams, getDiagram, emptyDiagramList, unavailableDiagram, requireType, normaliseScope } from './diagramQueries.js';
 
 /**
  * @param {{query: (fn: (db: import('better-sqlite3').Database, repo: {headSha: string}) => any) => any,
- *          headSha: () => string|null}} deps
+ *          headSha: () => string|null,
+ *          aiTypes?: () => Array<{kind: string, label: string, available: boolean, code: string|null, reason: string|null}>}} deps
  */
-export function createDiagramHandlers({ query, headSha }) {
+export function createDiagramHandlers({ query, headSha, aiTypes = null }) {
+  const aiGroups = () => {
+    if (typeof aiTypes !== 'function') return [];
+    try {
+      return aiTypes() ?? [];
+    } catch {
+      return [];
+    }
+  };
   return {
     list() {
-      return query((db, repo) => listDiagrams(db, repo.headSha)) ?? emptyDiagramList(headSha());
+      const list = query((db, repo) => listDiagrams(db, repo.headSha)) ?? emptyDiagramList(headSha());
+      return { ...list, aiGroups: aiGroups() };
     },
     get(type, scope = null, options = null) {
       requireType(type);

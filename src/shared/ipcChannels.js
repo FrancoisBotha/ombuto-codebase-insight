@@ -345,6 +345,30 @@
 //                     the data (src/shared/diagrams/diagramExport.js, src/renderer/lib/diagramSvg.js);
 //                     a bad request rejects with a TypeError                                    (FR-117)
 //   DIAGRAMS_COPY     (text) → { ok: true }: Copy Mermaid, through Electron's clipboard          (FR-117)
+//
+// Epic 18 AI-assisted diagrams (AIDIAG-005; see src/main/ai/aiDiagramIpc.js, graph in
+// src/main/ai/diagramGraph.js). kind: 'sequence'|'c4'|'domain'|'annotation'|'question'; scope: the
+// scope reference string (a route or function, a module path, a computed diagram id; '' or null = the
+// whole repo); options: { question } for kind question. Like Ask: one run at a time, events to the
+// requesting window only, remote providers only through the outbound guard (request_kind 'diagram'):
+//   DIAGRAMS_LIST     also answers aiGroups: [{ kind, label, ai: true, available, code ('no_repo'|
+//                     'no_provider'|'no_call_paths'|'no_builder'|null), reason }], one per AI type. Sequence
+//                     is unavailable without an Epic 19 call path; every type without an AI provider set up
+//   DIAGRAMS_GENERATE_AI (kind, scope?, options?) → { ok: true, requestId, kind, scopeRef } | { ok: false, code
+//                     ('bad_request'|'no_repo'|'busy'|'no_provider'|'no_call_paths'|'no_builder'), message }
+//   DIAGRAMS_AI_EVENT main → requesting window: { requestId, type: 'node', node, step ('building_skeleton'|
+//                     'retrieving'|'checking'|'loading'|'generating'|'validating'|'storing'), attempt } |
+//                     { requestId, type: 'token', token, attempt } | { requestId, type: 'retry', attempt, reason }
+//                     and finally one of { requestId, type: 'done', result } | { requestId, type: 'cancelled' }
+//                     (nothing stored) | { requestId, type: 'error', error: { code, message } } |
+//                     { requestId, type: 'unavailable', kind, code, reason } (the type can't be built for this
+//                     target, e.g. no Epic 19 call path for the route; nothing stored)
+//   DIAGRAMS_CANCEL_AI (requestId) → boolean; only the window that started the run can stop it
+//   DIAGRAMS_GET_AI   (kind, scope?, options?) → { ok: true, kind, scopeRef, available, code, reason, result:
+//                     { id, kind, scopeRef, question, commitSha, provider, model, createdAt, diagram, dropped,
+//                     citations: [{ ordinal, targetId, path, blobSha, startLine, endLine }], skeletonSha256,
+//                     skeleton, guard: { guarded, guardLogId, action, findingCount }, outOfDate } | null }:
+//                     the latest stored result for the open commit; no AI request             (FR-127)
 export const IPC = Object.freeze({
   APP_INFO: 'app:info',
   WINDOW_MINIMIZE: 'window:minimize',
@@ -470,6 +494,10 @@ export const IPC = Object.freeze({
   DIAGRAMS_GET: 'diagrams:get',
   DIAGRAMS_EXPORT: 'diagrams:export',
   DIAGRAMS_COPY: 'diagrams:copy',
+  DIAGRAMS_GENERATE_AI: 'diagrams:generateAi',
+  DIAGRAMS_CANCEL_AI: 'diagrams:cancelAi',
+  DIAGRAMS_GET_AI: 'diagrams:getAi',
+  DIAGRAMS_AI_EVENT: 'diagrams:aiEvent',
 });
 
 // Messages between main and the pipeline worker (utilityProcess).

@@ -1020,6 +1020,16 @@ export function createAiHandlers({
       return { ok: true, provider };
     },
 
+    /**
+     * Whether the active provider can answer now, without a request or a database (the AI
+     * diagram types' availability, AIDIAG-005): { ok: true, remote } or the failure
+     * resolveProvider would give (model_not_downloaded, no_ollama_model, remote_unavailable).
+     */
+    providerStatus() {
+      const chosen = activeProvider();
+      return chosen.ok ? { ok: true, remote: chosen.remote === true } : chosen;
+    },
+
     /** Running Asks (tests, diagnostics). */
     activeAskCount: () => asks.size,
     /** Windows receiving a download's events (tests, diagnostics). */
