@@ -299,7 +299,7 @@ const fd = computed(() => {
   const open = (r) => ({ ...r, pick: () => store.setState({ fsel: r.path, ftab: 'deps' }) });
   return { ...v, imports: v.imports.map(open), importers: v.importers.map(open) };
 });
-const askFile = () => store.go('ask');
+const askFile = () => store.askAbout(S.fsel);
 const openEditor = () => store.toast('Open in Editor is not available yet');
 
 const allDirs = (node, out = []) => {

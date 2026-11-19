@@ -81,6 +81,12 @@ function onKey(e) {
   if (e.key === 'Escape' && S.exportOpen) store.setState({ exportOpen: false });
   if (e.key === 'Escape' && S.mdlg) { store.setState({ mdlg: false }); return; }
   if (mod && /^[1-9]$/.test(e.key) && store.scr !== 'welcome') { e.preventDefault(); store.go(NAV[+e.key - 1].id); }
+  // FR-066: ⌘J opens Ask, pre-filled for the file open on Files or selected on Hotspots.
+  if (mod && k === 'j' && store.scr !== 'welcome') {
+    e.preventDefault();
+    store.askAbout(store.scr === 'file' ? S.fsel : store.scr === 'hotspots' ? S.sel : null);
+    return;
+  }
   if (mod && e.key === ',') { e.preventDefault(); store.go('settings'); }
   if (mod && k === 'b') { e.preventDefault(); store.setState((s) => ({ collapsed: !s.collapsed })); }
   if (mod && k === 'o') { e.preventDefault(); repoStore.openDialog(); }

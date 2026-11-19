@@ -1,0 +1,176 @@
+// View-model helpers for Ask the Codebase (epic 10 FR-064, FR-065, FR-066).
+// Pure functions only; stores/askStore.js and views/AskView.vue use them.
+import { localBadge } from './localAiModel.js';
+
+/** Empty-state starter questions. Repo-neutral: they work on any codebase. */
+export const ASK_STARTERS = Object.freeze([
+  'Where is the entry point of this application?',
+  'How is configuration loaded?',
+  'Where are errors handled?',
+  'Which modules talk to the database?',
+  'Where are environment variables read?',
+  'Give me an onboarding tour of the main modules',
+]);
+
+/** The default and the low-memory registry models (resources/models/registry.json). */
+export const DEFAULT_MODEL_ID = 'qwen2.5-coder-3b-instruct-q4_k_m';
+export const SMALL_MODEL_ID = 'qwen2.5-coder-1.5b-instruct-q4_k_m';
+const FALLBACK_MODELS = Object.freeze({
+  [DEFAULT_MODEL_ID]: { id: DEFAULT_MODEL_ID, name: 'Qwen2.5-Coder 3B Instruct (Q4_K_M)', sizeBytes: 2104932800 },
+  [SMALL_MODEL_ID]: { id: SMALL_MODEL_ID, name: 'Qwen2.5-Coder 1.5B Instruct (Q4_K_M)', sizeBytes: 1117320768 },
+});
+
+// Thinking steps: the Ask graph's node events (src/main/ai/askNodes/context.js NODE_STEPS).
+const STEP_LABELS = Object.freeze({
+  retrieving: 'Searching the code index',
+  prompting: 'Building the prompt from the matching snippets',
+  generating: 'Writing answer',
+  validating: 'Checking citations against the indexed lines',
+  retrying: 'No citation checked out — asking again with a correction',
+  storing: 'Saving the answer',
+});
+
+/** The thinking-step label for a graph node step; unknown steps show as they are. */
+export const stepLabel = (step) => STEP_LABELS[step] ?? String(step ?? '');
+
+const basename = (p) => String(p ?? '').split('/').pop();
+const rangeText = (a, b) => (a === b ? String(a) : `${a}–${b}`);
+
+/** A citation chip: "session.js:14–23"; invalid ones say "lines not found". */
+export function citationChip(c) {
+  const valid = c?.isValid === true;
+  const range = rangeText(c?.startLine, c?.endLine);
+  return {
+    key: `${c?.ordinal ?? ''}:${c?.path}:${c?.startLine}-${c?.endLine}`,
+    label: `${basename(c?.path)}:${range}`,
+    tip: valid ? `${c.path} lines ${range}` : 'lines not found',
+    valid,
+    path: c?.path ?? '',
+    startLine: c?.startLine ?? 0,
+    endLine: c?.endLine ?? 0,
+  };
+}
+
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * "Grounded in N files · M lines read". A fresh answer carries the retrieval's
+ * filesRead / linesRead; a stored one (history) counts its valid citations.
+ */
+export function groundingFooter({ filesRead, linesRead, citations } = {}) {
+  let files = filesRead;
+  let lines = linesRead;
+  if (!Number.isFinite(files) || !Number.isFinite(lines)) {
+    const valid = (citations ?? []).filter((c) => c?.isValid);
+    files = new Set(valid.map((c) => c.path)).size;
+    lines = valid.reduce((n, c) => n + Math.max(0, c.endLine - c.startLine + 1), 0);
+  }
+  return `Grounded in ${plural(files, 'file', 'files')} · ${plural(lines, 'line', 'lines')} read`;
+}
+
+const OOM_RE = /out of memory|not enough memory|failed to allocate|insufficient memory/i;
+const LOAD_CODES = new Set(['load_failed', 'host_start_failed']);
+const OLLAMA_CODES = new Set(['not_reachable']);
+
+/**
+ * The screen's error state for an Ask failure:
+ * 'no_model' | 'load_failed' | 'oom' | 'ollama' | 'generic'.
+ */
+export function askErrorKind(error) {
+  const code = error?.code;
+  if (!code) return 'generic';
+  if (code === 'model_not_downloaded') return 'no_model';
+  if (code === 'oom' || OOM_RE.test(error?.message ?? '')) return 'oom';
+  if (LOAD_CODES.has(code)) return 'load_failed';
+  if (OLLAMA_CODES.has(code)) return 'ollama';
+  if (error?.provider === 'ollama' && (code === 'http_error' || code === 'bad_response')) return 'ollama';
+  return 'generic';
+}
+
+/** "Qwen2.5-Coder 3B Instruct (Q4_K_M)" → "Qwen2.5-Coder 3B". */
+export const shortModelName = (name) => String(name ?? '').replace(/\s+Instruct\b.*$/i, '').trim();
+
+const GIB = 1024 ** 3;
+const MIB = 1024 ** 2;
+
+/** "≈2 GB" (rounded GiB), or "≈410 MB" under 1 GB. */
+export function approxSize(bytes) {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '';
+  return bytes >= 0.95 * GIB ? `≈${Math.round(bytes / GIB)} GB` : `≈${Math.round(bytes / MIB)} MB`;
+}
+
+/** A registry model, falling back to the built-in names of the default and small models. */
+export function findModel(models, id) {
+  return models?.models?.find((m) => m.id === id) ?? FALLBACK_MODELS[id] ?? null;
+}
+
+/** The registry's default model (Qwen2.5-Coder 3B). */
+export const defaultModel = (models) =>
+  models?.models?.find((m) => m.default) ?? findModel(models, DEFAULT_MODEL_ID);
+
+/** "Download Qwen2.5-Coder 3B (≈2 GB)". */
+export function downloadLabel(model) {
+  const m = model ?? FALLBACK_MODELS[DEFAULT_MODEL_ID];
+  const size = approxSize(m.sizeBytes);
+  return `Download ${shortModelName(m.name)}${size ? ` (${size})` : ''}`;
+}
+
+/** Header model pill: "<model> · Local · Embedded" or "<model> · Local · Ollama". */
+export function modelPill({ settings, models } = {}) {
+  const provider = settings?.activeProvider === 'ollama' ? 'ollama' : 'embedded';
+  const badge = localBadge(provider);
+  if (!settings && !models) return badge;
+  if (provider === 'ollama') return `${settings?.ollama?.model || 'No model'} · ${badge}`;
+  const active = findModel(models, models?.activeModelId) ?? models?.models?.find((m) => m.active);
+  return active ? `${shortModelName(active.name)} · ${badge}` : badge;
+}
+
+/** True when the embedded provider's active model is not on disk yet. */
+export function needsModelDownload({ settings, models } = {}) {
+  if (!models || settings?.activeProvider === 'ollama') return false;
+  const active = models.models?.find((m) => m.id === models.activeModelId) ?? models.models?.find((m) => m.active);
+  return Boolean(active) && active.state !== 'ready';
+}
+
+let seq = 0;
+const nextId = () => `m${++seq}`;
+
+/** A user message. */
+export const userMessage = (text, scope) => ({ kind: 'user', id: nextId(), text, scope: scope ?? null });
+
+/** An AI answer message (streaming, done, cancelled). */
+export const answerMessage = (over = {}) => ({
+  kind: 'ai', id: nextId(), status: 'streaming', text: '', steps: [], citations: [], attempt: 1,
+  filesRead: null, linesRead: null, provider: null, model: null, fromHistory: false, ...over,
+});
+
+/** An error message for one of the screen's error states. */
+export const errorMessage = (error, question, scope) => ({
+  kind: 'error', id: nextId(), code: error?.code ?? 'ask_failed', errorKind: askErrorKind(error),
+  message: error?.message ?? 'Ask failed.', question: question ?? '', scope: scope ?? null,
+});
+
+/** FR-064: stored answers (newest first) as a chronological conversation. */
+export function historyToMessages(history) {
+  if (!Array.isArray(history)) return [];
+  return [...history].reverse().flatMap((a) => [
+    userMessage(a.question),
+    answerMessage({
+      status: 'done', text: a.answerMd ?? '', citations: a.citations ?? [], provider: a.provider, model: a.model,
+      answerId: a.id, fromHistory: true,
+    }),
+  ]);
+}
+
+/** Follow-up chips from the last answer's first valid citation, or generic ones. */
+export function followUps(answer) {
+  const cited = answer?.citations?.find((c) => c?.isValid)?.path;
+  if (cited) {
+    const name = basename(cited);
+    return [`Explain ${name} in more detail`, `What calls into ${name}?`, `Are there tests covering ${name}?`];
+  }
+  return ['Can you go into more detail?', 'Which files should I read first?', 'What are the risky parts of this code?'];
+}
+
+/** FR-066: the question pre-filled by Ask About File, Hotspots → Ask and ⌘J. */
+export const fileQuestion = (path) => `What does ${path} do, and how is it used?`;

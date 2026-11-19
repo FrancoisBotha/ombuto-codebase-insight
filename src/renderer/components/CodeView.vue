@@ -194,9 +194,10 @@ function extensions() {
   return ext;
 }
 
-// FR-017: bring the first highlighted line into view (variant "file").
+// FR-017 / FR-065: bring the first highlighted line into view (the opened
+// function in "file", the cited lines in "ask").
 function scrollToHighlight() {
-  if (props.variant !== 'file' || !props.hlA || !view) return;
+  if (!props.hlA || !view) return;
   const doc = view.state.doc;
   const n = Math.min(doc.lines, Math.max(1, props.hlA - props.start + 1));
   view.dispatch({ effects: EditorView.scrollIntoView(doc.line(n).from, { y: 'start', yMargin: 48 }) });

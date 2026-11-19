@@ -3,6 +3,7 @@
 // screens behave exactly as designed. See docs/Architecture/prototype-port.md.
 import { defineStore } from 'pinia';
 import { reactive, computed } from 'vue';
+import { fileQuestion } from '../lib/askModel.js';
 
 // The prototype's initial state, verbatim.
 const INITIAL = {
@@ -36,6 +37,9 @@ const LATE_KEYS = [
   // Not from the prototype: the active local AI provider, 'embedded' or
   // 'ollama', read from main (epic 10 FR-067). `llm: 'local'` means one of them.
   'localProvider',
+  // Not from the prototype: a question for Ask pre-filled and scoped to one
+  // file, { question, path, key } (epic 10 FR-066); Ask consumes and clears it.
+  'askPrefill',
 ];
 
 // The prototype's dev-only "Tweaks" props. In dev builds they can be set with
@@ -103,6 +107,17 @@ export const useInsightStore = defineStore('insight', () => {
     go('file', { fsel: path, sel: path, ftab: 'metrics', fhl });
   }
 
+  /**
+   * FR-066: open Ask with a question pre-filled and scoped to `path` (Files →
+   * Ask About File, Hotspots → Ask, ⌘J on a file). Without a path it just
+   * opens Ask.
+   */
+  let askSeq = 0;
+  function askAbout(path) {
+    const p = typeof path === 'string' ? path.trim() : '';
+    go('ask', { askPrefill: p ? { question: fileQuestion(p), path: p, key: ++askSeq } : null });
+  }
+
   /** Named timeout; re-scheduling the same key clears the previous one. */
   function later(key, ms, fn) {
     clearTimeout(timers[key]);
@@ -128,5 +143,5 @@ export const useInsightStore = defineStore('insight', () => {
     setState({ toast: null, toastAction: null });
   }
 
-  return { state, props, scr, theme, viewState, setState, go, openFileAt, openRepoSettings, closeRepoSettings, later, toast };
+  return { state, props, scr, theme, viewState, setState, go, openFileAt, askAbout, openRepoSettings, closeRepoSettings, later, toast };
 });

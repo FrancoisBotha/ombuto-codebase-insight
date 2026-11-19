@@ -34,11 +34,11 @@ function mountView(component) {
 }
 
 const WITH_BANNER = [
-  ['Ask', AskView], ['Diagrams', DiagramsView], ['Report', ReportView],
+  ['Diagrams', DiagramsView], ['Report', ReportView],
 ];
 
 const WITHOUT_BANNER = [
-  ['Architecture · Module Graph', ArchitectureView], ['Welcome', WelcomeView], ['Indexing', IndexingView], ['Inventory', InventoryView], ['File', FileView],
+  ['Ask (ASK-009)', AskView], ['Architecture · Module Graph', ArchitectureView], ['Welcome', WelcomeView], ['Indexing', IndexingView], ['Inventory', InventoryView], ['File', FileView],
   ['Complexity', ComplexityView], ['Hotspots', HotspotsView], ['History', HistoryView],
   ['Overview', OverviewView], ['Quality', QualityView], ['Deps', DepsView],
 ];

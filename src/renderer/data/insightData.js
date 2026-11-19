@@ -142,7 +142,6 @@ export const onAskEvent = (callback) => bridge()?.ask?.onEvent?.(callback) ?? ((
 // --- Screens still on sample data ---------------------------------------------
 export * from '../mock/harborApi.js';
 export * from '../mock/screens/architecture.js';
-export * from '../mock/screens/ask.js';
 export * from '../mock/screens/diagrams.js';
 export * from '../mock/screens/report.js';
 export * from '../mock/screens/settings.js';

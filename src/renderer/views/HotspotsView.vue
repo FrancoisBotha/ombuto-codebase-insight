@@ -255,7 +255,7 @@ const hs = computed(() => {
       : T ? historyUnavailable({ available: false, reason: null, message: null }) : null,
     months,
     openFile: () => store.openFileAt(sf.path),
-    askFile: () => store.go('ask'),
+    askFile: () => store.askAbout(sf.path),
   };
 });
 </script>
