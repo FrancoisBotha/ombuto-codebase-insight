@@ -577,6 +577,42 @@ CREATE TABLE metric_sql_relation (
     PRIMARY KEY (commit_sha, relation_id)
 );
 
+-- Type edges between repo symbols at the commit (CDIAG-005, FR-110): the
+-- commit's raw_type_ref rows resolved through the same file, then resolved
+-- imports, then the module (src/worker/transform/typeEdges.js, where the
+-- resolution and kind-mapping rules are documented). from_symbol_id is the
+-- type that owns the reference (a field's or method's class); to_symbol_id
+-- the type it names. Kind: extends | implements | association (embeds map to
+-- extends or implements, field and return types to association). Repeated
+-- references of one kind between two types are one row. References that
+-- resolve to no repo symbol are external: never stored as edges, only counted
+-- in metric_type_ref_count. A row goes with its symbols when Extract files
+-- re-parses a blob; Transform rewrites the commit's rows.
+CREATE TABLE metric_type_edge (
+    commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
+    from_symbol_id  INTEGER NOT NULL REFERENCES raw_symbol(id) ON DELETE CASCADE,
+    to_symbol_id    INTEGER NOT NULL REFERENCES raw_symbol(id) ON DELETE CASCADE,
+    kind            TEXT NOT NULL,          -- extends | implements | association
+    ref_count       INTEGER NOT NULL,       -- raw_type_ref rows behind the edge
+    from_path       TEXT NOT NULL,          -- file of from_symbol_id
+    to_path         TEXT NOT NULL,          -- file of to_symbol_id
+    line            INTEGER NOT NULL,       -- first reference's line in from_path
+    PRIMARY KEY (commit_sha, from_symbol_id, to_symbol_id, kind)
+);
+CREATE INDEX ix_metric_type_edge_to ON metric_type_edge(commit_sha, to_symbol_id);
+
+-- Type references per module (metric_module's folder-level module of the
+-- owning type's file), for the class diagram's "N type references
+-- unresolved" note. Only modules with at least one type reference have a row.
+CREATE TABLE metric_type_ref_count (
+    commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
+    module_path     TEXT NOT NULL,
+    ref_count       INTEGER NOT NULL,       -- type references considered
+    resolved_count  INTEGER NOT NULL,       -- resolved to a repo symbol
+    external_count  INTEGER NOT NULL,       -- resolved to nothing (external, never guessed)
+    PRIMARY KEY (commit_sha, module_path)
+);
+
 CREATE TABLE metric_dependency (
     commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
     lockfile_path   TEXT NOT NULL,

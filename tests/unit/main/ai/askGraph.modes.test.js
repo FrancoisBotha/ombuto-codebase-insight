@@ -100,7 +100,7 @@ describe('ai/askGraph retrieval modes (SEMRET-005)', () => {
   };
 
   it('bumps SCHEMA_VERSION for ai_answer.retrieval_mode', () => {
-    expect(SCHEMA_VERSION).toBe(12);
+    expect(SCHEMA_VERSION).toBeGreaterThanOrEqual(12);
   });
 
   it('lexical runs only retrieve, tags its snippets lexical and stores retrieval_mode lexical', async () => {

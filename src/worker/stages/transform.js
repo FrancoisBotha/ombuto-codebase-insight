@@ -78,12 +78,22 @@
 //      statement that last defined it. SQL files under generated or vendored
 //      paths are left out. Statement, not-parsed and unresolved-key counts go
 //      out as `stats.sql` when the commit has any SQL statements (CDIAG-002,
-//      FR-107).
+//      FR-107);
+//   12. resolves the commit's raw_type_ref rows to repo type symbols through
+//      the same file, then step 5's resolved imports, then the module
+//      (src/worker/transform/typeEdges.js, where the resolution rules and the
+//      mapping of embeds and field / return types to edge kinds are
+//      documented) and writes metric_type_edge (extends, implements,
+//      association) and metric_type_ref_count (resolved and external
+//      references per module). Unresolved references are external: counted,
+//      never stored as edges or guessed. Generated and vendored files are
+//      left out. Counts go out as `stats.types` when the commit has any type
+//      references (CDIAG-005, FR-110).
 //
 // Reads raw_* only; never re-parses. Writes are idempotent: metric_file,
 // metric_ownership, metric_import_edge, metric_module, metric_module_edge,
 // metric_cycle, metric_cochange, metric_smell, metric_duplication_cluster,
-// metric_duplication_instance, metric_dead_code and metric_sql_* rows for the commit are replaced wholesale and
+// metric_duplication_instance, metric_dead_code, metric_sql_* and metric_type_* rows for the commit are replaced wholesale and
 // metric_function rows are upserted
 // by symbol id (Extract files replaces a blob's symbols, which cascades its old
 // metric_function rows away), so a re-run for the same commit leaves the same
@@ -101,6 +111,7 @@ import { isGeneratedPath } from '../../shared/files/fileHeuristics.js';
 import { loadDuplication } from '../transform/duplication.js';
 import { detectDeadCode } from '../transform/deadCode.js';
 import { loadSqlSchema } from '../transform/sqlSchema.js';
+import { loadTypeEdges } from '../transform/typeEdges.js';
 
 const NO_HISTORY = Object.freeze({ churnCommits: null, churnLines: null, firstCommitAt: null, lastCommitAt: null });
 const NO_OWNERSHIP = Object.freeze({ owners: [], authorCount: null, busFactor: null, topOwnerId: null, topOwnerShare: null });
@@ -111,8 +122,8 @@ const NO_OWNERSHIP = Object.freeze({ owners: [], authorCount: null, busFactor: n
  * metric_file + metric_ownership + metric_import_edge + metric_module +
  * metric_module_edge + metric_cycle + metric_cochange + metric_smell +
  * metric_duplication_cluster + metric_duplication_instance + metric_dead_code +
- * metric_sql_table + metric_sql_column + metric_sql_relation), the import
- * resolution and SQL schema stats, and a warning note when some local-looking
+ * metric_sql_table + metric_sql_column + metric_sql_relation + metric_type_edge +
+ * metric_type_ref_count), the import resolution, SQL schema and type stats, and a warning note when some local-looking
  * imports did not resolve.
  * This is what the registered stage returns; runTransform is the row count only.
  *
@@ -121,7 +132,8 @@ const NO_OWNERSHIP = Object.freeze({ owners: [], authorCount: null, busFactor: n
  *          progress?: (p: {done?: number, total?: number, unit?: string, message?: string}) => void}} ctx
  * @returns {{rowsWritten: number, stats: {imports: {resolved: number, unresolved: number},
  *            sql?: {statements: number, unparsed: number, tables: number, columns: number,
- *                  relations: number, unresolvedRelations: number}}, warning?: string}}
+ *                  relations: number, unresolvedRelations: number},
+ *            types?: {refs: number, resolved: number, external: number}}, warning?: string}}
  */
 export function transformCommit(ctx) {
   const { db, commitSha } = ctx;
@@ -235,6 +247,14 @@ export function transformCommit(ctx) {
       INSERT INTO metric_sql_relation (commit_sha, relation_id, constraint_name, from_table, from_columns, to_table,
         to_columns, is_resolved, path, line, statement_id)
       VALUES (@commitSha, @relationId, @name, @fromTable, @fromColumns, @toTable, @toColumns, @isResolved, @path, @line, @statementId)`),
+    deleteTypeEdges: db.prepare('DELETE FROM metric_type_edge WHERE commit_sha = ?'),
+    deleteTypeRefCounts: db.prepare('DELETE FROM metric_type_ref_count WHERE commit_sha = ?'),
+    insertTypeEdge: db.prepare(`
+      INSERT INTO metric_type_edge (commit_sha, from_symbol_id, to_symbol_id, kind, ref_count, from_path, to_path, line)
+      VALUES (@commitSha, @fromSymbolId, @toSymbolId, @kind, @refCount, @fromPath, @toPath, @line)`),
+    insertTypeRefCount: db.prepare(`
+      INSERT INTO metric_type_ref_count (commit_sha, module_path, ref_count, resolved_count, external_count)
+      VALUES (@commitSha, @modulePath, @refCount, @resolvedCount, @externalCount)`),
   };
 
   let rows = 0;
@@ -492,8 +512,29 @@ export function transformCommit(ctx) {
     message: `Found ${schema.tables.length} SQL tables and ${schema.relations.length} foreign keys`,
   });
 
+  // 12. metric_type_edge and metric_type_ref_count, replaced wholesale.
+  progress({ done: total, total, unit: 'files', message: 'Resolving type references' });
+  const types = loadTypeEdges(db, { commitSha, resolutions, isExcludedPath: isGeneratedPath });
+  q.deleteTypeEdges.run(commitSha);
+  q.deleteTypeRefCounts.run(commitSha);
+  for (const e of types.edges) {
+    q.insertTypeEdge.run({ commitSha, ...e });
+    rows++;
+  }
+  for (const m of types.modules) {
+    q.insertTypeRefCount.run({ commitSha, ...m });
+    rows++;
+  }
+  progress({
+    done: total,
+    total,
+    unit: 'files',
+    message: `Resolved ${types.stats.resolved} of ${types.stats.refs} type references (${types.stats.external} external)`,
+  });
+
   const result = { rowsWritten: rows, stats: { imports: stats } };
   if (schema.stats.statements > 0) result.stats.sql = schema.stats;
+  if (types.stats.refs > 0) result.stats.types = types.stats;
   if (stats.unresolved > 0) result.warning = formatImportStats(stats);
   return result;
 }

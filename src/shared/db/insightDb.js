@@ -25,8 +25,9 @@ import Database from 'better-sqlite3';
  * 10: raw_symbol visibility / type_text, raw_type_ref (CDIAG-003).
  * 11: raw_code_chunk (SEMRET-003).
  * 12: retrieval_mode on Ask answers (SEMRET-005).
+ * 13: metric_type_edge, metric_type_ref_count (CDIAG-005).
  */
-export const SCHEMA_VERSION = 12;
+export const SCHEMA_VERSION = 13;
 
 export const DB_FILE_NAME = 'insight.db';
 export const REPOS_DIR_NAME = 'repos';
