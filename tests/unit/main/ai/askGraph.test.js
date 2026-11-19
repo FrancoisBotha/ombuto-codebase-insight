@@ -128,7 +128,7 @@ describe('ai/askGraph', () => {
     expect(answer.created_at).toBeTypeOf('number');
     const cites = db.prepare('SELECT * FROM ai_citation WHERE answer_id = ? ORDER BY ordinal').all(result.answerId);
     expect(cites).toEqual([
-      { answer_id: result.answerId, ordinal: 1, path: 'src/auth/session.js', blob_sha: sha(COMMIT_A, 'src/auth/session.js'), start_line: 3, end_line: 7, is_valid: 1 },
+      { answer_id: result.answerId, ordinal: 1, path: 'src/auth/session.js', blob_sha: sha(COMMIT_A, 'src/auth/session.js'), start_line: 3, end_line: 7, is_valid: 1, leg: 'lexical' },
     ]);
   });
 

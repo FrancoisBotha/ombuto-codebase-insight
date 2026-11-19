@@ -304,6 +304,28 @@
 //   HISTORY_STATUS also answers historySince (raw_snapshot.history_since, null = full history) and
 //                     headCommittedAt; HOTSPOTS ({ since }) and COMMIT_LIST ({ since }) count only commits from
 //                     `since` on (the period selects; echoed back as `since`, null = the whole window)
+//
+// Epic 16 semantic search: Settings → Analysis → Semantic search, retrieval mode availability, the Ask mode
+// override and "Ask again with…" (SEMRET-006; see src/main/ai/aiIpc.js):
+//   SETTINGS_SEMANTIC_SEARCH_GET → boolean, "Semantic search", false by default (or when corrupt) (FR-100, FR-101)
+//   SETTINGS_SEMANTIC_SEARCH_SET (enabled: boolean) → the stored boolean | { ok: false, code: 'bad_request', message }.
+//                     Applies to the next run's Embed code stage and the next Ask
+//   SETTINGS_RETRIEVAL_MODE_GET → 'lexical' | 'semantic' | 'hybrid' | null, the saved default retrieval mode
+//                     (null = automatic)                                                     (FR-100)
+//   SETTINGS_RETRIEVAL_MODE_SET (mode | null) → the stored mode | { ok: false, code: 'bad_request', message }
+//   ASK_RETRIEVAL_MODES → for the open repo: { repoOpen, semanticSearchEnabled, embeddingModel: { id, name, state } |
+//                     null, modelDownloaded, vectorsPresent, savedDefaultMode, defaultMode (the effective default:
+//                     the saved mode when available, else 'hybrid' when model and vectors exist, else 'lexical'),
+//                     modes: { lexical|semantic|hybrid: { available, reason (string, null when available) } } } (FR-104)
+//   ASK_START         also takes retrievalMode?: 'lexical'|'semantic'|'hybrid' (else the effective default) and
+//                     answers { ok: true, requestId, retrievalMode }. The done result and ASK_HISTORY answers carry
+//                     retrievalMode; result snippets carry leg / legs, and citations (returned and listed) carry
+//                     leg: 'lexical' | 'semantic' | 'lexical+semantic' | null                  (FR-102, FR-103)
+//   ASK_AGAIN         ({ answerId, retrievalMode }) → { ok: true, requestId, retrievalMode, sourceAnswerId } | { ok:
+//                     false, code ('no_repo'|'bad_request'|'not_found'|'busy'|...), message }: re-runs the stored
+//                     answer's question in that mode as a new answer on ASK_EVENT; the original is left as it is
+//   MODELS_LIST       also answers embeddingModels: [{ id, name, kind: 'embedding', sizeBytes, dimensions, licence,
+//                     state, downloadedBytes, active }]; MODEL_DOWNLOAD / _CANCEL / MODEL_DELETE take their ids
 export const IPC = Object.freeze({
   APP_INFO: 'app:info',
   WINDOW_MINIMIZE: 'window:minimize',
@@ -419,6 +441,12 @@ export const IPC = Object.freeze({
   SETTINGS_AUTO_REANALYSE_SET: 'settings:auto-reanalyse:set',
   SETTINGS_HISTORY_RANGE_GET: 'settings:history-range:get',
   SETTINGS_HISTORY_RANGE_SET: 'settings:history-range:set',
+  SETTINGS_SEMANTIC_SEARCH_GET: 'settings:semantic-search:get',
+  SETTINGS_SEMANTIC_SEARCH_SET: 'settings:semantic-search:set',
+  SETTINGS_RETRIEVAL_MODE_GET: 'settings:retrieval-mode:get',
+  SETTINGS_RETRIEVAL_MODE_SET: 'settings:retrieval-mode:set',
+  ASK_RETRIEVAL_MODES: 'ask:retrieval-modes',
+  ASK_AGAIN: 'ask:again',
 });
 
 // Messages between main and the pipeline worker (utilityProcess).

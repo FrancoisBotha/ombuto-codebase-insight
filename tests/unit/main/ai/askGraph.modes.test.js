@@ -99,7 +99,7 @@ describe('ai/askGraph retrieval modes (SEMRET-005)', () => {
     return { events, result };
   };
 
-  it('bumps SCHEMA_VERSION for ai_answer.retrieval_mode', () => {
+  it('bumps SCHEMA_VERSION for ai_answer.retrieval_mode (and later schema changes)', () => {
     expect(SCHEMA_VERSION).toBeGreaterThanOrEqual(12);
   });
 

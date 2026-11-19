@@ -38,6 +38,18 @@
 //   (ASK-011, ./snippetBudget.js): its context (the embedded host's
 //   contextSize, Ollama's num_ctx) and, for Embedded, its measured prompt
 //   throughput against the NFR-028 target.
+// - Semantic search (epic 16 SEMRET-006, FR-100, FR-104): the "Semantic
+//   search" switch and the saved default retrieval mode live in the injected
+//   settings store. retrievalModes() reports, for the open repo, whether the
+//   embedding model is downloaded and the snapshot has vectors, which modes
+//   are available (with a reason for each one that isn't) and the effective
+//   default mode: the saved one when available, else Hybrid when model and
+//   vectors exist, else Lexical. Ask takes an optional retrievalMode override
+//   (else the effective default) and gets the embedding model (injected
+//   embed) only while semantic search is on and the model is ready; the graph
+//   falls back to Lexical itself when it can't search by meaning. askAgain
+//   re-runs a stored answer's question in another mode as a new answer.
+//   MODELS_LIST also lists the embedding models with their download state.
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { IPC } from '../../shared/ipcChannels.js';
@@ -57,6 +69,7 @@ import { KEY_PROVIDERS } from '../settings/apiKeyStore.js';
 import { runAsk as defaultRunAsk } from './askGraph.js';
 import { NODE_STEPS } from './askNodes/context.js';
 import { createSnippetBudgeter, DEFAULT_SNIPPET_BUDGET } from './snippetBudget.js';
+import { RETRIEVAL_MODES, isRetrievalMode } from './semanticRetrieval.js';
 
 /** The default snippet budget in prompt tokens (NFR-028, revised by ASK-001); the per-Ask budget never exceeds it. */
 export { DEFAULT_SNIPPET_BUDGET };
@@ -82,6 +95,14 @@ export const PRIVACY_MODES = Object.freeze({
   DIRECT: 'direct',
   REMOTE_OLLAMA: 'remote_ollama',
   LOCAL_CLI: 'local_cli',
+});
+
+/** Why Semantic and Hybrid can't be chosen right now (the mode control's tooltip, FR-104). */
+export const RETRIEVAL_MODE_UNAVAILABLE = Object.freeze({
+  no_repo: 'Open a repository first.',
+  disabled: 'Semantic search is off. Turn it on in Settings → Analysis → Semantic search.',
+  no_model: 'The embedding model is not downloaded. Download it in Settings → Analysis → Semantic search.',
+  no_vectors: 'This repository has no vectors yet. Re-analyse it with semantic search on to embed the code.',
 });
 
 const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -119,6 +140,11 @@ function redact(text, hidden) {
  * @param {{getStatus: Function, setKey: Function, removeKey: Function}} [deps.keyStore]  the GUARD-002 key store
  *        (getKey is never called here)
  * @param {(mode: object) => void} [deps.notifyPrivacyMode]  called when the privacy mode changes
+ * @param {{getSemanticSearch: Function, setSemanticSearch?: Function, getDefaultRetrievalMode: Function,
+ *          setDefaultRetrievalMode?: Function}} [deps.settings]  the app settings store (SEMRET-006)
+ * @param {(texts: string[]) => Promise<Float32Array[]>} [deps.embed]  the inference host's embed, for the semantic leg
+ * @param {(repo: object, modelId: string) => number} [deps.countVectors]  the open snapshot's vectors for the model
+ * @param {(answerId: number) => object|null} [deps.readAnswer]  a stored answer of the open repo ("Ask again with…")
  */
 export function createAiHandlers({
   modelStore,
@@ -137,6 +163,10 @@ export function createAiHandlers({
   confirmSend = null,
   keyStore = null,
   notifyPrivacyMode = null,
+  settings = null,
+  embed = null,
+  countVectors = null,
+  readAnswer = null,
 } = {}) {
   if (!modelStore || typeof modelStore.listModels !== 'function' || !modelStore.registry) {
     throw new TypeError('createAiHandlers needs the model store');
@@ -202,7 +232,8 @@ export function createAiHandlers({
   /** A registry row as the renderer sees it: no download URL, no file name. */
   function modelRow(m) {
     const { url: _url, filename: _filename, ...rest } = m;
-    return { ...rest, recommended: totalMemMb === null ? true : m.minRamMb <= totalMemMb };
+    const recommended = totalMemMb === null || !Number.isFinite(m.minRamMb) ? true : m.minRamMb <= totalMemMb;
+    return { ...rest, recommended };
   }
 
   const emitDownload = (modelId, event) => {
@@ -448,7 +479,11 @@ export function createAiHandlers({
       }
       scope = { path: s.path.trim(), ...(s.mode ? { mode: s.mode } : {}) };
     }
-    return { ok: true, question, scope };
+    const mode = request.retrievalMode;
+    if (mode !== undefined && mode !== null && !isRetrievalMode(mode)) {
+      return fail('bad_request', `The retrieval mode must be one of ${RETRIEVAL_MODES.join(', ')}.`);
+    }
+    return { ok: true, question, scope, retrievalMode: mode ?? null };
   }
 
   const remoteActive = () => {
@@ -490,7 +525,103 @@ export function createAiHandlers({
     return { ok: true, provider: providers.embedded };
   }
 
-  async function runOne(requestId, entry, repo, question, scope, chosen) {
+  // --- semantic search (SEMRET-006) ----------------------------------------------
+
+  const semanticSearchOn = () => {
+    try {
+      return settings?.getSemanticSearch?.() === true;
+    } catch {
+      return false;
+    }
+  };
+
+  const savedDefaultMode = () => {
+    try {
+      const mode = settings?.getDefaultRetrievalMode?.() ?? null;
+      return isRetrievalMode(mode) ? mode : null;
+    } catch {
+      return null;
+    }
+  };
+
+  /** The embedding model in use with its download state, or null when the registry lists none. */
+  function embeddingModel() {
+    try {
+      const m = modelStore.getEmbeddingModel?.() ?? null;
+      return m ? { id: m.id, name: m.name ?? m.id, state: m.state ?? MODEL_STATE.NOT_DOWNLOADED } : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function vectorCount(repo, modelId) {
+    if (!repo || typeof countVectors !== 'function') return 0;
+    try {
+      const n = countVectors(repo, modelId);
+      return Number.isFinite(n) && n > 0 ? n : 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  /** The retrieval modes for the open repo (FR-100, FR-104). */
+  function retrievalModes() {
+    const repo = currentRepo();
+    const enabled = semanticSearchOn();
+    const model = embeddingModel();
+    const modelDownloaded = model?.state === MODEL_STATE.READY;
+    const vectorsPresent = modelDownloaded && vectorCount(repo, model.id) > 0;
+    let reason = null;
+    if (!repo) reason = RETRIEVAL_MODE_UNAVAILABLE.no_repo;
+    else if (!enabled) reason = RETRIEVAL_MODE_UNAVAILABLE.disabled;
+    else if (!modelDownloaded) reason = RETRIEVAL_MODE_UNAVAILABLE.no_model;
+    else if (!vectorsPresent) reason = RETRIEVAL_MODE_UNAVAILABLE.no_vectors;
+    const modes = {
+      lexical: { available: true, reason: null },
+      semantic: { available: reason === null, reason },
+      hybrid: { available: reason === null, reason },
+    };
+    const saved = savedDefaultMode();
+    let defaultMode = 'lexical';
+    if (saved && modes[saved].available) defaultMode = saved;
+    else if (modes.hybrid.available) defaultMode = 'hybrid';
+    return {
+      repoOpen: Boolean(repo),
+      semanticSearchEnabled: enabled,
+      embeddingModel: model,
+      modelDownloaded,
+      vectorsPresent,
+      savedDefaultMode: saved,
+      defaultMode,
+      modes,
+    };
+  }
+
+  /** The graph's semantic option: the embedding model while semantic search is on and the model is ready, else null. */
+  function semanticFor() {
+    if (!semanticSearchOn() || typeof embed !== 'function') return null;
+    const model = embeddingModel();
+    if (model?.state !== MODEL_STATE.READY) return null;
+    return { embed: (texts) => embed(texts), modelId: model.id };
+  }
+
+  /** Starts an Ask (ASK_START and ASK_AGAIN): one at a time, events to `sender` only. */
+  function beginAsk(sender, repo, { question, scope, retrievalMode }) {
+    if (asks.size > 0) return fail('busy', 'An answer is already being written. Stop it or wait for it to finish.');
+    const chosen = activeProvider();
+    if (!chosen.ok) return chosen;
+    const mode = retrievalMode ?? retrievalModes().defaultMode;
+    const semantic = semanticFor();
+
+    watch(sender);
+    const requestId = newRequestId();
+    const entry = { senderId: sender?.id, sender, controller: new AbortController(), ended: false, detached: false };
+    asks.set(requestId, entry);
+    defer(() => runOne(requestId, entry, repo, question, scope, chosen, { retrievalMode: mode, semantic }));
+    return { ok: true, requestId, retrievalMode: mode };
+  }
+
+  async function runOne(requestId, entry, repo, question, scope, chosen, retrieval = {}) {
     const hidden = [repo.path];
     const emit = (event) => {
       if (entry.detached) return;
@@ -547,6 +678,7 @@ export function createAiHandlers({
         commitSha: repo.headSha,
         tokenBudget: Math.floor(budget),
         ...(scope ? { scope } : {}),
+        ...(retrieval.retrievalMode ? { retrievalMode: retrieval.retrievalMode, semantic: retrieval.semantic ?? null } : {}),
         signal: entry.controller.signal,
         onEvent: emit,
       });
@@ -577,6 +709,9 @@ export function createAiHandlers({
         totalMemBytes: Number.isFinite(totalMemBytes) ? totalMemBytes : null,
         activeModelId: modelStore.getActiveModelId(),
         models: modelStore.listModels().map(modelRow),
+        // The embedding models (SEMRET-006, FR-100) with their download state;
+        // downloaded, cancelled and deleted through the same channels, by id.
+        embeddingModels: (modelStore.listEmbeddingModels?.() ?? []).map(modelRow),
       };
     },
 
@@ -781,24 +916,67 @@ export function createAiHandlers({
     // --- Ask ------------------------------------------------------------------------
 
     /**
-     * ASK_START ({ question, scope?: { path, mode? } }) → { ok: true, requestId } or a failure.
-     * Events follow on ASK_EVENT, to this window only, tagged with requestId.
+     * ASK_START ({ question, scope?: { path, mode? }, retrievalMode?: 'lexical'|'semantic'|'hybrid' })
+     * → { ok: true, requestId, retrievalMode } or a failure. Without retrievalMode the effective
+     * default mode is used. Events follow on ASK_EVENT, to this window only, tagged with requestId.
      */
     startAsk(sender, request) {
       const repo = currentRepo();
       if (!repo) return fail('no_repo', 'Open a repository first.');
       const checked = checkAskRequest(request);
       if (!checked.ok) return checked;
-      if (asks.size > 0) return fail('busy', 'An answer is already being written. Stop it or wait for it to finish.');
-      const chosen = activeProvider();
-      if (!chosen.ok) return chosen;
+      return beginAsk(sender, repo, checked);
+    },
 
-      watch(sender);
-      const requestId = newRequestId();
-      const entry = { senderId: sender?.id, sender, controller: new AbortController(), ended: false, detached: false };
-      asks.set(requestId, entry);
-      defer(() => runOne(requestId, entry, repo, checked.question, checked.scope, chosen));
-      return { ok: true, requestId };
+    /**
+     * ASK_AGAIN ({ answerId, retrievalMode }) → { ok: true, requestId, retrievalMode, sourceAnswerId }
+     * or a failure: re-runs a stored answer's question in the given mode ("Ask again with…", FR-104).
+     * The result is a new answer; the stored one is left as it is.
+     */
+    askAgain(sender, request) {
+      const repo = currentRepo();
+      if (!repo) return fail('no_repo', 'Open a repository first.');
+      if (!isPlainObject(request) || !Number.isInteger(request.answerId)) return fail('bad_request', 'Ask again needs an answer id.');
+      if (!isRetrievalMode(request.retrievalMode)) {
+        return fail('bad_request', `The retrieval mode must be one of ${RETRIEVAL_MODES.join(', ')}.`);
+      }
+      let stored = null;
+      try {
+        stored = typeof readAnswer === 'function' ? readAnswer(request.answerId) : null;
+      } catch {
+        stored = null;
+      }
+      const question = typeof stored?.question === 'string' ? stored.question.trim() : '';
+      if (question === '') return fail('not_found', 'That answer is no longer stored.');
+      const started = beginAsk(sender, repo, { question, retrievalMode: request.retrievalMode });
+      return started.ok ? { ...started, sourceAnswerId: request.answerId } : started;
+    },
+
+    /** ASK_RETRIEVAL_MODES: model downloaded, vectors present, each mode's availability (with reasons) and the effective default. */
+    retrievalModes,
+
+    // --- Settings → Analysis → Semantic search (SEMRET-006, FR-100) -----------------
+
+    /** SETTINGS_SEMANTIC_SEARCH_GET: the "Semantic search" switch. */
+    semanticSearch: () => semanticSearchOn(),
+
+    /** SETTINGS_SEMANTIC_SEARCH_SET (enabled) → the stored boolean, or a failure. Applies from the next run and Ask. */
+    setSemanticSearch(enabled) {
+      if (typeof enabled !== 'boolean') return fail('bad_request', '"Semantic search" must be true or false.');
+      if (typeof settings?.setSemanticSearch !== 'function') return fail('settings_unavailable', 'The settings are not available.');
+      return settings.setSemanticSearch(enabled);
+    },
+
+    /** SETTINGS_RETRIEVAL_MODE_GET: the saved default retrieval mode, or null (automatic). */
+    defaultRetrievalMode: () => savedDefaultMode(),
+
+    /** SETTINGS_RETRIEVAL_MODE_SET (mode | null) → the stored mode (null = automatic), or a failure. */
+    setDefaultRetrievalMode(mode) {
+      if (mode !== null && !isRetrievalMode(mode)) {
+        return fail('bad_request', `The default retrieval mode must be one of ${RETRIEVAL_MODES.join(', ')}, or null.`);
+      }
+      if (typeof settings?.setDefaultRetrievalMode !== 'function') return fail('settings_unavailable', 'The settings are not available.');
+      return settings.setDefaultRetrievalMode(mode);
     },
 
     /** ASK_CANCEL (requestId): stops the Ask; only the window that started it can. */

@@ -768,6 +768,7 @@ CREATE TABLE ai_citation (
     start_line      INTEGER NOT NULL,
     end_line        INTEGER NOT NULL,
     is_valid        INTEGER NOT NULL,       -- 0 = model cited lines that do not exist
+    leg             TEXT CHECK (leg IN ('lexical', 'semantic', 'lexical+semantic')),  -- the retrieval leg(s) of the snippets the citation overlaps (SEMRET-006); NULL when it overlaps none, or from before epic 16
     PRIMARY KEY (answer_id, ordinal)
 );
 

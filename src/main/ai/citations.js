@@ -156,3 +156,27 @@ export function validateCitationList(db, { commitSha, citations, snippets = [] }
     return { ...c, path: hit.path, blobSha: hit.blobSha, isValid };
   });
 }
+
+const LEG_ORDER = ['lexical', 'semantic'];
+
+/**
+ * Tags each citation with the retrieval legs (epic 16 SEMRET-006, FR-103) of
+ * the prompt's snippets it overlaps (same path, overlapping lines): `legs`
+ * ('lexical' before 'semantic') and `leg`, their '+'-joined form, or null
+ * when it overlaps no snippet.
+ *
+ * @param {Array<{path: string, startLine: number, endLine: number}>} citations
+ * @param {Array<{path: string, startLine: number, endLine: number, leg?: string, legs?: string[]}>} [snippets]
+ */
+export function attachCitationLegs(citations, snippets = []) {
+  return citations.map((c) => {
+    const found = new Set();
+    for (const s of snippets) {
+      if (s.path !== c.path || s.startLine > c.endLine || c.startLine > s.endLine) continue;
+      const legs = Array.isArray(s.legs) && s.legs.length ? s.legs : typeof s.leg === 'string' ? s.leg.split('+') : [];
+      for (const leg of legs) found.add(leg);
+    }
+    const legs = LEG_ORDER.filter((l) => found.has(l)).concat([...found].filter((l) => !LEG_ORDER.includes(l)).sort());
+    return { ...c, legs, leg: legs.length ? legs.join('+') : null };
+  });
+}

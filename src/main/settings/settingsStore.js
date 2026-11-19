@@ -5,7 +5,8 @@
 // FR-060) and the "Module summaries (LLM)" switch (epic 12 FR-079) and the
 // Settings → Analysis git history range (epic 14 FR-092) and the "Auto
 // re-analyse on branch switch" switch (epic 14 FR-091) and the "Semantic
-// search" switch (epic 16 FR-101), so all survive an app restart. `createSettingsStore` takes any object with
+// search" switch (epic 16 FR-101) and the default Ask retrieval mode (epic 16
+// FR-100, SEMRET-006), so all survive an app restart. `createSettingsStore` takes any object with
 // `get`/`set` so unit tests can use an in-memory store; `openSettingsStore`
 // wires the real electron-store.
 
@@ -53,6 +54,15 @@ export const SEMANTIC_SEARCH_LABEL = 'Semantic search';
 /** Off unless the user turns it on (FR-101): embedding a repository takes time and a downloaded model. */
 export const DEFAULT_SEMANTIC_SEARCH = false;
 
+/** The Ask retrieval modes (FR-102): words only, meaning only, or both fused. */
+export const RETRIEVAL_MODES = Object.freeze(['lexical', 'semantic', 'hybrid']);
+
+/**
+ * No saved default retrieval mode (FR-100): the effective default is then
+ * Hybrid when the embedding model and vectors are present, else Lexical (aiIpc).
+ */
+export const DEFAULT_RETRIEVAL_MODE_SETTING = null;
+
 const THRESHOLDS_KEY = 'complexityThresholds';
 const ONLINE_LOOKUPS_KEY = 'onlineDependencyLookups';
 const SECRET_SCAN_KEY = 'secretScan';
@@ -60,6 +70,7 @@ const MODULE_SUMMARIES_KEY = 'moduleSummaries';
 const HISTORY_RANGE_KEY = 'historyRange';
 const AUTO_REANALYSE_KEY = 'autoReanalyseOnBranchSwitch';
 const SEMANTIC_SEARCH_KEY = 'semanticSearch';
+const RETRIEVAL_MODE_KEY = 'defaultRetrievalMode';
 
 const isPreset = (value) => typeof value === 'string' && THRESHOLD_PRESETS.includes(value);
 
@@ -170,6 +181,21 @@ export function createSettingsStore({ store } = {}) {
     setSemanticSearch(value) {
       if (typeof value !== 'boolean') throw new TypeError('semantic search must be true or false');
       store.set(SEMANTIC_SEARCH_KEY, value);
+      return value;
+    },
+
+    /** The saved default Ask retrieval mode, or null (automatic) when unset or corrupt. */
+    getDefaultRetrievalMode() {
+      const value = store.get(RETRIEVAL_MODE_KEY, DEFAULT_RETRIEVAL_MODE_SETTING);
+      return RETRIEVAL_MODES.includes(value) ? value : DEFAULT_RETRIEVAL_MODE_SETTING;
+    },
+
+    /** Stores a mode (or null to go back to automatic) and returns it; throws on anything else, keeping the stored value. */
+    setDefaultRetrievalMode(value) {
+      if (value !== null && !RETRIEVAL_MODES.includes(value)) {
+        throw new TypeError(`default retrieval mode must be one of ${RETRIEVAL_MODES.join(', ')}, or null`);
+      }
+      store.set(RETRIEVAL_MODE_KEY, value);
       return value;
     },
   };

@@ -122,6 +122,12 @@ const IPC = {
   SETTINGS_AUTO_REANALYSE_SET: 'settings:auto-reanalyse:set',
   SETTINGS_HISTORY_RANGE_GET: 'settings:history-range:get',
   SETTINGS_HISTORY_RANGE_SET: 'settings:history-range:set',
+  SETTINGS_SEMANTIC_SEARCH_GET: 'settings:semantic-search:get',
+  SETTINGS_SEMANTIC_SEARCH_SET: 'settings:semantic-search:set',
+  SETTINGS_RETRIEVAL_MODE_GET: 'settings:retrieval-mode:get',
+  SETTINGS_RETRIEVAL_MODE_SET: 'settings:retrieval-mode:set',
+  ASK_RETRIEVAL_MODES: 'ask:retrieval-modes',
+  ASK_AGAIN: 'ask:again',
 };
 
 /**
@@ -357,6 +363,10 @@ const IPC = {
  *   setAutoReanalyse: (enabled: boolean) => Promise<boolean>,
  *   historyRange: () => Promise<'all'|'24'|'12'|'6'|'3'>,
  *   setHistoryRange: (range: 'all'|'24'|'12'|'6'|'3') => Promise<string>,
+ *   semanticSearch: () => Promise<boolean>,
+ *   setSemanticSearch: (enabled: boolean) => Promise<boolean | { ok: false, code: string, message: string }>,
+ *   retrievalMode: () => Promise<RetrievalMode|null>,
+ *   setRetrievalMode: (mode: RetrievalMode|null) => Promise<RetrievalMode|null | { ok: false, code: string, message: string }>,
  * }} settings
  * @property {{
  *   list: () => Promise<ModelList>,
@@ -418,12 +428,23 @@ const IPC = {
  *                             estimatedPromptTokens: number, estimatedOutputTokens: number }>,
  * }} moduleSummaries  Module summaries (epic 12 FR-079, FR-080)
  * @property {{
- *   start: (request: { question: string, scope?: { path: string, mode?: 'restrict'|'boost' } })
- *     => Promise<{ ok: true, requestId: string } | { ok: false, code: string, message: string }>,
+ *   start: (request: { question: string, scope?: { path: string, mode?: 'restrict'|'boost' }, retrievalMode?: RetrievalMode })
+ *     => Promise<{ ok: true, requestId: string, retrievalMode: RetrievalMode } | { ok: false, code: string, message: string }>,
  *   cancel: (requestId: string) => Promise<boolean>,
  *   history: (options?: { limit?: number }) => Promise<object[]|null>,
  *   onEvent: (callback: (event: AskEvent) => void) => () => void,
- * }} ask  Ask the Codebase (epic 10 FR-063, FR-064); events go to the window that started the Ask
+ *   retrievalModes: () => Promise<RetrievalModes>,
+ *   again: (request: { answerId: number, retrievalMode: RetrievalMode })
+ *     => Promise<{ ok: true, requestId: string, retrievalMode: RetrievalMode, sourceAnswerId: number } | { ok: false, code: string, message: string }>,
+ * }} ask  Ask the Codebase (epic 10 FR-063, FR-064; retrieval modes epic 16 FR-104); events go to the window that started the Ask
+ */
+/**
+ * @typedef {'lexical'|'semantic'|'hybrid'} RetrievalMode
+ * @typedef {{ repoOpen: boolean, semanticSearchEnabled: boolean,
+ *             embeddingModel: { id: string, name: string, state: string } | null,
+ *             modelDownloaded: boolean, vectorsPresent: boolean, savedDefaultMode: RetrievalMode|null,
+ *             defaultMode: RetrievalMode,
+ *             modes: Record<RetrievalMode, { available: boolean, reason: string|null }> }} RetrievalModes
  */
 /**
  * @typedef {{ modelsDir: string, totalMemBytes: number|null, activeModelId: string,
@@ -624,6 +645,12 @@ const api = {
     // Settings → Analysis git history range (epic 14 FR-092); applies from the next run.
     historyRange: () => ipcRenderer.invoke(IPC.SETTINGS_HISTORY_RANGE_GET),
     setHistoryRange: (range) => ipcRenderer.invoke(IPC.SETTINGS_HISTORY_RANGE_SET, range),
+    // Settings → Analysis → Semantic search (epic 16 FR-100): the switch and the
+    // default retrieval mode (null = automatic). The model is on `models`.
+    semanticSearch: () => ipcRenderer.invoke(IPC.SETTINGS_SEMANTIC_SEARCH_GET),
+    setSemanticSearch: (enabled) => ipcRenderer.invoke(IPC.SETTINGS_SEMANTIC_SEARCH_SET, enabled),
+    retrievalMode: () => ipcRenderer.invoke(IPC.SETTINGS_RETRIEVAL_MODE_GET),
+    setRetrievalMode: (mode) => ipcRenderer.invoke(IPC.SETTINGS_RETRIEVAL_MODE_SET, mode),
   },
   // Local models (epic 10 FR-061). Download by registry id; progress arrives
   // on onDownloadEvent, in the window that asked.
@@ -698,6 +725,11 @@ const api = {
     cancel: (requestId) => ipcRenderer.invoke(IPC.ASK_CANCEL, requestId),
     history: (options) => (options === undefined ? ipcRenderer.invoke(IPC.ASK_HISTORY) : ipcRenderer.invoke(IPC.ASK_HISTORY, options)),
     onEvent: (callback) => subscribe(IPC.ASK_EVENT, callback),
+    // Retrieval modes (epic 16 FR-104): availability with reasons and the
+    // effective default; "Ask again with…" re-runs a stored answer's question
+    // in another mode as a new answer (events on onEvent).
+    retrievalModes: () => ipcRenderer.invoke(IPC.ASK_RETRIEVAL_MODES),
+    again: (request) => ipcRenderer.invoke(IPC.ASK_AGAIN, request),
   },
 };
 

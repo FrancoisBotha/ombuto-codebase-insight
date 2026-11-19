@@ -52,7 +52,8 @@ import { openGuardSettingsStore } from './settings/guardSettingsStore.js';
 import { createInferenceClient } from './ai/inferenceClient.js';
 import { createEmbeddedProvider } from './ai/providers/embeddedProvider.js';
 import { createOllamaProvider } from './ai/providers/ollamaProvider.js';
-import { listAnswers } from './ai/answerStore.js';
+import { getAnswer, listAnswers } from './ai/answerStore.js';
+import { countSnapshotVectors } from './ai/semanticRetrieval.js';
 import { createAiHandlers } from './ai/aiIpc.js';
 import { createGuardedSend } from './ai/guard/guardedSend.js';
 import { createLocalGuardProviderResolver } from './ai/guard/llmGuard.js';
@@ -650,6 +651,19 @@ ipcMain.handle(IPC.ASK_START, (e, request) => aiHandlers.startAsk(e.sender, requ
 ipcMain.handle(IPC.ASK_CANCEL, (e, requestId) => aiHandlers.cancelAsk(e.sender, requestId));
 ipcMain.handle(IPC.ASK_HISTORY, (_e, options) => aiHandlers.askHistory(options));
 
+// --- Semantic search: settings, mode availability and "Ask again with…" (epic 16 SEMRET-006)
+// Logic in src/main/ai/aiIpc.js. The switch and the default retrieval mode are
+// app-wide, persisted with electron-store; the switch is also read at each run
+// start for the Embed code stage (see startRun below). Ask again streams to the
+// requesting window like ASK_START.
+
+ipcMain.handle(IPC.SETTINGS_SEMANTIC_SEARCH_GET, () => aiHandlers.semanticSearch());
+ipcMain.handle(IPC.SETTINGS_SEMANTIC_SEARCH_SET, (_e, enabled) => aiHandlers.setSemanticSearch(enabled));
+ipcMain.handle(IPC.SETTINGS_RETRIEVAL_MODE_GET, () => aiHandlers.defaultRetrievalMode());
+ipcMain.handle(IPC.SETTINGS_RETRIEVAL_MODE_SET, (_e, mode) => aiHandlers.setDefaultRetrievalMode(mode));
+ipcMain.handle(IPC.ASK_RETRIEVAL_MODES, () => aiHandlers.retrievalModes());
+ipcMain.handle(IPC.ASK_AGAIN, (e, request) => aiHandlers.askAgain(e.sender, request));
+
 // --- Remote AI with the outbound guard (epic 11 GUARD-005) ----------------------
 // Keys go in and never come back: key status is booleans only (NFR-020). The
 // OpenRouter model list is fetched here with the stored key. Guard decisions go
@@ -776,6 +790,13 @@ async function createAiServices(userDataPath) {
       return openInsightDb(repo.path);
     },
     readHistory: (options) => query((db) => listAnswers(db, options)) ?? [],
+    // Semantic search (SEMRET-006): the settings, the question embedding for
+    // the semantic leg, the open snapshot's vectors and stored answers for
+    // "Ask again with…", all on the session's readonly connection.
+    settings,
+    embed: (texts) => inferenceClient.embed(texts),
+    countVectors: (repo, modelId) => query((db) => countSnapshotVectors(db, { commitSha: repo.headSha, modelId })) ?? 0,
+    readAnswer: (answerId) => query((db) => getAnswer(db, answerId)) ?? null,
   });
   // Settings → Local CLI (epic 13 LCLI-005). Probes never see our API keys;
   // activating a CLI (or switching the active one) goes through the existing

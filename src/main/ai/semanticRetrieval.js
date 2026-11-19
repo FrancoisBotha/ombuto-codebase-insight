@@ -58,6 +58,18 @@ function chunkSignature(db, commitSha, modelId) {
 }
 
 /**
+ * How many vectors this snapshot has for the embedding model (the Ask mode
+ * availability, SEMRET-006). Read-only.
+ *
+ * @param {import('better-sqlite3').Database} db
+ * @param {{commitSha: string, modelId: string}} opts
+ */
+export function countSnapshotVectors(db, { commitSha, modelId } = {}) {
+  if (typeof commitSha !== 'string' || typeof modelId !== 'string' || modelId === '') return 0;
+  return chunkSignature(db, commitSha, modelId).count;
+}
+
+/**
  * Whether the semantic leg can run for this snapshot.
  *
  * @param {import('better-sqlite3').Database} db
