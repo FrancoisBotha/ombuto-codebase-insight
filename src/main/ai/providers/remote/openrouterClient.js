@@ -4,10 +4,13 @@
 // settings (getOpenRouterConfig) on every call; the key comes from the key
 // store at call time. INTERNAL: construct only via ./internal.js from the
 // guarded send path.
-import { PROVIDER_IDS } from '../provider.js';
-import { chatResponseFormat, createRemoteStreamingClient, parseChatCompletionEvent } from './remoteClientCore.js';
+import { PROVIDER_IDS, ProviderError } from '../provider.js';
+import { chatResponseFormat, codeForStatus, createRemoteStreamingClient, parseChatCompletionEvent, REMOTE_ERROR_CODES, scrub } from './remoteClientCore.js';
 
 export const OPENROUTER_CHAT_URL = 'https://openrouter.ai/api/v1/chat/completions';
+/** The model list for the model picker (GUARD-005). It carries no code or question, only the key. */
+export const OPENROUTER_MODELS_URL = 'https://openrouter.ai/api/v1/models';
+export const OPENROUTER_MODELS_TIMEOUT_MS = 15_000;
 const APP_TITLE = 'Ombuto Codebase Insight';
 
 /** OpenRouter's provider preferences object from settings, or undefined when nothing is set. */
@@ -56,4 +59,81 @@ export function createOpenRouterClient(deps) {
     },
     deps,
   );
+}
+
+/** A per-token USD price string as USD per million tokens, or null. */
+function perMillion(value) {
+  const n = typeof value === 'number' ? value : typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN;
+  return Number.isFinite(n) && n >= 0 ? Math.round(n * 1e6 * 1e6) / 1e6 : null;
+}
+
+/** Every string in `value` scrubbed of `secret` (the response is server text). */
+function scrubDeep(value, secret) {
+  if (typeof value === 'string') return scrub(value, secret);
+  if (Array.isArray(value)) return value.map((v) => scrubDeep(v, secret));
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, scrubDeep(v, secret)]));
+  return value;
+}
+
+/**
+ * Lists OpenRouter's models for the model picker (GUARD-005, FR-068), using
+ * the stored key when there is one. Rows: { id, name, description,
+ * contextLength, pricing: { promptPerMillion, completionPerMillion } }. Throws
+ * a ProviderError (key scrubbed) on failure. INTERNAL: reached only through
+ * the guarded send path module.
+ *
+ * @param {object} deps
+ * @param {{getKey: (provider: string) => string|null}} deps.keyStore
+ * @param {typeof fetch} [deps.fetch]
+ * @param {AbortSignal} [deps.signal]
+ * @param {number} [deps.timeoutMs]
+ */
+export async function listOpenRouterModels({ keyStore, fetch: fetchImpl = globalThis.fetch, signal, timeoutMs = OPENROUTER_MODELS_TIMEOUT_MS } = {}) {
+  if (!keyStore || typeof keyStore.getKey !== 'function') throw new TypeError('listOpenRouterModels needs the API key store');
+  if (typeof fetchImpl !== 'function') throw new TypeError('listOpenRouterModels needs fetch');
+  const provider = PROVIDER_IDS.OPENROUTER;
+  const key = keyStore.getKey(provider);
+  const secret = typeof key === 'string' && key !== '' ? key : null;
+  const headers = { accept: 'application/json', 'x-title': APP_TITLE, ...(secret ? { authorization: `Bearer ${secret}` } : {}) };
+  const signals = [AbortSignal.timeout(timeoutMs), ...(signal ? [signal] : [])];
+
+  let response;
+  try {
+    response = await fetchImpl(OPENROUTER_MODELS_URL, { method: 'GET', headers, signal: AbortSignal.any(signals) });
+  } catch (err) {
+    const timedOut = err?.name === 'TimeoutError' || err?.name === 'AbortError';
+    throw new ProviderError(timedOut ? 'OpenRouter did not answer in time.' : "Couldn't reach OpenRouter. Check the network connection.", {
+      code: timedOut ? REMOTE_ERROR_CODES.TIMEOUT : REMOTE_ERROR_CODES.NETWORK,
+      provider,
+    });
+  }
+  let body = null;
+  let text = '';
+  try {
+    text = await response.text();
+    body = JSON.parse(text);
+  } catch {
+    body = null;
+  }
+  if (!response.ok) {
+    const detail = String(body?.error?.message ?? body?.message ?? text ?? '').trim().slice(0, 300);
+    throw new ProviderError(scrub(`OpenRouter's model list failed with HTTP ${response.status}${detail ? `: ${detail}` : ''}`, secret), {
+      code: codeForStatus(response.status),
+      provider,
+      status: response.status,
+    });
+  }
+  if (!body || !Array.isArray(body.data)) {
+    throw new ProviderError('OpenRouter sent an unreadable model list.', { code: REMOTE_ERROR_CODES.BAD_RESPONSE, provider });
+  }
+  const models = body.data
+    .filter((m) => m && typeof m.id === 'string' && m.id.trim() !== '')
+    .map((m) => ({
+      id: m.id.trim(),
+      name: typeof m.name === 'string' && m.name.trim() !== '' ? m.name.trim() : m.id.trim(),
+      description: typeof m.description === 'string' ? m.description : '',
+      contextLength: Number.isFinite(m.context_length) ? m.context_length : null,
+      pricing: { promptPerMillion: perMillion(m.pricing?.prompt), completionPerMillion: perMillion(m.pricing?.completion) },
+    }));
+  return scrubDeep(models, secret);
 }

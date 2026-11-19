@@ -171,6 +171,49 @@
 //   ASK_CANCEL        (requestId) → boolean; only the window that started the Ask can stop it
 //   ASK_HISTORY       ({ limit }) → the open repo's stored answers with citations, newest first, or
 //                     null with no repo open                                                   (FR-064)
+//
+// Epic 11 remote AI with the outbound guard (see src/main/ai/aiIpc.js and
+// src/main/ai/guard/guardIpc.js). NFR-020: no response carries an API key; the
+// renderer only learns "key set / not set". With the guarded send path wired,
+// PROVIDER_SETTINGS_SET also takes the remote providers and a non-loopback
+// Ollama endpoint, and PROVIDER_SETTINGS_GET adds the remote config:
+//   PROVIDER_SETTINGS_GET → also { ollama: { remote }, openRouter: { model, routing: { sort, allowFallbacks,
+//                     dataCollection }, allowedProviders }, direct: { provider ('anthropic'|'openai'), model,
+//                     models: { anthropic, openai }, askBeforeEachRequest }, keys: { openrouter, anthropic,
+//                     openai } (booleans) }                                              (FR-068, FR-069)
+//   PROVIDER_SETTINGS_SET ({ activeProvider? ('embedded'|'ollama'|'openrouter'|'direct'), ollama?, cpuOnly?,
+//                     openRouter?: { model?, routing?, allowedProviders? }, direct?: { provider?, model?,
+//                     askBeforeEachRequest? } }) → { ok: true, settings } | { ok: false, code, message }; all or nothing
+//   PROVIDER_KEY_STATUS → { openrouter, anthropic, openai } booleans                        (FR-070)
+//   PROVIDER_KEY_SET  (provider, key) → { ok: true, keys } | { ok: false, code ('bad_request'|
+//                     'encryption_unavailable'|'key_store_failed'), message }; sets or replaces
+//   PROVIDER_KEY_REMOVE (provider) → { ok: true, keys } | { ok: false, code, message }
+//   PROVIDER_OPENROUTER_MODELS → { ok: true, models: [{ id, name, description, contextLength,
+//                     pricing: { promptPerMillion, completionPerMillion } }] } | { ok: false, code, message };
+//                     fetched in main with the stored key                                   (FR-068)
+//   PRIVACY_MODE_GET  → { mode ('local_embedded'|'local_ollama'|'openrouter'|'direct'|'remote_ollama'), label
+//                     ('Local · Embedded'|'Local · Ollama'|'OpenRouter'|'Direct API'|'Remote · Ollama'),
+//                     remote, provider, model }                                              (FR-075)
+//   PRIVACY_MODE_EVENT main → every window: the same object, whenever it changes
+//   GUARD_SETTINGS_GET → { actions: { secrets, pii, denyList } ('off'|'warn'|'redact'|'block'), denyTerms,
+//                     denyPaths, keepFullSentText }                                          (FR-072, FR-073)
+//   GUARD_SETTINGS_SET ({ actions?, denyTerms?, denyPaths?, keepFullSentText? }) → { ok: true, settings } |
+//                     { ok: false, code: 'bad_request', message }; all or nothing
+//   GUARD_DECISION_EVENT main → the window whose Ask needs a decision (warn, or "ask before each
+//                     request"): { type: 'request', requestId, askRequestId, provider, model, requestKind,
+//                     decision, reason, askBeforeEachRequest, findings: [{ tier, rule, action, message, span,
+//                     excerpt, context: { before, match, after } }], redactedPreview: [{ role, content }],
+//                     payload: [{ role, content }] | null (set with "ask before each request"), choices,
+//                     timeoutMs }, then { type: 'closed', requestId, choice, reason ('answered'|'timeout'|
+//                     'cancelled'|'window_closed') }. A timeout or a closed window cancels    (FR-072)
+//   GUARD_DECISION_RESPOND (requestId, choice: 'send_redacted'|'send_anyway'|'cancel') → boolean (true when
+//                     it answered a pending request from this window)
+//   GUARD_LOG_LIST    ({ offset, limit }) → { total, offset, limit, hasMore, entries: [{ id, createdAt, provider,
+//                     model, requestKind, payloadSha256, payloadBytes, action, findingCount, findingsByTier:
+//                     { secret, pii, denyList }, hasSentText, answerId }] }, newest first; null with no repo (FR-074)
+//   GUARD_LOG_ENTRY   (id) → one entry plus findings ([{ tier, rule, action, span, message }]) and sentText
+//                     (the exact sent text when "Keep full sent text" was on, else null); null when absent
+//   GUARD_LOG_FOR_ANSWER (answerId) → the outbound log id of a stored answer, or null (local answers) (FR-074)
 export const IPC = Object.freeze({
   APP_INFO: 'app:info',
   WINDOW_MINIMIZE: 'window:minimize',
@@ -245,6 +288,19 @@ export const IPC = Object.freeze({
   ASK_EVENT: 'ask:event',
   ASK_CANCEL: 'ask:cancel',
   ASK_HISTORY: 'ask:history',
+  PROVIDER_KEY_STATUS: 'providers:keys:status',
+  PROVIDER_KEY_SET: 'providers:keys:set',
+  PROVIDER_KEY_REMOVE: 'providers:keys:remove',
+  PROVIDER_OPENROUTER_MODELS: 'providers:openrouter:models',
+  PRIVACY_MODE_GET: 'privacy:mode:get',
+  PRIVACY_MODE_EVENT: 'privacy:mode:event',
+  GUARD_SETTINGS_GET: 'guard:settings:get',
+  GUARD_SETTINGS_SET: 'guard:settings:set',
+  GUARD_DECISION_EVENT: 'guard:decision:event',
+  GUARD_DECISION_RESPOND: 'guard:decision:respond',
+  GUARD_LOG_LIST: 'guard:log:list',
+  GUARD_LOG_ENTRY: 'guard:log:entry',
+  GUARD_LOG_FOR_ANSWER: 'guard:log:for-answer',
 });
 
 // Messages between main and the pipeline worker (utilityProcess).

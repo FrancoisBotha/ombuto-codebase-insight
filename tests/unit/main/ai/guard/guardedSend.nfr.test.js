@@ -5,7 +5,8 @@
 // always runs the guard. No module but guardedSend imports or constructs the
 // remote clients, and every remote Ask writes guard_log.
 // NFR-020: a known fake API key never appears in guard_log, ai_* rows, logs,
-// describe() output or anything returned to the IPC layer.
+// describe() output or anything returned to the IPC layer — including the
+// GUARD-005 provider, key, guard settings, guard_log and decision handlers.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,7 +18,9 @@ import { createGenerationStream } from '../../../../../src/main/ai/providers/pro
 import { createOllamaProvider } from '../../../../../src/main/ai/providers/ollamaProvider.js';
 import { makeTempDb, seedCommit, COMMIT_A } from '../../queries/seedInsightDb.js';
 import * as cases from '../../../../fixtures/secrets/secretCases.js';
-import { remoteSetup, guardLogRows, strings, SECRET_KEY } from './guardedSendHarness.js';
+import { remoteSetup, guardLogRows, strings, replyFor, SECRET_KEY } from './guardedSendHarness.js';
+import { createGuardDecisionBroker } from '../../../../../src/main/ai/guard/guardDecisions.js';
+import { createGuardHandlers } from '../../../../../src/main/ai/guard/guardIpc.js';
 
 const ROOT = path.resolve(import.meta.dirname, '../../../../..');
 const SRC = path.join(ROOT, 'src');
@@ -284,6 +287,110 @@ describe('Ask with a remote provider through the IPC handlers (end to end, stubb
       // The key did go out, in the request headers only.
       expect(JSON.stringify(failing.env.requests[0].headers)).toContain(SECRET_KEY);
       expect(JSON.stringify(failing.env.requests[0].body)).not.toContain(SECRET_KEY);
+    } finally {
+      spies.forEach((s) => s.mockRestore());
+    }
+  });
+});
+
+// --- GUARD-005: the provider, key, guard and guard_log IPC handlers ------------
+
+describe('NFR-020: no GUARD-005 IPC response contains an API key', () => {
+  let t;
+  beforeEach(() => {
+    t = makeTempDb();
+    seedCommit(t.db, { commitSha: COMMIT_A, files: FILES });
+  });
+  afterEach(() => t.cleanup());
+
+  /** The harness key store plus the status / set / remove calls the IPC uses. */
+  function ipcKeyStore(keyStore) {
+    const set = new Set(['openrouter', 'anthropic', 'openai']);
+    return {
+      ...keyStore,
+      getStatus: () => ({ openrouter: set.has('openrouter'), anthropic: set.has('anthropic'), openai: set.has('openai') }),
+      hasKey: (p) => set.has(p),
+      setKey: (p, k) => {
+        keyStore.set(p, k);
+        set.add(p);
+        return true;
+      },
+      removeKey: (p) => {
+        set.delete(p);
+        return false;
+      },
+    };
+  }
+
+  it('provider settings, key status / set / remove, the OpenRouter model list, privacy mode, guard settings, guard_log and decision requests', async () => {
+    const logged = [];
+    const spies = ['log', 'info', 'warn', 'error', 'debug'].map((m) =>
+      vi.spyOn(console, m).mockImplementation((...args) => logged.push(...strings(args))),
+    );
+    try {
+      const env = remoteSetup({
+        guard: { keepFullSentText: true },
+        respond: (req) =>
+          req.url.endsWith('/models')
+            ? { status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ data: [{ id: `m/${req.headers.authorization}`, name: 'Echo' }] }) }
+            : replyFor(req.url, ANSWER),
+      });
+      const keyStore = ipcKeyStore(env.keyStore);
+      const guardedSend = createGuardedSend({ ...env, keyStore });
+      const broker = createGuardDecisionBroker({ newId: () => 'guard-1' });
+      const pushed = [];
+      const handlers = createAiHandlers({
+        modelStore: { registry: { models: [] }, listModels: () => [], getActiveModelId: () => 'none', getState: () => 'ready', setActiveModelId: (id) => id },
+        modelsDir: 'C:\models',
+        providerSettings: env.providerSettings,
+        providers: { embedded: { describe: () => ({}), status: async () => null }, ollama: { describe: () => ({}) } },
+        guardedSend,
+        keyStore,
+        confirmSend: broker.confirm,
+        notifyPrivacyMode: (mode) => pushed.push(mode),
+        totalMemBytes: 1,
+        currentRepo: () => ({ repoId: 'r', path: t.repoPath, headSha: COMMIT_A }),
+        openAskDb: () => t.db,
+        readHistory: () => [],
+      });
+      const guardHandlers = createGuardHandlers({ guardSettings: env.guardSettings, readDb: (fn) => fn(t.db), decisions: broker });
+
+      // A remote request with a warn finding goes through the decision round trip.
+      const sender = { id: 1, events: [], send: (channel, payload) => sender.events.push({ channel, payload }), isDestroyed: () => false, once: () => {} };
+      const provider = guardedSend.providerFor({ db: t.db, confirm: (request) => broker.confirm(request, { requestId: 'ask-1', sender }) });
+      const stream = provider.generate({ messages: [{ role: 'user', content: 'Ask jane.doe@example.org about loadConfig' }] });
+      await new Promise((r) => setImmediate(r));
+      const decision = sender.events.find((e) => e.payload.type === 'request');
+      expect(decision).toBeTruthy();
+      guardHandlers.respondGuardDecision(sender, decision.payload.requestId, 'send_anyway');
+      for await (const _ of stream);
+      await stream.result;
+
+      const returned = [];
+      returned.push(handlers.getProviderSettings());
+      returned.push(handlers.setProviderSettings({ activeProvider: 'direct', direct: { provider: 'openai', model: 'gpt-test' } }));
+      returned.push(handlers.setProviderSettings({ activeProvider: 'openrouter' }));
+      returned.push(handlers.keyStatus());
+      returned.push(handlers.setApiKey('openrouter', SECRET_KEY));
+      returned.push(handlers.removeApiKey('anthropic'));
+      returned.push(handlers.setApiKey('gemini', SECRET_KEY));
+      returned.push(handlers.privacyMode());
+      returned.push(await handlers.runtimeStatus());
+      const models = await handlers.listOpenRouterModels();
+      returned.push(models);
+      returned.push(guardHandlers.getGuardSettings());
+      returned.push(guardHandlers.setGuardSettings({ denyTerms: ['falcon'] }));
+      const page = guardHandlers.listGuardLog({});
+      returned.push(page);
+      for (const e of page.entries) returned.push(guardHandlers.getGuardLogEntry(e.id));
+      returned.push(guardHandlers.guardLogIdForAnswer(1));
+
+      const everything = [...strings(returned), ...strings(sender.events), ...strings(pushed), ...logged];
+      expect(page.entries.length).toBeGreaterThan(0);
+      expect(pushed.length).toBeGreaterThan(0);
+      expect(models.ok).toBe(true);
+      expect(everything.length).toBeGreaterThan(0);
+      for (const s of everything) expect(s).not.toContain(SECRET_KEY);
     } finally {
       spies.forEach((s) => s.mockRestore());
     }

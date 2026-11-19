@@ -53,6 +53,8 @@ import { createOllamaProvider } from './ai/providers/ollamaProvider.js';
 import { listAnswers } from './ai/answerStore.js';
 import { createAiHandlers } from './ai/aiIpc.js';
 import { createGuardedSend } from './ai/guard/guardedSend.js';
+import { createGuardDecisionBroker } from './ai/guard/guardDecisions.js';
+import { createGuardHandlers } from './ai/guard/guardIpc.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const devServerUrl = process.env.VITE_DEV_SERVER_URL;
@@ -70,6 +72,10 @@ let guardedOpen = null;
 let inferenceClient = null;
 /** Models, providers and Ask handlers (epic 10 ASK-007). */
 let aiHandlers = null;
+/** Guard decisions (warn / "ask before each request") awaiting a window's answer (epic 11 GUARD-005). */
+let guardDecisions = null;
+/** Guard settings, the outbound request log and decision answers (epic 11 GUARD-005). */
+let guardHandlers = null;
 
 // --- current repo session ------------------------------------------------------
 // One readonly connection to the open repo's insight.db, opened lazily (the
@@ -571,6 +577,26 @@ ipcMain.handle(IPC.ASK_START, (e, request) => aiHandlers.startAsk(e.sender, requ
 ipcMain.handle(IPC.ASK_CANCEL, (e, requestId) => aiHandlers.cancelAsk(e.sender, requestId));
 ipcMain.handle(IPC.ASK_HISTORY, (_e, options) => aiHandlers.askHistory(options));
 
+// --- Remote AI with the outbound guard (epic 11 GUARD-005) ----------------------
+// Keys go in and never come back: key status is booleans only (NFR-020). The
+// OpenRouter model list is fetched here with the stored key. Guard decisions go
+// to the window whose Ask needs one (GUARD_DECISION_EVENT); its answer comes
+// back on GUARD_DECISION_RESPOND from that window only. The privacy mode is
+// pushed to every window when it changes (PRIVACY_MODE_EVENT).
+
+ipcMain.handle(IPC.PROVIDER_KEY_STATUS, () => aiHandlers.keyStatus());
+ipcMain.handle(IPC.PROVIDER_KEY_SET, (_e, provider, key) => aiHandlers.setApiKey(provider, key));
+ipcMain.handle(IPC.PROVIDER_KEY_REMOVE, (_e, provider) => aiHandlers.removeApiKey(provider));
+ipcMain.handle(IPC.PROVIDER_OPENROUTER_MODELS, () => aiHandlers.listOpenRouterModels());
+ipcMain.handle(IPC.PRIVACY_MODE_GET, () => aiHandlers.privacyMode());
+
+ipcMain.handle(IPC.GUARD_SETTINGS_GET, () => guardHandlers.getGuardSettings());
+ipcMain.handle(IPC.GUARD_SETTINGS_SET, (_e, patch) => guardHandlers.setGuardSettings(patch));
+ipcMain.handle(IPC.GUARD_DECISION_RESPOND, (e, requestId, choice) => guardHandlers.respondGuardDecision(e.sender, requestId, choice));
+ipcMain.handle(IPC.GUARD_LOG_LIST, (_e, options) => guardHandlers.listGuardLog(options));
+ipcMain.handle(IPC.GUARD_LOG_ENTRY, (_e, id) => guardHandlers.getGuardLogEntry(id));
+ipcMain.handle(IPC.GUARD_LOG_FOR_ANSWER, (_e, answerId) => guardHandlers.guardLogIdForAnswer(answerId));
+
 /** Wires the epic 10 services: model store and downloader, provider settings, inference host, providers. */
 async function createAiServices(userDataPath) {
   const modelsDir = path.join(userDataPath, 'models');
@@ -590,13 +616,18 @@ async function createAiServices(userDataPath) {
     getSettings: () => ({ cpuOnly: providerSettings.getCpuOnly() }),
   });
   const ollama = createOllamaProvider({ getConfig: () => providerSettings.getOllamaConfig() });
-  // The only path to a remote provider (epic 11 GUARD-004, NFR-019). The
-  // guard's confirm prompt arrives with its IPC (GUARD-005); until then a
-  // request that needs confirmation is not sent.
-  const guardedSend = createGuardedSend({
-    providerSettings,
-    keyStore: await openApiKeyStore(),
-    guardSettings: await openGuardSettingsStore(),
+  // The only path to a remote provider (epic 11 GUARD-004, NFR-019). A
+  // request that needs confirmation asks the window that started the Ask
+  // through the decision broker (GUARD-005); a timeout or a closed window
+  // cancels it.
+  const keyStore = await openApiKeyStore();
+  const guardSettings = await openGuardSettingsStore();
+  const guardedSend = createGuardedSend({ providerSettings, keyStore, guardSettings });
+  guardDecisions = createGuardDecisionBroker();
+  guardHandlers = createGuardHandlers({
+    guardSettings,
+    readDb: (fn) => query((db) => fn(db)),
+    decisions: guardDecisions,
   });
   aiHandlers = createAiHandlers({
     modelStore,
@@ -604,6 +635,9 @@ async function createAiServices(userDataPath) {
     providerSettings,
     providers: { embedded, ollama },
     guardedSend,
+    keyStore,
+    confirmSend: (request, context) => guardDecisions.confirm(request, context),
+    notifyPrivacyMode: (mode) => broadcast(IPC.PRIVACY_MODE_EVENT, mode),
     totalMemBytes: os.totalmem(),
     currentRepo: () => opener?.current() ?? null,
     // Ask writes its answers, so it gets its own short-lived writable
@@ -672,6 +706,7 @@ app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', () => {
+  guardDecisions?.dispose();
   aiHandlers?.dispose();
   inferenceClient?.dispose();
   closeSessionDb();

@@ -32,7 +32,7 @@
 import crypto from 'node:crypto';
 import { createGenerationStream, ProviderError } from '../providers/provider.js';
 import { createOllamaProvider, isRemoteOllamaEndpoint } from '../providers/ollamaProvider.js';
-import { createRemoteClient } from '../providers/remote/internal.js';
+import { createRemoteClient, listOpenRouterModels as listOpenRouterModelsInternal } from '../providers/remote/internal.js';
 import { DIRECT_ACTIVE_PROVIDER } from '../../settings/providerSettingsStore.js';
 import { runGuard as defaultRunGuard, DECISIONS } from './guard.js';
 import { insertGuardLog, setGuardLogAction } from './guardLog.js';
@@ -181,6 +181,7 @@ function guardedProvider({ client, db, guardSettings, requestKind, confirm, askB
                 findings: findings.map((f) => ({ ...f })),
                 messages: redacted, // what "Send anyway" sends: warned spans kept, redact-action spans still redacted
                 redactedMessages: allRedacted, // what "Send redacted" sends: every flagged span redacted
+                originalMessages: original, // main only: the spans index into these, for in-context excerpts (GUARD-005)
                 askBeforeEachRequest: askBefore,
                 signal,
               });
@@ -273,6 +274,17 @@ export function createGuardedSend({ providerSettings, keyStore, guardSettings, f
     describe() {
       const kind = remoteKind();
       return kind ? { ...buildClient(kind).describe(), guarded: true } : null;
+    },
+
+    /**
+     * OpenRouter's model list for the model picker (GUARD-005, FR-068), fetched
+     * with the stored key. Sends no code or question, so there is nothing to
+     * guard; the key stays in the request header. Throws a ProviderError.
+     *
+     * @param {{signal?: AbortSignal}} [opts]
+     */
+    listOpenRouterModels({ signal } = {}) {
+      return listOpenRouterModelsInternal({ keyStore, fetch, signal });
     },
 
     /**

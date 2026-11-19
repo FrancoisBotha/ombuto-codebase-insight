@@ -22,14 +22,32 @@
 //   to the Ask's database so guard_log is written there. Guard decisions that
 //   need the user (warn, "ask before each request") go to the injected
 //   confirmSend(request, { requestId, sender }); without one, such requests
-//   are not sent.
+//   are not sent. Main wires it to the GUARD-005 decision broker
+//   (./guard/guardDecisions.js), which asks the window that started the Ask.
+// - Remote provider settings (epic 11 GUARD-005): with the guarded send path
+//   injected, PROVIDER_SETTINGS_SET also selects OpenRouter or the Direct API
+//   and accepts a non-loopback Ollama endpoint, and saves the OpenRouter and
+//   Direct API config. API keys go in through setApiKey and never come back:
+//   key status is booleans only (NFR-020). The OpenRouter model list is
+//   fetched in main with the stored key. The privacy mode (the badge: Local ·
+//   Embedded, Local · Ollama, OpenRouter, Direct API, Remote · Ollama) is
+//   readable, and the injected notifyPrivacyMode(mode) is called whenever a
+//   settings change here changes it.
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { IPC } from '../../shared/ipcChannels.js';
 import { findModel, modelFilename } from '../models/modelRegistry.js';
 import { MODEL_STATE } from '../models/modelStore.js';
-import { PROVIDER_BADGES, PROVIDER_IDS } from './providers/provider.js';
+import { PROVIDER_BADGES, PROVIDER_IDS, REMOTE_OLLAMA_BADGE } from './providers/provider.js';
 import { validateOllamaEndpoint } from './providers/ollamaProvider.js';
+import {
+  ACTIVE_PROVIDERS,
+  DIRECT_ACTIVE_PROVIDER,
+  DIRECT_PROVIDERS,
+  OPENROUTER_DATA_COLLECTION,
+  OPENROUTER_SORTS,
+} from '../settings/providerSettingsStore.js';
+import { KEY_PROVIDERS } from '../settings/apiKeyStore.js';
 import { runAsk as defaultRunAsk } from './askGraph.js';
 
 /** The default snippet budget in prompt tokens (NFR-028, revised by ASK-001). */
@@ -39,14 +57,23 @@ const MIB = 1024 * 1024;
 const SCOPE_MODES = ['restrict', 'boost'];
 const DOWNLOAD_CANCELLED = 'CANCELLED';
 
-// The providers these channels can select. The remote providers (OpenRouter,
-// Direct API) and a remote Ollama endpoint reach the renderer only once the
-// guarded send path (GUARD-004) and its IPC exist; until then they are refused
-// here, so nothing can be sent off the machine unguarded.
-const IPC_SELECTABLE_PROVIDERS = Object.freeze([PROVIDER_IDS.EMBEDDED, PROVIDER_IDS.OLLAMA]);
+// The providers these channels can select without the guarded send path. The
+// remote providers (OpenRouter, Direct API) and a remote Ollama endpoint are
+// selectable only when guardedSend is injected (GUARD-004/005); without it they
+// are refused here, so nothing can be sent off the machine unguarded.
+const LOCAL_PROVIDERS = Object.freeze([PROVIDER_IDS.EMBEDDED, PROVIDER_IDS.OLLAMA]);
 const REMOTE_OLLAMA_REFUSED =
   "isn't a loopback address. Only localhost, 127.0.0.1 or ::1 are allowed for Ollama here until remote " +
   'endpoints are routed through the outbound guard.';
+
+/** The privacy modes the badge shows (FR-075). */
+export const PRIVACY_MODES = Object.freeze({
+  LOCAL_EMBEDDED: 'local_embedded',
+  LOCAL_OLLAMA: 'local_ollama',
+  OPENROUTER: 'openrouter',
+  DIRECT: 'direct',
+  REMOTE_OLLAMA: 'remote_ollama',
+});
 
 const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const messageOf = (err) => (err instanceof Error ? err.message || String(err) : String(err));
@@ -79,6 +106,9 @@ function redact(text, hidden) {
  * @param {ReturnType<import('./guard/guardedSend.js').createGuardedSend>} [deps.guardedSend]  the only way to a remote provider
  * @param {(request: object, context: {requestId: string, sender: object}) => Promise<string>} [deps.confirmSend]
  *        answers a guard confirmation: send_redacted | send_anyway | cancel
+ * @param {{getStatus: Function, setKey: Function, removeKey: Function}} [deps.keyStore]  the GUARD-002 key store
+ *        (getKey is never called here)
+ * @param {(mode: object) => void} [deps.notifyPrivacyMode]  called when the privacy mode changes
  */
 export function createAiHandlers({
   modelStore,
@@ -95,6 +125,8 @@ export function createAiHandlers({
   defer = (fn) => setImmediate(fn),
   guardedSend = null,
   confirmSend = null,
+  keyStore = null,
+  notifyPrivacyMode = null,
 } = {}) {
   if (!modelStore || typeof modelStore.listModels !== 'function' || !modelStore.registry) {
     throw new TypeError('createAiHandlers needs the model store');
@@ -187,15 +219,179 @@ export function createAiHandlers({
 
   // --- providers -----------------------------------------------------------------
 
+  const selectableProviders = guardedSend ? ACTIVE_PROVIDERS : LOCAL_PROVIDERS;
+  const has = (name) => typeof providerSettings[name] === 'function';
+  const remoteSettingsSupported = () => has('getOpenRouterConfig') && has('getDirectProvider');
+  const isRemoteEndpoint = (endpoint) => validateOllamaEndpoint(endpoint).remote === true;
+
+  /** { openrouter, anthropic, openai } booleans, never a key (NFR-020). */
+  function keyStatus() {
+    let status = null;
+    try {
+      status = keyStore?.getStatus?.() ?? null;
+    } catch {
+      status = null;
+    }
+    return Object.fromEntries(KEY_PROVIDERS.map((p) => [p, status?.[p] === true]));
+  }
+
+  function badgeFor(activeProvider, ollamaRemote) {
+    if (activeProvider === PROVIDER_IDS.OLLAMA && ollamaRemote) return REMOTE_OLLAMA_BADGE;
+    if (activeProvider === DIRECT_ACTIVE_PROVIDER) return PROVIDER_BADGES[PROVIDER_IDS.ANTHROPIC];
+    return PROVIDER_BADGES[activeProvider] ?? null;
+  }
+
   function providerSettingsView() {
     const activeProvider = providerSettings.getActiveProvider();
-    return {
+    const ollamaConfig = providerSettings.getOllamaConfig();
+    const ollamaRemote = isRemoteEndpoint(ollamaConfig.endpoint);
+    const view = {
       activeProvider,
-      badge: PROVIDER_BADGES[activeProvider] ?? null,
-      ollama: providerSettings.getOllamaConfig(),
+      badge: badgeFor(activeProvider, ollamaRemote),
+      ollama: { ...ollamaConfig, remote: ollamaRemote },
       cpuOnly: providerSettings.getCpuOnly(),
     };
+    if (remoteSettingsSupported()) {
+      const directProvider = providerSettings.getDirectProvider();
+      view.openRouter = providerSettings.getOpenRouterConfig();
+      view.direct = {
+        provider: directProvider,
+        model: providerSettings.getDirectModel(directProvider),
+        models: Object.fromEntries(DIRECT_PROVIDERS.map((p) => [p, providerSettings.getDirectModel(p)])),
+        askBeforeEachRequest: providerSettings.getAskBeforeEachRequest(),
+      };
+    }
+    if (keyStore) view.keys = keyStatus();
+    return view;
   }
+
+  /** The active privacy mode (FR-075): { mode, label, remote, provider, model }. */
+  function privacyMode() {
+    const active = providerSettings.getActiveProvider();
+    if (active === PROVIDER_IDS.OPENROUTER) {
+      return {
+        mode: PRIVACY_MODES.OPENROUTER,
+        label: PROVIDER_BADGES[PROVIDER_IDS.OPENROUTER],
+        remote: true,
+        provider: PROVIDER_IDS.OPENROUTER,
+        model: (has('getOpenRouterModel') && providerSettings.getOpenRouterModel()) || null,
+      };
+    }
+    if (active === DIRECT_ACTIVE_PROVIDER) {
+      const provider = has('getDirectProvider') ? providerSettings.getDirectProvider() : PROVIDER_IDS.ANTHROPIC;
+      return {
+        mode: PRIVACY_MODES.DIRECT,
+        label: PROVIDER_BADGES[provider] ?? PROVIDER_BADGES[PROVIDER_IDS.ANTHROPIC],
+        remote: true,
+        provider,
+        model: (has('getDirectModel') && providerSettings.getDirectModel(provider)) || null,
+      };
+    }
+    if (active === PROVIDER_IDS.OLLAMA) {
+      const { endpoint, model } = providerSettings.getOllamaConfig();
+      const remote = isRemoteEndpoint(endpoint);
+      return {
+        mode: remote ? PRIVACY_MODES.REMOTE_OLLAMA : PRIVACY_MODES.LOCAL_OLLAMA,
+        label: remote ? REMOTE_OLLAMA_BADGE : PROVIDER_BADGES[PROVIDER_IDS.OLLAMA],
+        remote,
+        provider: PROVIDER_IDS.OLLAMA,
+        model: model || null,
+      };
+    }
+    return {
+      mode: PRIVACY_MODES.LOCAL_EMBEDDED,
+      label: PROVIDER_BADGES[PROVIDER_IDS.EMBEDDED],
+      remote: false,
+      provider: PROVIDER_IDS.EMBEDDED,
+      model: modelStore.getActiveModelId() ?? null,
+    };
+  }
+
+  const modeKey = () => {
+    try {
+      return JSON.stringify(privacyMode());
+    } catch {
+      return null;
+    }
+  };
+
+  /** Runs a settings change and calls notifyPrivacyMode when it changed the mode. */
+  function watchingMode(change) {
+    const before = modeKey();
+    const result = change();
+    if (typeof notifyPrivacyMode === 'function' && result?.ok !== false) {
+      const after = modeKey();
+      if (after !== null && after !== before) {
+        try {
+          notifyPrivacyMode(JSON.parse(after));
+        } catch {
+          // a closed window must not fail the settings change
+        }
+      }
+    }
+    return result;
+  }
+
+  /** Validates the OpenRouter and Direct API parts of a settings patch; a failure or null. */
+  function checkRemotePatch(openRouter, direct) {
+    if ((openRouter !== undefined || direct !== undefined) && !remoteSettingsSupported()) {
+      return fail('bad_request', 'Remote provider settings are not available.');
+    }
+    if (openRouter !== undefined) {
+      if (!isPlainObject(openRouter)) return fail('bad_request', 'The OpenRouter settings must be an object.');
+      const { model, routing, allowedProviders } = openRouter;
+      if (model !== undefined && typeof model !== 'string') return fail('bad_request', 'The OpenRouter model must be a string.');
+      if (routing !== undefined) {
+        if (!isPlainObject(routing)) return fail('bad_request', 'The OpenRouter routing must be an object.');
+        if (routing.sort !== undefined && !OPENROUTER_SORTS.includes(routing.sort)) {
+          return fail('bad_request', `The OpenRouter sort must be one of ${OPENROUTER_SORTS.map((v) => `'${v}'`).join(', ')}.`);
+        }
+        if (routing.allowFallbacks !== undefined && typeof routing.allowFallbacks !== 'boolean') {
+          return fail('bad_request', '"Allow fallbacks" must be true or false.');
+        }
+        if (routing.dataCollection !== undefined && !OPENROUTER_DATA_COLLECTION.includes(routing.dataCollection)) {
+          return fail('bad_request', `The OpenRouter data collection must be one of ${OPENROUTER_DATA_COLLECTION.join(', ')}.`);
+        }
+      }
+      if (allowedProviders !== undefined && (!Array.isArray(allowedProviders) || !allowedProviders.every((p) => typeof p === 'string'))) {
+        return fail('bad_request', 'The allowed OpenRouter providers must be a list of strings.');
+      }
+    }
+    if (direct !== undefined) {
+      if (!isPlainObject(direct)) return fail('bad_request', 'The Direct API settings must be an object.');
+      if (direct.provider !== undefined && !DIRECT_PROVIDERS.includes(direct.provider)) {
+        return fail('bad_request', `The Direct API provider must be one of ${DIRECT_PROVIDERS.join(', ')}.`);
+      }
+      if (direct.model !== undefined && typeof direct.model !== 'string') return fail('bad_request', 'The Direct API model must be a string.');
+      if (direct.askBeforeEachRequest !== undefined && typeof direct.askBeforeEachRequest !== 'boolean') {
+        return fail('bad_request', '"Ask before each request" must be true or false.');
+      }
+    }
+    return null;
+  }
+
+  function applyRemotePatch(openRouter, direct) {
+    if (openRouter?.model !== undefined) providerSettings.setOpenRouterModel(openRouter.model);
+    if (openRouter?.routing !== undefined) providerSettings.setOpenRouterRouting(openRouter.routing);
+    if (openRouter?.allowedProviders !== undefined) providerSettings.setOpenRouterAllowedProviders(openRouter.allowedProviders);
+    if (direct?.provider !== undefined) providerSettings.setDirectProvider(direct.provider);
+    if (direct?.model !== undefined) providerSettings.setDirectModel(direct.model, direct.provider ?? providerSettings.getDirectProvider());
+    if (direct?.askBeforeEachRequest !== undefined) providerSettings.setAskBeforeEachRequest(direct.askBeforeEachRequest);
+  }
+
+  /** A key-store error as a failure, with the key scrubbed from the message. */
+  function keyFailure(err, key) {
+    let message = messageOf(err);
+    for (const k of new Set([key, typeof key === 'string' ? key.trim() : null])) {
+      if (typeof k === 'string' && k !== '') message = message.split(k).join('[redacted]');
+    }
+    if (err?.code === 'ENCRYPTION_UNAVAILABLE') return fail('encryption_unavailable', message);
+    if (err instanceof TypeError) return fail('bad_request', message);
+    return fail('key_store_failed', 'The API key store could not be updated.');
+  }
+
+  const checkKeyProvider = (provider) =>
+    KEY_PROVIDERS.includes(provider) ? null : fail('bad_request', `The API key provider must be one of ${KEY_PROVIDERS.join(', ')}.`);
 
   const loadedModelIdFor = (modelPath) => {
     if (typeof modelPath !== 'string' || modelPath === '') return null;
@@ -401,42 +597,101 @@ export function createAiHandlers({
     selectModel(modelId) {
       const model = knownModel(modelId);
       if (!model) return unknownModel(modelId);
-      return { ok: true, activeModelId: modelStore.setActiveModelId(model.id) };
+      return watchingMode(() => ({ ok: true, activeModelId: modelStore.setActiveModelId(model.id) }));
     },
 
     // --- providers --------------------------------------------------------------
 
-    /** PROVIDER_SETTINGS_GET: { activeProvider, badge, ollama: { endpoint, model }, cpuOnly }. */
+    /**
+     * PROVIDER_SETTINGS_GET: { activeProvider, badge, ollama: { endpoint, model, remote }, cpuOnly } plus,
+     * with the remote settings store, openRouter, direct and keys (booleans).
+     */
     getProviderSettings: providerSettingsView,
 
     /**
-     * PROVIDER_SETTINGS_SET ({ activeProvider?, ollama?: { endpoint?, model? }, cpuOnly? }).
+     * PROVIDER_SETTINGS_SET ({ activeProvider?, ollama?: { endpoint?, model? }, cpuOnly?,
+     * openRouter?: { model?, routing?, allowedProviders? }, direct?: { provider?, model?, askBeforeEachRequest? } }).
      * Validates everything first; nothing is saved unless all of it is valid.
      */
     setProviderSettings(patch) {
       if (!isPlainObject(patch)) return fail('bad_request', 'Provider settings must be an object.');
-      const { activeProvider: active, ollama, cpuOnly } = patch;
-      if (active !== undefined && !IPC_SELECTABLE_PROVIDERS.includes(active)) {
-        return fail('bad_request', `The provider must be one of ${IPC_SELECTABLE_PROVIDERS.join(', ')}.`);
+      const { activeProvider: active, ollama, cpuOnly, openRouter, direct } = patch;
+      if (active !== undefined && !selectableProviders.includes(active)) {
+        return fail('bad_request', `The provider must be one of ${selectableProviders.join(', ')}.`);
       }
       if (ollama !== undefined && !isPlainObject(ollama)) return fail('bad_request', 'The Ollama settings must be an object.');
       if (ollama?.endpoint !== undefined) {
         const checked = validateOllamaEndpoint(ollama.endpoint);
         if (!checked.ok) return fail(checked.code, checked.message);
-        if (checked.remote) return fail('not_loopback', `"${String(ollama.endpoint).trim()}" ${REMOTE_OLLAMA_REFUSED}`);
+        if (checked.remote && !guardedSend) return fail('not_loopback', `"${String(ollama.endpoint).trim()}" ${REMOTE_OLLAMA_REFUSED}`);
       }
       if (ollama?.model !== undefined && typeof ollama.model !== 'string') return fail('bad_request', 'The Ollama model must be a string.');
       if (cpuOnly !== undefined && typeof cpuOnly !== 'boolean') return fail('bad_request', '"Use CPU only" must be true or false.');
-      try {
-        if (ollama?.endpoint !== undefined) providerSettings.setOllamaEndpoint(ollama.endpoint);
-        if (ollama?.model !== undefined) providerSettings.setOllamaModel(ollama.model);
-        if (cpuOnly !== undefined) providerSettings.setCpuOnly(cpuOnly);
-        if (active !== undefined) providerSettings.setActiveProvider(active);
-      } catch (err) {
-        return fail(err?.code ?? 'bad_request', messageOf(err));
-      }
-      return { ok: true, settings: providerSettingsView() };
+      const remoteProblem = checkRemotePatch(openRouter, direct);
+      if (remoteProblem) return remoteProblem;
+      return watchingMode(() => {
+        try {
+          if (ollama?.endpoint !== undefined) providerSettings.setOllamaEndpoint(ollama.endpoint);
+          if (ollama?.model !== undefined) providerSettings.setOllamaModel(ollama.model);
+          if (cpuOnly !== undefined) providerSettings.setCpuOnly(cpuOnly);
+          applyRemotePatch(openRouter, direct);
+          if (active !== undefined) providerSettings.setActiveProvider(active);
+        } catch (err) {
+          return fail(err?.code ?? 'bad_request', messageOf(err));
+        }
+        return { ok: true, settings: providerSettingsView() };
+      });
     },
+
+    // --- API keys (epic 11 FR-070, NFR-020): keys go in, booleans come out --------
+
+    /** PROVIDER_KEY_STATUS: { openrouter, anthropic, openai } booleans. */
+    keyStatus,
+
+    /** PROVIDER_KEY_SET (provider, key): stores or replaces the key → { ok: true, keys } or a failure. */
+    setApiKey(provider, key) {
+      if (!keyStore || typeof keyStore.setKey !== 'function') return fail('key_store_unavailable', 'The API key store is not available.');
+      const bad = checkKeyProvider(provider);
+      if (bad) return bad;
+      if (typeof key !== 'string' || key.trim() === '') return fail('bad_request', 'The API key must be a non-empty string.');
+      try {
+        keyStore.setKey(provider, key);
+      } catch (err) {
+        return keyFailure(err, key);
+      }
+      return { ok: true, keys: keyStatus() };
+    },
+
+    /** PROVIDER_KEY_REMOVE (provider): deletes the key → { ok: true, keys } or a failure. */
+    removeApiKey(provider) {
+      if (!keyStore || typeof keyStore.removeKey !== 'function') return fail('key_store_unavailable', 'The API key store is not available.');
+      const bad = checkKeyProvider(provider);
+      if (bad) return bad;
+      try {
+        keyStore.removeKey(provider);
+      } catch (err) {
+        return keyFailure(err);
+      }
+      return { ok: true, keys: keyStatus() };
+    },
+
+    /**
+     * PROVIDER_OPENROUTER_MODELS: { ok: true, models } for the model picker, fetched
+     * in main with the stored key, or a failure. Never throws.
+     */
+    async listOpenRouterModels() {
+      if (!guardedSend || typeof guardedSend.listOpenRouterModels !== 'function') {
+        return fail('remote_unavailable', 'Remote providers are not available yet.');
+      }
+      try {
+        return { ok: true, models: await guardedSend.listOpenRouterModels() };
+      } catch (err) {
+        return fail(err?.code ?? 'provider_unavailable', messageOf(err));
+      }
+    },
+
+    /** PRIVACY_MODE_GET: { mode, label, remote, provider, model }. */
+    privacyMode,
 
     /** PROVIDER_TEST ({ endpoint?, model? }): tests Ollama with the saved or candidate settings. Never throws. */
     async testProvider(candidate) {

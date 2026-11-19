@@ -9,7 +9,8 @@
 // Hotspots co-change (epic 6 FR-038, FR-040), Code Quality (epic 7 FR-047),
 // Dependencies (epic 8 FR-053), secret findings (epic 9 FR-058, FR-059)
 // the per-repo analysis exclusions (epic 15 FR-093) and the models, providers
-// and Ask calls (epic 10, ASK-007) are real: their exports call the preload
+// and Ask calls (epic 10, ASK-007), and the remote providers, guard settings,
+// guard decisions and "What was sent" log (epic 11, GUARD-005) are real: their exports call the preload
 // bridge (window.insight.*, read-only IPC against main and the per-repo
 // insight.db). The other screens still re-export sample data from
 // src/renderer/mock/ until their tickets wire them. See
@@ -138,6 +139,54 @@ export const fetchAskHistory = (options) => aiCall('ask', 'history', options ===
 
 /** FR-063 / FR-065: subscribe to Ask events for this window; returns an unsubscribe function. */
 export const onAskEvent = (callback) => bridge()?.ask?.onEvent?.(callback) ?? (() => {});
+
+// --- Remote AI with the outbound guard (epic 11 FR-068..FR-075) ----------------
+// API keys go to main and never come back: key status is booleans only
+// (NFR-020). The provider settings above also carry the OpenRouter and Direct
+// API config (saveProviderSettings takes openRouter / direct patches).
+
+/** FR-070: { openrouter, anthropic, openai } — true when a key is stored; or null. */
+export const fetchApiKeyStatus = () => aiCall('providers', 'keyStatus', [], null);
+
+/** FR-070: stores or replaces a key → { ok: true, keys } (booleans) or { ok: false, code, message }. */
+export const setApiKey = (provider, key) => aiCall('providers', 'setKey', [provider, key], failure);
+
+/** FR-070: removes a key → { ok: true, keys } or { ok: false, code, message }. */
+export const removeApiKey = (provider) => aiCall('providers', 'removeKey', [provider], failure);
+
+/** FR-068: OpenRouter's models for the model picker → { ok: true, models } or { ok: false, code, message }. */
+export const fetchOpenRouterModels = () => aiCall('providers', 'openRouterModels', [], failure);
+
+/** FR-075: { mode, label, remote, provider, model } for the privacy badge, or null. */
+export const fetchPrivacyMode = () => aiCall('providers', 'privacyMode', [], null);
+
+/** FR-075: calls back with the new privacy mode whenever it changes; returns an unsubscribe. */
+export const onPrivacyModeChange = (callback) => bridge()?.providers?.onPrivacyMode?.(callback) ?? (() => {});
+
+/** FR-072 / FR-073: { actions: { secrets, pii, denyList }, denyTerms, denyPaths, keepFullSentText }, or null. */
+export const fetchGuardSettings = () => aiCall('guard', 'settings', [], null);
+
+/** Saves guard settings ({ actions?, denyTerms?, denyPaths?, keepFullSentText? }); all or nothing. */
+export const saveGuardSettings = (patch) => aiCall('guard', 'setSettings', [patch], failure);
+
+/**
+ * FR-072: guard decision events for this window — { type: 'request', requestId, provider, model, findings
+ * (with context), redactedPreview, payload, ... } then { type: 'closed', requestId, choice, reason }.
+ * Returns an unsubscribe.
+ */
+export const onGuardDecision = (callback) => bridge()?.guard?.onDecision?.(callback) ?? (() => {});
+
+/** Answers a decision request: 'send_redacted' | 'send_anyway' | 'cancel'. True when it was still pending. */
+export const respondGuardDecision = (requestId, choice) => aiCall('guard', 'respond', [requestId, choice], false);
+
+/** FR-074 "What was sent": { total, offset, limit, hasMore, entries } newest first, or null. */
+export const fetchGuardLog = (options) => aiCall('guard', 'log', options === undefined ? [] : [options], null);
+
+/** FR-074: one log entry with findings and the exact sent text (when kept), or null. */
+export const fetchGuardLogEntry = (id) => aiCall('guard', 'logEntry', [id], null);
+
+/** FR-074: the log entry id of a stored answer (null for local answers), or null. */
+export const fetchGuardLogIdForAnswer = (answerId) => aiCall('guard', 'logIdForAnswer', [answerId], null);
 
 // --- Screens still on sample data ---------------------------------------------
 export * from '../mock/harborApi.js';

@@ -81,6 +81,19 @@ const IPC = {
   ASK_EVENT: 'ask:event',
   ASK_CANCEL: 'ask:cancel',
   ASK_HISTORY: 'ask:history',
+  PROVIDER_KEY_STATUS: 'providers:keys:status',
+  PROVIDER_KEY_SET: 'providers:keys:set',
+  PROVIDER_KEY_REMOVE: 'providers:keys:remove',
+  PROVIDER_OPENROUTER_MODELS: 'providers:openrouter:models',
+  PRIVACY_MODE_GET: 'privacy:mode:get',
+  PRIVACY_MODE_EVENT: 'privacy:mode:event',
+  GUARD_SETTINGS_GET: 'guard:settings:get',
+  GUARD_SETTINGS_SET: 'guard:settings:set',
+  GUARD_DECISION_EVENT: 'guard:decision:event',
+  GUARD_DECISION_RESPOND: 'guard:decision:respond',
+  GUARD_LOG_LIST: 'guard:log:list',
+  GUARD_LOG_ENTRY: 'guard:log:entry',
+  GUARD_LOG_FOR_ANSWER: 'guard:log:for-answer',
 };
 
 /**
@@ -313,11 +326,28 @@ const IPC = {
  * }} models  Local models (epic 10 FR-061): by registry id only, never a URL
  * @property {{
  *   settings: () => Promise<ProviderSettings>,
- *   setSettings: (patch: { activeProvider?: 'embedded'|'ollama', ollama?: { endpoint?: string, model?: string }, cpuOnly?: boolean })
+ *   setSettings: (patch: { activeProvider?: 'embedded'|'ollama'|'openrouter'|'direct', ollama?: { endpoint?: string, model?: string },
+ *                          cpuOnly?: boolean, openRouter?: { model?: string, routing?: object, allowedProviders?: string[] },
+ *                          direct?: { provider?: 'anthropic'|'openai', model?: string, askBeforeEachRequest?: boolean } })
  *     => Promise<{ ok: true, settings: ProviderSettings } | { ok: false, code: string, message: string }>,
  *   test: (candidate?: { endpoint?: string, model?: string }) => Promise<object>,
  *   runtimeStatus: () => Promise<object>,
- * }} providers  AI providers (epic 10 FR-067, FR-098, FR-099)
+ *   keyStatus: () => Promise<KeyStatus>,
+ *   setKey: (provider: 'openrouter'|'anthropic'|'openai', key: string) => Promise<{ ok: true, keys: KeyStatus } | { ok: false, code: string, message: string }>,
+ *   removeKey: (provider: 'openrouter'|'anthropic'|'openai') => Promise<{ ok: true, keys: KeyStatus } | { ok: false, code: string, message: string }>,
+ *   openRouterModels: () => Promise<{ ok: true, models: OpenRouterModel[] } | { ok: false, code: string, message: string }>,
+ *   privacyMode: () => Promise<PrivacyMode>,
+ *   onPrivacyMode: (callback: (mode: PrivacyMode) => void) => () => void,
+ * }} providers  AI providers (epic 10 FR-067, FR-098, FR-099; epic 11 FR-068..FR-070, FR-075). Keys go in, booleans come out (NFR-020)
+ * @property {{
+ *   settings: () => Promise<GuardSettings>,
+ *   setSettings: (patch: Partial<GuardSettings>) => Promise<{ ok: true, settings: GuardSettings } | { ok: false, code: string, message: string }>,
+ *   onDecision: (callback: (event: GuardDecisionEvent) => void) => () => void,
+ *   respond: (requestId: string, choice: 'send_redacted'|'send_anyway'|'cancel') => Promise<boolean>,
+ *   log: (options?: { offset?: number, limit?: number }) => Promise<GuardLogPage|null>,
+ *   logEntry: (id: number) => Promise<(GuardLogEntry & { findings: object[], sentText: string|null })|null>,
+ *   logIdForAnswer: (answerId: number) => Promise<number|null>,
+ * }} guard  The outbound guard (epic 11 FR-071..FR-074): settings, decisions and "What was sent"
  * @property {{
  *   start: (request: { question: string, scope?: { path: string, mode?: 'restrict'|'boost' } })
  *     => Promise<{ ok: true, requestId: string } | { ok: false, code: string, message: string }>,
@@ -333,8 +363,31 @@ const IPC = {
  *             downloadedBytes: number, active: boolean, recommended: boolean }> }} ModelList
  * @typedef {{ type: 'progress'|'done'|'cancelled'|'error', modelId: string, receivedBytes?: number,
  *             totalBytes?: number, state?: string, code?: string, message?: string }} ModelDownloadEvent
- * @typedef {{ activeProvider: 'embedded'|'ollama', badge: string, ollama: { endpoint: string, model: string },
- *             cpuOnly: boolean }} ProviderSettings
+ * @typedef {{ activeProvider: 'embedded'|'ollama'|'openrouter'|'direct', badge: string,
+ *             ollama: { endpoint: string, model: string, remote: boolean }, cpuOnly: boolean,
+ *             openRouter?: { model: string, routing: { sort: ''|'price'|'throughput'|'latency', allowFallbacks: boolean,
+ *                            dataCollection: 'allow'|'deny' }, allowedProviders: string[] },
+ *             direct?: { provider: 'anthropic'|'openai', model: string, models: { anthropic: string, openai: string },
+ *                        askBeforeEachRequest: boolean },
+ *             keys?: KeyStatus }} ProviderSettings
+ * @typedef {{ openrouter: boolean, anthropic: boolean, openai: boolean }} KeyStatus
+ * @typedef {{ id: string, name: string, description: string, contextLength: number|null,
+ *             pricing: { promptPerMillion: number|null, completionPerMillion: number|null } }} OpenRouterModel
+ * @typedef {{ mode: 'local_embedded'|'local_ollama'|'openrouter'|'direct'|'remote_ollama', label: string, remote: boolean,
+ *             provider: string, model: string|null }} PrivacyMode
+ * @typedef {{ actions: { secrets: string, pii: string, denyList: string }, denyTerms: string[], denyPaths: string[],
+ *             keepFullSentText: boolean }} GuardSettings
+ * @typedef {{ type: 'request', requestId: string, askRequestId: string|null, provider: string, model: string|null,
+ *             requestKind: string, decision: string, reason: string, askBeforeEachRequest: boolean,
+ *             findings: Array<{ tier: string, rule: string, action: string, message: number, span: { start: number, end: number },
+ *                               excerpt: string, context: { before: string, match: string, after: string } }>,
+ *             redactedPreview: Array<{ role: string, content: string }>, payload: Array<{ role: string, content: string }>|null,
+ *             choices: string[], timeoutMs: number }
+ *         | { type: 'closed', requestId: string, choice: string, reason: 'answered'|'timeout'|'cancelled'|'window_closed' }} GuardDecisionEvent
+ * @typedef {{ id: number, createdAt: number, provider: string, model: string|null, requestKind: string, payloadSha256: string,
+ *             payloadBytes: number, action: string, findingCount: number,
+ *             findingsByTier: { secret: number, pii: number, denyList: number }, hasSentText: boolean, answerId: number|null }} GuardLogEntry
+ * @typedef {{ total: number, offset: number, limit: number, hasMore: boolean, entries: GuardLogEntry[] }} GuardLogPage
  * @typedef {{ requestId: string, type: 'node'|'token'|'done'|'cancelled'|'error', node?: string, step?: string,
  *             attempt?: number, token?: string, result?: object, error?: { code: string, message: string } }} AskEvent
  */
@@ -477,6 +530,25 @@ const api = {
     setSettings: (patch) => ipcRenderer.invoke(IPC.PROVIDER_SETTINGS_SET, patch),
     test: (candidate) => (candidate === undefined ? ipcRenderer.invoke(IPC.PROVIDER_TEST) : ipcRenderer.invoke(IPC.PROVIDER_TEST, candidate)),
     runtimeStatus: () => ipcRenderer.invoke(IPC.PROVIDER_RUNTIME_STATUS),
+    // Remote providers (epic 11 FR-068..FR-070, FR-075). The key goes to main
+    // and is never read back: every answer is "set / not set" (NFR-020).
+    keyStatus: () => ipcRenderer.invoke(IPC.PROVIDER_KEY_STATUS),
+    setKey: (provider, key) => ipcRenderer.invoke(IPC.PROVIDER_KEY_SET, provider, key),
+    removeKey: (provider) => ipcRenderer.invoke(IPC.PROVIDER_KEY_REMOVE, provider),
+    openRouterModels: () => ipcRenderer.invoke(IPC.PROVIDER_OPENROUTER_MODELS),
+    privacyMode: () => ipcRenderer.invoke(IPC.PRIVACY_MODE_GET),
+    onPrivacyMode: (callback) => subscribe(IPC.PRIVACY_MODE_EVENT, callback),
+  },
+  // The outbound guard (epic 11 FR-071..FR-074): settings, the warn / "ask
+  // before each request" decisions, and the "What was sent" log.
+  guard: {
+    settings: () => ipcRenderer.invoke(IPC.GUARD_SETTINGS_GET),
+    setSettings: (patch) => ipcRenderer.invoke(IPC.GUARD_SETTINGS_SET, patch),
+    onDecision: (callback) => subscribe(IPC.GUARD_DECISION_EVENT, callback),
+    respond: (requestId, choice) => ipcRenderer.invoke(IPC.GUARD_DECISION_RESPOND, requestId, choice),
+    log: (options) => (options === undefined ? ipcRenderer.invoke(IPC.GUARD_LOG_LIST) : ipcRenderer.invoke(IPC.GUARD_LOG_LIST, options)),
+    logEntry: (id) => ipcRenderer.invoke(IPC.GUARD_LOG_ENTRY, id),
+    logIdForAnswer: (answerId) => ipcRenderer.invoke(IPC.GUARD_LOG_FOR_ANSWER, answerId),
   },
   // Ask the Codebase (epic 10 FR-063, FR-064). start resolves with a request
   // id; node / token / done / cancelled / error events follow on onEvent.

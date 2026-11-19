@@ -16,7 +16,7 @@ import { createAnthropicClient } from './anthropicClient.js';
 import { createOpenAIClient } from './openaiClient.js';
 import { createOpenRouterClient } from './openrouterClient.js';
 
-export { createOpenRouterClient, OPENROUTER_CHAT_URL, openRouterProviderPreferences } from './openrouterClient.js';
+export { createOpenRouterClient, OPENROUTER_CHAT_URL, OPENROUTER_MODELS_URL, listOpenRouterModels, openRouterProviderPreferences } from './openrouterClient.js';
 export { createAnthropicClient, ANTHROPIC_MESSAGES_URL, ANTHROPIC_VERSION, DEFAULT_ANTHROPIC_MAX_TOKENS } from './anthropicClient.js';
 export { createOpenAIClient, OPENAI_CHAT_URL } from './openaiClient.js';
 export { REMOTE_ERROR_CODES } from './remoteClientCore.js';

@@ -340,10 +340,41 @@ describe('preload bridge', () => {
     ]);
   });
 
-  it('models.onDownloadEvent and ask.onEvent subscribe to their push channels and return an unsubscribe (ASK-007)', () => {
+  it('routes the epic 11 provider, key, privacy mode, guard and guard log calls to their channels (GUARD-005)', async () => {
+    await api.providers.keyStatus();
+    await api.providers.setKey('openrouter', 'sk-typed-by-the-user');
+    await api.providers.removeKey('openai');
+    await api.providers.openRouterModels();
+    await api.providers.privacyMode();
+    await api.guard.settings();
+    await api.guard.setSettings({ keepFullSentText: true });
+    await api.guard.respond('guard-1', 'send_redacted');
+    await api.guard.log();
+    await api.guard.log({ offset: 50, limit: 25 });
+    await api.guard.logEntry(7);
+    await api.guard.logIdForAnswer(3);
+    expect(invoke.mock.calls).toEqual([
+      [IPC.PROVIDER_KEY_STATUS],
+      [IPC.PROVIDER_KEY_SET, 'openrouter', 'sk-typed-by-the-user'],
+      [IPC.PROVIDER_KEY_REMOVE, 'openai'],
+      [IPC.PROVIDER_OPENROUTER_MODELS],
+      [IPC.PRIVACY_MODE_GET],
+      [IPC.GUARD_SETTINGS_GET],
+      [IPC.GUARD_SETTINGS_SET, { keepFullSentText: true }],
+      [IPC.GUARD_DECISION_RESPOND, 'guard-1', 'send_redacted'],
+      [IPC.GUARD_LOG_LIST],
+      [IPC.GUARD_LOG_LIST, { offset: 50, limit: 25 }],
+      [IPC.GUARD_LOG_ENTRY, 7],
+      [IPC.GUARD_LOG_FOR_ANSWER, 3],
+    ]);
+  });
+
+  it('models.onDownloadEvent, ask.onEvent, providers.onPrivacyMode and guard.onDecision subscribe to their push channels and return an unsubscribe', () => {
     for (const [subscribe, channel] of [
       [api.models.onDownloadEvent, IPC.MODEL_DOWNLOAD_EVENT],
       [api.ask.onEvent, IPC.ASK_EVENT],
+      [api.providers.onPrivacyMode, IPC.PRIVACY_MODE_EVENT],
+      [api.guard.onDecision, IPC.GUARD_DECISION_EVENT],
     ]) {
       listeners.clear();
       const cb = vi.fn();
@@ -450,6 +481,19 @@ describe('main process hardening and handlers (text contract; main.js needs Elec
     for (const key of ['MODELS_LIST', 'MODEL_DOWNLOAD_CANCEL', 'MODEL_DELETE', 'MODEL_SELECT', 'PROVIDER_SETTINGS_GET', 'PROVIDER_SETTINGS_SET', 'PROVIDER_TEST', 'PROVIDER_RUNTIME_STATUS', 'ASK_HISTORY']) {
       expect(handler(key)).toMatch(/aiHandlers\.\w+\(/);
     }
+    // Epic 11 (GUARD-005): keys, the OpenRouter model list and privacy mode go
+    // to aiHandlers; guard settings, the log and decision answers to
+    // guardHandlers, with the answering window for decisions.
+    for (const key of ['PROVIDER_KEY_STATUS', 'PROVIDER_KEY_SET', 'PROVIDER_KEY_REMOVE', 'PROVIDER_OPENROUTER_MODELS', 'PRIVACY_MODE_GET']) {
+      expect(handler(key)).toMatch(/aiHandlers\.\w+\(/);
+    }
+    for (const key of ['GUARD_SETTINGS_GET', 'GUARD_SETTINGS_SET', 'GUARD_LOG_LIST', 'GUARD_LOG_ENTRY', 'GUARD_LOG_FOR_ANSWER']) {
+      expect(handler(key)).toMatch(/guardHandlers\.\w+\(/);
+    }
+    expect(handler('GUARD_DECISION_RESPOND')).toMatch(/guardHandlers\.\w+\(e\.sender,/);
+    expect(text).toMatch(/confirmSend:\s*\(?[^\n]*guardDecisions\.confirm/);
+    expect(text).toMatch(/notifyPrivacyMode:[^\n]*IPC\.PRIVACY_MODE_EVENT/);
+    expect(text).toMatch(/guardDecisions\?\.dispose\(\)/);
     // Downloads are by registry id only: main never calls the URL entry point.
     expect(text).not.toMatch(/downloadUrl/);
     // The inference host is its own utilityProcess and is shut down on quit.

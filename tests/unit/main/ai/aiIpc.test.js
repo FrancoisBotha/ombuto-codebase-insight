@@ -296,7 +296,7 @@ describe('providers (AC2)', () => {
     expect(handlers.getProviderSettings()).toEqual({
       activeProvider: 'embedded',
       badge: 'Local · Embedded',
-      ollama: { endpoint: 'http://127.0.0.1:11434', model: '' },
+      ollama: { endpoint: 'http://127.0.0.1:11434', model: '', remote: false }, // remote: GUARD-005
       cpuOnly: false,
     });
   });
@@ -314,7 +314,7 @@ describe('providers (AC2)', () => {
       settings: {
         activeProvider: 'ollama',
         badge: 'Local · Ollama',
-        ollama: { endpoint: 'localhost:11434', model: 'qwen2.5-coder:3b' },
+        ollama: { endpoint: 'localhost:11434', model: 'qwen2.5-coder:3b', remote: false },
         cpuOnly: true,
       },
     });
