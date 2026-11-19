@@ -12,7 +12,9 @@
 // Prototype banner either: Languages Detected lists the open commit's
 // languages, the git history range select saves the range the pipeline applies
 // from the next run (FR-092), and "Auto re-analyse on branch switch" is the
-// persisted setting main's focus check reads (FR-091).
+// persisted setting main's focus check reads (FR-091). Its last row is
+// Semantic search (epic 16 FR-100, SEMRET-007: components/settings/SemanticSearchSection.vue):
+// the switch, the embedding model's download state and the default retrieval mode.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { usePrivacyStore } from '../stores/privacyStore.js';
@@ -34,6 +36,7 @@ import DirectApiPane from '../components/settings/DirectApiPane.vue';
 import LocalCliPane from '../components/settings/LocalCliPane.vue';
 import GuardSettingsSection from '../components/settings/GuardSettingsSection.vue';
 import WhatWasSentSection from '../components/settings/WhatWasSentSection.vue';
+import SemanticSearchSection from '../components/settings/SemanticSearchSection.vue';
 import OmButton from '../components/ds/OmButton.vue';
 import OmBadge from '../components/ds/OmBadge.vue';
 
@@ -387,7 +390,8 @@ const knobStyle = (t) => ({ position: 'absolute', top: '2px', left: t.kl, width:
             </div>
             <span v-if="estimateView.remoteNote" data-module-summaries-remote style="display:flex;align-items:flex-start;gap:6px;padding:6px 10px;border-radius:6px;background:var(--om-tone-yellow-bg);color:var(--om-tone-yellow-fg);font-size:.7rem;line-height:1.45"><span class="mdi mdi-alert-outline"></span>{{ estimateView.remoteNote }}</span>
           </div>
-          <div data-auto-reanalyse style="padding:12px 14px;display:flex;align-items:center;gap:10px"><span style="flex:1;font-size:.8rem;color:var(--om-text)">{{ AUTO_REANALYSE_LABEL }} <span style="color:var(--om-text-muted);font-size:.72rem">— when the app regains focus on a commit with no snapshot</span></span><div data-auto-reanalyse-toggle role="switch" :aria-checked="String(autoReanalyse)" :aria-label="AUTO_REANALYSE_LABEL" @click="toggleAutoReanalyse" :style="toggleStyle(autoReanalyseToggle)"><div :style="knobStyle(autoReanalyseToggle)"></div></div></div>
+          <div data-auto-reanalyse style="padding:12px 14px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--om-border)"><span style="flex:1;font-size:.8rem;color:var(--om-text)">{{ AUTO_REANALYSE_LABEL }} <span style="color:var(--om-text-muted);font-size:.72rem">— when the app regains focus on a commit with no snapshot</span></span><div data-auto-reanalyse-toggle role="switch" :aria-checked="String(autoReanalyse)" :aria-label="AUTO_REANALYSE_LABEL" @click="toggleAutoReanalyse" :style="toggleStyle(autoReanalyseToggle)"><div :style="knobStyle(autoReanalyseToggle)"></div></div></div>
+          <SemanticSearchSection />
         </div>
       </div>
 

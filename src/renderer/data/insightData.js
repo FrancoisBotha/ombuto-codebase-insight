@@ -49,14 +49,6 @@ export const refreshRepo = () =>
   bridge()?.repo?.refresh() ?? Promise.resolve({ ok: false, reason: 'no-bridge', message: NO_BRIDGE });
 
 /**
- * Incremental re-analysis of the open repo at its current HEAD (epic 14
- * FR-090: ⌘R, the sidebar refresh). Progress arrives on onRunEvent; main
- * answers { ok: false, reason: 'busy' } while the repo is being analysed.
- */
-export const reanalyseRepo = () =>
-  bridge()?.repo?.reanalyse?.() ?? Promise.resolve({ ok: false, reason: 'no-bridge', message: NO_BRIDGE });
-
-/**
  * FR-090: what changed at a repo's last analysis (Welcome recent rows, e.g.
  * "1 new critical"). No argument: the open repo; a repoId: that recent. Null
  * without a snapshot, a bridge, or on an IPC error.
@@ -526,8 +518,9 @@ export async function saveSecretScan(enabled) {
 // --- Branch switch and Settings → Analysis history range (epic 14 FR-091, FR-092) ---
 
 /**
- * FR-091: Analyse Branch — incremental re-analysis of the open repo at its
- * current HEAD. Resolves to the open result ({ ok: true, repo, incremental, … })
+ * FR-091: Analyse Branch, and FR-090's ⌘R / sidebar refresh — incremental
+ * re-analysis of the open repo at its current HEAD; progress arrives on
+ * onRunEvent. Resolves to the open result ({ ok: true, repo, incremental, … })
  * or { ok: false, reason, message } (busy, no repo, no bridge).
  */
 export async function reanalyseRepo() {
@@ -592,6 +585,72 @@ export async function saveHistoryRange(range) {
     return null;
   }
 }
+
+// --- Settings → Analysis → Semantic search (epic 16 FR-100, SEMRET-007) -------
+// The switch and the default retrieval mode are app-wide settings in main; the
+// embedding model is downloaded through the models seam above (MODELS_LIST
+// answers it under embeddingModels). Mode availability is ASK_RETRIEVAL_MODES.
+
+const RETRIEVAL_MODE_VALUES = ['lexical', 'semantic', 'hybrid'];
+
+/** FR-100: "Semantic search"; off unless main says on (no bridge or an IPC error also reads as off). */
+export async function getSemanticSearch() {
+  const api = bridge()?.settings;
+  if (typeof api?.semanticSearch !== 'function') return false;
+  try {
+    return (await api.semanticSearch()) === true;
+  } catch {
+    return false;
+  }
+}
+
+/** Saves the switch in main (the next run's Embed code stage and the next Ask use it); the stored boolean, or null. */
+export async function saveSemanticSearch(enabled) {
+  const api = bridge()?.settings;
+  if (typeof api?.setSemanticSearch !== 'function') return null;
+  try {
+    const value = await api.setSemanticSearch(enabled);
+    return typeof value === 'boolean' ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/** FR-100: the saved default retrieval mode, or null (automatic) when unset, without a bridge or on an error. */
+export async function getRetrievalMode() {
+  const api = bridge()?.settings;
+  if (typeof api?.retrievalMode !== 'function') return null;
+  try {
+    const value = await api.retrievalMode();
+    return RETRIEVAL_MODE_VALUES.includes(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Saves the default retrieval mode ('lexical' | 'semantic' | 'hybrid', or null
+ * for automatic). Resolves { ok: true, mode } with the stored value, or
+ * { ok: false, message } when it could not be saved.
+ */
+export async function saveRetrievalMode(mode) {
+  const api = bridge()?.settings;
+  if (typeof api?.setRetrievalMode !== 'function') return { ok: false, message: NO_BRIDGE };
+  try {
+    const value = await api.setRetrievalMode(mode);
+    if (value === null || RETRIEVAL_MODE_VALUES.includes(value)) return { ok: true, mode: value };
+    return { ok: false, message: value?.message || 'Could not save the default retrieval mode.' };
+  } catch (err) {
+    return { ok: false, message: err?.message || 'Could not save the default retrieval mode.' };
+  }
+}
+
+/**
+ * FR-104: retrieval mode availability for the open repo ({ semanticSearchEnabled,
+ * embeddingModel, modelDownloaded, vectorsPresent, savedDefaultMode, defaultMode,
+ * modes: { lexical|semantic|hybrid: { available, reason } } }), or null.
+ */
+export const fetchRetrievalModes = () => aiCall('ask', 'retrievalModes', [], null);
 
 // --- Hotspots: read-only IPC (epic 3 FR-020, FR-021) ---------------------------
 

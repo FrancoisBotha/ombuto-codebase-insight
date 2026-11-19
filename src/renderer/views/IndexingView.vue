@@ -8,12 +8,16 @@
 // stays disabled: the app never modifies the repository.
 // AI enrichment (epic 12 FR-079) is the optional LLM stage: it reads "Off in
 // Settings" with the skip reason while "Module summaries (LLM)" is off.
+// Embed code (epic 16 §6, SEMRET-007) is the optional embedding stage: chunk
+// progress while it runs, and the skip reason ("Semantic search is off" or
+// "Embedding model not downloaded") when skipped.
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
 import { stageFraction, shortSha, formatElapsed } from '../lib/indexingModel.js';
 import { historyIssue, HISTORY_UNAVAILABLE } from '../lib/historyModel.js';
 import { aiStageLabels } from '../lib/moduleSummaryModel.js';
+import { embedStageLabels } from '../lib/semanticSearchModel.js';
 import { getModuleSummaries } from '../data/insightData.js';
 import OmButton from '../components/ds/OmButton.vue';
 
@@ -55,7 +59,7 @@ const idx = computed(() => {
   const stages = run.stages.map((s) => {
     const st = STATUS[s.status] || STATUS.pending;
     const noHistory = s.id === 'extract_history' && issue !== null && s.status === 'skipped';
-    const ai = aiStageLabels(s, { enabled: summariesOn.value });
+    const ai = aiStageLabels(s, { enabled: summariesOn.value }) ?? embedStageLabels(s);
     return {
       ...s,
       w: (stageFraction(s) * 100).toFixed(1) + '%',
@@ -122,7 +126,7 @@ onBeforeUnmount(() => clearInterval(ticker));
         <div v-for="s in idx.stages" :key="s.id" :data-stage="s.id" :data-status="s.status" :style="{ display: 'grid', gridTemplateColumns: '24px minmax(0,1fr) auto', gap: '12px', padding: '14px 16px', borderBottom: '1px solid var(--om-border)', alignItems: 'start', opacity: s.op }">
           <span :class="'mdi ' + s.icon" :style="{ fontSize: '1.1rem', color: s.iconFg, marginTop: '1px' }"></span>
           <div style="display:flex;flex-direction:column;gap:6px;min-width:0">
-            <div style="display:flex;align-items:center;gap:8px"><span style="font-size:.88rem;font-weight:600;color:var(--om-text-strong)">{{ s.label }}</span><span v-if="s.optional" style="font-size:.6rem;font-weight:600;text-transform:uppercase;letter-spacing:.04em;padding:0 6px;border-radius:999px;color:var(--ai);border:1px solid var(--ai-line)">Optional · LLM</span></div>
+            <div style="display:flex;align-items:center;gap:8px"><span style="font-size:.88rem;font-weight:600;color:var(--om-text-strong)">{{ s.label }}</span><span v-if="s.optional" data-stage-badge style="font-size:.6rem;font-weight:600;text-transform:uppercase;letter-spacing:.04em;padding:0 6px;border-radius:999px;color:var(--ai);border:1px solid var(--ai-line)">{{ s.badge || 'Optional' }}</span></div>
             <span style="font-size:.72rem;color:var(--om-text-muted)">{{ s.detail }}</span>
             <span v-if="s.note" data-stage-message style="font-family:var(--font-mono);font-size:.66rem;color:var(--om-text-muted)">{{ s.note }}</span>
             <span v-if="s.error" data-stage-error style="font-size:.72rem;color:var(--om-danger);white-space:pre-wrap;word-break:break-word">{{ s.error }}</span>

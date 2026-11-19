@@ -13,7 +13,16 @@ export const STAGE_META = Object.freeze({
   transform: { label: 'Transform structure & history', detail: 'Import graph, call graph, cycle detection, hotspots', unit: 'edges' },
   deps_secrets: { label: 'Dependencies & secrets', detail: 'Lockfiles, advisories, licenses, secret patterns', unit: 'packages' },
   load_reporting: { label: 'Load reporting', detail: 'Health score, risks and report tables', unit: 'rows' },
-  ai_enrichment: { label: 'AI enrichment', detail: 'Module summaries via the configured LLM provider', unit: 'modules', optional: true },
+  ai_enrichment: { label: 'AI enrichment', detail: 'Module summaries via the configured LLM provider', unit: 'modules', optional: true, badge: 'Optional · LLM' },
+  // Epic 16 FR-101, §6 (SEMRET-007): skipped while "Semantic search" is off or
+  // the embedding model is not downloaded; the reason shows on the row.
+  embed_code: {
+    label: 'Embed code',
+    detail: 'Code chunks embedded on this machine for semantic search in Ask',
+    unit: 'chunks',
+    optional: true,
+    badge: 'Optional · Embeddings',
+  },
 });
 
 /** Features that unlock as stages finish: which stage gates which screen. */
@@ -44,6 +53,7 @@ function newStage(id, label) {
     label: label || meta.label || id,
     detail: meta.detail || '',
     optional: Boolean(meta.optional),
+    badge: meta.optional ? meta.badge || 'Optional' : null,
     status: 'pending',
     done: null,
     total: null,
