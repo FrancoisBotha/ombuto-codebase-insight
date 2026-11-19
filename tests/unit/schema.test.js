@@ -113,6 +113,30 @@ describe('Schema.ddl', () => {
     expect(virtual.map((r) => r.name)).toEqual(['raw_content_fts']);
   });
 
+  it('gives ai_answer a retrieval_mode (lexical | semantic | hybrid) that defaults to lexical (SEMRET-005)', () => {
+    const cols = db.prepare('PRAGMA table_info(ai_answer)').all();
+    const mode = cols.find((c) => c.name === 'retrieval_mode');
+    expect(mode).toBeDefined();
+    expect(mode.type).toBe('TEXT');
+    expect(mode.notnull).toBe(1);
+    expect(mode.dflt_value).toBe("'lexical'");
+
+    db.prepare("INSERT INTO raw_snapshot (commit_sha, branch, committed_at, analysed_at) VALUES ('c5', 'main', 1, 2)").run();
+    const insert = (sql) => db.prepare(sql).run();
+    const id = Number(
+      insert("INSERT INTO ai_answer (commit_sha, question, answer_md, provider, model, created_at) VALUES ('c5', 'q', 'a', 'p', 'm', 1)")
+        .lastInsertRowid,
+    );
+    expect(db.prepare('SELECT retrieval_mode FROM ai_answer WHERE id = ?').get(id).retrieval_mode).toBe('lexical');
+    for (const m of ['semantic', 'hybrid']) {
+      insert(`INSERT INTO ai_answer (commit_sha, question, answer_md, provider, model, created_at, retrieval_mode) VALUES ('c5', 'q', 'a', 'p', 'm', 1, '${m}')`);
+    }
+    expect(() =>
+      insert("INSERT INTO ai_answer (commit_sha, question, answer_md, provider, model, created_at, retrieval_mode) VALUES ('c5', 'q', 'a', 'p', 'm', 1, 'bogus')"),
+    ).toThrow(/CHECK/);
+    db.prepare("DELETE FROM raw_snapshot WHERE commit_sha = 'c5'").run();
+  });
+
   it('stays parseable by the Ombuto Code ER diagram parser', () => {
     // Same regex as .ombutocode/src/src/renderer/ddlParser.js: a table body ends
     // at the first ");". A body that swallows another statement means the

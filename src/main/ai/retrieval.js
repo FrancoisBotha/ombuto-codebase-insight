@@ -125,7 +125,8 @@ function ftsQueryFromTerms(terms) {
   return safe.length ? safe.map(quoteTerm).join(' OR ') : null;
 }
 
-function splitLines(content) {
+/** A blob's content as 1-based lines (a trailing newline adds no line). */
+export function splitLines(content) {
   const lines = content.split('\n');
   if (lines.length > 1 && lines.at(-1) === '') lines.pop();
   return lines;
@@ -261,8 +262,12 @@ function snippetCost(path, text) {
   return SNIPPET_OVERHEAD_TOKENS + estimateTokens(path) + estimateTokens(text);
 }
 
-/** Packs ranked snippets into the budget, trimming one that does not fit whole. */
-function applyBudget(ranked, tokenBudget) {
+/**
+ * Packs ranked snippets into the budget, trimming one that does not fit whole.
+ * Also used by the semantic leg and hybrid fusion (SEMRET-005), so every mode
+ * packs by the same rule.
+ */
+export function applyBudget(ranked, tokenBudget) {
   const out = [];
   let used = 0;
   for (const s of ranked) {

@@ -1,14 +1,28 @@
-// The Ask graph (epic 10 ASK-006, FR-063/FR-064), on LangGraph.js:
+// The Ask graph (epic 10 ASK-006, FR-063/FR-064; retrieval modes epic 16
+// SEMRET-005, FR-102), on LangGraph.js:
 //
-//   retrieve → buildPrompt → generate → validateCitations ─┬→ store → END
-//                               ↑                          │
-//                               └──────── retry ←──────────┘ (once, when no citation is valid)
+//   routeRetrieval ─┬─ lexical ───────────────────────→ retrieve ─┬→ buildPrompt
+//                   ├─ semantic → semanticRetrieve ──→ fuse ───────┤
+//                   └─ hybrid ──→ semanticRetrieve ──→ retrieve → fuse
+//
+//   buildPrompt → generate → validateCitations ─┬→ store → END
+//                    ↑                          │
+//                    └──────── retry ←──────────┘ (once, when no citation is valid)
 //   generate → END when cancelled.
+//
+// Retrieval modes: lexical runs only retrieve (snippets tagged leg='lexical');
+// semantic runs only semanticRetrieve (leg='semantic'); hybrid runs both and
+// fuses them by reciprocal-rank fusion within the same snippet budget, merging
+// overlapping ranges into one snippet that keeps both leg tags. Semantic or
+// hybrid without an embedding model or vectors (or a failed question
+// embedding) runs lexical and emits a 'lexical_fallback' thinking step. The
+// mode actually used is stored as ai_answer.retrieval_mode. With no mode (or
+// lexical) the run is exactly the Epic 10 one.
 //
 // LangGraph is used for orchestration only: the nodes are fixed code in
 // ./askNodes/ (one module per node), the model never chooses tools, and the
 // provider is our own interface (./providers/provider.js), not a LangChain
-// model wrapper. Epic 16 adds its semantic retrieval leg here.
+// model wrapper.
 //
 // Remote providers (Epic 11, NFR-019) reach the graph only as the guarded
 // wrapper from ./guard/guardedSend.js, which checks and logs every request;
@@ -22,6 +36,12 @@
 //                                           loading (node 'loadModel'), before
 //                                           generating, only when the provider
 //                                           must load its model first (ASK-012)
+//   { type: 'node', node: 'semanticRetrieve', step: 'searched_by_meaning', matches, label }
+//                                           after the semantic leg's search
+//                                           ('Searched by meaning: N matches')
+//   { type: 'node', node: 'routeRetrieval', step: 'lexical_fallback', requestedMode, reason, label }
+//                                           semantic search can't run (reason:
+//                                           no_model, no_vectors, embed_failed)
 //   { type: 'token', token, attempt }       answer tokens; attempt 2 is the retry
 //   { type: 'done', result }                stored: see AskResult below
 //   { type: 'cancelled' }                   the AbortSignal fired; nothing stored
@@ -34,6 +54,10 @@ import { assertProvider } from './providers/provider.js';
 import { isGuardedProvider } from './guard/guardedSend.js';
 import { NODE_STEPS } from './askNodes/context.js';
 import { retrieveNode } from './askNodes/retrieve.js';
+import { routeRetrievalNode, firstLeg } from './askNodes/routeRetrieval.js';
+import { semanticRetrieveNode, afterSemantic } from './askNodes/semanticRetrieve.js';
+import { fuseNode, afterLexical } from './askNodes/fuse.js';
+import { DEFAULT_RETRIEVAL_MODE, RETRIEVAL_MODES, isRetrievalMode } from './semanticRetrieval.js';
 import { buildPromptNode } from './askNodes/buildPrompt.js';
 import { generateNode } from './askNodes/generate.js';
 import { validateCitationsNode } from './askNodes/validateCitations.js';
@@ -42,6 +66,9 @@ import { storeNode } from './askNodes/store.js';
 
 export { NODE_STEPS };
 export const ASK_NODES = Object.freeze(['retrieve', 'buildPrompt', 'generate', 'validateCitations', 'retry', 'store']);
+/** The retrieval-mode nodes epic 16 adds in front of buildPrompt (SEMRET-005). */
+export const RETRIEVAL_NODES = Object.freeze(['routeRetrieval', 'retrieve', 'semanticRetrieve', 'fuse']);
+export { RETRIEVAL_MODES };
 
 const TRACING_ENV = ['LANGSMITH_TRACING', 'LANGSMITH_TRACING_V2', 'LANGCHAIN_TRACING', 'LANGCHAIN_TRACING_V2'];
 
@@ -57,6 +84,9 @@ function compile({ Annotation, StateGraph, START, END }) {
   const State = Annotation.Root({
     question: last(),
     commitSha: last(),
+    retrievalMode: last(),
+    lexicalSnippets: last(),
+    semanticSnippets: last(),
     snippets: last(),
     filesRead: last(),
     linesRead: last(),
@@ -71,14 +101,20 @@ function compile({ Annotation, StateGraph, START, END }) {
     guardLogId: last(),
   });
   return new StateGraph(State)
+    .addNode('routeRetrieval', routeRetrievalNode)
     .addNode('retrieve', retrieveNode)
+    .addNode('semanticRetrieve', semanticRetrieveNode)
+    .addNode('fuse', fuseNode)
     .addNode('buildPrompt', buildPromptNode)
     .addNode('generate', generateNode)
     .addNode('validateCitations', validateCitationsNode)
     .addNode('retry', retryNode)
     .addNode('store', storeNode)
-    .addEdge(START, 'retrieve')
-    .addEdge('retrieve', 'buildPrompt')
+    .addEdge(START, 'routeRetrieval')
+    .addConditionalEdges('routeRetrieval', firstLeg, ['retrieve', 'semanticRetrieve'])
+    .addConditionalEdges('semanticRetrieve', afterSemantic, ['retrieve', 'fuse'])
+    .addConditionalEdges('retrieve', afterLexical, ['fuse', 'buildPrompt'])
+    .addEdge('fuse', 'buildPrompt')
     .addEdge('buildPrompt', 'generate')
     .addConditionalEdges('generate', (s) => (s.cancelled ? END : 'validateCitations'), ['validateCitations', END])
     .addConditionalEdges('validateCitations', (s) => (shouldRetry(s) ? 'retry' : 'store'), ['retry', 'store'])
@@ -113,6 +149,10 @@ function checkOptions(opts) {
   }
   if (typeof question !== 'string' || question.trim() === '') throw new TypeError('Ask needs a question');
   if (typeof commitSha !== 'string' || commitSha === '') throw new TypeError('Ask needs the current commit');
+  const mode = opts.retrievalMode;
+  if (mode !== undefined && mode !== null && !isRetrievalMode(mode)) {
+    throw new TypeError(`Ask retrieval mode must be one of ${RETRIEVAL_MODES.join(', ')}`);
+  }
 }
 
 /**
@@ -125,7 +165,11 @@ function checkOptions(opts) {
  * @property {{path: string, mode?: 'restrict'|'boost'}} [scope]  Ask About File
  * @property {AbortSignal} [signal]   Stop
  * @property {() => number} [now]     clock, unix seconds
- * @property {Function} [retrieve]    replaces the retrieval step (tests, Epic 16)
+ * @property {Function} [retrieve]    replaces the lexical retrieval step (tests)
+ * @property {'lexical'|'semantic'|'hybrid'} [retrievalMode]  default lexical (FR-102)
+ * @property {{embed: (texts: string[]) => Promise<Float32Array[]>, modelId: string, topK?: number} | null} [semantic]
+ *           the embedding model: inferenceClient.embed and its registry id. Without it,
+ *           semantic and hybrid fall back to lexical
  */
 
 /**
@@ -136,7 +180,8 @@ function checkOptions(opts) {
  */
 export async function* streamAsk(opts) {
   checkOptions(opts);
-  const { db, provider, question, commitSha, tokenBudget, scope, signal, retrieve } = opts;
+  const { db, provider, question, commitSha, tokenBudget, scope, signal, retrieve, semantic } = opts;
+  const retrievalMode = opts.retrievalMode ?? DEFAULT_RETRIEVAL_MODE;
   const now = opts.now ?? (() => Math.floor(Date.now() / 1000));
   if (signal?.aborted) {
     yield { type: 'cancelled' };
@@ -151,7 +196,7 @@ export async function* streamAsk(opts) {
     const stream = await graph.stream(input, {
       streamMode: ['custom', 'updates'],
       ...(signal ? { signal } : {}),
-      configurable: { ask: { db, provider, tokenBudget, scope, now, retrieve } },
+      configurable: { ask: { db, provider, tokenBudget, scope, now, retrieve, retrievalMode, semantic } },
     });
     for await (const [mode, chunk] of stream) {
       if (mode === 'custom') yield chunk;
@@ -184,6 +229,7 @@ export async function* streamAsk(opts) {
       snippets: final.snippets ?? [],
       filesRead: final.filesRead ?? 0,
       linesRead: final.linesRead ?? 0,
+      retrievalMode: final.retrievalMode ?? DEFAULT_RETRIEVAL_MODE,
     },
   };
 }

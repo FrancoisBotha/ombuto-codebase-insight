@@ -719,7 +719,8 @@ CREATE TABLE ai_answer (
     provider        TEXT NOT NULL,
     model           TEXT NOT NULL,
     created_at      INTEGER NOT NULL,
-    guard_log_id    INTEGER REFERENCES guard_log(id)
+    guard_log_id    INTEGER REFERENCES guard_log(id),
+    retrieval_mode  TEXT NOT NULL DEFAULT 'lexical' CHECK (retrieval_mode IN ('lexical', 'semantic', 'hybrid'))  -- the Ask retrieval mode the answer used (SEMRET-005); answers from before epic 16 read as lexical
 );
 
 -- Citations in an answer, checked against real lines in raw_* before storing.
