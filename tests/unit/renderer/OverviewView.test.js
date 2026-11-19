@@ -76,9 +76,13 @@ function risks() {
 
 let emit = null;
 
-function bridge({ available = true, empty = false } = {}) {
+function bridge({ available = true, empty = false, explanations } = {}) {
   const state = { available };
   window.insight = {
+    explanations: explanations ?? {
+      get: vi.fn(async () => ({ ok: true, explanation: null })),
+      generate: vi.fn(async () => ({ ok: false, code: 'provider_failed', message: 'unused' })),
+    },
     overview: {
       summary: vi.fn(async () => overview({ available: state.available })),
       risks: vi.fn(async () => (state.available ? risks() : { commitSha: SHA, risks: [] })),
@@ -325,7 +329,59 @@ describe('OverviewView', () => {
     wrapper.unmount();
   });
 
-  it('has no Prototype banner, keeps the legend and Share, and shows an empty AI Recent Activity (AC7)', async () => {
+  it('Recent Activity · Last 14 Days: Generate → loading → AI summary with file chips that open Files (AIEXP-005)', async () => {
+    let resolve;
+    const get = vi.fn(async () => ({ ok: true, explanation: null }));
+    const generate = vi.fn(() => new Promise((r) => { resolve = r; }));
+    bridge({ explanations: { get, generate } });
+    const { wrapper, store } = mountView();
+    await flushPromises();
+    expect(get).toHaveBeenCalledWith({ kind: 'activity', target: '14d' });
+    const activity = () => panel(wrapper, 'activity');
+    expect(activity().text()).toContain('Recent Activity · Last 14 Days');
+    expect(activity().find('[data-ai]').attributes('data-phase')).toBe('idle');
+    expect(activity().text()).not.toMatch(/Not analysed yet|No AI summary yet/);
+    await activity().find('[data-ai-generate]').trigger('click');
+    expect(generate).toHaveBeenCalledWith({ kind: 'activity', target: '14d', regenerate: false });
+    expect(activity().find('[data-ai]').attributes('data-phase')).toBe('loading');
+    resolve({ ok: true, explanation: { kind: 'activity', target: '14d', bodyMd: 'Most work landed in the engine.', provider: 'openrouter', model: 'gpt-x', commitSha: SHA, createdAt: 1_760_000_000, guardLogId: 3, cached: false, files: ['src/core/engine.js'] } });
+    await flushPromises();
+    expect(activity().find('[data-ai]').attributes('data-phase')).toBe('result');
+    expect(activity().text()).toContain('Most work landed in the engine.');
+    const meta = activity().find('[data-ai-meta]').text();
+    expect(meta).toContain('openrouter');
+    expect(meta).toContain('gpt-x');
+    expect(meta).toContain(SHA.slice(0, 7));
+    const chips = activity().findAll('[data-ai-file]');
+    expect(chips).toHaveLength(1);
+    await chips[0].trigger('click');
+    expect(store.state.screen).toBe('file');
+    expect(store.state.fsel).toBe('src/core/engine.js');
+    wrapper.unmount();
+  });
+
+  it('Recent Activity loads the cached summary without a request, Regenerate replaces it, a cancel shows inline (AIEXP-005)', async () => {
+    const cached = { kind: 'activity', target: '14d', bodyMd: 'Cached summary', provider: 'ollama', model: 'llama', commitSha: SHA, createdAt: 1_760_000_000, guardLogId: null, cached: true, files: [] };
+    const get = vi.fn(async () => ({ ok: true, explanation: cached }));
+    const generate = vi.fn(async () => ({ ok: true, explanation: { ...cached, bodyMd: 'Fresh summary', cached: false } }));
+    bridge({ explanations: { get, generate } });
+    const { wrapper } = mountView();
+    await flushPromises();
+    const activity = () => panel(wrapper, 'activity');
+    expect(activity().text()).toContain('Cached summary');
+    expect(generate).not.toHaveBeenCalled();
+    await activity().find('[data-ai-regenerate]').trigger('click');
+    await flushPromises();
+    expect(generate).toHaveBeenCalledWith({ kind: 'activity', target: '14d', regenerate: true });
+    expect(activity().text()).toContain('Fresh summary');
+    generate.mockImplementation(async () => ({ ok: false, code: 'cancelled', message: 'Cancelled. Nothing was sent.' }));
+    await activity().find('[data-ai-regenerate]').trigger('click');
+    await flushPromises();
+    expect(activity().find('[data-ai-error]').text()).toContain('Cancelled. Nothing was sent.');
+    wrapper.unmount();
+  });
+
+  it('has no Prototype banner, keeps the legend and Share, and shows an AI Recent Activity block (AC7)', async () => {
     bridge();
     const { wrapper, store } = mountView();
     await flushPromises();
@@ -334,7 +390,7 @@ describe('OverviewView', () => {
     expect(wrapper.text()).toContain('AI-interpreted');
     const activity = panel(wrapper, 'activity');
     expect(activity.exists()).toBe(true);
-    expect(activity.find('[data-test="ov-activity-empty"]').exists()).toBe(true);
+    expect(activity.find('[data-ai-generate]').exists()).toBe(true);
     expect(activity.text()).not.toMatch(/commits from|llama/);
     const share = wrapper.findAll('button').find((b) => b.text().includes('Share'));
     expect(share).toBeTruthy();

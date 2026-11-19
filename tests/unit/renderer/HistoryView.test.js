@@ -3,7 +3,7 @@
 // insight cards, git graph from the lane layout over a paginated commit list,
 // First-Parent toggle, the commit inspector, out-of-scope controls disabled,
 // no Prototype banner, the history mock deleted, and "History unavailable".
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -73,10 +73,14 @@ function detailOf(sha) {
 
 let calls;
 
-function mountView(status = OK, { noHistoryData = false } = {}) {
+function mountView(status = OK, { noHistoryData = false, explanations } = {}) {
   calls = { commits: [], commit: [] };
   const off = noHistoryData || !status.available;
   window.insight = {
+    explanations: explanations ?? {
+      get: async () => ({ ok: true, explanation: null }),
+      generate: async () => ({ ok: false, code: 'provider_failed', message: 'unused' }),
+    },
     history: {
       status: async () => status,
       stats: async () => (off ? { ...STATS, historyAvailable: false, commits: null, commitsPrior: null, activeAuthors: null, totalAuthors: null, mergedPrs: null, reverts: null, avgSize: null, offHours: null } : STATS),
@@ -211,7 +215,58 @@ describe('HistoryView (real data)', () => {
     wrapper.unmount();
   });
 
-  it('shows dashes or disables refs, branches, author/period selects and AI', async () => {
+  it('offers "What changed" for the selected commit: idle → loading → result, labelled AI (AIEXP-005)', async () => {
+    let resolve;
+    const get = vi.fn(async () => ({ ok: true, explanation: null }));
+    const generate = vi.fn(() => new Promise((r) => { resolve = r; }));
+    const { wrapper } = mountView(OK, { explanations: { get, generate } });
+    await flushPromises();
+    expect(get).toHaveBeenCalledWith({ kind: 'commit', target: 'c0000' });
+    const ai = () => wrapper.find('[data-ai]');
+    expect(ai().attributes('data-phase')).toBe('idle');
+    expect(ai().text()).toContain('What changed');
+    expect(ai().text()).not.toMatch(/Not analysed yet|Not available yet/);
+    await ai().find('[data-ai-generate]').trigger('click');
+    expect(generate).toHaveBeenCalledWith({ kind: 'commit', target: 'c0000', regenerate: false });
+    expect(ai().attributes('data-phase')).toBe('loading');
+    resolve({ ok: true, explanation: { kind: 'commit', target: 'c0000', bodyMd: 'Adds retries to invoicing.', provider: 'openrouter', model: 'gpt-x', commitSha: HEAD, createdAt: HEAD_AT, guardLogId: 1, cached: false } });
+    await flushPromises();
+    expect(ai().attributes('data-phase')).toBe('result');
+    expect(ai().text()).toContain('Adds retries to invoicing.');
+    const meta = ai().find('[data-ai-meta]').text();
+    expect(meta).toContain('openrouter');
+    expect(meta).toContain('gpt-x');
+    expect(meta).toContain(HEAD.slice(0, 7));
+    expect(ai().text()).toContain('AI');
+    wrapper.unmount();
+  });
+
+  it('loads a cached "What changed" without a request; Regenerate replaces it; errors show inline (AIEXP-005)', async () => {
+    const cached = { kind: 'commit', target: 'c0000', bodyMd: 'Old text', provider: 'ollama', model: 'llama', commitSha: HEAD, createdAt: HEAD_AT, guardLogId: null, cached: true };
+    const get = vi.fn(async () => ({ ok: true, explanation: cached }));
+    const generate = vi.fn(async (req) => (req.regenerate
+      ? { ok: true, explanation: { ...cached, bodyMd: 'New text', cached: false } }
+      : { ok: false, code: 'provider_failed', message: 'unexpected' }));
+    const { wrapper } = mountView(OK, { explanations: { get, generate } });
+    await flushPromises();
+    const ai = () => wrapper.find('[data-ai]');
+    expect(ai().attributes('data-phase')).toBe('result');
+    expect(ai().text()).toContain('Old text');
+    expect(generate).not.toHaveBeenCalled();
+    await ai().find('[data-ai-regenerate]').trigger('click');
+    await flushPromises();
+    expect(generate).toHaveBeenCalledWith({ kind: 'commit', target: 'c0000', regenerate: true });
+    expect(ai().text()).toContain('New text');
+    expect(ai().text()).not.toContain('Old text');
+    generate.mockImplementation(async () => ({ ok: false, code: 'guard_blocked', message: 'A secret was found in the prompt.' }));
+    await ai().find('[data-ai-regenerate]').trigger('click');
+    await flushPromises();
+    expect(ai().attributes('data-phase')).toBe('error');
+    expect(ai().find('[data-ai-error]').text()).toContain('A secret was found in the prompt.');
+    wrapper.unmount();
+  });
+
+  it('shows dashes or disables refs, branches, author/period selects', async () => {
     const { wrapper } = mountView();
     await flushPromises();
     expect(wrapper.findAll('[data-ref]')).toHaveLength(0);
@@ -222,9 +277,6 @@ describe('HistoryView (real data)', () => {
     expect(branch.attributes('data-disabled')).toBe('true');
     expect(branch.text()).toContain('—');
     expect(wrapper.find('[data-inspector-branch]').text()).toBe('—');
-    const ai = wrapper.find('[data-ai]');
-    expect(ai.text()).toContain('—');
-    expect(ai.attributes('data-disabled')).toBe('true');
     wrapper.unmount();
   });
 

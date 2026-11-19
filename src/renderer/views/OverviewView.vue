@@ -6,7 +6,9 @@
 // States: loading (first fetch, or stages still running with no report yet —
 // "n of m signals ready" from the run's stage events, re-fetched as each stage
 // finishes), loaded, and empty (no report for this commit / no repository).
-// Recent Activity is an empty AI block until Epic 12. Coverage is the
+// Recent Activity · Last 14 Days is an AI block (epic 12 FR-078, FR-081): the
+// cached summary loads without a request; Generate / Regenerate ask the AI
+// service, and its file chips open Files. Coverage is the
 // test:source file ratio with the untested-files count (epic 7 FR-048), and
 // quality risks (duplication, untested hotspots) arrive in Key Risks. Cycles shows the commit's import-cycle count, and the
 // structure risks (import cycles, hidden coupling) arrive in Key Risks with
@@ -19,7 +21,11 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
-import { fetchOverview, fetchRisks, fetchTopHotspots } from '../data/insightData.js';
+import {
+  fetchOverview, fetchRisks, fetchTopHotspots, fetchExplanation, generateExplanation, regenerateExplanation,
+} from '../data/insightData.js';
+import { createExplanationController } from '../lib/aiExplanationModel.js';
+import AiExplanationBlock from '../components/AiExplanationBlock.vue';
 import { SEV } from '../lib/constants.js';
 import { HOTSPOT_VIEW_METRICS, buildHotspotTreemap } from '../lib/hotspotTreemap.js';
 import {
@@ -142,6 +148,14 @@ const tmSmall = computed(() =>
   }),
 );
 
+// FR-078: the last-14-days AI summary, reloaded from the cache for each repo / commit.
+const ACTIVITY_WINDOW = '14d';
+const activity = createExplanationController({
+  kind: 'activity', fetch: fetchExplanation, generate: generateExplanation, regenerate: regenerateExplanation,
+});
+const activityView = computed(() => activity.view());
+watch(() => [repo.repo?.repoId, repo.repo?.headSha], () => activity.load(ACTIVITY_WINDOW), { immediate: true });
+
 const goReport = () => store.go('report');
 const goHotspots = () => store.go('hotspots');
 const analyse = () => (repo.repo ? repo.refresh() : store.go('welcome'));
@@ -229,16 +243,18 @@ const analyse = () => (repo.repo ? repo.refresh() : store.go('welcome'));
           <div v-if="!tmSmall.cells.length" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:.75rem;color:var(--om-text-muted)">No hotspots to map.</div>
         </div>
       </div>
-      <div data-test="ov-activity" style="border:1px dashed var(--ai-line);background:var(--ai-bg);border-radius:8px;padding:12px 16px 14px;display:flex;flex-direction:column;gap:10px;min-width:0">
+      <div data-test="ov-activity" style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:12px 16px 14px;display:flex;flex-direction:column;gap:10px;min-width:0">
         <div style="display:flex;justify-content:space-between;align-items:center">
-          <span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Recent Activity</span>
-          <span style="display:flex;align-items:center;gap:4px;font-size:.6rem;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--ai)"><span class="mdi mdi-creation"></span>AI summary</span>
+          <span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Recent Activity · Last 14 Days</span>
         </div>
-        <div data-test="ov-activity-empty" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;padding:12px 0">
-          <span class="mdi mdi-creation" style="font-size:1.3rem;color:var(--ai)"></span>
-          <span style="font-size:.8rem;color:var(--om-text)">No AI summary yet.</span>
-          <span style="font-size:.7rem;color:var(--om-text-muted);max-width:320px;text-wrap:pretty">A summary of recent commits will appear here once AI enrichment is available.</span>
-        </div>
+        <AiExplanationBlock
+          :view="activityView"
+          title="Summary"
+          idle-text="Summarise the last 14 days of commits: what changed, where, and why."
+          loading-text="Summarising recent commits…"
+          @generate="activity.run()"
+          @open-file="(p) => store.openFileAt(p)"
+        />
       </div>
     </div>
   </div>

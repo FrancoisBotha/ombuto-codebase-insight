@@ -9,16 +9,22 @@
 // toggle reloads HEAD's first-parent chain. Selecting a commit opens the
 // inspector (hash, message, author, +/-, auto-notes, files changed with split
 // bars and hotspot dots); a file opens in Files.
+// The inspector's "What changed" AI block (epic 12 FR-077, FR-081) loads the
+// cached explanation for the selected commit without a request, and offers
+// Generate / Regenerate (lib/aiExplanationModel.js, AiExplanationBlock.vue).
 // Without git history (history:status, or the queries' historyAvailable) the
 // screen shows the shared "History unavailable" panel.
 // Out of scope: branch and tag pills, the long-lived-branch card and All
-// Branches (no refs in the schema; history is HEAD only), the author and
-// period selects (Epic 14) and AI "What changed" (Epic 12): '—' or disabled.
+// Branches (no refs in the schema; history is HEAD only) and the author and
+// period selects (Epic 14): '—' or disabled.
 import { computed, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import {
   fetchHistoryStatus, fetchCommitStats, fetchCommitHeatmap, fetchCommitInsights, fetchCommitPage, fetchCommitDetail,
+  fetchExplanation, generateExplanation, regenerateExplanation,
 } from '../data/insightData.js';
+import { createExplanationController } from '../lib/aiExplanationModel.js';
+import AiExplanationBlock from '../components/AiExplanationBlock.vue';
 import { layoutGitGraph } from '../../shared/history/gitGraph.js';
 import { historyUnavailable } from '../lib/historyModel.js';
 import {
@@ -93,6 +99,13 @@ async function loadDetail(sha) {
   const d = await fetchCommitDetail(sha);
   if (s === detailSeq) detail.value = d;
 }
+
+// FR-077: "What changed" for the selected commit.
+const whatChanged = createExplanationController({
+  kind: 'commit', fetch: fetchExplanation, generate: generateExplanation, regenerate: regenerateExplanation,
+});
+const whatChangedView = computed(() => whatChanged.view());
+watch(() => S.gsel, (sha) => whatChanged.load(sha ?? null), { immediate: true });
 
 onMounted(async () => {
   const [st, sx, hm, ins] = await Promise.all([fetchHistoryStatus(), fetchCommitStats(), fetchCommitHeatmap(), fetchCommitInsights()]);
@@ -245,11 +258,14 @@ const subtitle = computed(() => {
           </div>
         </div>
         <div style="padding:14px 16px">
-          <div data-ai data-disabled="true" title="AI explanations are not available yet" style="border:1px dashed var(--ai-line);background:var(--ai-bg);border-radius:6px;padding:12px;display:flex;flex-direction:column;gap:6px;opacity:.55">
-            <span style="display:flex;align-items:center;gap:4px;font-size:.6rem;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--ai)"><span class="mdi mdi-creation"></span>What changed · AI</span>
-            <span style="font-size:.78rem;line-height:1.55;color:var(--om-text-muted)">{{ DASH }}</span>
-            <span style="font-size:.62rem;color:var(--om-text-muted)">Not available yet</span>
-          </div>
+          <AiExplanationBlock
+            :view="whatChangedView"
+            title="What changed"
+            idle-text="Explain this commit from its message, diff stats and the analysed code."
+            loading-text="Explaining this commit…"
+            @generate="whatChanged.run()"
+            @open-file="(p) => store.openFileAt(p)"
+          />
         </div>
       </template>
     </div>
