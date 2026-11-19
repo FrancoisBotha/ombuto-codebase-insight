@@ -10,8 +10,10 @@
 //   skeleton  the kind's skeleton builder (fixed code: ./diagramSkeletons/ by
 //             default, or injected) returns elements and edges with stable
 //             IDs tied to raw_* lines, truncated to the run's skeleton cap
-//             (per provider class, ./diagramSkeletons/skeletonCaps.js); it is
-//             checked against the contract and hashed (SHA-256)
+//             (per provider class, ./diagramSkeletons/skeletonCaps.js); a
+//             type that can't be built for the target ends the run as
+//             'unavailable' with the reason. It is checked against the
+//             contract and hashed (SHA-256)
 //   retrieve  reads the lines behind each element and edge
 //   guard     resolves the active provider for request kind 'diagram'; a
 //             remote provider must be the guarded wrapper from
@@ -40,9 +42,11 @@
 //   { type: 'done', result }               stored; see runDiagram
 //   { type: 'cancelled' }                  nothing stored
 //   { type: 'error', error: {code, message} }  nothing stored
+//   { type: 'unavailable', kind, code, reason }  the type can't be built for this
+//                                          target (e.g. no Epic 19 call path); nothing stored
 import { disableTracing } from './askGraph.js';
 import { isAiDiagramKind, AI_DIAGRAM_KINDS, OUTPUT_SCHEMAS } from '../../shared/diagrams/aiDiagramContract.js';
-import { DIAGRAM_NODE_STEPS, DIAGRAM_REQUEST_KIND, MAX_DIAGRAM_ATTEMPTS, DiagramError } from './diagramNodes/context.js';
+import { DIAGRAM_NODE_STEPS, DIAGRAM_REQUEST_KIND, MAX_DIAGRAM_ATTEMPTS, DiagramError, DiagramUnavailableError } from './diagramNodes/context.js';
 import { skeletonNode, skeletonSha256 } from './diagramNodes/skeleton.js';
 import { retrieveNode, DEFAULT_SNIPPET_LINE_BUDGET } from './diagramNodes/retrieve.js';
 import { guardNode } from './diagramNodes/guard.js';
@@ -50,20 +54,32 @@ import { generateNode } from './diagramNodes/generate.js';
 import { validateNode, afterValidate } from './diagramNodes/validate.js';
 import { storeNode } from './diagramNodes/store.js';
 import { DIAGRAM_TASKS } from './diagramNodes/prompt.js';
-import { SKELETON_BUILDERS, buildDiagramSkeleton } from './diagramSkeletons/index.js';
+import { SKELETON_BUILDERS } from './diagramSkeletons/index.js';
+import { buildSequenceSkeleton } from './diagramSkeletons/sequenceSkeleton.js';
+import { buildQuestionSkeleton } from './diagramSkeletons/questionSkeleton.js';
 
-export { DIAGRAM_NODE_STEPS, DIAGRAM_REQUEST_KIND, MAX_DIAGRAM_ATTEMPTS, DiagramError, skeletonSha256 };
+export { DIAGRAM_NODE_STEPS, DIAGRAM_REQUEST_KIND, MAX_DIAGRAM_ATTEMPTS, DiagramError, DiagramUnavailableError, skeletonSha256 };
+
+/** The default skeleton builder per kind, for runs needing their own call graph or retrieval options (sequence and question: AIDIAG-004). */
+const DEFAULT_SKELETON_BUILDERS = Object.freeze({
+  sequence: buildSequenceSkeleton,
+  question: buildQuestionSkeleton,
+});
 
 /**
  * What the graph has registered per diagram kind: the task the prompt gives
- * the model, the JSON output schema it must answer in, and the skeleton
- * builder (null until its ticket adds it: sequence and question, AIDIAG-004).
+ * the model, the JSON output schema it must answer in, and the default
+ * skeleton builder (null where a run must bring its own).
  */
 export const DIAGRAM_KIND_SPECS = Object.freeze(
   Object.fromEntries(
     AI_DIAGRAM_KINDS.map((kind) => [
       kind,
-      Object.freeze({ task: DIAGRAM_TASKS[kind], outputSchema: OUTPUT_SCHEMAS[kind], buildSkeleton: SKELETON_BUILDERS[kind] ?? null }),
+      Object.freeze({
+        task: DIAGRAM_TASKS[kind],
+        outputSchema: OUTPUT_SCHEMAS[kind],
+        buildSkeleton: SKELETON_BUILDERS[kind] ?? DEFAULT_SKELETON_BUILDERS[kind] ?? null,
+      }),
     ]),
   ),
 );
@@ -126,6 +142,13 @@ export function getDiagramGraph() {
   return graphPromise;
 }
 
+/** The kind's registered builder, given the run's call graph and retrieval options; undefined when none. */
+function defaultSkeletonBuilder(kind, { callGraph, retrieval }) {
+  const build = DIAGRAM_KIND_SPECS[kind].buildSkeleton;
+  if (!build) return undefined;
+  return (req) => build({ ...req, ...(callGraph ? { callGraph } : {}), ...(retrieval ? { retrieval } : {}) });
+}
+
 function errorInfo(err) {
   const info = { code: err?.code ?? 'diagram_failed', message: err?.message ?? String(err) };
   if (err?.provider) info.provider = err.provider;
@@ -153,9 +176,13 @@ function checkOptions(opts) {
  * @property {(requestKind: 'diagram') => object|null} getProvider
  *           the local provider, or the guarded wrapper (guardedSend.providerFor({ db, requestKind })) for a remote one
  * @property {(req: {db, commitSha, kind, scopeRef, question, cap, signal}) => object|Promise<object>} [buildSkeleton]
- *           the kind's skeleton builder; default buildDiagramSkeleton (./diagramSkeletons/)
+ *           the kind's skeleton builder; default DIAGRAM_KIND_SPECS[kind].buildSkeleton
  * @property {number} [skeletonCap]  most skeleton elements: skeletonCapFor(provider)
  *           (./diagramSkeletons/skeletonCaps.js); default the smallest (embedded) cap
+ * @property {object} [callGraph]  the Epic 19 call graph source for sequence and question
+ *           skeletons (./diagramSkeletons/callGraph.js); default the registered one
+ * @property {{mode?: 'lexical'|'semantic'|'hybrid', semantic?: object|null, tokenBudget?: number}} [retrieval]
+ *           Ask retrieval for question skeletons: the selected Epic 16 mode and its embedder
  * @property {number} [snippetLineBudget]  total snippet lines in the prompt
  * @property {AbortSignal} [signal]  Cancel
  * @property {() => number} [now]  clock, unix seconds
@@ -170,7 +197,7 @@ function checkOptions(opts) {
 export async function* streamDiagram(opts) {
   checkOptions(opts);
   const { db, commitSha, kind, getProvider, signal } = opts;
-  const buildSkeleton = opts.buildSkeleton === undefined ? buildDiagramSkeleton : opts.buildSkeleton;
+  const buildSkeleton = opts.buildSkeleton === undefined ? defaultSkeletonBuilder(kind, opts) : opts.buildSkeleton;
   const skeletonCap = opts.skeletonCap;
   const scopeRef = opts.scopeRef ?? '';
   const question = kind === 'question' ? opts.question.trim() : null;
@@ -200,6 +227,7 @@ export async function* streamDiagram(opts) {
     }
   } catch (err) {
     if (signal?.aborted || err?.name === 'AbortError') yield { type: 'cancelled' };
+    else if (err instanceof DiagramUnavailableError) yield { type: 'unavailable', kind, code: err.code, reason: err.message };
     else yield { type: 'error', error: errorInfo(err) };
     return;
   }
@@ -236,8 +264,10 @@ export async function* streamDiagram(opts) {
 
 /**
  * Runs the diagram graph to the end. Resolves with the stored result
- * ({status: 'done', id, diagram, dropped, ...}), {status: 'cancelled'} or
- * {status: 'error', error: {code, message}}. Rejects only for bad options.
+ * ({status: 'done', id, diagram, dropped, ...}), {status: 'cancelled'},
+ * {status: 'unavailable', kind, code, reason} (the type can't be built for
+ * the target, e.g. no Epic 19 call path) or {status: 'error', error: {code,
+ * message}}. Rejects only for bad options.
  *
  * @param {DiagramOptions & {onEvent?: (event: object) => void}} opts
  */
@@ -248,6 +278,7 @@ export async function runDiagram({ onEvent, ...opts } = {}) {
     if (event.type === 'done') outcome = event.result;
     else if (event.type === 'cancelled') outcome = { status: 'cancelled' };
     else if (event.type === 'error') outcome = { status: 'error', error: event.error };
+    else if (event.type === 'unavailable') outcome = { status: 'unavailable', kind: event.kind, code: event.code, reason: event.reason };
   }
   return outcome;
 }

@@ -30,7 +30,20 @@ export class DiagramError extends Error {
 }
 
 /**
- * @returns {{db: import('better-sqlite3').Database, getProvider: (requestKind: string) => object|null,
+ * The diagram type cannot be built for this target, for a reason the user can
+ * act on (e.g. no Epic 19 call path for a route). The graph reports it as
+ * {status: 'unavailable', reason} instead of failing (AIDIAG-004).
+ */
+export class DiagramUnavailableError extends DiagramError {
+  constructor(reason, code) {
+    super(reason, code);
+    this.name = 'DiagramUnavailableError';
+    this.unavailable = true;
+  }
+}
+
+/**
+ * @returns {{db:import('better-sqlite3').Database, getProvider: (requestKind: string) => object|null,
  *            buildSkeleton?: Function, now: () => number, snippetLineBudget: number,
  *            run: {provider: object|null}}}
  */

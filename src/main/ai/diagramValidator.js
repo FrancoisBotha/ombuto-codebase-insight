@@ -161,7 +161,16 @@ export function validateDiagram(db, { commitSha, kind, skeleton, output }) {
     case 'question': {
       const elements = keepKnown(output.elements, ids.elements, 'element', (e) => ({ label: cleanText(e.label) }));
       const edges = keepKnown(output.edges, ids.edges, 'edge', (e) => ({ label: cleanText(e.label) }));
-      diagram = compact({ title, elements: addEndpoints(elements, edges), edges });
+      // FR-126: every element cites lines. One the model left uncited (or whose
+      // citations were all dropped) cites its own skeleton lines, checked the same way.
+      const elementById = new Map((skeleton.elements ?? []).map((e) => [e.id, e]));
+      const cited = addEndpoints(elements, edges).map((e) => {
+        if (e.citations?.length) return e;
+        const at = elementById.get(e.id);
+        const own = takeCitations({ citations: [{ path: at.path, startLine: at.startLine, endLine: at.endLine }] }, e.id);
+        return own.length ? { ...e, citations: own } : e;
+      });
+      diagram = compact({ title, elements: cited, edges });
       break;
     }
     case 'sequence': {

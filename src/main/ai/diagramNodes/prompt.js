@@ -7,16 +7,21 @@
 // to the provider's cap, the prompt says how much of it is shown.
 import { outputSchemaFor, MAX_ANNOTATION_NOTES } from '../../../shared/diagrams/aiDiagramContract.js';
 
-/** The task the model is given, per diagram kind. */
+/** The task the model is given, per diagram kind (registered with the graph as DIAGRAM_KIND_SPECS). */
 export const DIAGRAM_TASKS = Object.freeze({
-  sequence:
-    'Turn this call path into a sequence diagram: choose the participants, order the messages, merge or drop helper calls, and label each message and its return. Participants are element IDs; messages are edge IDs.',
+  sequence: [
+    'Turn this call path into a sequence diagram. Participants are element IDs; messages are edge IDs, listed in call order.',
+    'Order: list the messages you keep in the order the calls happen; keep the call order unless the snippets show otherwise.',
+    'Merge or drop helper calls: leave out messages to small helpers (logging, formatting, validation, getters) that do not change the story; when you drop a helper, fold what it does into the label of the message that calls it.',
+    'Labels: give each kept message a short label saying what is asked (e.g. "create invoice"), and a returnLabel saying what comes back (use the declared return type when the edge shows one; leave it out when nothing is returned).',
+    'List the participants you keep, with a short readable label; never add a participant or message that is not in the skeleton.',
+  ].join(' '),
   c4: 'Group the modules (kind module) and infrastructure nodes (kind infra) into C4 containers: give each container a new id, a name, a short description, its technology and the element IDs it holds. List the external systems (kind external) you keep by element ID, and the relationships between containers and external systems (from and to are container ids or element IDs), with short labels. The uses edges show which module calls which external system.',
   domain:
     'Group the modules into named domains: give each domain a new id, a short name, a one-line description and the element IDs it holds. Put every module in exactly one domain; leave out a module you cannot place and it will be shown as Unassigned.',
   annotation: `The skeleton is a computed diagram; do not change it. Write a one-sentence caption for this diagram and notes on at most ${MAX_ANNOTATION_NOTES} of its elements or edges that a newcomer should look at first. Each note targets an element or edge ID.`,
   question:
-    'Pick the elements and edges that answer the question, and label them. Cite the lines that support each element as citations [{"path", "startLine", "endLine"}].',
+    'Pick the elements and edges that answer the question, and label each with what it does in the answer. Every element you keep must cite the lines that support it as citations [{"path", "startLine", "endLine"}], using the files and line ranges shown in the skeleton and snippets. Edges are imports, type references and calls between the elements.',
 });
 
 export function buildSystemMessage(kind) {
