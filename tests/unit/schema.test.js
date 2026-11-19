@@ -173,6 +173,48 @@ describe('Schema.ddl', () => {
     expect(fksOf('metric_infra_edge')).toEqual(['raw_infra_link', 'raw_infra_node', 'raw_infra_node', 'raw_snapshot']);
   });
 
+  it('stores AI-assisted diagrams in ai_diagram and ai_diagram_citation, shaped like ai_citation (AIDIAG-002)', () => {
+    const colsOf = (t) => db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
+    const fksOf = (t) => db.prepare(`PRAGMA foreign_key_list(${t})`).all().map((f) => f.table).sort();
+    expect(colsOf('ai_diagram')).toEqual([
+      'id',
+      'commit_sha',
+      'kind',
+      'scope_ref',
+      'question',
+      'skeleton_sha256',
+      'provider',
+      'model',
+      'created_at',
+      'diagram_json',
+      'dropped_count',
+      'guard_log_id',
+    ]);
+    expect(fksOf('ai_diagram')).toEqual(['guard_log', 'raw_snapshot']);
+    expect(colsOf('ai_diagram_citation')).toEqual(['diagram_id', 'ordinal', 'target_id', 'path', 'blob_sha', 'start_line', 'end_line', 'is_valid']);
+    expect(fksOf('ai_diagram_citation')).toEqual(['ai_diagram', 'raw_blob']);
+    const indexes = db.prepare('PRAGMA index_list(ai_diagram)').all().map((i) => i.name);
+    expect(indexes).toContain('ix_ai_diagram_key');
+    const keyCols = db.prepare('PRAGMA index_info(ix_ai_diagram_key)').all().map((c) => c.name);
+    expect(keyCols).toEqual(['commit_sha', 'kind', 'scope_ref', 'skeleton_sha256']);
+
+    db.exec("INSERT INTO raw_snapshot (commit_sha, committed_at, analysed_at) VALUES ('cd1', 1, 1)");
+    const insert = (kind) =>
+      db
+        .prepare(
+          `INSERT INTO ai_diagram (commit_sha, kind, scope_ref, skeleton_sha256, provider, model, created_at, diagram_json, dropped_count)
+           VALUES ('cd1', ?, '', 'h', 'p', 'm', 1, '{}', 0)`,
+        )
+        .run(kind);
+    for (const kind of ['sequence', 'c4', 'domain', 'annotation', 'question']) expect(() => insert(kind)).not.toThrow();
+    expect(() => insert('bogus')).toThrow();
+  });
+
+  it('documents diagram as a guard_log.request_kind (AIDIAG-002)', () => {
+    const line = ddl.split('\n').find((l) => /^\s+request_kind\s/.test(l));
+    expect(line).toMatch(/--.*\bdiagram\b/);
+  });
+
   it('stays parseable by the Ombuto Code ER diagram parser', () => {
     // Same regex as .ombutocode/src/src/renderer/ddlParser.js: a table body ends
     // at the first ");". A body that swallows another statement means the

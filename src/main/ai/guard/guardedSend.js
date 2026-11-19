@@ -87,7 +87,7 @@ export const CLI_TEST_PROMPT = 'Reply with the single word OK.';
 export const CLI_TEST_TIMEOUT_MS = 60_000;
 
 /** guard_log.request_kind values. */
-export const REQUEST_KINDS = Object.freeze(['ask', 'explain', 'summary']);
+export const REQUEST_KINDS = Object.freeze(['ask', 'explain', 'summary', 'diagram']);
 
 const A = GUARD_LOG_ACTIONS;
 const DECISION_RANK = Object.freeze({ send: 0, redact: 1, warn: 2, block: 3 });
@@ -507,7 +507,7 @@ export function createGuardedSend({
      *
      * @param {object} opts
      * @param {import('better-sqlite3').Database} opts.db  the repo's writable insight.db (guard_log is written there)
-     * @param {'ask'|'explain'|'summary'} [opts.requestKind]
+     * @param {'ask'|'explain'|'summary'|'diagram'} [opts.requestKind]
      * @param {(request: object) => Promise<'send_redacted'|'send_anyway'|'cancel'>} [opts.confirm]
      * @param {string} [opts.repoPath]  the repo root (default: getRepoPath()); a CLI's cwd in bypass mode
      */

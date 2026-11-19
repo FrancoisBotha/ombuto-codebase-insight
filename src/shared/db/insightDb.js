@@ -28,8 +28,9 @@ import Database from 'better-sqlite3';
  * 13: metric_type_edge, metric_type_ref_count (CDIAG-005).
  * 14: leg on Ask citations (SEMRET-006).
  * 15: raw_infra_node, raw_infra_link, metric_infra_edge (CDIAG-006).
+ * 16: AI-assisted diagram storage and its citations; the diagram request kind (AIDIAG-002).
  */
-export const SCHEMA_VERSION = 15;
+export const SCHEMA_VERSION = 16;
 
 export const DB_FILE_NAME = 'insight.db';
 export const REPOS_DIR_NAME = 'repos';

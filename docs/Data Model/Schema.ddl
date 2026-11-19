@@ -793,7 +793,7 @@ CREATE TABLE guard_log (
     created_at      INTEGER NOT NULL,
     provider        TEXT NOT NULL,          -- openrouter | anthropic | openai | cli:claude | cli:codex | cli:gemini | ollama
     model           TEXT,
-    request_kind    TEXT NOT NULL,          -- ask | explain | summary
+    request_kind    TEXT NOT NULL,          -- ask | explain | summary | diagram
     payload_sha256  TEXT NOT NULL,
     payload_bytes   INTEGER NOT NULL,
     findings        TEXT NOT NULL,          -- JSON array of {tier, rule, action, span, message}; never the flagged text
@@ -856,3 +856,39 @@ CREATE TABLE ai_explanation (
     guard_log_id    INTEGER REFERENCES guard_log(id)
 );
 CREATE INDEX ix_ai_explanation_target ON ai_explanation(commit_sha, target_kind, target_ref);
+
+-- AI-assisted diagrams (epic 18 AIDIAG-002, FR-120, FR-121, FR-127). The code
+-- builds a skeleton (elements and edges with stable IDs, each tied to real
+-- lines); the model only groups, names, orders and labels it, and the
+-- validator drops any ID not in the skeleton. One row per generation, looked
+-- up by (commit_sha, kind, scope_ref, skeleton_sha256): a stored row whose
+-- skeleton hash differs from the current skeleton is shown as out of date.
+CREATE TABLE ai_diagram (
+    id              INTEGER PRIMARY KEY,
+    commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
+    kind            TEXT NOT NULL CHECK (kind IN ('sequence', 'c4', 'domain', 'annotation', 'question')),
+    scope_ref       TEXT NOT NULL DEFAULT '',  -- route, function, computed diagram id or module scope; '' for the whole repo
+    question        TEXT,                   -- the question, for kind question; NULL otherwise
+    skeleton_sha256 TEXT NOT NULL,          -- SHA-256 of the canonical skeleton JSON the model was given
+    provider        TEXT NOT NULL,
+    model           TEXT NOT NULL,
+    created_at      INTEGER NOT NULL,
+    diagram_json    TEXT NOT NULL,          -- the validated output JSON (only skeleton IDs remain)
+    dropped_count   INTEGER NOT NULL DEFAULT 0,  -- elements, edges, members, label targets and citations validation dropped
+    guard_log_id    INTEGER REFERENCES guard_log(id)  -- the request that produced it; NULL for local providers
+);
+CREATE INDEX ix_ai_diagram_key ON ai_diagram(commit_sha, kind, scope_ref, skeleton_sha256);
+
+-- Citations in a diagram, checked against real lines in raw_* before storing
+-- (citations that do not resolve are dropped, so is_valid is 1 for every row).
+CREATE TABLE ai_diagram_citation (
+    diagram_id      INTEGER NOT NULL REFERENCES ai_diagram(id) ON DELETE CASCADE,
+    ordinal         INTEGER NOT NULL,
+    target_id       TEXT NOT NULL,          -- the skeleton element or edge ID the citation supports
+    path            TEXT NOT NULL,
+    blob_sha        TEXT NOT NULL REFERENCES raw_blob(blob_sha),
+    start_line      INTEGER NOT NULL,
+    end_line        INTEGER NOT NULL,
+    is_valid        INTEGER NOT NULL,
+    PRIMARY KEY (diagram_id, ordinal)
+);
