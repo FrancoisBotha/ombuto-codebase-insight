@@ -2,6 +2,11 @@
 // main with electron-store: the per-check actions (off / warn / redact /
 // block; defaults secrets=redact, PII=warn, deny-list=block), the user's
 // deny-list of terms and paths, and "Keep full sent text" (default off).
+// The optional local-LLM guard tier (epic 13 LCLI-004, FR-085, FR-086) adds
+// llmTierEnabled (default off), llmTierAction (off / warn / redact / block),
+// an optional provider ('embedded' | 'ollama') and model override, and the
+// last measured check latency for the settings pane. They are read through
+// getLlmTierSettings(); getGuardSettings() is unchanged.
 // Every getter validates what is stored and falls back to defaults on corrupt
 // values; every setter validates first and stores nothing on bad input.
 // `createGuardSettingsStore` takes any object with `get`/`set` so unit tests
@@ -18,6 +23,24 @@ const ACTIONS_KEY = 'guardActions';
 const TERMS_KEY = 'denyTerms';
 const PATHS_KEY = 'denyPaths';
 const KEEP_TEXT_KEY = 'keepFullSentText';
+const LLM_ENABLED_KEY = 'llmTierEnabled';
+const LLM_ACTION_KEY = 'llmTierAction';
+const LLM_PROVIDER_KEY = 'llmTierProvider';
+const LLM_MODEL_KEY = 'llmTierModel';
+const LLM_LATENCY_KEY = 'llmTierLastLatencyMs';
+
+export const DEFAULT_LLM_TIER_ENABLED = false;
+/** What an LLM finding does when the tier is on (the tier is off by default either way). */
+export const DEFAULT_LLM_TIER_ACTION = 'warn';
+/** Local providers the guard tier may use; null = the default (embedded). */
+export const LLM_TIER_PROVIDERS = Object.freeze(['embedded', 'ollama']);
+export const MAX_LLM_TIER_MODEL_LENGTH = 200;
+
+const cleanModel = (value) => {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed && trimmed.length <= MAX_LLM_TIER_MODEL_LENGTH ? trimmed : null;
+};
 
 /** Trim, drop blanks and non-strings, de-duplicate case-insensitively (first spelling wins). */
 function cleanList(values, normalize) {
@@ -126,6 +149,60 @@ export function createGuardSettingsStore({ store } = {}) {
       return value;
     },
 
+    /**
+     * The local-LLM tier (LCLI-004): { llmTierEnabled, llmTierAction,
+     * llmTierProvider, llmTierModel, llmTierLastLatencyMs }. Corrupt values
+     * fall back to the defaults (off, so behaviour is unchanged).
+     */
+    getLlmTierSettings() {
+      const action = store.get(LLM_ACTION_KEY, DEFAULT_LLM_TIER_ACTION);
+      const provider = store.get(LLM_PROVIDER_KEY, null);
+      const latency = store.get(LLM_LATENCY_KEY, null);
+      return {
+        llmTierEnabled: store.get(LLM_ENABLED_KEY, DEFAULT_LLM_TIER_ENABLED) === true,
+        llmTierAction: GUARD_ACTIONS.includes(action) ? action : DEFAULT_LLM_TIER_ACTION,
+        llmTierProvider: LLM_TIER_PROVIDERS.includes(provider) ? provider : null,
+        llmTierModel: cleanModel(store.get(LLM_MODEL_KEY, null)),
+        llmTierLastLatencyMs: Number.isFinite(latency) && latency >= 0 ? latency : null,
+      };
+    },
+
+    /**
+     * Updates any of llmTierEnabled, llmTierAction, llmTierProvider (null for
+     * the default) and llmTierModel (null or '' for the provider's model).
+     * Validates everything first; throws a TypeError and stores nothing on bad input.
+     */
+    setLlmTierSettings(patch) {
+      if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new TypeError('LLM guard settings must be an object');
+      const { llmTierEnabled, llmTierAction, llmTierProvider, llmTierModel } = patch;
+      if (llmTierEnabled !== undefined && typeof llmTierEnabled !== 'boolean') throw new TypeError('llmTierEnabled must be a boolean');
+      if (llmTierAction !== undefined && !GUARD_ACTIONS.includes(llmTierAction)) {
+        throw new TypeError(`llmTierAction must be one of ${GUARD_ACTIONS.join(', ')}`);
+      }
+      if (llmTierProvider !== undefined && llmTierProvider !== null && !LLM_TIER_PROVIDERS.includes(llmTierProvider)) {
+        throw new TypeError(`llmTierProvider must be null or one of ${LLM_TIER_PROVIDERS.join(', ')}`);
+      }
+      if (llmTierModel !== undefined && llmTierModel !== null) {
+        if (typeof llmTierModel !== 'string') throw new TypeError('llmTierModel must be a string or null');
+        if (llmTierModel.trim().length > MAX_LLM_TIER_MODEL_LENGTH) {
+          throw new TypeError(`llmTierModel can be at most ${MAX_LLM_TIER_MODEL_LENGTH} characters`);
+        }
+      }
+      if (llmTierEnabled !== undefined) store.set(LLM_ENABLED_KEY, llmTierEnabled);
+      if (llmTierAction !== undefined) store.set(LLM_ACTION_KEY, llmTierAction);
+      if (llmTierProvider !== undefined) store.set(LLM_PROVIDER_KEY, llmTierProvider);
+      if (llmTierModel !== undefined) store.set(LLM_MODEL_KEY, cleanModel(llmTierModel));
+      return api.getLlmTierSettings();
+    },
+
+    /** Stores the last measured guard check latency (ms, rounded) and returns it. */
+    setLlmTierLastLatencyMs(ms) {
+      if (!Number.isFinite(ms) || ms < 0) throw new TypeError('the guard check latency must be a non-negative number');
+      const rounded = Math.round(ms);
+      store.set(LLM_LATENCY_KEY, rounded);
+      return rounded;
+    },
+
     /** Everything at once, in the shape runGuard(text, settings) takes. */
     getGuardSettings() {
       return {
@@ -158,6 +235,11 @@ export async function openGuardSettingsStore({ cwd, name = 'guard-settings' } = 
       [TERMS_KEY]: [],
       [PATHS_KEY]: [],
       [KEEP_TEXT_KEY]: DEFAULT_KEEP_FULL_SENT_TEXT,
+      [LLM_ENABLED_KEY]: DEFAULT_LLM_TIER_ENABLED,
+      [LLM_ACTION_KEY]: DEFAULT_LLM_TIER_ACTION,
+      [LLM_PROVIDER_KEY]: null,
+      [LLM_MODEL_KEY]: null,
+      [LLM_LATENCY_KEY]: null,
     },
   });
   return createGuardSettingsStore({ store });

@@ -187,11 +187,14 @@ export function createEmbeddedProvider({ client, modelStore, modelsDir, getSetti
     },
 
     /**
-     * @param {{messages: {role: string, content: string}[], stream?: boolean, signal?: AbortSignal, format?: 'text'|'json'|object, maxTokens?: number, temperature?: number}} request
+     * `modelId` overrides the active model (the local-LLM guard tier's model
+     * override, LCLI-004); by default the active model answers.
+     *
+     * @param {{messages: {role: string, content: string}[], stream?: boolean, signal?: AbortSignal, format?: 'text'|'json'|object, maxTokens?: number, temperature?: number, modelId?: string}} request
      */
-    generate({ messages, stream = true, signal, format, maxTokens, temperature } = {}) {
+    generate({ messages, stream = true, signal, format, maxTokens, temperature, modelId: requestedModelId } = {}) {
       return createGenerationStream(async (push) => {
-        const modelId = modelStore.getActiveModelId();
+        const modelId = typeof requestedModelId === 'string' && requestedModelId ? requestedModelId : modelStore.getActiveModelId();
         const base = { provider: PROVIDER_IDS.EMBEDDED, model: modelId };
         if (signal?.aborted) return { ...base, text: '', cancelled: true, tokenCount: 0 };
 

@@ -8,6 +8,13 @@
 //
 //   1. runs the GUARD-001 guard (./guard.js) over the full outgoing payload:
 //      every message's content, system and user (so the retrieved code too);
+//   1b. when the local-LLM guard tier is on (epic 13 LCLI-004, FR-085), has
+//      the local provider (./llmGuard.js) classify the same payload; its
+//      findings (tier 'llm') merge with the deterministic ones and take the
+//      same decision path below. The check's latency is measured and the last
+//      value persisted in the guard settings. Any failure of that check —
+//      model not downloaded, load failure, Ollama unreachable, timeout,
+//      invalid answer — fails closed (FR-086);
 //   2. decides what to send: send unchanged, send redacted, refuse (block),
 //      or — for a warn finding, or when the Direct API's "ask before each
 //      request" is on — await the injected confirm callback, which returns
@@ -34,7 +41,8 @@ import { createGenerationStream, ProviderError } from '../providers/provider.js'
 import { createOllamaProvider, isRemoteOllamaEndpoint } from '../providers/ollamaProvider.js';
 import { createRemoteClient, listOpenRouterModels as listOpenRouterModelsInternal } from '../providers/remote/internal.js';
 import { DIRECT_ACTIVE_PROVIDER } from '../../settings/providerSettingsStore.js';
-import { runGuard as defaultRunGuard, DECISIONS } from './guard.js';
+import { runGuard as defaultRunGuard, DECISIONS, GUARD_ACTIONS, redactText } from './guard.js';
+import { runLlmGuard, LlmGuardFailure, LLM_GUARD_FAILURES, DEFAULT_LLM_GUARD_TIMEOUT_MS } from './llmGuard.js';
 import { insertGuardLog, setGuardLogAction } from './guardLog.js';
 
 /** guard_log.action values written here. */
@@ -110,10 +118,57 @@ function checkMessages(messages, settings, guard) {
   return { decision, reason, findings, redacted, allRedacted };
 }
 
+/** The LLM tier settings when the tier should run (enabled, action not off), else null. */
+function activeLlmTier(guardSettings) {
+  if (typeof guardSettings.getLlmTierSettings !== 'function') return null;
+  const tier = guardSettings.getLlmTierSettings();
+  if (tier?.llmTierEnabled !== true) return null;
+  if (!GUARD_ACTIONS.includes(tier.llmTierAction) || tier.llmTierAction === 'off') return null;
+  return tier;
+}
+
+/** "1 confidential finding, 2 credential findings" for the LLM findings. */
+function llmPhrase(findings) {
+  const counts = new Map();
+  for (const f of findings) counts.set(f.rule, (counts.get(f.rule) || 0) + 1);
+  return [...counts].map(([rule, n]) => `${n} ${String(rule).replace(/_/g, ' ')} ${n === 1 ? 'finding' : 'findings'}`).join(', ');
+}
+
+/**
+ * Merges the LLM tier's findings into the deterministic check: the redacted
+ * payloads are rebuilt for the messages they touch, the decision is the
+ * strongest action overall, and the reason names the LLM tier when it decided.
+ */
+function mergeLlmFindings(checked, original, llmFindings) {
+  if (llmFindings.length === 0) return checked;
+  const findings = [...checked.findings, ...llmFindings];
+  const touched = new Set(llmFindings.map((f) => f.message));
+  const rebuild = (list, pick) =>
+    list.map((m, i) => (touched.has(i) ? { ...m, content: redactText(original[i].content, findings.filter((f) => f.message === i && pick(f))) } : m));
+  const redacted = rebuild(checked.redacted, (f) => f.action === 'redact');
+  const allRedacted = rebuild(checked.allRedacted, () => true);
+
+  let decision = checked.decision;
+  for (const f of llmFindings) if (DECISION_RANK[f.action] > DECISION_RANK[decision]) decision = f.action;
+  const llmAction = llmFindings[0].action;
+  let reason = checked.reason;
+  if (decision === 'redact') {
+    reason = 'Sent with redaction.';
+  } else if (decision === llmAction) {
+    const phrase = llmPhrase(llmFindings);
+    const sentence =
+      decision === 'block'
+        ? `Blocked, not sent. The local-LLM guard flagged ${phrase}.`
+        : `Needs your confirmation before sending. The local-LLM guard flagged ${phrase}.`;
+    reason = [checked.decision === decision ? checked.reason : '', sentence].filter(Boolean).join(' ');
+  }
+  return { decision, reason, findings, redacted, allRedacted };
+}
+
 /** A finding as stored in guard_log: no excerpt, so no flagged value is ever stored. */
 const logFinding = (f) => ({ tier: f.tier, rule: f.rule, action: f.action, span: f.span, message: f.message });
 
-function guardedProvider({ client, db, guardSettings, requestKind, confirm, askBeforeEachRequest, now, guard }) {
+function guardedProvider({ client, db, guardSettings, requestKind, confirm, askBeforeEachRequest, now, guard, llm }) {
   const describeClient = () => ({ ...client.describe(), guarded: true });
 
   const provider = {
@@ -145,10 +200,12 @@ function guardedProvider({ client, db, guardSettings, requestKind, confirm, askB
         let checked;
         let keepFullSentText;
         let askBefore;
+        let llmTier;
         try {
           const settings = guardSettings.getGuardSettings();
           keepFullSentText = settings?.keepFullSentText === true;
           askBefore = askBeforeEachRequest() === true;
+          llmTier = activeLlmTier(guardSettings);
           checked = checkMessages(original, settings, guard);
         } catch {
           const guardLogId = log(A.FAILED_CLOSED, original, []);
@@ -158,12 +215,50 @@ function guardedProvider({ client, db, guardSettings, requestKind, confirm, askB
             guardLogId,
           });
         }
+
+        // 1b. The local-LLM tier (LCLI-004). Any failure fails closed.
+        let guardLatencyMs;
+        if (llmTier) {
+          let outcome;
+          try {
+            if (typeof llm.resolveProvider !== 'function') throw new LlmGuardFailure(LLM_GUARD_FAILURES.NO_PROVIDER);
+            const local = llm.resolveProvider({ provider: llmTier.llmTierProvider, model: llmTier.llmTierModel });
+            outcome = await runLlmGuard({
+              provider: local,
+              messages: original,
+              action: llmTier.llmTierAction,
+              timeoutMs: llm.timeoutMs,
+              signal,
+              clock: llm.clock,
+            });
+          } catch (err) {
+            if (signal?.aborted) return cancelledResult(log(A.CANCELLED, original, checked.findings));
+            const failure = err instanceof LlmGuardFailure ? err : new LlmGuardFailure(LLM_GUARD_FAILURES.NO_PROVIDER);
+            const guardLogId = log(A.FAILED_CLOSED, original, checked.findings);
+            throw new ProviderError(failure.reason, {
+              code: GUARD_ERROR_CODES.FAILED_CLOSED,
+              provider: providerId,
+              guardLogId,
+              reason: failure.reason,
+              guardFailure: failure.failure,
+              ...(Number.isFinite(failure.latencyMs) ? { guardLatencyMs: failure.latencyMs } : {}),
+            });
+          }
+          guardLatencyMs = outcome.latencyMs;
+          try {
+            guardSettings.setLlmTierLastLatencyMs?.(guardLatencyMs);
+          } catch {
+            // the measurement is informational; the request goes on
+          }
+          checked = mergeLlmFindings(checked, original, outcome.findings);
+        }
+        const latency = guardLatencyMs === undefined ? {} : { guardLatencyMs };
         const { decision, reason, findings, redacted, allRedacted } = checked;
 
         // 2. Decide.
         if (decision === 'block') {
           const guardLogId = log(A.BLOCKED, original, findings);
-          throw new ProviderError(reason || 'Blocked, not sent.', { code: GUARD_ERROR_CODES.BLOCKED, provider: providerId, guardLogId, reason });
+          throw new ProviderError(reason || 'Blocked, not sent.', { code: GUARD_ERROR_CODES.BLOCKED, provider: providerId, guardLogId, reason, ...latency });
         }
 
         let toSend;
@@ -223,7 +318,7 @@ function guardedProvider({ client, db, guardSettings, requestKind, confirm, askB
           if (err && typeof err === 'object') err.guardLogId = guardLogId;
           throw err;
         }
-        return { ...base, ...result, guardLogId, guardAction: action };
+        return { ...base, ...result, ...latency, guardLogId, guardAction: action };
       });
     },
   };
@@ -239,14 +334,30 @@ function guardedProvider({ client, db, guardSettings, requestKind, confirm, askB
  * @param {typeof fetch} [deps.fetch]
  * @param {() => number} [deps.now]  clock, unix seconds
  * @param {typeof defaultRunGuard} [deps.runGuard]  the guard (tests inject failures)
+ * @param {(override: {provider: 'embedded'|'ollama'|null, model: string|null}) => object} [deps.resolveLocalGuardProvider]
+ *        the local provider for the LLM guard tier (./llmGuard.js createLocalGuardProviderResolver);
+ *        without it an enabled tier fails closed
+ * @param {number} [deps.llmGuardTimeoutMs]  how long one LLM guard check may take
+ * @param {() => number} [deps.clock]  monotonic milliseconds, for the check latency
  */
-export function createGuardedSend({ providerSettings, keyStore, guardSettings, fetch, now = () => Math.floor(Date.now() / 1000), runGuard = defaultRunGuard } = {}) {
+export function createGuardedSend({
+  providerSettings,
+  keyStore,
+  guardSettings,
+  fetch,
+  now = () => Math.floor(Date.now() / 1000),
+  runGuard = defaultRunGuard,
+  resolveLocalGuardProvider = null,
+  llmGuardTimeoutMs = DEFAULT_LLM_GUARD_TIMEOUT_MS,
+  clock = () => performance.now(),
+} = {}) {
   if (!providerSettings || typeof providerSettings.getActiveProvider !== 'function') {
     throw new TypeError('createGuardedSend needs the provider settings store');
   }
   if (!keyStore || typeof keyStore.getKey !== 'function') throw new TypeError('createGuardedSend needs the API key store');
   if (!guardSettings || typeof guardSettings.getGuardSettings !== 'function') throw new TypeError('createGuardedSend needs the guard settings store');
   if (typeof runGuard !== 'function') throw new TypeError('runGuard must be a function');
+  const llm = { resolveProvider: resolveLocalGuardProvider, timeoutMs: llmGuardTimeoutMs, clock };
 
   /** 'client' for OpenRouter / Direct API, 'ollama' for a non-loopback Ollama endpoint, else null (local). */
   function remoteKind() {
@@ -301,7 +412,7 @@ export function createGuardedSend({ providerSettings, keyStore, guardSettings, f
       if (!db || typeof db.prepare !== 'function') throw new TypeError('The guarded send path needs an open insight.db');
       if (!REQUEST_KINDS.includes(requestKind)) throw new TypeError(`requestKind must be one of ${REQUEST_KINDS.join(', ')}`);
       const client = buildClient(kind);
-      return guardedProvider({ client, db, guardSettings, requestKind, confirm, askBeforeEachRequest, now, guard: runGuard });
+      return guardedProvider({ client, db, guardSettings, requestKind, confirm, askBeforeEachRequest, now, guard: runGuard, llm });
     },
   };
 }

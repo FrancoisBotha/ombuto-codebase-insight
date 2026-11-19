@@ -53,6 +53,7 @@ import { createOllamaProvider } from './ai/providers/ollamaProvider.js';
 import { listAnswers } from './ai/answerStore.js';
 import { createAiHandlers } from './ai/aiIpc.js';
 import { createGuardedSend } from './ai/guard/guardedSend.js';
+import { createLocalGuardProviderResolver } from './ai/guard/llmGuard.js';
 import { createModuleSummaryService } from './ai/moduleSummaries.js';
 import { createExplanationHandlers } from './ai/explanationIpc.js';
 import { createGuardDecisionBroker } from './ai/guard/guardDecisions.js';
@@ -642,7 +643,10 @@ async function createAiServices(userDataPath) {
   // cancels it.
   const keyStore = await openApiKeyStore();
   const guardSettings = await openGuardSettingsStore();
-  const guardedSend = createGuardedSend({ providerSettings, keyStore, guardSettings });
+  // The optional local-LLM guard tier (epic 13 LCLI-004) checks outbound
+  // payloads with the embedded model by default, or Ollama on this machine.
+  const resolveLocalGuardProvider = createLocalGuardProviderResolver({ embedded, providerSettings });
+  const guardedSend = createGuardedSend({ providerSettings, keyStore, guardSettings, resolveLocalGuardProvider });
   guardDecisions = createGuardDecisionBroker();
   guardHandlers = createGuardHandlers({
     guardSettings,
