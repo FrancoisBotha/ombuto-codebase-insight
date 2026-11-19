@@ -4,7 +4,7 @@
 // web-worker runner is swapped for an in-process elkjs runner here; the worker
 // itself is covered by moduleLayout.test.js), cycle highlighting, filter chips,
 // zoom and fit, the inspector with stats and Imports / Imported By chips, the
-// unresolved-import footer, the banner only on C4, "Not measured" classes, the
+// unresolved-import footer, no Prototype banner, "Not measured" classes, the
 // Layer stat and loading / empty states. The 300-module 2-second budget
 // (NFR-011) is in ArchitectureView.budget.perf.test.js, which runs in its own
 // lane after the other test files (see vitest.config.js).
@@ -209,7 +209,7 @@ describe('ArchitectureView · Module Graph on real data', () => {
     w.unmount();
   });
 
-  it('shows no Prototype banner on the Module Graph, and keeps it on C4 · Containers', async () => {
+  it('shows no Prototype banner on the Module Graph or on C4 · Containers (AIDIAG-007)', async () => {
     bridge();
     const store = useInsightStore();
     const w = mountView();
@@ -217,7 +217,7 @@ describe('ArchitectureView · Module Graph on real data', () => {
     expect(w.findAll('.om-prototype-banner')).toHaveLength(0);
     store.setState({ arch: 'c4' });
     await flushPromises();
-    expect(w.findAll('.om-prototype-banner')).toHaveLength(1);
+    expect(w.findAll('.om-prototype-banner')).toHaveLength(0);
     w.unmount();
   });
 

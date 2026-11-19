@@ -10,7 +10,7 @@ import { cardKey as diagramKey } from '../lib/diagramGalleryModel.js';
 const INITIAL = {
   screen: null, theme: null, collapsed: false, pal: false, q: '', pi: 0,
   metric: 'cxc', sel: 'src/billing/invoice.ts', explain: 'idle',
-  arch: 'module', node: 'billing', c4sel: 'api', cycles: true, clusters: true, hideShared: false, zoom: 0.8,
+  arch: 'module', node: 'billing', c4sel: null, cycles: true, clusters: true, hideShared: false, zoom: 0.8,
   diagram: 'erd', dtab: 'canvas', exportOpen: false, toast: null,
   cite: 1, extra: [], askInput: '', asking: false, ftab: 'metrics',
   sortKey: 'vulns', sortDir: -1, depFilter: 'all', depQ: '', badgeStyle: 'flat', copied: null,

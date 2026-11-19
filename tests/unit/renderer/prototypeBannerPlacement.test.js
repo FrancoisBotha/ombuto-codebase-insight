@@ -66,20 +66,19 @@ describe('Prototype banner placement', () => {
     });
   });
 
-  it('Architecture keeps the banner on C4 · Containers only (epic 6)', async () => {
+  it('Architecture shows no banner on C4 · Containers either (epic 18 AIDIAG-007)', async () => {
     const pinia = createPinia();
     const wrapper = mount(ArchitectureView, { global: { plugins: [pinia], directives: { hover: {} }, stubs: { Teleport: true } } });
     useInsightStore(pinia).setState({ arch: 'c4' });
     await nextTick();
-    const banners = wrapper.findAll(BANNER);
-    expect(banners).toHaveLength(1);
-    expect(banners[0].text()).toBe(TEXT);
+    expect(wrapper.findAll(BANNER)).toHaveLength(0);
     wrapper.unmount();
   });
 
   // Epic 14 (TREND-007): the Analysis card lost its banner, so Settings has
   // none on any LLM Provider tab. Epic 17 (CDIAG-009) removed it from
-  // Diagrams. Only Share Report and Architecture C4 keep the Prototype banner.
+  // Diagrams, and epic 18 (AIDIAG-007) from Architecture C4. Only Share Report
+  // keeps the Prototype banner.
   it.each(['embedded', 'ollama', 'openrouter', 'cloud', 'cli'])('Settings shows no Prototype banner on the %s tab (TREND-007)', async (ptab) => {
     const pinia = createPinia();
     useInsightStore(pinia).setState({ ptab });

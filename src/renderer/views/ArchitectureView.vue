@@ -12,11 +12,12 @@
 // in the schema); the Layer stat comes from folder conventions or is "—". The
 // inspector's AI block shows the module summary (epic 12 FR-080) with
 // provider, model, commit and date, and Regenerate (components/ModuleSummaryBlock.vue).
-// C4 · Containers is out of the PRD and stays on sample data with the
-// Prototype banner. See docs/Architecture/prototype-port.md.
+// C4 · Containers is on real AI data (epic 18 AIDIAG-007, FR-123): the latest
+// stored C4 result for the commit, Generate / Regenerate with graph steps and
+// Cancel, and its own inspector (components/architecture/C4ContainersPanel.vue).
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
-import { C4, C4E, fetchModuleGraph } from '@/data/insightData.js';
+import { fetchModuleGraph } from '@/data/insightData.js';
 import { seg, tabs } from '../lib/viewHelpers.js';
 import {
   ZOOM_MAX, ZOOM_MIN, buildElkGraph, defaultModule, fitZoom, graphSummary, inspectorModel, moduleLabel,
@@ -25,7 +26,7 @@ import {
 import { layoutModuleGraph } from '../lib/moduleLayout.js';
 import OmBadge from '../components/ds/OmBadge.vue';
 import ModuleSummaryBlock from '../components/ModuleSummaryBlock.vue';
-import OmPrototypeBanner from '../components/ds/OmPrototypeBanner.vue';
+import C4ContainersPanel from '../components/architecture/C4ContainersPanel.vue';
 
 const store = useInsightStore();
 const S = store.state;
@@ -122,8 +123,6 @@ const onUp = () => {
 
 // --- view model -----------------------------------------------------------------
 
-const c4p = Object.fromEntries(C4.map((c) => [c.id, c]));
-const KS = { person: ['var(--om-tone-blue-bg)', '999px'], sys: ['var(--om-tone-eval-bg)', '8px'], db: ['var(--om-card-raised)', '8px'], ext: ['var(--om-tone-neutral-bg)', '8px'], 'ext-sys': ['var(--om-tone-neutral-bg)', '8px'] };
 const markers = [['ar', 'var(--om-gray-400)'], ['arc', 'var(--om-danger)'], ['arm', 'var(--om-mint)']];
 
 const moduleView = computed(() => {
@@ -179,19 +178,12 @@ const graphState = computed(() => {
 });
 
 const ar = computed(() => {
-  const c4edges = C4E.map(([a, b, l, tech], i) => {
-    const pair = (a === 'api' && b === 'stripe') || (a === 'stripe' && b === 'api');
-    const L = seg(c4p[a], c4p[b], 96, 42, pair ? 8 : 0);
-    const mx = (L.x1 + L.x2) / 2, my = (L.y1 + L.y2) / 2;
-    return { key: i, L, tx: mx, ty: my + (pair && a === 'stripe' ? 14 : -6), text: l + (tech ? ' [' + tech + ']' : '') };
-  });
-  const c4s = c4p[S.c4sel] || c4p.api;
   const isModule = S.arch === 'module';
   const mv = moduleView.value;
   return {
     isModule,
     isC4: S.arch === 'c4',
-    subtitle: isModule ? (loading.value ? 'Loading…' : graphSummary(graph.value)) : 'Sample containers',
+    subtitle: isModule ? (loading.value ? 'Loading…' : graphSummary(graph.value)) : 'C4 context and containers · AI-assisted',
     viewTabs: tabs([['module', 'Module Graph'], ['c4', 'C4 · Containers']], S.arch, 'arch', store.setState),
     chips: [['cycles', 'Highlight cycles', 'sync'], ['clusters', 'Cluster by folder', 'select-group'], ['hideShared', 'Hide shared/', 'eye-off-outline']].map(([k, l, ic]) => ({
       key: k, label: l, icon: ic,
@@ -202,27 +194,11 @@ const ar = computed(() => {
       pick: () => store.setState((s) => ({ [k]: !s[k] })),
     })),
     zoomPct: Math.round(S.zoom * 100) + '%',
-    canvas: isModule
-      ? { w: mv.w + 'px', h: mv.h + 'px', xf: `translate(calc(-50% + ${pan.value.x}px), calc(-50% + ${pan.value.y}px)) scale(${S.zoom})` }
-      : { w: '1000px', h: '620px', xf: 'translate(-50%,-50%) scale(' + S.zoom + ')' },
-    svgW: isModule ? mv.w : 1000,
-    svgH: isModule ? mv.h : 620,
+    canvas: { w: mv.w + 'px', h: mv.h + 'px', xf: `translate(calc(-50% + ${pan.value.x}px), calc(-50% + ${pan.value.y}px)) scale(${S.zoom})` },
+    svgW: mv.w,
+    svgH: mv.h,
     footer: unresolvedShareText(graph.value?.unresolvedImports ?? null),
     showFooterShare: hasModules.value,
-    c4edges,
-    c4: C4.map((c) => {
-      const sel = c.id === S.c4sel, ext = c.kind.startsWith('ext');
-      return {
-        ...c, l: c.x + 'px', tp: c.y + 'px', bg: KS[c.kind][0], rad: KS[c.kind][1],
-        bd: sel ? 'var(--om-mint)' : ext ? 'var(--om-gray-400)' : 'var(--om-blue)',
-        bs: ext ? 'dashed' : 'solid',
-        pick: () => store.setState({ c4sel: c.id }),
-      };
-    }),
-    c: {
-      t: c4s.t, s: c4s.s, d: c4s.d,
-      rels: C4E.filter((e) => e[0] === c4s.id || e[1] === c4s.id).map(([a, b, l, tech]) => ({ dir: a === c4s.id ? '→' : '←', other: c4p[a === c4s.id ? b : a].t, l: l + (tech ? ' · ' + tech : '') })),
-    },
   };
 });
 
@@ -242,8 +218,8 @@ const chipStyle = 'font-family:var(--font-mono);font-size:.68rem;padding:2px 8px
       <button v-for="m in ar.viewTabs" :key="m.id" @click="m.pick" :style="{ border: 'none', fontFamily: 'inherit', fontSize: '.74rem', fontWeight: 500, padding: '5px 12px', borderRadius: '4px', cursor: 'pointer', background: m.bg, color: m.fg, whiteSpace: 'nowrap' }">{{ m.label }}</button>
     </div>
   </div>
-  <OmPrototypeBanner v-if="ar.isC4" />
-  <div style="flex:1;min-height:0;display:flex">
+  <C4ContainersPanel v-if="ar.isC4" />
+  <div v-else style="flex:1;min-height:0;display:flex">
     <div ref="viewport" @wheel.prevent="onWheel" @pointerdown="onDown" @pointermove="onMove" @pointerup="onUp" @pointerleave="onUp" style="flex:1;min-width:0;position:relative;overflow:hidden;background:var(--om-inset)">
       <div style="position:absolute;left:12px;top:12px;z-index:5;display:flex;gap:6px;flex-wrap:wrap">
         <template v-if="ar.isModule">
@@ -254,7 +230,7 @@ const chipStyle = 'font-family:var(--font-mono);font-size:.68rem;padding:2px 8px
         <button class="om-ghost-icon" @click="zout" title="Zoom out  −" style="color:var(--om-text-muted)"><span class="mdi mdi-minus"></span></button>
         <span style="font-family:var(--font-mono);font-size:.68rem;color:var(--om-text-value);width:38px;text-align:center">{{ ar.zoomPct }}</span>
         <button class="om-ghost-icon" @click="zin" title="Zoom in  +" style="color:var(--om-text-muted)"><span class="mdi mdi-plus"></span></button>
-        <button class="om-ghost-icon" @click="ar.isModule ? fit() : store.setState({ zoom: 0.8 })" title="Fit  ⌘0" style="color:var(--om-text-muted)"><span class="mdi mdi-fit-to-screen-outline"></span></button>
+        <button class="om-ghost-icon" @click="fit" title="Fit  ⌘0" style="color:var(--om-text-muted)"><span class="mdi mdi-fit-to-screen-outline"></span></button>
       </div>
       <div v-if="ar.isModule && graphState" style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;padding:0 40px">
         <span style="font-size:.9rem;font-weight:500;color:var(--om-text-strong)">{{ graphState.text }}</span>
@@ -272,23 +248,6 @@ const chipStyle = 'font-family:var(--font-mono);font-size:.68rem;padding:2px 8px
           <div v-for="n in moduleView.nodes" :key="n.id" :data-module="n.id" :data-cycle="String(n.cycle)" :title="n.id" @click="pick(n.id)" v-hover="'border-color:var(--om-border-hover)'" :style="{ position: 'absolute', left: n.l, top: n.t, width: n.w, boxSizing: 'border-box', transform: 'translate(-50%,-50%)', padding: '6px 10px', borderRadius: '6px', border: '1px solid ' + n.bd, background: n.bg, boxShadow: '0 1px 2px rgba(0,0,0,.3)', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: '1px', transition: 'border-color .15s' }">
             <div style="display:flex;align-items:center;gap:6px;min-width:0"><span :style="{ width: '6px', height: '6px', borderRadius: '50%', background: n.dot, flexShrink: 0 }"></span><span style="font-family:var(--font-mono);font-size:.76rem;font-weight:500;color:var(--om-text-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ n.label }}</span></div>
             <span style="font-size:.6rem;color:var(--om-text-muted);padding-left:12px;white-space:nowrap">{{ n.meta }}</span>
-          </div>
-        </template>
-        <template v-if="ar.isC4">
-          <div style="position:absolute;left:150px;top:150px;width:780px;height:440px;border:1.5px dashed var(--om-blue);border-radius:12px"><span style="position:absolute;left:12px;bottom:8px;font-size:.7rem;color:var(--om-blue)">harbor-api · System boundary</span></div>
-          <svg width="1000" height="620" :style="svgStyle">
-            <defs>
-              <marker id="c4a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" style="fill:var(--om-gray-300)" /></marker>
-            </defs>
-            <g v-for="e in ar.c4edges" :key="e.key">
-              <line :x1="e.L.x1" :y1="e.L.y1" :x2="e.L.x2" :y2="e.L.y2" marker-end="url(#c4a)" style="stroke:var(--om-gray-400);stroke-width:1.2" />
-              <text :x="e.tx" :y="e.ty" text-anchor="middle" style="fill:var(--om-text-muted);font-size:11px;font-family:Roboto, sans-serif">{{ e.text }}</text>
-            </g>
-          </svg>
-          <div v-for="c in ar.c4" :key="c.id" @click="c.pick" :style="{ position: 'absolute', left: c.l, top: c.tp, transform: 'translate(-50%,-50%)', width: '180px', minHeight: '74px', padding: '8px 12px', borderRadius: c.rad, border: '1.5px ' + c.bs + ' ' + c.bd, background: c.bg, cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', gap: '2px' }">
-            <span style="font-size:.82rem;font-weight:600;color:var(--om-text-strong)">{{ c.t }}</span>
-            <span style="font-size:.6rem;color:var(--om-text-label)">[{{ c.s }}]</span>
-            <span style="font-size:.64rem;color:var(--om-text-muted)">{{ c.d }}</span>
           </div>
         </template>
       </div>
@@ -339,20 +298,6 @@ const chipStyle = 'font-family:var(--font-mono);font-size:.68rem;padding:2px 8px
           </div>
         </template>
       </div>
-      <template v-if="ar.isC4">
-        <div style="padding:14px 16px;border-bottom:1px solid var(--om-border);display:flex;flex-direction:column;gap:4px">
-          <span style="font-size:.95rem;font-weight:600;color:var(--om-text-strong)">{{ ar.c.t }}</span>
-          <span style="font-size:.7rem;color:var(--om-text-muted)">{{ ar.c.s }}</span>
-        </div>
-        <div style="padding:12px 16px;border-bottom:1px solid var(--om-border);display:flex;flex-direction:column;gap:6px">
-          <span style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Relationships</span>
-          <div v-for="(r, i) in ar.c.rels" :key="i" style="display:flex;gap:8px;font-size:.74rem;align-items:baseline"><span style="font-family:var(--font-mono);color:var(--om-teal)">{{ r.dir }}</span><span style="color:var(--om-text-strong);font-weight:500">{{ r.other }}</span><span style="color:var(--om-text-muted)">{{ r.l }}</span></div>
-        </div>
-        <div style="padding:12px 16px;display:flex;flex-direction:column;gap:8px;font-size:.72rem;color:var(--om-text-muted);line-height:1.5">
-          <div style="display:flex;gap:6px"><span class="mdi mdi-function-variant"></span><span>Containers and links inferred from <span style="font-family:var(--font-mono)">docker-compose.yml</span>, <span style="font-family:var(--font-mono)">k8s/</span> and package imports.</span></div>
-          <div style="display:flex;gap:6px;color:var(--ai)"><span class="mdi mdi-creation"></span><span>Descriptions are AI-written.</span></div>
-        </div>
-      </template>
     </div>
   </div>
 </template>

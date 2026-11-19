@@ -133,7 +133,9 @@ Each item is intentional. The reason is the constraint that forced it.
 6. **Module graph is laid out by elkjs.** *The prototype used fixed sample node
    positions.* Since MODST-007 the Module Graph shows real modules, laid out by elkjs in a
    renderer web worker with folder clusters as compound nodes. Edges are drawn as straight
-   lines between node centres. C4 · Containers keeps its fixed sample positions.
+   lines between node centres. Since AIDIAG-007 C4 · Containers shows the stored AI
+   result, laid out on a grid: containers inside the system boundary, people above it,
+   external systems in a column to its right.
 7. **Frameless Electron window.** *The prototype draws its own title bar with window
    buttons.* `BrowserWindow` uses `frame: false`; the title bar is the drag region
    (`.app-drag` / `.app-no-drag` in `main.css`); the buttons call
