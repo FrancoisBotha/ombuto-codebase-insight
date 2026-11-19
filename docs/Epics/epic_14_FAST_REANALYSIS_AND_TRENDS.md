@@ -3,7 +3,7 @@
 Status: NEW
 Owner: human
 Created: 2026-11-15
-Last Updated: 2026-11-18
+Last Updated: 2026-11-19
 Depends On: epic_04_OWNERSHIP_AND_HISTORY, epic_05_OVERVIEW_AND_HEALTH_SCORE
 
 ---
@@ -84,6 +84,30 @@ So that I can track the codebase's direction, not just its state.
 2. NFR-024 — An incremental run produces the same `metric_*` and `report_*`
    rows as a full run from an empty database for the same commit (an
    equivalence test on a fixture repo).
+
+### NFR measurements (TREND-004)
+- **NFR-024** is checked by `tests/integration/incrementalEquivalence.test.js`.
+  It analyses commit A and then commit B into one database, and analyses B
+  alone into an empty one. It then compares every `metric_*` and `report_*`
+  row for B, ignoring row ids, `generated_at` and per-database author and
+  symbol ids. A second scenario repeats this with Epic 15 exclusions and
+  checks that no excluded path appears in any `metric_*` or `report_*` row.
+- **NFR-023** is measured by `node scripts/bench-reanalysis.mjs` (opt-in, not
+  part of `npx vitest run`). The script builds a synthetic repo of 2,273
+  files and 102,727 lines in nine languages, with 41 commits of history. It
+  analyses commit A with the full pipeline (no online lookups, no LLM), then
+  commits B, which changes 50 files, and times the re-analysis of B in the
+  same database.
+
+  | Measured 2026-11-19 | Value |
+  |---|---|
+  | Machine | AMD Ryzen 7 H 255 (16 logical cores), 29 GB RAM, Windows 11 (10.0.26200 x64), Node v24.22.3 |
+  | **Re-analysis of B after the 50-file change** | **1.37 s** (extract files 0.27 s, history 0.13 s, blame 0.47 s, transform 0.41 s, deps & secrets 0.04 s, load reporting 0.02 s) |
+  | Full analysis of B from an empty database, for comparison | 24.1 s (blame alone 20.8 s) |
+  | First analysis of A | 26.1 s |
+
+  The 10 s target is met with plenty of headroom. Most of a full run goes to
+  blame, and the incremental run limits blame to the 50 changed files.
 
 ## 6. UI/UX Notes
 - Trends use ▲/▼ with green and red tones per direction of "better".
