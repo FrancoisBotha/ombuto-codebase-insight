@@ -48,6 +48,10 @@ export const openDroppedFolder = (file) =>
 export const refreshRepo = () =>
   bridge()?.repo?.refresh() ?? Promise.resolve({ ok: false, reason: 'no-bridge', message: NO_BRIDGE });
 
+// Incremental re-analysis of the open repo at its current HEAD (epic 14
+// FR-090: ⌘R, the sidebar refresh; FR-091: Analyse Branch) is reanalyseRepo,
+// below with the branch switch. Progress arrives on onRunEvent.
+
 /**
  * FR-090: what changed at a repo's last analysis (Welcome recent rows, e.g.
  * "1 new critical"). No argument: the open repo; a repoId: that recent. Null
@@ -140,10 +144,17 @@ export const fetchRuntimeStatus = () => aiCall('providers', 'runtimeStatus', [],
 
 /**
  * FR-063 / FR-066: asks a question, optionally scoped to one file
- * ({ question, scope?: { path, mode? } }). Resolves { ok: true, requestId };
+ * ({ question, scope?: { path, mode? }, retrievalMode? }). Resolves { ok: true, requestId, retrievalMode };
  * events tagged with that requestId follow on onAskEvent.
  */
 export const startAsk = (request) => aiCall('ask', 'start', [request], failure);
+
+/**
+ * FR-104: "Ask again with…" — re-runs a stored answer's question in another mode
+ * ({ answerId, retrievalMode }) as a new answer. Resolves { ok: true, requestId, retrievalMode };
+ * events follow on onAskEvent.
+ */
+export const askAgain = (request) => aiCall('ask', 'again', [request], failure);
 
 /** FR-063: Stop. True when the Ask was running. */
 export const cancelAsk = (requestId) => aiCall('ask', 'cancel', [requestId], false);

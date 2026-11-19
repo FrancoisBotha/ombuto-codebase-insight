@@ -3,17 +3,22 @@
 // from the prototype (lines 1160–1252): chat at 1.15fr plus the code preview.
 // The conversation lives in stores/askStore.js, so an answer keeps streaming
 // while another screen is open; stored answers reload on reopen (FR-064).
-// Answers are AI blocks rendered as sanitised Markdown (components/AskMarkdown.vue).
+// Answers are AI blocks rendered as sanitised Markdown (components/AskAnswerBlock.vue).
+// Epic 16 (SEMRET-008, FR-103, FR-104): the retrieval mode control beside the
+// model pill (Semantic and Hybrid disabled with the reason when unavailable),
+// each answer's mode chip, "Ask again with…" re-runs shown side by side with
+// the answer they re-run, and the "Found by meaning" marker on semantic-leg
+// snippets and citations.
 import { computed, ref, watch, nextTick, onMounted } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
 import { useAskStore } from '../stores/askStore.js';
 import OmButton from '../components/ds/OmButton.vue';
 import CodeView from '../components/CodeView.vue';
-import AskMarkdown from '../components/AskMarkdown.vue';
+import AskAnswerBlock from '../components/AskAnswerBlock.vue';
 import {
   ASK_STARTERS, stepLabel, citationChip, groundingFooter, followUps, downloadLabel, defaultModel, findModel,
-  shortModelName, SMALL_MODEL_ID, guardBlockCopy,
+  shortModelName, SMALL_MODEL_ID, guardBlockCopy, modeOptions, modeLabel, answerSource, snippetRow,
 } from '../lib/askModel.js';
 import { answerGuardLogId } from '../lib/guardLogModel.js';
 
@@ -67,11 +72,15 @@ const msgs = computed(() =>
       const chip = citationChip(c);
       return { ...chip, style: chipStyle(chip, ask.isPreviewed(c)), pick: () => ask.pickCite(c) };
     }) : [];
-    const steps = m.steps.map((s, i) => ({ key: i, label: stepLabel(s.step), state: s.done ? 'done' : 'active' }));
+    const steps = m.steps.map((s, i) => ({ key: i, step: s.step, label: s.label || stepLabel(s.step, s), state: s.done ? 'done' : 'active' }));
     return {
       ...m,
       chips,
       steps,
+      source: answerSource(m, ask.models),
+      modeLabel: modeLabel(m.retrievalMode),
+      snippetRows: m.status === 'done' ? (m.snippets ?? []).map(snippetRow) : [],
+      again: m.status === 'done' ? ask.againModes(m) : [],
       streaming: m.status === 'streaming',
       stopped: m.status === 'cancelled',
       foot: m.status === 'done' ? groundingFooter(m) : '',
@@ -80,6 +89,27 @@ const msgs = computed(() =>
     };
   }),
 );
+// "Ask again with…" (FR-104): a re-run sits beside the answer it re-runs, so the two compare side by side.
+const rows = computed(() => {
+  const list = msgs.value;
+  const ids = new Set(list.map((m) => m.id));
+  const out = [];
+  for (const m of list) {
+    if (m.kind === 'ai' && m.againOf && ids.has(m.againOf)) continue;
+    const partners = m.kind === 'ai' ? list.filter((p) => p.kind === 'ai' && p.againOf === m.id) : [];
+    out.push(partners.length ? { kind: 'compare', id: m.id, answers: [m, ...partners] } : m);
+  }
+  return out;
+});
+
+const modes = computed(() => modeOptions(ask.retrievalModes, ask.mode));
+const pickMode = (o) => { if (!o.disabled) ask.setMode(o.mode); };
+const askAgainWith = (m, mode) => {
+  const source = ask.messages.find((x) => x.id === m.id);
+  if (source) ask.askAgainWith(source, mode);
+};
+const previewSnippet = (s) => ask.pickCite({ path: s.path, startLine: s.startLine, endLine: s.endLine, isValid: true });
+
 const empty = computed(() => ask.messages.length === 0);
 const showFirstRun = computed(() => ask.noModel && !ask.messages.some((m) => m.kind === 'error' && m.errorKind === 'no_model'));
 const starters = ASK_STARTERS.map((q) => ({ q, ask: () => ask.ask(q) }));
@@ -118,6 +148,9 @@ watch(
           <div style="font-size:1.05rem;font-weight:600;color:var(--om-text-strong)">Ask the Codebase</div>
           <div style="font-family:var(--font-mono);font-size:.7rem;color:var(--om-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ subline }}</div>
         </div>
+        <div data-test="ask-mode-control" role="group" aria-label="Retrieval mode" style="display:flex;align-items:center;border:1px solid var(--om-border);border-radius:999px;overflow:hidden;flex-shrink:0">
+          <button v-for="o in modes" :key="o.mode" data-test="ask-mode-seg" :data-mode="o.mode" :aria-pressed="String(o.on)" :disabled="o.disabled" :title="o.tip" @click="pickMode(o)" :style="{ border: 'none', fontFamily: 'var(--font-mono)', fontSize: '.66rem', padding: '2px 9px', background: o.on ? 'var(--om-mint-tint-strong)' : 'transparent', color: o.disabled ? 'var(--om-text-placeholder)' : o.on ? 'var(--om-mint)' : 'var(--om-text-label)', cursor: o.disabled ? 'not-allowed' : 'pointer' }">{{ o.label }}</button>
+        </div>
         <span data-test="ask-model-pill" style="display:flex;align-items:center;gap:5px;font-family:var(--font-mono);font-size:.68rem;padding:2px 8px;border-radius:999px;background:var(--om-mint-tint);color:var(--om-mint);white-space:nowrap"><span class="mdi mdi-laptop"></span>{{ ask.pill }}</span>
       </div>
       <div ref="chat" style="flex:1;min-height:0;overflow:auto;padding:20px;display:flex;flex-direction:column;gap:18px">
@@ -145,27 +178,15 @@ watch(
             <button v-for="s in starters" :key="s.q" data-test="ask-starter" @click="s.ask" v-hover="'border-color:var(--om-border-hover)'" style="text-align:left;font-family:inherit;font-size:.8rem;color:var(--om-text);background:var(--om-card);border:1px solid var(--om-border);border-radius:6px;padding:10px 12px;cursor:pointer;display:flex;gap:8px;align-items:center"><span class="mdi mdi-arrow-top-right" style="color:var(--om-text-muted)"></span>{{ s.q }}</button>
           </div>
         </div>
-        <template v-for="m in msgs" :key="m.id">
+        <template v-for="m in rows" :key="m.id">
           <div v-if="m.kind === 'user'" data-test="ask-user-wrap" style="align-self:flex-end;max-width:75%;display:flex;flex-direction:column;align-items:flex-end;gap:4px">
             <div data-test="ask-user" style="padding:9px 13px;border-radius:12px 12px 3px 12px;background:var(--om-card-raised);border:1px solid var(--om-border);font-size:.84rem;color:var(--om-text-strong);white-space:pre-wrap">{{ m.text }}</div>
             <span v-if="m.scope" style="font-family:var(--font-mono);font-size:.62rem;color:var(--om-text-muted)"><span class="mdi mdi-file-code-outline"></span> {{ m.scope.path }}</span>
           </div>
-          <div v-else-if="m.kind === 'ai'" data-test="ask-answer" data-ai :data-status="m.status" style="display:flex;flex-direction:column;gap:10px;max-width:92%;padding:12px 14px;border:1px dashed var(--ai-line);background:var(--ai-bg);border-radius:8px">
-            <span style="display:flex;align-items:center;gap:4px;font-size:.6rem;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--ai)"><span class="mdi mdi-creation"></span>AI answer</span>
-            <div v-if="m.streaming && m.steps.length" data-test="ask-thinking" style="display:flex;flex-direction:column;gap:6px">
-              <div v-for="s in m.steps" :key="s.key" data-test="ask-step" :data-state="s.state" style="display:flex;align-items:center;gap:8px;font-size:.74rem;color:var(--om-text-value)"><span :class="'mdi ' + (s.state === 'done' ? 'mdi-check' : 'mdi-loading mdi-spin')" style="color:var(--ai)"></span>{{ s.label }}</div>
-            </div>
-            <div v-else-if="m.streaming" data-test="ask-thinking" style="display:flex;align-items:center;gap:8px;font-size:.74rem;color:var(--om-text-value)"><span class="mdi mdi-loading mdi-spin" style="color:var(--ai)"></span>Starting…</div>
-            <AskMarkdown v-if="m.text" :text="m.text" />
-            <span v-if="m.stopped" style="font-size:.68rem;color:var(--om-text-muted)"><span class="mdi mdi-stop-circle-outline"></span> Stopped — this partial answer was not saved.</span>
-            <div v-if="m.chips.length" style="display:flex;flex-wrap:wrap;gap:5px">
-              <button v-for="c in m.chips" :key="c.key" data-test="ask-cite" :data-valid="String(c.valid)" :title="c.tip" :style="c.style" @click="c.pick"><span :class="'mdi ' + (c.valid ? 'mdi-code-tags' : 'mdi-alert-circle-outline')"></span>{{ c.label }}</button>
-            </div>
-            <div v-if="m.foot || m.sentLogId" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-              <span v-if="m.foot" data-test="ask-footer" style="font-size:.62rem;color:var(--om-text-muted)">{{ m.foot }} · verify before acting</span>
-              <button v-if="m.sentLogId" data-test="ask-what-was-sent" title="Open this request in Settings → What was sent" @click="openSent(m.sentLogId)" style="display:flex;align-items:center;gap:4px;border:none;background:transparent;padding:0;font-family:inherit;font-size:.62rem;color:var(--om-tone-blue-fg);cursor:pointer;text-decoration:underline"><span class="mdi mdi-shield-search"></span>What was sent</button>
-            </div>
+          <div v-else-if="m.kind === 'compare'" data-test="ask-compare" :style="{ display: 'grid', gridTemplateColumns: 'repeat(' + m.answers.length + ', minmax(0, 1fr))', gap: '12px', alignItems: 'start' }">
+            <AskAnswerBlock v-for="a in m.answers" :key="a.id" :m="a" compare @sent="openSent" @again="(mode) => askAgainWith(a, mode)" @snippet="previewSnippet" />
           </div>
+          <AskAnswerBlock v-else-if="m.kind === 'ai'" :m="m" @sent="openSent" @again="(mode) => askAgainWith(m, mode)" @snippet="previewSnippet" />
           <div v-else-if="m.kind === 'error'" data-test="ask-error" :data-kind="m.errorKind" :data-code="m.code" style="display:flex;flex-direction:column;gap:10px;padding:12px 14px;border:1px solid var(--om-tone-red-border);background:var(--om-tone-red-bg);border-radius:6px;max-width:520px">
             <div style="display:flex;gap:8px;align-items:flex-start">
               <span :class="'mdi ' + (m.errorKind === 'ollama' ? 'mdi-lan-disconnect' : m.errorKind === 'blocked' ? 'mdi-shield-off-outline' : m.errorKind === 'no_model' ? 'mdi-download-outline' : m.errorKind === 'generic' ? 'mdi-alert-circle-outline' : 'mdi-memory')" style="color:var(--om-tone-red-fg);font-size:1rem"></span>

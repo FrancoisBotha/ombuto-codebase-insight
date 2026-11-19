@@ -4,15 +4,21 @@
 // startAsk / cancelAsk / onAskEvent for the stream, fetchAskHistory for the
 // stored answers, fetchModels / downloadModel / selectModel for the "no model"
 // and "use the smaller model" actions, and fetchFileContent for the preview.
+// Epic 16 (SEMRET-008, FR-103, FR-104): fetchRetrievalModes for the mode
+// control (the effective default, and why Semantic / Hybrid may be disabled),
+// a per-question mode override sent with startAsk, askAgain for "Ask again
+// with…" (the new answer sits beside the one it re-runs), and each answer's
+// retrieval mode, snippets (with their leg) and lexical-fallback notice.
 import { defineStore } from 'pinia';
 import { computed, reactive, ref } from 'vue';
 import {
   startAsk, cancelAsk, onAskEvent, fetchAskHistory, fetchModels, fetchProviderSettings,
   downloadModel, selectModel, onModelDownloadEvent, fetchFileContent, fetchGuardLogIdForAnswer,
+  fetchRetrievalModes, askAgain,
 } from '../data/insightData.js';
 import {
   answerMessage, errorMessage, userMessage, historyToMessages, modelPill, needsModelDownload,
-  defaultModel, findModel, SMALL_MODEL_ID,
+  defaultModel, findModel, SMALL_MODEL_ID, effectiveMode, askAgainModes, stepLabel,
 } from '../lib/askModel.js';
 import { progressPercent } from '../lib/localAiModel.js';
 
@@ -32,6 +38,10 @@ export const useAskStore = defineStore('ask', () => {
   /** A model download started from Ask: { modelId, percent, selectWhenDone, error }. */
   const download = ref(null);
   /** The preview pane: the cited file and lines. */
+  /** ASK_RETRIEVAL_MODES for the open repo (null until loaded or when unavailable). */
+  const retrievalModes = ref(null);
+  /** The mode chosen on the control for the next question; null = the effective default. */
+  const modeOverride = ref(null);
   const preview = reactive({ path: '', startLine: 0, endLine: 0, code: '', language: null, loading: false, missing: false, key: 0 });
 
   let unsubAsk = null;
@@ -40,7 +50,24 @@ export const useAskStore = defineStore('ask', () => {
   const busy = computed(() => starting.value || running.value !== null);
   const pill = computed(() => modelPill({ settings: settings.value, models: models.value }));
   const noModel = computed(() => needsModelDownload({ settings: settings.value, models: models.value }));
+  /** The mode the control shows: the override while it's available, else the effective default. */
+  const mode = computed(() => effectiveMode(retrievalModes.value, modeOverride.value));
   const lastAnswer = computed(() => [...messages.value].reverse().find((m) => m.kind === 'ai' && m.status === 'done') ?? null);
+
+  async function refreshRetrievalModes() {
+    retrievalModes.value = await fetchRetrievalModes();
+  }
+
+  /** The mode control: overrides the mode for the next question (unavailable modes are ignored). */
+  function setMode(next) {
+    if (effectiveMode(retrievalModes.value, next) !== next) return false;
+    modeOverride.value = next;
+    return true;
+  }
+
+  /** The modes an answer can be asked again with (none while an answer is being written). */
+  const againModes = (answer) =>
+    busy.value || !Number.isSafeInteger(answer?.answerId) ? [] : askAgainModes(retrievalModes.value, answer.retrievalMode);
 
   async function refreshProvider() {
     const [s, m] = await Promise.all([fetchProviderSettings(), fetchModels()]);
@@ -53,7 +80,9 @@ export const useAskStore = defineStore('ask', () => {
     if (!unsubAsk) unsubAsk = onAskEvent(onEvent);
     if (!unsubDownload) unsubDownload = onModelDownloadEvent(onDownloadEvent);
     const historyP = fetchAskHistory({ limit: HISTORY_LIMIT });
+    const modesP = refreshRetrievalModes();
     await refreshProvider();
+    await modesP;
     const history = await historyP;
     if (!busy.value) {
       // Errors and stopped answers aren't stored; keep them only until the next reopen.
@@ -84,7 +113,9 @@ export const useAskStore = defineStore('ask', () => {
           answer.attempt = ev.attempt ?? answer.attempt + 1;
           answer.text = '';
         }
-        answer.steps.push({ node: ev.node, step: ev.step, attempt: ev.attempt ?? 1, done: false });
+        const label = stepLabel(ev.step, ev);
+        answer.steps.push({ node: ev.node, step: ev.step, attempt: ev.attempt ?? 1, label, done: false });
+        if (ev.step === 'lexical_fallback') answer.fallback = label;
         break;
       }
       case 'token': {
@@ -100,6 +131,7 @@ export const useAskStore = defineStore('ask', () => {
         Object.assign(answer, {
           status: 'done', text: r.answer ?? answer.text, citations: r.citations ?? [], filesRead: r.filesRead ?? null,
           linesRead: r.linesRead ?? null, provider: r.provider ?? null, model: r.model ?? null, answerId: r.answerId,
+          retrievalMode: r.retrievalMode ?? answer.retrievalMode, snippets: Array.isArray(r.snippets) ? r.snippets : [],
         });
         running.value = null;
         const cite = answer.citations.find((c) => c.isValid);
@@ -148,16 +180,46 @@ export const useAskStore = defineStore('ask', () => {
     messages.value.push(userMessage(text, s));
     input.value = '';
     scope.value = null;
+    // Only a choice on the mode control is sent; otherwise main uses the effective default.
+    const override = modeOverride.value && modeOverride.value === mode.value ? modeOverride.value : null;
+    const request = s ? { question: text, scope: s } : { question: text };
+    if (override) request.retrievalMode = override;
     try {
-      const res = await startAsk(s ? { question: text, scope: s } : { question: text });
+      const res = await startAsk(request);
       if (!res?.ok) {
         messages.value.push(errorMessage(res, text, s));
         if (res?.code === 'model_not_downloaded') await refreshProvider();
         return false;
       }
-      const answer = reactive(answerMessage());
+      const answer = reactive(answerMessage({ question: text, retrievalMode: res.retrievalMode ?? mode.value }));
       messages.value.push(answer);
       running.value = { requestId: res.requestId, answer: messages.value[messages.value.length - 1], question: text, scope: s };
+      return true;
+    } finally {
+      starting.value = false;
+    }
+  }
+
+  /**
+   * FR-104: "Ask again with…" — re-runs a stored answer's question in another mode.
+   * The new answer goes beside the one it re-runs (after any earlier re-runs of it).
+   */
+  async function askAgainWith(source, retrievalMode) {
+    if (busy.value || !Number.isSafeInteger(source?.answerId)) return false;
+    const rootId = source.againOf ?? source.id;
+    starting.value = true;
+    try {
+      const res = await askAgain({ answerId: source.answerId, retrievalMode });
+      if (!res?.ok) {
+        messages.value.push(errorMessage(res, source.question, null));
+        return false;
+      }
+      let at = -1;
+      messages.value.forEach((m, i) => { if (m.id === rootId || m.againOf === rootId) at = i; });
+      const answer = reactive(answerMessage({ question: source.question, retrievalMode: res.retrievalMode ?? retrievalMode, againOf: rootId }));
+      const idx = at >= 0 ? at + 1 : messages.value.length;
+      messages.value.splice(idx, 0, answer);
+      running.value = { requestId: res.requestId, answer: messages.value[idx], question: source.question, scope: null };
       return true;
     } finally {
       starting.value = false;
@@ -254,6 +316,8 @@ export const useAskStore = defineStore('ask', () => {
 
   return {
     messages, running, starting, busy, settings, models, input, scope, download, preview, pill, noModel, lastAnswer,
+    retrievalModes, modeOverride, mode,
     open, close, ask, send, stop, retry, pickCite, isPreviewed, downloadDefault, useSmallerModel, prefill, refreshProvider,
+    refreshRetrievalModes, setMode, againModes, askAgainWith,
   };
 });

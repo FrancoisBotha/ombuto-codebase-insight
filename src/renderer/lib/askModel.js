@@ -1,6 +1,7 @@
 // View-model helpers for Ask the Codebase (epic 10 FR-064, FR-065, FR-066).
 // Pure functions only; stores/askStore.js and views/AskView.vue use them.
 import { localBadge } from './localAiModel.js';
+import { aiProviderLabel } from './explainModel.js';
 
 /** Empty-state starter questions. Repo-neutral: they work on any codebase. */
 export const ASK_STARTERS = Object.freeze([
@@ -31,8 +32,81 @@ const STEP_LABELS = Object.freeze({
   storing: 'Saving the answer',
 });
 
-/** The thinking-step label for a graph node step; unknown steps show as they are. */
-export const stepLabel = (step) => STEP_LABELS[step] ?? String(step ?? '');
+const FALLBACK_NOTICE = "Semantic search isn't available. Searching by words (Lexical) instead.";
+
+/**
+ * The thinking-step label for a graph node step; unknown steps show as they are.
+ * The semantic steps (epic 16 FR-102, FR-103) read the node event: 'searched_by_meaning'
+ * shows its match count, 'lexical_fallback' the reason main gives (event.label).
+ */
+export function stepLabel(step, event = {}) {
+  if (step === 'searched_by_meaning') {
+    return Number.isFinite(event?.matches) ? `Searched by meaning: ${event.matches} matches` : event?.label || 'Searched by meaning';
+  }
+  if (step === 'lexical_fallback') return event?.label || FALLBACK_NOTICE;
+  return STEP_LABELS[step] ?? String(step ?? '');
+}
+
+// --- retrieval modes (epic 16 FR-103, FR-104) ------------------------------------
+
+export const RETRIEVAL_MODES = Object.freeze(['lexical', 'semantic', 'hybrid']);
+const MODE_LABELS = Object.freeze({ lexical: 'Lexical', semantic: 'Semantic', hybrid: 'Hybrid' });
+const MODES_UNKNOWN = 'Semantic search isn’t available right now.';
+
+/** "Lexical" | "Semantic" | "Hybrid"; a missing or unknown mode (answers from before epic 16) reads Lexical. */
+export const modeLabel = (mode) => MODE_LABELS[mode] ?? MODE_LABELS.lexical;
+
+/** Whether a mode can be chosen, with the reason when it can't (ASK_RETRIEVAL_MODES; Lexical always can). */
+function modeAvailability(info, mode) {
+  if (mode === 'lexical') return { available: true, reason: null };
+  const m = info?.modes?.[mode];
+  if (!m) return { available: false, reason: MODES_UNKNOWN };
+  return { available: m.available === true, reason: m.available === true ? null : m.reason || MODES_UNKNOWN };
+}
+
+/** The mode control's three segments: { mode, label, on, disabled, tip }. */
+export function modeOptions(info, selected) {
+  return RETRIEVAL_MODES.map((mode) => {
+    const a = modeAvailability(info, mode);
+    return { mode, label: modeLabel(mode), on: mode === selected, disabled: !a.available, tip: a.reason ?? `Retrieve by ${mode === 'lexical' ? 'words and symbols' : mode === 'semantic' ? 'meaning' : 'words and meaning, fused'}` };
+  });
+}
+
+/** The modes an answer can be asked again with: the available ones other than its own. */
+export function askAgainModes(info, current) {
+  const own = RETRIEVAL_MODES.includes(current) ? current : 'lexical';
+  return RETRIEVAL_MODES.filter((mode) => mode !== own && modeAvailability(info, mode).available).map((mode) => ({ mode, label: modeLabel(mode) }));
+}
+
+/** The effective mode for the control: the user's override when still available, else the effective default. */
+export function effectiveMode(info, override) {
+  if (override && modeAvailability(info, override).available) return override;
+  const d = info?.defaultMode;
+  return RETRIEVAL_MODES.includes(d) && modeAvailability(info, d).available ? d : 'lexical';
+}
+
+/** True for a snippet or citation that came from the semantic leg (leg 'semantic' or 'lexical+semantic'). */
+export function isSemanticLeg(item) {
+  if (Array.isArray(item?.legs) && item.legs.includes('semantic')) return true;
+  return typeof item?.leg === 'string' && item.leg.split('+').includes('semantic');
+}
+
+/** The marker on snippets and citations found by the semantic leg (epic 16 §6). */
+export const SEMANTIC_MARKER = Object.freeze({ icon: 'mdi-vector-link', tip: 'Found by meaning' });
+
+/** A retrieved snippet row under an answer: "payments.js:3–6", with its leg. */
+export function snippetRow(s, i = 0) {
+  const range = rangeText(s?.startLine, s?.endLine);
+  return {
+    key: `${i}:${s?.path}:${s?.startLine}-${s?.endLine}`,
+    label: `${basename(s?.path)}:${range}`,
+    tip: `${s?.path} lines ${range}`,
+    semantic: isSemanticLeg(s),
+    path: s?.path ?? '',
+    startLine: s?.startLine ?? 0,
+    endLine: s?.endLine ?? 0,
+  };
+}
 
 const basename = (p) => String(p ?? '').split('/').pop();
 const rangeText = (a, b) => (a === b ? String(a) : `${a}–${b}`);
@@ -46,6 +120,8 @@ export function citationChip(c) {
     label: `${basename(c?.path)}:${range}`,
     tip: valid ? `${c.path} lines ${range}` : 'lines not found',
     valid,
+    // Found by the semantic leg (epic 16 FR-103): the chip shows SEMANTIC_MARKER.
+    semantic: isSemanticLeg(c),
     path: c?.path ?? '',
     startLine: c?.startLine ?? 0,
     endLine: c?.endLine ?? 0,
@@ -161,9 +237,22 @@ export const userMessage = (text, scope) => ({ kind: 'user', id: nextId(), text,
 
 /** An AI answer message (streaming, done, cancelled). */
 export const answerMessage = (over = {}) => ({
-  kind: 'ai', id: nextId(), status: 'streaming', text: '', steps: [], citations: [], attempt: 1,
-  filesRead: null, linesRead: null, provider: null, model: null, guardLogId: null, fromHistory: false, ...over,
+  kind: 'ai', id: nextId(), status: 'streaming', question: '', text: '', steps: [], citations: [], attempt: 1,
+  filesRead: null, linesRead: null, provider: null, model: null, guardLogId: null, fromHistory: false,
+  // Epic 16: the retrieval mode used, the retrieved snippets (fresh answers), the lexical-fallback
+  // notice (FR-102) and, for "Ask again with…" (FR-104), the message id of the answer it re-runs.
+  retrievalMode: 'lexical', snippets: [], fallback: null, againOf: null, ...over,
 });
+
+/** The AI eyebrow's provider and model: "On-device" · "Qwen2.5-Coder 3B" (the model id when the registry doesn't know it). */
+export function answerSource(answer, models) {
+  const id = answer?.model ?? '';
+  const known = id ? models?.models?.find((m) => m.id === id) ?? FALLBACK_MODELS[id] : null;
+  return {
+    provider: answer?.provider ? aiProviderLabel(answer.provider) : '',
+    model: known ? shortModelName(known.name) : id,
+  };
+}
 
 /** An error message for one of the screen's error states. */
 export const errorMessage = (error, question, scope) => ({
@@ -177,8 +266,9 @@ export function historyToMessages(history) {
   return [...history].reverse().flatMap((a) => [
     userMessage(a.question),
     answerMessage({
-      status: 'done', text: a.answerMd ?? '', citations: a.citations ?? [], provider: a.provider, model: a.model,
+      status: 'done', question: a.question ?? '', text: a.answerMd ?? '', citations: a.citations ?? [], provider: a.provider, model: a.model,
       answerId: a.id, guardLogId: a.guardLogId ?? null, fromHistory: true,
+      retrievalMode: RETRIEVAL_MODES.includes(a.retrievalMode) ? a.retrievalMode : 'lexical',
     }),
   ]);
 }
