@@ -29,6 +29,8 @@ import { getHotspots, getFileTimeline, getFileHistory, getHistoryStatus } from '
 import { getCommitStats, getCommitHeatmap, getCommitInsights, getCommitList, getCommitDetail } from './queries/commitHistoryQueries.js';
 import { getFileOwnership, getBlameStrip } from './queries/ownershipQueries.js';
 import { getReportOverview, getReportRisks, getTopHotspots, getHealthScore } from './queries/reportQueries.js';
+import { getHealthTrend, getRiskChanges, getComplexityDeltas, getChangeSummary } from './queries/trendQueries.js';
+import { createHeadChangeMonitor } from './repo/headChangeMonitor.js';
 import {
   getModuleGraph,
   getModuleDetail,
@@ -87,6 +89,8 @@ let cliHandlers = null;
 let moduleSummaries = null;
 /** Explanations, module summaries and the "Module summaries (LLM)" setting for the renderer (epic 12 AIEXP-003). */
 let explanationHandlers = null;
+/** HEAD-change check on window focus (epic 14 TREND-005, FR-091). */
+let headMonitor = null;
 
 // --- current repo session ------------------------------------------------------
 // One readonly connection to the open repo's insight.db, opened lazily (the
@@ -241,6 +245,17 @@ ipcMain.handle(IPC.RECENTS_REMOVE, async (_e, repoId) => {
 ipcMain.handle(IPC.RUN_STATUS, () => query((db) => getRunStatus(db)));
 
 ipcMain.handle(IPC.REPO_REFRESH, () => opener.refresh());
+
+// Incremental re-analysis of the open repo at its current HEAD (epic 14 FR-090:
+// ⌘R, the sidebar refresh, Analyse Branch). Progress arrives on RUN_EVENT like
+// any run; refused while that repo is already being analysed.
+ipcMain.handle(IPC.REPO_REANALYSE, () => {
+  const repo = opener.current();
+  if (repo && workerManager.isRunning(repo.repoId)) {
+    return { ok: false, reason: 'busy', message: 'This repository is already being analysed.' };
+  }
+  return opener.reanalyse();
+});
 
 // --- Title bar / sidebar / status bar ------------------------------------------
 
@@ -515,24 +530,48 @@ ipcMain.handle(IPC.SECRET_FILE_LINES, (_e, filePath) => {
   return query((db, repo) => getFileSecretLines(db, repo.headSha, filePath));
 });
 
-// Health score + tone for the sidebar pill (no repoId, or the open repo: its
-// HEAD) and Welcome's recent rows (any recent repo: its latest snapshot, read
-// through a short-lived readonly connection). Null when there is no score.
-ipcMain.handle(IPC.HEALTH_SCORE, (_e, repoId) => {
+/**
+ * Runs `fn(db, headSha)` for the open repo (no repoId, or its id: at its HEAD)
+ * or for any recent repo (headSha null: its latest snapshot, read through a
+ * short-lived readonly connection). Null when there is no data.
+ */
+function queryRepo(repoId, fn) {
   if (repoId !== undefined && repoId !== null) requireString(repoId, 'repoId');
-  if (!repoId || opener.current()?.repoId === repoId) return query((db, repo) => getHealthScore(db, repo.headSha));
+  if (!repoId || opener.current()?.repoId === repoId) return query((db, repo) => fn(db, repo.headSha));
   const entry = recents.get(repoId);
   if (!entry) return null;
   let db = null;
   try {
     db = openInsightDb(entry.path, { readonly: true });
-    return getHealthScore(db);
+    return fn(db, null);
   } catch {
-    return null; // never analysed, data removed, or unreadable: no score
+    return null; // never analysed, data removed, or unreadable: nothing to show
   } finally {
     if (db?.open) db.close();
   }
-});
+}
+
+// Health score + tone for the sidebar pill (no repoId, or the open repo: its
+// HEAD) and Welcome's recent rows (any recent repo: its latest snapshot).
+// Null when there is no score.
+ipcMain.handle(IPC.HEALTH_SCORE, (_e, repoId) => queryRepo(repoId, (db, sha) => getHealthScore(db, sha)));
+
+// --- Trends versus the previous snapshot (epic 14 FR-089, FR-090) --------------
+// Read-only over report_* and metric_function. Without a previous snapshot
+// they answer hasTrend: false. CHANGE_SUMMARY serves Welcome's recent rows
+// ("1 new critical") the same way HEALTH_SCORE does.
+
+ipcMain.handle(IPC.TREND_HEALTH, () => query((db, repo) => getHealthTrend(db, repo.headSha)));
+
+ipcMain.handle(IPC.TREND_RISKS, () => query((db, repo) => getRiskChanges(db, repo.headSha)));
+
+ipcMain.handle(IPC.TREND_COMPLEXITY, (_e, options) =>
+  query((db, repo) =>
+    getComplexityDeltas(db, repo.headSha, { risingOnly: options?.risingOnly === true, limit: optionalLimit(options?.limit) }),
+  ),
+);
+
+ipcMain.handle(IPC.CHANGE_SUMMARY, (_e, repoId) => queryRepo(repoId, (db, sha) => getChangeSummary(db, sha)));
 
 // --- Settings: the Complexity thresholds preset (FR-014) ----------------------
 // Persisted with electron-store so the choice survives a restart. The store
@@ -567,6 +606,14 @@ ipcMain.handle(IPC.SETTINGS_ONLINE_LOOKUPS_SET, (_e, enabled) => settings.setOnl
 ipcMain.handle(IPC.SETTINGS_SECRET_SCAN_GET, () => settings.getSecretScan());
 
 ipcMain.handle(IPC.SETTINGS_SECRET_SCAN_SET, (_e, enabled) => settings.setSecretScan(enabled));
+
+// --- Settings: auto re-analyse on branch switch (epic 14 FR-091) ---------------
+// App-wide, persisted with electron-store; off by default and when corrupt.
+// Read by the focus check (headMonitor) each time HEAD is found to have moved.
+
+ipcMain.handle(IPC.SETTINGS_AUTO_REANALYSE_GET, () => settings.getAutoReanalyseOnBranchSwitch());
+
+ipcMain.handle(IPC.SETTINGS_AUTO_REANALYSE_SET, (_e, enabled) => settings.setAutoReanalyseOnBranchSwitch(enabled));
 
 // --- Ask the Codebase: models, providers and Ask (epic 10 ASK-007) -------------
 // Logic in src/main/ai/aiIpc.js. Streamed calls pass the requesting window's
@@ -801,6 +848,18 @@ app.whenReady().then(async () => {
     },
   });
   guardedOpen = createGuardedOpen({ workerManager, open: (folderPath) => opener.open(folderPath) });
+  // On window focus, compare HEAD with the open commit (a pull or branch
+  // switch outside the app) and tell every window; with "Auto re-analyse on
+  // branch switch" on, a HEAD without a snapshot is analysed incrementally.
+  headMonitor = createHeadChangeMonitor({
+    opener,
+    settings,
+    isRunning: (repoId) => workerManager.isRunning(repoId),
+    emit: (event) => broadcast(IPC.HEAD_CHANGED_EVENT, event),
+  });
+  app.on('browser-window-focus', () => {
+    headMonitor.check().catch((err) => console.error(`[insight] HEAD check failed: ${err?.message ?? err}`));
+  });
   await createAiServices(userDataPath);
 
   createWindow();

@@ -112,6 +112,14 @@ const IPC = {
   LLM_GUARD_SETTINGS_GET: 'guard:llm:settings:get',
   LLM_GUARD_SETTINGS_SET: 'guard:llm:settings:set',
   LLM_GUARD_LATENCY_GET: 'guard:llm:latency:get',
+  TREND_HEALTH: 'trends:health',
+  TREND_RISKS: 'trends:risks',
+  TREND_COMPLEXITY: 'trends:complexity',
+  CHANGE_SUMMARY: 'trends:change-summary',
+  REPO_REANALYSE: 'repo:reanalyse',
+  HEAD_CHANGED_EVENT: 'repo:head-changed',
+  SETTINGS_AUTO_REANALYSE_GET: 'settings:auto-reanalyse:get',
+  SETTINGS_AUTO_REANALYSE_SET: 'settings:auto-reanalyse:set',
 };
 
 /**
@@ -263,6 +271,9 @@ const IPC = {
  *   openDropped: (file: File) => Promise<OpenResult>,
  *   pathForFile: (file: File) => string,
  *   refresh: () => Promise<OpenResult>,
+ *   reanalyse: () => Promise<(OpenResult & { incremental?: boolean }) | { ok: false, reason: 'busy', message: string }>,
+ *   changeSummary: (repoId?: string) => Promise<ChangeSummary|null>,
+ *   onHeadChanged: (cb: (event: HeadChangedEvent) => void) => () => void,
  *   info: () => Promise<(RepoSummary & { analysedAt: number|null, fileCount: number, lastRun: RunSummary|null }) | null>,
  *   score: (repoId?: string) => Promise<HealthScore|null>,
  * }} repo
@@ -306,6 +317,11 @@ const IPC = {
  * }} overview
  * @property {{ summary: (options?: { warn?: number, critical?: number, limit?: number, moduleLimit?: number, tailLimit?: number }) => Promise<ComplexitySummary|null> }} complexity
  * @property {{
+ *   health: () => Promise<object|null>,
+ *   risks: () => Promise<object|null>,
+ *   complexity: (options?: { risingOnly?: boolean, limit?: number }) => Promise<object|null>,
+ * }} trends  Trends versus the previous snapshot (epic 14 FR-089); the shapes are documented in src/main/queries/trendQueries.js
+ * @property {{
  *   stats: () => Promise<object|null>,
  *   duplication: (options?: { limit?: number }) => Promise<object|null>,
  *   deadCode: (options?: { limit?: number }) => Promise<object|null>,
@@ -335,6 +351,8 @@ const IPC = {
  *   setSecretScan: (enabled: boolean) => Promise<boolean>,
  *   moduleSummaries: () => Promise<boolean>,
  *   setModuleSummaries: (enabled: boolean) => Promise<boolean | { ok: false, code: string, message: string }>,
+ *   autoReanalyse: () => Promise<boolean>,
+ *   setAutoReanalyse: (enabled: boolean) => Promise<boolean>,
  * }} settings
  * @property {{
  *   list: () => Promise<ModelList>,
@@ -451,6 +469,11 @@ const IPC = {
  * @typedef {{ modulePath: string, summaryMd: string, provider: string, model: string, commitSha: string,
  *             createdAt: number, guardLogId: number|null }} ModuleSummary
  * @typedef {{ ok: false, code: string, message: string, guardLogId?: number|null, providerCode?: string }} AiFailure
+ * @typedef {{ critical: number, warning: number, info: number, total: number }} RiskCounts
+ * @typedef {{ commitSha: string, analysedAt: number, hasTrend: boolean, previous: object|null, healthScore: number,
+ *             healthDelta: number|null, newRisks: RiskCounts, resolvedRisks: RiskCounts, label: string|null }} ChangeSummary
+ * @typedef {{ changed: true, repoId: string, previousSha: string, headSha: string, branch: string|null,
+ *             committedAt: number|null, hasSnapshot: boolean, autoReanalyse: boolean, started: boolean }} HeadChangedEvent
  * @typedef {{ requestId: string, type: 'node'|'token'|'done'|'cancelled'|'error', node?: string, step?: string,
  *             attempt?: number, token?: string, result?: object, error?: { code: string, message: string } }} AskEvent
  */
@@ -481,6 +504,11 @@ const api = {
     pathForFile: (file) => webUtils.getPathForFile(file),
     openDropped: (file) => ipcRenderer.invoke(IPC.REPO_OPEN_PATH, webUtils.getPathForFile(file)),
     refresh: () => ipcRenderer.invoke(IPC.REPO_REFRESH),
+    // Incremental re-analysis (epic 14 FR-090); progress arrives on run.onEvent.
+    reanalyse: () => ipcRenderer.invoke(IPC.REPO_REANALYSE),
+    changeSummary: (repoId) => (repoId === undefined ? ipcRenderer.invoke(IPC.CHANGE_SUMMARY) : ipcRenderer.invoke(IPC.CHANGE_SUMMARY, repoId)),
+    // HEAD moved while the app was in the background (epic 14 FR-091).
+    onHeadChanged: (callback) => subscribe(IPC.HEAD_CHANGED_EVENT, callback),
     info: () => ipcRenderer.invoke(IPC.REPO_INFO),
     score: (repoId) => (repoId === undefined ? ipcRenderer.invoke(IPC.HEALTH_SCORE) : ipcRenderer.invoke(IPC.HEALTH_SCORE, repoId)),
   },
@@ -564,6 +592,13 @@ const api = {
   complexity: {
     summary: (options) => (options === undefined ? ipcRenderer.invoke(IPC.COMPLEXITY) : ipcRenderer.invoke(IPC.COMPLEXITY, options)),
   },
+  // Trends versus the previous snapshot (epic 14 FR-089): read-only.
+  trends: {
+    health: () => ipcRenderer.invoke(IPC.TREND_HEALTH),
+    risks: () => ipcRenderer.invoke(IPC.TREND_RISKS),
+    complexity: (options) =>
+      options === undefined ? ipcRenderer.invoke(IPC.TREND_COMPLEXITY) : ipcRenderer.invoke(IPC.TREND_COMPLEXITY, options),
+  },
   settings: {
     thresholds: () => ipcRenderer.invoke(IPC.SETTINGS_THRESHOLDS_GET),
     setThresholds: (preset) => ipcRenderer.invoke(IPC.SETTINGS_THRESHOLDS_SET, preset),
@@ -579,6 +614,9 @@ const api = {
     // Module summaries (LLM) (epic 12 FR-079); applies from the next run.
     moduleSummaries: () => ipcRenderer.invoke(IPC.SETTINGS_MODULE_SUMMARIES_GET),
     setModuleSummaries: (enabled) => ipcRenderer.invoke(IPC.SETTINGS_MODULE_SUMMARIES_SET, enabled),
+    // Auto re-analyse on branch switch (epic 14 FR-091); off by default.
+    autoReanalyse: () => ipcRenderer.invoke(IPC.SETTINGS_AUTO_REANALYSE_GET),
+    setAutoReanalyse: (enabled) => ipcRenderer.invoke(IPC.SETTINGS_AUTO_REANALYSE_SET, enabled),
   },
   // Local models (epic 10 FR-061). Download by registry id; progress arrives
   // on onDownloadEvent, in the window that asked.

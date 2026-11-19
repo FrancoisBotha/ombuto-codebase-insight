@@ -269,6 +269,32 @@
 //   LLM_GUARD_SETTINGS_SET ({ llmTierEnabled?, llmTierAction?, llmTierProvider?, llmTierModel? }) →
 //                     { ok: true, settings } | { ok: false, code: 'bad_request', message }; all or nothing
 //   LLM_GUARD_LATENCY_GET → { latencyMs } — the last measured check latency, null before the first check
+//
+// Epic 14 trends, incremental re-analysis and HEAD-change detection (TREND-005; read-only
+// queries in src/main/queries/trendQueries.js, the focus check in
+// src/main/repo/headChangeMonitor.js). The previous snapshot is the latest other reported
+// snapshot analysed before the open commit; with none (first analysis) every trend query
+// answers hasTrend: false with no deltas. Null with no repo or insight.db, never an error:
+//   TREND_HEALTH      → { commitSha, hasTrend, previous: { commitSha, shortSha, branch, committedAt, analysedAt,
+//                     healthScore } | null, health: { current, previous, delta, direction ('up'|'down'|'same') } | null,
+//                     subscores: [{ key, label, current, previous, delta, direction }] }      (FR-089)
+//   TREND_RISKS       → { commitSha, hasTrend, previous, newRisks, resolvedRisks (RISKS rows), counts: { new, resolved }
+//                     ({ critical, warning, info, total }) }                                      (FR-089)
+//   TREND_COMPLEXITY  ({ risingOnly, limit }) → { commitSha, hasTrend, previous, total, rising, functions: [{ symbolId,
+//                     path, name, qualifiedName, kind, startLine, cyclomatic, cognitive, previousCyclomatic,
+//                     previousCognitive, delta, cognitiveDelta, isNew, rising }] }, largest rise first (FR-089, Rising)
+//   CHANGE_SUMMARY    (repoId?) → what changed at the last analysis, for a Welcome recent row (or the open repo):
+//                     { commitSha, analysedAt, hasTrend, previous, healthScore, healthDelta, newRisks, resolvedRisks,
+//                     label ('1 new critical' | 'No new risks' | ... | null on a first analysis) } | null  (FR-090)
+//   REPO_REANALYSE    → incremental re-analysis of the open repo at its current HEAD (⌘R, sidebar refresh, Analyse
+//                     Branch): the REPO_REFRESH result plus incremental (false only when changed exclusions force a
+//                     rebuild); progress arrives on RUN_EVENT like any run. { ok: false, reason: 'busy' } mid-run (FR-090)
+//   HEAD_CHANGED_EVENT main → every window, when a window regains focus and HEAD differs from the open commit:
+//                     { changed: true, repoId, previousSha, headSha, branch, committedAt, hasSnapshot, autoReanalyse,
+//                     started }. The open repo moves to the new HEAD; hasSnapshot false → "This branch has not been
+//                     analysed"; started true when the auto setting began an incremental run           (FR-091)
+//   SETTINGS_AUTO_REANALYSE_GET → boolean, "Auto re-analyse on branch switch", false by default (or when corrupt) (FR-091)
+//   SETTINGS_AUTO_REANALYSE_SET (enabled: boolean) → stores it and returns it; rejects non-booleans
 export const IPC = Object.freeze({
   APP_INFO: 'app:info',
   WINDOW_MINIMIZE: 'window:minimize',
@@ -374,6 +400,14 @@ export const IPC = Object.freeze({
   LLM_GUARD_SETTINGS_GET: 'guard:llm:settings:get',
   LLM_GUARD_SETTINGS_SET: 'guard:llm:settings:set',
   LLM_GUARD_LATENCY_GET: 'guard:llm:latency:get',
+  TREND_HEALTH: 'trends:health',
+  TREND_RISKS: 'trends:risks',
+  TREND_COMPLEXITY: 'trends:complexity',
+  CHANGE_SUMMARY: 'trends:change-summary',
+  REPO_REANALYSE: 'repo:reanalyse',
+  HEAD_CHANGED_EVENT: 'repo:head-changed',
+  SETTINGS_AUTO_REANALYSE_GET: 'settings:auto-reanalyse:get',
+  SETTINGS_AUTO_REANALYSE_SET: 'settings:auto-reanalyse:set',
 });
 
 // Messages between main and the pipeline worker (utilityProcess).

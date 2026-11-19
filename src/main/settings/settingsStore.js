@@ -3,7 +3,8 @@
 // warn/critical thresholds preset (epic 2 FR-014) and the "Online dependency
 // lookups" switch (epic 8 FR-054) and the "Secret scan" switch (epic 9
 // FR-060) and the "Module summaries (LLM)" switch (epic 12 FR-079) and the
-// Settings → Analysis git history range (epic 14 FR-092), so all survive an
+// Settings → Analysis git history range (epic 14 FR-092) and the "Auto
+// re-analyse on branch switch" switch (epic 14 FR-091), so all survive an
 // app restart. `createSettingsStore` takes any object with
 // `get`/`set` so unit tests can use an in-memory store; `openSettingsStore`
 // wires the real electron-store.
@@ -40,11 +41,18 @@ export function historyRangeMonths(range) {
   return Number.parseInt(range, 10);
 }
 
+/** The Settings label of the branch-switch switch (FR-091). */
+export const AUTO_REANALYSE_LABEL = 'Auto re-analyse on branch switch';
+
+/** Off unless the user turns it on (FR-091): a new HEAD is only analysed when asked. */
+export const DEFAULT_AUTO_REANALYSE_ON_BRANCH_SWITCH = false;
+
 const THRESHOLDS_KEY = 'complexityThresholds';
 const ONLINE_LOOKUPS_KEY = 'onlineDependencyLookups';
 const SECRET_SCAN_KEY = 'secretScan';
 const MODULE_SUMMARIES_KEY = 'moduleSummaries';
 const HISTORY_RANGE_KEY = 'historyRange';
+const AUTO_REANALYSE_KEY = 'autoReanalyseOnBranchSwitch';
 
 const isPreset = (value) => typeof value === 'string' && THRESHOLD_PRESETS.includes(value);
 
@@ -131,6 +139,19 @@ export function createSettingsStore({ store } = {}) {
     getHistoryMonths() {
       return historyRangeMonths(store.get(HISTORY_RANGE_KEY, DEFAULT_HISTORY_RANGE));
     },
+
+    /** Whether a new HEAD found on window focus is analysed on its own; off when unset or corrupt. */
+    getAutoReanalyseOnBranchSwitch() {
+      const value = store.get(AUTO_REANALYSE_KEY, DEFAULT_AUTO_REANALYSE_ON_BRANCH_SWITCH);
+      return typeof value === 'boolean' ? value : DEFAULT_AUTO_REANALYSE_ON_BRANCH_SWITCH;
+    },
+
+    /** Stores the switch and returns it; throws on anything but a boolean, keeping the stored value. */
+    setAutoReanalyseOnBranchSwitch(value) {
+      if (typeof value !== 'boolean') throw new TypeError('auto re-analyse on branch switch must be true or false');
+      store.set(AUTO_REANALYSE_KEY, value);
+      return value;
+    },
   };
 }
 
@@ -154,6 +175,7 @@ export async function openSettingsStore({ cwd, name = 'settings' } = {}) {
       [SECRET_SCAN_KEY]: DEFAULT_SECRET_SCAN,
       [MODULE_SUMMARIES_KEY]: DEFAULT_MODULE_SUMMARIES,
       [HISTORY_RANGE_KEY]: DEFAULT_HISTORY_RANGE,
+      [AUTO_REANALYSE_KEY]: DEFAULT_AUTO_REANALYSE_ON_BRANCH_SWITCH,
     },
   });
   return createSettingsStore({ store });

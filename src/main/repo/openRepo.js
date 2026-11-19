@@ -15,6 +15,9 @@
 //      run → 'indexing'.
 // refresh(): a full re-run of the current repo regardless of completed runs,
 // rebuilding from empty when the exclusions changed (step 4).
+// reanalyse(): the same run, reported as incremental (epic 14 FR-090).
+// checkHead(): on window focus, moves the open repo to a new HEAD and says
+// whether that commit has a snapshot; never starts a run (FR-091).
 // Every startRun message carries the repo's saved exclusions.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -167,6 +170,23 @@ export function createRepoOpener({
     }
   }
 
+  /** Re-runs the current repo at its current HEAD (from empty when the exclusions changed). */
+  async function rerun() {
+    if (!current) return { ok: false, reason: 'no-repo', message: 'No repository is open.' };
+    let head;
+    try {
+      head = await resolveHead(current.path, { runGit });
+    } catch (err) {
+      return { ok: false, reason: 'git-error', message: `git could not read HEAD of "${current.path}": ${err?.message ?? err}` };
+    }
+    if (!head) return { ok: false, reason: 'no-commits', message: `"${current.path}" has no commits.` };
+    const entry = recents.get(current.repoId);
+    current = describe(current.path, current.repoId, head, entry);
+    const saved = exclusions.get(current.repoId);
+    const { last } = findCompletedRuns(current.path, head.sha, { userDataPath, openDb });
+    return launchRun(current, saved, exclusionsChanged(saved, last));
+  }
+
   return {
     /**
      * `rebuild` is true when the run starts from an empty database because
@@ -207,20 +227,51 @@ export function createRepoOpener({
     },
 
     /** Full re-run of the current repo at its current HEAD (from empty when the exclusions changed). */
-    async refresh() {
-      if (!current) return { ok: false, reason: 'no-repo', message: 'No repository is open.' };
-      let head;
-      try {
-        head = await resolveHead(current.path, { runGit });
-      } catch (err) {
-        return { ok: false, reason: 'git-error', message: `git could not read HEAD of "${current.path}": ${err?.message ?? err}` };
-      }
-      if (!head) return { ok: false, reason: 'no-commits', message: `"${current.path}" has no commits.` };
-      const entry = recents.get(current.repoId);
-      current = describe(current.path, current.repoId, head, entry);
+    refresh() {
+      return rerun();
+    },
+
+    /**
+     * Incremental re-analysis of the current repo at its current HEAD (epic 14
+     * FR-090, ⌘R / sidebar refresh / Analyse Branch). Extraction skips known
+     * blobs and commits (FR-087), so this only rebuilds from empty when the
+     * exclusions changed (FR-095). Progress arrives as the usual run events.
+     * @returns {Promise<{ok: true, status: 'indexing', repo: object, run: null, rebuild: boolean, incremental: boolean}
+     *                   | {ok: false, reason: string, message: string}>}
+     */
+    async reanalyse() {
+      const result = await rerun();
+      return result.ok ? { ...result, incremental: !result.rebuild } : result;
+    },
+
+    /**
+     * Compares the work tree's HEAD with the commit the app has open (epic 14
+     * FR-091, on window focus). On a change the open repo moves to the new
+     * HEAD, so queries read its snapshot (or find none), and the result says
+     * whether that commit has a completed run with the saved exclusions.
+     * Never starts a run.
+     * @returns {Promise<{changed: false, reason?: string, headSha?: string}
+     *   | {changed: true, repoId: string, previousSha: string, headSha: string, branch: string|null,
+     *      committedAt: number|null, hasSnapshot: boolean}>}
+     */
+    async checkHead() {
+      if (!current) return { changed: false, reason: 'no-repo' };
+      const head = await resolveHead(current.path, { runGit });
+      if (!head) return { changed: false, reason: 'no-commits' };
+      if (head.sha === current.headSha && head.branch === current.branch) return { changed: false, headSha: head.sha };
+      const previousSha = current.headSha;
+      current = describe(current.path, current.repoId, head, recents.get(current.repoId));
       const saved = exclusions.get(current.repoId);
-      const { last } = findCompletedRuns(current.path, head.sha, { userDataPath, openDb });
-      return launchRun(current, saved, exclusionsChanged(saved, last));
+      const { forHead } = findCompletedRuns(current.path, head.sha, { userDataPath, openDb });
+      return {
+        changed: true,
+        repoId: current.repoId,
+        previousSha,
+        headSha: head.sha,
+        branch: head.branch,
+        committedAt: head.committedAt,
+        hasSnapshot: forHead !== null && exclusionsKey(saved) === exclusionsKey(forHead.exclusions),
+      };
     },
 
     /** The repo currently open, or null. */

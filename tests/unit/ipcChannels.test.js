@@ -127,6 +127,32 @@ describe('ipcChannels', () => {
     for (const key of Object.keys(expected)) expect(header, key).toMatch(new RegExp(`^//\\s+${key}\\b`, 'm'));
   });
 
+  it('defines the epic 14 trend, re-analyse, HEAD-change and auto re-analyse channels (TREND-005), documented in the header', async () => {
+    const expected = {
+      TREND_HEALTH: 'trends:health',
+      TREND_RISKS: 'trends:risks',
+      TREND_COMPLEXITY: 'trends:complexity',
+      CHANGE_SUMMARY: 'trends:change-summary',
+      REPO_REANALYSE: 'repo:reanalyse',
+      HEAD_CHANGED_EVENT: 'repo:head-changed',
+      SETTINGS_AUTO_REANALYSE_GET: 'settings:auto-reanalyse:get',
+      SETTINGS_AUTO_REANALYSE_SET: 'settings:auto-reanalyse:set',
+    };
+    for (const [key, value] of Object.entries(expected)) expect(IPC[key], key).toBe(value);
+    const fs = await import('node:fs');
+    const text = fs.readFileSync(new URL('../../src/shared/ipcChannels.js', import.meta.url), 'utf8');
+    const header = text.slice(0, text.indexOf('export const IPC'));
+    for (const key of Object.keys(expected)) expect(header, key).toMatch(new RegExp(`^//\\s+${key}\\b`, 'm'));
+
+    // main registers every invoke channel and pushes HEAD_CHANGED_EVENT on window focus.
+    const main = fs.readFileSync(new URL('../../src/main/main.js', import.meta.url), 'utf8');
+    for (const key of Object.keys(expected).filter((k) => k !== 'HEAD_CHANGED_EVENT')) {
+      expect(main, key).toMatch(new RegExp(`ipcMain\\.handle\\(\\s*IPC\\.${key}\\b`));
+    }
+    expect(main).toMatch(/IPC\.HEAD_CHANGED_EVENT/);
+    expect(main).toMatch(/browser-window-focus/);
+  });
+
   it('keeps renderer channels distinct from worker message types', () => {
     const ipc = new Set(Object.values(IPC));
     for (const msg of Object.values(WORKER_MSG)) expect(ipc.has(msg), msg).toBe(false);
