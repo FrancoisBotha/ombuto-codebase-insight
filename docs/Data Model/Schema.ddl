@@ -41,8 +41,11 @@ PRAGMA foreign_keys = ON;
 -- Bookkeeping
 -- -----------------------------------------------------------------------------
 
+-- extract_version is EXTRACT_VERSION (src/worker/extractVersion.js), written
+-- after each successful run. A run that finds another value, or none while
+-- pipeline_run has rows, starts from an empty database (FR-105).
 CREATE TABLE schema_meta (
-    key             TEXT PRIMARY KEY,       -- schema_version | repo_id | repo_root | created_at
+    key             TEXT PRIMARY KEY,       -- schema_version | repo_id | repo_root | created_at | extract_version
     value           TEXT NOT NULL
 );
 

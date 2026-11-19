@@ -14,6 +14,7 @@
 // worker's own guard: it also covers a failed or cancelled run with another
 // list, and any caller that starts a run without going through main.
 import { exclusionsKey } from '../shared/files/pathExclusions.js';
+import { EXTRACT_VERSION, storedExtractVersion } from './extractVersion.js';
 
 /**
  * The exclusion patterns the latest pipeline_run applied, or null when the
@@ -74,6 +75,37 @@ export function clearAnalysisData(db) {
  */
 export function rebuildIfExclusionsChanged(db, exclusions) {
   if (!exclusionsChangedSinceLastRun(db, exclusions)) return false;
+  clearAnalysisData(db);
+  return true;
+}
+
+// Extractor version (epic 17 FR-105, src/worker/extractVersion.js): the same
+// reasoning applies when the extractors change what they record. Reused blob
+// rows would lack the new facts, so the run starts from an empty database.
+
+/**
+ * True when the database holds earlier analysis that was not made with
+ * EXTRACT_VERSION: the stored extract_version differs, or is missing while a
+ * pipeline_run exists. A fresh database (no run yet) has nothing to rebuild.
+ *
+ * @param {import('better-sqlite3').Database} db
+ */
+export function extractVersionChanged(db) {
+  const stored = storedExtractVersion(db);
+  if (stored === String(EXTRACT_VERSION)) return false;
+  if (stored !== null) return true;
+  return db.prepare('SELECT 1 FROM pipeline_run LIMIT 1').get() !== undefined;
+}
+
+/**
+ * Clears the database when it was analysed with another extractor version.
+ * Returns true when it did. schema_meta is kept; the stage runner records the
+ * new version once the run finishes.
+ *
+ * @param {import('better-sqlite3').Database} db
+ */
+export function rebuildIfExtractVersionChanged(db) {
+  if (!extractVersionChanged(db)) return false;
   clearAnalysisData(db);
   return true;
 }

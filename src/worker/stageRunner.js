@@ -36,6 +36,10 @@
 // Before the run row is written, a run whose exclusions differ from the
 // latest pipeline_run's empties the database first (src/worker/exclusionsRebuild.js,
 // FR-095): extraction reuses stored blobs, which is only sound under one list.
+// Likewise a run whose stored extractor version (schema_meta extract_version,
+// src/worker/extractVersion.js) differs from EXTRACT_VERSION, or is missing
+// on a database with earlier runs (FR-105); RUN_STARTED then carries
+// `rebuildReason`. A `done` run records EXTRACT_VERSION.
 //
 // After a run whose stages all finished (status `done`), the snapshot
 // retention rule runs (src/worker/snapshotRetention.js, FR-088): earlier
@@ -45,7 +49,7 @@
 // nothing.
 //
 // Events posted, in order, all carrying `runId`, `repoId` and `commitSha`:
-//   RUN_STARTED     { stages: [{ id, label }] }
+//   RUN_STARTED     { stages: [{ id, label }], rebuildReason }   (rebuildReason: string|null, FR-105)
 //   STAGE_STARTED   { stage, label }
 //   STAGE_PROGRESS  { stage, label, done, total, unit, message }   (from ctx.progress)
 //   STAGE_COMPLETED { stage, label, rowsWritten, durationMs, warning, stats? }   (warning: string|null; stats only when the stage returned some)
@@ -55,7 +59,8 @@
 //   RUN_FAILED      { stage, error }
 import { WORKER_MSG } from '../shared/ipcChannels.js';
 import { createPathMatcher, normalisePatterns } from '../shared/files/pathExclusions.js';
-import { rebuildIfExclusionsChanged } from './exclusionsRebuild.js';
+import { rebuildIfExclusionsChanged, rebuildIfExtractVersionChanged } from './exclusionsRebuild.js';
+import { EXTRACT_UPGRADE_REASON, recordExtractVersion } from './extractVersion.js';
 import { applySnapshotRetention } from './snapshotRetention.js';
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
@@ -174,8 +179,11 @@ export function runPipeline({ db, stages, post = () => {}, startRun, requestAi =
     runFailed: db.prepare("UPDATE pipeline_run SET status = 'failed', finished_at = ?, error = ? WHERE id = ?"),
   };
 
-  // Extraction is incremental (TREND-001), so a run whose exclusions differ
-  // from the previous run's starts from an empty database (FR-095).
+  // Extraction is incremental (TREND-001), so a run with another extractor
+  // version than the database holds (FR-105), or whose exclusions differ from
+  // the previous run's (FR-095), starts from an empty database. Only the
+  // version rebuild carries a reason for Indexing.
+  const rebuildReason = rebuildIfExtractVersionChanged(db) ? EXTRACT_UPGRADE_REASON : null;
   rebuildIfExclusionsChanged(db, exclusions);
 
   // Run start: snapshot (idempotent per commit), run row and one pending row
@@ -202,7 +210,7 @@ export function runPipeline({ db, stages, post = () => {}, startRun, requestAi =
   // stage only says what it wants (kind and target).
   const requestAiForRun = typeof requestAi === 'function' ? (payload) => requestAi({ ...payload, runId, repoId, commitSha }) : null;
 
-  emit(WORKER_MSG.RUN_STARTED, { stages: stages.map((s) => ({ id: s.id, label: s.label })) });
+  emit(WORKER_MSG.RUN_STARTED, { stages: stages.map((s) => ({ id: s.id, label: s.label })), rebuildReason });
 
   /** Normalises what a stage's run returned. */
   function outcomeOf(result) {
@@ -338,6 +346,9 @@ export function runPipeline({ db, stages, post = () => {}, startRun, requestAi =
     }
 
     q.runDone.run(nowSeconds(), runId);
+    // FR-105: only a successful analysis records the extractor version, so a
+    // failed rebuild is retried from empty on the next run.
+    recordExtractVersion(db);
     const pruned = applyRetention();
     emit(WORKER_MSG.RUN_COMPLETED, { stages: summary });
     return { runId, status: 'done', error: null, stages: summary, ...(pruned ? { retention: pruned } : {}) };

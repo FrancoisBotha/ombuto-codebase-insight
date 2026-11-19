@@ -1,0 +1,44 @@
+// Extractor version (epic 17 FR-105, Architecture §3).
+//
+// Extraction is incremental: parsed rows are keyed by blob SHA and reused, so
+// an extractor that starts recording new facts would never see blobs it
+// already parsed. EXTRACT_VERSION is the one place that says what the
+// extractors produce. After each successful run the stage runner writes it to
+// schema_meta key `extract_version`; a run that starts with a different (or
+// missing) stored value starts from an empty database
+// (src/worker/exclusionsRebuild.js), so the whole repo is parsed again once.
+//
+// Bump EXTRACT_VERSION in any ticket that changes what extraction writes for
+// a blob or commit (new columns, new kinds, new raw_* tables).
+
+/** Version of what the extract stages write. Bump to force a full re-parse. */
+export const EXTRACT_VERSION = 1;
+
+/** schema_meta key holding the version the database was last analysed with. */
+export const EXTRACT_VERSION_KEY = 'extract_version';
+
+/** Shown on Indexing (RUN_STARTED.rebuildReason) when the version changed. */
+export const EXTRACT_UPGRADE_REASON =
+  'The extractor was upgraded, so the whole repo is being re-parsed once. Later analyses are incremental again.';
+
+/**
+ * The stored extract_version, or null when the database has none.
+ *
+ * @param {import('better-sqlite3').Database} db
+ * @returns {string|null}
+ */
+export function storedExtractVersion(db) {
+  const row = db.prepare('SELECT value FROM schema_meta WHERE key = ?').get(EXTRACT_VERSION_KEY);
+  return row ? row.value : null;
+}
+
+/**
+ * Records EXTRACT_VERSION in schema_meta (after a successful analysis).
+ *
+ * @param {import('better-sqlite3').Database} db
+ */
+export function recordExtractVersion(db) {
+  db.prepare(
+    'INSERT INTO schema_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+  ).run(EXTRACT_VERSION_KEY, String(EXTRACT_VERSION));
+}

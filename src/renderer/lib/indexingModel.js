@@ -32,7 +32,9 @@ export const LOG_LIMIT = 200;
 const FINISHED = new Set(['done', 'skipped', 'failed']);
 
 export function emptyRun() {
-  return { runId: null, commitSha: null, status: null, startedAt: null, finishedAt: null, error: null, stages: [], log: [] };
+  // notice: why the run starts from an empty database (RUN_STARTED.rebuildReason,
+  // FR-105), or null.
+  return { runId: null, commitSha: null, status: null, startedAt: null, finishedAt: null, error: null, notice: null, stages: [], log: [] };
 }
 
 function newStage(id, label) {
@@ -80,6 +82,7 @@ export function runFromStatus(status) {
     startedAt: status.startedAt ?? null,
     finishedAt: status.finishedAt ?? null,
     error: status.error ?? null,
+    notice: null,
     stages,
     log: [],
   };
@@ -132,6 +135,7 @@ export function applyRunEvent(run, event, now = Date.now()) {
       commitSha: event.commitSha ?? null,
       status: 'running',
       startedAt: Math.floor(now / 1000),
+      notice: typeof event.rebuildReason === 'string' && event.rebuildReason !== '' ? event.rebuildReason : null,
       stages: (event.stages || []).map((s) => newStage(s.id, s.label)),
     };
   } else {
@@ -186,7 +190,9 @@ export function applyRunEvent(run, event, now = Date.now()) {
     }
   }
 
-  next.log = [...(isNewRun ? [] : prev.log), { t: clock(now), m: logLine(event) }].slice(-LOG_LIMIT);
+  const lines = [{ t: clock(now), m: logLine(event) }];
+  if (isNewRun && next.notice) lines.push({ t: clock(now), m: `run   rebuild · ${next.notice}` });
+  next.log = [...(isNewRun ? [] : prev.log), ...lines].slice(-LOG_LIMIT);
   return next;
 }
 

@@ -82,7 +82,7 @@ const idx = computed(() => {
     (repo.value?.branch || 'detached') + ' @ ' + (shortSha(run.commitSha || repo.value?.headSha) || '—'),
     run.status === 'running' || run.status === null ? 'started ' + formatElapsed(run.startedAt, now.value) + ' ago' : run.status,
   ].join(' · ');
-  return { pct: Math.round(pct), pctW: pct.toFixed(1) + '%', sub, stages, ready, log, error: run.status === 'failed' ? run.error : null, issue };
+  return { pct: Math.round(pct), pctW: pct.toFixed(1) + '%', sub, stages, ready, log, error: run.status === 'failed' ? run.error : null, issue, notice: run.notice ?? null };
 });
 const canExplore = computed(() => repoStore.exploring);
 const goInventory = () => canExplore.value && store.go('inventory');
@@ -109,6 +109,10 @@ onBeforeUnmount(() => clearInterval(ticker));
   </div>
   <div style="flex:1;overflow:auto;padding:24px;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(300px,1fr);gap:20px;align-content:start">
     <div style="display:flex;flex-direction:column;gap:16px">
+      <div v-if="idx.notice" data-rebuild-notice style="display:flex;gap:10px;align-items:flex-start;padding:10px 14px;background:var(--om-card);border:1px solid var(--om-border);border-radius:8px">
+        <span class="mdi mdi-information-outline" style="font-size:1.05rem;color:var(--om-teal)"></span>
+        <span style="font-size:.78rem;color:var(--om-text-value);line-height:1.5">{{ idx.notice }}</span>
+      </div>
       <div style="display:flex;flex-direction:column;gap:6px">
         <div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Overall</span><span data-overall style="font-family:var(--font-mono);font-size:.8rem;color:var(--om-text-strong)">{{ idx.pct }}%</span></div>
         <div style="height:6px;border-radius:3px;background:var(--om-inset);overflow:hidden"><div :style="{ height: '100%', width: idx.pctW, background: idx.error ? 'var(--om-danger)' : 'var(--om-mint)', transition: 'width .2s' }"></div></div>
