@@ -14,8 +14,9 @@ that never feeds back into computed facts.
 - UI: Vue 3 + Pinia + Vite — same as Ombuto Code; reuses its design system
   (`--om-*` tokens) and renderer components.
 - Parsing: `web-tree-sitter` (WASM) + per-language grammars (TS/JS, Python,
-  Java, C#, Go, Rust, SQL), plus YAML for compose, Kubernetes and OpenAPI files
-  (Epic 17) — one parser API for every language; no native builds.
+  Java, C#, Go, Rust, SQL, YAML). YAML (`tree-sitter-yaml`, Epic 17) is read
+  only for docker-compose and Kubernetes files (and later OpenAPI); it has no
+  symbol extractor — one parser API for every language; no native builds.
   Grammar `.wasm` files are vendored in `resources/grammars/` (see §4).
 - Git: system git CLI via `simple-git` — fast, complete log/numstat/blame.
 - Storage: SQLite via `better-sqlite3`, one database per repo — incremental

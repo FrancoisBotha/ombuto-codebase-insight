@@ -137,6 +137,42 @@ describe('Schema.ddl', () => {
     db.prepare("DELETE FROM raw_snapshot WHERE commit_sha = 'c5'").run();
   });
 
+  it('has raw_infra_node / raw_infra_link keyed by blob and metric_infra_edge keyed by commit (CDIAG-006)', () => {
+    const colsOf = (t) => db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
+    const fksOf = (t) => db.prepare(`PRAGMA foreign_key_list(${t})`).all().map((f) => f.table).sort();
+    expect(colsOf('raw_infra_node')).toEqual([
+      'id',
+      'blob_sha',
+      'ordinal',
+      'format',
+      'document',
+      'kind',
+      'name',
+      'namespace',
+      'image',
+      'ports',
+      'line',
+      'detail',
+    ]);
+    expect(colsOf('raw_infra_link')).toEqual(['id', 'node_id', 'kind', 'target', 'line', 'detail']);
+    expect(colsOf('metric_infra_edge')).toEqual([
+      'commit_sha',
+      'edge_id',
+      'kind',
+      'from_node_id',
+      'to_node_id',
+      'target',
+      'is_resolved',
+      'from_path',
+      'to_path',
+      'line',
+      'link_id',
+    ]);
+    expect(fksOf('raw_infra_node')).toEqual(['raw_blob']);
+    expect(fksOf('raw_infra_link')).toEqual(['raw_infra_node']);
+    expect(fksOf('metric_infra_edge')).toEqual(['raw_infra_link', 'raw_infra_node', 'raw_infra_node', 'raw_snapshot']);
+  });
+
   it('stays parseable by the Ombuto Code ER diagram parser', () => {
     // Same regex as .ombutocode/src/src/renderer/ddlParser.js: a table body ends
     // at the first ");". A body that swallows another statement means the

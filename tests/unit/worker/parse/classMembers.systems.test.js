@@ -39,7 +39,7 @@ const member = (s, name) => {
 };
 
 it('bumps EXTRACT_VERSION so existing databases are re-parsed with the new members', () => {
-  expect(EXTRACT_VERSION).toBe(4);
+  expect(EXTRACT_VERSION).toBeGreaterThanOrEqual(4); // 4 = Java, C#, Go and Rust members; later tickets bump it again
 });
 
 describe('class members · Java', () => {

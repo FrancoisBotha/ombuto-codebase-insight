@@ -31,13 +31,24 @@
 //      file the SQL grammar rejects still yields its tables. A table
 //      statement that cannot be read is one 'unparsed' row, counted per blob,
 //      and never fails the stage (CDIAG-002, FR-106);
+//   4b. reads the infrastructure of every text docker-compose*.yml /
+//      compose*.yaml blob and every other YAML blob that looks like a
+//      Kubernetes manifest with src/worker/parse/infra.js (vendored
+//      tree-sitter-yaml) into raw_infra_node / raw_infra_link: compose
+//      services, volumes and networks, and Deployment, StatefulSet, Service,
+//      Ingress, ConfigMap and Secret documents. Values of environment
+//      variables and ConfigMap / Secret data are never stored, only names. A
+//      candidate that fails to parse (Helm templates) is one 'unparsed' row,
+//      counted, never fatal. raw_blob.language and parse_status are not
+//      changed, so Size & Inventory and code metrics are not either
+//      (CDIAG-006, FR-111);
 //   5. writes one raw_tree_entry row per path → blob.
 //
 // Incremental extraction (epic 14 FR-087, TREND-001): a blob whose sha is
 // already in raw_blob is neither read with cat-file nor parsed again. Its
 // content is immutable, so its raw_blob, raw_blob_content, raw_symbol,
-// raw_function, raw_type_ref, raw_import, raw_fingerprint, raw_todo and raw_sql_statement
-// rows still hold; the
+// raw_function, raw_type_ref, raw_import, raw_fingerprint, raw_todo, raw_sql_statement,
+// raw_infra_node and raw_infra_link rows still hold; the
 // new commit reuses them through its raw_tree_entry rows, and they count
 // towards rows_written exactly as a fresh parse would, so the figure matches a
 // full run from an empty database. Only new or changed blobs are fetched and
@@ -72,6 +83,7 @@ import { EXTRACTORS } from '../parse/languages/index.js';
 import { parseSource } from '../parse/extractSymbols.js';
 import { IMPORT_EXTRACTORS } from '../parse/imports/index.js';
 import { extractSqlDdl } from '../parse/sqlDdl.js';
+import { extractInfra } from '../parse/infra.js';
 
 /** Summed blob size per `cat-file --batch` call. Bounds memory on large repos. */
 export const DEFAULT_BATCH_BYTES = 32 * 1024 * 1024;
@@ -203,7 +215,7 @@ function parseBlob({ text, language, isBinary, isGenerated: isGen, quality }, { 
  * Runs the Extract files stage for `ctx.commitSha` inside the transaction the
  * stage runner opened. Returns the number of rows written (tree entries +
  * blobs + content rows + symbols + functions + type references + imports + fingerprints +
- * todos + SQL statements; fingerprint and TODO rows kept from an earlier run count too, so the
+ * todos + SQL statements + infrastructure nodes and links; fingerprint and TODO rows kept from an earlier run count too, so the
  * figure is stable across re-runs).
  *
  * @param {{db: import('better-sqlite3').Database, repoPath: string, commitSha: string, runId?: number,
@@ -277,6 +289,14 @@ export function runExtractFiles(ctx, deps = {}) {
     insertSqlStatement: db.prepare(`
       INSERT INTO raw_sql_statement (blob_sha, ordinal, line, operation, schema_name, table_name, detail)
       VALUES (@blobSha, @ordinal, @line, @operation, @schemaName, @tableName, @detail)`),
+    // Infrastructure nodes are replaced wholesale per blob (raw_infra_link cascades).
+    deleteInfraNodes: db.prepare('DELETE FROM raw_infra_node WHERE blob_sha = ?'),
+    insertInfraNode: db.prepare(`
+      INSERT INTO raw_infra_node (blob_sha, ordinal, format, document, kind, name, namespace, image, ports, line, detail)
+      VALUES (@blobSha, @ordinal, @format, @document, @kind, @name, @namespace, @image, @ports, @line, @detail)`),
+    insertInfraLink: db.prepare(`
+      INSERT INTO raw_infra_link (node_id, kind, target, line, detail)
+      VALUES (@nodeId, @kind, @target, @line, @detail)`),
     // Incremental extraction: a known blob's stored rows, counted as a fresh parse would write them.
     storedRows: db.prepare(`
       SELECT 1
@@ -287,7 +307,9 @@ export function runExtractFiles(ctx, deps = {}) {
         + (SELECT count(*) FROM raw_import WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_fingerprint WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_todo WHERE blob_sha = @sha)
-        + (SELECT count(*) FROM raw_sql_statement WHERE blob_sha = @sha) AS n
+        + (SELECT count(*) FROM raw_sql_statement WHERE blob_sha = @sha)
+        + (SELECT count(*) FROM raw_infra_node WHERE blob_sha = @sha)
+        + (SELECT count(*) FROM raw_infra_link l JOIN raw_infra_node i ON i.id = l.node_id WHERE i.blob_sha = @sha) AS n
       FROM raw_blob WHERE blob_sha = @sha`),
   };
 
@@ -318,6 +340,54 @@ export function runExtractFiles(ctx, deps = {}) {
       });
     }
     return statements.length;
+  };
+
+  /** Replaces a blob's infrastructure nodes and links (none unless it is compose / Kubernetes YAML) and returns the row count. */
+  const writeInfra = (blobSha, paths, text) => {
+    q.deleteInfraNodes.run(blobSha);
+    if (text === null) return 0;
+    const { format, nodes, unparsed } = extractInfra({ text, paths, grammars: parseDeps.grammars });
+    if (!format) return 0;
+    if (unparsed) {
+      q.insertInfraNode.run({
+        blobSha,
+        ordinal: 0,
+        format,
+        document: 0,
+        kind: 'unparsed',
+        name: null,
+        namespace: null,
+        image: null,
+        ports: null,
+        line: unparsed.line,
+        detail: JSON.stringify({ error: unparsed.error }),
+      });
+      return 1;
+    }
+    let n = 0;
+    nodes.forEach((node, ordinal) => {
+      const nodeId = Number(
+        q.insertInfraNode.run({
+          blobSha,
+          ordinal,
+          format,
+          document: node.document,
+          kind: node.kind,
+          name: node.name,
+          namespace: node.namespace,
+          image: node.image,
+          ports: node.ports ? JSON.stringify(node.ports) : null,
+          line: node.line,
+          detail: JSON.stringify(node.detail ?? {}),
+        }).lastInsertRowid,
+      );
+      n++;
+      for (const l of node.links) {
+        q.insertInfraLink.run({ nodeId, kind: l.kind, target: l.target, line: l.line, detail: JSON.stringify(l.detail ?? {}) });
+        n++;
+      }
+    });
+    return n;
   };
 
   /** Writes a blob's imports in document order and returns the row count. */
@@ -465,6 +535,7 @@ export function runExtractFiles(ctx, deps = {}) {
       rows += writeSymbols(b.sha, parsed.symbols);
       rows += writeImports(b.sha, parsed.imports ?? []);
       rows += writeSqlStatements(b.sha, language, text);
+      rows += writeInfra(b.sha, b.paths, text);
       if (quality || parsed.status !== 'parsed') {
         rows += writeQuality(b.sha, parsed.fingerprints ?? [], parsed.todos ?? []);
       } else {

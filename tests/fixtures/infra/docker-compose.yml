@@ -1,0 +1,59 @@
+# Compose fixture (CDIAG-006). Values marked VALUE_ are secrets the extractor
+# must never store.
+version: "3.9"
+
+services:
+  web:
+    image: "nginx:1.25"
+    ports:
+      - "80:80"
+      - 443:443
+    depends_on:
+      - api
+    networks:
+      - front
+
+  api:
+    build: ./api
+    image: example/api:latest
+    ports:
+      - target: 8080
+        published: 8081
+        protocol: tcp
+    environment:
+      - DATABASE_URL=postgres://VALUE_DB_URL_7731@db/app
+      - LOG_LEVEL
+    volumes:
+      - ./api:/srv/app
+      - uploads:/srv/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+      cache:
+        condition: service_started
+    networks: [front, back]
+
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: VALUE_PG_PASSWORD_9154
+      POSTGRES_DB: app
+    volumes:
+      - type: volume
+        source: db-data
+        target: /var/lib/postgresql/data
+    networks:
+      back:
+        aliases: [database]
+
+  cache:
+    image: redis:7
+    depends_on: [ghost]
+
+volumes:
+  db-data:
+  uploads:
+
+networks:
+  front:
+  back:

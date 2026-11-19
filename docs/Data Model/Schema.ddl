@@ -228,6 +228,51 @@ CREATE TABLE raw_sql_statement (
     UNIQUE (blob_sha, ordinal)
 );
 
+-- Infrastructure read from YAML blobs with the vendored tree-sitter-yaml
+-- grammar (CDIAG-006, FR-111; src/worker/parse/infra.js, where the rules are
+-- documented): docker-compose*.yml / compose*.yaml services, top-level volumes
+-- and networks, and Kubernetes Deployment, StatefulSet, Service, Ingress,
+-- ConfigMap and Secret documents (every document of a multi-document file).
+-- A candidate file that fails to parse (a Helm template, say) is skipped and
+-- recorded as one 'unparsed' row, counted, never fatal. raw_blob.language and
+-- parse_status are not touched, so Size & Inventory and code metrics stay as
+-- they were. Values of environment variables and ConfigMap / Secret data are
+-- never read or stored: detail keeps only their names.
+-- detail is JSON: env (variable names), labels (pod template labels),
+-- containers (name, image), keys (ConfigMap / Secret key names), build,
+-- type; for unparsed, the error.
+CREATE TABLE raw_infra_node (
+    id              INTEGER PRIMARY KEY,
+    blob_sha        TEXT NOT NULL REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,
+    ordinal         INTEGER NOT NULL,       -- 0-based order of the row within the blob
+    format          TEXT NOT NULL,          -- compose | kubernetes
+    document        INTEGER NOT NULL,       -- 0-based YAML document within the file
+    kind            TEXT NOT NULL,          -- compose: service | volume | network; kubernetes: deployment | statefulset | service | ingress | configmap | secret; unparsed
+    name            TEXT,                   -- as written; NULL only for an unparsed row
+    namespace       TEXT,                   -- Kubernetes metadata.namespace; NULL = none written
+    image           TEXT,                   -- compose image, or the first container image of a workload
+    ports           TEXT,                   -- JSON array of port strings (published:target/protocol); NULL = none
+    line            INTEGER NOT NULL,       -- compose: the name key; kubernetes: the kind key; unparsed: the first error
+    detail          TEXT NOT NULL,          -- JSON, names only (see above)
+    UNIQUE (blob_sha, ordinal)
+);
+
+-- References from an infrastructure node, as written, resolved by Transform
+-- into metric_infra_edge. Kinds: depends_on, volume (detail.type volume or
+-- bind, detail.mount), network (compose service); selector (Service, target
+-- k=v pairs sorted by key, detail.selector the map), backend (Ingress, target
+-- the Service name, detail host / path / port), config (workload envFrom,
+-- valueFrom key refs and volumes, detail.kind configmap or secret).
+CREATE TABLE raw_infra_link (
+    id              INTEGER PRIMARY KEY,
+    node_id         INTEGER NOT NULL REFERENCES raw_infra_node(id) ON DELETE CASCADE,
+    kind            TEXT NOT NULL,          -- depends_on | volume | network | selector | backend | config
+    target          TEXT NOT NULL,          -- name as written (selector: k=v,k2=v2)
+    line            INTEGER NOT NULL,
+    detail          TEXT NOT NULL           -- JSON
+);
+CREATE INDEX ix_raw_infra_link_node ON raw_infra_link(node_id);
+
 -- Code chunks and their embedding vectors (SEMRET-003, epic 16 FR-101;
 -- chunked by src/worker/embed/chunker.js). Vectors are extracted facts about
 -- a blob for one embedding model, so they are raw_*, keyed by blob SHA:
@@ -611,6 +656,33 @@ CREATE TABLE metric_type_ref_count (
     resolved_count  INTEGER NOT NULL,       -- resolved to a repo symbol
     external_count  INTEGER NOT NULL,       -- resolved to nothing (external, never guessed)
     PRIMARY KEY (commit_sha, module_path)
+);
+
+-- Infrastructure edges at the commit (CDIAG-006, FR-111): the commit's
+-- raw_infra_link rows resolved to raw_infra_node rows
+-- (src/worker/transform/infraEdges.js, where the rules are documented).
+-- Compose depends_on, named volumes and networks resolve within the file,
+-- then other compose files in the same folder; bind mounts make no edge.
+-- Service selectors resolve to every Deployment / StatefulSet whose pod
+-- template labels hold all the selector pairs, Ingress backends to Services
+-- and config references to ConfigMaps / Secrets, by name, in the same
+-- namespace (a missing namespace matches any). A selector or name that
+-- resolves to nothing is one unresolved row (to_node_id NULL). Files under
+-- generated or vendored paths are left out. Rows go with their nodes when
+-- Extract files re-parses a blob; Transform rewrites the commit's rows.
+CREATE TABLE metric_infra_edge (
+    commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
+    edge_id         INTEGER NOT NULL,       -- 1-based, ordered by from_path, line, link, then target path
+    kind            TEXT NOT NULL,          -- raw_infra_link.kind: depends_on | volume | network | selector | backend | config
+    from_node_id    INTEGER NOT NULL REFERENCES raw_infra_node(id) ON DELETE CASCADE,
+    to_node_id      INTEGER REFERENCES raw_infra_node(id) ON DELETE CASCADE,
+    target          TEXT NOT NULL,          -- raw_infra_link.target as written
+    is_resolved     INTEGER NOT NULL,       -- 0 = to_node_id NULL
+    from_path       TEXT NOT NULL,          -- file of from_node_id
+    to_path         TEXT,                   -- file of to_node_id; NULL = unresolved
+    line            INTEGER NOT NULL,       -- the link's line in from_path
+    link_id         INTEGER NOT NULL REFERENCES raw_infra_link(id) ON DELETE CASCADE,
+    PRIMARY KEY (commit_sha, edge_id)
 );
 
 CREATE TABLE metric_dependency (

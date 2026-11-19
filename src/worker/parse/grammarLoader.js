@@ -20,11 +20,19 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { Parser, Language } from 'web-tree-sitter';
 import { EXTRACTOR_LANGUAGES } from './languages/index.js';
+import { INFRA_GRAMMAR } from './infra.js';
 
 /** The only directory grammars are ever read from. */
 export const GRAMMARS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../resources/grammars');
 
 export const MANIFEST_FILE = 'grammars.json';
+
+/**
+ * Every grammar the worker loads by default: the symbol-extractor languages
+ * plus YAML, which only the infrastructure extraction reads (CDIAG-006). YAML
+ * has no symbol extractor, so its blobs keep parse_status = skipped.
+ */
+export const WORKER_LANGUAGES = Object.freeze([...EXTRACTOR_LANGUAGES, INFRA_GRAMMAR]);
 
 function errorMessage(err) {
   return err instanceof Error ? err.message || String(err) : String(err);
@@ -151,7 +159,7 @@ function readVerifiedGrammar(lang, entry, grammarsDir) {
  * @param {{languages?: string[], grammarsDir?: string}} [opts]
  * @returns {Promise<GrammarRegistry>}
  */
-export async function loadGrammars({ languages = EXTRACTOR_LANGUAGES, grammarsDir = GRAMMARS_DIR } = {}) {
+export async function loadGrammars({ languages = WORKER_LANGUAGES, grammarsDir = GRAMMARS_DIR } = {}) {
   const entries = new Map();
   let initError = null;
   try {

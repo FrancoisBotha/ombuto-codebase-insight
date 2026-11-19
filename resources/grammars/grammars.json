@@ -62,6 +62,13 @@
       "license": "MIT",
       "sha256": "778025db5a8be0e70f8ccc3671e486dfeddd048c25d9e8a70c26de2e1bf6f97d",
       "bytes": 1413849
+    },
+    "yaml": {
+      "file": "tree-sitter-yaml.wasm",
+      "source": "npm:@tree-sitter-grammars/tree-sitter-yaml@0.7.1",
+      "license": "MIT",
+      "sha256": "e752dc21c3591df9b45692fe417d101f45d1828c28c44d79005f4066dc7e4e91",
+      "bytes": 189255
     }
   }
 }

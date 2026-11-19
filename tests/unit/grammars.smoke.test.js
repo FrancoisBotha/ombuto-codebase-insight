@@ -20,6 +20,7 @@ const SAMPLES = {
   go: 'package m\n\nfunc f() int { return 1 }\n',
   rust: 'fn f() -> i32 { 1 }',
   sql: 'SELECT a, count(*) FROM t JOIN u ON t.id = u.tid WHERE a > 1 GROUP BY a;',
+  yaml: 'services:\n  web:\n    image: nginx\n    ports: ["80:80"]\n---\nkind: Service\n',
 };
 
 describe('vendored tree-sitter grammars', () => {

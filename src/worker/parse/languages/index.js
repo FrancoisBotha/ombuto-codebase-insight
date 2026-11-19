@@ -1,5 +1,6 @@
 // Per-language extraction specs, keyed by raw_blob.language / grammar id
-// (resources/grammars/grammars.json). Every vendored grammar has a spec:
+// (resources/grammars/grammars.json). Every vendored grammar but YAML has a spec
+// (YAML is read only by the infrastructure extraction, src/worker/parse/infra.js):
 // TS/JS/TSX and Python from FNCPX-001, Java, C#, Go, Rust and SQL from
 // FNCPX-002. A language without a spec here is not parsed: its blobs stay
 // parse_status = skipped.
