@@ -30,12 +30,32 @@
 // connected graph of the kept commits; with no exclusions nothing is dropped
 // and parent_shas stay exactly as git reports them.
 //
+// Incremental read (epic 14 FR-087): only commits not already in raw_commit
+// are read. The "known tips" are analysed commits whose extract_history
+// finished `done` in an earlier run (so their whole ancestry is in
+// raw_commit) and which are still ancestors of the analysed commit
+// (`git merge-base --is-ancestor`). git log then runs as
+// `git log <commit> ^<tip>...`. A tip that is no longer an ancestor (rebase,
+// force-push) or no longer exists is simply not used; with no usable tip the
+// stage reads the full history, which is always correct. After an incremental
+// read, every new commit's parents must be in raw_commit (or dropped in this
+// read); if one is not (an excluded commit behind a tip, a pruned row), the
+// stage re-reads the full history rather than leave a gap.
+//
+// History range (FR-092): `ctx.historyMonths` (null = full history) sets the
+// window start, measured back in calendar months (UTC) from the analysed
+// commit's committed_at, and the stage writes it to raw_snapshot.history_since
+// (NULL = full history; also NULL when the stage is skipped). Extraction
+// itself still covers every commit so raw_* never depends on the setting:
+// changing the range needs no re-read, blame can always credit lines to
+// their commit, and the window-based transforms (churn, ownership commit
+// counts, co-change) apply history_since when they recompute for the commit.
+//
 // The stage runner is synchronous (better-sqlite3 transactions can't span
 // awaits), so git runs to completion via runGitSyncToFile before parsing
 // starts. Writes are idempotent: authors are upserted by (name, email),
-// commits by sha, and a commit's files are replaced wholesale, so re-running
-// on an unchanged repo leaves exactly the same rows. Analysis always uses
-// full history: raw_snapshot.history_since is never set here (epic 3 §7).
+// commits by sha, and a commit's files are replaced wholesale, so re-reading
+// a commit leaves exactly the same rows.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -63,8 +83,73 @@ const gitFailureReason = (err) => {
   return `History unavailable: git could not read this repository's history (${detail}). Complexity results are still available.`;
 };
 
-/** Builds the git log arguments for the analysed commit. */
-export function gitLogArgs(commitSha) {
+/** Known tips checked for ancestry per run, newest analysed first. */
+const MAX_KNOWN_TIPS = 50;
+
+/**
+ * Start of the history window: `months` calendar months (UTC) before
+ * `committedAt`, the day clamped to the target month's end (31 May − 3 months
+ * = 28 Feb). Null when `months` is null (full history) or the time is unknown.
+ *
+ * @param {number|null} committedAt  unix seconds
+ * @param {number|null} months
+ * @returns {number|null}
+ */
+export function historyWindowStart(committedAt, months) {
+  if (months === null || months === undefined || !Number.isFinite(committedAt)) return null;
+  const d = new Date(committedAt * 1000);
+  const target = new Date(
+    Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - months, 1, d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds()),
+  );
+  const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  target.setUTCDate(Math.min(d.getUTCDate(), lastDay));
+  return Math.floor(target.getTime() / 1000);
+}
+
+/**
+ * Known tips usable for an incremental read of `commitSha`: commits analysed
+ * by an earlier run whose extract_history finished `done` (their ancestry is
+ * complete in raw_commit), still in raw_commit, and ancestors of (or equal to)
+ * `commitSha`. A tip git can't check (gone after a force-push and gc) is left
+ * out.
+ *
+ * @param {import('better-sqlite3').Database} db
+ * @param {{repoPath: string, commitSha: string, runGitSync: Function}} args
+ * @returns {string[]}
+ */
+export function usableKnownTips(db, { repoPath, commitSha, runGitSync }) {
+  const candidates = db
+    .prepare(
+      `SELECT r.commit_sha AS sha, MAX(r.id) AS lastRun
+         FROM pipeline_run r
+         JOIN pipeline_stage s ON s.run_id = r.id AND s.stage = 'extract_history' AND s.status = 'done'
+         JOIN raw_commit c ON c.sha = r.commit_sha
+        GROUP BY r.commit_sha
+        ORDER BY lastRun DESC
+        LIMIT ?`,
+    )
+    .all(MAX_KNOWN_TIPS)
+    .map((r) => r.sha)
+    .filter((sha) => SHA_RE.test(sha));
+  if (candidates.includes(commitSha)) return [commitSha];
+  const tips = [];
+  for (const sha of candidates) {
+    try {
+      // Exit 0: ancestor. Exit 1 (not an ancestor) or any git error throws.
+      runGitSync(['merge-base', '--is-ancestor', sha, commitSha], { cwd: repoPath, encoding: 'utf8' });
+      tips.push(sha);
+    } catch {
+      // Rebased away, force-pushed over, or no longer in the repository.
+    }
+  }
+  return tips;
+}
+
+/**
+ * Builds the git log arguments for the analysed commit. `knownTips` bound the
+ * read below: commits reachable from them are already in raw_commit.
+ */
+export function gitLogArgs(commitSha, knownTips = []) {
   return [
     'log',
     '--raw',
@@ -77,6 +162,7 @@ export function gitLogArgs(commitSha) {
     '--encoding=UTF-8',
     GIT_LOG_FORMAT,
     commitSha,
+    ...knownTips.map((sha) => `^${sha}`),
     '--',
   ];
 }
@@ -132,24 +218,34 @@ export function relinkParents(db, dropped) {
 
 /**
  * Runs the Extract history stage for `ctx.commitSha`. Commits its own batched
- * transactions. Returns `{ rowsWritten }` (authors + commits + commit files),
+ * transactions. Returns `{ rowsWritten, stats }` (rows: authors + commits +
+ * commit files written by this run; stats: `{ commitsRead, incremental }`, the
+ * commits parsed from git log and whether the read was bounded by known tips),
  * or `{ skipped: reason }` when history can't be read.
  *
  * @param {{db: import('better-sqlite3').Database, repoPath: string, commitSha: string,
- *          isExcluded?: (path: string) => boolean,
+ *          isExcluded?: (path: string) => boolean, historyMonths?: number|null,
  *          progress?: (p: {done?: number, total?: number, unit?: string, message?: string}) => void}} ctx
  * @param {{runGitSync?: Function, runGitSyncToFile?: Function, batchSize?: number,
  *          chunkBytes?: number, tmpDir?: string}} [deps]
- * @returns {{rowsWritten: number} | {skipped: string}}
+ * @returns {{rowsWritten: number, stats: {commitsRead: number, incremental: boolean}} | {skipped: string}}
  */
 export function runExtractHistory(ctx, deps = {}) {
   const { db, repoPath, commitSha } = ctx;
   const progress = typeof ctx.progress === 'function' ? ctx.progress : () => {};
   const isExcluded = typeof ctx.isExcluded === 'function' ? ctx.isExcluded : () => false;
+  const historyMonths = ctx.historyMonths ?? null;
   const runGitSync = deps.runGitSync ?? defaultRunGitSync;
   const runGitSyncToFile = deps.runGitSyncToFile ?? defaultRunGitSyncToFile;
   const batchSize = Math.max(1, deps.batchSize ?? DEFAULT_BATCH_SIZE);
   if (!SHA_RE.test(commitSha)) throw new Error(`extract_history: commitSha must be a full object sha (got ${commitSha})`);
+
+  const setHistorySince = db.prepare('UPDATE raw_snapshot SET history_since = ? WHERE commit_sha = ?');
+  // No history read means no window either.
+  const skip = (reason) => {
+    setHistorySince.run(null, commitSha);
+    return { skipped: reason };
+  };
 
   // 1. Shallow history check. Old git (< 2.15) echoes the flag back; only an
   //    explicit "true" counts as shallow.
@@ -159,72 +255,86 @@ export function runExtractHistory(ctx, deps = {}) {
     const { stdout } = runGitSync(['rev-parse', '--is-shallow-repository'], { cwd: repoPath, encoding: 'utf8' });
     shallow = String(stdout).trim() === 'true';
   } catch (err) {
-    return { skipped: gitFailureReason(err) };
+    return skip(gitFailureReason(err));
   }
-  if (shallow) return { skipped: SHALLOW_REASON };
+  if (shallow) return skip(SHALLOW_REASON);
 
-  // Commit count, for the progress bar only; a failure just means no total.
-  let total = null;
-  try {
-    const { stdout } = runGitSync(['rev-list', '--count', commitSha], { cwd: repoPath, encoding: 'utf8' });
-    const n = Number.parseInt(String(stdout).trim(), 10);
-    total = Number.isFinite(n) ? n : null;
-  } catch {
-    total = null;
-  }
+  // 2. Known tips bound the read to commits not yet in raw_commit.
+  const knownTips = usableKnownTips(db, { repoPath, commitSha, runGitSync });
 
-  // 2. git log into a temp file.
+  const q = {
+    insertAuthor: db.prepare('INSERT INTO raw_author (name, email) VALUES (?, ?) ON CONFLICT(name, email) DO NOTHING'),
+    selectAuthor: db.prepare('SELECT id FROM raw_author WHERE name = ? AND email = ?'),
+    upsertCommit: db.prepare(`
+      INSERT INTO raw_commit (sha, author_id, committer_id, authored_at, committed_at, parent_shas, subject, body)
+      VALUES (@sha, @authorId, @committerId, @authoredAt, @committedAt, @parentShas, @subject, @body)
+      ON CONFLICT(sha) DO UPDATE SET
+        author_id = excluded.author_id,
+        committer_id = excluded.committer_id,
+        authored_at = excluded.authored_at,
+        committed_at = excluded.committed_at,
+        parent_shas = excluded.parent_shas,
+        subject = excluded.subject,
+        body = excluded.body`),
+    deleteFiles: db.prepare('DELETE FROM raw_commit_file WHERE commit_sha = ?'),
+    insertFile: db.prepare(`
+      INSERT INTO raw_commit_file (commit_sha, path, old_path, change_type, lines_added, lines_deleted)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(commit_sha, path) DO UPDATE SET
+        old_path = excluded.old_path,
+        change_type = excluded.change_type,
+        lines_added = excluded.lines_added,
+        lines_deleted = excluded.lines_deleted`),
+    commitExists: db.prepare('SELECT 1 FROM raw_commit WHERE sha = ?'),
+    commitTime: db.prepare('SELECT committed_at FROM raw_commit WHERE sha = ?'),
+    snapshotTime: db.prepare('SELECT committed_at FROM raw_snapshot WHERE commit_sha = ?'),
+  };
+
+  const authorIds = new Map();
+  const authorId = (name, email) => {
+    const key = `${name}\n${email}`;
+    let id = authorIds.get(key);
+    if (id === undefined) {
+      q.insertAuthor.run(name, email);
+      id = q.selectAuthor.get(name, email).id;
+      authorIds.set(key, id);
+    }
+    return id;
+  };
+
   const tmp = fs.mkdtempSync(path.join(deps.tmpDir ?? os.tmpdir(), 'insight-history-'));
   const logFile = path.join(tmp, 'log.txt');
-  try {
+  let commitRows = 0;
+  let fileRows = 0;
+  let total = null;
+
+  /**
+   * One git log read of the commits reachable from the analysed commit but not
+   * from `tips`, parsed line by line and written in batches. Returns
+   * `{ parsed, dropped, parents }`, or `{ skipped }` when git log fails.
+   */
+  const read = (tips) => {
+    const bounds = tips.map((t) => `^${t}`);
+    // Commit count, for the progress bar only; a failure just means no total.
+    total = null;
+    try {
+      const { stdout } = runGitSync(['rev-list', '--count', commitSha, ...bounds], { cwd: repoPath, encoding: 'utf8' });
+      const n = Number.parseInt(String(stdout).trim(), 10);
+      total = Number.isFinite(n) ? n : null;
+    } catch {
+      total = null;
+    }
+
     progress({ done: 0, total, unit: 'commits', message: 'Reading git history' });
     try {
-      runGitSyncToFile(gitLogArgs(commitSha), { cwd: repoPath, file: logFile, timeoutMs: LOG_TIMEOUT_MS });
+      runGitSyncToFile(gitLogArgs(commitSha, tips), { cwd: repoPath, file: logFile, timeoutMs: LOG_TIMEOUT_MS });
     } catch (err) {
       return { skipped: gitFailureReason(err) };
     }
 
-    // 3. Parse line by line, writing in batches.
-    const q = {
-      insertAuthor: db.prepare('INSERT INTO raw_author (name, email) VALUES (?, ?) ON CONFLICT(name, email) DO NOTHING'),
-      selectAuthor: db.prepare('SELECT id FROM raw_author WHERE name = ? AND email = ?'),
-      upsertCommit: db.prepare(`
-        INSERT INTO raw_commit (sha, author_id, committer_id, authored_at, committed_at, parent_shas, subject, body)
-        VALUES (@sha, @authorId, @committerId, @authoredAt, @committedAt, @parentShas, @subject, @body)
-        ON CONFLICT(sha) DO UPDATE SET
-          author_id = excluded.author_id,
-          committer_id = excluded.committer_id,
-          authored_at = excluded.authored_at,
-          committed_at = excluded.committed_at,
-          parent_shas = excluded.parent_shas,
-          subject = excluded.subject,
-          body = excluded.body`),
-      deleteFiles: db.prepare('DELETE FROM raw_commit_file WHERE commit_sha = ?'),
-      insertFile: db.prepare(`
-        INSERT INTO raw_commit_file (commit_sha, path, old_path, change_type, lines_added, lines_deleted)
-        VALUES (?, ?, ?, ?, ?, ?)
-        ON CONFLICT(commit_sha, path) DO UPDATE SET
-          old_path = excluded.old_path,
-          change_type = excluded.change_type,
-          lines_added = excluded.lines_added,
-          lines_deleted = excluded.lines_deleted`),
-    };
-
-    const authorIds = new Map();
-    const authorId = (name, email) => {
-      const key = `${name}\n${email}`;
-      let id = authorIds.get(key);
-      if (id === undefined) {
-        q.insertAuthor.run(name, email);
-        id = q.selectAuthor.get(name, email).id;
-        authorIds.set(key, id);
-      }
-      return id;
-    };
-
-    let commitRows = 0;
-    let fileRows = 0;
     let batch = [];
+    let parsed = 0;
+    const parents = new Set();
     const writeCommits = (commits) => {
       for (const c of commits) {
         q.upsertCommit.run({
@@ -271,6 +381,7 @@ export function runExtractHistory(ctx, deps = {}) {
     // kept descendants can be pointed past them once everything is written.
     const dropped = new Map();
     const parser = createGitLogParser((commit) => {
+      parsed++;
       if (commit.files.length > 0) {
         const files = commit.files.filter((f) => !isExcluded(f.path));
         if (files.length === 0) {
@@ -279,20 +390,48 @@ export function runExtractHistory(ctx, deps = {}) {
         }
         commit = { ...commit, files };
       }
+      for (const p of splitParents(commit.parentShas)) parents.add(p);
       batch.push(commit);
       if (batch.length >= batchSize) flush();
     });
     readLinesSync(logFile, (line) => parser.push(line), deps.chunkBytes ? { chunkBytes: deps.chunkBytes } : undefined);
     parser.end();
     flush();
+    return { parsed, dropped, parents };
+  };
 
-    if (dropped.size > 0) {
-      progress({ done: commitRows, total, unit: 'commits', message: 'Linking history across excluded commits' });
-      relinkParents(db, dropped);
+  try {
+    // 3. git log into a temp file, bounded by the known tips.
+    let incremental = knownTips.length > 0;
+    let result = read(knownTips);
+    if (result.skipped) return skip(result.skipped);
+
+    // An incremental read must connect to what is already stored: a parent
+    // neither in raw_commit nor dropped by this read is a gap, so read the
+    // full history instead (idempotent writes make the re-read safe).
+    const gap = (r) => [...r.parents].some((p) => !r.dropped.has(p) && q.commitExists.get(p) === undefined);
+    if (incremental && gap(result)) {
+      incremental = false;
+      commitRows = 0;
+      fileRows = 0;
+      result = read([]);
+      if (result.skipped) return skip(result.skipped);
     }
 
+    if (result.dropped.size > 0) {
+      progress({ done: commitRows, total, unit: 'commits', message: 'Linking history across excluded commits' });
+      relinkParents(db, result.dropped);
+    }
+
+    // 4. History window (FR-092), measured back from the analysed commit.
+    const headTime = q.commitTime.pluck().get(commitSha) ?? q.snapshotTime.pluck().get(commitSha) ?? null;
+    setHistorySince.run(historyWindowStart(headTime, historyMonths), commitSha);
+
     progress({ done: commitRows, total: total ?? commitRows, unit: 'commits', message: `Processed ${commitRows} commits` });
-    return { rowsWritten: authorIds.size + commitRows + fileRows };
+    return {
+      rowsWritten: authorIds.size + commitRows + fileRows,
+      stats: { commitsRead: result.parsed, incremental },
+    };
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

@@ -2,8 +2,9 @@
 // renderer never touches disk). It holds the Complexity screen's
 // warn/critical thresholds preset (epic 2 FR-014) and the "Online dependency
 // lookups" switch (epic 8 FR-054) and the "Secret scan" switch (epic 9
-// FR-060) and the "Module summaries (LLM)" switch (epic 12 FR-079), so all
-// survive an app restart. `createSettingsStore` takes any object with
+// FR-060) and the "Module summaries (LLM)" switch (epic 12 FR-079) and the
+// Settings → Analysis git history range (epic 14 FR-092), so all survive an
+// app restart. `createSettingsStore` takes any object with
 // `get`/`set` so unit tests can use an in-memory store; `openSettingsStore`
 // wires the real electron-store.
 
@@ -23,10 +24,27 @@ export const MODULE_SUMMARIES_LABEL = 'Module summaries (LLM)';
 /** Module summaries are off unless the user turns them on (FR-079): they cost requests, and may leave the machine. */
 export const DEFAULT_MODULE_SUMMARIES = false;
 
+/**
+ * The git history range choices (FR-092): full history, or the last N months
+ * measured back from the analysed commit. The pipeline records the window start
+ * in raw_snapshot.history_since.
+ */
+export const HISTORY_RANGES = Object.freeze(['all', '24', '12', '6', '3']);
+
+/** Full history unless the user picks a shorter range. */
+export const DEFAULT_HISTORY_RANGE = 'all';
+
+/** Months of history a range covers, or null for full history (and for anything unknown). */
+export function historyRangeMonths(range) {
+  if (range === 'all' || !HISTORY_RANGES.includes(range)) return null;
+  return Number.parseInt(range, 10);
+}
+
 const THRESHOLDS_KEY = 'complexityThresholds';
 const ONLINE_LOOKUPS_KEY = 'onlineDependencyLookups';
 const SECRET_SCAN_KEY = 'secretScan';
 const MODULE_SUMMARIES_KEY = 'moduleSummaries';
+const HISTORY_RANGE_KEY = 'historyRange';
 
 const isPreset = (value) => typeof value === 'string' && THRESHOLD_PRESETS.includes(value);
 
@@ -93,6 +111,26 @@ export function createSettingsStore({ store } = {}) {
       store.set(MODULE_SUMMARIES_KEY, value);
       return value;
     },
+
+    /** The stored git history range ('all', '24', '12', '6' or '3'); full history when unset or corrupt. */
+    getHistoryRange() {
+      const value = store.get(HISTORY_RANGE_KEY, DEFAULT_HISTORY_RANGE);
+      return HISTORY_RANGES.includes(value) ? value : DEFAULT_HISTORY_RANGE;
+    },
+
+    /** Stores a history range and returns it; throws on anything else, keeping the stored value. */
+    setHistoryRange(value) {
+      if (!HISTORY_RANGES.includes(value)) {
+        throw new TypeError(`history range must be one of ${HISTORY_RANGES.join(', ')}`);
+      }
+      store.set(HISTORY_RANGE_KEY, value);
+      return value;
+    },
+
+    /** The stored range as months for the pipeline's startRun.historyMonths; null = full history. */
+    getHistoryMonths() {
+      return historyRangeMonths(store.get(HISTORY_RANGE_KEY, DEFAULT_HISTORY_RANGE));
+    },
   };
 }
 
@@ -115,6 +153,7 @@ export async function openSettingsStore({ cwd, name = 'settings' } = {}) {
       [ONLINE_LOOKUPS_KEY]: DEFAULT_ONLINE_DEPENDENCY_LOOKUPS,
       [SECRET_SCAN_KEY]: DEFAULT_SECRET_SCAN,
       [MODULE_SUMMARIES_KEY]: DEFAULT_MODULE_SUMMARIES,
+      [HISTORY_RANGE_KEY]: DEFAULT_HISTORY_RANGE,
     },
   });
   return createSettingsStore({ store });

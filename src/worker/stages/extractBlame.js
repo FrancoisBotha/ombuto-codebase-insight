@@ -8,7 +8,9 @@
 //   2. lists the text files at the commit from raw_tree_entry / raw_blob, as
 //      Extract files classified them, skipping binary, generated/vendored and
 //      empty files, and (path, blob) pairs already blamed by an earlier run:
-//      blame of an unchanged blob at an unchanged path is reused;
+//      blame of an unchanged blob at an unchanged path is reused, so after a
+//      pull only files whose blob changed since the previous snapshot are
+//      blamed (epic 14 FR-087; the result's stats count blamed and reused);
 //   3. runs `git blame --porcelain <commit> -- <path>` for each through the
 //      safe git runner, at most BLAME_CONCURRENCY processes at once
 //      (src/worker/history/blamePool.js);
@@ -65,7 +67,8 @@ function buildWarning(failures, droppedLines, droppedFiles) {
 
 /**
  * Runs the Extract blame stage for `ctx.commitSha`. Commits its own small
- * transactions. Returns `{ rowsWritten, warning? }` or `{ skipped: reason }`.
+ * transactions. Returns `{ rowsWritten, warning?, stats: { filesBlamed, filesReused } }`
+ * or `{ skipped: reason }`.
  *
  * @param {{db: import('better-sqlite3').Database, runId?: number, repoPath: string, commitSha: string,
  *          progress?: (p: {done?: number, total?: number, unit?: string, message?: string}) => void}} ctx
@@ -83,23 +86,27 @@ export function runExtractBlame(ctx, deps = {}) {
   const reason = skipReason(db, runId, commitSha);
   if (reason) return { skipped: reason };
 
-  const jobs = db
+  // Every blameable file at the commit, flagged when an earlier snapshot
+  // already blamed the same (blob, path): only changed files are blamed again.
+  const files = db
     .prepare(
-      `SELECT t.path AS path, t.blob_sha AS blobSha
+      `SELECT t.path AS path, t.blob_sha AS blobSha,
+              EXISTS (SELECT 1 FROM raw_blame_range r WHERE r.blob_sha = t.blob_sha AND r.path = t.path) AS blamed
          FROM raw_tree_entry t
          JOIN raw_blob b ON b.blob_sha = t.blob_sha
         WHERE t.commit_sha = ?
           AND b.is_binary = 0
           AND b.is_generated = 0
           AND b.line_count > 0
-          AND NOT EXISTS (SELECT 1 FROM raw_blame_range r WHERE r.blob_sha = t.blob_sha AND r.path = t.path)
         ORDER BY t.path`,
     )
     .all(commitSha);
+  const jobs = files.filter((f) => f.blamed === 0).map(({ path, blobSha }) => ({ path, blobSha }));
+  const stats = { filesBlamed: jobs.length, filesReused: files.length - jobs.length };
 
   const total = jobs.length;
   progress({ done: 0, total, unit: 'files', message: total === 0 ? 'Nothing to blame' : `Blaming ${total} files` });
-  if (total === 0) return { rowsWritten: 0 };
+  if (total === 0) return { rowsWritten: 0, stats };
 
   const q = {
     commitExists: db.prepare('SELECT 1 FROM raw_commit WHERE sha = ?'),
@@ -162,7 +169,7 @@ export function runExtractBlame(ctx, deps = {}) {
   });
 
   const warning = buildWarning(failures, droppedLines, droppedFiles);
-  return warning ? { rowsWritten, warning } : { rowsWritten };
+  return warning ? { rowsWritten, warning, stats } : { rowsWritten, stats };
 }
 
 /** Registry entry for src/worker/stages/index.js. */

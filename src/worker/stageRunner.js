@@ -68,6 +68,10 @@ function validateStart(startRun) {
   if (startRun.exclusions !== undefined && startRun.exclusions !== null && !Array.isArray(startRun.exclusions)) {
     throw new TypeError('stageRunner: startRun.exclusions must be an array of patterns');
   }
+  const months = startRun.historyMonths;
+  if (months !== undefined && months !== null && !(Number.isInteger(months) && months > 0 && months <= 1200)) {
+    throw new TypeError('stageRunner: startRun.historyMonths must be a positive whole number of months, or null for full history');
+  }
 }
 
 function validateStages(stages) {
@@ -93,10 +97,13 @@ function validateStages(stages) {
  * @param {Array<{id: string, label: string, run: ((ctx: object) => number | {rowsWritten?: number}) | null}>} args.stages
  * @param {(event: object) => void} args.post  receives each progress event
  * @param {{repoPath: string, repoId: string, headSha: string, branch?: string|null, committedAt?: number|null,
- *          exclusions?: string[], onlineLookups?: boolean, secretScan?: boolean, moduleSummaries?: boolean}} args.startRun
+ *          exclusions?: string[], onlineLookups?: boolean, secretScan?: boolean, moduleSummaries?: boolean,
+ *          historyMonths?: number|null}} args.startRun
  *          exclusions: path patterns to leave out (epic 15), default []; onlineLookups: the "Online dependency
  *          lookups" setting (epic 8 FR-054), default true; secretScan: the "Secret scan" setting (epic 9 FR-060),
- *          default true; moduleSummaries: the "Module summaries (LLM)" setting (epic 12 FR-079), default false
+ *          default true; moduleSummaries: the "Module summaries (LLM)" setting (epic 12 FR-079), default false;
+ *          historyMonths: the history range (epic 14 FR-092) in months back from the analysed commit, default
+ *          null (full history). Extract history records the window start in raw_snapshot.history_since
  * @param {((request: object) => Promise<object>) | null} [args.requestAi]  sends an AI request to main and resolves
  *          with its answer (src/worker/aiRequester.js). Stages get it as ctx.requestAi, with runId, repoId and
  *          commitSha added; null when there is no AI service.
@@ -123,6 +130,10 @@ export function runPipeline({ db, stages, post = () => {}, startRun, requestAi =
   // Module summaries (FR-079): off unless explicitly true, so a run started
   // without the flag makes no AI request.
   const moduleSummaries = startRun.moduleSummaries === true;
+  // History range (FR-092): months of history the window-based transforms
+  // use; null = full history. Extract history turns it into
+  // raw_snapshot.history_since.
+  const historyMonths = startRun.historyMonths ?? null;
 
   const q = {
     upsertSnapshot: db.prepare(`
@@ -261,6 +272,7 @@ export function runPipeline({ db, stages, post = () => {}, startRun, requestAi =
         onlineLookups,
         secretScan,
         moduleSummaries,
+        historyMonths,
         requestAi: requestAiForRun,
         stage: { id: stage.id, label: stage.label },
         progress: ({ done = null, total = null, unit = null, message = null } = {}) =>

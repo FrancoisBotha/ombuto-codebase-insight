@@ -750,14 +750,15 @@ app.whenReady().then(async () => {
     exclusions,
     userDataPath,
     // Every run carries the current online dependency lookups (FR-054),
-    // secret scan (FR-060) and module summaries (FR-079) settings, read at
-    // run time.
+    // secret scan (FR-060), module summaries (FR-079) and history range
+    // (FR-092) settings, read at run time.
     startRun: (msg) =>
       workerManager.startRun({
         ...msg,
         onlineLookups: settings.getOnlineDependencyLookups(),
         secretScan: settings.getSecretScan(),
         moduleSummaries: settings.getModuleSummaries(),
+        historyMonths: settings.getHistoryMonths(),
       }),
     // Before an exclusions rebuild removes the data folder (Windows won't
     // delete an open database file). HEALTH_SCORE's handles are short-lived.

@@ -61,8 +61,10 @@ export function attachWorker(port, { stages = STAGES, openDb = openInsightDb, re
     // exclusions (epic 15) is optional; the stage runner defaults it to [].
     // onlineLookups (epic 8 FR-054) and secretScan (epic 9 FR-060) are optional;
     // the stage runner defaults both to true. moduleSummaries (epic 12 FR-079)
-    // is optional and defaults to false.
-    const { repoPath, repoId, userDataDir, headSha, branch, committedAt, exclusions, onlineLookups, secretScan, moduleSummaries } = msg;
+    // is optional and defaults to false. historyMonths (epic 14 FR-092) is
+    // optional; null or absent means full history.
+    const { repoPath, repoId, userDataDir, headSha, branch, committedAt, exclusions, onlineLookups, secretScan, moduleSummaries, historyMonths } =
+      msg;
     let db = null;
     let pending = null;
     try {
@@ -75,7 +77,7 @@ export function attachWorker(port, { stages = STAGES, openDb = openInsightDb, re
         stages,
         post,
         requestAi: (payload) => ai.request(payload),
-        startRun: { repoPath, repoId, headSha, branch, committedAt, exclusions, onlineLookups, secretScan, moduleSummaries },
+        startRun: { repoPath, repoId, headSha, branch, committedAt, exclusions, onlineLookups, secretScan, moduleSummaries, historyMonths },
       });
       if (out && typeof out.then === 'function') {
         const openDbHandle = db;

@@ -7,7 +7,10 @@
 // analysed commit. Authors are raw_author rows as-is: raw_author is unique on
 // (name, email), so only identical name and email merge; no alias guessing.
 // commit_count is the number of commits by that author touching the file,
-// following renames exactly as churn does (src/worker/transform/churn.js).
+// following renames exactly as churn does (src/worker/transform/churn.js),
+// and counting only commits in the history window (raw_snapshot.history_since,
+// epic 14 FR-092). Lines owned are not windowed: they describe the file as it
+// is at the analysed commit.
 //
 // A file is "blamed" when it has at least one raw_blame_range row for its
 // blob and path. Files without (binary, generated, empty, blame failed, or

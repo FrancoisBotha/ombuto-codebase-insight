@@ -217,7 +217,9 @@ describe('extractHistory · stage on a fixture repository', () => {
     expect({ a: count('raw_author'), c: count('raw_commit'), f: count('raw_commit_file') }).toEqual(before);
     const rows = (runId) =>
       db.prepare("SELECT rows_written FROM pipeline_stage WHERE run_id = ? AND stage = 'extract_history'").get(runId).rows_written;
-    expect(rows(second.runId)).toBe(rows(first.runId));
+    expect(rows(first.runId)).toBeGreaterThan(0);
+    // Incremental (TREND-002): every commit is already known, so nothing is re-read.
+    expect(rows(second.runId)).toBe(0);
   });
 
   it('inserts in batched transactions owned by the stage', () => {

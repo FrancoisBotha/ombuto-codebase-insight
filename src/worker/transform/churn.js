@@ -169,7 +169,12 @@ export function historyAvailable(db, commitSha, runId) {
 /**
  * Reads the analysed commit's history from raw_commit / raw_commit_file and
  * returns churn per HEAD path, or `null` when history is not available
- * ("not analysed yet": the caller leaves the columns NULL).
+ * ("not analysed yet": the caller leaves the columns NULL). Only commits in
+ * the history window count: committed at or after raw_snapshot.history_since
+ * (NULL = full history), so churn, first/last commit and the `onTouch`
+ * visitors (ownership commit counts) all honour the history range. Rename
+ * following only needs the window's own commits: renames older than the
+ * window can't move a path inside it.
  *
  * `onTouch` is passed through to `computeChurn`; commits carry `authorId`
  * (raw_commit.author_id).
@@ -192,7 +197,10 @@ export function loadFileChurn(db, { commitSha, runId = null, headPaths, onTouch 
       authorId: r.author_id,
     }));
   const bySha = new Map(commits.map((c) => [c.sha, c]));
-  const order = orderNewestFirst(commitSha, commits);
+  // The history window (epic 14 FR-092): commits before
+  // raw_snapshot.history_since are left out; NULL = full history.
+  const since = db.prepare('SELECT history_since FROM raw_snapshot WHERE commit_sha = ?').pluck().get(commitSha) ?? null;
+  const order = orderNewestFirst(commitSha, commits).filter((sha) => since === null || bySha.get(sha).committedAt >= since);
 
   const filesOf = db.prepare(`
     SELECT path, old_path, change_type, lines_added, lines_deleted
