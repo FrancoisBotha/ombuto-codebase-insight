@@ -116,7 +116,7 @@ describe('SQL DDL through Extract files and Transform', () => {
   const tablesAt = (sha) => db.prepare('SELECT table_name FROM metric_sql_table WHERE commit_sha = ? ORDER BY table_name').pluck().all(sha);
 
   it('bumps EXTRACT_VERSION so existing databases re-parse their SQL', () => {
-    expect(EXTRACT_VERSION).toBe(2);
+    expect(EXTRACT_VERSION).toBeGreaterThanOrEqual(2); // 2 = SQL DDL; later tickets bump it again
   });
 
   it('runs both stages to done for both commits', () => {

@@ -11,7 +11,9 @@
 //      raw_content_fts;
 //   3. parses each text, non-generated blob whose language has an extractor
 //      (src/worker/parse/languages/) with the vendored tree-sitter grammars and
-//      writes raw_symbol and raw_function. parse_status becomes `parsed`,
+//      writes raw_symbol and raw_function, and the symbols' type references
+//      (extends, implements, field and return types) to raw_type_ref
+//      (CDIAG-003, FR-108). parse_status becomes `parsed`,
 //      `skipped` (binary, generated, or no extractor for the language) or
 //      `error` (grammar unavailable, syntax error, or the extractor threw)
 //      with the message in parse_error. A failing blob never stops the stage
@@ -34,7 +36,7 @@
 // Incremental extraction (epic 14 FR-087, TREND-001): a blob whose sha is
 // already in raw_blob is neither read with cat-file nor parsed again. Its
 // content is immutable, so its raw_blob, raw_blob_content, raw_symbol,
-// raw_function, raw_import, raw_fingerprint, raw_todo and raw_sql_statement
+// raw_function, raw_type_ref, raw_import, raw_fingerprint, raw_todo and raw_sql_statement
 // rows still hold; the
 // new commit reuses them through its raw_tree_entry rows, and they count
 // towards rows_written exactly as a fresh parse would, so the figure matches a
@@ -200,7 +202,7 @@ function parseBlob({ text, language, isBinary, isGenerated: isGen, quality }, { 
 /**
  * Runs the Extract files stage for `ctx.commitSha` inside the transaction the
  * stage runner opened. Returns the number of rows written (tree entries +
- * blobs + content rows + symbols + functions + imports + fingerprints +
+ * blobs + content rows + symbols + functions + type references + imports + fingerprints +
  * todos + SQL statements; fingerprint and TODO rows kept from an earlier run count too, so the
  * figure is stable across re-runs).
  *
@@ -245,8 +247,15 @@ export function runExtractFiles(ctx, deps = {}) {
     // Symbols are replaced wholesale per blob (raw_function cascades).
     deleteSymbols: db.prepare('DELETE FROM raw_symbol WHERE blob_sha = ?'),
     insertSymbol: db.prepare(`
-      INSERT INTO raw_symbol (blob_sha, parent_id, kind, name, qualified_name, is_exported, has_doc, start_line, end_line)
-      VALUES (@blobSha, @parentId, @kind, @name, @qualifiedName, @isExported, @hasDoc, @startLine, @endLine)`),
+      INSERT INTO raw_symbol (blob_sha, parent_id, kind, name, qualified_name, is_exported, has_doc, start_line, end_line,
+        visibility, type_text)
+      VALUES (@blobSha, @parentId, @kind, @name, @qualifiedName, @isExported, @hasDoc, @startLine, @endLine,
+        @visibility, @typeText)`),
+    // Type references go with their symbols (raw_type_ref also cascades from raw_symbol).
+    deleteTypeRefs: db.prepare('DELETE FROM raw_type_ref WHERE blob_sha = ?'),
+    insertTypeRef: db.prepare(`
+      INSERT INTO raw_type_ref (blob_sha, symbol_id, kind, target_name, line)
+      VALUES (@blobSha, @symbolId, @kind, @target, @line)`),
     insertFunction: db.prepare(`
       INSERT INTO raw_function (symbol_id, blob_sha, param_count, line_count, decision_points, max_nesting, nesting_weight, cognitive)
       VALUES (@symbolId, @blobSha, @paramCount, @lineCount, @decisionPoints, @maxNesting, @nestingWeight, @cognitive)`),
@@ -274,6 +283,7 @@ export function runExtractFiles(ctx, deps = {}) {
         + (SELECT count(*) FROM raw_blob_content WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_symbol WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_function WHERE blob_sha = @sha)
+        + (SELECT count(*) FROM raw_type_ref WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_import WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_fingerprint WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_todo WHERE blob_sha = @sha)
@@ -325,8 +335,9 @@ export function runExtractFiles(ctx, deps = {}) {
     return imports.length;
   };
 
-  /** Writes a blob's symbols (parents before children) and returns the row count. */
+  /** Writes a blob's symbols (parents before children) and their type references, and returns the row count. */
   const writeSymbols = (blobSha, symbols) => {
+    q.deleteTypeRefs.run(blobSha);
     q.deleteSymbols.run(blobSha);
     const ids = [];
     let n = 0;
@@ -343,10 +354,16 @@ export function runExtractFiles(ctx, deps = {}) {
           hasDoc: s.hasDoc ? 1 : 0,
           startLine: s.startLine,
           endLine: s.endLine,
+          visibility: s.visibility ?? null,
+          typeText: s.typeText ?? null,
         }).lastInsertRowid,
       );
       ids.push(id);
       n++;
+      for (const r of s.typeRefs ?? []) {
+        q.insertTypeRef.run({ blobSha, symbolId: id, kind: r.kind, target: r.target, line: r.line });
+        n++;
+      }
       if (s.metrics) {
         q.insertFunction.run({ symbolId: id, blobSha, ...s.metrics });
         n++;

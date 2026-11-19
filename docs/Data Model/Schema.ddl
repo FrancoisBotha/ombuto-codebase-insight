@@ -133,16 +133,37 @@ CREATE TABLE raw_symbol (
     id              INTEGER PRIMARY KEY,
     blob_sha        TEXT NOT NULL REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,
     parent_id       INTEGER REFERENCES raw_symbol(id) ON DELETE CASCADE,
-    kind            TEXT NOT NULL,          -- class | interface | struct | enum | function | method | variable | type | module | table | view (SQL)
+    kind            TEXT NOT NULL,          -- class | interface | struct | enum | function | method | field | property | variable | type | module | table | view (SQL)
     name            TEXT NOT NULL,
     qualified_name  TEXT,                   -- e.g. Foo.bar
     is_exported     INTEGER NOT NULL DEFAULT 0,
     has_doc         INTEGER NOT NULL DEFAULT 0,  -- preceded by a doc comment
     start_line      INTEGER NOT NULL,
-    end_line        INTEGER NOT NULL
+    end_line        INTEGER NOT NULL,
+    visibility      TEXT,                   -- public | protected | private for class members; NULL = not a member, or a language without it
+    type_text       TEXT                    -- field / property type or function / method return type as written; NULL = not annotated
 );
 CREATE INDEX ix_raw_symbol_blob ON raw_symbol(blob_sha);
 CREATE INDEX ix_raw_symbol_name ON raw_symbol(name);
+
+-- Type references written in a symbol's declaration (CDIAG-003, FR-108):
+-- a class's or interface's extends / implements (embeds for Go struct
+-- embedding), and every named type inside a field's or property's type
+-- (field_type) or a function's or method's return type (return_type). The
+-- target is the name as written ('Base', 'models.Auditable', 'JSX.Element'),
+-- without type arguments; builtins and type parameters are left out. Rules
+-- per language in src/worker/parse/languages/. Resolution to repo symbols is
+-- a transform's job.
+CREATE TABLE raw_type_ref (
+    id              INTEGER PRIMARY KEY,
+    blob_sha        TEXT NOT NULL REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,
+    symbol_id       INTEGER NOT NULL REFERENCES raw_symbol(id) ON DELETE CASCADE,  -- owning symbol
+    kind            TEXT NOT NULL,          -- extends | implements | embeds | field_type | return_type
+    target_name     TEXT NOT NULL,          -- as written
+    line            INTEGER NOT NULL
+);
+CREATE INDEX ix_raw_type_ref_blob ON raw_type_ref(blob_sha);
+CREATE INDEX ix_raw_type_ref_symbol ON raw_type_ref(symbol_id);
 
 -- Raw complexity inputs per function/method symbol, counted from the AST so the
 -- transform stage never re-parses. The per-language node lists are documented

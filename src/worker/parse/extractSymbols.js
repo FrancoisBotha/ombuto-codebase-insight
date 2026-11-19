@@ -4,20 +4,31 @@
 // node counts for cognitive complexity; this module walks the tree and does
 // the arithmetic.
 //
-// Output per symbol (see raw_symbol / raw_function in Schema.ddl):
+// Output per symbol (see raw_symbol / raw_function / raw_type_ref in Schema.ddl):
 //   { kind, name, qualifiedName, parentIndex, isExported, hasDoc, startLine,
-//     endLine, metrics }
-// where `metrics` is null except for function/method symbols:
+//     endLine, visibility, typeText, typeRefs, metrics }
+// where `metrics` is null except for function/method symbols (and property
+// accessors that have a body):
 //   { paramCount, lineCount, decisionPoints, maxNesting, nestingWeight, cognitive }
+// `visibility` (public | protected | private) and `typeText` (field type or
+// return type as written) are null unless the spec says otherwise, and
+// `typeRefs` is a list of { kind, target, line } (CDIAG-003, FR-108):
+// kind extends | implements | embeds | field_type | return_type.
 //
 // Metrics cover everything inside the function, including nested functions
 // and callbacks (which also get their own symbol when they are named).
 //
 // Spec hooks:
-//   declaration(node, parentSym) → { kind, name, fnNode, qualifier? } | null
+//   declaration(node, parentSym, grandparentSym) →
+//       { kind, name, fnNode, qualifier?, hoist?, visibility?, typeText?, typeRefs? } | null
 //     `qualifier` (optional) is inserted between the parent's qualified name
 //     and `name`, for receivers and impl blocks that are not symbols
 //     themselves (Go `func (p *Point) Scale` → Point.Scale, Rust `impl Point`).
+//     `hoist: true` makes the symbol a child of the parent's parent: a field
+//     declared inside a constructor (Python `self.x = ...` in __init__, TS
+//     `constructor(private x: T)`) belongs to the class. A `field` whose
+//     owner already has a field of that name is not recorded twice; the first
+//     one stays and takes the later one's type if it had none.
 //   isExported(node, decl, parentSym), hasDoc(node, decl), paramCount(fnNode, kind)
 //   classify(node) → { decision, cognitive: 'structural'|'elseif'|'flat'|'function'|'boolean'|null, operator? }
 //   booleanOperator(node), isRecursiveCall(node, { name, kind })
@@ -153,30 +164,55 @@ export function computeFunctionMetrics(fnNode, spec, ctx) {
  */
 export function extractFromTree(root, spec) {
   const symbols = [];
+  /** `${ownerIndex}\0${name}` → index of the field symbol already recorded (hoisted fields repeat). */
+  const fields = new Map();
 
   const visit = (node, parentIndex) => {
     for (const child of node.namedChildren) {
       const parent = parentIndex === null ? null : symbols[parentIndex];
-      const decl = spec.declaration(child, parent);
+      const grandparent = parent && parent.parentIndex !== null ? symbols[parent.parentIndex] : null;
+      const decl = spec.declaration(child, parent, grandparent);
       if (!decl || !decl.name) {
         visit(child, parentIndex);
         continue;
+      }
+      // A hoisted declaration (Python `self.x` in __init__, TS constructor
+      // parameter properties) belongs to the class that owns the enclosing method.
+      const ownerIndex = decl.hoist ? (parent?.parentIndex ?? null) : parentIndex;
+      const owner = ownerIndex === null ? null : symbols[ownerIndex];
+      if (decl.kind === 'field') {
+        const key = `${ownerIndex}\0${decl.name}`;
+        const seen = fields.get(key);
+        if (seen !== undefined) {
+          // Keep the first declaration; take a type only when it had none.
+          const first = symbols[seen];
+          if (first.typeText === null && decl.typeText) {
+            first.typeText = decl.typeText;
+            first.typeRefs = decl.typeRefs ?? [];
+          }
+          visit(child, parentIndex);
+          continue;
+        }
+        fields.set(key, symbols.length);
       }
       const startLine = child.startPosition.row + 1;
       const endLine = child.endPosition.row + 1;
       const sym = {
         kind: decl.kind,
         name: decl.name,
-        qualifiedName: [parent?.qualifiedName, decl.qualifier, decl.name].filter(Boolean).join('.'),
-        parentIndex,
-        isExported: Boolean(spec.isExported(child, decl, parent)),
+        qualifiedName: [owner?.qualifiedName, decl.qualifier, decl.name].filter(Boolean).join('.'),
+        parentIndex: ownerIndex,
+        isExported: Boolean(spec.isExported(child, decl, owner)),
         hasDoc: Boolean(spec.hasDoc(child, decl)),
         startLine,
         endLine,
+        visibility: decl.visibility ?? null,
+        typeText: decl.typeText ?? null,
+        typeRefs: decl.typeRefs ?? [],
         metrics: null,
       };
       const index = symbols.push(sym) - 1;
-      if (decl.fnNode && FUNCTION_KINDS.has(decl.kind)) {
+      if (decl.fnNode && (FUNCTION_KINDS.has(decl.kind) || decl.kind === 'property')) {
         sym.metrics = computeFunctionMetrics(decl.fnNode, spec, {
           name: decl.name,
           kind: decl.kind,

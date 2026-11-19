@@ -8,8 +8,33 @@
 //   class      class_definition
 //   variable   module-level `name = value` assignment
 //   type       type_alias_statement (`type X = ...`)
+//   field      an assignment directly in a class body (`x = 0`, `x: int`,
+//              `x: int = 0`), and `self.x = ...` / `self.x: T = ...` in
+//              __init__ (not in functions nested in it), hoisted to the class.
+//              A name is recorded once per class: the first declaration wins
+//              and takes a later annotation if it had none (CDIAG-003)
+//   property   a method decorated with @property, @cached_property or
+//              @<name>.setter / .getter / .deleter (keeps its metrics)
 //   Not recorded: lambdas (they count towards the enclosing function's
-//   metrics), imports, attribute or tuple assignments.
+//   metrics), imports, other attribute assignments, tuple assignments
+//   (`self.a, self.b = ...`).
+//
+// visibility (class members only; null elsewhere), from the naming
+// convention: `__x` (not a dunder) private, `_x` protected, otherwise public
+// (dunders such as __init__ are public).
+// type_text, as written (null when not annotated, so nothing is guessed): a
+// field's annotation; a function's, method's or property's `-> T`.
+// Type references (raw_type_ref), owned by the symbol:
+//   extends      each base class in `class A(B, m.C, Generic[T])` as written
+//                (a subscripted base by its head; keyword arguments such as
+//                metaclass=, and object / Generic, are not bases)
+//   field_type   every named type inside a field's or property's annotation
+//   return_type  every named type inside a function's or method's `-> T`
+// A named type is an identifier or dotted attribute as written; a string
+// (forward reference) holding a dotted name counts as that name. Builtins and
+// typing wrappers (PY_BUILTIN_TYPES: int, str, list, Optional, ClassVar, ...)
+// and everything inside Literal[...] are not references; one row per kind and
+// name per symbol.
 //
 // is_exported: a module-level definition whose name does not start with `_`
 // (methods are never exported themselves; `__all__` is not consulted).
@@ -87,27 +112,151 @@ function operatorOf(node) {
   return node.childForFieldName('operator')?.type ?? null;
 }
 
+// --- class members and type references (CDIAG-003) ---------------------------
+
+/** Builtin and typing names: containers and wrappers, never repo classes. */
+export const PY_BUILTIN_TYPES = new Set([
+  'int', 'float', 'complex', 'str', 'bytes', 'bytearray', 'bool', 'object', 'None', 'list', 'dict', 'set',
+  'frozenset', 'tuple', 'type', 'range', 'memoryview', 'slice',
+  'Any', 'Optional', 'Union', 'List', 'Dict', 'Set', 'FrozenSet', 'Tuple', 'Type', 'Callable', 'Iterable',
+  'Iterator', 'Generator', 'AsyncIterable', 'AsyncIterator', 'AsyncGenerator', 'Awaitable', 'Coroutine',
+  'Sequence', 'MutableSequence', 'Mapping', 'MutableMapping', 'Collection', 'ClassVar', 'Final', 'Literal',
+  'Annotated', 'TypeVar', 'Generic', 'Self', 'NoReturn', 'Never', 'TypeAlias', 'DefaultDict', 'OrderedDict',
+]);
+const NOT_BASES = new Set(['object', 'Generic']);
+const PROPERTY_DECORATOR = /^(?:(?:functools\.)?cached_property|property|[A-Za-z_]\w*\.(?:setter|getter|deleter))$/;
+const DOTTED_NAME = /^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*$/;
+
+const lineOfNode = (node) => node.startPosition.row + 1;
+const lastSegment = (dotted) => dotted.slice(dotted.lastIndexOf('.') + 1);
+
+/** public | protected | private from the leading-underscore convention. */
+export function pythonVisibility(name) {
+  if (name.startsWith('__') && name.endsWith('__') && name.length > 4) return 'public';
+  if (name.startsWith('__')) return 'private';
+  if (name.startsWith('_')) return 'protected';
+  return 'public';
+}
+
+/** Every named type inside an annotation, as { kind, target, line }, without repeats. */
+function namedTypeRefs(typeNode, kind) {
+  const out = [];
+  if (!typeNode) return out;
+  const seen = new Set();
+  const add = (target, node) => {
+    if (PY_BUILTIN_TYPES.has(lastSegment(target)) || seen.has(target)) return;
+    seen.add(target);
+    out.push({ kind, target, line: lineOfNode(node) });
+  };
+  const walk = (n) => {
+    switch (n.type) {
+      case 'identifier':
+        add(n.text, n);
+        return;
+      case 'attribute':
+        if (DOTTED_NAME.test(n.text)) add(n.text, n);
+        return;
+      case 'string': {
+        const content = n.children
+          .filter((c) => c.type === 'string_content')
+          .map((c) => c.text)
+          .join('')
+          .trim();
+        if (DOTTED_NAME.test(content)) add(content, n);
+        return;
+      }
+      case 'generic_type':
+      case 'subscript': {
+        const head = n.childForFieldName('value') ?? n.namedChildren[0];
+        if (head && lastSegment(head.text) === 'Literal') return;
+        break;
+      }
+      default:
+        break;
+    }
+    for (const c of n.namedChildren) walk(c);
+  };
+  walk(typeNode);
+  return out;
+}
+
+/** Base classes of a class_definition as extends references. */
+function baseRefs(classNode) {
+  const refs = [];
+  const bases = classNode.childForFieldName('superclasses');
+  for (const b of bases?.namedChildren ?? []) {
+    const head = b.type === 'subscript' ? b.childForFieldName('value') : b;
+    if (!head || (head.type !== 'identifier' && head.type !== 'attribute')) continue;
+    const target = head.text;
+    if (!DOTTED_NAME.test(target) || NOT_BASES.has(lastSegment(target))) continue;
+    refs.push({ kind: 'extends', target, line: lineOfNode(head) });
+  }
+  return refs;
+}
+
+/** True for a def decorated as a property accessor. */
+function isPropertyAccessor(fnNode) {
+  const wrapper = fnNode.parent;
+  if (wrapper?.type !== 'decorated_definition') return false;
+  return wrapper.namedChildren.some((d) => d.type === 'decorator' && PROPERTY_DECORATOR.test(d.text.replace(/^@\s*/, '').trim()));
+}
+
+/** An assignment statement directly in a class body. */
+function isClassLevel(node) {
+  const stmt = node.parent;
+  return stmt?.type === 'expression_statement' && stmt.parent?.type === 'block' && stmt.parent.parent?.type === 'class_definition';
+}
+
+function fieldDecl(node, name, extra = {}) {
+  const type = node.childForFieldName('type');
+  return {
+    kind: 'field',
+    name,
+    fnNode: null,
+    visibility: pythonVisibility(name),
+    typeText: type ? type.text : null,
+    typeRefs: namedTypeRefs(type, 'field_type'),
+    ...extra,
+  };
+}
+
 export const pythonSpec = Object.freeze({
   id: 'python',
   decisionPoints: DECISION_POINTS,
   conditionFields: new Set(['condition', 'subject', 'value', 'left', 'right', 'alias']),
   parenTypes: new Set(['parenthesized_expression']),
 
-  declaration(node, parentSym) {
+  declaration(node, parentSym, grandparentSym) {
     switch (node.type) {
       case 'function_definition': {
         const name = node.childForFieldName('name')?.text;
         if (!name) return null;
-        return { kind: parentSym?.kind === 'class' ? 'method' : 'function', name, fnNode: node };
+        const inClass = parentSym?.kind === 'class';
+        const kind = inClass ? (isPropertyAccessor(node) ? 'property' : 'method') : 'function';
+        const type = node.childForFieldName('return_type');
+        return {
+          kind,
+          name,
+          fnNode: node,
+          visibility: inClass ? pythonVisibility(name) : null,
+          typeText: type ? type.text : null,
+          typeRefs: namedTypeRefs(type, kind === 'property' ? 'field_type' : 'return_type'),
+        };
       }
       case 'class_definition': {
         const name = node.childForFieldName('name')?.text;
-        return name ? { kind: 'class', name, fnNode: null } : null;
+        return name ? { kind: 'class', name, fnNode: null, typeRefs: baseRefs(node) } : null;
       }
       case 'assignment': {
-        if (!isModuleLevel(node)) return null;
         const left = node.childForFieldName('left');
-        return left?.type === 'identifier' ? { kind: 'variable', name: left.text, fnNode: null } : null;
+        if (isModuleLevel(node)) return left?.type === 'identifier' ? { kind: 'variable', name: left.text, fnNode: null } : null;
+        if (parentSym?.kind === 'class' && isClassLevel(node)) return left?.type === 'identifier' ? fieldDecl(node, left.text) : null;
+        const inInit = parentSym?.kind === 'method' && parentSym.name === '__init__' && grandparentSym?.kind === 'class';
+        if (inInit && left?.type === 'attribute' && left.childForFieldName('object')?.text === 'self') {
+          const name = left.childForFieldName('attribute')?.text;
+          return name ? fieldDecl(node, name, { hoist: true }) : null;
+        }
+        return null;
       }
       case 'type_alias_statement': {
         const name = node.childForFieldName('left')?.text;
@@ -132,7 +281,7 @@ export const pythonSpec = Object.freeze({
     const params = fnNode.childForFieldName('parameters');
     if (!params) return 0;
     const named = params.namedChildren.filter((c) => !PARAM_SEPARATORS.has(c.type));
-    if (kind === 'method' && named.length > 0 && named[0].type === 'identifier' && (named[0].text === 'self' || named[0].text === 'cls')) {
+    if ((kind === 'method' || kind === 'property') && named.length > 0 && named[0].type === 'identifier' && (named[0].text === 'self' || named[0].text === 'cls')) {
       named.shift();
     }
     return named.length;

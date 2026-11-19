@@ -61,7 +61,7 @@ describe('extractSymbols · TypeScript fixture', () => {
     expect(result.status).toBe('parsed');
     const s = byName(result.symbols);
     expect(Object.keys(s).sort()).toEqual(
-      ['greet', 'Counter', 'Counter.add', 'Counter.reset', 'Shape', 'Id', 'Mode', 'helper', 'unused'].sort(),
+      ['greet', 'Counter', 'Counter.count', 'Counter.add', 'Counter.reset', 'Shape', 'Id', 'Mode', 'helper', 'unused'].sort(),
     );
     expect(s.greet).toMatchObject({ kind: 'function', name: 'greet', isExported: true, hasDoc: true, parentIndex: null });
     expect(s.Counter).toMatchObject({ kind: 'class', isExported: true, hasDoc: false });
@@ -162,7 +162,7 @@ describe('extractSymbols · Python fixture', () => {
     expect(result.status).toBe('parsed');
     const s = byName(result.symbols);
     expect(Object.keys(s).sort()).toEqual(
-      ['MAX', 'classify', 'Node', 'Node.__init__', 'Node.walk', 'Node._hidden', 'Node.make', '_private'].sort(),
+      ['MAX', 'classify', 'Node', 'Node.__init__', 'Node.value', 'Node.children', 'Node.walk', 'Node._hidden', 'Node.make', '_private'].sort(),
     );
     expect(s.MAX).toMatchObject({ kind: 'variable', isExported: true, metrics: null });
     expect(s.classify).toMatchObject({ kind: 'function', isExported: true, hasDoc: true, startLine: lineOf(text, 'def classify'), endLine: lineOf(text, 'return "pos"') });
