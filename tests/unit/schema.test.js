@@ -81,6 +81,38 @@ describe('Schema.ddl', () => {
     expect(hit()).toBe(0);
   });
 
+  it('has raw_code_chunk for chunk vectors, indexed on (blob, model id), referencing only raw_* (SEMRET-003)', () => {
+    const cols = db.prepare('PRAGMA table_info(raw_code_chunk)').all();
+    expect(cols.map((c) => c.name)).toEqual([
+      'id',
+      'blob_sha',
+      'path',
+      'start_line',
+      'end_line',
+      'symbol_name',
+      'chunk_kind',
+      'model_id',
+      'dimensions',
+      'vector',
+    ]);
+    const byName = Object.fromEntries(cols.map((c) => [c.name, c]));
+    expect(byName.vector.type).toBe('BLOB');
+    expect(byName.symbol_name.notnull).toBe(0);
+    for (const c of ['blob_sha', 'path', 'start_line', 'end_line', 'chunk_kind', 'model_id', 'dimensions', 'vector']) {
+      expect(byName[c].notnull, c).toBe(1);
+    }
+    const fks = db.prepare('PRAGMA foreign_key_list(raw_code_chunk)').all();
+    expect(fks.map((f) => f.table)).toEqual(['raw_blob']);
+    const indexCols = db
+      .prepare("SELECT name FROM pragma_index_list('raw_code_chunk')")
+      .all()
+      .map((ix) => db.prepare(`PRAGMA index_info("${ix.name}")`).all().map((c) => c.name));
+    expect(indexCols).toContainEqual(['blob_sha', 'model_id']);
+    // SEMRET-001 chose brute-force cosine, not sqlite-vec: no vector virtual table.
+    const virtual = db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND sql LIKE 'CREATE VIRTUAL TABLE%'").all();
+    expect(virtual.map((r) => r.name)).toEqual(['raw_content_fts']);
+  });
+
   it('stays parseable by the Ombuto Code ER diagram parser', () => {
     // Same regex as .ombutocode/src/src/renderer/ddlParser.js: a table body ends
     // at the first ");". A body that swallows another statement means the

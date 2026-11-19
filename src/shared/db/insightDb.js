@@ -23,8 +23,9 @@ import Database from 'better-sqlite3';
  * 8: ix_raw_blame_range_commit / ix_raw_commit_committer for snapshot pruning (TREND-003).
  * 9: raw_sql_statement, metric_sql_table / metric_sql_column / metric_sql_relation (CDIAG-002).
  * 10: raw_symbol visibility / type_text, raw_type_ref (CDIAG-003).
+ * 11: raw_code_chunk (SEMRET-003).
  */
-export const SCHEMA_VERSION = 10;
+export const SCHEMA_VERSION = 11;
 
 export const DB_FILE_NAME = 'insight.db';
 export const REPOS_DIR_NAME = 'repos';

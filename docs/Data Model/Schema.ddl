@@ -228,6 +228,31 @@ CREATE TABLE raw_sql_statement (
     UNIQUE (blob_sha, ordinal)
 );
 
+-- Code chunks and their embedding vectors (SEMRET-003, epic 16 FR-101;
+-- chunked by src/worker/embed/chunker.js). Vectors are extracted facts about
+-- a blob for one embedding model, so they are raw_*, keyed by blob SHA:
+-- unchanged blobs are never re-embedded, and a blob already embedded with
+-- the same model_id is skipped. One row per chunk: an outermost
+-- function/class symbol, a window of a long symbol, or a line window over
+-- lines no symbol covers. path is the path the blob had when it was chunked
+-- (the first of its paths in that commit); start_line/end_line give the
+-- citation. vector is little-endian float32 x dimensions
+-- (src/shared/vectorBlob.js). Search is brute-force cosine in JS (SEMRET-001
+-- decision), so there is no sqlite-vec virtual table.
+CREATE TABLE raw_code_chunk (
+    id              INTEGER PRIMARY KEY,
+    blob_sha        TEXT NOT NULL REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,
+    path            TEXT NOT NULL,
+    start_line      INTEGER NOT NULL,
+    end_line        INTEGER NOT NULL,
+    symbol_name     TEXT,                   -- NULL for line windows
+    chunk_kind      TEXT NOT NULL,          -- the raw_symbol kind (function | method | class | ...) or window
+    model_id        TEXT NOT NULL,          -- embedding model registry id
+    dimensions      INTEGER NOT NULL,
+    vector          BLOB NOT NULL
+);
+CREATE INDEX ix_raw_code_chunk_blob_model ON raw_code_chunk(blob_sha, model_id);
+
 -- -----------------------------------------------------------------------------
 -- raw_*: git history (stage 2, Extract history)
 -- -----------------------------------------------------------------------------
