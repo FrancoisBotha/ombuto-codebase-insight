@@ -71,14 +71,19 @@ export function groundingFooter({ filesRead, linesRead, citations } = {}) {
 const OOM_RE = /out of memory|not enough memory|failed to allocate|insufficient memory/i;
 const LOAD_CODES = new Set(['load_failed', 'host_start_failed']);
 const OLLAMA_CODES = new Set(['not_reachable']);
+/** ProviderError codes from the guarded send path (src/main/ai/guard/guardedSend.js). */
+const GUARD_BLOCK_CODES = new Set(['guard_blocked', 'guard_failed_closed']);
 
 /**
  * The screen's error state for an Ask failure:
- * 'no_model' | 'load_failed' | 'oom' | 'ollama' | 'generic'.
+ * 'no_model' | 'load_failed' | 'oom' | 'ollama' | 'blocked' | 'generic'.
+ * 'blocked': the outbound guard refused the request (epic 11 FR-072) or could
+ * not check it; nothing was sent and the message is the reason.
  */
 export function askErrorKind(error) {
   const code = error?.code;
   if (!code) return 'generic';
+  if (GUARD_BLOCK_CODES.has(code)) return 'blocked';
   if (code === 'model_not_downloaded') return 'no_model';
   if (code === 'oom' || OOM_RE.test(error?.message ?? '')) return 'oom';
   if (LOAD_CODES.has(code)) return 'load_failed';

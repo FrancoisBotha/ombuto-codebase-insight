@@ -3,15 +3,16 @@
 // plus the OpenRouter model picker dialog (prototype lines 1709–1751), teleported to the app root.
 // Ignored Paths is not here: it is per repository and lives in the Repository
 // Settings panel (components/shell/RepoSettingsPanel.vue, epic 15 §14).
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
+import { usePrivacyStore } from '../stores/privacyStore.js';
 import {
   OR_MODELS, OR_DEF,
-  SETTINGS_TOGGLES, SETTINGS_CLIS, SETTINGS_PROVIDERS, SETTINGS_ACTIVE_NAMES, SETTINGS_SENT_LOCAL,
-  SETTINGS_SENT_REMOTE, SETTINGS_NEVER, SETTINGS_LANGS, SETTINGS_THEMES, SETTINGS_SWATCHES, SETTINGS_KEYS,
+  SETTINGS_TOGGLES, SETTINGS_CLIS, SETTINGS_PROVIDERS, SETTINGS_LANGS, SETTINGS_THEMES, SETTINGS_SWATCHES, SETTINGS_KEYS,
   getOnlineLookups, saveOnlineLookups, getSecretScan, saveSecretScan, fetchProviderSettings,
 } from '../data/insightData.js';
 import { localBadge } from '../lib/localAiModel.js';
+import { privacyBadge, privacyModeFromState, privacyPanels } from '../lib/privacyModel.js';
 import LocalEmbeddedPane from '../components/settings/LocalEmbeddedPane.vue';
 import LocalOllamaPane from '../components/settings/LocalOllamaPane.vue';
 import OmButton from '../components/ds/OmButton.vue';
@@ -37,9 +38,28 @@ const providerTab = computed(() => {
   return PROVIDER_TABS.some(([id]) => id === t) ? t : localProvider.value;
 });
 
-fetchProviderSettings().then((settings) => {
-  if (settings?.activeProvider) store.setState({ localProvider: settings.activeProvider });
-});
+const providerSettings = ref(null);
+function loadProviderSettings() {
+  return fetchProviderSettings().then((settings) => {
+    providerSettings.value = settings ?? null;
+    if (settings?.activeProvider === 'embedded' || settings?.activeProvider === 'ollama') store.setState({ localProvider: settings.activeProvider });
+  });
+}
+loadProviderSettings();
+
+// --- "Sent per request" / "Never sent" (epic 11 GUARD-007, FR-075) ---
+// Describe the real behaviour of the active privacy mode reported by main, and
+// follow it when the provider changes (the provider settings are re-read for
+// the Ollama endpoint and the Direct API's "ask before each request").
+const privacy = usePrivacyStore();
+onMounted(() => privacy.start());
+onBeforeUnmount(() => privacy.stop());
+watch(() => privacy.mode, (now, before) => { if (before) loadProviderSettings(); });
+const activeMode = computed(() => privacyModeFromState({ llm: S.llm, localProvider: localProvider.value, privacyMode: privacy.mode }));
+const panels = computed(() => privacyPanels(activeMode.value, {
+  endpoint: providerSettings.value?.ollama?.endpoint,
+  askBeforeEachRequest: providerSettings.value?.direct?.askBeforeEachRequest === true,
+}));
 
 function onLocalActivated(settings) {
   const id = settings?.activeProvider === 'ollama' ? 'ollama' : 'embedded';
@@ -167,13 +187,11 @@ const st = computed(() => {
     // The local panes have their own "Use Embedded" / "Use Ollama" buttons,
     // which save the choice in main first.
     pane: { t: c[1], d: c[2], ic: c[3], isActive: tabActive(PT), notActive: !tabActive(PT) && !isLocalTab, use: () => { store.setState({ llm: PT }); store.toast(c[1] + ' is now the active LLM provider'); } },
-    activeName: S.llm === 'local' ? localBadge(localProvider.value) : SETTINGS_ACTIVE_NAMES[S.llm],
-    sent: S.llm === 'local' ? SETTINGS_SENT_LOCAL : SETTINGS_SENT_REMOTE,
-    dest: S.llm === 'local' ? (localProvider.value === 'ollama' ? 'the Ollama server on this machine' : 'the embedded model in this app') + ' — never leaves this machine'
-      : S.llm === 'cli' ? 'the CLI’s own provider (' + ((S.cli || 'claude') === 'codex' ? 'OpenAI' : 'Anthropic') + '), under your existing CLI login'
-        : S.llm === 'openrouter' ? 'openrouter.ai over TLS → routed to ' + (S.orDefault || (S.orModels || OR_DEF)[0] || '—').split('/')[0] + ' · zero data retention on'
-          : 'api.anthropic.com over TLS — zero-retention endpoint',
-    never: SETTINGS_NEVER,
+    // Local CLI is still a prototype (epic 13); every other mode comes from main.
+    activeName: !privacy.mode && S.llm === 'cli' ? 'Local CLI' : privacyBadge(activeMode.value).label,
+    sent: panels.value.sent,
+    dest: !privacy.mode && S.llm === 'cli' ? 'the CLI’s own provider (' + ((S.cli || 'claude') === 'codex' ? 'OpenAI' : 'Anthropic') + '), under your existing CLI login' : panels.value.dest,
+    never: panels.value.never,
     tHistory: T('history'),tSummaries: T('summaries'), tBranch: T('branch'), tConfirm: T('confirm'), tRedact: T('redact'),
     langs: SETTINGS_LANGS.map(([l, cnt, on]) => ({ l, c: cnt, ic: on ? 'mdi-checkbox-marked' : 'mdi-checkbox-blank-outline', fg: on ? 'var(--om-mint)' : 'var(--om-text-muted)' })),
     themes: SETTINGS_THEMES.map(([id, l, ic]) => {
@@ -272,12 +290,12 @@ const knobStyle = (t) => ({ position: 'absolute', top: '2px', left: t.kl, width:
           <div style="display:flex;align-items:center;gap:10px"><div @click="st.tConfirm.pick" :style="toggleStyle(st.tConfirm)"><div :style="knobStyle(st.tConfirm)"></div></div><span style="font-size:.8rem;color:var(--om-text)">Show exactly what will be sent and ask before each request</span></div>
         </div>
         <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
-          <div style="border-radius:8px;padding:12px 14px;background:var(--om-tone-blue-bg);display:flex;flex-direction:column;gap:6px">
+          <div data-sent-panel :data-privacy-mode="activeMode.mode" style="border-radius:8px;padding:12px 14px;background:var(--om-tone-blue-bg);display:flex;flex-direction:column;gap:6px">
             <span style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-tone-blue-fg)">Sent per request</span>
             <div v-for="s in st.sent" :key="s" style="display:flex;gap:6px;font-size:.76rem;color:var(--om-text)"><span class="mdi mdi-arrow-right" style="color:var(--om-tone-blue-fg)"></span>{{ s }}</div>
             <span style="font-family:var(--font-mono);font-size:.66rem;color:var(--om-tone-blue-fg);margin-top:2px">To: {{ st.dest }}</span>
           </div>
-          <div style="border-radius:8px;padding:12px 14px;background:var(--om-mint-tint);display:flex;flex-direction:column;gap:6px">
+          <div data-never-panel style="border-radius:8px;padding:12px 14px;background:var(--om-mint-tint);display:flex;flex-direction:column;gap:6px">
             <span style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-mint)">Never sent</span>
             <div v-for="s in st.never" :key="s" style="display:flex;gap:6px;font-size:.76rem;color:var(--om-text)"><span class="mdi mdi-close" style="color:var(--om-mint)"></span>{{ s }}</div>
           </div>

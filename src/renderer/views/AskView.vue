@@ -161,11 +161,16 @@ watch(
           </div>
           <div v-else-if="m.kind === 'error'" data-test="ask-error" :data-kind="m.errorKind" style="display:flex;flex-direction:column;gap:10px;padding:12px 14px;border:1px solid var(--om-tone-red-border);background:var(--om-tone-red-bg);border-radius:6px;max-width:520px">
             <div style="display:flex;gap:8px;align-items:flex-start">
-              <span :class="'mdi ' + (m.errorKind === 'ollama' ? 'mdi-lan-disconnect' : m.errorKind === 'no_model' ? 'mdi-download-outline' : m.errorKind === 'generic' ? 'mdi-alert-circle-outline' : 'mdi-memory')" style="color:var(--om-tone-red-fg);font-size:1rem"></span>
+              <span :class="'mdi ' + (m.errorKind === 'ollama' ? 'mdi-lan-disconnect' : m.errorKind === 'blocked' ? 'mdi-shield-off-outline' : m.errorKind === 'no_model' ? 'mdi-download-outline' : m.errorKind === 'generic' ? 'mdi-alert-circle-outline' : 'mdi-memory')" style="color:var(--om-tone-red-fg);font-size:1rem"></span>
               <div style="display:flex;flex-direction:column;gap:3px">
                 <template v-if="m.errorKind === 'ollama'">
                   <span style="font-size:.84rem;font-weight:600;color:var(--om-tone-red-fg)">Ollama isn’t responding.</span>
                   <span style="font-size:.74rem;color:var(--om-text-value);line-height:1.5">No reply from <span style="font-family:var(--font-mono)">{{ endpoint }}</span>. Start it with <span style="font-family:var(--font-mono)">ollama serve</span>, or switch provider. Your question was not sent anywhere else.</span>
+                </template>
+                <template v-else-if="m.errorKind === 'blocked'">
+                  <span style="font-size:.84rem;font-weight:600;color:var(--om-tone-red-fg)">Blocked by the outbound guard.</span>
+                  <span data-test="ask-blocked-reason" style="font-size:.74rem;color:var(--om-text-value);line-height:1.5">{{ m.message }}</span>
+                  <span style="font-size:.7rem;color:var(--om-text-muted);line-height:1.5">Nothing was sent. Change the guard settings or the question, then ask again.</span>
                 </template>
                 <template v-else-if="m.errorKind === 'no_model'">
                   <span style="font-size:.84rem;font-weight:600;color:var(--om-tone-red-fg)">No model downloaded yet.</span>

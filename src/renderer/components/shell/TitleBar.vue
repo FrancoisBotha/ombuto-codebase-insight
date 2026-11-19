@@ -1,10 +1,11 @@
 <script setup>
 // Title bar (prototype lines 28–56).
-import { computed } from 'vue';
+import { computed, onBeforeUnmount, onMounted } from 'vue';
 import { useInsightStore } from '../../stores/insightStore.js';
 import { useRepoStore } from '../../stores/repoStore.js';
+import { usePrivacyStore } from '../../stores/privacyStore.js';
 import { shortSha } from '../../lib/indexingModel.js';
-import { localBadge } from '../../lib/localAiModel.js';
+import { privacyBadge, privacyModeFromState } from '../../lib/privacyModel.js';
 import { fetchProviderSettings } from '../../data/insightData.js';
 import logoUrl from '../../assets/logo.svg';
 
@@ -19,10 +20,16 @@ const titlebarBg = computed(() => S.tbColor || 'var(--om-titlebar)');
 fetchProviderSettings().then((settings) => {
   if (settings?.activeProvider) store.setState({ localProvider: settings.activeProvider });
 });
+// FR-075 (GUARD-007): the badge shows main's privacy mode at all times —
+// Local · Embedded, Local · Ollama, OpenRouter, Direct API or Remote · Ollama —
+// and follows PRIVACY_MODE_EVENT when the provider changes. Until main has
+// answered it is derived from the store. Local CLI (epic 13) is still a prototype.
+const privacy = usePrivacyStore();
+onMounted(() => privacy.start());
+onBeforeUnmount(() => privacy.stop());
+const badge = computed(() => privacyBadge(privacyModeFromState({ llm: S.llm, localProvider: S.localProvider, privacyMode: privacy.mode })));
 const llmBadge = computed(() =>
-  S.llm === 'local' ? localBadge(S.localProvider)
-    : S.llm === 'cli' ? 'Local CLI · ' + { claude: 'Claude Code', codex: 'Codex' }[S.cli || 'claude']
-      : S.llm === 'openrouter' ? 'OpenRouter · cloud' : 'Cloud API · opt-in',
+  !privacy.mode && S.llm === 'cli' ? 'Local CLI · ' + { claude: 'Claude Code', codex: 'Codex' }[S.cli || 'claude'] : badge.value.label,
 );
 const openPalette = () => store.setState({ pal: true, q: '', pi: 0 });
 // The repo name opens Repository Settings for that repo (epic 15 §14).
@@ -50,8 +57,8 @@ const win = (action) => window.insight?.window?.[action]?.();
         <span style="font-family:var(--font-mono);font-size:.62rem;padding:0 5px;border:1px solid rgba(255,255,255,.2);border-radius:3px;line-height:1.5">⌘K</span>
       </div>
     </div>
-    <div style="display:flex;align-items:center;gap:6px;font-size:.68rem;color:rgba(255,255,255,.65);white-space:nowrap" title="All analysis and LLM calls run on this machine">
-      <span class="mdi mdi-shield-lock-outline" style="color:var(--om-mint);font-size:.85rem"></span>
+    <div :data-privacy-mode="badge.mode" :data-remote="String(badge.remote)" style="display:flex;align-items:center;gap:6px;font-size:.68rem;color:rgba(255,255,255,.65);white-space:nowrap" :title="badge.title">
+      <span :class="'mdi mdi-' + badge.icon" :style="{ color: badge.color, fontSize: '.85rem' }"></span>
       <span data-privacy-badge>{{ llmBadge }}</span>
     </div>
     <div class="app-no-drag" style="display:flex">

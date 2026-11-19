@@ -59,10 +59,13 @@ describe('Title bar privacy badge (ASK-008)', () => {
     expect(badge(w).text()).toBe('Local · Embedded');
   });
 
-  it('keeps the remote provider labels for the other (prototype) tabs', async () => {
+  it('shows the remote mode labels (GUARD-007 FR-075) before main has answered', async () => {
     const w = await mountTitleBar();
     useInsightStore().setState({ llm: 'openrouter' });
     await nextTick();
-    expect(badge(w).text()).toBe('OpenRouter · cloud');
+    expect(badge(w).text()).toBe('OpenRouter');
+    useInsightStore().setState({ llm: 'cloud' });
+    await nextTick();
+    expect(badge(w).text()).toBe('Direct API');
   });
 });

@@ -1,0 +1,109 @@
+// Privacy badge and Settings "Sent per request" / "Never sent" panels
+// (epic 11 GUARD-007, FR-075). Pure functions over main's privacy mode
+// (PRIVACY_MODE_GET / PRIVACY_MODE_EVENT: { mode, label, remote, provider,
+// model }). The panels describe what the Ask path really sends: the question
+// and the retrieved snippets (path, blob and line range) in the prompt — after
+// the outbound guard for any remote mode — and never the API keys, the whole
+// repository or the git history.
+
+/** The modes main reports; mirrors PRIVACY_MODES in src/main/ai/aiIpc.js. */
+export const PRIVACY_MODES = Object.freeze({
+  LOCAL_EMBEDDED: 'local_embedded',
+  LOCAL_OLLAMA: 'local_ollama',
+  OPENROUTER: 'openrouter',
+  DIRECT: 'direct',
+  REMOTE_OLLAMA: 'remote_ollama',
+});
+
+const M = PRIVACY_MODES;
+const KNOWN = new Set(Object.values(M));
+const REMOTE = new Set([M.OPENROUTER, M.DIRECT, M.REMOTE_OLLAMA]);
+
+const LABELS = Object.freeze({
+  [M.LOCAL_EMBEDDED]: 'Local · Embedded',
+  [M.LOCAL_OLLAMA]: 'Local · Ollama',
+  [M.OPENROUTER]: 'OpenRouter',
+  [M.DIRECT]: 'Direct API',
+  [M.REMOTE_OLLAMA]: 'Remote · Ollama',
+});
+
+const LOCAL_TITLE = 'All analysis and LLM calls run on this machine';
+const REMOTE_TITLE = 'Questions go to a remote model after the outbound guard checks them; see "What was sent" in Settings';
+
+/** The title-bar badge for a privacy mode: { mode, label, remote, icon, title }. */
+export function privacyBadge(privacyMode) {
+  const mode = KNOWN.has(privacyMode?.mode) ? privacyMode.mode : M.LOCAL_EMBEDDED;
+  const remote = REMOTE.has(mode);
+  return {
+    mode,
+    label: LABELS[mode],
+    remote,
+    icon: remote ? 'shield-sync-outline' : 'shield-lock-outline',
+    color: remote ? 'var(--om-tone-yellow-fg)' : 'var(--om-mint)',
+    title: remote ? REMOTE_TITLE : LOCAL_TITLE,
+  };
+}
+
+const STORE_MODES = Object.freeze({ openrouter: M.OPENROUTER, cloud: M.DIRECT });
+
+/**
+ * The active privacy mode: main's (state.privacyMode) when it has answered,
+ * otherwise derived from the store's provider fields (llm, localProvider).
+ */
+export function privacyModeFromState(state) {
+  const fromMain = state?.privacyMode;
+  if (fromMain && KNOWN.has(fromMain.mode)) return fromMain;
+  const mode = STORE_MODES[state?.llm] ?? (state?.localProvider === 'ollama' ? M.LOCAL_OLLAMA : M.LOCAL_EMBEDDED);
+  return { mode, label: LABELS[mode], remote: REMOTE.has(mode), provider: null, model: null };
+}
+
+const DIRECT_HOSTS = Object.freeze({ anthropic: 'api.anthropic.com', openai: 'api.openai.com' });
+
+const SENT_LOCAL = ['Your question', 'Retrieved snippets from the indexed repository, with file path and line range'];
+const SENT_REMOTE = [
+  'Your question',
+  'Retrieved snippets (file path, blob and line range), after the outbound guard',
+  'Secrets, personal data and deny-listed terms are redacted, warned about or blocked per your guard settings',
+  'Each request is logged in "What was sent"',
+];
+const NEVER_COMMON = ['The full repository or any file not retrieved for the question', 'Git history and commit messages', 'Files matching ignored paths'];
+const NEVER_LOCAL = ['Anything over the network: the model runs on this machine', ...NEVER_COMMON];
+const NEVER_REMOTE = ['API keys: they stay in the OS keychain and are added in the main process only', ...NEVER_COMMON];
+
+function hostOf(endpoint) {
+  const text = typeof endpoint === 'string' ? endpoint.trim() : '';
+  if (!text) return '';
+  try {
+    return new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `http://${text}`).host;
+  } catch {
+    return text;
+  }
+}
+
+/**
+ * The Settings panels for a privacy mode: { sent, dest, never }.
+ * @param {object} privacyMode  main's { mode, provider, model }
+ * @param {{ endpoint?: string, askBeforeEachRequest?: boolean }} [options]  from the provider settings
+ */
+export function privacyPanels(privacyMode, { endpoint, askBeforeEachRequest = false } = {}) {
+  const mode = KNOWN.has(privacyMode?.mode) ? privacyMode.mode : M.LOCAL_EMBEDDED;
+  const model = typeof privacyMode?.model === 'string' && privacyMode.model ? privacyMode.model : '';
+  const via = model ? ` → ${model}` : '';
+  if (mode === M.LOCAL_EMBEDDED) {
+    return { sent: [...SENT_LOCAL], dest: 'the embedded model in this app — never leaves this machine', never: [...NEVER_LOCAL] };
+  }
+  if (mode === M.LOCAL_OLLAMA) {
+    return { sent: [...SENT_LOCAL], dest: 'the Ollama server on this machine — never leaves this machine', never: [...NEVER_LOCAL] };
+  }
+  const sent = [...SENT_REMOTE];
+  let dest;
+  if (mode === M.OPENROUTER) dest = `openrouter.ai over TLS${via}`;
+  else if (mode === M.DIRECT) {
+    dest = `${DIRECT_HOSTS[privacyMode?.provider] ?? DIRECT_HOSTS.anthropic} over TLS${via}`;
+    if (askBeforeEachRequest === true) sent.push('Sent only after you approve the exact payload');
+  } else {
+    const host = hostOf(endpoint);
+    dest = `the remote Ollama server${host ? ` at ${host}` : ''}${via} — through the outbound guard`;
+  }
+  return { sent, dest, never: [...NEVER_REMOTE] };
+}
