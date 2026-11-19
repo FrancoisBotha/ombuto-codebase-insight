@@ -7,8 +7,10 @@
 //   generate → END when cancelled.
 //
 // The code supplies the structure and the AI only interprets it:
-//   skeleton  the kind's skeleton builder (fixed code, injected) returns
-//             elements and edges with stable IDs tied to raw_* lines; it is
+//   skeleton  the kind's skeleton builder (fixed code: ./diagramSkeletons/ by
+//             default, or injected) returns elements and edges with stable
+//             IDs tied to raw_* lines, truncated to the run's skeleton cap
+//             (per provider class, ./diagramSkeletons/skeletonCaps.js); it is
 //             checked against the contract and hashed (SHA-256)
 //   retrieve  reads the lines behind each element and edge
 //   guard     resolves the active provider for request kind 'diagram'; a
@@ -39,7 +41,7 @@
 //   { type: 'cancelled' }                  nothing stored
 //   { type: 'error', error: {code, message} }  nothing stored
 import { disableTracing } from './askGraph.js';
-import { isAiDiagramKind, AI_DIAGRAM_KINDS } from '../../shared/diagrams/aiDiagramContract.js';
+import { isAiDiagramKind, AI_DIAGRAM_KINDS, OUTPUT_SCHEMAS } from '../../shared/diagrams/aiDiagramContract.js';
 import { DIAGRAM_NODE_STEPS, DIAGRAM_REQUEST_KIND, MAX_DIAGRAM_ATTEMPTS, DiagramError } from './diagramNodes/context.js';
 import { skeletonNode, skeletonSha256 } from './diagramNodes/skeleton.js';
 import { retrieveNode, DEFAULT_SNIPPET_LINE_BUDGET } from './diagramNodes/retrieve.js';
@@ -47,8 +49,24 @@ import { guardNode } from './diagramNodes/guard.js';
 import { generateNode } from './diagramNodes/generate.js';
 import { validateNode, afterValidate } from './diagramNodes/validate.js';
 import { storeNode } from './diagramNodes/store.js';
+import { DIAGRAM_TASKS } from './diagramNodes/prompt.js';
+import { SKELETON_BUILDERS, buildDiagramSkeleton } from './diagramSkeletons/index.js';
 
 export { DIAGRAM_NODE_STEPS, DIAGRAM_REQUEST_KIND, MAX_DIAGRAM_ATTEMPTS, DiagramError, skeletonSha256 };
+
+/**
+ * What the graph has registered per diagram kind: the task the prompt gives
+ * the model, the JSON output schema it must answer in, and the skeleton
+ * builder (null until its ticket adds it: sequence and question, AIDIAG-004).
+ */
+export const DIAGRAM_KIND_SPECS = Object.freeze(
+  Object.fromEntries(
+    AI_DIAGRAM_KINDS.map((kind) => [
+      kind,
+      Object.freeze({ task: DIAGRAM_TASKS[kind], outputSchema: OUTPUT_SCHEMAS[kind], buildSkeleton: SKELETON_BUILDERS[kind] ?? null }),
+    ]),
+  ),
+);
 
 /** The fixed nodes, in order (FR-120). */
 export const DIAGRAM_NODES = Object.freeze(['skeleton', 'retrieve', 'guard', 'generate', 'validate', 'store']);
@@ -122,6 +140,7 @@ function checkOptions(opts) {
   if (typeof getProvider !== 'function') throw new TypeError('A diagram run needs getProvider(requestKind)');
   if (opts.scopeRef !== undefined && typeof opts.scopeRef !== 'string') throw new TypeError('scopeRef must be a string');
   if (kind === 'question' && (typeof question !== 'string' || question.trim() === '')) throw new TypeError('A question diagram needs a question');
+  if (opts.skeletonCap !== undefined && !(Number.isFinite(opts.skeletonCap) && opts.skeletonCap >= 1)) throw new TypeError('skeletonCap must be a number >= 1');
 }
 
 /**
@@ -133,8 +152,10 @@ function checkOptions(opts) {
  * @property {string} [question]  for kind question
  * @property {(requestKind: 'diagram') => object|null} getProvider
  *           the local provider, or the guarded wrapper (guardedSend.providerFor({ db, requestKind })) for a remote one
- * @property {(req: {db, commitSha, kind, scopeRef, question, signal}) => object|Promise<object>} [buildSkeleton]
- *           the kind's skeleton builder (AIDIAG-003/004)
+ * @property {(req: {db, commitSha, kind, scopeRef, question, cap, signal}) => object|Promise<object>} [buildSkeleton]
+ *           the kind's skeleton builder; default buildDiagramSkeleton (./diagramSkeletons/)
+ * @property {number} [skeletonCap]  most skeleton elements: skeletonCapFor(provider)
+ *           (./diagramSkeletons/skeletonCaps.js); default the smallest (embedded) cap
  * @property {number} [snippetLineBudget]  total snippet lines in the prompt
  * @property {AbortSignal} [signal]  Cancel
  * @property {() => number} [now]  clock, unix seconds
@@ -148,7 +169,9 @@ function checkOptions(opts) {
  */
 export async function* streamDiagram(opts) {
   checkOptions(opts);
-  const { db, commitSha, kind, getProvider, buildSkeleton, signal } = opts;
+  const { db, commitSha, kind, getProvider, signal } = opts;
+  const buildSkeleton = opts.buildSkeleton === undefined ? buildDiagramSkeleton : opts.buildSkeleton;
+  const skeletonCap = opts.skeletonCap;
   const scopeRef = opts.scopeRef ?? '';
   const question = kind === 'question' ? opts.question.trim() : null;
   const now = opts.now ?? (() => Math.floor(Date.now() / 1000));
@@ -167,7 +190,7 @@ export async function* streamDiagram(opts) {
     const stream = await graph.stream(input, {
       streamMode: ['custom', 'updates'],
       ...(signal ? { signal } : {}),
-      configurable: { diagram: { db, getProvider, buildSkeleton, now, snippetLineBudget, run } },
+      configurable: { diagram: { db, getProvider, buildSkeleton, skeletonCap, now, snippetLineBudget, run } },
     });
     for await (const [mode, chunk] of stream) {
       if (mode === 'custom') yield chunk;

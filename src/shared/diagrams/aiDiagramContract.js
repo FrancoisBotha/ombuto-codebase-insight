@@ -17,8 +17,13 @@
 //               computed diagram id (annotation), a module scope; '' = repo
 //     elements  Element[]
 //     edges     Edge[]
+//     title?        what the prompt calls the diagram (AIDIAG-003)
+//     completeness? { unit, shown, total, cap, truncated, edgesShown, edgesTotal }:
+//                   what the per-provider skeleton cap kept (AIDIAG-003)
 //   }
-// Element: { id, kind, label, path, startLine, endLine }
+//   title and completeness are not part of the skeleton hash.
+// Element: { id, kind, label, detail?, path, startLine, endLine }
+//     detail    optional short facts for the prompt (file count, image, packages)
 //     id        stable string ID, unique across elements and edges, derived
 //               from the code (e.g. 'module:src/auth'), never from the model
 //     kind      module | function | route | participant | infra | external |

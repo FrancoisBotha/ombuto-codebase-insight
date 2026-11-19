@@ -2,16 +2,19 @@
 // skeleton (IDs, kinds, code names, lines) and the snippets behind it, and is
 // told to answer with JSON in the kind's output schema, using only the IDs
 // given. Repo content can carry prompt injection, so the snippets are marked
-// as data.
+// as data. The task and output schema of each kind are registered with the
+// graph as DIAGRAM_KIND_SPECS (../diagramGraph.js). When the skeleton was cut
+// to the provider's cap, the prompt says how much of it is shown.
 import { outputSchemaFor, MAX_ANNOTATION_NOTES } from '../../../shared/diagrams/aiDiagramContract.js';
 
-const TASKS = Object.freeze({
+/** The task the model is given, per diagram kind. */
+export const DIAGRAM_TASKS = Object.freeze({
   sequence:
     'Turn this call path into a sequence diagram: choose the participants, order the messages, merge or drop helper calls, and label each message and its return. Participants are element IDs; messages are edge IDs.',
-  c4: 'Group the modules and infrastructure nodes into C4 containers: give each container a new id, a name, a short description and the element IDs it holds. List the external systems you keep (element IDs) and the relationships between containers and external systems, with short labels.',
+  c4: 'Group the modules (kind module) and infrastructure nodes (kind infra) into C4 containers: give each container a new id, a name, a short description, its technology and the element IDs it holds. List the external systems (kind external) you keep by element ID, and the relationships between containers and external systems (from and to are container ids or element IDs), with short labels. The uses edges show which module calls which external system.',
   domain:
     'Group the modules into named domains: give each domain a new id, a short name, a one-line description and the element IDs it holds. Put every module in exactly one domain; leave out a module you cannot place and it will be shown as Unassigned.',
-  annotation: `Write a one-sentence caption for this diagram and notes on at most ${MAX_ANNOTATION_NOTES} of its elements or edges that a newcomer should look at first. Each note targets an element or edge ID.`,
+  annotation: `The skeleton is a computed diagram; do not change it. Write a one-sentence caption for this diagram and notes on at most ${MAX_ANNOTATION_NOTES} of its elements or edges that a newcomer should look at first. Each note targets an element or edge ID.`,
   question:
     'Pick the elements and edges that answer the question, and label them. Cite the lines that support each element as citations [{"path", "startLine", "endLine"}].',
 });
@@ -27,7 +30,13 @@ export function buildSystemMessage(kind) {
 }
 
 function elementLine(e) {
-  return JSON.stringify({ id: e.id, kind: e.kind, label: e.label, at: `${e.path}:${e.startLine}-${e.endLine}` });
+  return JSON.stringify({ id: e.id, kind: e.kind, label: e.label, ...(e.detail ? { detail: e.detail } : {}), at: `${e.path}:${e.startLine}-${e.endLine}` });
+}
+
+/** 'Showing 40 of 112 modules (the largest); the rest are left out to fit this model.' or null. */
+export function truncationLine(completeness) {
+  if (!completeness?.truncated) return null;
+  return `Showing ${completeness.shown} of ${completeness.total} ${completeness.unit ?? 'elements'} (the largest); the rest are left out to fit this model.`;
 }
 
 function edgeLine(e) {
@@ -35,8 +44,11 @@ function edgeLine(e) {
 }
 
 export function buildUserMessage({ kind, question, skeleton, snippets = [] }) {
-  const parts = [`Task: ${TASKS[kind]}`];
+  const parts = [`Task: ${DIAGRAM_TASKS[kind]}`];
   if (question) parts.push(`Question: ${question}`);
+  if (skeleton.title) parts.push(`Diagram: ${skeleton.title}`);
+  const truncated = truncationLine(skeleton.completeness);
+  if (truncated) parts.push(truncated);
   parts.push('Skeleton elements:', ...skeleton.elements.map(elementLine));
   parts.push('Skeleton edges:', ...(skeleton.edges.length ? skeleton.edges.map(edgeLine) : ['(none)']));
   if (snippets.length) {
