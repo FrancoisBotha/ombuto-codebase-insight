@@ -36,6 +36,10 @@
 // prototype shortcuts work while this screen is open: ⌘⇧M, ⌘⇧S, ⌘⇧P and ⌘C
 // (Ctrl on Windows and Linux; ⌘C leaves a text selection or a field alone).
 // Nothing here makes a network request.
+// AI-assisted diagrams (AIDIAG-008, NFR-036; models with `aiAssisted`) get an
+// AI-assisted header comment in .mmd / .puml / Copy Mermaid
+// (src/shared/diagrams/aiMarker.js) and a footer note in .svg and .png
+// (diagramSvg); computed diagrams export as before.
 //
 // "+ Generate diagram" (FR-118, CDIAG-011) opens
 // src/renderer/components/diagrams/GenerateDiagramDialog.vue: pick a type and
@@ -50,8 +54,8 @@ import { fetchDiagramList, fetchDiagram, exportDiagram, copyDiagramText } from '
 import { tabs } from '../lib/viewHelpers.js';
 import { layoutDiagram } from '../lib/moduleLayout.js';
 import { DIAGRAM_TYPES, DIAGRAM_LABELS, DIAGRAM_KIND, DEFAULT_GIT_COMMITS, GIT_GRAPH_MAX_COMMITS, importHops, gitCommitLimit } from '../../shared/diagrams/diagramModel.js';
-import { toMermaid, toPlantUml } from '../../shared/diagrams/diagramSource.js';
 import { exportMenu, exportFileName, exportShortcut } from '../../shared/diagrams/diagramExport.js';
+import { exportSource } from '../../shared/diagrams/aiMarker.js';
 import { diagramSvg, svgToPng } from '../lib/diagramSvg.js';
 import { truncationNotice } from '../lib/generateDiagramModel.js';
 import GenerateDiagramDialog from '../components/diagrams/GenerateDiagramDialog.vue';
@@ -168,7 +172,7 @@ const countChoices = gitCountChoices();
 const pickCount = (e) => { gitCount.value = gitCommitLimit(e.target.value); };
 const countTitle = `Commits to show, newest first (at most ${GIT_GRAPH_MAX_COMMITS}, the git graph cap)`;
 const elementCount = (m) => (m.kind === 'box' ? (m.boxes?.length ?? 0) : (m.nodes?.length ?? 0));
-const mermaid = computed(() => (model.value ? toMermaid(model.value).text : ''));
+const mermaid = computed(() => (model.value ? exportSource(model.value, 'mermaid') : ''));
 const footer = computed(() => (model.value && model.value.available !== false ? completenessNotes(model.value) : []));
 
 const header = computed(() => {
@@ -320,7 +324,7 @@ const toggleExport = () => store.setState((s) => ({ exportOpen: !s.exportOpen })
 /** The file contents for a format: text for .mmd / .puml / .svg, PNG bytes rasterised from the SVG. */
 async function exportData(m, format) {
   if (format === 'mmd') return mermaid.value;
-  if (format === 'puml') return toPlantUml(m).text;
+  if (format === 'puml') return exportSource(m, 'plantuml');
   const pic = diagramSvg(m, { layout: layout.value });
   if (!pic) return null;
   if (format === 'svg') return pic.svg;

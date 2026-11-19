@@ -17,8 +17,15 @@ import { buildBoxView, HEADER_HEIGHT, ROW_HEIGHT, clip } from './boxDiagramModel
 import { buildGraphView } from './graphDiagramModel.js';
 import { buildGitView, GIT_ROW_HEIGHT } from './gitDiagramModel.js';
 import { PNG_SCALE } from '../../shared/diagrams/diagramExport.js';
+import { aiAssistedInfo, aiMarkerText } from '../../shared/diagrams/aiMarker.js';
 
 const PAD = 20;
+
+/** Height of the AI-assisted footer band added under AI-assisted drawings (AIDIAG-008). */
+export const AI_FOOTER_HEIGHT = 28;
+const AI_FOOTER_FONT_SIZE = 10;
+/** Rough monospace advance at AI_FOOTER_FONT_SIZE, so the picture is wide enough for the note. */
+const AI_FOOTER_CHAR_WIDTH = 6.2;
 const FALLBACK_PAINT = '#888888';
 const FALLBACK_MONO = "'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace";
 
@@ -296,8 +303,14 @@ export function diagramSvg(model, { layout = null, readVar = documentVar } = {})
   } else {
     return null;
   }
-  const width = Math.max(1, Math.ceil(drawing.width + 2 * PAD));
-  const height = Math.max(1, Math.ceil(drawing.height + 2 * PAD));
+  const note = aiMarkerText(aiAssistedInfo(model));
+  const drawingHeight = Math.max(1, Math.ceil(drawing.height + 2 * PAD));
+  let width = Math.max(1, Math.ceil(drawing.width + 2 * PAD));
+  let height = drawingHeight;
+  if (note) {
+    width = Math.max(width, Math.ceil([...note].length * AI_FOOTER_CHAR_WIDTH + 2 * PAD));
+    height += AI_FOOTER_HEIGHT;
+  }
   const svg = [
     '<?xml version="1.0" encoding="UTF-8"?>\n',
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`,
@@ -305,9 +318,21 @@ export function diagramSvg(model, { layout = null, readVar = documentVar } = {})
     markerDefs(paint),
     el('rect', { x: 0, y: 0, width, height, fill: paint('var(--om-inset)') }),
     `<g transform="translate(${PAD} ${PAD})">${drawing.body}</g>`,
+    note ? aiFooter(note, { width, y: drawingHeight }, paint, font) : '',
     '</svg>\n',
   ].join('');
   return { svg, width, height };
+}
+
+/**
+ * The AI-assisted footer note (AIDIAG-008, NFR-036): a rule and one line of
+ * escaped plain text under the drawing, in the AI colour.
+ */
+function aiFooter(note, { width, y }, paint, font) {
+  return `<g data-ai-footer="true">${[
+    el('line', { x1: 0, x2: width, y1: y, y2: y, stroke: paint('var(--om-border)') }),
+    el('text', { x: PAD, y: y + AI_FOOTER_HEIGHT / 2 + 4, 'font-family': font, 'font-size': AI_FOOTER_FONT_SIZE, fill: paint('var(--ai, #a5b4fc)') }, escapeXml(note)),
+  ].join('')}</g>`;
 }
 
 /** The PNG size for a drawing at `scale` (2x by default), at least 1px each way. */
