@@ -4,14 +4,16 @@
 // the latest answer and folds worker events into the run model
 // (src/renderer/lib/indexingModel.js). Welcome, Indexing, the title bar, the
 // sidebar and the status bar all read from here, including the health score
-// for the sidebar pill and Welcome's recent rows (epic 5 FR-032).
+// for the sidebar pill and Welcome's recent rows (epic 5 FR-032), plus each
+// recent's change status (epic 14 FR-090) and the incremental re-analysis
+// behind ⌘R and the sidebar refresh.
 import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
 import { WORKER_MSG } from '../../shared/ipcChannels.js';
 import { useInsightStore } from './insightStore.js';
 import {
   checkGit, listRecents, removeRecent, openRepoDialog, openRepoPath, openDroppedFolder,
-  refreshRepo, getRepoInfo, getRunStatus, onRunEvent, getHealthScore,
+  refreshRepo, reanalyseRepo, getRepoInfo, getRunStatus, onRunEvent, getHealthScore, getChangeSummary,
 } from '../data/insightData.js';
 import { emptyRun, runFromStatus, applyRunEvent, overallProgress, canExplore, readyItems } from '../lib/indexingModel.js';
 import { historyIssue } from '../lib/historyModel.js';
@@ -43,6 +45,8 @@ export const useRepoStore = defineStore('repo', () => {
   const score = ref(null);
   /** repoId → HealthScore|null for the recents (Welcome chips). */
   const recentScores = ref({});
+  /** repoId → ChangeSummary|null for the recents (Welcome "1 new critical", epic 14 FR-090). */
+  const recentChanges = ref({});
 
   const gitMissing = computed(() => git.value !== null && !git.value.available);
   const canOpen = computed(() => !gitMissing.value && !busy.value);
@@ -106,6 +110,7 @@ export const useRepoStore = defineStore('repo', () => {
   async function loadRecents() {
     recents.value = (await listRecents()) || [];
     loadRecentScores(recents.value);
+    loadRecentChanges(recents.value);
     return recents.value;
   }
 
@@ -114,6 +119,13 @@ export const useRepoStore = defineStore('repo', () => {
     const entries = await Promise.all(list.map(async (e) => [e.repoId, await getHealthScore(e.repoId)]));
     recentScores.value = Object.fromEntries(entries);
     return recentScores.value;
+  }
+
+  /** What changed at each recent's last analysis (Welcome rows); null without a snapshot. */
+  async function loadRecentChanges(list) {
+    const entries = await Promise.all(list.map(async (e) => [e.repoId, await getChangeSummary(e.repoId)]));
+    recentChanges.value = Object.fromEntries(entries);
+    return recentChanges.value;
   }
 
   /** Welcome screen data: git availability and the recents list. */
@@ -182,12 +194,12 @@ export const useRepoStore = defineStore('repo', () => {
   /** FR-001: a folder dropped on the Welcome drop zone. */
   const openDropped = (file) => guardedOpen(() => openDroppedFolder(file));
 
-  /** Sidebar footer refresh and ⌘R: full re-run of the open repo. */
-  async function refresh() {
+  /** Starts a run with `call` and shows its progress on Indexing (which lands on Overview when it ends). */
+  async function startRun(call) {
     if (!repo.value || busy.value) return null;
     busy.value = true;
     try {
-      const result = await refreshRepo();
+      const result = await call();
       if (!result?.ok) {
         insight.toast(result?.message || 'Could not re-analyse the repository.');
         return result;
@@ -201,6 +213,16 @@ export const useRepoStore = defineStore('repo', () => {
       busy.value = false;
     }
   }
+
+  /** Full re-run of the open repo (Analyse buttons, Repository Settings, the exclusion toast). */
+  const refresh = () => startRun(refreshRepo);
+
+  /**
+   * ⌘R and the sidebar refresh (epic 14 FR-090): incremental re-analysis of
+   * the open repo at its current HEAD. Main refuses mid-run ('busy'); the
+   * refusal is toasted.
+   */
+  const reanalyse = () => startRun(reanalyseRepo);
 
   /** FR-003: Remove from recents (deletes that repo's insight.db folder). */
   async function remove(repoId) {
@@ -222,9 +244,9 @@ export const useRepoStore = defineStore('repo', () => {
   }
 
   return {
-    repo, info, run, git, recents, openError, busy, score, recentScores,
+    repo, info, run, git, recents, openError, busy, score, recentScores, recentChanges,
     gitMissing, canOpen, progress, exploring, ready, indexing,
     start, stop, loadWelcome, loadInfo, loadScore, loadRecents, ensureRun, setOpened,
-    openDialog, openPath, openDropped, refresh, remove,
+    openDialog, openPath, openDropped, refresh, reanalyse, remove,
   };
 });

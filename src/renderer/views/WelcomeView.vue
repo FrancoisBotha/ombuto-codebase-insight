@@ -1,10 +1,12 @@
 <script setup>
 // Welcome screen (prototype lines 134–180) on real data (epic 1 FR-001..FR-003):
 // native folder dialog, drop zone, git check and recents from the preload bridge,
-// with each recent's real health score chip (epic 5 FR-032).
+// with each recent's real health score chip (epic 5 FR-032) and what changed at
+// its last analysis, e.g. "1 new critical" (epic 14 FR-090).
 import { computed, onMounted } from 'vue';
 import { useRepoStore } from '../stores/repoStore.js';
 import { formatRelative } from '../lib/indexingModel.js';
+import { changeStatus } from '../lib/trendModel.js';
 import OmButton from '../components/ds/OmButton.vue';
 import logoUrl from '../assets/logo.svg';
 
@@ -27,6 +29,7 @@ const recents = computed(() =>
     path: e.path,
     lang: '',
     chip: chipFor(repoStore.recentScores[e.repoId]),
+    change: changeStatus(repoStore.recentChanges[e.repoId]),
     when: e.lastAnalysedAt ? 'Analysed ' + formatRelative(e.lastAnalysedAt) : 'Not analysed yet',
     status: 'Opened ' + formatRelative(e.lastOpenedAt),
     statusFg: 'var(--om-text-muted)',
@@ -89,6 +92,7 @@ onMounted(() => repoStore.loadWelcome());
             </div>
             <div style="display:flex;flex-direction:column;align-items:flex-end;gap:2px">
               <span style="font-size:.7rem;color:var(--om-text-label)">{{ r.when }}</span>
+              <span v-if="r.change" data-change-status :data-tone="r.change.tone" title="Change at the last analysis" :style="{ fontSize: '.68rem', fontWeight: 500, color: r.change.fg }">{{ r.change.text }}</span>
               <span :style="{ fontSize: '.65rem', color: r.statusFg }">{{ r.status }}</span>
             </div>
             <button class="om-ghost-icon" title="Remove from recents" @click.stop="r.remove"><span class="mdi mdi-close"></span></button>

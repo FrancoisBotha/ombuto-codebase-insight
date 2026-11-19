@@ -5,13 +5,18 @@
 // query for HEAD. The thresholds toggle (10/20 or 15/30, S.cxTh) re-queries and
 // re-colours the screen and is persisted in main's electron-store settings
 // (FR-014). The detail's Open File opens Files at the function's lines (FR-017).
-// Metrics the schema doesn't carry (MI, Ret, Cov, Halstead) and the history
-// ones (Δ 30d, Rising, the 12-month trend) show "—" / "Not measured"; AI
-// refactoring candidates stay empty (epic 2 §3, out of scope).
+// Metrics the schema doesn't carry (MI, Ret, Cov, Halstead) and the 12-month
+// trend (no back-fill, epic 14 §3) show "—" / "Not measured"; AI refactoring
+// candidates stay empty (epic 2 §3, out of scope). The Δ column and the Rising
+// filter compare each function's cyclomatic complexity with the previous
+// snapshot (epic 14 FR-089, trends:complexity); Rising lists every function
+// whose complexity rose, largest rise first. With a single snapshot Δ is "—"
+// and Rising stays disabled.
 import { computed, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
-import { fetchComplexity, loadThresholds, saveThresholds } from '../data/insightData.js';
+import { fetchComplexity, fetchComplexityDeltas, loadThresholds, saveThresholds } from '../data/insightData.js';
 import { SEV } from '../lib/constants.js';
+import { TREND_START_NOTE, complexityDeltaCell } from '../lib/trendModel.js';
 import OmButton from '../components/ds/OmButton.vue';
 import OmBadge from '../components/ds/OmBadge.vue';
 
@@ -33,6 +38,8 @@ const limits = computed(() => {
 });
 
 const res = ref(null);
+/** trends:complexity answer (every function's Δ versus the previous snapshot), or null. */
+const deltas = ref(null);
 const loading = ref(true);
 let ready = false;
 let requested = null;
@@ -43,13 +50,15 @@ async function load() {
   requested = preset.value;
   const { warn, critical } = limits.value;
   let r = null;
+  let d = null;
   try {
-    r = await fetchComplexity({ warn, critical, limit: TABLE_LIMIT });
+    [r, d] = await Promise.all([fetchComplexity({ warn, critical, limit: TABLE_LIMIT }), fetchComplexityDeltas()]);
   } catch {
     r = null;
   }
   if (s !== seq) return;
   res.value = r;
+  deltas.value = d;
   loading.value = false;
 }
 
@@ -135,26 +144,49 @@ const cx = computed(() => {
     tip: m.functions + ' functions · max CC ' + m.maxCc,
   }));
 
-  const all = R.topFunctions.map((f) => ({
+  // FR-089: Δ versus the previous snapshot, by symbol id (current commit's symbols).
+  const D = deltas.value?.hasTrend ? deltas.value : null;
+  const deltaBy = new Map((D?.functions ?? []).map((d) => [d.symbolId, d]));
+  const shape = (f) => ({
     ...f,
     file: f.path.split('/').pop(),
     dir: f.path.split('/').slice(0, -1).join('/') || '.',
-    range: f.startLine + '–' + f.endLine,
+    range: f.endLine == null ? String(f.startLine) : f.startLine + '–' + f.endLine,
     b: band(f.cyclomatic),
-  }));
-  const counts = { all: all.length, critical: all.filter((f) => f.b === 'critical').length, warning: all.filter((f) => f.b === 'warning').length };
-  const cf = counts[S.cxF] !== undefined ? S.cxF : 'all';
-  const fns = all.filter((f) => cf === 'all' || f.b === cf);
-  const sel = all.find((f) => f.symbolId === S.cxSel) || fns[0] || all[0];
-  const maxCc = Math.max(1, ...all.map((f) => f.cyclomatic));
+    d: complexityDeltaCell(D ? deltaBy.get(f.symbolId) ?? null : null, D?.previous ?? null),
+  });
+  const all = R.topFunctions.map(shape);
+  const top = new Map(all.map((f) => [f.symbolId, f]));
+  // Rising: every function whose complexity rose (not only the most complex),
+  // largest rise first; functions outside the table carry what the delta row has.
+  const rising = (D?.functions ?? [])
+    .filter((d) => d.rising)
+    .map((d) => top.get(d.symbolId) ?? shape({
+      symbolId: d.symbolId, name: d.name, qualifiedName: d.qualifiedName, kind: d.kind, path: d.path,
+      startLine: d.startLine, endLine: null, lines: null, cyclomatic: d.cyclomatic, cognitive: d.cognitive, maxNesting: null, params: null,
+    }));
+  const counts = {
+    all: all.length, critical: all.filter((f) => f.b === 'critical').length, warning: all.filter((f) => f.b === 'warning').length,
+    rising: D ? D.rising : null,
+  };
+  const cf = counts[S.cxF] !== undefined && counts[S.cxF] !== null ? S.cxF : 'all';
+  const fns = cf === 'rising' ? rising : all.filter((f) => cf === 'all' || f.b === cf);
+  const sel = [...all, ...rising].find((f) => f.symbolId === S.cxSel) || fns[0] || all[0];
+  const maxCc = Math.max(1, ...all.map((f) => f.cyclomatic), ...rising.map((f) => f.cyclomatic));
 
-  const filters = [['all', 'All'], ['critical', 'Critical'], ['warning', 'Warning']].map(([k, l]) => ({
-    k, l, n: String(counts[k]),
-    bg: cf === k ? 'var(--om-mint-tint-strong)' : 'transparent',
-    fg: cf === k ? 'var(--om-mint)' : 'var(--om-text-muted)',
-    bd: cf === k ? 'rgba(109,212,160,.35)' : 'var(--om-border)',
-    pick: () => store.setState({ cxF: k }),
-  }));
+  const filters = [['all', 'All'], ['critical', 'Critical'], ['warning', 'Warning'], ['rising', 'Rising']].map(([k, l]) => {
+    const enabled = counts[k] !== null;
+    return {
+      k, l, enabled, n: enabled ? String(counts[k]) : DASH,
+      tip: enabled ? (k === 'rising' ? 'Functions whose cyclomatic complexity rose since the previous snapshot' : null) : TREND_START_NOTE,
+      bg: cf === k ? 'var(--om-mint-tint-strong)' : 'transparent',
+      fg: cf === k ? 'var(--om-mint)' : enabled ? 'var(--om-text-muted)' : 'var(--om-text-placeholder)',
+      bd: cf === k ? 'rgba(109,212,160,.35)' : 'var(--om-border)',
+      pick: () => {
+        if (enabled) store.setState({ cxF: k });
+      },
+    };
+  });
 
   return {
     ...base,
@@ -164,12 +196,15 @@ const cx = computed(() => {
       key: f.symbolId,
       w: Math.min(100, (f.cyclomatic / maxCc) * 100) + '%',
       bar: fcol(f.b), sev: SEV[f.b].label, tone: SEV[f.b].tone,
+      nest: f.maxNesting ?? DASH,
+      par: f.params ?? DASH,
       nestFg: f.maxNesting >= 5 ? 'var(--om-warning)' : 'var(--om-text-value)',
       parFg: f.params >= 5 ? 'var(--om-warning)' : 'var(--om-text-value)',
       selected: f.symbolId === sel.symbolId,
       pick: () => store.setState({ cxSel: f.symbolId }),
     })),
     empty: fns.length === 0,
+    emptyText: cf === 'rising' ? 'No function’s complexity rose since the previous snapshot.' : 'No functions in this band at the current thresholds.',
     sel: {
       fn: sel.name, path: sel.path, lines: sel.range,
       tip: (sel.qualifiedName || sel.name) + ' · ' + sel.kind,
@@ -252,24 +287,23 @@ const GRID = 'minmax(0,1.2fr) minmax(0,1.2fr) 110px 40px 40px 46px 34px 40px 50p
     <div style="flex-shrink:0;background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;overflow:hidden">
       <div style="display:flex;align-items:center;gap:8px;padding:12px 16px;flex-wrap:wrap">
         <span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);margin-right:auto">Most Complex Functions</span>
-        <button v-for="f in cx.filters" :key="f.k" :data-filter="f.k" @click="f.pick" :style="{ display: 'flex', alignItems: 'center', gap: '6px', fontFamily: 'inherit', fontSize: '.7rem', fontWeight: 500, padding: '3px 10px', borderRadius: '999px', cursor: 'pointer', background: f.bg, color: f.fg, border: '1px solid ' + f.bd }">{{ f.l }}<span style="font-family:var(--font-mono);font-size:.62rem;opacity:.75">{{ f.n }}</span></button>
-        <button data-filter="rising" disabled title="Not measured" style="display:flex;align-items:center;gap:6px;font-family:inherit;font-size:.7rem;font-weight:500;padding:3px 10px;border-radius:999px;cursor:not-allowed;background:transparent;color:var(--om-text-placeholder);border:1px solid var(--om-border);opacity:.6">Rising<span style="font-family:var(--font-mono);font-size:.62rem;opacity:.75">—</span></button>
+        <button v-for="f in cx.filters" :key="f.k" :data-filter="f.k" :disabled="!f.enabled" :title="f.tip" @click="f.pick" :style="{ display: 'flex', alignItems: 'center', gap: '6px', fontFamily: 'inherit', fontSize: '.7rem', fontWeight: 500, padding: '3px 10px', borderRadius: '999px', cursor: f.enabled ? 'pointer' : 'not-allowed', opacity: f.enabled ? 1 : 0.6, background: f.bg, color: f.fg, border: '1px solid ' + f.bd }"><span v-if="f.k === 'rising'" class="mdi mdi-trending-up"></span>{{ f.l }}<span style="font-family:var(--font-mono);font-size:.62rem;opacity:.75">{{ f.n }}</span></button>
       </div>
-      <div data-cx-head :style="{ display: 'grid', gridTemplateColumns: GRID }" style="gap:10px;padding:6px 16px;border-top:1px solid var(--om-border);font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)"><span>Function</span><span>File</span><span>Cyclomatic</span><span style="text-align:right" title="Cognitive complexity">Cog</span><span style="text-align:right" title="Max nesting depth">Nest</span><span style="text-align:right" title="Parameter count">Params</span><span style="text-align:right" title="Return points · Not measured">Ret</span><span style="text-align:right" title="Maintainability index · Not measured">MI</span><span style="text-align:right" title="Not measured">Δ 30d</span><span style="text-align:right" title="Test coverage · Not measured">Cov</span><span>Severity</span></div>
+      <div data-cx-head :style="{ display: 'grid', gridTemplateColumns: GRID }" style="gap:10px;padding:6px 16px;border-top:1px solid var(--om-border);font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)"><span>Function</span><span>File</span><span>Cyclomatic</span><span style="text-align:right" title="Cognitive complexity">Cog</span><span style="text-align:right" title="Max nesting depth">Nest</span><span style="text-align:right" title="Parameter count">Params</span><span style="text-align:right" title="Return points · Not measured">Ret</span><span style="text-align:right" title="Maintainability index · Not measured">MI</span><span style="text-align:right" title="Cyclomatic change since the previous snapshot">Δ</span><span style="text-align:right" title="Test coverage · Not measured">Cov</span><span>Severity</span></div>
       <div v-for="r in cx.rows" :key="r.key" data-cx-row :data-selected="String(r.selected)" @click="r.pick" v-hover="'background:var(--om-card-raised)'" :style="{ display: 'grid', gridTemplateColumns: GRID, gap: '10px', padding: '7px 16px', borderTop: '1px solid var(--om-border)', alignItems: 'center', fontFamily: 'var(--font-mono)', fontSize: '.72rem', cursor: 'pointer', background: r.selected ? 'var(--om-mint-tint)' : 'transparent' }">
         <span data-col="fn" :title="(r.qualifiedName || r.name) + ' · ' + r.kind" style="color:var(--om-text-strong);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ r.name }}()</span>
         <div data-col="file" :title="r.path" style="min-width:0;display:flex;flex-direction:column"><span style="color:var(--om-text-value);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ r.file }}</span><span style="font-size:.6rem;color:var(--om-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ r.dir }} · {{ r.range }}</span></div>
         <span style="display:flex;align-items:center;gap:6px"><span data-col="cc" style="width:22px;text-align:right;color:var(--om-text-strong)">{{ r.cyclomatic }}</span><span style="flex:1;height:5px;border-radius:2px;background:var(--om-inset);overflow:hidden"><span :style="{ display: 'block', height: '100%', width: r.w, background: r.bar }"></span></span></span>
         <span data-col="cog" style="text-align:right;color:var(--om-text-value)">{{ r.cognitive }}</span>
-        <span data-col="nest" :style="{ textAlign: 'right', color: r.nestFg }">{{ r.maxNesting }}</span>
-        <span data-col="params" :style="{ textAlign: 'right', color: r.parFg }">{{ r.params }}</span>
+        <span data-col="nest" :style="{ textAlign: 'right', color: r.nestFg }">{{ r.nest }}</span>
+        <span data-col="params" :style="{ textAlign: 'right', color: r.parFg }">{{ r.par }}</span>
         <span data-col="ret" title="Not measured" style="text-align:right;color:var(--om-text-muted)">—</span>
         <span data-col="mi" title="Not measured" style="text-align:right;color:var(--om-text-muted)">—</span>
-        <span data-col="delta" title="Not measured" style="text-align:right;color:var(--om-text-muted)">—</span>
+        <span data-col="delta" :title="r.d.tip" :style="{ textAlign: 'right', color: r.d.fg }">{{ r.d.text }}</span>
         <span data-col="cov" title="Not measured" style="text-align:right;color:var(--om-text-muted)">—</span>
         <span data-col="sev"><OmBadge kind="flag" :tone="r.tone">{{ r.sev }}</OmBadge></span>
       </div>
-      <div v-if="cx.empty" style="padding:24px;text-align:center;font-size:.76rem;color:var(--om-text-muted);border-top:1px solid var(--om-border)">No functions in this band at the current thresholds.</div>
+      <div v-if="cx.empty" style="padding:24px;text-align:center;font-size:.76rem;color:var(--om-text-muted);border-top:1px solid var(--om-border)">{{ cx.emptyText }}</div>
     </div>
     <div style="flex-shrink:0;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr);gap:14px">
       <div data-cx-detail style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:12px 16px 14px;display:flex;flex-direction:column;gap:10px;min-width:0">
@@ -283,7 +317,7 @@ const GRID = 'minmax(0,1.2fr) minmax(0,1.2fr) 110px 40px 40px 46px 34px 40px 50p
       </div>
       <div style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:12px 16px 14px;display:flex;flex-direction:column;gap:8px;min-width:0">
         <div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Over {{ cx.crit }} · 12 Months</span><span title="Not measured" style="font-family:var(--font-mono);font-size:.7rem;color:var(--om-text-muted)">—</span></div>
-        <div style="flex:1;min-height:54px;display:flex;align-items:center;justify-content:center;font-size:.72rem;color:var(--om-text-muted);text-align:center">Not measured · the trend arrives with history analysis.</div>
+        <div style="flex:1;min-height:54px;display:flex;align-items:center;justify-content:center;font-size:.72rem;color:var(--om-text-muted);text-align:center">Not measured · trends start from the first analysed snapshot; earlier history is not back-filled.</div>
       </div>
       <div data-ai-candidates style="border:1px dashed var(--ai-line);background:var(--ai-bg);border-radius:8px;padding:12px 16px 14px;display:flex;flex-direction:column;gap:8px;min-width:0">
         <span style="display:flex;align-items:center;gap:4px;font-size:.6rem;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--ai)"><span class="mdi mdi-creation"></span>Refactoring candidates · AI</span>

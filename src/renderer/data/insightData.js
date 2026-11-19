@@ -46,6 +46,25 @@ export const openDroppedFolder = (file) =>
 export const refreshRepo = () =>
   bridge()?.repo?.refresh() ?? Promise.resolve({ ok: false, reason: 'no-bridge', message: NO_BRIDGE });
 
+/**
+ * Incremental re-analysis of the open repo at its current HEAD (epic 14
+ * FR-090: ⌘R, the sidebar refresh). Progress arrives on onRunEvent; main
+ * answers { ok: false, reason: 'busy' } while the repo is being analysed.
+ */
+export const reanalyseRepo = () =>
+  bridge()?.repo?.reanalyse?.() ?? Promise.resolve({ ok: false, reason: 'no-bridge', message: NO_BRIDGE });
+
+/**
+ * FR-090: what changed at a repo's last analysis (Welcome recent rows, e.g.
+ * "1 new critical"). No argument: the open repo; a repoId: that recent. Null
+ * without a snapshot, a bridge, or on an IPC error.
+ */
+export const getChangeSummary = (repoId) => {
+  const fn = bridge()?.repo?.changeSummary;
+  if (typeof fn !== 'function') return Promise.resolve(null);
+  return Promise.resolve(repoId === undefined ? fn() : fn(repoId)).then((r) => r ?? null, () => null);
+};
+
 /** Title bar / sidebar / status bar facts for the open repo, or null. */
 export const getRepoInfo = () => bridge()?.repo?.info() ?? Promise.resolve(null);
 
@@ -649,6 +668,33 @@ export const fetchRisks = (options) => (options === undefined ? overviewCall('ri
  */
 export const fetchTopHotspots = (options) =>
   options === undefined ? overviewCall('topHotspots') : overviewCall('topHotspots', options);
+
+// --- Trends versus the previous snapshot: read-only IPC (epic 14 FR-089) -------
+// Shapes in src/main/queries/trendQueries.js. Without a previous snapshot the
+// queries answer hasTrend: false; null when the bridge is absent or a query fails.
+
+async function trendCall(name, ...args) {
+  const fn = bridge()?.trends?.[name];
+  if (typeof fn !== 'function') return null;
+  try {
+    return (await fn(...args)) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** FR-089: health score and sub-score deltas, or null. */
+export const fetchHealthTrend = () => trendCall('health');
+
+/** FR-089: new and resolved risks, or null. */
+export const fetchRiskChanges = () => trendCall('risks');
+
+/**
+ * FR-089: per-function complexity deltas (Complexity Δ and Rising), or null.
+ * @param {{risingOnly?: boolean, limit?: number}} [options]
+ */
+export const fetchComplexityDeltas = (options) =>
+  options === undefined ? trendCall('complexity') : trendCall('complexity', options);
 
 // --- Code Quality: read-only IPC (epic 7 FR-047) -------------------------------
 // The stat strip / tab count pills and the Duplication, Dead Code, Type Safety,

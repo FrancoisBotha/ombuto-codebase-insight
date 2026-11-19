@@ -99,7 +99,8 @@ function onKey(e) {
   if (mod && e.key === ',') { e.preventDefault(); store.go('settings'); }
   if (mod && k === 'b') { e.preventDefault(); store.setState((s) => ({ collapsed: !s.collapsed })); }
   if (mod && k === 'o') { e.preventDefault(); repoStore.openDialog(); }
-  if (mod && k === 'r') { e.preventDefault(); repoStore.refresh(); }
+  // FR-090: ⌘R / Ctrl+R re-analyses incrementally; progress shows on Indexing and the sidebar footer.
+  if (mod && k === 'r') { e.preventDefault(); repoStore.reanalyse(); }
 }
 
 onMounted(() => {

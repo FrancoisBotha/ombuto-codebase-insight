@@ -157,17 +157,21 @@ describe('ComplexityView', () => {
     wrapper.unmount();
   });
 
-  it('shows "—" with a "Not measured" tooltip for MI, Ret, Cov and Δ 30d', async () => {
+  it('shows "—" with a "Not measured" tooltip for MI, Ret and Cov, and "—" for Δ without a previous snapshot', async () => {
     bridge();
     const { wrapper } = mountView();
     await flushPromises();
-    for (const col of ['ret', 'mi', 'delta', 'cov']) {
+    for (const col of ['ret', 'mi', 'cov']) {
       const cell = rows(wrapper)[0].find(`[data-col="${col}"]`);
       expect(cell.text(), col).toBe('—');
       expect(cell.attributes('title'), col).toBe('Not measured');
     }
+    // Δ versus the previous snapshot (epic 14 FR-089): none here, so trends start later.
+    const delta = rows(wrapper)[0].find('[data-col="delta"]');
+    expect(delta.text()).toBe('—');
+    expect(delta.attributes('title')).toMatch(/Trends start from the first analysed snapshot/);
     const head = wrapper.find('[data-cx-head]');
-    for (const h of ['MI', 'Ret', 'Cov', 'Δ 30d']) expect(head.text()).toContain(h);
+    for (const h of ['MI', 'Ret', 'Cov', 'Δ']) expect(head.text()).toContain(h);
     // Detail metrics the schema doesn't carry.
     const detail = wrapper.find('[data-cx-detail]');
     for (const k of ['Return points', 'Maintainability', 'Coverage', 'Halstead volume']) {
@@ -178,7 +182,7 @@ describe('ComplexityView', () => {
     wrapper.unmount();
   });
 
-  it('filters the table by All, Critical and Warning; Rising is disabled', async () => {
+  it('filters the table by All, Critical and Warning; Rising is disabled without a previous snapshot', async () => {
     bridge();
     const { wrapper, store } = mountView();
     await flushPromises();
@@ -200,7 +204,7 @@ describe('ComplexityView', () => {
     const rising = filter('rising');
     expect(rising.exists()).toBe(true);
     expect(rising.attributes('disabled')).toBeDefined();
-    expect(rising.attributes('title')).toBe('Not measured');
+    expect(rising.attributes('title')).toMatch(/Trends start from the first analysed snapshot/);
     await rising.trigger('click');
     expect(store.state.cxF).toBe('all');
     expect(rows(wrapper)).toHaveLength(5);

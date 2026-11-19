@@ -17,13 +17,19 @@
 // epic 8 FR-055) open the Dependencies screen. The Secrets sub-score bar
 // ("Not analysed" when the secret scan was off) and the secret risks (critical
 // provider keys, warning-level entropy hits, masked previews only; epic 9
-// FR-060) open the Dependencies screen's Secrets tab.
+// FR-060) open the Dependencies screen's Secrets tab. Trends versus the
+// previous snapshot (epic 14 FR-089): "▼/▲ n since <date>" on the health
+// score and each sub-score (green better, red worse), and the Since Last
+// Snapshot card with the new and resolved risks; with a single snapshot the
+// card says trends start from the first analysed snapshot (no back-fill).
 import { computed, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
 import {
   fetchOverview, fetchRisks, fetchTopHotspots, fetchExplanation, generateExplanation, regenerateExplanation,
+  fetchHealthTrend, fetchRiskChanges,
 } from '../data/insightData.js';
+import { healthTrendView, riskChangeView } from '../lib/trendModel.js';
 import { createExplanationController } from '../lib/aiExplanationModel.js';
 import AiExplanationBlock from '../components/AiExplanationBlock.vue';
 import { SEV } from '../lib/constants.js';
@@ -51,13 +57,15 @@ let seq = 0;
 
 async function load() {
   const s = ++seq;
-  const [overview, risks, top] = await Promise.all([
+  const [overview, risks, top, healthTrend, riskChanges] = await Promise.all([
     fetchOverview(),
     fetchRisks(),
     fetchTopHotspots({ limit: TOP_LIMIT, treemapLimit: TREEMAP_LIMIT }),
+    fetchHealthTrend(),
+    fetchRiskChanges(),
   ]);
   if (s !== seq) return;
-  res.value = { overview, risks: risks?.risks ?? [], top };
+  res.value = { overview, risks: risks?.risks ?? [], top, healthTrend, riskChanges };
   loaded.value = true;
 }
 
@@ -136,6 +144,20 @@ const risks = computed(() =>
 );
 const riskSummary = computed(() => riskCounts(res.value?.risks));
 
+// --- trends versus the previous snapshot (epic 14 FR-089) ------------------------
+
+const trend = computed(() => healthTrendView(res.value?.healthTrend));
+const riskTrend = computed(() => {
+  const v = riskChangeView(res.value?.riskChanges);
+  const row = (r, open) => {
+    const sev = SEV[r.level] ?? SEV.info;
+    const link = riskLink(r);
+    return { key: `${r.rank}-${r.title}`, ...sev, sev: sev.label, title: r.title, detail: r.detail, go: open ? () => store.go(link.id, link.extra) : undefined };
+  };
+  // Resolved risks no longer exist at this commit, so they open nothing.
+  return { ...v, added: v.added.map((r) => row(r, true)), resolved: v.resolved.map((r) => row(r, false)) };
+});
+
 const tmSmall = computed(() =>
   buildHotspotTreemap({
     files: (res.value?.top?.treemap ?? []).map((t) => ({ path: t.path, modulePath: t.modulePath, loc: t.loc, metrics: { score: t.score } })),
@@ -202,11 +224,12 @@ const analyse = () => (repo.repo ? repo.refresh() : store.go('welcome'));
           <div style="display:flex;flex-direction:column;gap:4px;padding-bottom:2px">
             <OmBadge v-if="badge.label" kind="flag" :tone="badge.tone">{{ badge.label }}</OmBadge>
             <span v-if="ovData?.provisional !== false" :title="tooltip" style="font-size:.68rem;color:var(--om-text-muted);cursor:help">Provisional</span>
+            <span v-if="trend.health" data-test="ov-score-trend" :data-tone="trend.health.tone" title="Versus the previous snapshot" :style="{ fontFamily: 'var(--font-mono)', fontSize: '.68rem', fontWeight: 500, color: trend.health.fg, whiteSpace: 'nowrap' }">{{ trend.health.text }}</span>
           </div>
         </div>
         <div style="display:flex;flex-direction:column;gap:9px">
           <div v-for="s in subscores" :key="s.key" data-test="ov-subscore" :data-link="s.link ? s.link.id : null" @click="openSubscore(s)" :title="s.link ? `Open ${s.label}` : null" :style="{ display: 'flex', flexDirection: 'column', gap: '3px', cursor: s.link ? 'pointer' : 'default' }">
-            <div style="display:flex;justify-content:space-between;font-size:.72rem"><span style="color:var(--om-text-label)">{{ s.label }}<span v-if="s.link" class="mdi mdi-arrow-right" style="margin-left:4px;color:var(--om-text-muted)"></span></span><span :style="s.analysed ? { fontFamily: 'var(--font-mono)', color: s.fg } : { color: 'var(--om-text-placeholder)' }">{{ s.v }}</span></div>
+            <div style="display:flex;justify-content:space-between;font-size:.72rem"><span style="color:var(--om-text-label)">{{ s.label }}<span v-if="s.link" class="mdi mdi-arrow-right" style="margin-left:4px;color:var(--om-text-muted)"></span></span><span style="display:flex;align-items:baseline;gap:8px"><span v-if="trend.subscores[s.key]" data-test="ov-subscore-trend" :data-tone="trend.subscores[s.key].tone" title="Versus the previous snapshot" :style="{ fontFamily: 'var(--font-mono)', fontSize: '.62rem', color: trend.subscores[s.key].fg, whiteSpace: 'nowrap' }">{{ trend.subscores[s.key].text }}</span><span :style="s.analysed ? { fontFamily: 'var(--font-mono)', color: s.fg } : { color: 'var(--om-text-placeholder)' }">{{ s.v }}</span></span></div>
             <div style="height:4px;border-radius:2px;background:var(--om-inset);overflow:hidden"><div :style="{ height: '100%', width: s.w, background: s.fg }"></div></div>
           </div>
         </div>
@@ -232,6 +255,31 @@ const analyse = () => (repo.repo ? repo.refresh() : store.go('welcome'));
           <OmBadge kind="flag" :tone="r.tone">{{ r.sev }}</OmBadge>
         </div>
         <div v-if="!risks.length" style="padding:14px 16px;border-top:1px solid var(--om-border);font-size:.75rem;color:var(--om-text-muted)">No risks found for this commit.</div>
+      </div>
+    </div>
+
+    <div data-test="ov-trend" style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;display:flex;flex-direction:column;min-width:0">
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px 8px"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Since Last Snapshot</span><span v-if="trend.hasTrend && riskTrend.summary" style="font-size:.68rem;color:var(--om-text-muted)">{{ riskTrend.summary }}</span></div>
+      <div v-if="!trend.hasTrend" data-test="ov-trend-note" style="display:flex;gap:8px;align-items:flex-start;padding:10px 16px 14px;border-top:1px solid var(--om-border);font-size:.75rem;line-height:1.5;color:var(--om-text-muted)"><span class="mdi mdi-chart-timeline-variant" style="font-size:.95rem"></span><span>{{ trend.note }}</span></div>
+      <div v-else style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);border-top:1px solid var(--om-border)">
+        <div style="display:flex;flex-direction:column;min-width:0;border-right:1px solid var(--om-border)">
+          <span style="padding:8px 16px 4px;font-size:.62rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-danger)">New risks · {{ riskTrend.added.length }}</span>
+          <div v-for="r in riskTrend.added" :key="r.key" data-test="ov-new-risk" @click="r.go" v-hover="'background:var(--om-card-raised)'" style="display:flex;gap:10px;padding:7px 16px;border-top:1px solid var(--om-border);cursor:pointer;align-items:center">
+            <span :class="'mdi ' + r.icon" :style="{ color: r.fg, fontSize: '.9rem' }"></span>
+            <span :title="r.detail" style="flex:1;min-width:0;font-size:.76rem;color:var(--om-text-strong);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ r.title }}</span>
+            <OmBadge kind="flag" :tone="r.tone">{{ r.sev }}</OmBadge>
+          </div>
+          <div v-if="!riskTrend.added.length" style="padding:8px 16px 12px;font-size:.72rem;color:var(--om-text-muted)">No new risks.</div>
+        </div>
+        <div style="display:flex;flex-direction:column;min-width:0">
+          <span style="padding:8px 16px 4px;font-size:.62rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-success)">Resolved · {{ riskTrend.resolved.length }}</span>
+          <div v-for="r in riskTrend.resolved" :key="r.key" data-test="ov-resolved-risk" style="display:flex;gap:10px;padding:7px 16px;border-top:1px solid var(--om-border);align-items:center">
+            <span class="mdi mdi-check-circle-outline" style="color:var(--om-success);font-size:.9rem"></span>
+            <span :title="r.detail" style="flex:1;min-width:0;font-size:.76rem;color:var(--om-text-value);text-decoration:line-through;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ r.title }}</span>
+            <OmBadge kind="flag" :tone="r.tone">{{ r.sev }}</OmBadge>
+          </div>
+          <div v-if="!riskTrend.resolved.length" style="padding:8px 16px 12px;font-size:.72rem;color:var(--om-text-muted)">No resolved risks.</div>
+        </div>
       </div>
     </div>
 

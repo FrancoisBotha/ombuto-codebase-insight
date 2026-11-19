@@ -54,7 +54,8 @@ const settingsCls = computed(() => 'om-board-item' + (store.scr === 'settings' ?
 const settingsCCls = computed(() => 'om-collapsed-item' + (store.scr === 'settings' ? ' is-active' : ''));
 const toggleDrawer = () => store.setState((s) => ({ collapsed: !s.collapsed }));
 const goSettings = () => store.go('settings');
-const reanalyse = () => repoStore.refresh();
+// FR-090: incremental re-analysis, like ⌘R; the footer shows its progress.
+const reanalyse = () => repoStore.reanalyse();
 
 // --- Repository switcher (OPINV-009) -------------------------------------------
 // The Repository header (or the collapsed rail's repo icon) opens a menu of the
@@ -160,7 +161,7 @@ onBeforeUnmount(closeSwitcher);
         <div data-sidebar-footer style="padding:6px 16px 2px;font-size:.65rem;color:rgba(255,255,255,.35);display:flex;align-items:center;gap:6px">
           <span :class="'mdi ' + footer.icon" :style="{ color: footer.fg }"></span>
           <span style="flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ footer.text }}</span>
-          <span @click="reanalyse" style="cursor:pointer;color:rgba(255,255,255,.55)" title="Re-analyse  ⌘R"><span class="mdi mdi-refresh"></span></span>
+          <span data-sidebar-refresh role="button" @click="reanalyse" style="cursor:pointer;color:rgba(255,255,255,.55)" title="Re-analyse  ⌘R"><span class="mdi mdi-refresh"></span></span>
         </div>
       </div>
     </template>
