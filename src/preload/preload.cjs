@@ -130,6 +130,8 @@ const IPC = {
   ASK_AGAIN: 'ask:again',
   DIAGRAMS_LIST: 'diagrams:list',
   DIAGRAMS_GET: 'diagrams:get',
+  DIAGRAMS_EXPORT: 'diagrams:export',
+  DIAGRAMS_COPY: 'diagrams:copy',
 };
 
 /**
@@ -621,9 +623,13 @@ const api = {
   },
   // Computed diagrams (epic 17 FR-112, FR-118): read-only models for the
   // analysed commit. get(type, scope?, options?) always sends all three.
+  // export({ format, fileName, data }) shows the save dialog in main and
+  // writes the file; copy(text) is Copy Mermaid (FR-117).
   diagrams: {
     list: () => ipcRenderer.invoke(IPC.DIAGRAMS_LIST),
     get: (type, scope, options) => ipcRenderer.invoke(IPC.DIAGRAMS_GET, type, scope ?? null, options ?? null),
+    export: (request) => ipcRenderer.invoke(IPC.DIAGRAMS_EXPORT, request),
+    copy: (text) => ipcRenderer.invoke(IPC.DIAGRAMS_COPY, text),
   },
   // Trends versus the previous snapshot (epic 14 FR-089): read-only.
   trends: {

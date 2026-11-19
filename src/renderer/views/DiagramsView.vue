@@ -26,16 +26,35 @@
 // (store.openDiagram: Files Dependencies, Hotspots Changes Together With,
 // Architecture Class diagram) loads even when the gallery has no card for it.
 //
-// Not here yet: the exports and "+ Generate diagram" (CDIAG-011). The
-// prototype's AI-assisted and request-flow sample cards and the Prototype
-// banner are gone.
+// Exports (FR-117, CDIAG-011): the Export menu (Mermaid .mmd, PlantUML,
+// SVG, PNG 2×, Copy Mermaid; src/shared/diagrams/diagramExport.js) builds
+// each file here (the text from diagramSource, a standalone SVG and a PNG
+// rasterised from it at 2x by src/renderer/lib/diagramSvg.js) and writes it
+// through diagrams:export, whose native save dialog is in main, as
+// <repo>-<diagram>-<short sha>.<ext>. Copy Mermaid goes through
+// diagrams:copy. PlantUML is disabled with the reason for the git graph. The
+// prototype shortcuts work while this screen is open: ⌘⇧M, ⌘⇧S, ⌘⇧P and ⌘C
+// (Ctrl on Windows and Linux; ⌘C leaves a text selection or a field alone).
+// Nothing here makes a network request.
+//
+// "+ Generate diagram" (FR-118, CDIAG-011) opens
+// src/renderer/components/diagrams/GenerateDiagramDialog.vue: pick a type and
+// a scope it allows and the result opens through store.openDiagram. A result
+// over the box / node limit says "Showing N of M" and offers to narrow the
+// scope. The prototype's AI-assisted and request-flow sample cards and the
+// Prototype banner are gone.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
-import { fetchDiagramList, fetchDiagram } from '@/data/insightData.js';
+import { useRepoStore } from '../stores/repoStore.js';
+import { fetchDiagramList, fetchDiagram, exportDiagram, copyDiagramText } from '@/data/insightData.js';
 import { tabs } from '../lib/viewHelpers.js';
 import { layoutDiagram } from '../lib/moduleLayout.js';
 import { DIAGRAM_TYPES, DIAGRAM_LABELS, DIAGRAM_KIND, DEFAULT_GIT_COMMITS, GIT_GRAPH_MAX_COMMITS, importHops, gitCommitLimit } from '../../shared/diagrams/diagramModel.js';
-import { toMermaid } from '../../shared/diagrams/diagramSource.js';
+import { toMermaid, toPlantUml } from '../../shared/diagrams/diagramSource.js';
+import { exportMenu, exportFileName, exportShortcut } from '../../shared/diagrams/diagramExport.js';
+import { diagramSvg, svgToPng } from '../lib/diagramSvg.js';
+import { truncationNotice } from '../lib/generateDiagramModel.js';
+import GenerateDiagramDialog from '../components/diagrams/GenerateDiagramDialog.vue';
 import {
   HEADER_HEIGHT, ROW_HEIGHT, ZOOM_MAX, ZOOM_MIN, buildBoxView, completenessNotes, fitView,
 } from '../lib/boxDiagramModel.js';
@@ -272,6 +291,119 @@ const openCommit = (sha) => store.openCommit(sha);
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 const closeExport = () => S.exportOpen && store.setState({ exportOpen: false });
+
+// --- exports and Copy Mermaid (FR-117) --------------------------------------------------
+
+const repoStore = useRepoStore();
+const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || '');
+
+/** Why the Export button is off, or null when it is on. */
+const exportBlocked = computed(() => {
+  const m = model.value;
+  if (!m) return 'No diagram is open';
+  if (m.available === false) return m.reason || 'This diagram is not available yet';
+  return null;
+});
+/** Why SVG / PNG are off (nothing drawn yet), or null. */
+const pictureReason = computed(() => {
+  const m = model.value;
+  if (!m || exportBlocked.value) return exportBlocked.value;
+  if (m.kind === 'git') return (m.commits?.length ?? 0) === 0 ? 'No commits to draw' : null;
+  if (elementCount(m) === 0) return 'Nothing to draw in this scope';
+  if (layoutError.value) return 'The layout failed';
+  if (!layout.value) return 'Laying out…';
+  return null;
+});
+const exportItems = computed(() => (model.value ? exportMenu(model.value.type, { mac: isMac, pictureReason: pictureReason.value }) : []));
+const toggleExport = () => store.setState((s) => ({ exportOpen: !s.exportOpen }));
+
+/** The file contents for a format: text for .mmd / .puml / .svg, PNG bytes rasterised from the SVG. */
+async function exportData(m, format) {
+  if (format === 'mmd') return mermaid.value;
+  if (format === 'puml') return toPlantUml(m).text;
+  const pic = diagramSvg(m, { layout: layout.value });
+  if (!pic) return null;
+  if (format === 'svg') return pic.svg;
+  return svgToPng(pic.svg, pic.width, pic.height);
+}
+
+function savedMessage(filePath) {
+  const p = String(filePath ?? '');
+  const cut = Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\'));
+  return cut < 0 ? `Saved ${p}` : `Saved ${p.slice(cut + 1)} to ${p.slice(0, cut)}`;
+}
+
+let exporting = false;
+async function runExport(id) {
+  closeExport();
+  const m = model.value;
+  if (!m || exportBlocked.value || exporting) return;
+  const it = exportItems.value.find((x) => x.id === id);
+  if (!it) return;
+  if (it.disabled) {
+    store.toast(it.reason);
+    return;
+  }
+  if (id === 'copy') {
+    const ok = await copyDiagramText(mermaid.value);
+    store.toast(ok ? 'Mermaid source copied to clipboard' : 'Could not copy to the clipboard');
+    return;
+  }
+  exporting = true;
+  try {
+    const data = await exportData(m, id);
+    if (data === null || data === undefined) {
+      store.toast(pictureReason.value || 'Nothing to export');
+      return;
+    }
+    const fileName = exportFileName({ repoName: repoStore.repo?.name, title: m.title, type: m.type, commitSha: m.commitSha }, id);
+    const r = await exportDiagram({ format: id, fileName, data });
+    if (r?.ok) store.toast(savedMessage(r.path));
+    else if (!r?.canceled) store.toast(`Export failed: ${r?.error || 'unknown error'}`);
+  } catch (err) {
+    store.toast(`Export failed: ${err?.message || err}`);
+  } finally {
+    exporting = false;
+  }
+}
+
+const isEditable = (t) => !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName ?? ''));
+function hasTextSelection() {
+  try {
+    const sel = typeof window.getSelection === 'function' ? window.getSelection() : null;
+    return !!sel && String(sel.toString?.() ?? '') !== '';
+  } catch {
+    return false;
+  }
+}
+
+/** ⌘⇧M / ⌘⇧S / ⌘⇧P export and ⌘C copies Mermaid (Ctrl on Windows and Linux). */
+function onShortcut(e) {
+  const id = exportShortcut(e);
+  if (!id || S.pal || S.rset || genOpen.value || exportBlocked.value) return;
+  if (id === 'copy' && (isEditable(e.target) || hasTextSelection())) return;
+  e.preventDefault();
+  runExport(id);
+}
+onMounted(() => window.addEventListener('keydown', onShortcut));
+onBeforeUnmount(() => window.removeEventListener('keydown', onShortcut));
+
+// --- "+ Generate diagram" (FR-118) --------------------------------------------------------
+
+const genOpen = ref(false);
+const genInitial = ref(null);
+function openGenerate(initial = null) {
+  closeExport();
+  genInitial.value = initial;
+  genOpen.value = true;
+}
+const closeGenerate = () => { genOpen.value = false; };
+function generate({ type, scope }) {
+  genOpen.value = false;
+  store.openDiagram(type, scope);
+}
+const truncation = computed(() => (model.value && model.value.available !== false ? truncationNotice(model.value) : null));
+const narrowScope = () => openGenerate(model.value ? { type: model.value.type, scope: model.value.scope } : null);
 </script>
 
 <template>
@@ -279,7 +411,7 @@ const closeExport = () => S.exportOpen && store.setState({ exportOpen: false });
     <div data-test="dg-gallery" style="width:260px;flex-shrink:0;border-right:1px solid var(--om-border);background:var(--om-surface);display:flex;flex-direction:column;min-height:0">
       <div style="padding:12px 14px;border-bottom:1px solid var(--om-border);display:flex;align-items:center;justify-content:space-between">
         <span style="font-size:1.05rem;font-weight:600;color:var(--om-text-strong)">Diagrams</span>
-        <button class="om-ghost-icon" title="Generate diagram is not available yet" disabled style="color:var(--om-text-muted);opacity:.5;cursor:default"><span class="mdi mdi-plus"></span></button>
+        <button class="om-ghost-icon" data-test="dg-generate" title="Generate diagram" aria-label="Generate diagram" style="color:var(--om-text-muted)" @click="openGenerate()"><span class="mdi mdi-plus"></span></button>
       </div>
       <div style="flex:1;overflow:auto;padding:10px;display:flex;flex-direction:column;gap:8px">
         <div v-if="listLoading" style="font-size:.74rem;color:var(--om-text-muted);padding:4px">Loading diagrams…</div>
@@ -342,7 +474,32 @@ const closeExport = () => S.exportOpen && store.setState({ exportOpen: false });
           <div style="display:flex;gap:2px;padding:2px;border-radius:6px;background:var(--om-inset);border:1px solid var(--om-border)">
             <button v-for="m in vtabs" :key="m.id" data-test="dg-tab" @click="m.pick" :style="{ border: 'none', fontFamily: 'inherit', fontSize: '.72rem', fontWeight: 500, padding: '4px 10px', borderRadius: '4px', cursor: 'pointer', background: m.bg, color: m.fg }">{{ m.label }}</button>
           </div>
-          <OmButton variant="primary" icon="tray-arrow-down" disabled title="Export is not available yet">Export</OmButton>
+          <div style="position:relative">
+            <OmButton
+              variant="primary" icon="tray-arrow-down" data-test="dg-export" :disabled="!!exportBlocked" :title="exportBlocked || 'Export this diagram'"
+              aria-haspopup="menu" :aria-expanded="S.exportOpen ? 'true' : 'false'" @click="toggleExport"
+            >Export</OmButton>
+            <div v-if="S.exportOpen && !exportBlocked" data-test="dg-export-menu" role="menu" style="position:absolute;right:0;top:calc(100% + 4px);width:270px;background:var(--om-dialog);border:1px solid var(--om-border);border-radius:6px;box-shadow:0 4px 20px rgba(0,0,0,.5);padding:4px;z-index:50">
+              <div
+                v-for="x in exportItems" :key="x.id" data-test="dg-export-item" :data-id="x.id" role="menuitem" :aria-disabled="x.disabled ? 'true' : 'false'"
+                :title="x.reason || null" @click="runExport(x.id)" v-hover="x.disabled ? '' : 'background:var(--om-gray-700)'"
+                :style="{ display: 'flex', alignItems: 'center', gap: '10px', padding: '7px 10px', borderRadius: '4px', cursor: x.disabled ? 'not-allowed' : 'pointer', fontSize: '.78rem', color: 'var(--om-text)', opacity: x.disabled ? 0.55 : 1 }"
+              >
+                <span :class="'mdi mdi-' + x.icon" style="color:var(--om-text-muted)"></span>
+                <span style="flex:1;display:flex;flex-direction:column;gap:1px;min-width:0">
+                  <span><span data-test="dg-export-label">{{ x.label }}</span> <span style="font-family:var(--font-mono);font-size:.66rem;color:var(--om-text-muted)">{{ x.ext }}</span></span>
+                  <span v-if="x.reason" data-test="dg-export-reason" style="font-size:.64rem;color:var(--om-text-muted);white-space:normal">{{ x.reason }}</span>
+                </span>
+                <span style="font-family:var(--font-mono);font-size:.64rem;color:var(--om-text-muted)">{{ x.shortcut }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div v-if="truncation" data-test="dg-truncated" style="display:flex;align-items:center;gap:10px;padding:6px 16px;border-bottom:1px solid var(--om-border);background:var(--om-tone-yellow-bg);font-size:.72rem;color:var(--om-tone-yellow-fg)">
+          <span class="mdi mdi-filter-variant"></span>
+          <span style="flex:1">{{ truncation.text }}</span>
+          <button data-test="dg-narrow" class="om-btn om-btn--secondary" style="font-size:.7rem;padding:2px 10px" @click="narrowScope">Narrow scope…</button>
         </div>
 
         <div @click="closeExport" style="flex:1;min-height:0;display:flex;flex-direction:column;background:var(--om-inset);position:relative">
@@ -478,5 +635,7 @@ const closeExport = () => S.exportOpen && store.setState({ exportOpen: false });
         </div>
       </template>
     </div>
+
+    <GenerateDiagramDialog v-if="genOpen" :list="list" :initial="genInitial" :current-file="S.fsel || null" @close="closeGenerate" @generate="generate" />
   </div>
 </template>

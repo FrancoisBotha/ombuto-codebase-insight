@@ -339,6 +339,12 @@
 //                     options: limit (boxes / nodes; over it the largest are kept), hops (import
 //                     neighbourhood, 1 or 2), commits (git graph, capped at GIT_GRAPH_MAX_COMMITS);
 //                     a bad type or scope rejects with a TypeError                       (FR-118, FR-119)
+//   DIAGRAMS_EXPORT   ({ format ('mmd'|'puml'|'svg'|'png'), fileName, data (text, or PNG bytes) }) → a
+//                     native save dialog in main at <repo>-<diagram>-<short sha>.<ext>, then the file is
+//                     written: { ok: true, path } | { ok: false, canceled, error? }. The renderer builds
+//                     the data (src/shared/diagrams/diagramExport.js, src/renderer/lib/diagramSvg.js);
+//                     a bad request rejects with a TypeError                                    (FR-117)
+//   DIAGRAMS_COPY     (text) → { ok: true }: Copy Mermaid, through Electron's clipboard          (FR-117)
 export const IPC = Object.freeze({
   APP_INFO: 'app:info',
   WINDOW_MINIMIZE: 'window:minimize',
@@ -462,6 +468,8 @@ export const IPC = Object.freeze({
   ASK_AGAIN: 'ask:again',
   DIAGRAMS_LIST: 'diagrams:list',
   DIAGRAMS_GET: 'diagrams:get',
+  DIAGRAMS_EXPORT: 'diagrams:export',
+  DIAGRAMS_COPY: 'diagrams:copy',
 });
 
 // Messages between main and the pipeline worker (utilityProcess).

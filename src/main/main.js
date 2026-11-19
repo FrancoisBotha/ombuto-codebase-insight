@@ -6,7 +6,8 @@
 //   src/main/pipeline/workerManager.js   fork, forward events, fail runs on crash
 //   src/main/queries/*.js                read-only SQL over insight.db
 // This file only wires them to Electron: dialog, windows, ipcMain, utilityProcess.
-import { app, BrowserWindow, dialog, ipcMain, utilityProcess } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, utilityProcess } from 'electron';
+import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -45,6 +46,7 @@ import { getQualityStats, getDuplication, getDeadCode, getSmells, getDocsTodos, 
 import { getDependencySummary, getDependencies, getDependencyAdvisories, getDependencyUsage } from './queries/dependencyQueries.js';
 import { getSecretFindings, getFileSecretLines } from './queries/secretQueries.js';
 import { createDiagramHandlers } from './diagrams/diagramIpc.js';
+import { createDiagramExportHandlers } from './diagrams/diagramExportIpc.js';
 import { createModelDownloader } from './models/modelDownloader.js';
 import { MODEL_STATE, openModelStore } from './models/modelStore.js';
 import { openProviderSettingsStore } from './settings/providerSettingsStore.js';
@@ -592,6 +594,21 @@ const diagramHandlers = createDiagramHandlers({ query, headSha });
 ipcMain.handle(IPC.DIAGRAMS_LIST, () => diagramHandlers.list());
 
 ipcMain.handle(IPC.DIAGRAMS_GET, (_e, type, scope, options) => diagramHandlers.get(type, scope, options));
+
+// Exports (FR-117, CDIAG-011): the renderer builds .mmd / .puml / .svg / .png
+// (rasterised there from the SVG); main shows the native save dialog, starting
+// in Downloads at <repo>-<diagram>-<short sha>.<ext>, and writes the file.
+// Copy Mermaid goes through Electron's clipboard. No network.
+const diagramExports = createDiagramExportHandlers({
+  showSaveDialog: (options, win) => (win ? dialog.showSaveDialog(win, options) : dialog.showSaveDialog(options)),
+  writeFile: (filePath, data) => fsp.writeFile(filePath, data),
+  writeClipboard: (text) => clipboard.writeText(text),
+  defaultDir: () => app.getPath('downloads'),
+});
+
+ipcMain.handle(IPC.DIAGRAMS_EXPORT, (e, request) => diagramExports.exportFile(request, BrowserWindow.fromWebContents(e.sender) ?? null));
+
+ipcMain.handle(IPC.DIAGRAMS_COPY, (_e, text) => diagramExports.copy(text));
 
 // --- Settings: the Complexity thresholds preset (FR-014) ----------------------
 // Persisted with electron-store so the choice survives a restart. The store

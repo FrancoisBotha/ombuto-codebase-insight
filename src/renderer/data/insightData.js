@@ -964,6 +964,40 @@ export async function fetchDiagram(type, scope = null, options = null) {
   }
 }
 
+/**
+ * Writes a diagram export through diagrams:export (CDIAG-011, FR-117): main
+ * shows the native save dialog and writes the file. Resolves to
+ * { ok: true, path } | { ok: false, canceled, error? }; never rejects.
+ * @param {{format: string, fileName: string, data: string|Uint8Array}} request
+ */
+export async function exportDiagram(request) {
+  const api = bridge()?.diagrams;
+  if (typeof api?.export !== 'function') return { ok: false, canceled: false, error: 'Export needs the desktop app' };
+  try {
+    return (await api.export(request)) ?? { ok: false, canceled: false, error: 'No answer from the app' };
+  } catch (err) {
+    return { ok: false, canceled: false, error: err?.message || String(err) };
+  }
+}
+
+/** Copy Mermaid (FR-117): the text on the clipboard through diagrams:copy, else the web clipboard. Resolves to true on success. */
+export async function copyDiagramText(text) {
+  const api = bridge()?.diagrams;
+  try {
+    if (typeof api?.copy === 'function') {
+      await api.copy(text);
+      return true;
+    }
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    /* fall through */
+  }
+  return false;
+}
+
 // --- Dependencies: read-only IPC (epic 8 FR-053) -------------------------------
 // Header counts, the package table, a version's advisory details and "Used In"
 // (raw_import specifiers). Each call resolves to null when the bridge is absent
