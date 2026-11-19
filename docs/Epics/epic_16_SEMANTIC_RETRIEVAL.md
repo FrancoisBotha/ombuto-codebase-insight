@@ -108,10 +108,12 @@ So that I get grounded answers even when I guess the wrong names.
    with the reason.
 
 ## 5. Non-Functional Requirements
-1. NFR-029: Embedding a repo of about 100k lines completes within 5 minutes
-   on CPU only on a typical laptop, shows per-chunk progress on Indexing,
-   and adds no time to re-analysis when no blob changed. Ticket 1 confirms
-   this target.
+1. NFR-029 (revised by SEMRET-001; it was 5 minutes): the first embedding of
+   a repo of about 100k lines completes within 15 minutes on CPU only on a
+   typical laptop. It runs after the report is ready and blocks neither the
+   report nor lexical Ask. It shows per-chunk progress on Indexing and adds
+   no time to re-analysis when no blob changed. The measurements are in
+   §13.
 2. NFR-030: Code and vectors never leave the machine. The embedding model
    runs only in the inference host, and the only network traffic is the
    registry download.
@@ -160,8 +162,9 @@ So that I get grounded answers even when I guess the wrong names.
 ## 10. Risks & Unknowns
 - The inference host is shared: embedding during indexing competes with
   Ask. Embedding yields to generate requests.
-- Vector table size: about 1.5 KB per chunk at 384 dimensions. A large
-  monorepo may need sqlite-vec or quantised vectors.
+- Vector table size: measured at about 4.1 KB per chunk (768 float32
+  dimensions plus row data) in SEMRET-001. A large monorepo may need int8
+  vectors, which measured at about 1 KB per chunk.
 - Embedding-model licences must allow redistribution of downloads; record
   them in the registry.
 
@@ -195,3 +198,131 @@ Suggested tickets (created when this epic moves to TICKETS):
 5. Settings (embedding on/off, default mode), Indexing stage, Ask mode
    control, mode chip, "Ask again with…" and semantic markers (front end).
 6. Closeout: end-to-end check and code map regeneration.
+
+### SEMRET-001 decision record: embedding model and vector search
+
+Measured 2026-11-19 by the spike in `scripts/spikes/semret-001/` (README
+there). The raw numbers are in `scripts/spikes/semret-001/results.json`.
+
+**Setup.** Windows 11, AMD Ryzen 7 H 255 (8 cores, 16 threads), 31 GB RAM,
+Node 24.22.3, node-llama-cpp 3.22.3, CPU only. The models ran in
+`embedHost.mjs`, a draft of the inference host's `embed` op. It speaks the
+Epic 10 host protocol and loads models the same way:
+`getLlama({ gpu: false, build: 'never' })`, with 7 threads from
+`deriveThreads()`. The bench forks it as a Node child process.
+
+**Fixture.** `tests/fixtures/semantic/` holds 15 files in five languages
+(JS, TS, Python, Go, Java), which make 57 chunks. It has 42 paraphrased
+questions, each with one target function. No question uses any part of its
+target's name (a unit test enforces this). The bench measures recall in two
+ways:
+
+- on the fixture alone;
+- with this repo's `src/` (268 files, 47,816 lines, 4,142 chunks) added as
+  distractors.
+
+A hit is a result in the target file whose line range overlaps the target.
+The lexical leg is the real Epic 10 `retrieve()` over a seeded `insight.db`.
+
+#### Recall and speed (AC1–AC3)
+
+| Candidate (Q8_0 GGUF) | Dims | R@1 / R@5 / R@10, fixture | R@1 / R@5 / R@10, with distractors | MRR, with distractors | Chunks/s (CPU) | Est. for 100k lines |
+|---|---|---|---|---|---|---|
+| **jina-embeddings-v2-base-code** (161M) | 768 | 0.71 / 0.95 / 1.00 | **0.52 / 0.69 / 0.81** | **0.61** | 9.9 | 874 s |
+| Qwen3-Embedding-0.6B | 1024 | 0.69 / 0.95 / 1.00 | 0.38 / 0.64 / 0.74 | 0.50 | 3.1 | 2,793 s |
+| CodeRankEmbed (137M) | 768 | 0.62 / 0.93 / 0.98 | 0.21 / 0.45 / 0.62 | 0.32 | 9.5 | 914 s |
+| nomic-embed-text-v1.5 (137M, general-text baseline) | 768 | 0.52 / 0.76 / 0.93 | 0.21 / 0.36 / 0.43 | 0.27 | 9.6 | 898 s |
+| Lexical leg (Epic 10 FTS5 + symbols) | — | 0.24 / 0.31 / 0.31 | 0.02 / 0.14 / 0.17 | 0.07 | — | — |
+
+Notes on the table:
+
+- With distractors, jina finds 24 of the 42 targets in its top 5 that the
+  lexical leg misses there.
+- Hybrid (RRF, c = 60, overlapping ranges merged) with jina scored R@5 0.69
+  and R@10 0.74. That is no better than semantic alone on this
+  paraphrase-only fixture, because the lexical leg contributes mostly
+  noise here. Ticket 4 should keep the semantic list first on ties and
+  measure fusion on questions that use the code's own words.
+- The time estimate uses the chunk density of this repo's `src/`: 0.0866
+  chunks per line, so about 8,660 chunks for 100k lines. Chunks average
+  158 tokens with jina.
+
+**Speed tuning (jina, 600 chunks).** The measured speeds were:
+
+- 7 threads (the host default): 11.4 chunks/s
+- 8 threads: 11.6 chunks/s
+- 16 threads (SMT): 11.1 chunks/s
+- two hosts with 4 threads each: 12.0 chunks/s
+- 7 threads with a 256-token cap: 12.3 chunks/s
+
+Embedding is compute-bound. No setting gains more than 8%.
+
+**NFR-029: revised.** On CPU, a 100k-line repo takes about 13 to 15 minutes
+(760 to 874 s) with the fastest good model, and no candidate gets close to 5
+minutes. The revised target in §5 is 15 minutes for the first embedding, in
+the background, with no time added when no blob changed.
+
+#### Storage and query latency (AC4)
+
+These figures are for 768 dims, top-10 over 30 queries. The brute-force
+"load" time is a one-off read of every vector BLOB from SQLite into a
+`Float32Array`.
+
+| Chunks (≈ repo lines) | Brute-force cosine p50 / p95 | Brute-force load, resident | sqlite-vec 0.1.9 `vec0` p50 / p95 | Bytes/chunk: float32 table / int8 table / vec0 |
+|---|---|---|---|---|
+| 1,000 (≈ 12k) | 0.6 / 1.0 ms | 5 ms, 3 MB | 2.4 / 2.7 ms | 4,112 / 1,032 / 3,199 |
+| 10,000 (≈ 115k) | 5.9 / 6.4 ms | 56 ms, 29 MB | 24.1 / 27.4 ms | 4,106 / 1,027 / 3,175 |
+| 50,000 (≈ 580k) | 32.3 / 43.9 ms | 348 ms, 147 MB | 113.8 / 124.4 ms | 4,106 / 1,027 / 3,110 |
+| 150,000 (≈ 1.7M) | 92.5 / 141.6 ms | 1,307 ms, 440 MB | 341.3 / 393.9 ms | 4,106 / 1,027 / 3,110 |
+
+- The two mechanisms returned the same top 10 at every size.
+- sqlite-vec 0.1.x `vec0` is itself an exhaustive scan, and was 3.5 to 4
+  times slower than a JS scan.
+- The vec0 bytes/chunk figure excludes the chunk metadata (about 70 bytes
+  per row), which would still need a `raw_*` table.
+
+#### Licences (AC5)
+
+All four candidates allow redistribution of the downloaded weights.
+
+| Candidate | Licence | Publisher of the GGUF |
+|---|---|---|
+| jina-embeddings-v2-base-code | Apache-2.0 | ggml-org (llama.cpp maintainers) |
+| Qwen3-Embedding-0.6B | Apache-2.0 | Qwen (first party) |
+| CodeRankEmbed | MIT | community upload; no first-party GGUF exists |
+| nomic-embed-text-v1.5 | Apache-2.0 | Nomic AI (first party) |
+
+Two models were rejected without a run:
+
+- nomic-embed-code: 7B parameters (4.4 GB at Q4), so not small.
+- embeddinggemma-300m: the Gemma Terms of Use add use restrictions.
+
+#### Decision (AC6)
+
+- **Model:** jina-embeddings-v2-base-code, Q8_0.
+  - URL: `https://huggingface.co/ggml-org/jina-embeddings-v2-base-code-Q8_0-GGUF/resolve/main/jina-embeddings-v2-base-code-q8_0.gguf`
+  - File: `jina-embeddings-v2-base-code-q8_0.gguf`, 172,869,280 bytes.
+  - SHA-256: `3bd1722f09350209aa3ada93df55882666c58194bfbbbe81c30545d731cb4e7a`
+  - 768 dimensions; trained context 8192 (the spike used a 2048 context).
+  - Licence: Apache-2.0 (https://huggingface.co/jinaai/jina-embeddings-v2-base-code).
+  - It needs no query or document prefix.
+  - Vectors are unit-normalised, so cosine is a dot product.
+- **Vector search:** brute-force cosine in the pipeline worker / Ask. Vectors
+  are stored as float32 BLOBs (768 × 4 = 3,072 bytes) in a `raw_*` chunk
+  table, and the matrix is read once per commit and cached. No sqlite-vec and
+  no new native dependency, so **AC7's approval stop does not apply.**
+- **Lever for large monorepos:** int8 vectors (about 1 KB per chunk, 4×
+  less resident memory). This was not needed at the measured sizes, and its
+  effect on recall was not measured.
+- **Chunking** (`scripts/spikes/semret-001/chunker.mjs`, `CHUNK_PARAMS`):
+  - One chunk per outermost `raw_symbol` range of at most **80** lines
+    (`maxSymbolLines`). A longer symbol descends into its child symbols. A
+    long symbol with no children is cut into 80-line windows overlapping by
+    **10** lines.
+  - Lines no symbol chunk covers, including files without symbols, become
+    line windows of **40** lines (`windowLines`) overlapping by **10**
+    (`windowOverlap`). A run needs at least **3** non-blank lines
+    (`minGapLines`) to become a window.
+  - The text embedded is `path (kind name)` on the first line, then the code.
+    It is capped at **512** tokens (`maxChunkTokens`). 8.5% of real chunks
+    hit the cap.

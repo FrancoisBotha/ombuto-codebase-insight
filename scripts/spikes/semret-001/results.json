@@ -1,0 +1,790 @@
+{
+  "spike": "SEMRET-001",
+  "measuredAt": "2026-11-19T10:24:21.904Z",
+  "machine": {
+    "platform": "win32",
+    "arch": "x64",
+    "cpu": "AMD Ryzen 7 H 255 w/ Radeon 780M Graphics",
+    "logicalCores": 16,
+    "totalMemGb": 28.8,
+    "node": "v24.22.3",
+    "nodeLlamaCpp": "3.22.3"
+  },
+  "chunkParams": {
+    "maxSymbolLines": 80,
+    "windowLines": 40,
+    "windowOverlap": 10,
+    "minGapLines": 3,
+    "maxChunkTokens": 512
+  },
+  "fixture": {
+    "questions": 42,
+    "files": 15,
+    "chunks": 57,
+    "distractorFiles": 268,
+    "distractorLines": 47816,
+    "distractorChunks": 4142,
+    "k": 10
+  },
+  "lexical": {
+    "questions": 42,
+    "recall": {
+      "fixture": {
+        "1": 0.238,
+        "3": 0.31,
+        "5": 0.31,
+        "10": 0.31
+      },
+      "withDistractors": {
+        "1": 0.024,
+        "3": 0.095,
+        "5": 0.143,
+        "10": 0.167
+      }
+    },
+    "mrr": {
+      "fixture": 0.27,
+      "withDistractors": 0.067
+    },
+    "misses": [
+      "q01",
+      "q02",
+      "q03",
+      "q07",
+      "q09",
+      "q10",
+      "q11",
+      "q12",
+      "q14",
+      "q16",
+      "q17",
+      "q18",
+      "q19",
+      "q20",
+      "q21",
+      "q22",
+      "q23",
+      "q24",
+      "q25",
+      "q26",
+      "q27",
+      "q28",
+      "q29",
+      "q30",
+      "q31",
+      "q32",
+      "q33",
+      "q34",
+      "q35",
+      "q36",
+      "q37",
+      "q38",
+      "q39",
+      "q40",
+      "q41",
+      "q42"
+    ],
+    "queryMs": {
+      "p50Ms": 14.564,
+      "p95Ms": 21.237,
+      "meanMs": 14.654,
+      "n": 42
+    }
+  },
+  "candidates": [
+    {
+      "id": "jina-embeddings-v2-base-code-q8_0",
+      "host": {
+        "gpu": false,
+        "threads": 7,
+        "contextSize": 2048,
+        "loadMs": 785,
+        "dims": 768
+      },
+      "recall": {
+        "fixture": {
+          "1": 0.714,
+          "3": 0.881,
+          "5": 0.952,
+          "10": 1
+        },
+        "withDistractors": {
+          "1": 0.524,
+          "3": 0.69,
+          "5": 0.69,
+          "10": 0.81
+        },
+        "hybridWithDistractors": {
+          "1": 0.381,
+          "3": 0.643,
+          "5": 0.69,
+          "10": 0.738
+        }
+      },
+      "mrr": {
+        "fixture": 0.823,
+        "withDistractors": 0.614,
+        "hybridWithDistractors": 0.504
+      },
+      "ranks": {
+        "q01": 3,
+        "q02": 1,
+        "q03": null,
+        "q04": 1,
+        "q05": 1,
+        "q06": 1,
+        "q07": null,
+        "q08": null,
+        "q09": null,
+        "q10": 8,
+        "q11": 1,
+        "q12": 1,
+        "q13": 1,
+        "q14": 1,
+        "q15": 1,
+        "q16": 1,
+        "q17": 1,
+        "q18": 1,
+        "q19": 1,
+        "q20": 1,
+        "q21": 1,
+        "q22": 1,
+        "q23": 1,
+        "q24": 2,
+        "q25": 9,
+        "q26": 9,
+        "q27": 1,
+        "q28": 1,
+        "q29": 1,
+        "q30": 2,
+        "q31": 1,
+        "q32": null,
+        "q33": 1,
+        "q34": null,
+        "q35": null,
+        "q36": 2,
+        "q37": 7,
+        "q38": 2,
+        "q39": 2,
+        "q40": null,
+        "q41": 3,
+        "q42": 7
+      },
+      "foundWhereLexicalMissed": [
+        "q01",
+        "q02",
+        "q11",
+        "q12",
+        "q14",
+        "q16",
+        "q17",
+        "q18",
+        "q19",
+        "q20",
+        "q21",
+        "q22",
+        "q23",
+        "q24",
+        "q27",
+        "q28",
+        "q29",
+        "q30",
+        "q31",
+        "q33",
+        "q36",
+        "q38",
+        "q39",
+        "q41"
+      ],
+      "speed": {
+        "corpus": "this repo src/ (distractors)",
+        "chunks": 4142,
+        "wallMs": 417720,
+        "chunksPerSec": 9.9,
+        "tokensPerSec": 1561,
+        "meanTokensPerChunk": 157.5,
+        "truncatedChunks": 350,
+        "extrapolated100kLines": {
+          "targetLines": 100000,
+          "chunksPerLine": 0.0866,
+          "estimatedChunks": 8662,
+          "estimatedSeconds": 874
+        }
+      },
+      "mainRssDeltaMb": -26
+    },
+    {
+      "id": "coderankembed-q8_0",
+      "host": {
+        "gpu": false,
+        "threads": 7,
+        "contextSize": 2048,
+        "loadMs": 531,
+        "dims": 768
+      },
+      "recall": {
+        "fixture": {
+          "1": 0.619,
+          "3": 0.905,
+          "5": 0.929,
+          "10": 0.976
+        },
+        "withDistractors": {
+          "1": 0.214,
+          "3": 0.405,
+          "5": 0.452,
+          "10": 0.619
+        },
+        "hybridWithDistractors": {
+          "1": 0.214,
+          "3": 0.286,
+          "5": 0.405,
+          "10": 0.5
+        }
+      },
+      "mrr": {
+        "fixture": 0.763,
+        "withDistractors": 0.32,
+        "hybridWithDistractors": 0.278
+      },
+      "ranks": {
+        "q01": 9,
+        "q02": 1,
+        "q03": 9,
+        "q04": 1,
+        "q05": 1,
+        "q06": null,
+        "q07": null,
+        "q08": null,
+        "q09": null,
+        "q10": 6,
+        "q11": 7,
+        "q12": 3,
+        "q13": 1,
+        "q14": null,
+        "q15": 1,
+        "q16": 1,
+        "q17": 3,
+        "q18": 1,
+        "q19": 2,
+        "q20": null,
+        "q21": null,
+        "q22": 3,
+        "q23": 8,
+        "q24": 10,
+        "q25": null,
+        "q26": null,
+        "q27": 2,
+        "q28": 1,
+        "q29": 9,
+        "q30": null,
+        "q31": 1,
+        "q32": null,
+        "q33": 2,
+        "q34": null,
+        "q35": null,
+        "q36": 3,
+        "q37": null,
+        "q38": 5,
+        "q39": 5,
+        "q40": null,
+        "q41": 3,
+        "q42": null
+      },
+      "foundWhereLexicalMissed": [
+        "q02",
+        "q12",
+        "q16",
+        "q17",
+        "q18",
+        "q19",
+        "q22",
+        "q27",
+        "q28",
+        "q31",
+        "q33",
+        "q36",
+        "q38",
+        "q39",
+        "q41"
+      ],
+      "speed": {
+        "corpus": "this repo src/ (distractors)",
+        "chunks": 4142,
+        "wallMs": 437287,
+        "chunksPerSec": 9.5,
+        "tokensPerSec": 1659,
+        "meanTokensPerChunk": 175.1,
+        "truncatedChunks": 464,
+        "extrapolated100kLines": {
+          "targetLines": 100000,
+          "chunksPerLine": 0.0866,
+          "estimatedChunks": 8662,
+          "estimatedSeconds": 914
+        }
+      },
+      "mainRssDeltaMb": -29.6
+    },
+    {
+      "id": "qwen3-embedding-0.6b-q8_0",
+      "host": {
+        "gpu": false,
+        "threads": 7,
+        "contextSize": 2048,
+        "loadMs": 1431,
+        "dims": 1024
+      },
+      "recall": {
+        "fixture": {
+          "1": 0.69,
+          "3": 0.905,
+          "5": 0.952,
+          "10": 1
+        },
+        "withDistractors": {
+          "1": 0.381,
+          "3": 0.548,
+          "5": 0.643,
+          "10": 0.738
+        },
+        "hybridWithDistractors": {
+          "1": 0.286,
+          "3": 0.476,
+          "5": 0.548,
+          "10": 0.69
+        }
+      },
+      "mrr": {
+        "fixture": 0.814,
+        "withDistractors": 0.496,
+        "hybridWithDistractors": 0.405
+      },
+      "ranks": {
+        "q01": 5,
+        "q02": 1,
+        "q03": 4,
+        "q04": 1,
+        "q05": 1,
+        "q06": 1,
+        "q07": null,
+        "q08": null,
+        "q09": null,
+        "q10": null,
+        "q11": 1,
+        "q12": 2,
+        "q13": 2,
+        "q14": 4,
+        "q15": 1,
+        "q16": 1,
+        "q17": 6,
+        "q18": 1,
+        "q19": 1,
+        "q20": 6,
+        "q21": 2,
+        "q22": 3,
+        "q23": 1,
+        "q24": 9,
+        "q25": null,
+        "q26": null,
+        "q27": 1,
+        "q28": 1,
+        "q29": 1,
+        "q30": 2,
+        "q31": 1,
+        "q32": null,
+        "q33": 2,
+        "q34": null,
+        "q35": 10,
+        "q36": 4,
+        "q37": 1,
+        "q38": 2,
+        "q39": 1,
+        "q40": null,
+        "q41": null,
+        "q42": null
+      },
+      "foundWhereLexicalMissed": [
+        "q01",
+        "q02",
+        "q03",
+        "q11",
+        "q12",
+        "q14",
+        "q16",
+        "q18",
+        "q19",
+        "q21",
+        "q22",
+        "q23",
+        "q27",
+        "q28",
+        "q29",
+        "q30",
+        "q31",
+        "q33",
+        "q36",
+        "q37",
+        "q38",
+        "q39"
+      ],
+      "speed": {
+        "corpus": "this repo src/ (distractors)",
+        "chunks": 4142,
+        "wallMs": 1335683,
+        "chunksPerSec": 3.1,
+        "tokensPerSec": 454,
+        "meanTokensPerChunk": 146.5,
+        "truncatedChunks": 298,
+        "extrapolated100kLines": {
+          "targetLines": 100000,
+          "chunksPerLine": 0.0866,
+          "estimatedChunks": 8662,
+          "estimatedSeconds": 2793
+        }
+      },
+      "mainRssDeltaMb": -16.7
+    },
+    {
+      "id": "nomic-embed-text-v1.5-q8_0",
+      "host": {
+        "gpu": false,
+        "threads": 7,
+        "contextSize": 2048,
+        "loadMs": 1065,
+        "dims": 768
+      },
+      "recall": {
+        "fixture": {
+          "1": 0.524,
+          "3": 0.738,
+          "5": 0.762,
+          "10": 0.929
+        },
+        "withDistractors": {
+          "1": 0.214,
+          "3": 0.333,
+          "5": 0.357,
+          "10": 0.429
+        },
+        "hybridWithDistractors": {
+          "1": 0.143,
+          "3": 0.262,
+          "5": 0.333,
+          "10": 0.429
+        }
+      },
+      "mrr": {
+        "fixture": 0.643,
+        "withDistractors": 0.27,
+        "hybridWithDistractors": 0.225
+      },
+      "ranks": {
+        "q01": 5,
+        "q02": 1,
+        "q03": 3,
+        "q04": 1,
+        "q05": 2,
+        "q06": 1,
+        "q07": 10,
+        "q08": null,
+        "q09": null,
+        "q10": null,
+        "q11": null,
+        "q12": null,
+        "q13": null,
+        "q14": null,
+        "q15": 1,
+        "q16": 1,
+        "q17": 1,
+        "q18": 1,
+        "q19": null,
+        "q20": null,
+        "q21": 3,
+        "q22": 9,
+        "q23": null,
+        "q24": null,
+        "q25": null,
+        "q26": null,
+        "q27": null,
+        "q28": 3,
+        "q29": 3,
+        "q30": null,
+        "q31": 1,
+        "q32": null,
+        "q33": null,
+        "q34": null,
+        "q35": null,
+        "q36": null,
+        "q37": null,
+        "q38": 9,
+        "q39": 1,
+        "q40": null,
+        "q41": null,
+        "q42": null
+      },
+      "foundWhereLexicalMissed": [
+        "q01",
+        "q02",
+        "q03",
+        "q16",
+        "q17",
+        "q18",
+        "q21",
+        "q28",
+        "q29",
+        "q31",
+        "q39"
+      ],
+      "speed": {
+        "corpus": "this repo src/ (distractors)",
+        "chunks": 4142,
+        "wallMs": 429265,
+        "chunksPerSec": 9.6,
+        "tokensPerSec": 1724,
+        "meanTokensPerChunk": 178.6,
+        "truncatedChunks": 472,
+        "extrapolated100kLines": {
+          "targetLines": 100000,
+          "chunksPerLine": 0.0866,
+          "estimatedChunks": 8662,
+          "estimatedSeconds": 898
+        }
+      },
+      "mainRssDeltaMb": 7
+    }
+  ],
+  "licences": [
+    {
+      "id": "jina-embeddings-v2-base-code-q8_0",
+      "licence": "Apache-2.0",
+      "licenceUrl": "https://huggingface.co/jinaai/jina-embeddings-v2-base-code",
+      "redistributable": true,
+      "publisher": "ggml-org (llama.cpp maintainers), converted from jinaai/jina-embeddings-v2-base-code"
+    },
+    {
+      "id": "coderankembed-q8_0",
+      "licence": "MIT",
+      "licenceUrl": "https://huggingface.co/nomic-ai/CodeRankEmbed",
+      "redistributable": true,
+      "publisher": "community upload (brandtcormorant, GGUF-my-repo) of nomic-ai/CodeRankEmbed; no first-party GGUF exists"
+    },
+    {
+      "id": "qwen3-embedding-0.6b-q8_0",
+      "licence": "Apache-2.0",
+      "licenceUrl": "https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF",
+      "redistributable": true,
+      "publisher": "Qwen (first party)"
+    },
+    {
+      "id": "nomic-embed-text-v1.5-q8_0",
+      "licence": "Apache-2.0",
+      "licenceUrl": "https://huggingface.co/nomic-ai/nomic-embed-text-v1.5",
+      "redistributable": true,
+      "publisher": "Nomic AI (first party)"
+    },
+    {
+      "id": "nomic-embed-code",
+      "licence": "Apache-2.0",
+      "notRun": "7B parameters (Q4_K_M is 4.4 GB): too large to call small, and far too slow for NFR-029 on CPU."
+    },
+    {
+      "id": "embeddinggemma-300m",
+      "licence": "Gemma Terms of Use",
+      "notRun": "Gemma Terms of Use add use restrictions that pass to redistributed copies; not a plain open licence."
+    }
+  ],
+  "tuning": {
+    "model": "jina-embeddings-v2-base-code-q8_0",
+    "chunks": 600,
+    "rows": [
+      {
+        "label": "1 host, 7 threads (host default), 512 tokens",
+        "hosts": 1,
+        "threads": 7,
+        "maxTokens": 512,
+        "chunksPerSec": 11.4
+      },
+      {
+        "label": "1 host, 8 threads, 512 tokens",
+        "hosts": 1,
+        "threads": 8,
+        "maxTokens": 512,
+        "chunksPerSec": 11.6
+      },
+      {
+        "label": "1 host, 16 threads (SMT), 512 tokens",
+        "hosts": 1,
+        "threads": 16,
+        "maxTokens": 512,
+        "chunksPerSec": 11.1
+      },
+      {
+        "label": "2 hosts × 4 threads, 512 tokens",
+        "hosts": 2,
+        "threads": 4,
+        "maxTokens": 512,
+        "chunksPerSec": 12
+      },
+      {
+        "label": "1 host, 7 threads, 256 tokens",
+        "hosts": 1,
+        "threads": 7,
+        "maxTokens": 256,
+        "chunksPerSec": 12.3
+      }
+    ]
+  },
+  "vectorSearch": {
+    "dims": 768,
+    "sizes": [
+      1000,
+      10000,
+      50000,
+      150000
+    ],
+    "k": 10,
+    "queries": 30,
+    "note": "brute force = JS scan of a Float32Array loaded once from SQLite BLOBs (loadMs is that one-off read); sqlite-vec = vec0 virtual table KNN (also an exhaustive scan in 0.1.x). Sizes in chunks; at the measured ~0.087 chunks/line, 10k chunks ≈ 115k lines and 150k chunks ≈ 1.7M lines.",
+    "rows": [
+      {
+        "chunks": 1000,
+        "dims": 768,
+        "bruteForce": {
+          "p50Ms": 0.593,
+          "p95Ms": 0.981,
+          "meanMs": 0.721,
+          "n": 30,
+          "loadMs": 5.4,
+          "residentMb": 2.9
+        },
+        "storage": {
+          "metadataBytesPerChunk": 78,
+          "bytesPerChunk": 4112,
+          "int8BytesPerChunk": 1032,
+          "float32DbMb": 3.9,
+          "int8DbMb": 1
+        },
+        "sqliteVecVersion": "v0.1.9",
+        "sqliteVec": {
+          "p50Ms": 2.401,
+          "p95Ms": 2.744,
+          "meanMs": 2.455,
+          "n": 30,
+          "insertMs": 17.1,
+          "bytesPerChunk": 3199,
+          "dbMb": 3.1
+        },
+        "top10Agreement": 1
+      },
+      {
+        "chunks": 10000,
+        "dims": 768,
+        "bruteForce": {
+          "p50Ms": 5.86,
+          "p95Ms": 6.399,
+          "meanMs": 5.931,
+          "n": 30,
+          "loadMs": 56.2,
+          "residentMb": 29.3
+        },
+        "storage": {
+          "metadataBytesPerChunk": 69,
+          "bytesPerChunk": 4106,
+          "int8BytesPerChunk": 1027,
+          "float32DbMb": 39.2,
+          "int8DbMb": 9.8
+        },
+        "sqliteVecVersion": "v0.1.9",
+        "sqliteVec": {
+          "p50Ms": 24.106,
+          "p95Ms": 27.424,
+          "meanMs": 24.509,
+          "n": 30,
+          "insertMs": 156.8,
+          "bytesPerChunk": 3175,
+          "dbMb": 30.3
+        },
+        "top10Agreement": 1
+      },
+      {
+        "chunks": 50000,
+        "dims": 768,
+        "bruteForce": {
+          "p50Ms": 32.316,
+          "p95Ms": 43.904,
+          "meanMs": 33.995,
+          "n": 30,
+          "loadMs": 347.5,
+          "residentMb": 146.5
+        },
+        "storage": {
+          "metadataBytesPerChunk": 69,
+          "bytesPerChunk": 4106,
+          "int8BytesPerChunk": 1027,
+          "float32DbMb": 195.8,
+          "int8DbMb": 49
+        },
+        "sqliteVecVersion": "v0.1.9",
+        "sqliteVec": {
+          "p50Ms": 113.804,
+          "p95Ms": 124.436,
+          "meanMs": 115.075,
+          "n": 30,
+          "insertMs": 769.9,
+          "bytesPerChunk": 3110,
+          "dbMb": 148.3
+        },
+        "top10Agreement": 1
+      },
+      {
+        "chunks": 150000,
+        "dims": 768,
+        "bruteForce": {
+          "p50Ms": 92.471,
+          "p95Ms": 141.611,
+          "meanMs": 101.294,
+          "n": 30,
+          "loadMs": 1306.7,
+          "residentMb": 439.5
+        },
+        "storage": {
+          "metadataBytesPerChunk": 70,
+          "bytesPerChunk": 4106,
+          "int8BytesPerChunk": 1027,
+          "float32DbMb": 587.4,
+          "int8DbMb": 146.9
+        },
+        "sqliteVecVersion": "v0.1.9",
+        "sqliteVec": {
+          "p50Ms": 341.306,
+          "p95Ms": 393.949,
+          "meanMs": 351.182,
+          "n": 30,
+          "insertMs": 2618.7,
+          "bytesPerChunk": 3110,
+          "dbMb": 444.8
+        },
+        "top10Agreement": 1
+      }
+    ]
+  },
+  "nfr029": {
+    "verdict": "revised",
+    "target": "5 minutes for ~100k lines, CPU only",
+    "measured": {
+      "model": "jina-embeddings-v2-base-code-q8_0",
+      "chunksPerSec": 9.9,
+      "bestTunedChunksPerSec": 12.3,
+      "estimatedChunks100kLines": 8662,
+      "estimatedSeconds100kLines": 874
+    },
+    "statement": "CPU-only embedding is compute-bound at about 10-12 chunks/s for a 161M model on an 8-core Ryzen 7 H 255 (threads, SMT, two hosts and a 256-token cap gain at most 8%). A ~100k-line repo is ~8,700 chunks, so ~13-15 minutes. Revised NFR-029: the first embedding of a ~100k-line repo completes within 15 minutes on CPU only, runs after the report is ready without blocking it or lexical Ask, shows per-chunk progress, and adds no time to re-analysis when no blob changed. 5 minutes is not reachable on CPU with any candidate measured; the slowest (Qwen3 0.6B) would take ~47 minutes."
+  },
+  "decision": {
+    "modelId": "jina-embeddings-v2-base-code-q8_0",
+    "vectorSearch": "brute-force",
+    "vectorEncoding": "float32 BLOB, unit-normalised",
+    "reason": "Best recall of the four candidates (with distractors: R@5 0.69, MRR 0.61, vs lexical 0.14 / 0.07) and joint-fastest; Apache-2.0 from ggml-org. Brute-force cosine in the worker is 3.5-4x faster than sqlite-vec vec0 at every size (6 ms at 10k chunks, 92 ms at 150k) with identical top-10, and needs no native dependency.",
+    "sqliteVecApprovalNeeded": false
+  }
+}
