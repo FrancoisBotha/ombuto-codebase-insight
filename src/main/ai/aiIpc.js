@@ -32,6 +32,15 @@ const MIB = 1024 * 1024;
 const SCOPE_MODES = ['restrict', 'boost'];
 const DOWNLOAD_CANCELLED = 'CANCELLED';
 
+// The providers these channels can select. The remote providers (OpenRouter,
+// Direct API) and a remote Ollama endpoint reach the renderer only once the
+// guarded send path (GUARD-004) and its IPC exist; until then they are refused
+// here, so nothing can be sent off the machine unguarded.
+const IPC_SELECTABLE_PROVIDERS = Object.freeze([PROVIDER_IDS.EMBEDDED, PROVIDER_IDS.OLLAMA]);
+const REMOTE_OLLAMA_REFUSED =
+  "isn't a loopback address. Only localhost, 127.0.0.1 or ::1 are allowed for Ollama here until remote " +
+  'endpoints are routed through the outbound guard.';
+
 const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const messageOf = (err) => (err instanceof Error ? err.message || String(err) : String(err));
 const fail = (code, message, extra = {}) => ({ ok: false, code, message, ...extra });
@@ -370,13 +379,14 @@ export function createAiHandlers({
     setProviderSettings(patch) {
       if (!isPlainObject(patch)) return fail('bad_request', 'Provider settings must be an object.');
       const { activeProvider: active, ollama, cpuOnly } = patch;
-      if (active !== undefined && !Object.hasOwn(PROVIDER_BADGES, active)) {
-        return fail('bad_request', `The provider must be one of ${Object.keys(PROVIDER_BADGES).join(', ')}.`);
+      if (active !== undefined && !IPC_SELECTABLE_PROVIDERS.includes(active)) {
+        return fail('bad_request', `The provider must be one of ${IPC_SELECTABLE_PROVIDERS.join(', ')}.`);
       }
       if (ollama !== undefined && !isPlainObject(ollama)) return fail('bad_request', 'The Ollama settings must be an object.');
       if (ollama?.endpoint !== undefined) {
         const checked = validateOllamaEndpoint(ollama.endpoint);
         if (!checked.ok) return fail(checked.code, checked.message);
+        if (checked.remote) return fail('not_loopback', `"${String(ollama.endpoint).trim()}" ${REMOTE_OLLAMA_REFUSED}`);
       }
       if (ollama?.model !== undefined && typeof ollama.model !== 'string') return fail('bad_request', 'The Ollama model must be a string.');
       if (cpuOnly !== undefined && typeof cpuOnly !== 'boolean') return fail('bad_request', '"Use CPU only" must be true or false.');

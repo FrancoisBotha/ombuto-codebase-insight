@@ -1,15 +1,33 @@
-// AI provider settings (epic 10 ASK-004), persisted in main with
-// electron-store: the active provider ('embedded' by default, or 'ollama')
-// the Ollama endpoint and model (FR-098), and the embedded runtime's "Use CPU
-// only" switch (FR-099, ASK-007). Only a loopback Ollama endpoint
-// is stored (NFR-017). `createProviderSettingsStore` takes any object with
-// `get`/`set` so unit tests can use an in-memory store;
-// `openProviderSettingsStore` wires the real electron-store.
+// AI provider settings (epic 10 ASK-004, epic 11 GUARD-003), persisted in
+// main with electron-store:
+// - the active provider: 'embedded' (default), 'ollama', 'openrouter' or
+//   'direct' (the Direct API, FR-069);
+// - the Ollama endpoint and model (FR-098). A non-loopback endpoint is stored
+//   too (GUARD-003 lifts NFR-017) and reported remote, so it goes through the
+//   outbound guard;
+// - the embedded runtime's "Use CPU only" switch (FR-099, ASK-007);
+// - OpenRouter (FR-068): model, routing preferences and allowed providers;
+// - the Direct API (FR-069): provider (anthropic | openai), a model per
+//   provider, and "ask before each request" (default off).
+// Model ids live here, never in code: the remote models default to '' (none
+// chosen). API keys are NOT here: they live in the safeStorage key store
+// (apiKeyStore.js, NFR-020).
+// `createProviderSettingsStore` takes any object with `get`/`set` so unit
+// tests can use an in-memory store; `openProviderSettingsStore` wires the real
+// electron-store.
 import { PROVIDER_IDS } from '../ai/providers/provider.js';
 import { validateOllamaEndpoint } from '../ai/providers/ollamaProvider.js';
 
-/** The providers that can be active in this epic; Epic 11 and 13 add more. */
-export const ACTIVE_PROVIDERS = Object.freeze([PROVIDER_IDS.EMBEDDED, PROVIDER_IDS.OLLAMA]);
+/** The active provider value for the Direct API; the concrete provider is getDirectProvider(). */
+export const DIRECT_ACTIVE_PROVIDER = 'direct';
+
+/** The providers that can be active; Epic 13 adds the CLI providers. */
+export const ACTIVE_PROVIDERS = Object.freeze([
+  PROVIDER_IDS.EMBEDDED,
+  PROVIDER_IDS.OLLAMA,
+  PROVIDER_IDS.OPENROUTER,
+  DIRECT_ACTIVE_PROVIDER,
+]);
 export const DEFAULT_ACTIVE_PROVIDER = PROVIDER_IDS.EMBEDDED;
 
 /** Ollama's standard port on the IPv4 loopback (avoids localhost resolving to ::1 first). */
@@ -17,10 +35,56 @@ export const DEFAULT_OLLAMA_ENDPOINT = 'http://127.0.0.1:11434';
 export const DEFAULT_OLLAMA_MODEL = '';
 export const DEFAULT_CPU_ONLY = false;
 
+/** The Direct API providers (FR-069). */
+export const DIRECT_PROVIDERS = Object.freeze([PROVIDER_IDS.ANTHROPIC, PROVIDER_IDS.OPENAI]);
+export const DEFAULT_DIRECT_PROVIDER = PROVIDER_IDS.ANTHROPIC;
+
+/** OpenRouter routing sort orders; '' leaves the choice to OpenRouter's default load balancing. */
+export const OPENROUTER_SORTS = Object.freeze(['', 'price', 'throughput', 'latency']);
+export const OPENROUTER_DATA_COLLECTION = Object.freeze(['allow', 'deny']);
+/** Privacy-leaning default: route only to providers that don't retain or train on prompts. */
+export const DEFAULT_OPENROUTER_ROUTING = Object.freeze({ sort: '', allowFallbacks: true, dataCollection: 'deny' });
+
+export const DEFAULT_ASK_BEFORE_EACH_REQUEST = false;
+
 const ACTIVE_KEY = 'activeProvider';
 const ENDPOINT_KEY = 'ollamaEndpoint';
 const MODEL_KEY = 'ollamaModel';
 const CPU_ONLY_KEY = 'cpuOnly';
+const OPENROUTER_MODEL_KEY = 'openRouterModel';
+const OPENROUTER_ROUTING_KEY = 'openRouterRouting';
+const OPENROUTER_ALLOWED_KEY = 'openRouterAllowedProviders';
+const DIRECT_PROVIDER_KEY = 'directProvider';
+const DIRECT_MODELS_KEY = 'directModels';
+const ASK_BEFORE_KEY = 'askBeforeEachRequest';
+
+const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const trimmedString = (value) => (typeof value === 'string' ? value.trim() : '');
+
+function readRouting(value) {
+  if (!isPlainObject(value)) return { ...DEFAULT_OPENROUTER_ROUTING };
+  return {
+    sort: OPENROUTER_SORTS.includes(value.sort) ? value.sort : DEFAULT_OPENROUTER_ROUTING.sort,
+    allowFallbacks: typeof value.allowFallbacks === 'boolean' ? value.allowFallbacks : DEFAULT_OPENROUTER_ROUTING.allowFallbacks,
+    dataCollection: OPENROUTER_DATA_COLLECTION.includes(value.dataCollection)
+      ? value.dataCollection
+      : DEFAULT_OPENROUTER_ROUTING.dataCollection,
+  };
+}
+
+/** Trimmed, de-duplicated, non-empty provider slugs, in order. */
+const cleanSlugs = (list) => [...new Set(list.map((p) => p.trim()).filter((p) => p !== ''))];
+
+function modelString(value, what) {
+  if (typeof value !== 'string') throw new TypeError(`${what} model must be a string`);
+  return value.trim();
+}
+
+function assertDirectProvider(value) {
+  if (!DIRECT_PROVIDERS.includes(value)) {
+    throw new TypeError(`Direct API provider must be one of ${DIRECT_PROVIDERS.join(', ')}`);
+  }
+}
 
 /**
  * @param {object} options
@@ -38,7 +102,7 @@ export function createProviderSettingsStore({ store } = {}) {
       return ACTIVE_PROVIDERS.includes(value) ? value : DEFAULT_ACTIVE_PROVIDER;
     },
 
-    /** Stores 'embedded' or 'ollama' and returns it; throws on anything else, keeping the stored value. */
+    /** Stores an ACTIVE_PROVIDERS value and returns it; throws on anything else, keeping the stored value. */
     setActiveProvider(value) {
       if (!ACTIVE_PROVIDERS.includes(value)) {
         throw new TypeError(`active provider must be one of ${ACTIVE_PROVIDERS.join(', ')}`);
@@ -47,15 +111,18 @@ export function createProviderSettingsStore({ store } = {}) {
       return value;
     },
 
-    /** The stored Ollama endpoint; the default when unset, corrupt or not loopback. */
+    // --- Ollama ---------------------------------------------------------------------
+
+    /** The stored Ollama endpoint (loopback or remote); the default when unset or corrupt. */
     getOllamaEndpoint() {
       const checked = validateOllamaEndpoint(store.get(ENDPOINT_KEY, DEFAULT_OLLAMA_ENDPOINT));
       return checked.ok ? checked.endpoint : DEFAULT_OLLAMA_ENDPOINT;
     },
 
     /**
-     * Validates and normalises a loopback endpoint, stores it and returns it.
-     * Throws a TypeError with the explanation otherwise (nothing is stored).
+     * Validates and normalises an http(s) endpoint (loopback or remote), stores
+     * it and returns it. Throws a TypeError with the explanation otherwise
+     * (nothing is stored).
      */
     setOllamaEndpoint(value) {
       const checked = validateOllamaEndpoint(value);
@@ -66,6 +133,11 @@ export function createProviderSettingsStore({ store } = {}) {
       }
       store.set(ENDPOINT_KEY, checked.endpoint);
       return checked.endpoint;
+    },
+
+    /** True when the stored Ollama endpoint is not on a loopback host; it is then guarded like any remote provider. */
+    isOllamaRemote() {
+      return validateOllamaEndpoint(api.getOllamaEndpoint()).remote === true;
     },
 
     /** The stored Ollama model name; '' when unset or corrupt. */
@@ -98,6 +170,120 @@ export function createProviderSettingsStore({ store } = {}) {
     getOllamaConfig() {
       return { endpoint: api.getOllamaEndpoint(), model: api.getOllamaModel() };
     },
+
+    // --- OpenRouter (FR-068) --------------------------------------------------------
+
+    /** The OpenRouter model id (e.g. 'vendor/model'); '' when none is chosen. */
+    getOpenRouterModel() {
+      return trimmedString(store.get(OPENROUTER_MODEL_KEY, ''));
+    },
+
+    /** Stores the (trimmed) model id and returns it; '' clears it. Throws on non-strings. */
+    setOpenRouterModel(value) {
+      const name = modelString(value, 'OpenRouter');
+      store.set(OPENROUTER_MODEL_KEY, name);
+      return name;
+    },
+
+    /** { sort, allowFallbacks, dataCollection }; corrupt fields fall back to the defaults. */
+    getOpenRouterRouting() {
+      return readRouting(store.get(OPENROUTER_ROUTING_KEY, DEFAULT_OPENROUTER_ROUTING));
+    },
+
+    /** Merges a partial routing patch into the stored routing and returns it; throws (storing nothing) on a bad field. */
+    setOpenRouterRouting(patch) {
+      if (!isPlainObject(patch)) throw new TypeError('OpenRouter routing must be an object');
+      if (patch.sort !== undefined && !OPENROUTER_SORTS.includes(patch.sort)) {
+        throw new TypeError(`OpenRouter sort must be one of ${OPENROUTER_SORTS.map((v) => `'${v}'`).join(', ')}`);
+      }
+      if (patch.allowFallbacks !== undefined && typeof patch.allowFallbacks !== 'boolean') {
+        throw new TypeError('OpenRouter allowFallbacks must be a boolean');
+      }
+      if (patch.dataCollection !== undefined && !OPENROUTER_DATA_COLLECTION.includes(patch.dataCollection)) {
+        throw new TypeError(`OpenRouter dataCollection must be one of ${OPENROUTER_DATA_COLLECTION.join(', ')}`);
+      }
+      const current = api.getOpenRouterRouting();
+      const next = {
+        sort: patch.sort ?? current.sort,
+        allowFallbacks: patch.allowFallbacks ?? current.allowFallbacks,
+        dataCollection: patch.dataCollection ?? current.dataCollection,
+      };
+      store.set(OPENROUTER_ROUTING_KEY, next);
+      return next;
+    },
+
+    /** The allowed OpenRouter provider slugs (sent as provider.only); [] allows any. */
+    getOpenRouterAllowedProviders() {
+      const value = store.get(OPENROUTER_ALLOWED_KEY, []);
+      return Array.isArray(value) ? cleanSlugs(value.filter((p) => typeof p === 'string')) : [];
+    },
+
+    /** Stores the trimmed, de-duplicated slugs and returns them. Throws unless given an array of strings. */
+    setOpenRouterAllowedProviders(list) {
+      if (!Array.isArray(list) || !list.every((p) => typeof p === 'string')) {
+        throw new TypeError('OpenRouter allowed providers must be an array of strings');
+      }
+      const slugs = cleanSlugs(list);
+      store.set(OPENROUTER_ALLOWED_KEY, slugs);
+      return slugs;
+    },
+
+    /** { model, routing, allowedProviders } — the shape the OpenRouter client's getConfig expects. */
+    getOpenRouterConfig() {
+      return {
+        model: api.getOpenRouterModel(),
+        routing: api.getOpenRouterRouting(),
+        allowedProviders: api.getOpenRouterAllowedProviders(),
+      };
+    },
+
+    // --- Direct API (FR-069) --------------------------------------------------------
+
+    /** 'anthropic' or 'openai'; the default when unset or corrupt. */
+    getDirectProvider() {
+      const value = store.get(DIRECT_PROVIDER_KEY, DEFAULT_DIRECT_PROVIDER);
+      return DIRECT_PROVIDERS.includes(value) ? value : DEFAULT_DIRECT_PROVIDER;
+    },
+
+    /** Stores 'anthropic' or 'openai' and returns it; throws on anything else, keeping the stored value. */
+    setDirectProvider(value) {
+      assertDirectProvider(value);
+      store.set(DIRECT_PROVIDER_KEY, value);
+      return value;
+    },
+
+    /** The model id for `provider` (default: the current Direct API provider); '' when none is chosen. */
+    getDirectModel(provider = api.getDirectProvider()) {
+      const models = store.get(DIRECT_MODELS_KEY, {});
+      return isPlainObject(models) ? trimmedString(models[provider]) : '';
+    },
+
+    /** Stores the (trimmed) model id for `provider` (default: the current Direct API provider) and returns it. */
+    setDirectModel(value, provider = api.getDirectProvider()) {
+      assertDirectProvider(provider);
+      const name = modelString(value, 'Direct API');
+      const stored = store.get(DIRECT_MODELS_KEY, {});
+      store.set(DIRECT_MODELS_KEY, { ...(isPlainObject(stored) ? stored : {}), [provider]: name });
+      return name;
+    },
+
+    /** { provider, model } for the current Direct API provider — what the Direct API clients' getConfig expects. */
+    getDirectConfig() {
+      const provider = api.getDirectProvider();
+      return { provider, model: api.getDirectModel(provider) };
+    },
+
+    /** FR-069 "Show exactly what will be sent and ask before each request"; false when unset or corrupt. */
+    getAskBeforeEachRequest() {
+      return store.get(ASK_BEFORE_KEY, DEFAULT_ASK_BEFORE_EACH_REQUEST) === true;
+    },
+
+    /** Stores the boolean and returns it; throws on anything else, keeping the stored value. */
+    setAskBeforeEachRequest(value) {
+      if (typeof value !== 'boolean') throw new TypeError('"Ask before each request" must be a boolean');
+      store.set(ASK_BEFORE_KEY, value);
+      return value;
+    },
   };
   return api;
 }
@@ -121,6 +307,12 @@ export async function openProviderSettingsStore({ cwd, name = 'provider-settings
       [ENDPOINT_KEY]: DEFAULT_OLLAMA_ENDPOINT,
       [MODEL_KEY]: DEFAULT_OLLAMA_MODEL,
       [CPU_ONLY_KEY]: DEFAULT_CPU_ONLY,
+      [OPENROUTER_MODEL_KEY]: '',
+      [OPENROUTER_ROUTING_KEY]: { ...DEFAULT_OPENROUTER_ROUTING },
+      [OPENROUTER_ALLOWED_KEY]: [],
+      [DIRECT_PROVIDER_KEY]: DEFAULT_DIRECT_PROVIDER,
+      [DIRECT_MODELS_KEY]: {},
+      [ASK_BEFORE_KEY]: DEFAULT_ASK_BEFORE_EACH_REQUEST,
     },
   });
   return createProviderSettingsStore({ store });

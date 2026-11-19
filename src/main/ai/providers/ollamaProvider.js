@@ -4,16 +4,19 @@
 //
 // - Models are listed from GET /api/tags; answers come from POST /api/chat,
 //   streamed as NDJSON (one JSON object per line).
-// - Only a loopback endpoint (localhost, 127.0.0.1, ::1) is accepted
-//   (NFR-017). A remote endpoint would send code off the machine without the
-//   outbound guard, so it is refused with an explanation until Epic 11 routes
-//   it through the guard. The check runs before every request, so no request
-//   is ever made to a non-loopback host.
+// - A loopback endpoint (localhost, 127.0.0.1, ::1) is local and unguarded.
+//   Since Epic 11 (GUARD-003, lifting NFR-017) a non-loopback http(s)
+//   endpoint is accepted too, and marked remote: describe().remote is true and
+//   the badge reads 'Remote · Ollama'. A remote endpoint would send code off
+//   the machine, so generate() refuses it (code remote_unguarded, no request)
+//   unless the provider was built with allowRemote: true, which only the
+//   guarded send path (GUARD-004) does. The check runs before every request.
+//   Listing models and test() carry no repository content and work on either.
 // - An AbortSignal aborts the HTTP request; generate() then resolves with
 //   cancelled: true and the text received so far.
 // - test() reports ok / not reachable / no models with a readable message for
 //   Settings → LLM Provider → Local · Ollama.
-import { createGenerationStream, PROVIDER_BADGES, PROVIDER_IDS, ProviderError } from './provider.js';
+import { createGenerationStream, PROVIDER_BADGES, PROVIDER_IDS, ProviderError, REMOTE_OLLAMA_BADGE } from './provider.js';
 
 export const LOOPBACK_HOSTS = Object.freeze(['localhost', '127.0.0.1', '::1']);
 
@@ -38,12 +41,13 @@ const invalid = (input, reason) => ({
 });
 
 /**
- * Checks that `input` is an http(s) URL on a loopback host and normalises it
- * to its origin (scheme, host and port; no trailing slash). A missing scheme
- * defaults to http.
+ * Checks that `input` is an http(s) server address and normalises it to its
+ * origin (scheme, host and port; no trailing slash). A missing scheme defaults
+ * to http. `remote` is false for a loopback host and true otherwise; a remote
+ * endpoint must go through the outbound guard.
  *
  * @param {unknown} input
- * @returns {{ok: true, endpoint: string} | {ok: false, code: string, message: string}}
+ * @returns {{ok: true, endpoint: string, remote: boolean} | {ok: false, code: string, message: string}}
  */
 export function validateOllamaEndpoint(input) {
   if (typeof input !== 'string' || input.trim() === '') {
@@ -61,24 +65,23 @@ export function validateOllamaEndpoint(input) {
   if ((url.pathname && url.pathname !== '/') || url.search || url.hash) {
     return invalid(text, 'give the server address only, without a path');
   }
-  if (!LOOPBACK_URL_HOSTS.has(url.hostname)) {
-    return {
-      ok: false,
-      code: OLLAMA_TEST_STATUS.NOT_LOOPBACK,
-      message:
-        `"${text}" isn't a loopback address. Only localhost, 127.0.0.1 or ::1 are allowed for Ollama: ` +
-        'a remote endpoint would send your code off this machine without the outbound guard.',
-    };
-  }
-  return { ok: true, endpoint: url.origin };
+  return { ok: true, endpoint: url.origin, remote: !LOOPBACK_URL_HOSTS.has(url.hostname) };
 }
 
-/** validateOllamaEndpoint, throwing a ProviderError (code not_loopback / invalid_endpoint) on failure. */
-function requireEndpoint(input) {
+/** True when `input` is a valid endpoint on a non-loopback host. */
+export function isRemoteOllamaEndpoint(input) {
+  const checked = validateOllamaEndpoint(input);
+  return checked.ok && checked.remote;
+}
+
+/** validateOllamaEndpoint, throwing a ProviderError (code invalid_endpoint) on failure. */
+function requireChecked(input) {
   const checked = validateOllamaEndpoint(input);
   if (!checked.ok) throw new ProviderError(checked.message, { code: checked.code, provider: PROVIDER_IDS.OLLAMA });
-  return checked.endpoint;
+  return checked;
 }
+
+const requireEndpoint = (input) => requireChecked(input).endpoint;
 
 const isAbortError = (err) => err?.name === 'AbortError' || err?.name === 'TimeoutError';
 
@@ -119,6 +122,7 @@ const sameModel = (name, wanted) => name === wanted || name === `${wanted}:lates
  * @param {() => {endpoint: string, model: string}} [options.getConfig]  read on every call instead (e.g. the provider settings store)
  * @param {typeof fetch} [options.fetch]
  * @param {number} [options.tagsTimeoutMs]
+ * @param {boolean} [options.allowRemote]  let generate() use a non-loopback endpoint; ONLY the guarded send path sets this
  */
 export function createOllamaProvider({
   endpoint,
@@ -126,6 +130,7 @@ export function createOllamaProvider({
   getConfig,
   fetch: fetchImpl = globalThis.fetch,
   tagsTimeoutMs = DEFAULT_TAGS_TIMEOUT_MS,
+  allowRemote = false,
 } = {}) {
   if (typeof fetchImpl !== 'function') throw new TypeError('createOllamaProvider needs fetch');
   if (getConfig !== undefined && typeof getConfig !== 'function') throw new TypeError('getConfig must be a function');
@@ -176,10 +181,13 @@ export function createOllamaProvider({
 
   return {
     describe() {
+      const { endpoint: current, model: modelName } = config();
+      const remote = isRemoteOllamaEndpoint(current);
       return {
         provider: PROVIDER_IDS.OLLAMA,
-        model: config().model,
-        badge: PROVIDER_BADGES[PROVIDER_IDS.OLLAMA],
+        model: modelName,
+        badge: remote ? REMOTE_OLLAMA_BADGE : PROVIDER_BADGES[PROVIDER_IDS.OLLAMA],
+        remote,
       };
     },
 
@@ -201,6 +209,7 @@ export function createOllamaProvider({
       const checked = validateOllamaEndpoint(raw);
       if (!checked.ok) return { ok: false, status: checked.code, message: checked.message };
       const base = checked.endpoint;
+      const where = checked.remote ? { endpoint: base, remote: true } : { endpoint: base };
 
       let models;
       try {
@@ -210,7 +219,7 @@ export function createOllamaProvider({
         return {
           ok: false,
           status: OLLAMA_TEST_STATUS.NOT_REACHABLE,
-          endpoint: base,
+          ...where,
           message: `Ollama isn't responding at ${base}${detail}. Check that Ollama is running and the endpoint is right.`,
         };
       }
@@ -219,7 +228,7 @@ export function createOllamaProvider({
         return {
           ok: false,
           status: OLLAMA_TEST_STATUS.NO_MODELS,
-          endpoint: base,
+          ...where,
           models: [],
           modelAvailable: wanted ? false : null,
           message: `Connected to Ollama at ${base}, but it has no models. Pull one first, for example "ollama pull qwen2.5-coder:3b".`,
@@ -232,7 +241,7 @@ export function createOllamaProvider({
       return {
         ok: true,
         status: OLLAMA_TEST_STATUS.OK,
-        endpoint: base,
+        ...where,
         models,
         modelAvailable,
         message: `Connected to Ollama at ${base}: ${count}.${note}`,
@@ -246,7 +255,14 @@ export function createOllamaProvider({
       return createGenerationStream(async (push) => {
         const { endpoint: rawEndpoint, model: modelName } = config();
         const base = { provider: PROVIDER_IDS.OLLAMA, model: modelName };
-        const endpointUrl = requireEndpoint(rawEndpoint);
+        const checked = requireChecked(rawEndpoint);
+        if (checked.remote && !allowRemote) {
+          throw new ProviderError(
+            `The Ollama endpoint ${checked.endpoint} is not on this machine, so requests to it must go through the outbound guard.`,
+            { code: 'remote_unguarded', provider: PROVIDER_IDS.OLLAMA, endpoint: checked.endpoint },
+          );
+        }
+        const endpointUrl = checked.endpoint;
         if (signal?.aborted) return { ...base, text: '', cancelled: true, tokenCount: 0 };
         if (!modelName) {
           throw new ProviderError('No Ollama model is selected. Choose one in Settings → LLM Provider → Local · Ollama.', {

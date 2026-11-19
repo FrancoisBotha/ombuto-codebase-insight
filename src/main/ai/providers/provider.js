@@ -14,20 +14,32 @@
 //     `result`, a promise for { text, cancelled, provider, model, ... }.
 //     A failure rejects both the iterator and `result`.
 //
-//   describe() → { provider, model, badge }
+//   describe() → { provider, model, badge, remote? }
 //     provider  a PROVIDER_IDS value, stored as ai_answer.provider
 //     model     the model id (registry id or server model name)
-//     badge     the privacy badge text, e.g. 'Local · Embedded' (FR-067)
+//     badge     the privacy badge text, e.g. 'Local · Embedded' (FR-067, FR-075)
+//     remote    true when requests leave this machine (the remote clients and
+//               a non-loopback Ollama endpoint); such providers are only
+//               called through the guarded send path (Epic 11, NFR-019)
 
 export const PROVIDER_IDS = Object.freeze({
   EMBEDDED: 'embedded',
   OLLAMA: 'ollama',
+  OPENROUTER: 'openrouter',
+  ANTHROPIC: 'anthropic',
+  OPENAI: 'openai',
 });
 
 export const PROVIDER_BADGES = Object.freeze({
   [PROVIDER_IDS.EMBEDDED]: 'Local · Embedded',
   [PROVIDER_IDS.OLLAMA]: 'Local · Ollama',
+  [PROVIDER_IDS.OPENROUTER]: 'OpenRouter',
+  [PROVIDER_IDS.ANTHROPIC]: 'Direct API',
+  [PROVIDER_IDS.OPENAI]: 'Direct API',
 });
+
+/** The badge for an Ollama provider on a non-loopback (remote, guarded) endpoint. */
+export const REMOTE_OLLAMA_BADGE = 'Remote · Ollama';
 
 export class ProviderError extends Error {
   /**

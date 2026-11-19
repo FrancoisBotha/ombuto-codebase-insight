@@ -8,7 +8,7 @@ import {
   validateOllamaEndpoint,
   OLLAMA_TEST_STATUS,
 } from '../../../../../src/main/ai/providers/ollamaProvider.js';
-import { assertProvider, ProviderError, PROVIDER_IDS } from '../../../../../src/main/ai/providers/provider.js';
+import { assertProvider, ProviderError, PROVIDER_IDS, REMOTE_OLLAMA_BADGE } from '../../../../../src/main/ai/providers/provider.js';
 import { startOllamaStub, unusedEndpoint } from './ollamaStubServer.js';
 
 const MESSAGES = [
@@ -28,7 +28,7 @@ const collect = async (stream) => {
   return tokens;
 };
 
-describe('validateOllamaEndpoint (NFR-017)', () => {
+describe('validateOllamaEndpoint (NFR-017, lifted by GUARD-003)', () => {
   it.each([
     ['http://localhost:11434', 'http://localhost:11434'],
     ['http://127.0.0.1:11434', 'http://127.0.0.1:11434'],
@@ -44,20 +44,24 @@ describe('validateOllamaEndpoint (NFR-017)', () => {
   });
 
   it.each([
-    'http://192.168.1.20:11434',
-    'http://10.0.0.5:11434',
-    'http://example.com:11434',
-    'http://ollama.internal:11434',
-    'http://0.0.0.0:11434',
-    'http://localhost.example.com:11434',
-    'http://127.0.0.1.nip.io:11434',
-  ])('rejects the non-loopback endpoint %s with an explanation', (input) => {
+    ['http://192.168.1.20:11434', 'http://192.168.1.20:11434'],
+    ['http://10.0.0.5:11434', 'http://10.0.0.5:11434'],
+    ['https://example.com:11434', 'https://example.com:11434'],
+    ['ollama.internal:11434', 'http://ollama.internal:11434'],
+    ['http://0.0.0.0:11434', 'http://0.0.0.0:11434'],
+    ['http://localhost.example.com:11434', 'http://localhost.example.com:11434'],
+    ['http://127.0.0.1.nip.io:11434', 'http://127.0.0.1.nip.io:11434'],
+  ])('accepts the non-loopback endpoint %s and marks it remote (GUARD-003)', (input, normalised) => {
     const result = validateOllamaEndpoint(input);
-    expect(result.ok).toBe(false);
-    expect(result.code).toBe('not_loopback');
-    expect(result.message).toMatch(/loopback/i);
-    expect(result.message).toMatch(/localhost, 127\.0\.0\.1 or ::1/);
-    expect(result.message).toMatch(/off (this|the) machine/i);
+    expect(result.ok).toBe(true);
+    expect(result.endpoint).toBe(normalised);
+    expect(result.remote).toBe(true);
+  });
+
+  it('marks loopback endpoints local', () => {
+    for (const e of ['http://localhost:11434', 'http://127.0.0.1:11434', 'http://[::1]:11434']) {
+      expect(validateOllamaEndpoint(e).remote, e).toBe(false);
+    }
   });
 
   it.each(['', '   ', null, 42, 'ftp://localhost:21', 'not a url at all', 'http://user:pw@localhost:11434'])(
@@ -70,11 +74,15 @@ describe('validateOllamaEndpoint (NFR-017)', () => {
     },
   );
 
-  it('refuses to create a provider for a non-loopback endpoint', () => {
-    expect(() => createOllamaProvider({ endpoint: 'http://192.168.1.20:11434', model: 'm' })).toThrow(/loopback/i);
+  it('a non-loopback endpoint makes the provider remote: describe() says so and the badge reflects it (GUARD-003)', () => {
+    const provider = createOllamaProvider({ endpoint: 'http://192.168.1.20:11434', model: 'm', fetch: async () => {
+      throw new Error('should not be called');
+    } });
+    expect(provider.describe()).toEqual({ provider: 'ollama', model: 'm', badge: REMOTE_OLLAMA_BADGE, remote: true });
+    expect(REMOTE_OLLAMA_BADGE).toBe('Remote · Ollama');
   });
 
-  it('refuses to generate when the configured endpoint later becomes non-loopback, without any request', async () => {
+  it('refuses to generate against a remote endpoint unless built by the guarded send path, without any request', async () => {
     let config = { endpoint: 'http://127.0.0.1:11434', model: 'm' };
     const calls = [];
     const fetchSpy = async (...args) => {
@@ -82,11 +90,24 @@ describe('validateOllamaEndpoint (NFR-017)', () => {
       throw new Error('should not be called');
     };
     const provider = createOllamaProvider({ getConfig: () => config, fetch: fetchSpy });
+    expect(provider.describe().remote).toBe(false);
     config = { endpoint: 'http://example.com:11434', model: 'm' };
+    expect(provider.describe()).toMatchObject({ remote: true, badge: REMOTE_OLLAMA_BADGE });
     const stream = provider.generate({ messages: MESSAGES });
-    await expect(stream.result).rejects.toMatchObject({ name: 'ProviderError', code: 'not_loopback' });
-    await expect(provider.listModels()).rejects.toMatchObject({ code: 'not_loopback' });
+    await expect(stream.result).rejects.toMatchObject({ name: 'ProviderError', code: 'remote_unguarded' });
     expect(calls).toHaveLength(0);
+  });
+
+  it('generates against a remote endpoint when built with allowRemote (the guarded send path)', async () => {
+    const calls = [];
+    const fetchSpy = async (url, init) => {
+      calls.push({ url, body: JSON.parse(init.body) });
+      return new Response(JSON.stringify({ message: { content: 'hi' }, done: true }) + '\n');
+    };
+    const provider = createOllamaProvider({ endpoint: 'http://10.0.0.5:11434', model: 'm', fetch: fetchSpy, allowRemote: true });
+    const result = await provider.generate({ messages: MESSAGES }).result;
+    expect(result.text).toBe('hi');
+    expect(calls[0].url).toBe('http://10.0.0.5:11434/api/chat');
   });
 });
 
@@ -99,6 +120,7 @@ describe('createOllamaProvider', () => {
       provider: PROVIDER_IDS.OLLAMA,
       model: 'qwen2.5-coder:3b',
       badge: 'Local · Ollama',
+      remote: false,
     });
   });
 
@@ -278,18 +300,24 @@ describe('test()', () => {
     expect(result.message).toMatch(/500/);
   });
 
-  it('can test a candidate endpoint before it is saved, and rejects a non-loopback one without a request', async () => {
+  it('can test a candidate endpoint before it is saved, including a remote one (GUARD-003)', async () => {
     stub = await startOllamaStub({ models: ['m1'] });
     const provider = createOllamaProvider({ endpoint: 'http://127.0.0.1:1', model: '' });
     const good = await provider.test({ endpoint: stub.endpoint });
     expect(good.status).toBe(OLLAMA_TEST_STATUS.OK);
 
-    const before = stub.requests.length;
-    const bad = await provider.test({ endpoint: 'http://192.168.1.20:11434' });
-    expect(bad.ok).toBe(false);
-    expect(bad.status).toBe(OLLAMA_TEST_STATUS.NOT_LOOPBACK);
-    expect(bad.message).toMatch(/loopback/i);
-    expect(stub.requests.length).toBe(before);
+    const urls = [];
+    const remoteProvider = createOllamaProvider({
+      endpoint: 'http://127.0.0.1:1',
+      model: '',
+      fetch: async (url) => {
+        urls.push(String(url));
+        return new Response(JSON.stringify({ models: [{ name: 'm1' }] }));
+      },
+    });
+    const remote = await remoteProvider.test({ endpoint: 'http://192.168.1.20:11434' });
+    expect(remote).toMatchObject({ ok: true, status: OLLAMA_TEST_STATUS.OK, endpoint: 'http://192.168.1.20:11434', remote: true });
+    expect(urls).toEqual(['http://192.168.1.20:11434/api/tags']);
   });
 
   it('notes when the selected model is not on the server', async () => {
