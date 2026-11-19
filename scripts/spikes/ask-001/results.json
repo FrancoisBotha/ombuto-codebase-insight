@@ -1,0 +1,270 @@
+{
+  "ticket": "ASK-001",
+  "date": "2026-11-19T03:09:42.402Z",
+  "machine": {
+    "cpu": "AMD Ryzen 7 H 255 w/ Radeon 780M Graphics",
+    "logicalCores": 16,
+    "totalRamGB": 28.8,
+    "os": "Windows_NT 10.0.26200"
+  },
+  "versions": {
+    "electron": "45.3.2",
+    "node": "24.22.2",
+    "nodeLlamaCpp": "3.22.3",
+    "langgraph": "1.7.5"
+  },
+  "settings": {
+    "promptTokens": 3000,
+    "maxTokens": 128,
+    "contextSize": 4096,
+    "temperature": 0,
+    "runsPerConfig": 2
+  },
+  "configs": [
+    {
+      "model": "qwen2.5-coder-1.5b-instruct-q4_k_m",
+      "backend": "gpu-auto",
+      "gpu": "vulkan",
+      "gpuDevices": [
+        "AMD Radeon 780M Graphics"
+      ],
+      "threads": 8,
+      "gpuLayers": 29,
+      "contextSize": 4096,
+      "hostForkToReadyMs": 382,
+      "load": {
+        "totalMs": 2265,
+        "getLlamaMs": 562,
+        "loadModelMs": 1474,
+        "createContextMs": 229
+      },
+      "runs": [
+        {
+          "promptTokens": 3000,
+          "genTokens": 75,
+          "ttftMs": 2799,
+          "mainTtftMs": 2850,
+          "tokensPerSec": 45.4,
+          "promptTokensPerSec": 1072,
+          "totalMs": 4428
+        },
+        {
+          "promptTokens": 3000,
+          "genTokens": 75,
+          "ttftMs": 2773,
+          "mainTtftMs": 2810,
+          "tokensPerSec": 44.4,
+          "promptTokensPerSec": 1082,
+          "totalMs": 4441
+        }
+      ],
+      "cancel": {
+        "duringDecode": {
+          "hostCancelToStopMs": 21,
+          "mainCancelToDoneMs": 21.3,
+          "genTokens": 11,
+          "aborted": true
+        },
+        "duringPrompt": {
+          "hostCancelToStopMs": 2541.4,
+          "mainCancelToDoneMs": 2543,
+          "genTokens": 0,
+          "aborted": true
+        }
+      },
+      "peakRamMB": {
+        "hostPeakRss": 2814,
+        "hostPeakWorkingSetElectron": 2814,
+        "vramUsedAfterLoad": 2450
+      }
+    },
+    {
+      "model": "qwen2.5-coder-1.5b-instruct-q4_k_m",
+      "backend": "cpu",
+      "gpu": false,
+      "gpuDevices": [],
+      "threads": 8,
+      "gpuLayers": 0,
+      "contextSize": 4096,
+      "hostForkToReadyMs": 378,
+      "load": {
+        "totalMs": 1148,
+        "getLlamaMs": 19,
+        "loadModelMs": 955,
+        "createContextMs": 174
+      },
+      "runs": [
+        {
+          "promptTokens": 3000,
+          "genTokens": 128,
+          "ttftMs": 8893,
+          "mainTtftMs": 8953,
+          "tokensPerSec": 35.1,
+          "promptTokensPerSec": 337,
+          "totalMs": 12514
+        },
+        {
+          "promptTokens": 3000,
+          "genTokens": 128,
+          "ttftMs": 9049,
+          "mainTtftMs": 9084,
+          "tokensPerSec": 35.3,
+          "promptTokensPerSec": 332,
+          "totalMs": 12647
+        }
+      ],
+      "cancel": {
+        "duringDecode": {
+          "hostCancelToStopMs": 20.9,
+          "mainCancelToDoneMs": 21.1,
+          "genTokens": 11,
+          "aborted": true
+        },
+        "duringPrompt": {
+          "hostCancelToStopMs": 8515.4,
+          "mainCancelToDoneMs": 8523.2,
+          "genTokens": 0,
+          "aborted": true
+        }
+      },
+      "peakRamMB": {
+        "hostPeakRss": 1944,
+        "hostPeakWorkingSetElectron": 1944,
+        "vramUsedAfterLoad": 0
+      }
+    },
+    {
+      "model": "qwen2.5-coder-3b-instruct-q4_k_m",
+      "backend": "gpu-auto",
+      "gpu": "vulkan",
+      "gpuDevices": [
+        "AMD Radeon 780M Graphics"
+      ],
+      "threads": 8,
+      "gpuLayers": 37,
+      "contextSize": 4096,
+      "hostForkToReadyMs": 358,
+      "load": {
+        "totalMs": 3790,
+        "getLlamaMs": 552,
+        "loadModelMs": 2799,
+        "createContextMs": 440
+      },
+      "runs": [
+        {
+          "promptTokens": 3000,
+          "genTokens": 128,
+          "ttftMs": 5338,
+          "mainTtftMs": 5384,
+          "tokensPerSec": 25.8,
+          "promptTokensPerSec": 562,
+          "totalMs": 10262
+        },
+        {
+          "promptTokens": 3000,
+          "genTokens": 128,
+          "ttftMs": 5194,
+          "mainTtftMs": 5227,
+          "tokensPerSec": 25.1,
+          "promptTokensPerSec": 578,
+          "totalMs": 10247
+        }
+      ],
+      "cancel": {
+        "duringDecode": {
+          "hostCancelToStopMs": 40.1,
+          "mainCancelToDoneMs": 40.4,
+          "genTokens": 11,
+          "aborted": true
+        },
+        "duringPrompt": {
+          "hostCancelToStopMs": 5158.2,
+          "mainCancelToDoneMs": 5165.6,
+          "genTokens": 0,
+          "aborted": true
+        }
+      },
+      "peakRamMB": {
+        "hostPeakRss": 4722,
+        "hostPeakWorkingSetElectron": 4722,
+        "vramUsedAfterLoad": 3451
+      }
+    },
+    {
+      "model": "qwen2.5-coder-3b-instruct-q4_k_m",
+      "backend": "cpu",
+      "gpu": false,
+      "gpuDevices": [],
+      "threads": 8,
+      "gpuLayers": 0,
+      "contextSize": 4096,
+      "hostForkToReadyMs": 389,
+      "load": {
+        "totalMs": 1842,
+        "getLlamaMs": 19,
+        "loadModelMs": 1631,
+        "createContextMs": 192
+      },
+      "runs": [
+        {
+          "promptTokens": 3000,
+          "genTokens": 128,
+          "ttftMs": 17907,
+          "mainTtftMs": 17957,
+          "tokensPerSec": 18.9,
+          "promptTokensPerSec": 168,
+          "totalMs": 24632
+        },
+        {
+          "promptTokens": 3000,
+          "genTokens": 128,
+          "ttftMs": 17910,
+          "mainTtftMs": 17949,
+          "tokensPerSec": 19.6,
+          "promptTokensPerSec": 168,
+          "totalMs": 24381
+        }
+      ],
+      "cancel": {
+        "duringDecode": {
+          "hostCancelToStopMs": 40.4,
+          "mainCancelToDoneMs": 40.6,
+          "genTokens": 11,
+          "aborted": true
+        },
+        "duringPrompt": {
+          "hostCancelToStopMs": 18320.5,
+          "mainCancelToDoneMs": 18335.4,
+          "genTokens": 0,
+          "aborted": true
+        }
+      },
+      "peakRamMB": {
+        "hostPeakRss": 3566,
+        "hostPeakWorkingSetElectron": 3566,
+        "vramUsedAfterLoad": 0
+      }
+    }
+  ],
+  "killTest": {
+    "killToExitMs": 3.5,
+    "exitCode": 0,
+    "mainPidUnchanged": true,
+    "mainHeartbeatTicksDuring": 162,
+    "mainMaxEventLoopLagMs": 12.9,
+    "pendingGenerateOutcome": "pending (host gone)",
+    "freshHostRecoverMs": 1913,
+    "freshHostGeneratedTokens": 8
+  },
+  "langGraph": {
+    "importMs": 541,
+    "runMs": 2015,
+    "nodeEvents": [
+      "retrieve",
+      "buildPrompt",
+      "generate"
+    ],
+    "tokenEvents": 49,
+    "answerPreview": "The code snippet provided is a JavaScript function `createWorkerManager` that manages a pipeline worker process. It handles various messages from the worker, su"
+  }
+}

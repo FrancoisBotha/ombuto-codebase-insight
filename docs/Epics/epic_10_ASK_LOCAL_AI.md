@@ -163,10 +163,13 @@ So that I can check the answer myself instead of trusting it blindly.
    network traffic this epic adds is model downloads, which are HTTPS GETs
    to URLs in the bundled registry and are verified against SHA-256 before
    load.
-6. NFR-028: With the default model at the default snippet budget on a
-   typical laptop, the answer starts streaming within 20 seconds on CPU
-   only and within 5 seconds with a supported GPU. The spike measures
-   both and may revise these targets before the build tickets start.
+6. NFR-028: With the default model already loaded and the default snippet
+   budget (3,000 prompt tokens), on a typical laptop the answer starts
+   streaming within 20 seconds on CPU only and within 8 seconds with a
+   supported GPU (integrated GPUs included). The snippet budget scales down
+   on slower hardware so that the target holds. Model load is shown as its
+   own step and isn't counted. (Revised by ASK-001. Measured 17.9 s on CPU
+   and 5.3 s on a Vulkan integrated GPU; see §14.)
 
 ## 6. UI/UX Notes
 - Remove the Prototype banner from Ask and from Settings' Local · Embedded
@@ -291,4 +294,182 @@ Tickets (ASK-001 … ASK-010):
 10. Closeout: end-to-end check and code map regeneration.
 
 ## 14. Spike Results
-To be filled in by ASK-001.
+ASK-001, measured 2026-11-19. The spike code is in `scripts/spikes/ask-001/`
+(not wired into the app), and the raw numbers are in
+`scripts/spikes/ask-001/results.json`. To re-run it, follow the README there.
+
+**Verdict: no blocker. The planned approach stands.** `node-llama-cpp` runs
+inside an Electron `utilityProcess` forked from main, on CPU and on the GPU
+through Vulkan. One finding changes how ASK-003 implements Stop (see
+Cancel below).
+
+### Setup
+- **Machine:** AMD Ryzen 7 H 255 (8 cores / 16 threads), Radeon 780M
+  integrated GPU (shared memory), 29 GB RAM, Windows 11 26200.
+- **Software:** Electron 45.3.2 (Node 24.22.2), `node-llama-cpp` **3.22.3**,
+  `@langchain/langgraph` **1.7.5** and `@langchain/core` **1.4.2**, all pinned
+  exactly in `package.json`.
+- **Models:** the official Qwen GGUFs. Qwen2.5-Coder-1.5B-Instruct Q4_K_M is
+  1.04 GiB (sha256 `cc324af0…3bb046`). Qwen2.5-Coder-3B-Instruct Q4_K_M is
+  1.96 GiB (sha256 `724fb256…4730b7`).
+- **Method:** each model × backend pair gets a fresh host process. The
+  context is 4,096 tokens, temperature 0, with a cold KV cache on every run.
+  The prompt is real numbered snippets from this repo, trimmed to exactly
+  3,000 tokens, and the answer is capped at 128 tokens. Two runs per pair; the
+  runs differed by less than 3 %.
+
+### Install (AC1)
+- `npm install` of `node-llama-cpp` ran **no native compile**. On Windows x64
+  the prebuilt llama.cpp binaries come as optional dependencies
+  (`@node-llama-cpp/win-x64`, `-vulkan`, `-cuda`, `-cuda-ext`, `win-arm64`).
+  npm 11 didn't even run the package's `postinstall` (it isn't in
+  `allowScripts`), and the binary still loaded as `buildType: prebuilt`.
+- Inside the `utilityProcess` it loaded and ran with no changes. When it runs
+  under Electron, `getLlama()` test-loads the binary in a child process first:
+  about 550 ms for Vulkan and 20 ms for CPU.
+- **Recommendation for ASK-003:** call `getLlama({ build: 'never' })`. A
+  machine with no matching prebuilt then fails with a clear error instead of
+  trying to compile llama.cpp.
+
+### Speed (AC2)
+Time to first token (TTFT) is measured from the generate call to the first
+token, with a 3,000-token prompt.
+
+| Model | Backend | Load (cold) | TTFT | Prompt tok/s | Decode tok/s | Peak host RAM |
+|---|---|---|---|---|---|---|
+| 1.5B | Vulkan (780M iGPU) | 2.3 s | **2.8 s** | ~1,080 | 45 | 2.8 GB (incl. 2.4 GB shared VRAM) |
+| 1.5B | CPU (8 threads) | 1.1 s | **8.9–9.0 s** | ~335 | 35 | 1.9 GB |
+| 3B (default) | Vulkan (780M iGPU) | 3.8 s | **5.2–5.3 s** | ~570 | 25 | 4.7 GB (incl. 3.4 GB shared VRAM) |
+| 3B (default) | CPU (8 threads) | 1.8 s | **17.9 s** | ~168 | 19 | 3.6 GB |
+
+- Prompt processing dominates TTFT, as Cabinet found. TTFT scales roughly
+  linearly with snippet tokens, so the snippet budget is the lever.
+- Decode is fast enough everywhere: at least 19 tok/s.
+- Load time is the model mmap plus GPU upload, and it is separate from TTFT.
+  Load once and keep the model resident between questions.
+- Peak RAM is the host's peak working set, from both
+  `process.resourceUsage().maxRSS` and Electron `getAppMetrics()`, which
+  agree. On this iGPU the "VRAM" is shared system RAM, so the Vulkan rows
+  count it in the working set. The 3B model at 4k context fits the epic's
+  3–4 GB estimate on CPU.
+
+### Cancel and kill (AC3)
+- **During decode**, cancelling through the `AbortSignal` stops in **21 ms**
+  (1.5B) and **40 ms** (3B), measured main → host → `done` back in main. This
+  is well under the 1 s target.
+- **During prompt processing, the `AbortSignal` isn't honoured.**
+  node-llama-cpp 3.22.3 checks the signal only between generated tokens, so
+  a Stop sent while the 3,000-token prompt is being evaluated waits until
+  evaluation finishes: up to 2.5 s (1.5B GPU) and 18.3 s (3B CPU). It also
+  rejects with an `AbortError` even with `stopOnAbortSignal: true`, and the
+  host must treat that as a clean cancel.
+- **Killing the host mid-generation is safe.** `child.kill()` ended it in
+  3.5 ms. Main's process id didn't change, its heartbeat kept ticking (max
+  event-loop lag 13 ms), and the pending request simply never completes, so
+  main must reject it on the host's `exit`. A fresh host was forked, loaded
+  the 1.5B model and generated in **1.9 s**.
+- **Recommendation for ASK-003:**
+  - If Stop arrives before the first token, kill and restart the host instead
+    of aborting. Reload is cheap because the model file stays in the OS cache.
+  - After the first token, abort through the signal.
+  - This satisfies NFR-026 as written, which already allows ending a hung
+    generation by killing the host.
+
+### GPU detection (AC4)
+- `getLlamaGpuTypes('supported')` returns `['vulkan', false]` here, and
+  `getLlama()` with the default `gpu: 'auto'` picked **Vulkan** on the
+  "AMD Radeon 780M Graphics". It tries CUDA first, then Vulkan, then CPU.
+  CUDA isn't usable without an NVIDIA GPU, so it was skipped.
+- `getVramState()` reports 17.4 GB total, which is shared memory. Auto
+  offloaded every layer: 29 for 1.5B and 37 for 3B.
+- **Force CPU** with `getLlama({ gpu: false })`. This is what "Use CPU only"
+  (FR-099) should call, and the bench's CPU rows use it. Alternatively set
+  the environment variable `NODE_LLAMA_CPP_GPU=false`. `llama.gpu` reports
+  the backend in use (`'vulkan' | 'cuda' | 'metal' | false`) for Settings.
+- Threads default to `llama.cpuMathCores`, which is 8, the physical core
+  count.
+
+### LangGraph.js (AC5)
+- `@langchain/langgraph` 1.7.5 plus its `@langchain/core` 1.4.2 peer adds
+  **20 packages and about 62 MB** on disk. The largest are `js-tiktoken`
+  (22 MB), `@langchain/core` (12 MB), `zod` (7.7 MB), `@langchain/langgraph-sdk`
+  (7.5 MB) and `langsmith` (6.9 MB).
+- A cold import in Electron main took **0.54 s**.
+- The 3-node toy graph (`retrieve → buildPrompt → generate`, in
+  `scripts/spikes/ask-001/toyGraph.mjs`) streamed one `updates` event per node
+  in order. With `streamMode: ['updates', 'custom']`, the `generate` node
+  streamed every real token from the inference host as a `custom` event
+  (49 events) through `config.writer`. That is exactly the "thinking steps
+  plus streamed answer" shape the Ask screen needs.
+- **Recommendation:**
+  - Keep LangGraph and import it lazily on the first Ask, so start-up doesn't
+    pay the 0.5 s.
+  - It pulls in `langsmith`, which uploads traces only when
+    `LANGSMITH_TRACING` / `LANGCHAIN_TRACING_V2` is set. ASK-006 must force
+    tracing off so that NFR-027 holds whatever the user's environment.
+
+### Packaging needs for a future installer (AC6)
+- **Unpack from asar.** node-llama-cpp loads `.node` and `.dll` files, which
+  can't load from inside an asar. Its binary resolver already rewrites
+  `app.asar` to `app.asar.unpacked` under Electron. Unpack:
+  - `node_modules/node-llama-cpp/bins/**`
+  - `node_modules/node-llama-cpp/llama/localBuilds/**` (only if local builds
+    are ever used)
+  - `node_modules/@node-llama-cpp/*/**`
+
+  The inference-host entry file itself can stay in the asar.
+- **Size per Windows x64 backend** (installed, unpacked). Every backend
+  package also carries its own CPU-variant `ggml-cpu-*.dll` files.
+
+  | Package | Size | Notes |
+  |---|---|---|
+  | `@node-llama-cpp/win-x64` | 33 MB | CPU only |
+  | `@node-llama-cpp/win-x64-vulkan` | 73 MB | `ggml-vulkan.dll` is 40 MB |
+  | `@node-llama-cpp/win-x64-cuda` | 185 MB | |
+  | `@node-llama-cpp/win-x64-cuda-ext` | 390 MB | the CUDA runtime fallback `ggml-cuda.dll` |
+  | `@node-llama-cpp/win-arm64` | 12 MB | |
+  | `node-llama-cpp` itself | 43 MB | 36 MB of this is `llama/gitRelease.bundle`, llama.cpp source used only for local builds, which can be excluded |
+
+- **Recommendation:**
+  - Ship `win-x64` and `win-x64-vulkan`, about 106 MB. Vulkan also covers
+    NVIDIA and Intel GPUs.
+  - Exclude the CUDA packages (575 MB), or offer them as an optional download
+    later.
+  - Exclude `llama/gitRelease.bundle` and the other platforms' packages.
+  - The full install adds **100 packages and about 742 MB** to
+    `node_modules` on Windows x64, nearly all of it the GPU binaries.
+- macOS (Metal) and Linux packages exist (`mac-arm64-metal`, `linux-x64-vulkan`
+  and others) but weren't measured.
+
+### NFR-028 (AC7): revised
+The CPU target is confirmed: the default 3B model with a 3,000-token budget
+took 17.9 s, under 20 s. The GPU target of 5 s was just missed on an
+integrated GPU (5.2–5.3 s), and a discrete GPU will beat it easily. NFR-028
+is revised to:
+- **within 20 s on CPU only** and **within 8 s with a supported GPU,
+  integrated GPUs included**;
+- both measured from the question being sent with the model already loaded,
+  at the default snippet budget of **3,000 prompt tokens**.
+
+The snippet budget must scale with measured prompt throughput: ASK-005 sizes
+it so that `budgetTokens / promptTokensPerSec` stays under the target. A
+slower CPU then gets fewer snippets rather than a slower answer. On a CPU
+half as fast as this one, the 3B model would need about 1,500 tokens to stay
+under 20 s, or the user can switch to the 1.5B model (9 s at 3,000 tokens).
+Model load (1–4 s) is excluded and is shown as its own "Loading model" step.
+
+### Recommendation
+Go ahead with the epic as planned: `node-llama-cpp` 3.22.3 in a
+`utilityProcess`, Qwen2.5-Coder-3B as the default and 1.5B as the low-memory
+option. Changes for the build tickets:
+- **ASK-003:**
+  - use `build: 'never'`;
+  - handle Stop before the first token by killing and restarting the host;
+  - treat an `AbortError` as a cancel;
+  - reject pending requests on the host's `exit`;
+  - keep the loaded model resident.
+- **ASK-005:** size the snippet budget from prompt throughput, measured at
+  host load or from the first answer.
+- **ASK-006:** import LangGraph lazily and force LangSmith tracing off.
+- **Installer epic:** apply the asar-unpack list above and ship only the CPU
+  and Vulkan binaries.
