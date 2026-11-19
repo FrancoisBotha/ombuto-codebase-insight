@@ -205,22 +205,89 @@ So that I can check the answer myself instead of trusting it blindly.
 - `mock/screens/ask.js` is deleted.
 
 ## 9. Acceptance Criteria
-- [ ] The application builds and runs. On a machine without Ollama, a user
+- [x] The application builds and runs. On a machine without Ollama, a user
       can download the default model, ask a question about their real
       repo, watch the answer stream in and open the cited lines from it,
       end to end, without any other epic beyond 1–2 being complete.
-- [ ] With Ollama running and selected, the same flow works and the badge
+      *Evidence (ASK-010, §15):* `npm run build` succeeds. In the built
+      app, with an empty user-data folder, Ask showed "No model downloaded
+      yet" and "Download Qwen2.5-Coder 3B (≈2 GB)". The download took 144 s
+      (2,104,932,800 bytes) and passed SHA-256. Ask on this repository
+      (HEAD 28d423e, 864 files) streamed 656 tokens, and its citation chip
+      opened `tests/unit/renderer/SettingsView.localEmbedded.test.js` lines
+      11–20 in the preview, with those 10 lines highlighted. A later answer
+      cited `src/main/models/modelDownloader.js:195–201`, a valid citation.
+      Several answers had no valid citation, and one ignored the question;
+      see defects ASK-011 and ASK-013.
+- [x] With Ollama running and selected, the same flow works and the badge
       says "Local · Ollama".
-- [ ] A fabricated citation is stored with `is_valid = 0` and shown as
+      *Evidence (ASK-010, §15):* Settings → LLM Provider → Local · Ollama
+      listed the server's 9 models. Test said "Connected to Ollama at
+      http://127.0.0.1:11434: 9 models available", and Use Ollama set the
+      title-bar badge and the Ask pill to "Local · Ollama". On
+      `qwen2.5:1.5b-instruct-q4_K_M`, Ask streamed answers, a chip opened
+      `SettingsView.localEmbedded.test.js` lines 158–169, and Stop worked.
+      Stored answers have `provider = ollama`. The choice survived an app
+      restart.
+- [x] A fabricated citation is stored with `is_valid = 0` and shown as
       invalid (test with a stubbed provider).
-- [ ] A corrupted download fails SHA-256 verification and is deleted.
-- [ ] Stop ends generation within 1 second, and killing the inference host
+      *Evidence:* `tests/unit/main/ai/askGraph.test.js` "stores a fabricated
+      citation with is_valid = 0 next to a valid one" (ASK-006).
+      `tests/unit/renderer/AskView.test.js` "a citation chip opens the cited
+      lines highlighted in the preview; an invalid chip does not" (ASK-009).
+      `tests/unit/main/ai/citations.test.js` "accepts the last line and
+      rejects lines past the end (fabricated)".
+- [x] A corrupted download fails SHA-256 verification and is deleted.
+      *Evidence:* `tests/unit/main/models/modelDownloader.test.js` "deletes
+      the file and returns a readable error on a checksum mismatch"
+      (ASK-002). In the ASK-010 run, the real 3B download passed the same
+      check and reached `ready`.
+- [x] Stop ends generation within 1 second, and killing the inference host
       mid-answer shows an error without crashing the app.
-- [ ] A non-loopback Ollama endpoint is refused (NFR-017).
-- [ ] Markdown with HTML and script in an answer renders as inert text.
-- [ ] `npx vitest run` passes. Providers are stubbed in unit tests, and a
+      *Evidence (ASK-010, §15):* in the built app, Stop after 20 tokens gave
+      `cancelled` 5 ms after the click on the embedded model and 8 ms on
+      Ollama, with no tokens after it. Stop during prompt processing gave
+      `cancelled` in 2 ms (embedded, which kills and restarts the host) and
+      3 ms (Ollama). Killing the inference host's own process (by PID)
+      mid-answer showed "The inference host stopped unexpectedly (exit code
+      1). It will restart on the next request." 693 ms later. Main and the
+      renderer stayed up, and Retry restarted the host and answered.
+      *Tests:* `tests/unit/main/ai/inferenceClient.test.js`, the cancel
+      cases and "a crash mid-generation rejects in-flight requests with a
+      readable error; the next request restarts the host".
+- [x] A non-loopback Ollama endpoint is refused (NFR-017).
+      *Evidence (ASK-010, §15):* in Settings, `http://192.168.1.10:11434`
+      disabled Test and Use Ollama and showed "Only a loopback endpoint is
+      allowed: localhost, 127.0.0.1 or ::1 …". `providers.setSettings`
+      returned `not_loopback`. *Tests:*
+      `tests/unit/main/ai/providers/ollamaProvider.test.js` "refuses to
+      create a provider for a non-loopback endpoint" and "can test a
+      candidate endpoint before it is saved, and rejects a non-loopback one
+      without a request".
+- [x] Markdown with HTML and script in an answer renders as inert text.
+      *Evidence:* `tests/unit/renderer/askMarkdown.test.js` "renders an HTML
+      / script payload as inert text: no script, img, anchor or event
+      handler" and "does not use v-html anywhere in the component".
+      `tests/unit/renderer/AskView.test.js` "renders an HTML / script answer
+      as inert text (NFR-016)". In the app, a prompt-injection question
+      produced no `script`, `img`, `b`, anchor or `on*` element, but the
+      model didn't echo the payload, so the tests are the proof.
+- [x] `npx vitest run` passes. Providers are stubbed in unit tests, and a
       separate opt-in test lane runs the real embedded runtime with the
       1.5B model.
+      *Evidence (ASK-010, 2026-11-19):* the opt-in lane
+      (`INSIGHT_REAL_LLM=1 npx vitest run
+      tests/unit/main/ai/embeddedRuntime.real.test.js`) passes with
+      Qwen2.5-Coder 1.5B. The full suite: 194 files, 2,161 passed, 1 skipped
+      (the opt-in lane) and **2 failed, both outside this epic**:
+      - `tests/unit/worker/transform/importEdges.systems.test.js` "treats
+        every import as external when there is no go.mod" fails every time,
+        since CQUAL-003. Filed as CQUAL-009.
+      - `tests/unit/renderer/ArchitectureView.test.js` "300-module
+        synthetic graph within 2 seconds" took 2.58 s under load and passes
+        on its own. Filed as MODST-009.
+
+      Every epic 10 test passes.
 
 ## 10. Risks & Unknowns
 - Small local models follow citation formats poorly. Use a strict format,
@@ -473,3 +540,96 @@ option. Changes for the build tickets:
 - **ASK-006:** import LangGraph lazily and force LangSmith tracing off.
 - **Installer epic:** apply the asar-unpack list above and ship only the CPU
   and Vulkan binaries.
+
+## 15. Closeout (ASK-010)
+ASK-010, run on 2026-11-19 on the ASK-001 machine (Ryzen 7 H 255, Radeon
+780M iGPU, 29 GB RAM, Windows 11), with Ollama installed. HEAD was 28d423e.
+
+### Checks
+- `npm run build` succeeds.
+- Full suite (`npx vitest run`): 2,161 passed, 1 skipped, 2 failed. Both
+  failures are outside this epic and are filed as CQUAL-009 and MODST-009
+  (see §9).
+- Opt-in lane (`INSIGHT_REAL_LLM=1`, Qwen2.5-Coder 1.5B): passes.
+- Environment: the shared `node_modules` was missing `node-llama-cpp`,
+  although `package.json` and the lockfile pin it. `npm install
+  --ignore-scripts` in the main checkout added the 100 locked packages, as
+  in §14, and changed neither file. Without this step the app's Embedded
+  provider and the opt-in lane both fail with "Cannot find package
+  'node-llama-cpp'".
+
+### The run in the built app
+- **Launch:** `electron .` with `--user-data-dir` set to a scratch folder,
+  so the user's own settings and recents weren't touched, and a DevTools
+  port to drive the screens. Only the Electron PIDs this run started were
+  stopped (40044, then 15480, each with `taskkill /T /PID`). The 10
+  `electron.exe` processes that were already running were still running
+  afterwards.
+- **Opening the repo:** this repository was analysed in about 2 minutes: 864
+  files, 94 commits.
+- **First run, Embedded:**
+  - Ask showed the no-model state with "Download Qwen2.5-Coder 3B (≈2 GB)",
+    the title-bar badge "Local · Embedded" and no Prototype banner.
+  - The download showed progress from 6 % to 100 % and took 144 s for
+    2,104,932,800 bytes. It passed SHA-256, and Ask was then ready.
+- **Ask, Embedded (3B, Vulkan):**
+  - Thinking steps appeared in this order: retrieve, buildPrompt, generate,
+    validateCitations, then retry when no citation was valid, then store.
+  - Answers streamed token by token.
+  - Citation chips opened the cited range in the preview, with those lines
+    highlighted. The footer read "Grounded in N files · M lines read ·
+    verify before acting".
+- **Stop and kill:**
+  - **Stop after the first token:** cancelled in 5 ms, with "Stopped — this
+    partial answer was not saved."
+  - **Stop before the first token:** cancelled in 2 ms. The host was killed
+    and restarted on the next question.
+  - **Killing the host by PID mid-answer:** the "inference host stopped
+    unexpectedly" error appeared in 693 ms, the app stayed up, and Retry
+    answered.
+- **Ollama (`qwen2.5:1.5b-instruct-q4_K_M`, Ollama on CPU, num_ctx 4096):**
+  - **Settings:** listed 9 models. Test connected and "Use Ollama" made it
+    active, with the badge and pill reading "Local · Ollama".
+  - **Ask:** answers streamed, a chip opened the cited lines, and Stop
+    cancelled in 8 ms after the first token and 3 ms before it.
+  - **Errors:** an unused loopback port gave the "Ollama isn't responding"
+    card with Retry and LLM Settings. The endpoint
+    `http://192.168.1.10:11434` was refused.
+- **Entry points:** Files → "Ask About File" opened Ask with "What does
+  src/main/ai/citations.js do, and how is it used?" scoped to that file.
+  Ctrl+J opened Ask.
+- **Persistence:** after a restart, all 10 stored answers reloaded (6
+  citation chips), and the Ollama choice persisted. Stored rows carry
+  `provider` (`embedded` or `ollama`), the model id and the commit.
+
+### NFR-028 timings (model already loaded, measured send → first token)
+| Backend | Context | Snippet budget | Time to first token | Target |
+|---|---|---|---|---|
+| Vulkan (780M iGPU), 3B | 2,048 (low free RAM) | 3,000 est. | 3.3 s | 8 s |
+| Vulkan (780M iGPU), 3B | 8,192 | 3,000 est. | 6.5 s, 8.1 s | 8 s |
+| CPU only (7 threads), 3B | 8,192 | 3,000 est. | **25.8 s** | 20 s |
+| Ollama CPU, 1.5B | 4,096 | 3,000 est. | 12.6 s | not covered by NFR-028 |
+
+Model load was excluded from these timings. With the load included, the first
+answer after a download or a host restart took 11.4–15.7 s to start, and
+30.3 s on CPU.
+
+The CPU target is missed and the GPU target is borderline. The snippet
+budget is a fixed 3,000 estimated tokens: it doesn't scale with prompt
+throughput or fit the model's context, as §14 requires. At a 2,048-token
+context the prompt overflowed and the answer ignored the question. Filed as
+ASK-011.
+
+### Defects filed (not fixed here)
+- **ASK-011:** size the snippet budget to the model's context and its
+  measured prompt throughput (FR-062, NFR-028).
+- **ASK-012:** model load isn't shown as its own "Loading model" step
+  (NFR-028).
+- **ASK-013:** the citation parser misses the `path (blob sha) lines a-b`
+  form that models echo from snippet headers.
+- **CQUAL-009** and **MODST-009:** the two full-suite failures outside this
+  epic.
+
+### Code map
+The project has no code map: there is no `docs/Code Map/`, so there is no
+`codemap.html`, `codemap.json` or `codemap.lock`. Nothing was regenerated.
