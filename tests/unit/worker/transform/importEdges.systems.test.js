@@ -159,7 +159,7 @@ describe('Go resolution', () => {
 
   it('treats every import as external when there is no go.mod', () => {
     const r = resolve({ 'a/a.go': '', 'b/b.go': '' }, [['a/a.go', 'b', 'static']]);
-    expect(r).toEqual({ edges: [], stats: { resolved: 0, unresolved: 0 } });
+    expect(r).toEqual({ edges: [], resolutions: [], stats: { resolved: 0, unresolved: 0 } });
   });
 });
 
