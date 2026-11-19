@@ -36,6 +36,10 @@ describe('askModel', () => {
     expect(stepLabel('something-new')).toBe('something-new');
   });
 
+  it("labels the model-load step 'Loading model' (ASK-012)", () => {
+    expect(stepLabel('loading')).toBe('Loading model');
+  });
+
   it('builds citation chips: basename and range, invalid ones flagged with "lines not found"', () => {
     const ok = citationChip({ ordinal: 1, path: 'src/auth/session.js', startLine: 14, endLine: 23, isValid: true });
     expect(ok).toMatchObject({ label: 'session.js:14–23', tip: 'src/auth/session.js lines 14–23', valid: true });

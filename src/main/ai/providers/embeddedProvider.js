@@ -81,6 +81,33 @@ export function createEmbeddedProvider({ client, modelStore, modelsDir, getSetti
     recordSample(info, promptTokens / (ms / 1000));
   }
 
+  /** The model path and load options for `id` (the model must be in the registry). */
+  function loadTarget(id) {
+    const model = findModel(modelStore.registry, id);
+    const modelPath = path.join(modelsDir, modelFilename(model));
+    const options = {
+      ...settings(),
+      ...(Number.isFinite(model.contextLength) ? { modelContextLength: model.contextLength } : {}),
+      ...(Number.isFinite(model.sizeBytes) ? { modelSizeBytes: model.sizeBytes } : {}),
+    };
+    return { modelPath, options };
+  }
+
+  /** The host's loaded model when it matches the target, else null. */
+  function residentFor({ modelPath, options }) {
+    const current = client.loadedModel();
+    if (
+      current &&
+      current.modelPath === modelPath &&
+      current.cpuOnly === options.cpuOnly &&
+      current.options?.contextSize === options.contextSize &&
+      current.options?.threads === options.threads
+    ) {
+      return current;
+    }
+    return null;
+  }
+
   /** Loads `modelId` (default: the active model), reusing it when already resident. */
   async function load({ modelId } = {}) {
     const id = modelId ?? modelStore.getActiveModelId();
@@ -93,31 +120,36 @@ export function createEmbeddedProvider({ client, modelStore, modelsDir, getSetti
         state,
       });
     }
-    const model = findModel(modelStore.registry, id);
-    const modelPath = path.join(modelsDir, modelFilename(model));
-    const options = {
-      ...settings(),
-      ...(Number.isFinite(model.contextLength) ? { modelContextLength: model.contextLength } : {}),
-      ...(Number.isFinite(model.sizeBytes) ? { modelSizeBytes: model.sizeBytes } : {}),
-    };
-    const current = client.loadedModel();
-    if (
-      current &&
-      current.modelPath === modelPath &&
-      current.cpuOnly === options.cpuOnly &&
-      current.options?.contextSize === options.contextSize &&
-      current.options?.threads === options.threads
-    ) {
-      return { ...current, modelId: id };
-    }
-    const info = await client.load(modelPath, options);
+    const target = loadTarget(id);
+    const current = residentFor(target);
+    if (current) return { ...current, modelId: id };
+    const info = await client.load(target.modelPath, target.options);
     // A host that benchmarks the prompt at load can report it here.
     if (Number.isFinite(info?.promptTokensPerSec)) recordSample(info, info.promptTokensPerSec);
     return { ...info, modelId: id };
   }
 
+  /**
+   * True when the next generate would first load the model (ASK-012: the Ask
+   * screen shows that as its own 'Loading model' step). False when it is
+   * resident, and when it isn't ready: then there is nothing to load and
+   * generate fails with 'model not downloaded'. Never starts a host.
+   */
+  function needsLoad({ modelId } = {}) {
+    const id = modelId ?? modelStore.getActiveModelId();
+    let state;
+    try {
+      state = modelStore.getState(id);
+    } catch {
+      return false;
+    }
+    if (state !== MODEL_STATE.READY) return false;
+    return residentFor(loadTarget(id)) === null;
+  }
+
   return {
     load,
+    needsLoad,
 
     /**
      * For the Ask snippet budget (ASK-011): loads the active model if needed

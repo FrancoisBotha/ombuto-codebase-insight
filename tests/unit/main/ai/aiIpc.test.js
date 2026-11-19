@@ -422,6 +422,96 @@ describe('Ask (AC3)', () => {
     expect(budget + promptOverheadTokens('where is auth?') + ANSWER_RESERVE_TOKENS).toBeLessThanOrEqual(OLLAMA_CONTEXT_SIZE);
   });
 
+  describe("the 'Loading model' step (ASK-012)", () => {
+    /** An embedded provider whose model isn't resident: load() waits on `loaded`. */
+    function coldEmbedded(embedded) {
+      const loaded = deferred();
+      let resident = false;
+      embedded.needsLoad = vi.fn(() => !resident);
+      embedded.load = vi.fn(async () => {
+        await loaded.promise;
+        resident = true;
+        return { modelId: 'big', contextSize: 4096 };
+      });
+      // Like the real provider, budgetInfo loads the model first.
+      embedded.budgetInfo = vi.fn(async () => {
+        await embedded.load();
+        return { contextSize: 4096, backend: 'cpu', promptTokensPerSec: 200 };
+      });
+      return loaded;
+    }
+
+    const steps = (sender) => sender.sent.filter(([, e]) => e.type === 'node').map(([, e]) => e.step);
+
+    it('sends a loading step before the load, then sizes the budget and runs the graph once it is loaded', async () => {
+      const { handlers, runs, runAsk, embedded } = setup();
+      const loaded = coldEmbedded(embedded);
+      const sender = fakeSender();
+      const { requestId } = handlers.startAsk(sender, { question: 'where is auth?' });
+      await flush();
+      expect(sender.sent).toEqual([[IPC.ASK_EVENT, { requestId, type: 'node', node: 'loadModel', step: 'loading', attempt: 1 }]]);
+      expect(embedded.load).toHaveBeenCalledTimes(1);
+      expect(runAsk).not.toHaveBeenCalled();
+
+      loaded.resolve();
+      await flush();
+      expect(runAsk).toHaveBeenCalledTimes(1);
+      const { onEvent } = runs[0].opts;
+      onEvent({ type: 'node', node: 'retrieve', step: 'retrieving', attempt: 1 });
+      onEvent({ type: 'node', node: 'buildPrompt', step: 'prompting', attempt: 1 });
+      onEvent({ type: 'node', node: 'generate', step: 'generating', attempt: 1 });
+      runs[0].resolve({ status: 'done', answerId: 1 });
+      await flush();
+      const s = steps(sender);
+      expect(s.filter((x) => x === 'loading')).toHaveLength(1);
+      expect(s.indexOf('loading')).toBeLessThan(s.indexOf('generating'));
+      expect(s[0]).toBe('loading');
+    });
+
+    it('ends with cancelled, without running the graph, when the Ask is cancelled during the load', async () => {
+      const { handlers, runAsk, embedded } = setup();
+      const loaded = coldEmbedded(embedded);
+      const sender = fakeSender();
+      const { requestId } = handlers.startAsk(sender, { question: 'q' });
+      await flush();
+      handlers.cancelAsk(sender, requestId);
+      loaded.resolve();
+      await flush();
+      expect(runAsk).not.toHaveBeenCalled();
+      expect(sender.sent.at(-1)).toEqual([IPC.ASK_EVENT, { requestId, type: 'cancelled' }]);
+    });
+
+    it('sends no loading step when the embedded model is already resident', async () => {
+      const { handlers, runs, embedded } = setup();
+      embedded.needsLoad = vi.fn(() => false);
+      embedded.load = vi.fn(async () => ({ modelId: 'big' }));
+      const sender = fakeSender();
+      handlers.startAsk(sender, { question: 'q' });
+      await flush();
+      expect(runs).toHaveLength(1);
+      expect(embedded.load).not.toHaveBeenCalled();
+      runs[0].opts.onEvent({ type: 'node', node: 'generate', step: 'generating', attempt: 1 });
+      runs[0].resolve({ status: 'done' });
+      await flush();
+      expect(steps(sender)).toEqual(['generating']);
+    });
+
+    it('sends no loading step for Ollama', async () => {
+      const { handlers, runs, providerSettings, embedded } = setup();
+      coldEmbedded(embedded);
+      providerSettings.s.active = 'ollama';
+      providerSettings.s.model = 'qwen2.5-coder:3b';
+      const sender = fakeSender();
+      handlers.startAsk(sender, { question: 'q' });
+      await flush();
+      expect(runs).toHaveLength(1);
+      expect(embedded.load).not.toHaveBeenCalled();
+      runs[0].resolve({ status: 'done' });
+      await flush();
+      expect(steps(sender)).not.toContain('loading');
+    });
+  });
+
   it('gives every Ask a new request id', () => {
     const { handlers, runs } = setup();
     const a = handlers.startAsk(fakeSender(), { question: 'one' });

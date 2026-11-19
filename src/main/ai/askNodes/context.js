@@ -3,10 +3,16 @@
 // the compiled graph is reused across runs. Nodes report progress through
 // LangGraph's custom stream (config.writer).
 
-/** The Ask screen's thinking step for each node. */
+/**
+ * The Ask screen's thinking step for each node. 'loadModel' is not a graph
+ * node: the Ask IPC handler emits it before sizing the snippet budget when
+ * the embedded model isn't resident, and the generate node emits it before
+ * 'generating' if the model still needs loading then (ASK-012, NFR-028).
+ */
 export const NODE_STEPS = Object.freeze({
   retrieve: 'retrieving',
   buildPrompt: 'prompting',
+  loadModel: 'loading',
   generate: 'generating',
   validateCitations: 'validating',
   retry: 'retrying',

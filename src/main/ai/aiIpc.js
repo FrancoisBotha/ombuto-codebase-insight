@@ -53,6 +53,7 @@ import {
 } from '../settings/providerSettingsStore.js';
 import { KEY_PROVIDERS } from '../settings/apiKeyStore.js';
 import { runAsk as defaultRunAsk } from './askGraph.js';
+import { NODE_STEPS } from './askNodes/context.js';
 import { createSnippetBudgeter, DEFAULT_SNIPPET_BUDGET } from './snippetBudget.js';
 
 /** The default snippet budget in prompt tokens (NFR-028, revised by ASK-001); the per-Ask budget never exceeds it. */
@@ -503,7 +504,18 @@ export function createAiHandlers({
         emit({ type: 'error', error: { code: 'provider_changed', message: 'The provider changed while starting. Ask again.' } });
         return;
       }
-      // The embedded provider loads its model here to learn the host's context.
+      // A cold embedded model loads first, as its own 'Loading model' step
+      // (ASK-012, NFR-028), so the one-off load isn't hidden in the budget
+      // call below (budgetInfo loads the model to learn the host's context).
+      // Ollama and remote providers have no needsLoad and skip this.
+      if (typeof provider.needsLoad === 'function' && typeof provider.load === 'function' && provider.needsLoad()) {
+        emit({ type: 'node', node: 'loadModel', step: NODE_STEPS.loadModel, attempt: 1 });
+        await provider.load();
+        if (entry.controller.signal.aborted) {
+          if (!entry.ended) emit({ type: 'cancelled' });
+          return;
+        }
+      }
       let budget = tokenBudget(provider, { question });
       if (typeof budget?.then === 'function') budget = await budget;
       if (!Number.isFinite(budget) || budget <= 0) budget = DEFAULT_SNIPPET_BUDGET;

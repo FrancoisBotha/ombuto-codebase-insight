@@ -132,6 +132,104 @@ describe('ai/askGraph', () => {
     ]);
   });
 
+  describe("'Loading model' step (ASK-012, NFR-028)", () => {
+    // An embedded-like stub: needsLoad() reports whether the model is resident,
+    // load() resolves when a gate opens so the test can see the order.
+    function loadingProvider(replies, { loaded = false } = {}) {
+      const p = stubProvider(replies);
+      const order = [];
+      let resident = loaded;
+      let release;
+      const gate = new Promise((r) => (release = r));
+      p.order = order;
+      p.release = release;
+      p.needsLoad = vi.fn(() => !resident);
+      p.load = vi.fn(async () => {
+        order.push('load:start');
+        await gate;
+        resident = true;
+        order.push('load:end');
+        return { modelId: 'qwen2.5-coder-3b-instruct-q4_k_m' };
+      });
+      const generate = p.generate;
+      p.generate = (req) => {
+        order.push('generate');
+        return generate(req);
+      };
+      return p;
+    }
+
+    it('shows a loading step that completes before generating starts when the model is not loaded', async () => {
+      const provider = loadingProvider([VALID]);
+      const events = [];
+      const run = runAsk({
+        ...base(),
+        provider,
+        onEvent: (e) => {
+          events.push(e);
+          if (e.type === 'node') provider.order.push(`step:${e.step}`);
+          if (e.type === 'node' && e.step === 'loading') setTimeout(provider.release, 5);
+        },
+      });
+      const result = await run;
+
+      expect(result.status).toBe('done');
+      const steps = events.filter((e) => e.type === 'node').map((e) => e.step);
+      expect(steps).toEqual(['retrieving', 'prompting', 'loading', 'generating', 'validating', 'storing']);
+      expect(events.find((e) => e.step === 'loading')).toMatchObject({ type: 'node', node: 'loadModel', attempt: 1 });
+      expect(NODE_STEPS.loadModel).toBe('loading');
+      expect(provider.load).toHaveBeenCalledTimes(1);
+      // The load only finishes once the 'loading' step reached the screen (the
+      // gate opens from that event), and it finishes before 'generating' is
+      // announced and before the generation starts.
+      const o = provider.order;
+      expect(o.indexOf('load:end')).toBeGreaterThan(o.indexOf('step:loading'));
+      expect(o.indexOf('load:end')).toBeLessThan(o.indexOf('step:generating'));
+      expect(o.indexOf('load:end')).toBeLessThan(o.indexOf('generate'));
+    });
+
+    it('shows no loading step when the model is already loaded', async () => {
+      const provider = loadingProvider([VALID], { loaded: true });
+      const events = [];
+      const result = await runAsk({ ...base(), provider, onEvent: (e) => events.push(e) });
+      expect(result.status).toBe('done');
+      const steps = events.filter((e) => e.type === 'node').map((e) => e.step);
+      expect(steps).toEqual(['retrieving', 'prompting', 'generating', 'validating', 'storing']);
+      expect(provider.needsLoad).toHaveBeenCalled();
+      expect(provider.load).not.toHaveBeenCalled();
+    });
+
+    it('shows no loading step on the retry once the first attempt loaded the model', async () => {
+      const provider = loadingProvider([FABRICATED, VALID]);
+      provider.release();
+      const events = [];
+      await runAsk({ ...base(), provider, onEvent: (e) => events.push(e) });
+      const steps = events.filter((e) => e.type === 'node').map((e) => e.step);
+      expect(steps.filter((s) => s === 'loading')).toHaveLength(1);
+      expect(provider.load).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows no loading step for a provider without a load phase (Ollama)', async () => {
+      const provider = stubProvider([VALID], { provider: 'ollama', model: 'qwen2.5-coder:7b' });
+      const events = [];
+      const result = await runAsk({ ...base(), provider, onEvent: (e) => events.push(e) });
+      expect(result.status).toBe('done');
+      const steps = events.filter((e) => e.type === 'node').map((e) => e.step);
+      expect(steps).not.toContain('loading');
+    });
+
+    it('a load failure is an error event and nothing is stored', async () => {
+      const provider = loadingProvider([VALID]);
+      provider.load = vi.fn(async () => {
+        throw new ProviderError('model not downloaded', { code: 'model_not_downloaded', provider: 'embedded' });
+      });
+      const events = [];
+      const result = await runAsk({ ...base(), provider, onEvent: (e) => events.push(e) });
+      expect(result).toMatchObject({ status: 'error', error: { code: 'model_not_downloaded' } });
+      expect(db.prepare('SELECT COUNT(*) AS n FROM ai_answer').get().n).toBe(0);
+    });
+  });
+
   it('stores a fabricated citation with is_valid = 0 next to a valid one', async () => {
     const text = 'See [src/auth/session.js:3-4] and [src/auth/session.js:40-60].';
     const result = await runAsk({ ...base(), provider: stubProvider([text]) });

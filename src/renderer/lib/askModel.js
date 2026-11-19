@@ -24,6 +24,7 @@ const FALLBACK_MODELS = Object.freeze({
 const STEP_LABELS = Object.freeze({
   retrieving: 'Searching the code index',
   prompting: 'Building the prompt from the matching snippets',
+  loading: 'Loading model',
   generating: 'Writing answer',
   validating: 'Checking citations against the indexed lines',
   retrying: 'No citation checked out — asking again with a correction',

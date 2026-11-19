@@ -152,6 +152,28 @@ describe('Ask the Codebase on real data (ASK-009)', () => {
     expect(q('ask-answer').text()).not.toContain('XXXX');
   });
 
+  it("shows 'Loading model' as its own step, done before 'Writing answer' starts (ASK-012)", async () => {
+    const b = makeBridge();
+    await mountAsk();
+    await askQuestion('Where is auth handled?');
+    b.emit({ requestId: 'r1', type: 'node', node: 'retrieve', step: 'retrieving', attempt: 1 });
+    b.emit({ requestId: 'r1', type: 'node', node: 'buildPrompt', step: 'prompting', attempt: 1 });
+    b.emit({ requestId: 'r1', type: 'node', node: 'loadModel', step: 'loading', attempt: 1 });
+    await flushPromises();
+    let steps = qa('ask-step');
+    expect(steps.map((s) => s.text())).toEqual(['Searching the code index', 'Building the prompt from the matching snippets', 'Loading model']);
+    expect(steps[2].attributes('data-state')).toBe('active');
+
+    b.emit({ requestId: 'r1', type: 'node', node: 'generate', step: 'generating', attempt: 1 });
+    await flushPromises();
+    steps = qa('ask-step');
+    expect(steps.map((s) => s.text())).toEqual([
+      'Searching the code index', 'Building the prompt from the matching snippets', 'Loading model', 'Writing answer',
+    ]);
+    expect(steps[2].attributes('data-state')).toBe('done');
+    expect(steps[3].attributes('data-state')).toBe('active');
+  });
+
   it('Stop cancels the running Ask, and the partial answer is marked stopped', async () => {
     const b = makeBridge();
     await mountAsk();

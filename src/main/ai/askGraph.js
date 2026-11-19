@@ -18,7 +18,10 @@
 // Events (streamAsk yields them; runAsk passes them to onEvent):
 //   { type: 'node', node, step, attempt }   a thinking step, as each node starts:
 //                                           retrieving, prompting, generating,
-//                                           validating, retrying, storing
+//                                           validating, retrying, storing; and
+//                                           loading (node 'loadModel'), before
+//                                           generating, only when the provider
+//                                           must load its model first (ASK-012)
 //   { type: 'token', token, attempt }       answer tokens; attempt 2 is the retry
 //   { type: 'done', result }                stored: see AskResult below
 //   { type: 'cancelled' }                   the AbortSignal fired; nothing stored

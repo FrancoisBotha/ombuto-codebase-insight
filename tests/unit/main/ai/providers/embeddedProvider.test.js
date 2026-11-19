@@ -184,6 +184,40 @@ describe('embedded provider (AC3)', () => {
   });
 });
 
+describe('needsLoad() (ASK-012)', () => {
+  it('is true before the first load and false once the active model is resident', async () => {
+    const { provider } = setup();
+    expect(provider.needsLoad()).toBe(true);
+    await provider.load();
+    expect(provider.needsLoad()).toBe(false);
+    await provider.generate({ messages: ask }).result;
+    expect(provider.needsLoad()).toBe(false);
+  });
+
+  it('is true again after a host crash forgets the loaded model', async () => {
+    const { provider, fake } = setup();
+    await provider.load();
+    fake.children[0].crash(1);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(provider.needsLoad()).toBe(true);
+  });
+
+  it('is true when the cpuOnly setting changed since the load', async () => {
+    const settings = { cpuOnly: false };
+    const { provider } = setup({ settings });
+    await provider.load();
+    expect(provider.needsLoad()).toBe(false);
+    settings.cpuOnly = true;
+    expect(provider.needsLoad()).toBe(true);
+  });
+
+  it("is false for a model that isn't ready (there is nothing to load) and starts no host", () => {
+    const { provider, fake } = setup({ store: fakeModelStore({ states: { big: 'not_downloaded', small: 'ready' } }) });
+    expect(provider.needsLoad()).toBe(false);
+    expect(fake.children).toHaveLength(0);
+  });
+});
+
 describe("model must be 'ready' (AC5)", () => {
   it.each(['not_downloaded', 'downloading', 'corrupt'])("loading a model in state '%s' fails with 'model not downloaded'", async (state) => {
     const { provider, fake } = setup({ store: fakeModelStore({ states: { big: state, small: 'ready' } }) });
