@@ -4,8 +4,8 @@
 // lookups" switch (epic 8 FR-054) and the "Secret scan" switch (epic 9
 // FR-060) and the "Module summaries (LLM)" switch (epic 12 FR-079) and the
 // Settings → Analysis git history range (epic 14 FR-092) and the "Auto
-// re-analyse on branch switch" switch (epic 14 FR-091), so all survive an
-// app restart. `createSettingsStore` takes any object with
+// re-analyse on branch switch" switch (epic 14 FR-091) and the "Semantic
+// search" switch (epic 16 FR-101), so all survive an app restart. `createSettingsStore` takes any object with
 // `get`/`set` so unit tests can use an in-memory store; `openSettingsStore`
 // wires the real electron-store.
 
@@ -47,12 +47,19 @@ export const AUTO_REANALYSE_LABEL = 'Auto re-analyse on branch switch';
 /** Off unless the user turns it on (FR-091): a new HEAD is only analysed when asked. */
 export const DEFAULT_AUTO_REANALYSE_ON_BRANCH_SWITCH = false;
 
+/** The Settings label of the switch that turns the optional Embed code stage on (FR-101). */
+export const SEMANTIC_SEARCH_LABEL = 'Semantic search';
+
+/** Off unless the user turns it on (FR-101): embedding a repository takes time and a downloaded model. */
+export const DEFAULT_SEMANTIC_SEARCH = false;
+
 const THRESHOLDS_KEY = 'complexityThresholds';
 const ONLINE_LOOKUPS_KEY = 'onlineDependencyLookups';
 const SECRET_SCAN_KEY = 'secretScan';
 const MODULE_SUMMARIES_KEY = 'moduleSummaries';
 const HISTORY_RANGE_KEY = 'historyRange';
 const AUTO_REANALYSE_KEY = 'autoReanalyseOnBranchSwitch';
+const SEMANTIC_SEARCH_KEY = 'semanticSearch';
 
 const isPreset = (value) => typeof value === 'string' && THRESHOLD_PRESETS.includes(value);
 
@@ -152,6 +159,19 @@ export function createSettingsStore({ store } = {}) {
       store.set(AUTO_REANALYSE_KEY, value);
       return value;
     },
+
+    /** Whether the pipeline's Embed code stage runs (semantic search enabled); off when unset or corrupt. */
+    getSemanticSearch() {
+      const value = store.get(SEMANTIC_SEARCH_KEY, DEFAULT_SEMANTIC_SEARCH);
+      return typeof value === 'boolean' ? value : DEFAULT_SEMANTIC_SEARCH;
+    },
+
+    /** Stores the switch and returns it; throws on anything but a boolean, keeping the stored value. */
+    setSemanticSearch(value) {
+      if (typeof value !== 'boolean') throw new TypeError('semantic search must be true or false');
+      store.set(SEMANTIC_SEARCH_KEY, value);
+      return value;
+    },
   };
 }
 
@@ -176,6 +196,7 @@ export async function openSettingsStore({ cwd, name = 'settings' } = {}) {
       [MODULE_SUMMARIES_KEY]: DEFAULT_MODULE_SUMMARIES,
       [HISTORY_RANGE_KEY]: DEFAULT_HISTORY_RANGE,
       [AUTO_REANALYSE_KEY]: DEFAULT_AUTO_REANALYSE_ON_BRANCH_SWITCH,
+      [SEMANTIC_SEARCH_KEY]: DEFAULT_SEMANTIC_SEARCH,
     },
   });
   return createSettingsStore({ store });

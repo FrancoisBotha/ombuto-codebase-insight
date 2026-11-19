@@ -77,9 +77,11 @@ class RoutingPort extends EventEmitter {
 describe('ai_enrichment stage registration', () => {
   it('is registered after the existing stages, with a real run function', () => {
     const ids = STAGES.map((s) => s.id);
-    expect(ids.at(-1)).toBe('ai_enrichment');
+    // Last of the report stages; only the optional embed_code (SEMRET-004,
+    // epic 16 NFR-029) runs after it.
+    expect(ids.slice(-2)).toEqual(['ai_enrichment', 'embed_code']);
     expect(ids.indexOf('ai_enrichment')).toBeGreaterThan(ids.indexOf('load_reporting'));
-    const stage = STAGES.at(-1);
+    const stage = STAGES.at(-2);
     expect(stage).toBe(aiEnrichmentStage);
     expect(stage.id).toBe(AI_ENRICHMENT_STAGE_ID);
     expect(typeof stage.run).toBe('function');

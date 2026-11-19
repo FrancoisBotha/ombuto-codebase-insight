@@ -57,6 +57,7 @@ import { createAiHandlers } from './ai/aiIpc.js';
 import { createGuardedSend } from './ai/guard/guardedSend.js';
 import { createLocalGuardProviderResolver } from './ai/guard/llmGuard.js';
 import { createModuleSummaryService } from './ai/moduleSummaries.js';
+import { createEmbedRequestHandler } from './ai/embedRequests.js';
 import { createExplanationHandlers } from './ai/explanationIpc.js';
 import { createGuardDecisionBroker } from './ai/guard/guardDecisions.js';
 import { createGuardHandlers } from './ai/guard/guardIpc.js';
@@ -87,6 +88,10 @@ let guardHandlers = null;
 let cliHandlers = null;
 /** Module summaries for the AI enrichment stage, regenerate and the module count (epic 12 AIEXP-002). */
 let moduleSummaries = null;
+/** Answers the Embed code stage's embed requests through the inference host (epic 16 SEMRET-004). */
+let embedRequests = null;
+/** The downloaded embedding model's { id, dimensions } for a run's START_RUN, or null (SEMRET-004). */
+let embeddingModelForRun = () => null;
 /** Explanations, module summaries and the "Module summaries (LLM)" setting for the renderer (epic 12 AIEXP-003). */
 let explanationHandlers = null;
 /** HEAD-change check on window focus (epic 14 TREND-005, FR-091). */
@@ -714,6 +719,14 @@ async function createAiServices(userDataPath) {
       return { modelPath: model.path, dimensions: model.dimensions, options: { cpuOnly: providerSettings.getCpuOnly() } };
     },
   });
+  // The pipeline's Embed code stage (SEMRET-004): its embed requests go to
+  // the inference host, and each run is told which embedding model is ready.
+  embedRequests = createEmbedRequestHandler({ embed: (texts) => inferenceClient.embed(texts) });
+  embeddingModelForRun = () => {
+    const model = modelStore.getEmbeddingModel();
+    if (!model || model.state !== MODEL_STATE.READY) return null;
+    return { id: model.id, dimensions: model.dimensions };
+  };
   const embedded = createEmbeddedProvider({
     client: inferenceClient,
     modelStore,
@@ -834,19 +847,27 @@ app.whenReady().then(async () => {
     userDataPath,
     onEvent: onWorkerEvent,
     // The AI enrichment stage's requests (AIEXP-002), answered by the module
-    // summary service once the AI services are up.
-    onAiRequest: (request, run) =>
-      moduleSummaries
+    // summary service, and the Embed code stage's embed requests (SEMRET-004),
+    // answered through the inference host, once the AI services are up.
+    onAiRequest: (request, run) => {
+      if (request?.kind === 'embed') {
+        return embedRequests
+          ? embedRequests.handleWorkerRequest(request)
+          : Promise.resolve({ ok: false, error: 'The embedding service is not ready yet.' });
+      }
+      return moduleSummaries
         ? moduleSummaries.handleWorkerRequest(request, run)
-        : Promise.resolve({ ok: false, error: 'The AI service is not ready yet.' }),
+        : Promise.resolve({ ok: false, error: 'The AI service is not ready yet.' });
+    },
   });
   opener = createRepoOpener({
     recents,
     exclusions,
     userDataPath,
     // Every run carries the current online dependency lookups (FR-054),
-    // secret scan (FR-060), module summaries (FR-079) and history range
-    // (FR-092) settings, read at run time.
+    // secret scan (FR-060), module summaries (FR-079), history range
+    // (FR-092) and semantic search (FR-101) settings, read at run time, and
+    // the embedding model that is downloaded, if any (SEMRET-004).
     startRun: (msg) =>
       workerManager.startRun({
         ...msg,
@@ -854,6 +875,8 @@ app.whenReady().then(async () => {
         secretScan: settings.getSecretScan(),
         moduleSummaries: settings.getModuleSummaries(),
         historyMonths: settings.getHistoryMonths(),
+        semanticSearch: settings.getSemanticSearch(),
+        embeddingModel: embeddingModelForRun(),
       }),
     // Before an exclusions rebuild removes the data folder (Windows won't
     // delete an open database file). HEALTH_SCORE's handles are short-lived.

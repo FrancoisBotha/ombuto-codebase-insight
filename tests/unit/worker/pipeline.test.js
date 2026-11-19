@@ -97,6 +97,7 @@ describe('pipeline worker', () => {
       'deps_secrets',
       'load_reporting',
       'ai_enrichment',
+      'embed_code',
     ]);
 
     attachWorker(port);
@@ -104,8 +105,9 @@ describe('pipeline worker', () => {
     const skipped = port.posted.filter((m) => m.type === WORKER_MSG.STAGE_SKIPPED).map((m) => m.stage);
     const unimplemented = STAGES.filter((s) => s.run === null).map((s) => s.id);
     // ai_enrichment (AIEXP-002) is implemented but skipped while "Module
-    // summaries (LLM)" is off, which it is by default.
-    expect(skipped).toEqual([...unimplemented, 'ai_enrichment']);
+    // summaries (LLM)" is off, which it is by default; embed_code (SEMRET-004)
+    // likewise while "Semantic search" is off. embed_code runs last (NFR-029).
+    expect(skipped).toEqual([...unimplemented, 'ai_enrichment', 'embed_code']);
     expect(port.types().at(-1)).toBe(WORKER_MSG.RUN_COMPLETED);
   });
 

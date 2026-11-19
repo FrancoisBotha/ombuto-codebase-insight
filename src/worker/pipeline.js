@@ -11,7 +11,8 @@
 //
 // The AI enrichment stage (AIEXP-002) is async: it asks main for module
 // summaries (AI_REQUEST) and waits for the answers (AI_RESPONSE), which this
-// loop routes to the requester. Such a run returns a promise; the database
+// loop routes to the requester. The Embed code stage (SEMRET-004) asks for
+// embeddings the same way (AI_REQUEST kind 'embed'). Such a run returns a promise; the database
 // stays open until it settles, and a START_RUN that arrives meanwhile waits
 // for it.
 import { WORKER_MSG } from '../shared/ipcChannels.js';
@@ -62,9 +63,24 @@ export function attachWorker(port, { stages = STAGES, openDb = openInsightDb, re
     // onlineLookups (epic 8 FR-054) and secretScan (epic 9 FR-060) are optional;
     // the stage runner defaults both to true. moduleSummaries (epic 12 FR-079)
     // is optional and defaults to false. historyMonths (epic 14 FR-092) is
-    // optional; null or absent means full history.
-    const { repoPath, repoId, userDataDir, headSha, branch, committedAt, exclusions, onlineLookups, secretScan, moduleSummaries, historyMonths } =
-      msg;
+    // optional; null or absent means full history. semanticSearch and
+    // embeddingModel (epic 16 SEMRET-004) are optional; absent means the
+    // Embed code stage is skipped.
+    const {
+      repoPath,
+      repoId,
+      userDataDir,
+      headSha,
+      branch,
+      committedAt,
+      exclusions,
+      onlineLookups,
+      secretScan,
+      moduleSummaries,
+      historyMonths,
+      semanticSearch,
+      embeddingModel,
+    } = msg;
     let db = null;
     let pending = null;
     try {
@@ -77,7 +93,20 @@ export function attachWorker(port, { stages = STAGES, openDb = openInsightDb, re
         stages,
         post,
         requestAi: (payload) => ai.request(payload),
-        startRun: { repoPath, repoId, headSha, branch, committedAt, exclusions, onlineLookups, secretScan, moduleSummaries, historyMonths },
+        startRun: {
+          repoPath,
+          repoId,
+          headSha,
+          branch,
+          committedAt,
+          exclusions,
+          onlineLookups,
+          secretScan,
+          moduleSummaries,
+          historyMonths,
+          semanticSearch,
+          embeddingModel,
+        },
       });
       if (out && typeof out.then === 'function') {
         const openDbHandle = db;
