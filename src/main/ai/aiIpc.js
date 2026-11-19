@@ -500,6 +500,7 @@ export function createAiHandlers({
         ? guardedSend.providerFor({
             db,
             requestKind: 'ask',
+            repoPath: repo.path,
             confirm: typeof confirmSend === 'function' ? (request) => confirmSend(request, { requestId, sender: entry.sender }) : undefined,
           })
         : chosen.provider;

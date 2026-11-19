@@ -235,7 +235,7 @@ describe('providerSettingsStore', () => {
     it('getCliConfig gives the runner its template and timeout', () => {
       const settings = createProviderSettingsStore({ store: memoryStore() });
       settings.setCliTimeoutMs(20_000);
-      expect(settings.getCliConfig('cli:codex')).toEqual({ args: [...DEFAULT_CLI_TEMPLATES['cli:codex']], timeoutMs: 20_000 });
+      expect(settings.getCliConfig('cli:codex')).toMatchObject({ args: [...DEFAULT_CLI_TEMPLATES['cli:codex']], timeoutMs: 20_000, bypass: false });
     });
   });
 

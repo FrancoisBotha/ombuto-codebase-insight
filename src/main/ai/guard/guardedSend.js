@@ -30,6 +30,16 @@
 //   4. only then calls the client. A failed request updates the row's action
 //      to 'failed'.
 //
+// Bypass mode (epic 13 LCLI-003, FR-084): when the active CLI provider's
+// describe().bypass is true ("Let the CLI read the repo directly" is on), the
+// guard is not used to check or alter the payload. The request writes exactly
+// one guard_log row with action 'bypassed' and the SHA-256 and byte length of
+// the payload sent unchanged (the full text only when "Keep full sent text"
+// is on), then goes to the CLI, which is told the bypass state it was logged
+// under (a CLI whose setting changed in between refuses to run). The row
+// stays 'bypassed' if the CLI run then fails. If guard_log can't be written,
+// nothing is sent.
+//
 // Fails closed: if the guard settings can't be read or the guard throws, the
 // row is written with action failed_closed and nothing is sent. If guard_log
 // can't be written, nothing is sent either.
@@ -58,6 +68,7 @@ export const GUARD_LOG_ACTIONS = Object.freeze({
   CANCELLED: 'cancelled',
   FAILED: 'failed',
   FAILED_CLOSED: 'failed_closed',
+  BYPASSED: 'bypassed',
 });
 
 /** What the confirm callback may answer. Anything else counts as cancel. */
@@ -180,9 +191,12 @@ function guardedProvider({ client, db, guardSettings, requestKind, confirm, askB
 
     generate({ messages, stream = true, signal, ...rest } = {}) {
       return createGenerationStream(async (push) => {
-        const { provider: providerId, model } = client.describe();
+        const description = client.describe();
+        const { provider: providerId, model } = description;
         const base = { provider: providerId, model };
         const original = normalizeMessages(messages);
+        // A CLI client reports its bypass state; it is told the state logged here.
+        const cliBypass = typeof description.bypass === 'boolean' ? description.bypass : null;
 
         const log = (action, payloadMessages, findings, keepText = false) => {
           const payload = serializePayload(payloadMessages);
@@ -199,6 +213,28 @@ function guardedProvider({ client, db, guardSettings, requestKind, confirm, askB
           });
         };
         const cancelledResult = (guardLogId) => ({ ...base, text: '', cancelled: true, tokenCount: 0, guardLogId, guardAction: A.CANCELLED });
+
+        // Bypass (LCLI-003): no guard; one 'bypassed' row; the payload is sent unchanged.
+        if (cliBypass === true) {
+          let keepText = false;
+          try {
+            keepText = guardSettings.getGuardSettings()?.keepFullSentText === true;
+          } catch {
+            keepText = false;
+          }
+          if (signal?.aborted) return cancelledResult(log(A.CANCELLED, original, []));
+          const guardLogId = log(A.BYPASSED, original, [], keepText);
+          let result;
+          try {
+            const inner = client.generate({ ...rest, messages: original, stream, signal, expectBypass: true });
+            for await (const token of inner) push(token);
+            result = (await inner.result) ?? {};
+          } catch (err) {
+            if (err && typeof err === 'object') err.guardLogId = guardLogId;
+            throw err;
+          }
+          return { ...base, ...result, guardLogId, guardAction: A.BYPASSED };
+        }
 
         // 1. Check the whole payload. Any failure here fails closed.
         let checked;
@@ -310,7 +346,7 @@ function guardedProvider({ client, db, guardSettings, requestKind, confirm, askB
         const guardLogId = log(action, toSend, findings, keepFullSentText);
         let result;
         try {
-          const inner = client.generate({ ...rest, messages: toSend, stream, signal });
+          const inner = client.generate({ ...rest, messages: toSend, stream, signal, ...(cliBypass === false ? { expectBypass: false } : {}) });
           for await (const token of inner) push(token);
           result = (await inner.result) ?? {};
         } catch (err) {
@@ -344,6 +380,7 @@ function guardedProvider({ client, db, guardSettings, requestKind, confirm, askB
  * @param {number} [deps.llmGuardTimeoutMs]  how long one LLM guard check may take
  * @param {() => number} [deps.clock]  monotonic milliseconds, for the check latency
  * @param {object} [deps.cli]  extra createCliProvider options (spawn, findCli, platform, ...; tests stub spawn)
+ * @param {() => string|null} [deps.getRepoPath]  the open repo's root: a CLI's working directory in bypass mode (LCLI-003)
  */
 export function createGuardedSend({
   providerSettings,
@@ -356,6 +393,7 @@ export function createGuardedSend({
   llmGuardTimeoutMs = DEFAULT_LLM_GUARD_TIMEOUT_MS,
   clock = () => performance.now(),
   cli = {},
+  getRepoPath = () => null,
 } = {}) {
   if (!providerSettings || typeof providerSettings.getActiveProvider !== 'function') {
     throw new TypeError('createGuardedSend needs the provider settings store');
@@ -374,10 +412,26 @@ export function createGuardedSend({
     return null;
   }
 
-  function buildClient(kind) {
+  function currentRepoPath() {
+    try {
+      const p = getRepoPath?.();
+      return typeof p === 'string' && p !== '' ? p : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function buildClient(kind, { repoPath } = {}) {
     if (kind === 'cli') {
       const id = providerSettings.getActiveProvider();
-      return createCliProvider({ ...cli, id, keyStore, getConfig: () => providerSettings.getCliConfig(id) });
+      const root = typeof repoPath === 'string' && repoPath !== '' ? repoPath : currentRepoPath();
+      return createCliProvider({
+        ...cli,
+        id,
+        keyStore,
+        getConfig: () => providerSettings.getCliConfig(id),
+        ...(root ? { repoPath: root } : {}),
+      });
     }
     if (kind === 'ollama') {
       return createOllamaProvider({ getConfig: () => providerSettings.getOllamaConfig(), allowRemote: true, fetch });
@@ -416,13 +470,14 @@ export function createGuardedSend({
      * @param {import('better-sqlite3').Database} opts.db  the repo's writable insight.db (guard_log is written there)
      * @param {'ask'|'explain'|'summary'} [opts.requestKind]
      * @param {(request: object) => Promise<'send_redacted'|'send_anyway'|'cancel'>} [opts.confirm]
+     * @param {string} [opts.repoPath]  the repo root (default: getRepoPath()); a CLI's cwd in bypass mode
      */
-    providerFor({ db, requestKind = 'ask', confirm } = {}) {
+    providerFor({ db, requestKind = 'ask', confirm, repoPath } = {}) {
       const kind = remoteKind();
       if (!kind) return null;
       if (!db || typeof db.prepare !== 'function') throw new TypeError('The guarded send path needs an open insight.db');
       if (!REQUEST_KINDS.includes(requestKind)) throw new TypeError(`requestKind must be one of ${REQUEST_KINDS.join(', ')}`);
-      const client = buildClient(kind);
+      const client = buildClient(kind, { repoPath });
       return guardedProvider({ client, db, guardSettings, requestKind, confirm, askBeforeEachRequest, now, guard: runGuard, llm });
     },
   };

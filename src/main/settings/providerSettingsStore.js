@@ -11,7 +11,11 @@
 //   provider, and "ask before each request" (default off);
 // - the local CLI providers (epic 13 LCLI-002, FR-083): a command template per
 //   CLI, stored as an argument array (never a shell string), editable and
-//   resettable to its guardrails-on default, and the run timeout (NFR-022).
+//   resettable to its guardrails-on default, and the run timeout (NFR-022);
+// - "Let the CLI read the repo directly (bypasses guardrails)" (epic 13
+//   LCLI-003, FR-084): cliBypassGuard (default off) and a separate bypass
+//   template per CLI that may enable read-only tools only
+//   (cliTemplates.validateBypassTemplate).
 // Model ids live here, never in code: the remote models default to '' (none
 // chosen). API keys are NOT here: they live in the safeStorage key store
 // (apiKeyStore.js, NFR-020).
@@ -23,11 +27,13 @@ import { validateOllamaEndpoint } from '../ai/providers/ollamaProvider.js';
 import {
   CLI_PROVIDER_IDS,
   DEFAULT_CLI_TEMPLATES,
+  DEFAULT_CLI_BYPASS_TEMPLATES,
   DEFAULT_CLI_TIMEOUT_MS,
   MIN_CLI_TIMEOUT_MS,
   MAX_CLI_TIMEOUT_MS,
   isCliProviderId,
   validateCliTemplate,
+  validateBypassTemplate,
 } from '../ai/providers/cli/cliTemplates.js';
 
 export { MIN_CLI_TIMEOUT_MS, MAX_CLI_TIMEOUT_MS };
@@ -62,6 +68,9 @@ export const DEFAULT_OPENROUTER_ROUTING = Object.freeze({ sort: '', allowFallbac
 
 export const DEFAULT_ASK_BEFORE_EACH_REQUEST = false;
 
+/** FR-084 "Let the CLI read the repo directly (bypasses guardrails)": off by default. */
+export const DEFAULT_CLI_BYPASS_GUARD = false;
+
 const ACTIVE_KEY = 'activeProvider';
 const ENDPOINT_KEY = 'ollamaEndpoint';
 const MODEL_KEY = 'ollamaModel';
@@ -74,6 +83,8 @@ const DIRECT_MODELS_KEY = 'directModels';
 const ASK_BEFORE_KEY = 'askBeforeEachRequest';
 const CLI_TEMPLATES_KEY = 'cliTemplates';
 const CLI_TIMEOUT_KEY = 'cliTimeoutMs';
+const CLI_BYPASS_KEY = 'cliBypassGuard';
+const CLI_BYPASS_TEMPLATES_KEY = 'cliBypassTemplates';
 
 const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const trimmedString = (value) => (typeof value === 'string' ? value.trim() : '');
@@ -366,9 +377,67 @@ export function createProviderSettingsStore({ store } = {}) {
       return value;
     },
 
-    /** { args, timeoutMs } — the shape the CLI provider's getConfig expects. */
+    /** FR-084 "Let the CLI read the repo directly"; false when unset or corrupt. */
+    getCliBypassGuard() {
+      return store.get(CLI_BYPASS_KEY, DEFAULT_CLI_BYPASS_GUARD) === true;
+    },
+
+    /** Stores the boolean and returns it; throws on anything else, keeping the stored value. */
+    setCliBypassGuard(value) {
+      if (typeof value !== 'boolean') throw new TypeError('"Let the CLI read the repo directly" must be a boolean');
+      store.set(CLI_BYPASS_KEY, value);
+      return value;
+    },
+
+    /** The CLI's bypass template (a fresh array); its default when unset, corrupt or not read-only. */
+    getCliBypassTemplate(id) {
+      assertCliProvider(id);
+      const stored = store.get(CLI_BYPASS_TEMPLATES_KEY, {});
+      const value = isPlainObject(stored) ? stored[id] : undefined;
+      if (value !== undefined) {
+        try {
+          return validateBypassTemplate(id, value);
+        } catch {
+          // corrupt or write-capable: fall back to the default
+        }
+      }
+      return [...DEFAULT_CLI_BYPASS_TEMPLATES[id]];
+    },
+
+    /** Validates (read-only tools only) and stores the CLI's bypass template, returning a copy. Throws a TypeError, storing nothing, otherwise. */
+    setCliBypassTemplate(id, args) {
+      assertCliProvider(id);
+      const checked = validateBypassTemplate(id, args);
+      const stored = store.get(CLI_BYPASS_TEMPLATES_KEY, {});
+      store.set(CLI_BYPASS_TEMPLATES_KEY, { ...(isPlainObject(stored) ? stored : {}), [id]: checked });
+      return [...checked];
+    },
+
+    /** Drops the CLI's stored bypass template; returns the default. */
+    resetCliBypassTemplate(id) {
+      assertCliProvider(id);
+      const stored = store.get(CLI_BYPASS_TEMPLATES_KEY, {});
+      const next = { ...(isPlainObject(stored) ? stored : {}) };
+      delete next[id];
+      store.set(CLI_BYPASS_TEMPLATES_KEY, next);
+      return [...DEFAULT_CLI_BYPASS_TEMPLATES[id]];
+    },
+
+    /** True when the CLI runs its default bypass template. */
+    isCliBypassTemplateDefault(id) {
+      const current = api.getCliBypassTemplate(id);
+      const def = DEFAULT_CLI_BYPASS_TEMPLATES[id];
+      return current.length === def.length && current.every((a, i) => a === def[i]);
+    },
+
+    /** { args, timeoutMs, bypass, bypassArgs } — the shape the CLI provider's getConfig expects. */
     getCliConfig(id) {
-      return { args: api.getCliTemplate(id), timeoutMs: api.getCliTimeoutMs() };
+      return {
+        args: api.getCliTemplate(id),
+        timeoutMs: api.getCliTimeoutMs(),
+        bypass: api.getCliBypassGuard(),
+        bypassArgs: api.getCliBypassTemplate(id),
+      };
     },
   };
   return api;
@@ -401,6 +470,8 @@ export async function openProviderSettingsStore({ cwd, name = 'provider-settings
       [ASK_BEFORE_KEY]: DEFAULT_ASK_BEFORE_EACH_REQUEST,
       [CLI_TEMPLATES_KEY]: {},
       [CLI_TIMEOUT_KEY]: DEFAULT_CLI_TIMEOUT_MS,
+      [CLI_BYPASS_KEY]: DEFAULT_CLI_BYPASS_GUARD,
+      [CLI_BYPASS_TEMPLATES_KEY]: {},
     },
   });
   return createProviderSettingsStore({ store });

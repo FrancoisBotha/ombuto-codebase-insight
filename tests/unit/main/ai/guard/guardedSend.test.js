@@ -47,7 +47,7 @@ describe('guard/guardedSend', () => {
 
   it('exposes the guard_log actions and the confirm choices', () => {
     expect(Object.values(GUARD_LOG_ACTIONS).sort()).toEqual(
-      ['blocked', 'cancelled', 'failed', 'failed_closed', 'redacted', 'sent', 'warned_sent'].sort(),
+      ['blocked', 'bypassed', 'cancelled', 'failed', 'failed_closed', 'redacted', 'sent', 'warned_sent'].sort(),
     );
     expect(CONFIRM_CHOICES).toEqual(['send_redacted', 'send_anyway', 'cancel']);
   });

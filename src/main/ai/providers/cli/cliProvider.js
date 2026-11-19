@@ -21,6 +21,14 @@
 // - Output is parsed defensively: JSON when the template asks for it, else
 //   plain text. Anything unexpected is a ProviderError, never a crash.
 //
+// Bypass mode (epic 13 LCLI-003, FR-084): while the cliBypassGuard setting is
+// on (getConfig().bypass), the run uses the CLI's separate bypass template,
+// which may enable read-only tools only (validateBypassTemplate refuses any
+// write, edit or shell/exec tool), and its working directory is the repo root
+// so the CLI can read the files. The temp directory is still made, outside the
+// repo, for Gemini CLI's settings file. describe().bypass reports the state
+// for the "Guard bypassed" badge. With bypass off, nothing above changes.
+//
 // describe().remote is true: the CLI sends the prompt to its own provider.
 // So a CLI provider may only be used through the guarded send path
 // (../../guard/guardedSend.js), the one module that constructs it; the Ask
@@ -34,13 +42,16 @@ import { KEY_PROVIDERS } from '../../../settings/apiKeyStore.js';
 import { CLI_DEFINITIONS, detectCli, resolveInvocation as defaultResolveInvocation } from './cliDetect.js';
 import {
   DEFAULT_CLI_TEMPLATES,
+  DEFAULT_CLI_BYPASS_TEMPLATES,
   DEFAULT_CLI_TIMEOUT_MS,
   GEMINI_NO_TOOLS_SETTINGS,
+  GEMINI_READ_ONLY_SETTINGS,
   cliIdOf,
   isCliProviderId,
   renderTemplate,
   templateWantsJson,
   validateCliTemplate,
+  validateBypassTemplate,
 } from './cliTemplates.js';
 
 /** ProviderError codes raised by the CLI runner. */
@@ -57,6 +68,8 @@ export const CLI_ERROR_CODES = Object.freeze({
   EMPTY_OUTPUT: 'cli_empty_output',
   BAD_OUTPUT: 'cli_bad_output',
   CLI_ERROR: 'cli_reported_error',
+  BYPASS_NO_REPO: 'cli_bypass_no_repo',
+  BYPASS_CHANGED: 'cli_bypass_changed',
 });
 
 /** Stdout beyond this is refused and the process killed. */
@@ -212,7 +225,8 @@ function isInside(parent, child, platform) {
 /**
  * @param {object} options
  * @param {'cli:claude'|'cli:codex'|'cli:gemini'} options.id
- * @param {() => {args?: string[], timeoutMs?: number}} options.getConfig  read on every run (settings.getCliConfig)
+ * @param {() => {args?: string[], timeoutMs?: number, bypass?: boolean, bypassArgs?: string[]}} options.getConfig
+ *        read on every run (settings.getCliConfig)
  * @param {{getKey: Function}} [options.keyStore]  its values are kept out of the CLI's env
  * @param {typeof nodeSpawn} [options.spawn]
  * @param {(cliId: string) => Promise<{installed: boolean, path: string|null}>} [options.findCli]  defaults to cliDetect.detectCli
@@ -220,7 +234,8 @@ function isInside(parent, child, platform) {
  * @param {string} [options.platform]
  * @param {Record<string, string|undefined>} [options.env]  base env, defaults to process.env
  * @param {string} [options.tmpRoot]  where the run's temp directory is made, defaults to os.tmpdir()
- * @param {string} [options.repoPath]  when given, a run whose temp directory would be inside it is refused
+ * @param {string} [options.repoPath]  when given, a run whose temp directory would be inside it is refused;
+ *        in bypass mode it is the run's working directory (required)
  * @param {(pid: number, signal: string) => void} [options.processKill]  POSIX group kill, defaults to process.kill
  * @param {number} [options.maxOutputBytes]
  * @param {typeof nodeFs} [options.fs]
@@ -247,6 +262,15 @@ export function createCliProvider({
   const model = def?.displayName ?? cliId;
   const locate = findCli ?? ((which) => detectCli(which, { platform, env, keyStore }));
   const fail = (message, code, extra = {}) => new ProviderError(message, { code, provider: id, ...extra });
+
+  /** The cliBypassGuard state; false when the config can't be read. */
+  function bypassOn() {
+    try {
+      return getConfig()?.bypass === true;
+    } catch {
+      return false;
+    }
+  }
 
   /** Kills the CLI: the whole tree on Windows, the process group on POSIX. */
   function killTree(child) {
@@ -369,19 +393,40 @@ export function createCliProvider({
   }
 
   return {
-    describe: () => ({ provider: id, model, badge: PROVIDER_BADGES[id], remote: true }),
+    describe: () => ({ provider: id, model, badge: PROVIDER_BADGES[id], remote: true, bypass: bypassOn() }),
 
-    generate({ messages, signal } = {}) {
+    /**
+     * @param {object} [opts]
+     * @param {boolean} [opts.expectBypass]  the bypass state the caller logged; a run whose setting differs is refused
+     */
+    generate({ messages, signal, expectBypass } = {}) {
       return createGenerationStream(async (push) => {
         const cancelled = () => fail('The CLI run was stopped.', C.CANCELLED);
         if (signal?.aborted) throw cancelled();
 
         const config = getConfig() ?? {};
+        const bypass = config.bypass === true;
+        if (typeof expectBypass === 'boolean' && expectBypass !== bypass) {
+          throw fail('The "Let the CLI read the repo directly" setting changed while starting. Ask again.', C.BYPASS_CHANGED);
+        }
         let template;
         try {
-          template = validateCliTemplate(config.args ?? DEFAULT_CLI_TEMPLATES[id]);
+          template = bypass
+            ? validateBypassTemplate(id, config.bypassArgs ?? DEFAULT_CLI_BYPASS_TEMPLATES[id])
+            : validateCliTemplate(config.args ?? DEFAULT_CLI_TEMPLATES[id]);
         } catch (err) {
-          throw fail(`The ${model} command template is invalid: ${err.message}`, C.BAD_TEMPLATE);
+          throw fail(`The ${model} ${bypass ? 'bypass ' : ''}command template is invalid: ${err.message}`, C.BAD_TEMPLATE);
+        }
+        let repoCwd = null;
+        if (bypass) {
+          repoCwd = typeof repoPath === 'string' && repoPath !== '' ? path.resolve(repoPath) : null;
+          let isDir = false;
+          try {
+            isDir = repoCwd !== null && fs.statSync(repoCwd).isDirectory();
+          } catch {
+            isDir = false;
+          }
+          if (!isDir) throw fail('"Let the CLI read the repo directly" is on, but no open repository folder was found.', C.BYPASS_NO_REPO);
         }
         const timeoutMs = Number.isFinite(config.timeoutMs) && config.timeoutMs > 0 ? config.timeoutMs : DEFAULT_CLI_TIMEOUT_MS;
         const { args, stdin } = renderTemplate(template, messagesToPrompt(messages));
@@ -408,7 +453,7 @@ export function createCliProvider({
         if (repoPath && isInside(repoPath, tmpRoot, platform)) {
           throw fail('The CLI must run outside the repository, but the temp directory is inside it.', C.CWD_IN_REPO);
         }
-        let cwd;
+        let cwd; // the temp directory, always outside the repo
         try {
           cwd = fs.mkdtempSync(path.join(tmpRoot, TEMP_PREFIX));
         } catch (err) {
@@ -422,14 +467,14 @@ export function createCliProvider({
           if (invocation.env?.ELECTRON_RUN_AS_NODE === '1') runEnv.ELECTRON_RUN_AS_NODE = '1';
           if (id === 'cli:gemini') {
             const settingsPath = path.join(cwd, GEMINI_SETTINGS_FILE);
-            fs.writeFileSync(settingsPath, JSON.stringify(GEMINI_NO_TOOLS_SETTINGS, null, 2));
+            fs.writeFileSync(settingsPath, JSON.stringify(bypass ? GEMINI_READ_ONLY_SETTINGS : GEMINI_NO_TOOLS_SETTINGS, null, 2));
             runEnv.GEMINI_CLI_SYSTEM_SETTINGS_PATH = settingsPath;
           }
 
           const run = await runProcess({
             file: invocation.file,
             args: [...(invocation.prefixArgs ?? []), ...args],
-            cwd,
+            cwd: repoCwd ?? cwd,
             runEnv,
             stdin,
             timeoutMs,

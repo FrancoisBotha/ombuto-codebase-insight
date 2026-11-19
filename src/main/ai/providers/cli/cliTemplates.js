@@ -8,6 +8,10 @@
 //   - or, when the template holds the PROMPT_PLACEHOLDER as one whole
 //     argument, as that single argument.
 //
+// The bypass templates (LCLI-003, below) are the exception: used only while
+// the cliBypassGuard setting is on, they enable read-only tools and nothing
+// else, and are checked by validateBypassTemplate.
+//
 // The defaults are the guardrails-on templates: every tool is turned off, no
 // MCP server is loaded, and no repository path is passed. The runner starts
 // the CLI in an empty temp directory outside the repo (./cliProvider.js), so
@@ -109,6 +113,167 @@ export const DEFAULT_CLI_TEMPLATES = Object.freeze({
   ]),
   'cli:gemini': freezeTemplate(['--output-format', 'json', ...NO_TOOLS_ARGS['cli:gemini'].flat()]),
 });
+
+// --- Bypass mode: "Let the CLI read the repo directly" (LCLI-003, FR-084) -----
+//
+// With the cliBypassGuard setting on, the runner uses a separate bypass
+// template per CLI, run from the repo root, that enables read-only tools only.
+// Write, edit and shell/exec tools are never enabled: validateBypassTemplate
+// refuses any template that would enable them, and the settings store and the
+// runner both call it.
+
+/** The read-only tools bypass mode may enable, per CLI. */
+export const READ_ONLY_TOOLS = Object.freeze({
+  'cli:claude': Object.freeze(['Read', 'Grep', 'Glob']),
+  // Codex has no read-only tool list: it reads through its sandboxed shell,
+  // which stays off. Bypass mode only gives it the repo root as cwd.
+  'cli:codex': Object.freeze([]),
+  'cli:gemini': Object.freeze(['read_file', 'read_many_files', 'list_directory', 'glob', 'search_file_content']),
+});
+
+/** Gemini CLI system settings for bypass mode: the read-only built-in tools, everything else excluded. */
+export const GEMINI_READ_ONLY_SETTINGS = Object.freeze({
+  tools: {
+    core: [...READ_ONLY_TOOLS['cli:gemini']],
+    exclude: GEMINI_BUILTIN_TOOLS.filter((t) => !READ_ONLY_TOOLS['cli:gemini'].includes(t)),
+  },
+  mcp: { allowed: [NO_MCP_SERVER] },
+});
+
+/** The bypass template per CLI provider. The prompt goes on stdin. */
+export const DEFAULT_CLI_BYPASS_TEMPLATES = Object.freeze({
+  'cli:claude': freezeTemplate([
+    '-p',
+    '--output-format',
+    'json',
+    '--tools',
+    READ_ONLY_TOOLS['cli:claude'].join(','),
+    '--allowedTools',
+    READ_ONLY_TOOLS['cli:claude'].join(','),
+    '--permission-mode',
+    'default',
+    '--strict-mcp-config',
+    '--disable-slash-commands',
+  ]),
+  'cli:codex': DEFAULT_CLI_TEMPLATES['cli:codex'],
+  'cli:gemini': DEFAULT_CLI_TEMPLATES['cli:gemini'],
+});
+
+/** Flags no bypass template may hold: they grant write, shell or extra access. */
+const FORBIDDEN_BYPASS_FLAGS = Object.freeze([
+  '--dangerously-skip-permissions',
+  '--allow-dangerously-skip-permissions',
+  '--dangerously-bypass-approvals-and-sandbox',
+  '--full-auto',
+  '--yolo',
+  '-y',
+  '--add-dir',
+  '--include-directories',
+  '--mcp-config',
+  '--settings',
+  '--plugin-dir',
+  '--agents',
+  '--enable',
+  '--search',
+]);
+
+/** The only --permission-mode / --approval-mode values allowed: neither auto-approves edits. */
+const SAFE_MODES = Object.freeze(['default', 'plan']);
+
+/** Claude Code / Gemini CLI flags that list tools; every listed tool must be read-only. */
+const TOOL_LIST_FLAGS = Object.freeze({
+  'cli:claude': Object.freeze(['--tools', '--allowedTools', '--allowed-tools']),
+  'cli:codex': Object.freeze([]),
+  'cli:gemini': Object.freeze(['--allowed-tools']),
+});
+
+/** Codex -c keys that touch tools, the sandbox or approvals. */
+const RISKY_CODEX_KEY = /shell|exec|patch|sandbox|approval|web_search|mcp|tool|network|writable/i;
+
+/** `--flag value` or `--flag=value`: [{index, flag, value}] for every occurrence. */
+function occurrences(args, flag) {
+  const out = [];
+  args.forEach((arg, i) => {
+    if (arg === flag) out.push({ index: i, value: args[i + 1] });
+    else if (arg.startsWith(`${flag}=`)) out.push({ index: i, value: arg.slice(flag.length + 1), inline: true });
+  });
+  return out;
+}
+
+/** The values a tool-list flag takes: its inline value, or the following arguments up to the next flag. */
+function toolListValues(args, { index, value, inline }) {
+  const raw = [];
+  if (inline) raw.push(value);
+  else for (let i = index + 1; i < args.length && !args[i].startsWith('-') && args[i] !== PROMPT_PLACEHOLDER; i += 1) raw.push(args[i]);
+  return raw.flatMap((v) => v.split(/[\s,]+/)).filter((v) => v !== '');
+}
+
+const unquote = (v) => String(v ?? '').trim().replace(/^(['"])(.*)\1$/, '$2');
+
+/** Throws unless every Codex config override is safe. */
+function checkCodexConfig(args) {
+  const overrides = [...occurrences(args, '-c'), ...occurrences(args, '--config')];
+  for (const { value } of overrides) {
+    const text = String(value ?? '');
+    const eq = text.indexOf('=');
+    const key = (eq < 0 ? text : text.slice(0, eq)).trim();
+    const val = eq < 0 ? '' : unquote(text.slice(eq + 1));
+    if (!RISKY_CODEX_KEY.test(key)) continue;
+    if (val === 'false') continue;
+    if (key === 'mcp_servers' && val === '{}') continue;
+    if (key === 'sandbox_mode' && val === 'read-only') continue;
+    throw new TypeError(`The bypass template cannot set ${key}=${val}: only read-only tools are allowed`);
+  }
+  const sandbox = [...occurrences(args, '--sandbox'), ...occurrences(args, '-s')];
+  if (sandbox.length === 0) throw new TypeError('The Codex bypass template must keep --sandbox read-only');
+  for (const { value } of sandbox) {
+    if (value !== 'read-only') throw new TypeError('The Codex bypass template must use --sandbox read-only');
+  }
+  const shellOff = overrides.some(({ value }) => /^features\.shell_tool\s*=\s*false$/.test(String(value ?? '').trim()));
+  if (!shellOff) throw new TypeError('The Codex bypass template must keep the shell tool off (-c features.shell_tool=false)');
+}
+
+/**
+ * Checks a bypass template: everything validateCliTemplate checks, and that it
+ * enables read-only tools only. Throws a TypeError naming the problem for a
+ * write, edit or shell/exec tool, an auto-approving mode, a flag that grants
+ * extra access, or (Claude Code) a missing --tools list. Returns a plain copy.
+ *
+ * @param {string} id  the CLI provider id
+ * @param {unknown} args
+ * @returns {string[]}
+ */
+export function validateBypassTemplate(id, args) {
+  if (!isCliProviderId(id)) throw new TypeError(`Unknown CLI provider: ${id}`);
+  const checked = validateCliTemplate(args);
+
+  for (const flag of FORBIDDEN_BYPASS_FLAGS) {
+    if (occurrences(checked, flag).length > 0) throw new TypeError(`The bypass template cannot use ${flag}: only read-only tools are allowed`);
+  }
+  for (const flag of ['--permission-mode', '--approval-mode']) {
+    for (const { value } of occurrences(checked, flag)) {
+      if (!SAFE_MODES.includes(value)) throw new TypeError(`The bypass template cannot use ${flag} ${value ?? ''}`.trim());
+    }
+  }
+
+  const allowed = READ_ONLY_TOOLS[id];
+  for (const flag of TOOL_LIST_FLAGS[id]) {
+    for (const at of occurrences(checked, flag)) {
+      const tools = toolListValues(checked, at);
+      const bad = tools.find((t) => !allowed.includes(t));
+      if (bad !== undefined) throw new TypeError(`The bypass template cannot enable ${bad}: only ${allowed.join(', ')} are allowed`);
+    }
+  }
+
+  if (id === 'cli:claude') {
+    // Without --tools Claude Code enables every built-in tool.
+    if (occurrences(checked, '--tools').length === 0) {
+      throw new TypeError(`The Claude Code bypass template must list its tools with --tools (only ${allowed.join(', ')})`);
+    }
+  }
+  if (id === 'cli:codex') checkCodexConfig(checked);
+  return checked;
+}
 
 /**
  * Checks a template and returns a plain copy. Throws a TypeError for a shell

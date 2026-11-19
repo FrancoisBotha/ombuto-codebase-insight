@@ -646,7 +646,14 @@ async function createAiServices(userDataPath) {
   // The optional local-LLM guard tier (epic 13 LCLI-004) checks outbound
   // payloads with the embedded model by default, or Ollama on this machine.
   const resolveLocalGuardProvider = createLocalGuardProviderResolver({ embedded, providerSettings });
-  const guardedSend = createGuardedSend({ providerSettings, keyStore, guardSettings, resolveLocalGuardProvider });
+  // In "Let the CLI read the repo directly" mode (LCLI-003) the CLI runs from the open repo's root.
+  const guardedSend = createGuardedSend({
+    providerSettings,
+    keyStore,
+    guardSettings,
+    resolveLocalGuardProvider,
+    getRepoPath: () => opener?.current()?.path ?? null,
+  });
   guardDecisions = createGuardDecisionBroker();
   guardHandlers = createGuardHandlers({
     guardSettings,
