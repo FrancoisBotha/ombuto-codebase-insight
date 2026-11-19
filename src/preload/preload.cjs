@@ -94,6 +94,13 @@ const IPC = {
   GUARD_LOG_LIST: 'guard:log:list',
   GUARD_LOG_ENTRY: 'guard:log:entry',
   GUARD_LOG_FOR_ANSWER: 'guard:log:for-answer',
+  EXPLANATION_GET: 'explanations:get',
+  EXPLANATION_GENERATE: 'explanations:generate',
+  MODULE_SUMMARY_GET: 'module-summaries:get',
+  MODULE_SUMMARY_REGENERATE: 'module-summaries:regenerate',
+  MODULE_SUMMARY_ESTIMATE: 'module-summaries:estimate',
+  SETTINGS_MODULE_SUMMARIES_GET: 'settings:module-summaries:get',
+  SETTINGS_MODULE_SUMMARIES_SET: 'settings:module-summaries:set',
 };
 
 /**
@@ -315,6 +322,8 @@ const IPC = {
  *   setOnlineLookups: (enabled: boolean) => Promise<boolean>,
  *   secretScan: () => Promise<boolean>,
  *   setSecretScan: (enabled: boolean) => Promise<boolean>,
+ *   moduleSummaries: () => Promise<boolean>,
+ *   setModuleSummaries: (enabled: boolean) => Promise<boolean | { ok: false, code: string, message: string }>,
  * }} settings
  * @property {{
  *   list: () => Promise<ModelList>,
@@ -348,6 +357,17 @@ const IPC = {
  *   logEntry: (id: number) => Promise<(GuardLogEntry & { findings: object[], sentText: string|null })|null>,
  *   logIdForAnswer: (answerId: number) => Promise<number|null>,
  * }} guard  The outbound guard (epic 11 FR-071..FR-074): settings, decisions and "What was sent"
+ * @property {{
+ *   get: (request: { kind: ExplanationKind, target?: string }) => Promise<{ ok: true, explanation: Explanation|null } | AiFailure>,
+ *   generate: (request: { kind: ExplanationKind, target?: string, regenerate?: boolean })
+ *     => Promise<{ ok: true, explanation: Explanation } | AiFailure>,
+ * }} explanations  AI explanations (epic 12 FR-076..FR-078, FR-081)
+ * @property {{
+ *   get: (modulePath: string) => Promise<{ ok: true, summary: ModuleSummary|null } | AiFailure>,
+ *   regenerate: (modulePath: string) => Promise<{ ok: true, summary: ModuleSummary } | AiFailure>,
+ *   estimate: () => Promise<{ commitSha: string|null, modules: number, cached: number, toSummarise: number,
+ *                             estimatedPromptTokens: number, estimatedOutputTokens: number }>,
+ * }} moduleSummaries  Module summaries (epic 12 FR-079, FR-080)
  * @property {{
  *   start: (request: { question: string, scope?: { path: string, mode?: 'restrict'|'boost' } })
  *     => Promise<{ ok: true, requestId: string } | { ok: false, code: string, message: string }>,
@@ -388,6 +408,12 @@ const IPC = {
  *             payloadBytes: number, action: string, findingCount: number,
  *             findingsByTier: { secret: number, pii: number, denyList: number }, hasSentText: boolean, answerId: number|null }} GuardLogEntry
  * @typedef {{ total: number, offset: number, limit: number, hasMore: boolean, entries: GuardLogEntry[] }} GuardLogPage
+ * @typedef {'hotspot'|'commit'|'activity'} ExplanationKind
+ * @typedef {{ kind: ExplanationKind, target: string, bodyMd: string, provider: string, model: string, commitSha: string,
+ *             createdAt: number, guardLogId: number|null, cached: boolean, files?: string[] }} Explanation
+ * @typedef {{ modulePath: string, summaryMd: string, provider: string, model: string, commitSha: string,
+ *             createdAt: number, guardLogId: number|null }} ModuleSummary
+ * @typedef {{ ok: false, code: string, message: string, guardLogId?: number|null, providerCode?: string }} AiFailure
  * @typedef {{ requestId: string, type: 'node'|'token'|'done'|'cancelled'|'error', node?: string, step?: string,
  *             attempt?: number, token?: string, result?: object, error?: { code: string, message: string } }} AskEvent
  */
@@ -513,6 +539,9 @@ const api = {
     // Secret scan (epic 9 FR-060); applies from the next run.
     secretScan: () => ipcRenderer.invoke(IPC.SETTINGS_SECRET_SCAN_GET),
     setSecretScan: (enabled) => ipcRenderer.invoke(IPC.SETTINGS_SECRET_SCAN_SET, enabled),
+    // Module summaries (LLM) (epic 12 FR-079); applies from the next run.
+    moduleSummaries: () => ipcRenderer.invoke(IPC.SETTINGS_MODULE_SUMMARIES_GET),
+    setModuleSummaries: (enabled) => ipcRenderer.invoke(IPC.SETTINGS_MODULE_SUMMARIES_SET, enabled),
   },
   // Local models (epic 10 FR-061). Download by registry id; progress arrives
   // on onDownloadEvent, in the window that asked.
@@ -549,6 +578,19 @@ const api = {
     log: (options) => (options === undefined ? ipcRenderer.invoke(IPC.GUARD_LOG_LIST) : ipcRenderer.invoke(IPC.GUARD_LOG_LIST, options)),
     logEntry: (id) => ipcRenderer.invoke(IPC.GUARD_LOG_ENTRY, id),
     logIdForAnswer: (answerId) => ipcRenderer.invoke(IPC.GUARD_LOG_FOR_ANSWER, answerId),
+  },
+  // AI explanations (epic 12 FR-076..FR-078, FR-081): get reads the cache only;
+  // generate returns the cached one unless regenerate. Failures resolve to
+  // { ok: false, code, message }, never a rejection.
+  explanations: {
+    get: (request) => ipcRenderer.invoke(IPC.EXPLANATION_GET, request),
+    generate: (request) => ipcRenderer.invoke(IPC.EXPLANATION_GENERATE, request),
+  },
+  // Module summaries (epic 12 FR-079, FR-080), for the open repo's commit.
+  moduleSummaries: {
+    get: (modulePath) => ipcRenderer.invoke(IPC.MODULE_SUMMARY_GET, modulePath),
+    regenerate: (modulePath) => ipcRenderer.invoke(IPC.MODULE_SUMMARY_REGENERATE, modulePath),
+    estimate: () => ipcRenderer.invoke(IPC.MODULE_SUMMARY_ESTIMATE),
   },
   // Ask the Codebase (epic 10 FR-063, FR-064). start resolves with a request
   // id; node / token / done / cancelled / error events follow on onEvent.

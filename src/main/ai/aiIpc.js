@@ -804,17 +804,19 @@ export function createAiHandlers({
      * The active provider for a request made without a window (the pipeline's
      * module summaries, AIEXP-002): the local provider, or for a remote one the
      * guarded wrapper bound to `db` with `requestKind`, so it goes through the
-     * outbound guard and guard_log like every remote request (NFR-019). No
-     * confirm callback is given: a request the guard wants confirmed is not
-     * sent. Returns { ok: true, provider } or a failure with the reason.
+     * outbound guard and guard_log like every remote request (NFR-019).
+     * Without a confirm callback, a request the guard wants confirmed is not
+     * sent; explanations (AIEXP-003) pass one that asks the requesting
+     * window. Returns { ok: true, provider } or a failure with the reason.
      *
-     * @param {{db: import('better-sqlite3').Database, requestKind?: 'ask'|'explain'|'summary'}} opts
+     * @param {{db: import('better-sqlite3').Database, requestKind?: 'ask'|'explain'|'summary',
+     *          confirm?: (request: object) => Promise<string>}} opts
      */
-    resolveProvider({ db, requestKind = 'summary' } = {}) {
+    resolveProvider({ db, requestKind = 'summary', confirm } = {}) {
       const chosen = activeProvider();
       if (!chosen.ok) return chosen;
       if (!chosen.remote) return { ok: true, provider: chosen.provider };
-      const provider = guardedSend.providerFor({ db, requestKind });
+      const provider = guardedSend.providerFor({ db, requestKind, ...(typeof confirm === 'function' ? { confirm } : {}) });
       if (!provider) return fail('provider_changed', 'The provider changed while starting. Try again.');
       return { ok: true, provider };
     },

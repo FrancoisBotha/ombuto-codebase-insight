@@ -214,6 +214,29 @@
 //   GUARD_LOG_ENTRY   (id) → one entry plus findings ([{ tier, rule, action, span, message }]) and sentText
 //                     (the exact sent text when "Keep full sent text" was on, else null); null when absent
 //   GUARD_LOG_FOR_ANSWER (answerId) → the outbound log id of a stored answer, or null (local answers) (FR-074)
+//
+// Epic 12 AI explanations and module summaries (see src/main/ai/explanationIpc.js).
+// Every result carries only what the AI block shows: the text, provider, model,
+// commitSha (ai_*.commit_sha), createdAt (created_at) and guardLogId
+// (guard_log_id, null for local providers); never a key or a prompt. Generation
+// never rejects: failures resolve to { ok: false, code, message, guardLogId }
+// with code 'bad_request'|'no_repo'|'no_database'|'busy'|'not_found'|'guard_blocked'|
+// 'guard_failed_closed'|'cancelled'|'provider_failed' (plus providerCode)|'empty_answer'|
+// 'model_not_downloaded'|'no_ollama_model'|'remote_unavailable'|'provider_changed':
+//   EXPLANATION_GET   ({ kind: 'hotspot'|'commit'|'activity', target }) → the cached explanation for the open
+//                     commit, no AI request: { ok: true, explanation: { kind, target, bodyMd, provider, model,
+//                     commitSha, createdAt, guardLogId, cached, files? (activity: analysed paths it names) } | null }
+//                     | { ok: false, code, message }; target is a path, a commit sha or a window ('14d' default) (FR-081)
+//   EXPLANATION_GENERATE ({ kind, target, regenerate? }) → { ok: true, explanation } | { ok: false, code, message,
+//                     guardLogId }; the cached one unless regenerate; a guard confirmation goes to this window
+//                     (GUARD_DECISION_EVENT)                                              (FR-076, FR-077, FR-078)
+//   MODULE_SUMMARY_GET (modulePath) → { ok: true, summary: { modulePath, summaryMd, provider, model, commitSha,
+//                     createdAt, guardLogId } | null } | { ok: false, code, message }    (FR-080)
+//   MODULE_SUMMARY_REGENERATE (modulePath) → { ok: true, summary } | { ok: false, code, message, guardLogId }
+//   MODULE_SUMMARY_ESTIMATE → { commitSha, modules, cached, toSummarise, estimatedPromptTokens,
+//                     estimatedOutputTokens } for the open commit; no AI request          (FR-079)
+//   SETTINGS_MODULE_SUMMARIES_GET → boolean, the "Module summaries (LLM)" switch, false by default (FR-079)
+//   SETTINGS_MODULE_SUMMARIES_SET (enabled: boolean) → the stored boolean | { ok: false, code: 'bad_request', message }
 export const IPC = Object.freeze({
   APP_INFO: 'app:info',
   WINDOW_MINIMIZE: 'window:minimize',
@@ -301,6 +324,13 @@ export const IPC = Object.freeze({
   GUARD_LOG_LIST: 'guard:log:list',
   GUARD_LOG_ENTRY: 'guard:log:entry',
   GUARD_LOG_FOR_ANSWER: 'guard:log:for-answer',
+  EXPLANATION_GET: 'explanations:get',
+  EXPLANATION_GENERATE: 'explanations:generate',
+  MODULE_SUMMARY_GET: 'module-summaries:get',
+  MODULE_SUMMARY_REGENERATE: 'module-summaries:regenerate',
+  MODULE_SUMMARY_ESTIMATE: 'module-summaries:estimate',
+  SETTINGS_MODULE_SUMMARIES_GET: 'settings:module-summaries:get',
+  SETTINGS_MODULE_SUMMARIES_SET: 'settings:module-summaries:set',
 });
 
 // Messages between main and the pipeline worker (utilityProcess).

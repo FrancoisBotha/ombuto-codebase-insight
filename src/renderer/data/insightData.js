@@ -188,6 +188,52 @@ export const fetchGuardLogEntry = (id) => aiCall('guard', 'logEntry', [id], null
 /** FR-074: the log entry id of a stored answer (null for local answers), or null. */
 export const fetchGuardLogIdForAnswer = (answerId) => aiCall('guard', 'logIdForAnswer', [answerId], null);
 
+// --- AI explanations and module summaries (epic 12 FR-076..FR-081) -------------
+// Results carry the text (bodyMd / summaryMd), provider, model, commitSha,
+// createdAt and guardLogId. Generation failures (guard block, cancel, provider
+// failure) resolve to { ok: false, code, message, guardLogId } from main.
+// Without a bridge (browser / prototype mode) or on an IPC error each call
+// resolves to a "no bridge" empty result: { ok: false, code: 'no-bridge' |
+// 'ipc-error', message, explanation: null } (or summary: null).
+
+const ACTIVITY_WINDOW = '14d';
+const noExplanation = (err) => ({ ...failure(err), explanation: null });
+const noSummary = (err) => ({ ...failure(err), summary: null });
+const emptyEstimate = () => ({ commitSha: null, modules: 0, cached: 0, toSummarise: 0, estimatedPromptTokens: 0, estimatedOutputTokens: 0 });
+const explanationTarget = (kind, target) => (target === undefined && kind === 'activity' ? ACTIVITY_WINDOW : target);
+
+/** FR-081: the cached explanation ('hotspot' path, 'commit' sha, 'activity' window, default '14d'); no AI request. */
+export const fetchExplanation = (kind, target) =>
+  aiCall('explanations', 'get', [{ kind, target: explanationTarget(kind, target) }], noExplanation);
+
+/** FR-076 / FR-077 / FR-078: the cached explanation, or a new one ({ regenerate: true } always makes a new one). */
+export const generateExplanation = (kind, target, { regenerate = false } = {}) =>
+  aiCall('explanations', 'generate', [{ kind, target: explanationTarget(kind, target), regenerate: regenerate === true }], noExplanation);
+
+/** FR-081: Regenerate: a new explanation replacing the cached one. */
+export const regenerateExplanation = (kind, target) => generateExplanation(kind, target, { regenerate: true });
+
+/** FR-080: the module's stored summary for the open commit → { ok: true, summary | null }. */
+export const fetchModuleSummary = (modulePath) => aiCall('moduleSummaries', 'get', [modulePath], noSummary);
+
+/** FR-080: Regenerate a module summary → { ok: true, summary } or a structured failure. */
+export const regenerateModuleSummary = (modulePath) => aiCall('moduleSummaries', 'regenerate', [modulePath], noSummary);
+
+/** FR-079: how many modules a run would summarise and a rough token estimate (zeros when unavailable). */
+export const fetchModuleSummaryEstimate = () => aiCall('moduleSummaries', 'estimate', [], emptyEstimate);
+
+/** FR-079: the "Module summaries (LLM)" switch; off by default, without a bridge and on an IPC error. */
+export async function getModuleSummaries() {
+  const value = await aiCall('settings', 'moduleSummaries', [], false);
+  return value === true;
+}
+
+/** Saves the switch in main; resolves to the stored boolean, or null when it could not be saved. */
+export async function saveModuleSummaries(enabled) {
+  const value = await aiCall('settings', 'setModuleSummaries', [enabled], null);
+  return typeof value === 'boolean' ? value : null;
+}
+
 // --- Screens still on sample data ---------------------------------------------
 export * from '../mock/harborApi.js';
 export * from '../mock/screens/architecture.js';

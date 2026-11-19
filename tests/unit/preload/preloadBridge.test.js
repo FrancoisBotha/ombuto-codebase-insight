@@ -530,3 +530,58 @@ describe('main process hardening and handlers (text contract; main.js needs Elec
     );
   });
 });
+
+describe('AI explanations, module summaries and the summaries switch (epic 12 AIEXP-003)', () => {
+  const NEW_CHANNELS = {
+    EXPLANATION_GET: 'explanations:get',
+    EXPLANATION_GENERATE: 'explanations:generate',
+    MODULE_SUMMARY_GET: 'module-summaries:get',
+    MODULE_SUMMARY_REGENERATE: 'module-summaries:regenerate',
+    MODULE_SUMMARY_ESTIMATE: 'module-summaries:estimate',
+    SETTINGS_MODULE_SUMMARIES_GET: 'settings:module-summaries:get',
+    SETTINGS_MODULE_SUMMARIES_SET: 'settings:module-summaries:set',
+  };
+
+  it('defines the channels and documents them in the ipcChannels header', () => {
+    for (const [key, name] of Object.entries(NEW_CHANNELS)) expect(IPC[key], key).toBe(name);
+    const text = fs.readFileSync(path.join(ROOT, 'src/shared/ipcChannels.js'), 'utf8');
+    const header = text.slice(0, text.indexOf('export const IPC'));
+    for (const key of Object.keys(NEW_CHANNELS)) expect(header, key).toMatch(new RegExp(`^//\\s+${key}\\b`, 'm'));
+  });
+
+  it('exposes them as narrow preload functions over their channels', async () => {
+    invoke.mockClear();
+    const api = loadPreload();
+    await api.explanations.get({ kind: 'hotspot', target: 'src/a.js' });
+    await api.explanations.generate({ kind: 'commit', target: 'abc1234', regenerate: true });
+    await api.moduleSummaries.get('src');
+    await api.moduleSummaries.regenerate('src');
+    await api.moduleSummaries.estimate();
+    await api.settings.moduleSummaries();
+    await api.settings.setModuleSummaries(true);
+    expect(invoke.mock.calls).toEqual([
+      [IPC.EXPLANATION_GET, { kind: 'hotspot', target: 'src/a.js' }],
+      [IPC.EXPLANATION_GENERATE, { kind: 'commit', target: 'abc1234', regenerate: true }],
+      [IPC.MODULE_SUMMARY_GET, 'src'],
+      [IPC.MODULE_SUMMARY_REGENERATE, 'src'],
+      [IPC.MODULE_SUMMARY_ESTIMATE],
+      [IPC.SETTINGS_MODULE_SUMMARIES_GET],
+      [IPC.SETTINGS_MODULE_SUMMARIES_SET, true],
+    ]);
+    expect(Object.keys(api.explanations).sort()).toEqual(['generate', 'get']);
+    expect(Object.keys(api.moduleSummaries).sort()).toEqual(['estimate', 'get', 'regenerate']);
+  });
+
+  it('wires main to explanationHandlers, passing the requesting window for generation', () => {
+    const text = fs.readFileSync(MAIN, 'utf8');
+    const handler = (key) => {
+      const start = text.search(new RegExp(`ipcMain\\.handle\\(\\s*IPC\\.${key}\\b`));
+      expect(start, key).toBeGreaterThan(-1);
+      return text.slice(start, text.indexOf('\n', start));
+    };
+    expect(handler('EXPLANATION_GENERATE')).toMatch(/explanationHandlers\.generateExplanation\(e\.sender,/);
+    for (const key of ['EXPLANATION_GET', 'MODULE_SUMMARY_GET', 'MODULE_SUMMARY_REGENERATE', 'MODULE_SUMMARY_ESTIMATE', 'SETTINGS_MODULE_SUMMARIES_GET', 'SETTINGS_MODULE_SUMMARIES_SET']) {
+      expect(handler(key)).toMatch(/explanationHandlers\.\w+\(/);
+    }
+  });
+});

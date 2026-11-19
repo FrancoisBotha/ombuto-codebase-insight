@@ -54,6 +54,7 @@ import { listAnswers } from './ai/answerStore.js';
 import { createAiHandlers } from './ai/aiIpc.js';
 import { createGuardedSend } from './ai/guard/guardedSend.js';
 import { createModuleSummaryService } from './ai/moduleSummaries.js';
+import { createExplanationHandlers } from './ai/explanationIpc.js';
 import { createGuardDecisionBroker } from './ai/guard/guardDecisions.js';
 import { createGuardHandlers } from './ai/guard/guardIpc.js';
 
@@ -79,6 +80,8 @@ let guardDecisions = null;
 let guardHandlers = null;
 /** Module summaries for the AI enrichment stage, regenerate and the module count (epic 12 AIEXP-002). */
 let moduleSummaries = null;
+/** Explanations, module summaries and the "Module summaries (LLM)" setting for the renderer (epic 12 AIEXP-003). */
+let explanationHandlers = null;
 
 // --- current repo session ------------------------------------------------------
 // One readonly connection to the open repo's insight.db, opened lazily (the
@@ -600,6 +603,20 @@ ipcMain.handle(IPC.GUARD_LOG_LIST, (_e, options) => guardHandlers.listGuardLog(o
 ipcMain.handle(IPC.GUARD_LOG_ENTRY, (_e, id) => guardHandlers.getGuardLogEntry(id));
 ipcMain.handle(IPC.GUARD_LOG_FOR_ANSWER, (_e, answerId) => guardHandlers.guardLogIdForAnswer(answerId));
 
+// --- AI explanations and module summaries (epic 12 AIEXP-003) --------------------
+// Logic in src/main/ai/explanationIpc.js. Generation passes the requesting
+// window (e.sender): a guard confirmation goes to that window. Failures resolve
+// to { ok: false, code, message }, never a rejected invoke. The "Module
+// summaries (LLM)" switch is read at each run start (see startRun below).
+
+ipcMain.handle(IPC.EXPLANATION_GET, (_e, request) => explanationHandlers.getExplanation(request));
+ipcMain.handle(IPC.EXPLANATION_GENERATE, (e, request) => explanationHandlers.generateExplanation(e.sender, request));
+ipcMain.handle(IPC.MODULE_SUMMARY_GET, (_e, modulePath) => explanationHandlers.getModuleSummary(modulePath));
+ipcMain.handle(IPC.MODULE_SUMMARY_REGENERATE, (_e, modulePath) => explanationHandlers.regenerateModuleSummary(modulePath));
+ipcMain.handle(IPC.MODULE_SUMMARY_ESTIMATE, () => explanationHandlers.moduleSummaryEstimate());
+ipcMain.handle(IPC.SETTINGS_MODULE_SUMMARIES_GET, () => explanationHandlers.getModuleSummariesSetting());
+ipcMain.handle(IPC.SETTINGS_MODULE_SUMMARIES_SET, (_e, enabled) => explanationHandlers.setModuleSummariesSetting(enabled));
+
 /** Wires the epic 10 services: model store and downloader, provider settings, inference host, providers. */
 async function createAiServices(userDataPath) {
   const modelsDir = path.join(userDataPath, 'models');
@@ -668,6 +685,21 @@ async function createAiServices(userDataPath) {
     },
     resolveProvider: (opts) => aiHandlers.resolveProvider(opts),
     currentRepo: () => opener?.current() ?? null,
+  });
+  // Explanations and module summaries for the renderer (epic 12 AIEXP-003).
+  // Explanations are stored when generated, so they get a short-lived writable
+  // connection; the readonly session one must exist first (a writable open
+  // would create an empty insight.db).
+  explanationHandlers = createExplanationHandlers({
+    currentRepo: () => opener?.current() ?? null,
+    openDb: (repo) => {
+      if (!sessionDb()) throw new Error('no analysis data yet');
+      return openInsightDb(repo.path);
+    },
+    resolveProvider: (opts) => aiHandlers.resolveProvider(opts),
+    confirmSend: (request, context) => guardDecisions.confirm(request, context),
+    settings,
+    moduleSummaries,
   });
 }
 
