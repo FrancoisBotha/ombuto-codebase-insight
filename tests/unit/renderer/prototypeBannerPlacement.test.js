@@ -77,8 +77,23 @@ describe('Prototype banner placement', () => {
     wrapper.unmount();
   });
 
-  it('Settings shows a banner under the mock-backed LLM Provider and Analysis sections only', () => {
-    const wrapper = mountView(SettingsView);
+  it.each(['embedded', 'ollama'])('Settings has no LLM Provider banner on the real Local · %s pane (ASK-008)', async (ptab) => {
+    const pinia = createPinia();
+    useInsightStore(pinia).setState({ ptab });
+    const wrapper = mount(SettingsView, { global: { plugins: [pinia], directives: { hover: {} }, stubs: { Teleport: true } } });
+    await nextTick();
+    const banners = wrapper.findAll(BANNER);
+    expect(banners).toHaveLength(1);
+    const html = wrapper.html();
+    expect(html.indexOf('om-prototype-banner')).toBeGreaterThan(html.indexOf('>Analysis<'));
+    wrapper.unmount();
+  });
+
+  it.each(['openrouter', 'cloud', 'cli'])('Settings keeps the LLM Provider banner on the mock-backed %s tab, plus the Analysis one', async (ptab) => {
+    const pinia = createPinia();
+    useInsightStore(pinia).setState({ ptab });
+    const wrapper = mount(SettingsView, { global: { plugins: [pinia], directives: { hover: {} }, stubs: { Teleport: true } } });
+    await nextTick();
     const banners = wrapper.findAll(BANNER);
     expect(banners).toHaveLength(2);
     const html = wrapper.html();

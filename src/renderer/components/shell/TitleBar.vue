@@ -4,6 +4,8 @@ import { computed } from 'vue';
 import { useInsightStore } from '../../stores/insightStore.js';
 import { useRepoStore } from '../../stores/repoStore.js';
 import { shortSha } from '../../lib/indexingModel.js';
+import { localBadge } from '../../lib/localAiModel.js';
+import { fetchProviderSettings } from '../../data/insightData.js';
 import logoUrl from '../../assets/logo.svg';
 
 const store = useInsightStore();
@@ -13,8 +15,12 @@ const hasRepo = computed(() => store.scr !== 'welcome');
 const repoName = computed(() => repoStore.repo?.name || '');
 const branch = computed(() => repoStore.repo?.branch || shortSha(repoStore.repo?.headSha) || '');
 const titlebarBg = computed(() => S.tbColor || 'var(--om-titlebar)');
+// FR-067: the local badge follows the active local provider saved in main.
+fetchProviderSettings().then((settings) => {
+  if (settings?.activeProvider) store.setState({ localProvider: settings.activeProvider });
+});
 const llmBadge = computed(() =>
-  S.llm === 'local' ? 'Local · Ollama'
+  S.llm === 'local' ? localBadge(S.localProvider)
     : S.llm === 'cli' ? 'Local CLI · ' + { claude: 'Claude Code', codex: 'Codex' }[S.cli || 'claude']
       : S.llm === 'openrouter' ? 'OpenRouter · cloud' : 'Cloud API · opt-in',
 );
@@ -46,7 +52,7 @@ const win = (action) => window.insight?.window?.[action]?.();
     </div>
     <div style="display:flex;align-items:center;gap:6px;font-size:.68rem;color:rgba(255,255,255,.65);white-space:nowrap" title="All analysis and LLM calls run on this machine">
       <span class="mdi mdi-shield-lock-outline" style="color:var(--om-mint);font-size:.85rem"></span>
-      <span>{{ llmBadge }}</span>
+      <span data-privacy-badge>{{ llmBadge }}</span>
     </div>
     <div class="app-no-drag" style="display:flex">
       <div class="om-win-btn" @click="win('minimize')"><span class="mdi mdi-window-minimize"></span></div>

@@ -9,14 +9,44 @@ import {
   OR_MODELS, OR_DEF,
   SETTINGS_TOGGLES, SETTINGS_CLIS, SETTINGS_PROVIDERS, SETTINGS_ACTIVE_NAMES, SETTINGS_SENT_LOCAL,
   SETTINGS_SENT_REMOTE, SETTINGS_NEVER, SETTINGS_LANGS, SETTINGS_THEMES, SETTINGS_SWATCHES, SETTINGS_KEYS,
-  getOnlineLookups, saveOnlineLookups, getSecretScan, saveSecretScan,
+  getOnlineLookups, saveOnlineLookups, getSecretScan, saveSecretScan, fetchProviderSettings,
 } from '../data/insightData.js';
+import { localBadge } from '../lib/localAiModel.js';
+import LocalEmbeddedPane from '../components/settings/LocalEmbeddedPane.vue';
+import LocalOllamaPane from '../components/settings/LocalOllamaPane.vue';
 import OmButton from '../components/ds/OmButton.vue';
 import OmBadge from '../components/ds/OmBadge.vue';
 import OmPrototypeBanner from '../components/ds/OmPrototypeBanner.vue';
 
 const store = useInsightStore();
 const S = store.state;
+
+// --- LLM Provider → Local · Embedded and Local · Ollama (epic 10 FR-061, FR-067, FR-098, FR-099) ---
+// `S.llm === 'local'` means a local provider is active; which one
+// (S.localProvider: 'embedded' | 'ollama') is saved in main. These two tabs are
+// real; OpenRouter, Direct API and Local CLI are still prototype panes.
+const LOCAL_TABS = ['embedded', 'ollama'];
+const PROVIDER_TABS = [
+  ['embedded', 'Local · Embedded', 'Runs a downloaded model inside the app. Nothing is sent over the network.', 'laptop'],
+  ['ollama', 'Local · Ollama', 'Uses an Ollama server running on this machine. Nothing leaves this machine.', 'server'],
+  ...SETTINGS_PROVIDERS.filter(([id]) => id !== 'local'),
+];
+const localProvider = computed(() => (S.localProvider === 'ollama' ? 'ollama' : 'embedded'));
+const providerTab = computed(() => {
+  const t = S.ptab || (S.llm === 'local' ? localProvider.value : S.llm);
+  return PROVIDER_TABS.some(([id]) => id === t) ? t : localProvider.value;
+});
+
+fetchProviderSettings().then((settings) => {
+  if (settings?.activeProvider) store.setState({ localProvider: settings.activeProvider });
+});
+
+function onLocalActivated(settings) {
+  const id = settings?.activeProvider === 'ollama' ? 'ollama' : 'embedded';
+  store.setState({ llm: 'local', localProvider: id });
+  store.toast(localBadge(id) + ' is now the active LLM provider');
+}
+const onLocalSaved = () => store.toast('Ollama settings saved');
 
 // --- Analysis → Online dependency lookups (epic 8 FR-054) ---
 // App-wide switch persisted in main; on by default. Applies from the next run.
@@ -114,10 +144,13 @@ const st = computed(() => {
   const tg = S.tg || SETTINGS_TOGGLES;
   const tgl = (k) => () => store.setState(() => ({ tg: { ...tg, [k]: !tg[k] } }));
   const T = (k) => ({ bg: tg[k] ? 'var(--om-teal-btn)' : 'var(--om-gray-500)', kl: tg[k] ? '16px' : '2px', pick: tgl(k) });
-  const PT = S.ptab || S.llm;
-  const c = SETTINGS_PROVIDERS.find((x) => x[0] === PT);
+  const PT = providerTab.value;
+  const c = PROVIDER_TABS.find((x) => x[0] === PT);
+  const isLocalTab = LOCAL_TABS.includes(PT);
+  const tabActive = (id) => (LOCAL_TABS.includes(id) ? S.llm === 'local' && localProvider.value === id : S.llm === id);
   return {
-    isLocal: PT === 'local', isCloud: PT === 'cloud', isOR: PT === 'openrouter', isCli: PT === 'cli',
+    isEmbedded: PT === 'embedded', isOllama: PT === 'ollama', isLocalTab,
+    isCloud: PT === 'cloud', isOR: PT === 'openrouter', isCli: PT === 'cli',
     clis: SETTINGS_CLIS.map(([id, l, bin, ver, path]) => {
       const on = (S.cli || 'claude') === id, found = !!path;
       return {
@@ -127,14 +160,16 @@ const st = computed(() => {
       };
     }),
     cliTest: () => store.toast('claude responded in 1.8 s · non-interactive mode OK'),
-    cards: SETTINGS_PROVIDERS.map(([id, t, d, ic]) => {
-      const cur = PT === id, act = S.llm === id;
+    cards: PROVIDER_TABS.map(([id, t, d, ic]) => {
+      const cur = PT === id, act = tabActive(id);
       return { id, t, d, ic, act, cur, fg: cur ? 'var(--om-mint)' : 'var(--om-text-muted)', bd: cur ? 'var(--om-mint)' : 'transparent', dot: act ? 'var(--om-mint)' : 'transparent', pick: () => store.setState({ ptab: id }) };
     }),
-    pane: { t: c[1], d: c[2], ic: c[3], isActive: S.llm === PT, notActive: S.llm !== PT, use: () => { store.setState({ llm: PT }); store.toast(c[1] + ' is now the active LLM provider'); } },
-    activeName: SETTINGS_ACTIVE_NAMES[S.llm],
+    // The local panes have their own "Use Embedded" / "Use Ollama" buttons,
+    // which save the choice in main first.
+    pane: { t: c[1], d: c[2], ic: c[3], isActive: tabActive(PT), notActive: !tabActive(PT) && !isLocalTab, use: () => { store.setState({ llm: PT }); store.toast(c[1] + ' is now the active LLM provider'); } },
+    activeName: S.llm === 'local' ? localBadge(localProvider.value) : SETTINGS_ACTIVE_NAMES[S.llm],
     sent: S.llm === 'local' ? SETTINGS_SENT_LOCAL : SETTINGS_SENT_REMOTE,
-    dest: S.llm === 'local' ? 'localhost:11434 — never leaves this machine'
+    dest: S.llm === 'local' ? (localProvider.value === 'ollama' ? 'the Ollama server on this machine' : 'the embedded model in this app') + ' — never leaves this machine'
       : S.llm === 'cli' ? 'the CLI’s own provider (' + ((S.cli || 'claude') === 'codex' ? 'OpenAI' : 'Anthropic') + '), under your existing CLI login'
         : S.llm === 'openrouter' ? 'openrouter.ai over TLS → routed to ' + (S.orDefault || (S.orModels || OR_DEF)[0] || '—').split('/')[0] + ' · zero data retention on'
           : 'api.anthropic.com over TLS — zero-retention endpoint',
@@ -149,7 +184,6 @@ const st = computed(() => {
     tbReset: () => store.setState({ tbColor: null }),
     tbResetRing: !S.tbColor ? '0 0 0 2px var(--om-card), 0 0 0 4px var(--om-text-strong)' : 'none',
     keys: SETTINGS_KEYS.map(([l, k]) => ({ l, k })),
-    test: () => store.toast('Ollama reachable · 3 models installed · 41 ms'),
   };
 });
 
@@ -163,10 +197,9 @@ const knobStyle = (t) => ({ position: 'absolute', top: '2px', left: t.kl, width:
       <div style="font-size:1.25rem;font-weight:600;color:var(--om-text-strong)">Settings</div>
       <div style="display:flex;flex-direction:column;gap:12px">
         <div style="display:flex;flex-direction:column;gap:2px"><span style="font-size:.95rem;font-weight:600;color:var(--om-text-strong)">LLM Provider</span><span style="font-size:.76rem;color:var(--om-text-muted)">Used for summaries, Q&amp;A, tours and explanations. Deterministic analysis never uses an LLM.</span></div>
-        <OmPrototypeBanner style="border-radius:6px;border-bottom:none" />
-        <div style="display:flex;align-items:flex-end;border-bottom:1px solid var(--om-border);gap:4px">
-          <button v-for="c in st.cards" :key="c.id" @click="c.pick" v-hover="'color:var(--om-text-strong)'" :style="{ display: 'flex', alignItems: 'center', gap: '7px', border: 'none', background: 'transparent', fontFamily: 'inherit', fontSize: '.8rem', fontWeight: 500, padding: '9px 14px 8px', cursor: 'pointer', color: c.fg, borderBottom: '2px solid ' + c.bd, marginBottom: '-1px', whiteSpace: 'nowrap' }">
-            <span :class="'mdi mdi-' + c.ic"></span>{{ c.t }}<span title="Active provider" :style="{ width: '6px', height: '6px', borderRadius: '50%', background: c.dot }"></span>
+        <div style="display:flex;align-items:flex-end;border-bottom:1px solid var(--om-border);gap:4px;flex-wrap:wrap">
+          <button v-for="c in st.cards" :key="c.id" :data-provider-tab="c.id" @click="c.pick" v-hover="'color:var(--om-text-strong)'" :style="{ display: 'flex', alignItems: 'center', gap: '7px', border: 'none', background: 'transparent', fontFamily: 'inherit', fontSize: '.8rem', fontWeight: 500, padding: '9px 14px 8px', cursor: 'pointer', color: c.fg, borderBottom: '2px solid ' + c.bd, marginBottom: '-1px', whiteSpace: 'nowrap' }">
+            <span :class="'mdi mdi-' + c.ic"></span>{{ c.t }}<span data-active-dot :data-on="String(c.act)" title="Active provider" :style="{ width: '6px', height: '6px', borderRadius: '50%', background: c.dot }"></span>
           </button>
           <span style="margin-left:auto;padding-bottom:9px;font-size:.68rem;color:var(--om-text-muted);white-space:nowrap">Active: <span style="color:var(--om-mint);font-weight:500">{{ st.activeName }}</span></span>
         </div>
@@ -176,12 +209,10 @@ const knobStyle = (t) => ({ position: 'absolute', top: '2px', left: t.kl, width:
           <OmBadge v-if="st.pane.isActive" kind="flag" tone="green" icon="check">ACTIVE</OmBadge>
           <OmButton v-if="st.pane.notActive" variant="primary" icon="swap-horizontal" @click="st.pane.use">Use This Provider</OmButton>
         </div>
-        <div v-if="st.isLocal" style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:14px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:10px;align-items:end">
-          <label style="display:flex;flex-direction:column;gap:4px"><span style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Endpoint</span><input class="om-input" value="http://localhost:11434" style="font-family:var(--font-mono);font-size:.76rem"></label>
-          <label style="display:flex;flex-direction:column;gap:4px"><span style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Model</span><select class="om-select om-select--md" style="height:36px;font-family:var(--font-mono)"><option>llama3.1:8b</option><option>qwen2.5-coder:14b</option><option>deepseek-coder-v2:16b</option></select></label>
-          <OmButton variant="secondary" icon="lan-connect" @click="st.test">Test</OmButton>
-          <span style="grid-column:1/-1;display:flex;align-items:center;gap:6px;font-size:.72rem;color:var(--om-success)"><span class="mdi mdi-check-circle-outline"></span>Connected · 3 models installed · 41 ms</span>
-        </div>
+        <!-- The Local · Embedded and Local · Ollama panes are real (ASK-008); the other provider tabs are still prototypes. -->
+        <OmPrototypeBanner v-if="!st.isLocalTab" style="border-radius:6px;border-bottom:none" />
+        <LocalEmbeddedPane v-if="st.isEmbedded" :is-active="st.pane.isActive" @activated="onLocalActivated" />
+        <LocalOllamaPane v-if="st.isOllama" :is-active="st.pane.isActive" @activated="onLocalActivated" @saved="onLocalSaved" />
         <div v-if="st.isOR" style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px">
           <div style="padding:14px;border-bottom:1px solid var(--om-border);display:flex;flex-direction:column;gap:10px">
             <div style="display:flex;align-items:flex-start;gap:12px">

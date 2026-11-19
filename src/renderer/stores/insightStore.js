@@ -33,6 +33,9 @@ const LATE_KEYS = [
   'toastAction', 'rset',
   // Not from the prototype: the Dependencies screen tab, 'packages' or 'secrets' (epic 9 FR-058).
   'depTab',
+  // Not from the prototype: the active local AI provider, 'embedded' or
+  // 'ollama', read from main (epic 10 FR-067). `llm: 'local'` means one of them.
+  'localProvider',
 ];
 
 // The prototype's dev-only "Tweaks" props. In dev builds they can be set with
