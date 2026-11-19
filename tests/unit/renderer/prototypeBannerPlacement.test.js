@@ -77,7 +77,7 @@ describe('Prototype banner placement', () => {
     wrapper.unmount();
   });
 
-  it.each(['embedded', 'ollama'])('Settings has no LLM Provider banner on the real Local · %s pane (ASK-008)', async (ptab) => {
+  it.each(['embedded', 'ollama', 'openrouter', 'cloud'])('Settings has no LLM Provider banner on the real %s pane (ASK-008, GUARD-006)', async (ptab) => {
     const pinia = createPinia();
     useInsightStore(pinia).setState({ ptab });
     const wrapper = mount(SettingsView, { global: { plugins: [pinia], directives: { hover: {} }, stubs: { Teleport: true } } });
@@ -89,7 +89,7 @@ describe('Prototype banner placement', () => {
     wrapper.unmount();
   });
 
-  it.each(['openrouter', 'cloud', 'cli'])('Settings keeps the LLM Provider banner on the mock-backed %s tab, plus the Analysis one', async (ptab) => {
+  it.each(['cli'])('Settings keeps the LLM Provider banner on the mock-backed %s tab, plus the Analysis one', async (ptab) => {
     const pinia = createPinia();
     useInsightStore(pinia).setState({ ptab });
     const wrapper = mount(SettingsView, { global: { plugins: [pinia], directives: { hover: {} }, stubs: { Teleport: true } } });

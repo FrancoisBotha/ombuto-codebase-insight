@@ -8,20 +8,23 @@ const BADGES = Object.freeze({ embedded: 'Local · Embedded', ollama: 'Local · 
 /** FR-067: the title-bar badge for the active local provider (Embedded by default). */
 export const localBadge = (provider) => BADGES[provider] ?? BADGES.embedded;
 
-/** NFR-017: why a non-loopback Ollama endpoint is refused. */
-export const LOOPBACK_EXPLANATION =
-  'Only a loopback endpoint is allowed: localhost, 127.0.0.1 or ::1. A remote Ollama server would send your ' +
-  'code off this machine without the outbound guard, so it is refused until remote providers are routed ' +
-  'through the guard.';
+/**
+ * Epic 11 (lifts NFR-017): what happens with a non-loopback Ollama endpoint. It
+ * is accepted, but treated as a remote provider and routed through the guard.
+ */
+export const REMOTE_OLLAMA_NOTE =
+  'This server is not on this machine, so it will be treated as a remote provider: requests send code off ' +
+  'this machine, every request goes through the outbound guard (secrets, personal data and your deny-list), ' +
+  'and the privacy badge shows Remote · Ollama.';
 
 // URL.hostname keeps the brackets on IPv6 literals.
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 /**
- * NFR-017: classifies an Ollama endpoint as typed. 'loopback' is allowed,
- * 'remote' is refused with LOOPBACK_EXPLANATION, and 'invalid' (empty or not a
- * URL) is left for main's own validation message. Same host rule as main's
- * validateOllamaEndpoint; main stays the authority.
+ * Classifies an Ollama endpoint as typed. 'loopback' stays on this machine,
+ * 'remote' is allowed but guarded (REMOTE_OLLAMA_NOTE), and 'invalid' (empty or
+ * not a URL) is left for main's own validation message. Same host rule as
+ * main's validateOllamaEndpoint; main stays the authority.
  * @returns {'loopback'|'remote'|'invalid'}
  */
 export function endpointKind(input) {

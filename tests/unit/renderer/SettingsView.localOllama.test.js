@@ -142,32 +142,37 @@ describe('Settings → Local · Ollama (ASK-008)', () => {
     });
   });
 
-  describe('non-loopback endpoint (NFR-017)', () => {
-    it('shows the explanation and disables Test and Use Ollama', async () => {
-      window.insight = makeBridge();
+  // GUARD-006 (epic 11, lifts NFR-017): a non-loopback endpoint is accepted
+  // and treated as remote, so every request goes through the outbound guard.
+  describe('non-loopback endpoint (remote, guarded)', () => {
+    it('accepts it, says it will be treated as remote and guarded, and saves it', async () => {
+      const bridge = makeBridge();
+      bridge.providers.setSettings = vi.fn(async (patch) => ({ ok: true, settings: { ...bridge.state.settings, ...patch, ollama: { ...bridge.state.settings.ollama, ...patch.ollama, remote: true } } }));
+      window.insight = bridge;
       const w = await mountOllama();
-      expect(w.find('[data-ollama-loopback-warning]').exists()).toBe(false);
+      expect(w.find('[data-ollama-remote-notice]').exists()).toBe(false);
       await endpoint(w).setValue('http://192.168.1.20:11434');
-      const warn = w.find('[data-ollama-loopback-warning]');
-      expect(warn.exists()).toBe(true);
-      expect(warn.text()).toMatch(/localhost/);
-      expect(warn.text()).toMatch(/127\.0\.0\.1/);
-      expect(warn.text()).toMatch(/off this machine/);
-      expect(w.find('[data-ollama-test]').attributes('disabled')).toBeDefined();
-      expect(w.find('[data-use-local="ollama"]').attributes('disabled')).toBeDefined();
-      const calls = window.insight.providers.test.mock.calls.length;
+      const note = w.find('[data-ollama-remote-notice]');
+      expect(note.exists()).toBe(true);
+      expect(note.text()).toMatch(/remote/i);
+      expect(note.text()).toMatch(/guard/i);
+      expect(w.find('[data-ollama-loopback-warning]').exists()).toBe(false);
+      expect(w.find('[data-ollama-test]').attributes('disabled')).toBeUndefined();
+      expect(w.find('[data-use-local="ollama"]').attributes('disabled')).toBeUndefined();
       await w.find('[data-ollama-test]').trigger('click');
+      await flushPromises();
+      expect(window.insight.providers.test).toHaveBeenLastCalledWith({ endpoint: 'http://192.168.1.20:11434', model: 'qwen2.5-coder:3b' });
       await w.find('[data-use-local="ollama"]').trigger('click');
       await flushPromises();
-      expect(window.insight.providers.test.mock.calls.length).toBe(calls);
-      expect(window.insight.providers.setSettings).not.toHaveBeenCalled();
+      expect(window.insight.providers.setSettings).toHaveBeenCalledWith({
+        activeProvider: 'ollama', ollama: { endpoint: 'http://192.168.1.20:11434', model: 'qwen2.5-coder:3b' },
+      });
     });
 
-    it('does not test a saved non-loopback endpoint on open', async () => {
+    it('shows the remote notice for a saved non-loopback endpoint', async () => {
       window.insight = makeBridge({ settings: { ollama: { endpoint: 'http://10.0.0.5:11434', model: '' } } });
       const w = await mountOllama();
-      expect(window.insight.providers.test).not.toHaveBeenCalled();
-      expect(w.find('[data-ollama-loopback-warning]').exists()).toBe(true);
+      expect(w.find('[data-ollama-remote-notice]').exists()).toBe(true);
     });
 
     it('shows main’s refusal if the save is rejected', async () => {

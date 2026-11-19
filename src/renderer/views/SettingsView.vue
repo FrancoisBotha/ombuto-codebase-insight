@@ -1,20 +1,24 @@
 <script setup>
-// Settings screen (prototype lines 1532–1700; view-model in more() "// settings" and orVals()),
-// plus the OpenRouter model picker dialog (prototype lines 1709–1751), teleported to the app root.
+// Settings screen (prototype lines 1532–1700; view-model in more() "// settings").
+// The OpenRouter pane (with its model picker dialog), the Direct API pane and
+// the Outbound Guard section are real (epic 11, GUARD-006): see components/settings/.
 // Ignored Paths is not here: it is per repository and lives in the Repository
 // Settings panel (components/shell/RepoSettingsPanel.vue, epic 15 §14).
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { usePrivacyStore } from '../stores/privacyStore.js';
 import {
-  OR_MODELS, OR_DEF,
   SETTINGS_TOGGLES, SETTINGS_CLIS, SETTINGS_PROVIDERS, SETTINGS_LANGS, SETTINGS_THEMES, SETTINGS_SWATCHES, SETTINGS_KEYS,
-  getOnlineLookups, saveOnlineLookups, getSecretScan, saveSecretScan, fetchProviderSettings,
+  getOnlineLookups, saveOnlineLookups, getSecretScan, saveSecretScan, fetchProviderSettings, saveProviderSettings,
 } from '../data/insightData.js';
 import { localBadge } from '../lib/localAiModel.js';
 import { privacyBadge, privacyModeFromState, privacyPanels } from '../lib/privacyModel.js';
+import { tabForActiveProvider, activeProviderForTab } from '../lib/remoteAiModel.js';
 import LocalEmbeddedPane from '../components/settings/LocalEmbeddedPane.vue';
 import LocalOllamaPane from '../components/settings/LocalOllamaPane.vue';
+import OpenRouterPane from '../components/settings/OpenRouterPane.vue';
+import DirectApiPane from '../components/settings/DirectApiPane.vue';
+import GuardSettingsSection from '../components/settings/GuardSettingsSection.vue';
 import WhatWasSentSection from '../components/settings/WhatWasSentSection.vue';
 import OmButton from '../components/ds/OmButton.vue';
 import OmBadge from '../components/ds/OmBadge.vue';
@@ -23,15 +27,19 @@ import OmPrototypeBanner from '../components/ds/OmPrototypeBanner.vue';
 const store = useInsightStore();
 const S = store.state;
 
-// --- LLM Provider → Local · Embedded and Local · Ollama (epic 10 FR-061, FR-067, FR-098, FR-099) ---
+// --- LLM Provider (epic 10 FR-061, FR-067, FR-098, FR-099; epic 11 FR-068, FR-069) ---
 // `S.llm === 'local'` means a local provider is active; which one
-// (S.localProvider: 'embedded' | 'ollama') is saved in main. These two tabs are
-// real; OpenRouter, Direct API and Local CLI are still prototype panes.
+// (S.localProvider: 'embedded' | 'ollama') is saved in main. 'openrouter' and
+// 'cloud' (main's 'direct') are the remote providers. The local, OpenRouter and
+// Direct API tabs are real; Local CLI is still a prototype pane (epic 13).
 const LOCAL_TABS = ['embedded', 'ollama'];
+const REMOTE_TABS = ['openrouter', 'cloud'];
 const PROVIDER_TABS = [
   ['embedded', 'Local · Embedded', 'Runs a downloaded model inside the app. Nothing is sent over the network.', 'laptop'],
-  ['ollama', 'Local · Ollama', 'Uses an Ollama server running on this machine. Nothing leaves this machine.', 'server'],
-  ...SETTINGS_PROVIDERS.filter(([id]) => id !== 'local'),
+  ['ollama', 'Local · Ollama', 'Uses an Ollama server. On this machine nothing leaves it; a remote server is guarded.', 'server'],
+  ['openrouter', 'OpenRouter', 'One key for Anthropic, OpenAI, Google and open models. Guarded snippets are sent via openrouter.ai.', 'router-network'],
+  ['cloud', 'Direct API', 'Use an Anthropic or OpenAI API key directly. Guarded snippets are sent to that provider.', 'cloud-outline'],
+  ...SETTINGS_PROVIDERS,
 ];
 const localProvider = computed(() => (S.localProvider === 'ollama' ? 'ollama' : 'embedded'));
 const providerTab = computed(() => {
@@ -40,10 +48,18 @@ const providerTab = computed(() => {
 });
 
 const providerSettings = ref(null);
+// Mirror main's active provider: a remote one selects its tab family; a local
+// one sets which local provider (and replaces a remote S.llm that main no longer has).
+function applyActiveProvider(active) {
+  if (!active) return;
+  const family = tabForActiveProvider(active);
+  if (family !== 'local') store.setState({ llm: family });
+  else store.setState((s) => ({ localProvider: active, ...(REMOTE_TABS.includes(s.llm) ? { llm: 'local' } : {}) }));
+}
 function loadProviderSettings() {
   return fetchProviderSettings().then((settings) => {
     providerSettings.value = settings ?? null;
-    if (settings?.activeProvider === 'embedded' || settings?.activeProvider === 'ollama') store.setState({ localProvider: settings.activeProvider });
+    applyActiveProvider(settings?.activeProvider);
   });
 }
 loadProviderSettings();
@@ -61,6 +77,25 @@ const panels = computed(() => privacyPanels(activeMode.value, {
   endpoint: providerSettings.value?.ollama?.endpoint,
   askBeforeEachRequest: providerSettings.value?.direct?.askBeforeEachRequest === true,
 }));
+
+// "Use This Provider" on the OpenRouter / Direct API tabs: saved in main first.
+const activating = ref(false);
+async function useRemote(tab, title) {
+  const id = activeProviderForTab(tab);
+  if (!id || activating.value) return;
+  activating.value = true;
+  try {
+    const res = await saveProviderSettings({ activeProvider: id });
+    if (!res?.ok) {
+      store.toast(res?.message || 'Could not switch the LLM provider');
+      return;
+    }
+    applyActiveProvider(res.settings?.activeProvider ?? id);
+    store.toast(title + ' is now the active LLM provider');
+  } finally {
+    activating.value = false;
+  }
+}
 
 function onLocalActivated(settings) {
   const id = settings?.activeProvider === 'ollama' ? 'ollama' : 'embedded';
@@ -116,50 +151,6 @@ async function toggleSecretScan() {
 }
 const secretScanToggle = computed(() => ({ bg: secretScan.value ? 'var(--om-teal-btn)' : 'var(--om-gray-500)', kl: secretScan.value ? '16px' : '2px' }));
 
-// Prototype orVals(S).
-const or = computed(() => {
-  const sel = S.orModels || OR_DEF;
-  const def = S.orDefault && sel.includes(S.orDefault) ? S.orDefault : sel[0];
-  const hasKey = !S.orCleared, full = sel.length >= 5;
-  const setSel = (next) => store.setState((s) => ({ orModels: next, orDefault: next.includes(s.orDefault) ? s.orDefault : next[0] }));
-  const by = Object.fromEntries(OR_MODELS.map((m) => [m.slug, m]));
-  const price = (m) => (m.free ? 'Free' : '$' + m.pin + ' / $' + m.pout);
-  const q = (S.mq || '').toLowerCase(), f = S.mfilter || 'all', so = S.msort || 'featured';
-  let list = OR_MODELS.filter((m) => (!q || (m.name + m.slug).toLowerCase().includes(q)) && (f === 'all' || (f === 'preferred' && sel.includes(m.slug)) || (f === 'sota' && m.sota) || (f === 'free' && m.free)));
-  const sk = { featured: (m) => m.rank, price: (m) => m.pin + m.pout, context: (m) => -m.ctxN, name: (m) => m.name }[so];
-  list = [...list].sort((a, b) => { const x = sk(a), y = sk(b); return x > y ? 1 : x < y ? -1 : 0; });
-  const tab = (k, l, n) => ({ k, l, n, bg: f === k ? 'var(--om-mint-tint-strong)' : 'transparent', fg: f === k ? 'var(--om-mint)' : 'var(--om-text-muted)', bd: f === k ? 'rgba(109,212,160,.35)' : 'var(--om-border)', pick: () => store.setState({ mfilter: k }) });
-  return {
-    hasKey, noKey: !hasKey, keyMask: 'sk-or-v1-••••••••afbc', input: S.orInput || '',
-    onInput: (e) => store.setState({ orInput: e.target.value }),
-    canSave: !!(S.orInput || '').trim(), cantSave: !(S.orInput || '').trim(),
-    save: () => { if (!(S.orInput || '').trim()) return; store.setState({ orCleared: false, orInput: '' }); store.toast('OpenRouter key verified and saved to the OS keychain'); },
-    clear: () => { store.setState({ orCleared: true, orInput: '' }); store.toast('OpenRouter key removed from the keychain'); },
-    listOp: hasKey ? 1 : 0.45, count: sel.length, full, notFull: !full,
-    models: sel.map((slug) => {
-      const m = by[slug] || { name: slug, vendor: '', ctx: '', free: false };
-      return { slug, meta: (m.ctx ? m.ctx + ' ctx · ' : '') + price(m), isDef: slug === def, notDef: slug !== def, setDef: () => hasKey && store.setState({ orDefault: slug }), rm: () => hasKey && setSel(sel.filter((x) => x !== slug)) };
-    }),
-    empty: sel.length === 0,
-    openDlg: () => hasKey && store.setState({ mdlg: true, mq: '', mfilter: 'all' }),
-    dlg: {
-      open: !!S.mdlg, close: () => store.setState({ mdlg: false }), q: S.mq || '',
-      onQ: (e) => store.setState({ mq: e.target.value }), sort: so, onSort: (e) => store.setState({ msort: e.target.value }),
-      tabs: [tab('all', 'All', OR_MODELS.length), tab('preferred', 'Preferred', sel.length), tab('sota', 'SOTA', OR_MODELS.filter((m) => m.sota).length), tab('free', 'Free', OR_MODELS.filter((m) => m.free).length)],
-      full, count: sel.length, empty: list.length === 0,
-      rows: list.map((m) => {
-        const on = sel.includes(m.slug), dis = !on && full;
-        return {
-          slug: m.slug, name: m.name, initial: m.vendor[0], meta: m.vendor + ' · ' + m.ctx + ' ctx · ' + price(m), free: m.free, sota: m.sota, on,
-          bd: on ? 'var(--om-mint)' : 'var(--om-border)', bg: on ? 'var(--om-mint-tint)' : 'var(--om-card)', ic: on ? 'mdi-checkbox-marked' : 'mdi-checkbox-blank-outline', icfg: on ? 'var(--om-mint)' : 'var(--om-text-muted)',
-          avBg: on ? 'var(--om-mint)' : 'var(--om-gray-600)', avFg: on ? '#11151a' : 'var(--om-text-strong)', op: dis ? 0.45 : 1, cur: dis ? 'not-allowed' : 'pointer',
-          toggle: () => { if (on) setSel(sel.filter((x) => x !== m.slug)); else if (!full) setSel([...sel, m.slug]); },
-        };
-      }),
-    },
-  };
-});
-
 const st = computed(() => {
   const theme = store.theme;
   const tg = S.tg || SETTINGS_TOGGLES;
@@ -187,13 +178,20 @@ const st = computed(() => {
     }),
     // The local panes have their own "Use Embedded" / "Use Ollama" buttons,
     // which save the choice in main first.
-    pane: { t: c[1], d: c[2], ic: c[3], isActive: tabActive(PT), notActive: !tabActive(PT) && !isLocalTab, use: () => { store.setState({ llm: PT }); store.toast(c[1] + ' is now the active LLM provider'); } },
+    pane: {
+      t: c[1], d: c[2], ic: c[3], isActive: tabActive(PT), notActive: !tabActive(PT) && !isLocalTab,
+      use: () => {
+        if (REMOTE_TABS.includes(PT)) return useRemote(PT, c[1]);
+        store.setState({ llm: PT });
+        store.toast(c[1] + ' is now the active LLM provider');
+      },
+    },
     // Local CLI is still a prototype (epic 13); every other mode comes from main.
     activeName: !privacy.mode && S.llm === 'cli' ? 'Local CLI' : privacyBadge(activeMode.value).label,
     sent: panels.value.sent,
     dest: !privacy.mode && S.llm === 'cli' ? 'the CLI’s own provider (' + ((S.cli || 'claude') === 'codex' ? 'OpenAI' : 'Anthropic') + '), under your existing CLI login' : panels.value.dest,
     never: panels.value.never,
-    tHistory: T('history'),tSummaries: T('summaries'), tBranch: T('branch'), tConfirm: T('confirm'), tRedact: T('redact'),
+    tHistory: T('history'), tSummaries: T('summaries'), tBranch: T('branch'),
     langs: SETTINGS_LANGS.map(([l, cnt, on]) => ({ l, c: cnt, ic: on ? 'mdi-checkbox-marked' : 'mdi-checkbox-blank-outline', fg: on ? 'var(--om-mint)' : 'var(--om-text-muted)' })),
     themes: SETTINGS_THEMES.map(([id, l, ic]) => {
       const on = id === theme;
@@ -226,45 +224,13 @@ const knobStyle = (t) => ({ position: 'absolute', top: '2px', left: t.kl, width:
           <span :class="'mdi mdi-' + st.pane.ic" style="font-size:1.2rem;color:var(--om-text-muted)"></span>
           <div style="flex:1;display:flex;flex-direction:column;gap:2px;min-width:0"><span style="font-size:.88rem;font-weight:600;color:var(--om-text-strong)">{{ st.pane.t }}</span><span style="font-size:.74rem;color:var(--om-text-muted)">{{ st.pane.d }}</span></div>
           <OmBadge v-if="st.pane.isActive" kind="flag" tone="green" icon="check">ACTIVE</OmBadge>
-          <OmButton v-if="st.pane.notActive" variant="primary" icon="swap-horizontal" @click="st.pane.use">Use This Provider</OmButton>
+          <OmButton v-if="st.pane.notActive" data-use-provider variant="primary" icon="swap-horizontal" :disabled="activating" @click="st.pane.use">Use This Provider</OmButton>
         </div>
-        <!-- The Local · Embedded and Local · Ollama panes are real (ASK-008); the other provider tabs are still prototypes. -->
-        <OmPrototypeBanner v-if="!st.isLocalTab" style="border-radius:6px;border-bottom:none" />
+        <!-- The local panes (ASK-008), OpenRouter and Direct API (GUARD-006) are real; only Local CLI is still a prototype (epic 13). -->
+        <OmPrototypeBanner v-if="st.isCli" style="border-radius:6px;border-bottom:none" />
         <LocalEmbeddedPane v-if="st.isEmbedded" :is-active="st.pane.isActive" @activated="onLocalActivated" />
         <LocalOllamaPane v-if="st.isOllama" :is-active="st.pane.isActive" @activated="onLocalActivated" @saved="onLocalSaved" />
-        <div v-if="st.isOR" style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px">
-          <div style="padding:14px;border-bottom:1px solid var(--om-border);display:flex;flex-direction:column;gap:10px">
-            <div style="display:flex;align-items:flex-start;gap:12px">
-              <div style="flex:1;display:flex;flex-direction:column;gap:3px"><span style="font-size:.86rem;font-weight:600;color:var(--om-text-strong)">OpenRouter API Key</span><span style="font-size:.74rem;color:var(--om-text-muted);line-height:1.45;text-wrap:pretty">Stored in the OS keychain. Routes every request — Anthropic, OpenAI, Google, open-source models — through one endpoint.</span></div>
-              <span v-if="or.hasKey" style="display:flex;align-items:center;gap:5px;font-family:var(--font-mono);font-size:.68rem;padding:2px 9px;border-radius:999px;background:var(--om-tone-green-bg);color:var(--om-tone-green-fg);white-space:nowrap"><span class="mdi mdi-key-variant"></span>{{ or.keyMask }}</span>
-              <OmBadge v-if="or.noKey" kind="flag" tone="neutral">NO KEY</OmBadge>
-            </div>
-            <div style="display:flex;gap:8px;align-items:center">
-              <input class="om-input" type="password" :value="or.input" @input="or.onInput" :placeholder="or.keyMask" style="flex:1;font-family:var(--font-mono);font-size:.76rem">
-              <OmButton variant="primary" :disabled="or.cantSave" @click="or.save">Save</OmButton>
-              <OmButton variant="secondary" @click="or.clear">Clear</OmButton>
-            </div>
-          </div>
-          <div style="padding:14px;display:flex;flex-direction:column;gap:10px">
-            <div style="display:flex;align-items:flex-start;gap:12px">
-              <div style="flex:1;display:flex;flex-direction:column;gap:3px"><span style="font-size:.86rem;font-weight:600;color:var(--om-text-strong)">Preferred Models</span><span style="font-size:.74rem;color:var(--om-text-muted);line-height:1.45">Pick up to 5 OpenRouter models (vendor/model slugs) and mark one as default. Disabled until a valid API key is saved.</span></div>
-              <OmButton variant="primary" icon="magnify" :disabled="or.noKey" @click="or.openDlg">Select Models…</OmButton>
-            </div>
-            <div :style="{ display: 'flex', flexDirection: 'column', gap: '6px', opacity: or.listOp }">
-              <div v-for="m in or.models" :key="m.slug" style="display:flex;align-items:center;gap:10px;padding:8px 8px 8px 12px;border-radius:6px;background:var(--om-card-raised);border:1px solid var(--om-border)">
-                <span v-if="m.isDef" class="mdi mdi-star" style="color:var(--om-mint);font-size:.85rem"></span>
-                <span style="font-family:var(--font-mono);font-size:.78rem;color:var(--om-text-strong);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ m.slug }}</span>
-                <span style="font-family:var(--font-mono);font-size:.64rem;color:var(--om-text-muted);white-space:nowrap">{{ m.meta }}</span>
-                <OmBadge v-if="m.isDef" kind="flag" tone="green">DEFAULT</OmBadge>
-                <button v-if="m.notDef" @click="m.setDef" class="om-square om-square--sm" style="font-family:inherit;font-size:.68rem;font-weight:500">Set Default</button>
-                <button @click="m.rm" class="om-square om-square--sm" title="Remove from preferred"><span class="mdi mdi-trash-can-outline"></span></button>
-              </div>
-              <div v-if="or.empty" style="padding:14px;text-align:center;font-size:.76rem;color:var(--om-text-muted);border:1px dashed var(--om-border);border-radius:6px">No models selected. Ask falls back to the local model.</div>
-            </div>
-            <span v-if="or.full" style="font-size:.7rem;color:var(--om-text-muted)">Limit of 5 reached.</span>
-            <span v-if="or.notFull" style="font-size:.7rem;color:var(--om-text-muted)">{{ or.count }} of 5 selected.</span>
-          </div>
-        </div>
+        <OpenRouterPane v-if="st.isOR" />
         <div v-if="st.isCli" style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:14px;display:flex;flex-direction:column;gap:12px">
           <div style="display:flex;flex-direction:column;gap:3px"><span style="font-size:.86rem;font-weight:600;color:var(--om-text-strong)">Detected CLIs</span><span style="font-size:.74rem;color:var(--om-text-muted);line-height:1.45">Runs the CLI non-interactively with a read-only prompt. No API key is stored here — the CLI uses its own login and billing.</span></div>
           <div style="display:flex;flex-direction:column;gap:6px">
@@ -282,14 +248,7 @@ const knobStyle = (t) => ({ position: 'absolute', top: '2px', left: t.kl, width:
           </div>
           <div style="display:flex;gap:8px;padding:8px 12px;border-radius:6px;background:var(--om-tone-yellow-bg);color:var(--om-tone-yellow-fg);font-size:.72rem;line-height:1.45"><span class="mdi mdi-alert-outline"></span><span>The CLI runs locally but sends prompts to its own cloud provider. It is restricted to read-only tools inside this repository.</span></div>
         </div>
-        <div v-if="st.isCloud" style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:14px;display:flex;flex-direction:column;gap:12px">
-          <div style="display:grid;grid-template-columns:200px minmax(0,1fr);gap:10px">
-            <label style="display:flex;flex-direction:column;gap:4px"><span style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Provider</span><select class="om-select om-select--md" style="height:36px"><option>Anthropic</option><option>OpenAI</option><option>Azure OpenAI</option></select></label>
-            <label style="display:flex;flex-direction:column;gap:4px"><span style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">API Key</span><input class="om-input" type="password" value="sk-ant-xxxxxxxxxxxxxxxx" style="font-family:var(--font-mono);font-size:.76rem"></label>
-          </div>
-          <span style="font-size:.68rem;color:var(--om-text-muted)">Stored in the OS keychain. Never written to disk or logs.</span>
-          <div style="display:flex;align-items:center;gap:10px"><div @click="st.tConfirm.pick" :style="toggleStyle(st.tConfirm)"><div :style="knobStyle(st.tConfirm)"></div></div><span style="font-size:.8rem;color:var(--om-text)">Show exactly what will be sent and ask before each request</span></div>
-        </div>
+        <DirectApiPane v-if="st.isCloud" />
         <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
           <div data-sent-panel :data-privacy-mode="activeMode.mode" style="border-radius:8px;padding:12px 14px;background:var(--om-tone-blue-bg);display:flex;flex-direction:column;gap:6px">
             <span style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-tone-blue-fg)">Sent per request</span>
@@ -302,6 +261,8 @@ const knobStyle = (t) => ({ position: 'absolute', top: '2px', left: t.kl, width:
           </div>
         </div>
       </div>
+
+      <GuardSettingsSection />
 
       <WhatWasSentSection />
 
@@ -355,42 +316,4 @@ const knobStyle = (t) => ({ position: 'absolute', top: '2px', left: t.kl, width:
       </div>
     </div>
   </div>
-
-  <Teleport defer to="#om-root">
-    <div v-if="or.dlg.open" @click="or.dlg.close" style="position:absolute;inset:0;z-index:1150;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:24px">
-      <div @click.stop style="width:720px;max-width:100%;max-height:calc(100% - 40px);background:var(--om-dialog);border:1px solid var(--om-border);border-radius:12px;box-shadow:0 4px 20px rgba(0,0,0,.5);display:flex;flex-direction:column;overflow:hidden">
-        <div style="display:flex;align-items:center;padding:14px 18px;border-bottom:1px solid var(--om-border)">
-          <span style="flex:1;font-size:.72rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-label)">Preferred OpenRouter Models</span>
-          <button class="om-ghost-icon" @click="or.dlg.close" title="Close  esc" style="color:var(--om-text-muted)"><span class="mdi mdi-close"></span></button>
-        </div>
-        <div style="padding:12px 18px;display:flex;flex-direction:column;gap:10px;border-bottom:1px solid var(--om-border)">
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-            <div style="position:relative;flex:1;min-width:200px"><span class="mdi mdi-magnify" style="position:absolute;left:9px;top:50%;transform:translateY(-50%);color:var(--om-text-muted)"></span><input class="om-input" :value="or.dlg.q" @input="or.dlg.onQ" placeholder="Search by name or vendor…" style="padding-left:28px;padding-top:5px;padding-bottom:5px;font-size:.78rem"></div>
-            <button v-for="t in or.dlg.tabs" :key="t.k" @click="t.pick" :style="{ display: 'flex', alignItems: 'center', gap: '6px', fontFamily: 'inherit', fontSize: '.72rem', fontWeight: 500, padding: '4px 10px', borderRadius: '999px', cursor: 'pointer', background: t.bg, color: t.fg, border: '1px solid ' + t.bd }">{{ t.l }}<span style="font-family:var(--font-mono);font-size:.64rem;opacity:.75">{{ t.n }}</span></button>
-            <span style="font-size:.6rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);margin-left:4px">Sort</span>
-            <select class="om-select om-select--md" :value="or.dlg.sort" @change="or.dlg.onSort"><option value="featured">Featured</option><option value="price">Price</option><option value="context">Context</option><option value="name">Name</option></select>
-          </div>
-          <div v-if="or.dlg.full" style="display:flex;align-items:center;gap:8px;padding:7px 12px;border-radius:6px;background:var(--om-tone-blue-bg);color:var(--om-tone-blue-fg);font-size:.76rem"><span class="mdi mdi-information-outline"></span><span><b style="font-weight:600">Limit reached.</b> You have 5 models selected. Remove one to add another.</span></div>
-        </div>
-        <div style="flex:1;min-height:0;overflow:auto;padding:10px 18px;display:flex;flex-direction:column;gap:6px">
-          <div v-for="r in or.dlg.rows" :key="r.slug" @click="r.toggle" :style="{ display: 'flex', alignItems: 'center', gap: '12px', padding: '10px 12px', borderRadius: '6px', border: '1px solid ' + r.bd, background: r.bg, opacity: r.op, cursor: r.cur, transition: 'border-color .15s' }">
-            <span :style="{ width: '30px', height: '30px', flexShrink: 0, borderRadius: '4px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '.8rem', fontWeight: 600, background: r.avBg, color: r.avFg }">{{ r.initial }}</span>
-            <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
-              <div style="display:flex;align-items:center;gap:8px"><span style="font-size:.84rem;font-weight:500;color:var(--om-text-strong)">{{ r.name }}</span>
-                <OmBadge v-if="r.free" kind="flag" tone="green">FREE</OmBadge>
-                <OmBadge v-if="r.sota" kind="flag" tone="blue">SOTA</OmBadge>
-              </div>
-              <span style="font-family:var(--font-mono);font-size:.64rem;color:var(--om-text-muted)">{{ r.meta }}</span>
-            </div>
-            <span :class="'mdi ' + r.ic" :style="{ fontSize: '1.15rem', color: r.icfg }"></span>
-          </div>
-          <div v-if="or.dlg.empty" style="padding:24px;text-align:center;font-size:.78rem;color:var(--om-text-muted)">No models match.</div>
-        </div>
-        <div style="display:flex;align-items:center;padding:12px 18px;border-top:1px solid var(--om-border)">
-          <span style="flex:1;font-size:.74rem;color:var(--om-text-muted)"><span style="font-family:var(--font-mono);color:var(--om-text-strong)">{{ or.dlg.count }}</span> of 5 selected · prices per 1M tokens in / out</span>
-          <OmButton variant="primary" @click="or.dlg.close">Done</OmButton>
-        </div>
-      </div>
-    </div>
-  </Teleport>
 </template>

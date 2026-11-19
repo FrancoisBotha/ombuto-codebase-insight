@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   endpointKind, formatModelSize, recommendationLabel, backendLabel, downloadErrorText, progressPercent,
-  localBadge, LOOPBACK_EXPLANATION,
+  localBadge, REMOTE_OLLAMA_NOTE,
 } from '../../../src/renderer/lib/localAiModel.js';
 
 describe('localAiModel', () => {
@@ -25,11 +25,10 @@ describe('localAiModel', () => {
     });
   });
 
-  it('explains why non-loopback endpoints are refused', () => {
-    expect(LOOPBACK_EXPLANATION).toMatch(/localhost/);
-    expect(LOOPBACK_EXPLANATION).toMatch(/127\.0\.0\.1/);
-    expect(LOOPBACK_EXPLANATION).toMatch(/::1/);
-    expect(LOOPBACK_EXPLANATION).toMatch(/off this machine/);
+  it('says a non-loopback endpoint is treated as remote and guarded (GUARD-006)', () => {
+    expect(REMOTE_OLLAMA_NOTE).toMatch(/remote/i);
+    expect(REMOTE_OLLAMA_NOTE).toMatch(/outbound guard/);
+    expect(REMOTE_OLLAMA_NOTE).toMatch(/off this machine/);
   });
 
   it('formats model sizes in GB or MB', () => {

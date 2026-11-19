@@ -1,13 +1,13 @@
 <script setup>
-// Settings → LLM Provider → Local · Ollama (epic 10 FR-098, NFR-017; ASK-008).
+// Settings → LLM Provider → Local · Ollama (epic 10 FR-098; ASK-008).
 // Sets the endpoint and the model (listed from the server's /api/tags through
 // the Test call), tests the connection and makes Ollama the active provider.
-// Only a loopback endpoint is accepted: anything else shows the NFR-017
-// explanation and can't be tested or saved. Main validates again on save.
+// A non-loopback endpoint is accepted (epic 11, GUARD-006): the pane says it
+// will be treated as remote and guarded. Main validates again on save.
 // Real data: no Prototype banner.
 import { computed, ref } from 'vue';
 import { fetchProviderSettings, saveProviderSettings, testOllamaConnection } from '../../data/insightData.js';
-import { endpointKind, LOOPBACK_EXPLANATION } from '../../lib/localAiModel.js';
+import { endpointKind, REMOTE_OLLAMA_NOTE } from '../../lib/localAiModel.js';
 import OmButton from '../ds/OmButton.vue';
 
 const props = defineProps({
@@ -27,7 +27,7 @@ const saveError = ref('');
 
 const kind = computed(() => endpointKind(endpoint.value));
 const remote = computed(() => kind.value === 'remote');
-const blocked = computed(() => remote.value || kind.value === 'invalid');
+const blocked = computed(() => kind.value === 'invalid');
 const modelOptions = computed(() => {
   const list = [...serverModels.value];
   if (model.value && !list.includes(model.value)) list.unshift(model.value);
@@ -54,7 +54,7 @@ fetchProviderSettings().then((settings) => {
     endpoint.value = settings.ollama.endpoint || DEFAULT_ENDPOINT;
     model.value = settings.ollama.model || '';
   }
-  // Fill the model list from the server (loopback only).
+  // Fill the model list from the server (only lists models; sends no code).
   if (!blocked.value) test();
 });
 
@@ -92,11 +92,12 @@ const label = 'font-size:.66rem;font-weight:600;text-transform:uppercase;letter-
       </label>
       <OmButton data-ollama-test variant="secondary" icon="lan-connect" :disabled="blocked || testing" @click="test">Test</OmButton>
     </div>
-    <div v-if="remote" data-ollama-loopback-warning role="alert" style="display:flex;gap:8px;padding:8px 12px;border-radius:6px;background:var(--om-tone-yellow-bg);color:var(--om-tone-yellow-fg);font-size:.72rem;line-height:1.45"><span class="mdi mdi-shield-alert-outline"></span><span>{{ LOOPBACK_EXPLANATION }}</span></div>
-    <span v-if="testResult && !remote" data-ollama-test-result :data-ok="String(testResult.ok)" :style="{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '.72rem', color: testResult.ok ? 'var(--om-success)' : 'var(--om-danger)' }"><span :class="'mdi ' + (testResult.ok ? 'mdi-check-circle-outline' : 'mdi-alert-circle-outline')"></span>{{ testResult.message }}</span>
+    <div v-if="remote" data-ollama-remote-notice role="status" style="display:flex;gap:8px;padding:8px 12px;border-radius:6px;background:var(--om-tone-yellow-bg);color:var(--om-tone-yellow-fg);font-size:.72rem;line-height:1.45"><span class="mdi mdi-shield-alert-outline"></span><span>{{ REMOTE_OLLAMA_NOTE }}</span></div>
+    <span v-if="testResult" data-ollama-test-result :data-ok="String(testResult.ok)" :style="{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '.72rem', color: testResult.ok ? 'var(--om-success)' : 'var(--om-danger)' }"><span :class="'mdi ' + (testResult.ok ? 'mdi-check-circle-outline' : 'mdi-alert-circle-outline')"></span>{{ testResult.message }}</span>
     <span v-if="testing" style="font-size:.72rem;color:var(--om-text-muted)">Testing the connection…</span>
     <div style="display:flex;align-items:center;gap:10px;border-top:1px solid var(--om-border);padding-top:10px">
       <span v-if="saveError" data-ollama-save-error role="alert" style="flex:1;font-size:.72rem;color:var(--om-danger)">{{ saveError }}</span>
+      <span v-else-if="remote" style="flex:1;font-size:.72rem;color:var(--om-text-muted)">Remote Ollama server · guarded like OpenRouter and the Direct API.</span>
       <span v-else style="flex:1;font-size:.72rem;color:var(--om-text-muted)">Optional. Uses an Ollama server running on this machine.</span>
       <OmButton v-if="props.isActive" data-ollama-save variant="secondary" icon="content-save-outline" :disabled="blocked || saving" @click="save(false)">Save</OmButton>
       <OmButton v-else data-use-local="ollama" variant="primary" icon="swap-horizontal" :disabled="blocked || saving" @click="save(true)">Use Ollama</OmButton>

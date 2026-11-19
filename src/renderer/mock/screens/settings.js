@@ -1,16 +1,18 @@
 // Screen-local sample data for the "settings" screen (inline arrays from the prototype's renderVals/more).
 // Export names must be prefixed with the screen id in caps, e.g. SETTINGS_ROWS, to avoid collisions.
 
-/** Default toggle values (prototype: S.tg || {...}). */
-export const SETTINGS_TOGGLES = { history: true, secrets: true, summaries: true, branch: false, confirm: true, redact: true };
+/** Default toggle values (prototype: S.tg || {...}). The Direct API "ask before each request" and the
+ * guard toggles are real since GUARD-006 (saved in main). */
+export const SETTINGS_TOGGLES = { history: true, secrets: true, summaries: true, branch: false };
 
 /** [id, label, bin, version, path] */
 export const SETTINGS_CLIS = [['claude','Claude Code','claude','2.0.14','~/.local/bin/claude'],['codex','Codex CLI','codex','0.46.0','/opt/homebrew/bin/codex'],['gemini','Gemini CLI','gemini','','']];
 
-/** [id, title, description, icon] */
-export const SETTINGS_PROVIDERS = [['local','Local · Ollama','Runs on this machine. Nothing is sent over the network.','laptop'],['openrouter','OpenRouter','One key for Anthropic, OpenAI, Google and open models. Snippets are sent via openrouter.ai.','router-network'],['cloud','Direct API','Use one provider’s API key directly. Snippets are sent to that provider.','cloud-outline'],['cli','Local CLI','Reuse a coding CLI already signed in here — Claude Code, Codex or Gemini CLI.','console']];
+/** [id, title, description, icon]. Only the Local CLI tab is still sample data (epic 13); the local,
+ * OpenRouter and Direct API tabs are real and defined in SettingsView.vue. */
+export const SETTINGS_PROVIDERS = [['cli','Local CLI','Reuse a coding CLI already signed in here — Claude Code, Codex or Gemini CLI.','console']];
 
-export const SETTINGS_ACTIVE_NAMES = { local: 'Local · Ollama', openrouter: 'OpenRouter', cloud: 'Direct API', cli: 'Local CLI' };
+export const SETTINGS_ACTIVE_NAMES = { cli: 'Local CLI' };
 
 export const SETTINGS_SENT_LOCAL = ['Your question','Retrieved snippets (≤ 40 lines each)','File paths and computed metrics'];
 export const SETTINGS_SENT_REMOTE = ['Your question','Up to 12 retrieved snippets, ≤ 40 lines each','File paths and computed metrics','Commit messages, when you ask about history'];
