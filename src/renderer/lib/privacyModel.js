@@ -13,11 +13,13 @@ export const PRIVACY_MODES = Object.freeze({
   OPENROUTER: 'openrouter',
   DIRECT: 'direct',
   REMOTE_OLLAMA: 'remote_ollama',
+  LOCAL_CLI: 'local_cli',
 });
 
 const M = PRIVACY_MODES;
 const KNOWN = new Set(Object.values(M));
-const REMOTE = new Set([M.OPENROUTER, M.DIRECT, M.REMOTE_OLLAMA]);
+// A local CLI (epic 13) runs here but sends prompts to its own provider.
+const REMOTE = new Set([M.OPENROUTER, M.DIRECT, M.REMOTE_OLLAMA, M.LOCAL_CLI]);
 
 const LABELS = Object.freeze({
   [M.LOCAL_EMBEDDED]: 'Local · Embedded',
@@ -25,6 +27,7 @@ const LABELS = Object.freeze({
   [M.OPENROUTER]: 'OpenRouter',
   [M.DIRECT]: 'Direct API',
   [M.REMOTE_OLLAMA]: 'Remote · Ollama',
+  [M.LOCAL_CLI]: 'Local CLI',
 });
 
 const LOCAL_TITLE = 'All analysis and LLM calls run on this machine';
@@ -34,9 +37,11 @@ const REMOTE_TITLE = 'Questions go to a remote model after the outbound guard ch
 export function privacyBadge(privacyMode) {
   const mode = KNOWN.has(privacyMode?.mode) ? privacyMode.mode : M.LOCAL_EMBEDDED;
   const remote = REMOTE.has(mode);
+  // A CLI's label names it ("Local CLI · Codex"): main's label is used as-is.
+  const cliLabel = mode === M.LOCAL_CLI && typeof privacyMode?.label === 'string' && privacyMode.label ? privacyMode.label : null;
   return {
     mode,
-    label: LABELS[mode],
+    label: cliLabel ?? LABELS[mode],
     remote,
     icon: remote ? 'shield-sync-outline' : 'shield-lock-outline',
     color: remote ? 'var(--om-tone-yellow-fg)' : 'var(--om-mint)',
@@ -97,7 +102,8 @@ export function privacyPanels(privacyMode, { endpoint, askBeforeEachRequest = fa
   }
   const sent = [...SENT_REMOTE];
   let dest;
-  if (mode === M.OPENROUTER) dest = `openrouter.ai over TLS${via}`;
+  if (mode === M.LOCAL_CLI) dest = `${model || 'the CLI'}'s own provider, under your existing CLI login`;
+  else if (mode === M.OPENROUTER) dest = `openrouter.ai over TLS${via}`;
   else if (mode === M.DIRECT) {
     dest = `${DIRECT_HOSTS[privacyMode?.provider] ?? DIRECT_HOSTS.anthropic} over TLS${via}`;
     if (askBeforeEachRequest === true) sent.push('Sent only after you approve the exact payload');

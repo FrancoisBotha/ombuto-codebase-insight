@@ -237,6 +237,38 @@
 //                     estimatedOutputTokens } for the open commit; no AI request          (FR-079)
 //   SETTINGS_MODULE_SUMMARIES_GET → boolean, the "Module summaries (LLM)" switch, false by default (FR-079)
 //   SETTINGS_MODULE_SUMMARIES_SET (enabled: boolean) → the stored boolean | { ok: false, code: 'bad_request', message }
+//
+// Epic 13 local CLI providers and the local-LLM guard tier (see src/main/ai/cliIpc.js and
+// src/main/ai/guard/guardIpc.js). Every handler validates first and answers { ok: false, code,
+// message } instead of throwing; code 'unknown_cli' for a CLI id other than 'cli:claude' |
+// 'cli:codex' | 'cli:gemini' (the bare 'claude' | 'codex' | 'gemini' are accepted too),
+// 'invalid_template' for a template that is not an array of strings (or, for a bypass template,
+// one that enables more than read-only tools), else 'bad_request'. A CLI is activated with the
+// existing PROVIDER_SETTINGS_SET { activeProvider: 'cli:<name>' } (with the guarded send path),
+// which badges it 'Local CLI · <name>'; PRIVACY_MODE_GET then answers { mode: 'local_cli', label,
+// remote: true, provider, model, bypass }:
+//   CLI_DETECT        ({ refresh? }) → { ok: true, clis: [{ id ('cli:claude'), cliId ('claude'), displayName,
+//                     installed, path, version, signedIn (true|'unknown'), installCommand }], detectedAt } |
+//                     { ok: false, code ('bad_request'|'detect_failed'), message }; cached until refresh (FR-082)
+//   CLI_SETTINGS_GET  → { selected ('cli:<name>'), active (a CLI is the active provider), activeProvider, bypass,
+//                     timeoutMs, templates: { 'cli:<name>': { args, defaultArgs, isDefault, bypassArgs,
+//                     defaultBypassArgs, bypassIsDefault } } }                                  (FR-083, FR-084)
+//   CLI_SELECT        (id) → { ok: true, settings } | { ok: false, code, message }; while a CLI is active the
+//                     new one is activated through the provider flow
+//   CLI_TEMPLATE_SET  ({ id, args: string[], bypass?: boolean }) → { ok: true, settings } | { ok: false, code,
+//                     message }; a bypass template must pass the read-only validator           (FR-083, FR-084)
+//   CLI_TEMPLATE_RESET ({ id, bypass?: boolean }) → { ok: true, settings } | { ok: false, code, message }
+//   CLI_BYPASS_GET    → { bypass } — "Let the CLI read the repo directly (bypasses guardrails)"  (FR-084)
+//   CLI_BYPASS_SET    (enabled: boolean) → { ok: true, bypass } | { ok: false, code: 'bad_request', message }
+//   CLI_TEST          (id?) → runs the given (default: the selected) CLI once with a trivial prompt and
+//                     guardrails on, whatever the bypass setting: { ok: true, provider, model, text, durationMs } |
+//                     { ok: false, code ('unknown_cli'|'busy'|'cli_unavailable'|a runner code such as
+//                     'cli_not_installed'|'cli_timeout'|'cli_exit_code'), message, provider? }
+//   LLM_GUARD_SETTINGS_GET → { llmTierEnabled, llmTierAction ('off'|'warn'|'redact'|'block'), llmTierProvider
+//                     ('embedded'|'ollama'|null), llmTierModel (string|null), llmTierLastLatencyMs (number|null) } (FR-085)
+//   LLM_GUARD_SETTINGS_SET ({ llmTierEnabled?, llmTierAction?, llmTierProvider?, llmTierModel? }) →
+//                     { ok: true, settings } | { ok: false, code: 'bad_request', message }; all or nothing
+//   LLM_GUARD_LATENCY_GET → { latencyMs } — the last measured check latency, null before the first check
 export const IPC = Object.freeze({
   APP_INFO: 'app:info',
   WINDOW_MINIMIZE: 'window:minimize',
@@ -331,6 +363,17 @@ export const IPC = Object.freeze({
   MODULE_SUMMARY_ESTIMATE: 'module-summaries:estimate',
   SETTINGS_MODULE_SUMMARIES_GET: 'settings:module-summaries:get',
   SETTINGS_MODULE_SUMMARIES_SET: 'settings:module-summaries:set',
+  CLI_DETECT: 'cli:detect',
+  CLI_SETTINGS_GET: 'cli:settings:get',
+  CLI_SELECT: 'cli:select',
+  CLI_TEMPLATE_SET: 'cli:template:set',
+  CLI_TEMPLATE_RESET: 'cli:template:reset',
+  CLI_BYPASS_GET: 'cli:bypass:get',
+  CLI_BYPASS_SET: 'cli:bypass:set',
+  CLI_TEST: 'cli:test',
+  LLM_GUARD_SETTINGS_GET: 'guard:llm:settings:get',
+  LLM_GUARD_SETTINGS_SET: 'guard:llm:settings:set',
+  LLM_GUARD_LATENCY_GET: 'guard:llm:latency:get',
 });
 
 // Messages between main and the pipeline worker (utilityProcess).

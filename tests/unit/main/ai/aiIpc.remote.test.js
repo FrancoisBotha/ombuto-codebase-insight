@@ -123,7 +123,7 @@ describe('provider settings IPC with the remote providers (GUARD-005, FR-068, FR
     const { handlers, env } = setup();
     const before = JSON.stringify(env.settingsStore.data);
     for (const bad of [
-      { activeProvider: 'cli:claude' },
+      { activeProvider: 'cli:cursor' },
       { activeProvider: 'direct', direct: { provider: 'gemini' } },
       { activeProvider: 'direct', direct: { model: 42 } },
       { activeProvider: 'direct', direct: { askBeforeEachRequest: 'yes' } },
@@ -258,7 +258,7 @@ describe('privacy mode IPC (GUARD-005, FR-075)', () => {
     handlers.setProviderSettings({ activeProvider: 'openrouter', openRouter: { model: 'other/model' } });
     expect(notifyPrivacyMode).toHaveBeenLastCalledWith(expect.objectContaining({ mode: 'openrouter', model: 'other/model' }));
     expect(notifyPrivacyMode).toHaveBeenCalledTimes(3);
-    handlers.setProviderSettings({ activeProvider: 'cli:claude' }); // refused: nothing changes
+    handlers.setProviderSettings({ activeProvider: 'cli:cursor' }); // refused: nothing changes
     expect(notifyPrivacyMode).toHaveBeenCalledTimes(3);
   });
 });

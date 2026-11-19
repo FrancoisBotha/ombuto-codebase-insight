@@ -115,16 +115,26 @@ export function filterOpenRouterModels(models, { query = '', filter = 'all', sor
 /** The vendor part of an OpenRouter model id ("anthropic/claude…" → "anthropic"). */
 export const vendorOf = (id) => String(id ?? '').split('/')[0] || '';
 
-/** Main's active provider → the Settings LLM tab family ('local' | 'openrouter' | 'cloud'). */
+const CLI_IDS = Object.freeze(['claude', 'codex', 'gemini']);
+
+/** Main's active provider → the Settings LLM tab family ('local' | 'openrouter' | 'cloud' | 'cli'). */
 export function tabForActiveProvider(active) {
   if (active === 'openrouter') return 'openrouter';
   if (active === 'direct') return 'cloud';
+  if (typeof active === 'string' && active.startsWith('cli:')) return 'cli';
   return 'local';
 }
 
-/** A remote Settings tab → main's active provider id, or null for a tab main doesn't select. */
-export function activeProviderForTab(tab) {
+/**
+ * A remote Settings tab → main's active provider id, or null for a tab main doesn't select.
+ * The Local CLI tab needs the CLI ('claude' or 'cli:claude', ...): 'cli:<name>' (epic 13).
+ */
+export function activeProviderForTab(tab, cli) {
   if (tab === 'openrouter') return 'openrouter';
   if (tab === 'cloud') return 'direct';
+  if (tab === 'cli') {
+    const name = typeof cli === 'string' ? cli.replace(/^cli:/, '') : '';
+    return CLI_IDS.includes(name) ? `cli:${name}` : null;
+  }
   return null;
 }

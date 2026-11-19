@@ -18,7 +18,7 @@ describe('privacy badge (GUARD-007)', () => {
     const remoteOllama = privacyBadge(mode('remote_ollama', { remote: true }));
     expect(remoteOllama.label).toBe('Remote · Ollama');
     expect(remoteOllama.label).not.toBe(privacyBadge(mode('local_ollama')).label);
-    expect(Object.values(PRIVACY_MODES).sort()).toEqual(['direct', 'local_embedded', 'local_ollama', 'openrouter', 'remote_ollama']);
+    expect(Object.values(PRIVACY_MODES).sort()).toEqual(['direct', 'local_cli', 'local_embedded', 'local_ollama', 'openrouter', 'remote_ollama']);
   });
 
   it('marks remote modes as remote with a different icon and tooltip', () => {

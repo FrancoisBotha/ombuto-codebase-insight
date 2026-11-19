@@ -101,6 +101,17 @@ const IPC = {
   MODULE_SUMMARY_ESTIMATE: 'module-summaries:estimate',
   SETTINGS_MODULE_SUMMARIES_GET: 'settings:module-summaries:get',
   SETTINGS_MODULE_SUMMARIES_SET: 'settings:module-summaries:set',
+  CLI_DETECT: 'cli:detect',
+  CLI_SETTINGS_GET: 'cli:settings:get',
+  CLI_SELECT: 'cli:select',
+  CLI_TEMPLATE_SET: 'cli:template:set',
+  CLI_TEMPLATE_RESET: 'cli:template:reset',
+  CLI_BYPASS_GET: 'cli:bypass:get',
+  CLI_BYPASS_SET: 'cli:bypass:set',
+  CLI_TEST: 'cli:test',
+  LLM_GUARD_SETTINGS_GET: 'guard:llm:settings:get',
+  LLM_GUARD_SETTINGS_SET: 'guard:llm:settings:set',
+  LLM_GUARD_LATENCY_GET: 'guard:llm:latency:get',
 };
 
 /**
@@ -356,7 +367,23 @@ const IPC = {
  *   log: (options?: { offset?: number, limit?: number }) => Promise<GuardLogPage|null>,
  *   logEntry: (id: number) => Promise<(GuardLogEntry & { findings: object[], sentText: string|null })|null>,
  *   logIdForAnswer: (answerId: number) => Promise<number|null>,
- * }} guard  The outbound guard (epic 11 FR-071..FR-074): settings, decisions and "What was sent"
+ *   llmSettings: () => Promise<LlmGuardSettings>,
+ *   setLlmSettings: (patch: { llmTierEnabled?: boolean, llmTierAction?: 'off'|'warn'|'redact'|'block',
+ *                             llmTierProvider?: 'embedded'|'ollama'|null, llmTierModel?: string|null })
+ *     => Promise<{ ok: true, settings: LlmGuardSettings } | { ok: false, code: string, message: string }>,
+ *   llmLatency: () => Promise<{ latencyMs: number|null }>,
+ * }} guard  The outbound guard (epic 11 FR-071..FR-074): settings, decisions and "What was sent";
+ *           the optional local-LLM tier (epic 13 FR-085, FR-086)
+ * @property {{
+ *   detect: (options?: { refresh?: boolean }) => Promise<{ ok: true, clis: DetectedCli[], detectedAt: number } | CliFailure>,
+ *   settings: () => Promise<CliSettings>,
+ *   select: (id: CliId) => Promise<{ ok: true, settings: CliSettings } | CliFailure>,
+ *   setTemplate: (request: { id: CliId, args: string[], bypass?: boolean }) => Promise<{ ok: true, settings: CliSettings } | CliFailure>,
+ *   resetTemplate: (request: { id: CliId, bypass?: boolean }) => Promise<{ ok: true, settings: CliSettings } | CliFailure>,
+ *   bypass: () => Promise<{ bypass: boolean }>,
+ *   setBypass: (enabled: boolean) => Promise<{ ok: true, bypass: boolean } | CliFailure>,
+ *   test: (id?: CliId) => Promise<{ ok: true, provider: string, model: string, text: string, durationMs: number } | CliFailure>,
+ * }} cli  Local CLI providers (epic 13 FR-082..FR-084). Activate one with providers.setSettings({ activeProvider: 'cli:<name>' })
  * @property {{
  *   get: (request: { kind: ExplanationKind, target?: string }) => Promise<{ ok: true, explanation: Explanation|null } | AiFailure>,
  *   generate: (request: { kind: ExplanationKind, target?: string, regenerate?: boolean })
@@ -408,6 +435,16 @@ const IPC = {
  *             payloadBytes: number, action: string, findingCount: number,
  *             findingsByTier: { secret: number, pii: number, denyList: number }, hasSentText: boolean, answerId: number|null }} GuardLogEntry
  * @typedef {{ total: number, offset: number, limit: number, hasMore: boolean, entries: GuardLogEntry[] }} GuardLogPage
+ * @typedef {{ llmTierEnabled: boolean, llmTierAction: 'off'|'warn'|'redact'|'block', llmTierProvider: 'embedded'|'ollama'|null,
+ *             llmTierModel: string|null, llmTierLastLatencyMs: number|null }} LlmGuardSettings
+ * @typedef {'cli:claude'|'cli:codex'|'cli:gemini'|'claude'|'codex'|'gemini'} CliId
+ * @typedef {{ id: 'cli:claude'|'cli:codex'|'cli:gemini', cliId: string, displayName: string, installed: boolean,
+ *             path: string|null, version: string|null, signedIn: true|'unknown', installCommand: string }} DetectedCli
+ * @typedef {{ args: string[], defaultArgs: string[], isDefault: boolean, bypassArgs: string[], defaultBypassArgs: string[],
+ *             bypassIsDefault: boolean }} CliTemplates
+ * @typedef {{ selected: string, active: boolean, activeProvider: string, bypass: boolean, timeoutMs: number,
+ *             templates: Record<string, CliTemplates> }} CliSettings
+ * @typedef {{ ok: false, code: string, message: string, provider?: string }} CliFailure
  * @typedef {'hotspot'|'commit'|'activity'} ExplanationKind
  * @typedef {{ kind: ExplanationKind, target: string, bodyMd: string, provider: string, model: string, commitSha: string,
  *             createdAt: number, guardLogId: number|null, cached: boolean, files?: string[] }} Explanation
@@ -578,6 +615,23 @@ const api = {
     log: (options) => (options === undefined ? ipcRenderer.invoke(IPC.GUARD_LOG_LIST) : ipcRenderer.invoke(IPC.GUARD_LOG_LIST, options)),
     logEntry: (id) => ipcRenderer.invoke(IPC.GUARD_LOG_ENTRY, id),
     logIdForAnswer: (answerId) => ipcRenderer.invoke(IPC.GUARD_LOG_FOR_ANSWER, answerId),
+    // The optional local-LLM guard tier (epic 13 FR-085, FR-086).
+    llmSettings: () => ipcRenderer.invoke(IPC.LLM_GUARD_SETTINGS_GET),
+    setLlmSettings: (patch) => ipcRenderer.invoke(IPC.LLM_GUARD_SETTINGS_SET, patch),
+    llmLatency: () => ipcRenderer.invoke(IPC.LLM_GUARD_LATENCY_GET),
+  },
+  // Local CLI providers (epic 13 FR-082..FR-084): detection, the selected CLI,
+  // the command templates (argument arrays), the bypass setting and a test run
+  // with guardrails on. Activating one is providers.setSettings.
+  cli: {
+    detect: (options) => (options === undefined ? ipcRenderer.invoke(IPC.CLI_DETECT) : ipcRenderer.invoke(IPC.CLI_DETECT, options)),
+    settings: () => ipcRenderer.invoke(IPC.CLI_SETTINGS_GET),
+    select: (id) => ipcRenderer.invoke(IPC.CLI_SELECT, id),
+    setTemplate: (request) => ipcRenderer.invoke(IPC.CLI_TEMPLATE_SET, request),
+    resetTemplate: (request) => ipcRenderer.invoke(IPC.CLI_TEMPLATE_RESET, request),
+    bypass: () => ipcRenderer.invoke(IPC.CLI_BYPASS_GET),
+    setBypass: (enabled) => ipcRenderer.invoke(IPC.CLI_BYPASS_SET, enabled),
+    test: (id) => (id === undefined ? ipcRenderer.invoke(IPC.CLI_TEST) : ipcRenderer.invoke(IPC.CLI_TEST, id)),
   },
   // AI explanations (epic 12 FR-076..FR-078, FR-081): get reads the cache only;
   // generate returns the cached one unless regenerate. Failures resolve to

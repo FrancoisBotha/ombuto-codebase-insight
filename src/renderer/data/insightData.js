@@ -10,7 +10,8 @@
 // Dependencies (epic 8 FR-053), secret findings (epic 9 FR-058, FR-059)
 // the per-repo analysis exclusions (epic 15 FR-093) and the models, providers
 // and Ask calls (epic 10, ASK-007), and the remote providers, guard settings,
-// guard decisions and "What was sent" log (epic 11, GUARD-005) are real: their exports call the preload
+// guard decisions and "What was sent" log (epic 11, GUARD-005), and the local
+// CLI providers and local-LLM guard tier (epic 13, LCLI-005) are real: their exports call the preload
 // bridge (window.insight.*, read-only IPC against main and the per-repo
 // insight.db). The other screens still re-export sample data from
 // src/renderer/mock/ until their tickets wire them. See
@@ -187,6 +188,52 @@ export const fetchGuardLogEntry = (id) => aiCall('guard', 'logEntry', [id], null
 
 /** FR-074: the log entry id of a stored answer (null for local answers), or null. */
 export const fetchGuardLogIdForAnswer = (answerId) => aiCall('guard', 'logIdForAnswer', [answerId], null);
+
+// --- Local CLI providers and the local-LLM guard tier (epic 13 FR-082..FR-086) ---
+// CLI ids are 'cli:claude' | 'cli:codex' | 'cli:gemini' (the bare names work
+// too). Templates are argument arrays, never shell strings; a bypass template
+// may enable read-only tools only (main refuses anything else). Activating a
+// CLI is the existing "Use this provider" flow (saveProviderSettings), which
+// updates the active provider badge and the privacy mode.
+
+const cliProviderId = (id) => (typeof id === 'string' && !id.startsWith('cli:') ? `cli:${id}` : id);
+
+/** FR-082: the detected CLIs ({ refresh: true } re-detects) → { ok: true, clis, detectedAt } or a failure. */
+export const fetchDetectedClis = (options) => aiCall('cli', 'detect', options === undefined ? [] : [options], failure);
+
+/** FR-083 / FR-084: { selected, active, activeProvider, bypass, timeoutMs, templates }, or null. */
+export const fetchCliSettings = () => aiCall('cli', 'settings', [], null);
+
+/** Selects the CLI the Local CLI pane shows and tests (switches the active one while a CLI is active). */
+export const selectCli = (id) => aiCall('cli', 'select', [id], failure);
+
+/** FR-083: saves a CLI's command template (an argument array); { bypass: true } saves its bypass template. */
+export const saveCliTemplate = (id, args, { bypass = false } = {}) =>
+  aiCall('cli', 'setTemplate', [{ id, args, bypass: bypass === true }], failure);
+
+/** FR-083: resets a CLI's command template (or, with { bypass: true }, its bypass template) to the default. */
+export const resetCliTemplate = (id, { bypass = false } = {}) => aiCall('cli', 'resetTemplate', [{ id, bypass: bypass === true }], failure);
+
+/** FR-084: { bypass } — "Let the CLI read the repo directly (bypasses guardrails)", or null. */
+export const fetchCliBypass = () => aiCall('cli', 'bypass', [], null);
+
+/** FR-084: turns the bypass setting on or off → { ok: true, bypass } or a failure. */
+export const saveCliBypass = (enabled) => aiCall('cli', 'setBypass', [enabled], failure);
+
+/** Runs the given (default: the selected) CLI once with a trivial prompt and guardrails on. */
+export const testCli = (id) => aiCall('cli', 'test', id === undefined ? [] : [id], failure);
+
+/** Makes a CLI the active LLM provider through the existing provider flow → { ok: true, settings } or a failure. */
+export const activateCliProvider = (id) => saveProviderSettings({ activeProvider: cliProviderId(id) });
+
+/** FR-085: { llmTierEnabled, llmTierAction, llmTierProvider, llmTierModel, llmTierLastLatencyMs }, or null. */
+export const fetchLlmGuardSettings = () => aiCall('guard', 'llmSettings', [], null);
+
+/** FR-085: saves the LLM guard tier settings (all or nothing) → { ok: true, settings } or a failure. */
+export const saveLlmGuardSettings = (patch) => aiCall('guard', 'setLlmSettings', [patch], failure);
+
+/** FR-085 / UI note: { latencyMs } — the last measured guard check latency (null before the first), or null. */
+export const fetchLlmGuardLatency = () => aiCall('guard', 'llmLatency', [], null);
 
 // --- AI explanations and module summaries (epic 12 FR-076..FR-081) -------------
 // Results carry the text (bodyMd / summaryMd), provider, model, commitSha,

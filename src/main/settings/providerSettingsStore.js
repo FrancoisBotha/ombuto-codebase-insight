@@ -15,7 +15,9 @@
 // - "Let the CLI read the repo directly (bypasses guardrails)" (epic 13
 //   LCLI-003, FR-084): cliBypassGuard (default off) and a separate bypass
 //   template per CLI that may enable read-only tools only
-//   (cliTemplates.validateBypassTemplate).
+//   (cliTemplates.validateBypassTemplate);
+// - the selected CLI (epic 13 LCLI-005): the one Settings → Local CLI shows,
+//   tests and activates ('cli:claude' by default).
 // Model ids live here, never in code: the remote models default to '' (none
 // chosen). API keys are NOT here: they live in the safeStorage key store
 // (apiKeyStore.js, NFR-020).
@@ -71,6 +73,9 @@ export const DEFAULT_ASK_BEFORE_EACH_REQUEST = false;
 /** FR-084 "Let the CLI read the repo directly (bypasses guardrails)": off by default. */
 export const DEFAULT_CLI_BYPASS_GUARD = false;
 
+/** The CLI Settings → Local CLI selects first (LCLI-005). */
+export const DEFAULT_SELECTED_CLI = CLI_PROVIDER_IDS[0];
+
 const ACTIVE_KEY = 'activeProvider';
 const ENDPOINT_KEY = 'ollamaEndpoint';
 const MODEL_KEY = 'ollamaModel';
@@ -85,6 +90,7 @@ const CLI_TEMPLATES_KEY = 'cliTemplates';
 const CLI_TIMEOUT_KEY = 'cliTimeoutMs';
 const CLI_BYPASS_KEY = 'cliBypassGuard';
 const CLI_BYPASS_TEMPLATES_KEY = 'cliBypassTemplates';
+const CLI_SELECTED_KEY = 'cliSelected';
 
 const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const trimmedString = (value) => (typeof value === 'string' ? value.trim() : '');
@@ -430,6 +436,19 @@ export function createProviderSettingsStore({ store } = {}) {
       return current.length === def.length && current.every((a, i) => a === def[i]);
     },
 
+    /** The selected CLI provider id (LCLI-005); the default when unset or corrupt. */
+    getSelectedCli() {
+      const value = store.get(CLI_SELECTED_KEY, DEFAULT_SELECTED_CLI);
+      return isCliProviderId(value) ? value : DEFAULT_SELECTED_CLI;
+    },
+
+    /** Stores a CLI provider id and returns it; throws on anything else, keeping the stored value. */
+    setSelectedCli(id) {
+      assertCliProvider(id);
+      store.set(CLI_SELECTED_KEY, id);
+      return id;
+    },
+
     /** { args, timeoutMs, bypass, bypassArgs } — the shape the CLI provider's getConfig expects. */
     getCliConfig(id) {
       return {
@@ -472,6 +491,7 @@ export async function openProviderSettingsStore({ cwd, name = 'provider-settings
       [CLI_TIMEOUT_KEY]: DEFAULT_CLI_TIMEOUT_MS,
       [CLI_BYPASS_KEY]: DEFAULT_CLI_BYPASS_GUARD,
       [CLI_BYPASS_TEMPLATES_KEY]: {},
+      [CLI_SELECTED_KEY]: DEFAULT_SELECTED_CLI,
     },
   });
   return createProviderSettingsStore({ store });

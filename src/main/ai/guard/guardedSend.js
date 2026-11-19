@@ -80,6 +80,12 @@ export const GUARD_ERROR_CODES = Object.freeze({
   FAILED_CLOSED: 'guard_failed_closed',
 });
 
+/** The trivial prompt the Settings → Local CLI "Test" sends (LCLI-005): no code, no question, no repo data. */
+export const CLI_TEST_PROMPT = 'Reply with the single word OK.';
+
+/** The longest a CLI test run may take, whatever the configured run timeout. */
+export const CLI_TEST_TIMEOUT_MS = 60_000;
+
 /** guard_log.request_kind values. */
 export const REQUEST_KINDS = Object.freeze(['ask', 'explain', 'summary']);
 
@@ -461,6 +467,39 @@ export function createGuardedSend({
      */
     listOpenRouterModels({ signal } = {}) {
       return listOpenRouterModelsInternal({ keyStore, fetch, signal });
+    },
+
+    /**
+     * Settings → Local CLI "Test" (epic 13 LCLI-005): runs CLI `id` once with
+     * the fixed CLI_TEST_PROMPT and guardrails on, whatever the bypass
+     * setting: the guarded (no-tools) template, no repository path, a temp
+     * working directory outside the repo. The prompt is a constant that holds
+     * no code, question or repository data, so there is nothing to guard and
+     * no guard_log row (like listOpenRouterModels). The run timeout is capped
+     * at CLI_TEST_TIMEOUT_MS. Resolves { provider, model, text, durationMs };
+     * throws the runner's ProviderError.
+     *
+     * @param {{id: string, signal?: AbortSignal}} opts
+     */
+    async testCli({ id, signal } = {}) {
+      if (!isCliProviderId(id)) throw new TypeError(`Unknown CLI provider: ${id}`);
+      const client = createCliProvider({
+        ...cli,
+        id,
+        keyStore,
+        getConfig: () => {
+          const config = providerSettings.getCliConfig(id);
+          const timeoutMs = Math.min(Number.isFinite(config?.timeoutMs) ? config.timeoutMs : CLI_TEST_TIMEOUT_MS, CLI_TEST_TIMEOUT_MS);
+          return { args: config?.args, timeoutMs, bypass: false };
+        },
+      });
+      const started = clock();
+      const stream = client.generate({ messages: [{ role: 'user', content: CLI_TEST_PROMPT }], stream: false, signal, expectBypass: false });
+      for await (const _token of stream) {
+        // the whole answer arrives at the end
+      }
+      const result = (await stream.result) ?? {};
+      return { provider: id, model: result.model ?? client.describe().model, text: String(result.text ?? ''), durationMs: Math.max(0, Math.round(clock() - started)) };
     },
 
     /**

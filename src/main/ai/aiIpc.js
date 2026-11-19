@@ -30,8 +30,9 @@
 //   Direct API config. API keys go in through setApiKey and never come back:
 //   key status is booleans only (NFR-020). The OpenRouter model list is
 //   fetched in main with the stored key. The privacy mode (the badge: Local ·
-//   Embedded, Local · Ollama, OpenRouter, Direct API, Remote · Ollama) is
-//   readable, and the injected notifyPrivacyMode(mode) is called whenever a
+//   Embedded, Local · Ollama, OpenRouter, Direct API, Remote · Ollama, and
+//   Local CLI · <name> for the epic 13 CLI providers, selectable here with the
+//   guarded send path, LCLI-005) is readable, and the injected notifyPrivacyMode(mode) is called whenever a
 //   settings change here changes it.
 // - Each Ask's snippet budget is sized for the provider that will answer it
 //   (ASK-011, ./snippetBudget.js): its context (the embedded host's
@@ -80,6 +81,7 @@ export const PRIVACY_MODES = Object.freeze({
   OPENROUTER: 'openrouter',
   DIRECT: 'direct',
   REMOTE_OLLAMA: 'remote_ollama',
+  LOCAL_CLI: 'local_cli',
 });
 
 const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -227,9 +229,9 @@ export function createAiHandlers({
 
   // --- providers -----------------------------------------------------------------
 
-  // The local CLI providers run through guardedSend (LCLI-002) but are not
-  // selectable over IPC until the CLI settings IPC and privacy mode land (LCLI-004).
-  const selectableProviders = guardedSend ? ACTIVE_PROVIDERS.filter((p) => !isCliProviderId(p)) : LOCAL_PROVIDERS;
+  // The local CLI providers (epic 13) run through guardedSend like the remote
+  // ones, so they are selectable only with it (LCLI-005).
+  const selectableProviders = guardedSend ? ACTIVE_PROVIDERS : LOCAL_PROVIDERS;
   const has = (name) => typeof providerSettings[name] === 'function';
   const remoteSettingsSupported = () => has('getOpenRouterConfig') && has('getDirectProvider');
   const isRemoteEndpoint = (endpoint) => validateOllamaEndpoint(endpoint).remote === true;
@@ -275,9 +277,24 @@ export function createAiHandlers({
     return view;
   }
 
-  /** The active privacy mode (FR-075): { mode, label, remote, provider, model }. */
+  /**
+   * The active privacy mode (FR-075): { mode, label, remote, provider, model }. A local CLI
+   * (epic 13) is { mode: 'local_cli', label: 'Local CLI · <name>', remote: true (the CLI sends
+   * the prompt to its own provider), provider: 'cli:<name>', model: <name>, bypass }.
+   */
   function privacyMode() {
     const active = providerSettings.getActiveProvider();
+    if (isCliProviderId(active)) {
+      const label = PROVIDER_BADGES[active];
+      return {
+        mode: PRIVACY_MODES.LOCAL_CLI,
+        label,
+        remote: true,
+        provider: active,
+        model: label.replace(/^Local CLI · /, ''),
+        bypass: has('getCliBypassGuard') && providerSettings.getCliBypassGuard() === true,
+      };
+    }
     if (active === PROVIDER_IDS.OPENROUTER) {
       return {
         mode: PRIVACY_MODES.OPENROUTER,

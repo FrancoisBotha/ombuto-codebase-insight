@@ -58,6 +58,8 @@ import { createModuleSummaryService } from './ai/moduleSummaries.js';
 import { createExplanationHandlers } from './ai/explanationIpc.js';
 import { createGuardDecisionBroker } from './ai/guard/guardDecisions.js';
 import { createGuardHandlers } from './ai/guard/guardIpc.js';
+import { createCliHandlers } from './ai/cliIpc.js';
+import { detectClis } from './ai/providers/cli/cliDetect.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const devServerUrl = process.env.VITE_DEV_SERVER_URL;
@@ -79,6 +81,8 @@ let aiHandlers = null;
 let guardDecisions = null;
 /** Guard settings, the outbound request log and decision answers (epic 11 GUARD-005). */
 let guardHandlers = null;
+/** Local CLI detection, settings and test run (epic 13 LCLI-005). */
+let cliHandlers = null;
 /** Module summaries for the AI enrichment stage, regenerate and the module count (epic 12 AIEXP-002). */
 let moduleSummaries = null;
 /** Explanations, module summaries and the "Module summaries (LLM)" setting for the renderer (epic 12 AIEXP-003). */
@@ -604,6 +608,23 @@ ipcMain.handle(IPC.GUARD_LOG_LIST, (_e, options) => guardHandlers.listGuardLog(o
 ipcMain.handle(IPC.GUARD_LOG_ENTRY, (_e, id) => guardHandlers.getGuardLogEntry(id));
 ipcMain.handle(IPC.GUARD_LOG_FOR_ANSWER, (_e, answerId) => guardHandlers.guardLogIdForAnswer(answerId));
 
+// --- Local CLI providers and the local-LLM guard tier (epic 13 LCLI-005) ---------
+// Logic in src/main/ai/cliIpc.js and src/main/ai/guard/guardIpc.js. A CLI is
+// activated with PROVIDER_SETTINGS_SET above; the test run has guardrails on.
+// Failures resolve to { ok: false, code, message }, never a rejected invoke.
+
+ipcMain.handle(IPC.CLI_DETECT, (_e, options) => cliHandlers.detect(options));
+ipcMain.handle(IPC.CLI_SETTINGS_GET, () => cliHandlers.getSettings());
+ipcMain.handle(IPC.CLI_SELECT, (_e, id) => cliHandlers.selectCli(id));
+ipcMain.handle(IPC.CLI_TEMPLATE_SET, (_e, request) => cliHandlers.setTemplate(request));
+ipcMain.handle(IPC.CLI_TEMPLATE_RESET, (_e, request) => cliHandlers.resetTemplate(request));
+ipcMain.handle(IPC.CLI_BYPASS_GET, () => cliHandlers.getBypass());
+ipcMain.handle(IPC.CLI_BYPASS_SET, (_e, enabled) => cliHandlers.setBypass(enabled));
+ipcMain.handle(IPC.CLI_TEST, (_e, id) => cliHandlers.testCli(id));
+ipcMain.handle(IPC.LLM_GUARD_SETTINGS_GET, () => guardHandlers.getLlmGuardSettings());
+ipcMain.handle(IPC.LLM_GUARD_SETTINGS_SET, (_e, patch) => guardHandlers.setLlmGuardSettings(patch));
+ipcMain.handle(IPC.LLM_GUARD_LATENCY_GET, () => guardHandlers.getLlmGuardLatency());
+
 // --- AI explanations and module summaries (epic 12 AIEXP-003) --------------------
 // Logic in src/main/ai/explanationIpc.js. Generation passes the requesting
 // window (e.sender): a guard confirmation goes to that window. Failures resolve
@@ -679,6 +700,17 @@ async function createAiServices(userDataPath) {
       return openInsightDb(repo.path);
     },
     readHistory: (options) => query((db) => listAnswers(db, options)) ?? [],
+  });
+  // Settings → Local CLI (epic 13 LCLI-005). Probes never see our API keys;
+  // activating a CLI (or switching the active one) goes through the existing
+  // provider flow, so the badge and the privacy mode follow.
+  cliHandlers = createCliHandlers({
+    providerSettings,
+    guardedSend,
+    detectClis: () => detectClis({ keyStore }),
+    setProviderSettings: (patch) => aiHandlers.setProviderSettings(patch),
+    privacyMode: () => aiHandlers.privacyMode(),
+    notifyPrivacyMode: (mode) => broadcast(IPC.PRIVACY_MODE_EVENT, mode),
   });
   // Module summaries for the pipeline's AI enrichment stage (epic 12
   // AIEXP-002): worker requests arrive through the worker manager; the
