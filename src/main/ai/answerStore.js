@@ -1,0 +1,65 @@
+// Ask answers in insight.db (epic 10 ASK-006, FR-064): ai_answer and
+// ai_citation. This module and the rest of src/main/ai/ are the only code
+// that reads or writes ai_* (NFR-018).
+//
+// guard_log_id is NULL: local providers don't pass through the outbound guard
+// (Epic 11 sets it for remote providers). A citation whose file isn't in the
+// commit has no blob to reference (ai_citation.blob_sha is a foreign key to
+// raw_blob), so it can't be stored; it stays in the answer text and in the
+// Ask result as invalid. Every other citation is stored, valid or not.
+
+/**
+ * @param {import('better-sqlite3').Database} db
+ * @param {{commitSha: string, question: string, answerMd: string, provider: string, model: string,
+ *          createdAt: number, guardLogId?: number|null,
+ *          citations: Array<{ordinal: number, path: string, blobSha: string|null, startLine: number, endLine: number, isValid: boolean}>}} answer
+ * @returns {number} the ai_answer id
+ */
+export function insertAnswer(db, answer) {
+  const { commitSha, question, answerMd, provider, model, createdAt, guardLogId = null, citations = [] } = answer;
+  if (!provider || !model) throw new TypeError('insertAnswer: provider and model are required');
+  const insertAnswerStmt = db.prepare(
+    `INSERT INTO ai_answer (commit_sha, question, answer_md, provider, model, created_at, guard_log_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  );
+  const insertCitation = db.prepare(
+    `INSERT INTO ai_citation (answer_id, ordinal, path, blob_sha, start_line, end_line, is_valid)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  );
+  return db.transaction(() => {
+    const id = Number(insertAnswerStmt.run(commitSha, question, answerMd, provider, model, createdAt, guardLogId).lastInsertRowid);
+    for (const c of citations) {
+      if (!c.blobSha) continue;
+      insertCitation.run(id, c.ordinal, c.path, c.blobSha, c.startLine, c.endLine, c.isValid ? 1 : 0);
+    }
+    return id;
+  })();
+}
+
+/**
+ * The Ask history for the repo (the database is per repo), newest first,
+ * each answer with its citations in order.
+ *
+ * @param {import('better-sqlite3').Database} db
+ * @param {{commitSha?: string, limit?: number}} [opts]  commitSha: only answers about that commit
+ */
+export function listAnswers(db, { commitSha, limit = 50 } = {}) {
+  const answers = db
+    .prepare(
+      `SELECT id, commit_sha AS commitSha, question, answer_md AS answerMd, provider, model,
+              created_at AS createdAt, guard_log_id AS guardLogId
+       FROM ai_answer
+       WHERE (@commitSha IS NULL OR commit_sha = @commitSha)
+       ORDER BY created_at DESC, id DESC
+       LIMIT @limit`,
+    )
+    .all({ commitSha: commitSha ?? null, limit: Math.max(1, Math.floor(limit)) });
+  const citationsStmt = db.prepare(
+    `SELECT ordinal, path, blob_sha AS blobSha, start_line AS startLine, end_line AS endLine, is_valid AS isValid
+     FROM ai_citation WHERE answer_id = ? ORDER BY ordinal`,
+  );
+  return answers.map((a) => ({
+    ...a,
+    citations: citationsStmt.all(a.id).map((c) => ({ ...c, isValid: c.isValid === 1 })),
+  }));
+}
