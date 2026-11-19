@@ -93,6 +93,50 @@ describe('ai/citations parseCitations (lenient)', () => {
   it('numbers citations by first appearance', () => {
     expect(parseCitations('[src/b.js:1] [src/a.js:2]').map((c) => c.ordinal)).toEqual([1, 2]);
   });
+
+  // ASK-013: models echo the prompt's snippet header as their citation.
+  describe('snippet-header form (ASK-013)', () => {
+    const blob = SNIPPETS[0].blobSha.slice(0, 7);
+
+    it.each([
+      [`src/auth/session.js (blob ${blob}) lines 3-12`, 3, 12],
+      [`src/auth/session.js (blob 04c60ae) lines 4-6`, 4, 6],
+      [`src/auth/session.js (blob 04c60ae) line 7`, 7, 7],
+      [`src/auth/session.js (blob 04c60ae) lines 3–12`, 3, 12],
+      [`\`src/auth/session.js\` (blob 04c60ae) lines 3-12`, 3, 12],
+    ])('accepts %s without a snippet number', (text, startLine, endLine) => {
+      expect(one(`See ${text}.`)).toEqual([{ path: 'src/auth/session.js', startLine, endLine }]);
+      expect(one(`See ${text}.`, SNIPPETS)).toEqual([{ path: 'src/auth/session.js', startLine, endLine }]);
+    });
+
+    it('accepts the header with its snippet number as one citation, using the stated path and lines', () => {
+      expect(one(`[1] src/auth/session.js (blob ${blob}) lines 3-12`, SNIPPETS)).toEqual([
+        { path: 'src/auth/session.js', startLine: 3, endLine: 12 },
+      ]);
+      expect(one(`[1] src/auth/session.js (blob ${blob}) lines 4-6`, SNIPPETS)).toEqual([
+        { path: 'src/auth/session.js', startLine: 4, endLine: 6 },
+      ]);
+      // No snippets passed, or a snippet number that doesn't exist: the header still parses.
+      expect(one(`[1] src/auth/session.js (blob ${blob}) lines 4-6`)).toEqual([{ path: 'src/auth/session.js', startLine: 4, endLine: 6 }]);
+      expect(one(`[9] src/auth/session.js (blob ${blob}) lines 4-6`, SNIPPETS)).toEqual([
+        { path: 'src/auth/session.js', startLine: 4, endLine: 6 },
+      ]);
+    });
+
+    it('parses an answer made of several echoed headers, in order', () => {
+      const text = [
+        'src/main/models/modelDownloader.js (blob 04c60ae) lines 218-224',
+        '[2] src/auth/login.js (blob 1a2b3c4) lines 20-25',
+        'src/main/models/modelDownloader.js (blob 04c60ae) lines 218-224',
+        '- [S1] src/auth/session.js (blob abcdef0) lines 3-12',
+      ].join('\n');
+      expect(one(text, SNIPPETS)).toEqual([
+        { path: 'src/main/models/modelDownloader.js', startLine: 218, endLine: 224 },
+        { path: 'src/auth/login.js', startLine: 20, endLine: 25 },
+        { path: 'src/auth/session.js', startLine: 3, endLine: 12 },
+      ]);
+    });
+  });
 });
 
 describe('ai/citations validateCitationList', () => {
@@ -128,6 +172,16 @@ describe('ai/citations validateCitationList', () => {
   it('resolves a bare file name to the unique path that ends with it', () => {
     const [c] = check('[session.js:3-4]');
     expect(c).toMatchObject({ path: 'src/auth/session.js', isValid: true });
+  });
+
+  it('validates snippet-header citations against raw_blob_content like any other (ASK-013)', () => {
+    const blob = sha('src/auth/session.js').slice(0, 7);
+    const [ok] = check(`[1] src/auth/session.js (blob ${blob}) lines 3-12`);
+    expect(ok).toMatchObject({ path: 'src/auth/session.js', blobSha: sha('src/auth/session.js'), startLine: 3, endLine: 12, isValid: true });
+    const [past] = check(`src/auth/session.js (blob ${blob}) lines 50-53`);
+    expect(past).toMatchObject({ isValid: false, blobSha: sha('src/auth/session.js') });
+    const [missing] = check('src/nope.js (blob 04c60ae) lines 1-2');
+    expect(missing).toMatchObject({ path: 'src/nope.js', blobSha: null, isValid: false });
   });
 
   it('keeps a citation of a path that is not in the commit, as invalid with no blob', () => {

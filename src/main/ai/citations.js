@@ -6,7 +6,8 @@
 //   [path:12]  [path:L12-L18]  [path#L12-L18]  (path:12-18)  `path:12-18`
 //   [`path`:12-18]  path lines 12-18  path (lines 12–18)  path, line 7
 //   [path:12 to 18]  back-slashed or ./-prefixed paths, reversed ranges,
-//   several citations in one bracket, and snippet numbers: [1] [S1] [1:4-6].
+//   several citations in one bracket, and snippet numbers: [1] [S1] [1:4-6],
+//   and the echoed snippet header: [1] path (blob abc1234) lines 12-18.
 // Validation checks each citation against the real lines of the cited blob
 // in raw_blob_content for the commit; a citation that fails is kept and
 // marked invalid, never dropped.
@@ -32,6 +33,14 @@ const BRACKET_RE = new RegExp(String.raw`\[\s*\x60?([^\]\s:\x60#,()\[]+)\x60?\s*
 const PATH = String.raw`(?:\.[\\/])?(?:[\w@+~-][\w@+~.-]*[\\/])*[\w@+~-][\w@+~-]*(?:\.[\w-]+)*\.[A-Za-z][\w]*`;
 const BARE_RE = new RegExp(
   String.raw`(?<![\w/\\.:-])\x60?(${PATH})\x60?(?:\s*[:#]\s*(?:lines?\s*)?|\s*,?\s*\(?\s*(?:lines?|ll?\.)\s*)${LINES}`,
+  'gi',
+);
+// The prompt's snippet header, which models often echo as their citation
+// (ASK-013): `path (blob <sha>) lines a-b`, optionally after its snippet
+// number `[n]`. The stated path and lines win over the number, and the
+// number is consumed so it doesn't add a second citation.
+const HEADER_RE = new RegExp(
+  String.raw`(?:\[\s*(?:S|#|snippet\s*)?\d+\s*\]\s*)?(?<![\w/\\.:-])\x60?(${PATH})\x60?\s*\(\s*blob\s+[0-9a-f]+\s*\)\s*,?\s*(?:lines?|ll?\.)\s*${LINES}`,
   'gi',
 );
 
@@ -65,6 +74,10 @@ export function parseCitations(text, snippets = []) {
     found.push({ index, raw, ...citation });
   };
 
+  for (const m of text.matchAll(HEADER_RE)) {
+    const [startLine, endLine] = range(m[2], m[3]);
+    add(m.index, m[0], { path: normaliseCitationPath(m[1]), startLine, endLine });
+  }
   for (const m of text.matchAll(SNIPPET_RE)) {
     const snippet = snippets[Number(m[1]) - 1];
     if (!snippet) continue;
