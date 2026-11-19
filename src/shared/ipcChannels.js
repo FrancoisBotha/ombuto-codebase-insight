@@ -305,10 +305,17 @@ export const IPC = Object.freeze({
 
 // Messages between main and the pipeline worker (utilityProcess).
 // main → worker: PING, START_RUN { repoPath, repoId, userDataDir, headSha, branch?, committedAt?,
-//                exclusions?, onlineLookups?, secretScan? } (onlineLookups: the FR-054 setting,
-//                default true; secretScan: the FR-060 setting, default true)
+//                exclusions?, onlineLookups?, secretScan?, moduleSummaries? } (onlineLookups: the
+//                FR-054 setting, default true; secretScan: the FR-060 setting, default true;
+//                moduleSummaries: the "Module summaries (LLM)" setting, FR-079, default false)
+//                AI_RESPONSE { requestId, ok: true, reused, provider, model, guardLogId }
+//                          | { requestId, ok: false, error }   (the answer to an AI_REQUEST)
 // worker → main: PONG and the run/stage progress events (see src/worker/stageRunner.js
-// for each event's fields).
+// for each event's fields), and
+//                AI_REQUEST { requestId, kind: 'module_summary', runId, repoId, commitSha, modulePath }
+//                (AIEXP-002: the AI enrichment stage asks main's AI service for one module
+//                summary; main builds the prompt, picks the provider, runs the outbound guard
+//                and stores the result. The worker holds no keys and builds no provider clients.)
 export const WORKER_MSG = Object.freeze({
   PING: 'ping',
   PONG: 'pong',
@@ -321,4 +328,6 @@ export const WORKER_MSG = Object.freeze({
   STAGE_COMPLETED: 'stage:completed',
   STAGE_SKIPPED: 'stage:skipped',
   STAGE_FAILED: 'stage:failed',
+  AI_REQUEST: 'ai:request',
+  AI_RESPONSE: 'ai:response',
 });

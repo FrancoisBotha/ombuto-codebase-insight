@@ -2,7 +2,8 @@
 // renderer never touches disk). It holds the Complexity screen's
 // warn/critical thresholds preset (epic 2 FR-014) and the "Online dependency
 // lookups" switch (epic 8 FR-054) and the "Secret scan" switch (epic 9
-// FR-060), so all survive an app restart. `createSettingsStore` takes any object with
+// FR-060) and the "Module summaries (LLM)" switch (epic 12 FR-079), so all
+// survive an app restart. `createSettingsStore` takes any object with
 // `get`/`set` so unit tests can use an in-memory store; `openSettingsStore`
 // wires the real electron-store.
 
@@ -16,9 +17,16 @@ export const DEFAULT_ONLINE_DEPENDENCY_LOOKUPS = true;
 /** The secret scan runs unless the user turns it off (FR-060). */
 export const DEFAULT_SECRET_SCAN = true;
 
+/** The Settings → Analysis label of the optional AI enrichment stage's switch (FR-079). */
+export const MODULE_SUMMARIES_LABEL = 'Module summaries (LLM)';
+
+/** Module summaries are off unless the user turns them on (FR-079): they cost requests, and may leave the machine. */
+export const DEFAULT_MODULE_SUMMARIES = false;
+
 const THRESHOLDS_KEY = 'complexityThresholds';
 const ONLINE_LOOKUPS_KEY = 'onlineDependencyLookups';
 const SECRET_SCAN_KEY = 'secretScan';
+const MODULE_SUMMARIES_KEY = 'moduleSummaries';
 
 const isPreset = (value) => typeof value === 'string' && THRESHOLD_PRESETS.includes(value);
 
@@ -72,6 +80,19 @@ export function createSettingsStore({ store } = {}) {
       store.set(SECRET_SCAN_KEY, value);
       return value;
     },
+
+    /** Whether the AI enrichment stage writes module summaries; off when unset or corrupt. */
+    getModuleSummaries() {
+      const value = store.get(MODULE_SUMMARIES_KEY, DEFAULT_MODULE_SUMMARIES);
+      return typeof value === 'boolean' ? value : DEFAULT_MODULE_SUMMARIES;
+    },
+
+    /** Stores the switch and returns it; throws on anything but a boolean, keeping the stored value. */
+    setModuleSummaries(value) {
+      if (typeof value !== 'boolean') throw new TypeError('module summaries must be true or false');
+      store.set(MODULE_SUMMARIES_KEY, value);
+      return value;
+    },
   };
 }
 
@@ -93,6 +114,7 @@ export async function openSettingsStore({ cwd, name = 'settings' } = {}) {
       [THRESHOLDS_KEY]: DEFAULT_THRESHOLD_PRESET,
       [ONLINE_LOOKUPS_KEY]: DEFAULT_ONLINE_DEPENDENCY_LOOKUPS,
       [SECRET_SCAN_KEY]: DEFAULT_SECRET_SCAN,
+      [MODULE_SUMMARIES_KEY]: DEFAULT_MODULE_SUMMARIES,
     },
   });
   return createSettingsStore({ store });

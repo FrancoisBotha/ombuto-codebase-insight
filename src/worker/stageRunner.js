@@ -21,6 +21,13 @@
 // blame failed) returns `{ rowsWritten, warning: '<text>' }`. It is recorded
 // as `done` with the warning in pipeline_stage.error and on STAGE_COMPLETED.
 //
+// A stage flagged `async: true` (ai_enrichment, AIEXP-002) runs outside any
+// runner transaction and may return a promise; runPipeline then returns a
+// promise for the run result, and later stages run once it settles. A stage
+// that returns synchronously (e.g. `{ skipped }`) keeps the whole run
+// synchronous. A stage flagged `optional: true` that fails is recorded as
+// `failed` (STAGE_FAILED) but the run carries on and can still be `done`.
+//
 // A stage may also return `stats` (a plain JSON-safe object, e.g. transform's
 // `{ imports: { resolved, unresolved } }`). It is passed through on
 // STAGE_COMPLETED only; nothing is stored for it (no schema change), so a stage
@@ -81,12 +88,19 @@ function validateStages(stages) {
  * @param {Array<{id: string, label: string, run: ((ctx: object) => number | {rowsWritten?: number}) | null}>} args.stages
  * @param {(event: object) => void} args.post  receives each progress event
  * @param {{repoPath: string, repoId: string, headSha: string, branch?: string|null, committedAt?: number|null,
- *          exclusions?: string[], onlineLookups?: boolean, secretScan?: boolean}} args.startRun  exclusions: path
- *          patterns to leave out (epic 15), default []; onlineLookups: the "Online dependency lookups" setting
- *          (epic 8 FR-054), default true; secretScan: the "Secret scan" setting (epic 9 FR-060), default true
- * @returns {{runId: number, status: 'done'|'failed', error: string|null, stages: Array<{stage: string, status: string, rowsWritten: number|null}>}}
+ *          exclusions?: string[], onlineLookups?: boolean, secretScan?: boolean, moduleSummaries?: boolean}} args.startRun
+ *          exclusions: path patterns to leave out (epic 15), default []; onlineLookups: the "Online dependency
+ *          lookups" setting (epic 8 FR-054), default true; secretScan: the "Secret scan" setting (epic 9 FR-060),
+ *          default true; moduleSummaries: the "Module summaries (LLM)" setting (epic 12 FR-079), default false
+ * @param {((request: object) => Promise<object>) | null} [args.requestAi]  sends an AI request to main and resolves
+ *          with its answer (src/worker/aiRequester.js). Stages get it as ctx.requestAi, with runId, repoId and
+ *          commitSha added; null when there is no AI service.
+ * @returns {RunResult | Promise<RunResult>}  synchronous unless an `async` stage returned a promise
+ *
+ * @typedef {{runId: number, status: 'done'|'failed', error: string|null,
+ *            stages: Array<{stage: string, status: string, rowsWritten: number|null}>}} RunResult
  */
-export function runPipeline({ db, stages, post = () => {}, startRun }) {
+export function runPipeline({ db, stages, post = () => {}, startRun, requestAi = null }) {
   validateStart(startRun);
   validateStages(stages);
   const { repoPath, repoId, headSha: commitSha } = startRun;
@@ -101,6 +115,9 @@ export function runPipeline({ db, stages, post = () => {}, startRun }) {
   const onlineLookups = startRun.onlineLookups !== false;
   // Secret scan (FR-060): likewise on unless explicitly false.
   const secretScan = startRun.secretScan !== false;
+  // Module summaries (FR-079): off unless explicitly true, so a run started
+  // without the flag makes no AI request.
+  const moduleSummaries = startRun.moduleSummaries === true;
 
   const q = {
     upsertSnapshot: db.prepare(`
@@ -149,97 +166,138 @@ export function runPipeline({ db, stages, post = () => {}, startRun }) {
   const base = { runId, repoId, commitSha };
   const emit = (type, fields) => post({ type, ...base, ...fields });
   const summary = stages.map((s) => ({ stage: s.id, status: 'pending', rowsWritten: null }));
+  // AI requests (AIEXP-002) go to main with the run's identity attached; the
+  // stage only says what it wants (kind and target).
+  const requestAiForRun = typeof requestAi === 'function' ? (payload) => requestAi({ ...payload, runId, repoId, commitSha }) : null;
 
   emit(WORKER_MSG.RUN_STARTED, { stages: stages.map((s) => ({ id: s.id, label: s.label })) });
 
-  for (let i = 0; i < stages.length; i++) {
+  /** Normalises what a stage's run returned. */
+  function outcomeOf(result) {
+    if (result && typeof result === 'object' && typeof result.skipped === 'string' && result.skipped !== '') {
+      return { skipped: result.skipped };
+    }
+    const n = typeof result === 'number' ? result : result?.rowsWritten;
+    const warning = typeof result?.warning === 'string' && result.warning !== '' ? result.warning : null;
+    const stats = result && typeof result === 'object' && result.stats && typeof result.stats === 'object' ? result.stats : null;
+    return { rowsWritten: Number.isFinite(n) ? n : 0, warning, stats };
+  }
+
+  /** Records a stage that finished: skipped with a reason, or done. */
+  function finishStage(i, outcome, startedMs) {
     const stage = stages[i];
     const stageFields = { stage: stage.id, label: stage.label };
-
-    if (!stage.run) {
-      const t = nowSeconds();
-      q.stageSkipped.run(t, t, runId, stage.id);
+    if (outcome.skipped) {
+      q.stageSkippedWithReason.run(nowSeconds(), outcome.skipped, runId, stage.id);
       summary[i].status = 'skipped';
-      emit(WORKER_MSG.STAGE_SKIPPED, { ...stageFields, reason: 'not implemented' });
-      continue;
+      emit(WORKER_MSG.STAGE_SKIPPED, { ...stageFields, reason: outcome.skipped });
+      return;
     }
-
-    const stageStartedAt = nowSeconds();
-    const startedMs = Date.now();
-    q.stageRunning.run(stageStartedAt, runId, stage.id);
-    emit(WORKER_MSG.STAGE_STARTED, stageFields);
-
-    const ctx = {
-      db,
-      runId,
-      repoPath,
-      repoId,
-      commitSha,
-      exclusions,
-      isExcluded,
-      onlineLookups,
-      secretScan,
-      stage: { id: stage.id, label: stage.label },
-      progress: ({ done = null, total = null, unit = null, message = null } = {}) =>
-        emit(WORKER_MSG.STAGE_PROGRESS, { ...stageFields, done, total, unit, message }),
-    };
-
-    let rowsWritten;
-    let warning = null;
-    let skipReason = null;
-    let stats = null;
-    try {
-      const runStage = () => {
-        const result = stage.run(ctx);
-        if (result && typeof result.then === 'function') {
-          throw new Error(`stage ${stage.id} returned a promise; stages must be synchronous`);
-        }
-        if (result && typeof result === 'object' && typeof result.skipped === 'string' && result.skipped !== '') {
-          return { skipped: result.skipped };
-        }
-        const n = typeof result === 'number' ? result : result?.rowsWritten;
-        const warning = typeof result?.warning === 'string' && result.warning !== '' ? result.warning : null;
-        const stats = result && typeof result === 'object' && result.stats && typeof result.stats === 'object' ? result.stats : null;
-        return { rowsWritten: Number.isFinite(n) ? n : 0, warning, stats };
-      };
-      // By default the stage's writes commit together or not at all; a stage
-      // with `ownsTransactions` commits its own batches (large inputs).
-      const outcome = stage.ownsTransactions ? runStage() : db.transaction(runStage)();
-      rowsWritten = outcome.rowsWritten;
-      warning = outcome.warning ?? null;
-      skipReason = outcome.skipped ?? null;
-      stats = outcome.stats ?? null;
-    } catch (err) {
-      const message = errorMessage(err);
-      const t = nowSeconds();
-      q.stageFailed.run(t, message, runId, stage.id);
-      q.runFailed.run(t, message, runId);
-      summary[i].status = 'failed';
-      emit(WORKER_MSG.STAGE_FAILED, { ...stageFields, error: message });
-      emit(WORKER_MSG.RUN_FAILED, { stage: stage.id, error: message });
-      return { runId, status: 'failed', error: message, stages: summary };
-    }
-
-    if (skipReason !== null) {
-      q.stageSkippedWithReason.run(nowSeconds(), skipReason, runId, stage.id);
-      summary[i].status = 'skipped';
-      emit(WORKER_MSG.STAGE_SKIPPED, { ...stageFields, reason: skipReason });
-      continue;
-    }
-
-    q.stageDone.run(nowSeconds(), rowsWritten, warning, runId, stage.id);
+    q.stageDone.run(nowSeconds(), outcome.rowsWritten, outcome.warning, runId, stage.id);
     summary[i].status = 'done';
-    summary[i].rowsWritten = rowsWritten;
+    summary[i].rowsWritten = outcome.rowsWritten;
     emit(WORKER_MSG.STAGE_COMPLETED, {
       ...stageFields,
-      rowsWritten,
+      rowsWritten: outcome.rowsWritten,
       durationMs: Date.now() - startedMs,
-      warning,
-      ...(stats ? { stats } : {}),
+      warning: outcome.warning,
+      ...(outcome.stats ? { stats: outcome.stats } : {}),
     });
   }
 
-  q.runDone.run(nowSeconds(), runId);
-  emit(WORKER_MSG.RUN_COMPLETED, { stages: summary });
-  return { runId, status: 'done', error: null, stages: summary };
+  /**
+   * Records a failed stage. An `optional` stage's failure leaves the run going
+   * (returns null); any other stage's ends the run (returns the failed result).
+   */
+  function failStage(i, err) {
+    const stage = stages[i];
+    const message = errorMessage(err);
+    const t = nowSeconds();
+    q.stageFailed.run(t, message, runId, stage.id);
+    summary[i].status = 'failed';
+    emit(WORKER_MSG.STAGE_FAILED, { stage: stage.id, label: stage.label, error: message });
+    if (stage.optional) return null;
+    q.runFailed.run(t, message, runId);
+    emit(WORKER_MSG.RUN_FAILED, { stage: stage.id, error: message });
+    return { runId, status: 'failed', error: message, stages: summary };
+  }
+
+  /** Runs the stages from index `start`. Returns the result, or a promise for it once an async stage is awaited. */
+  function runFrom(start) {
+    for (let i = start; i < stages.length; i++) {
+      const stage = stages[i];
+      const stageFields = { stage: stage.id, label: stage.label };
+
+      if (!stage.run) {
+        const t = nowSeconds();
+        q.stageSkipped.run(t, t, runId, stage.id);
+        summary[i].status = 'skipped';
+        emit(WORKER_MSG.STAGE_SKIPPED, { ...stageFields, reason: 'not implemented' });
+        continue;
+      }
+
+      const stageStartedAt = nowSeconds();
+      const startedMs = Date.now();
+      q.stageRunning.run(stageStartedAt, runId, stage.id);
+      emit(WORKER_MSG.STAGE_STARTED, stageFields);
+
+      const ctx = {
+        db,
+        runId,
+        repoPath,
+        repoId,
+        commitSha,
+        exclusions,
+        isExcluded,
+        onlineLookups,
+        secretScan,
+        moduleSummaries,
+        requestAi: requestAiForRun,
+        stage: { id: stage.id, label: stage.label },
+        progress: ({ done = null, total = null, unit = null, message = null } = {}) =>
+          emit(WORKER_MSG.STAGE_PROGRESS, { ...stageFields, done, total, unit, message }),
+      };
+
+      let outcome;
+      try {
+        if (stage.async) {
+          // An async stage runs outside any runner transaction; when it
+          // returns a promise the rest of the run waits for it.
+          const result = stage.run(ctx);
+          if (result && typeof result.then === 'function') {
+            return Promise.resolve(result).then(
+              (value) => {
+                finishStage(i, outcomeOf(value), startedMs);
+                return runFrom(i + 1);
+              },
+              (err) => failStage(i, err) ?? runFrom(i + 1),
+            );
+          }
+          outcome = outcomeOf(result);
+        } else {
+          const runStage = () => {
+            const result = stage.run(ctx);
+            if (result && typeof result.then === 'function') {
+              throw new Error(`stage ${stage.id} returned a promise; stages must be synchronous`);
+            }
+            return outcomeOf(result);
+          };
+          // By default the stage's writes commit together or not at all; a stage
+          // with `ownsTransactions` commits its own batches (large inputs).
+          outcome = stage.ownsTransactions ? runStage() : db.transaction(runStage)();
+        }
+      } catch (err) {
+        const failed = failStage(i, err);
+        if (failed) return failed;
+        continue;
+      }
+      finishStage(i, outcome, startedMs);
+    }
+
+    q.runDone.run(nowSeconds(), runId);
+    emit(WORKER_MSG.RUN_COMPLETED, { stages: summary });
+    return { runId, status: 'done', error: null, stages: summary };
+  }
+
+  return runFrom(0);
 }

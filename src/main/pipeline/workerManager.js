@@ -9,6 +9,13 @@
 // exception: the writer is gone, so main records the failure itself in a
 // short-lived connection and closes it again.
 //
+// AI requests (AIEXP-002): the worker's AI enrichment stage posts AI_REQUEST;
+// the manager hands it, with the active run's repo, to the injected
+// onAiRequest (main's module summary service, which holds the providers, keys
+// and outbound guard) and posts the answer back to the same worker as
+// AI_RESPONSE. These messages are not relayed to onEvent. Without
+// onAiRequest, or with no run in flight, the request is answered ok:false.
+//
 // Pure of Electron: main injects `fork` (utilityProcess.fork wrapper); tests
 // inject a fake child.
 import { WORKER_MSG } from '../../shared/ipcChannels.js';
@@ -23,8 +30,10 @@ const nowSeconds = () => Math.floor(Date.now() / 1000);
  * @param {(event: object) => void} deps.onEvent
  * @param {typeof openInsightDb} [deps.openDb]
  * @param {(...args: any[]) => void} [deps.log]
+ * @param {((request: object, run: {repoPath: string, repoId: string, headSha: string}) => Promise<object>) | null} [deps.onAiRequest]
+ *        answers a worker AI_REQUEST with { ok: true, ... } or { ok: false, error }
  */
-export function createWorkerManager({ fork, userDataPath, onEvent, openDb = openInsightDb, log = console.error }) {
+export function createWorkerManager({ fork, userDataPath, onEvent, openDb = openInsightDb, log = console.error, onAiRequest = null }) {
   if (typeof fork !== 'function') throw new TypeError('createWorkerManager needs fork()');
   if (typeof userDataPath !== 'string' || userDataPath === '') throw new TypeError('createWorkerManager needs userDataPath');
   if (typeof onEvent !== 'function') throw new TypeError('createWorkerManager needs onEvent(event)');
@@ -42,6 +51,35 @@ export function createWorkerManager({ fork, userDataPath, onEvent, openDb = open
     }
   }
 
+  /** Answers one worker AI_REQUEST; the reply goes to the worker that asked, if it is still alive. */
+  function handleAiRequest(msg) {
+    const asker = worker;
+    const run = active ? { repoPath: active.repoPath, repoId: active.repoId, headSha: active.headSha } : null;
+    const reply = (body) => {
+      if (!asker || worker !== asker) return;
+      try {
+        asker.postMessage({ type: WORKER_MSG.AI_RESPONSE, requestId: msg.requestId, ...body });
+      } catch (err) {
+        log('workerManager: could not answer an AI request', err);
+      }
+    };
+    if (typeof onAiRequest !== 'function') {
+      reply({ ok: false, error: 'The AI service is not available.' });
+      return;
+    }
+    if (!run) {
+      reply({ ok: false, error: 'No analysis run is in progress.' });
+      return;
+    }
+    Promise.resolve()
+      .then(() => onAiRequest(msg, run))
+      .then(
+        (answer) =>
+          reply(answer && typeof answer === 'object' ? { ...answer, ok: answer.ok === true } : { ok: false, error: 'The AI service gave no answer.' }),
+        (err) => reply({ ok: false, error: err instanceof Error ? err.message || String(err) : String(err) }),
+      );
+  }
+
   function handleMessage(raw) {
     // Electron hands the parent the posted message itself; tolerate a
     // MessageEvent-shaped `{ data }` too.
@@ -49,6 +87,9 @@ export function createWorkerManager({ fork, userDataPath, onEvent, openDb = open
     if (!msg || typeof msg.type !== 'string') return;
     switch (msg.type) {
       case WORKER_MSG.PONG:
+        return;
+      case WORKER_MSG.AI_REQUEST:
+        handleAiRequest(msg);
         return;
       case WORKER_MSG.RUN_STARTED:
         if (active && typeof msg.runId === 'number') active.runId = msg.runId;

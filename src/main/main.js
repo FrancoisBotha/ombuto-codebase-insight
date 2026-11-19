@@ -53,6 +53,7 @@ import { createOllamaProvider } from './ai/providers/ollamaProvider.js';
 import { listAnswers } from './ai/answerStore.js';
 import { createAiHandlers } from './ai/aiIpc.js';
 import { createGuardedSend } from './ai/guard/guardedSend.js';
+import { createModuleSummaryService } from './ai/moduleSummaries.js';
 import { createGuardDecisionBroker } from './ai/guard/guardDecisions.js';
 import { createGuardHandlers } from './ai/guard/guardIpc.js';
 
@@ -76,6 +77,8 @@ let aiHandlers = null;
 let guardDecisions = null;
 /** Guard settings, the outbound request log and decision answers (epic 11 GUARD-005). */
 let guardHandlers = null;
+/** Module summaries for the AI enrichment stage, regenerate and the module count (epic 12 AIEXP-002). */
+let moduleSummaries = null;
 
 // --- current repo session ------------------------------------------------------
 // One readonly connection to the open repo's insight.db, opened lazily (the
@@ -649,6 +652,23 @@ async function createAiServices(userDataPath) {
     },
     readHistory: (options) => query((db) => listAnswers(db, options)) ?? [],
   });
+  // Module summaries for the pipeline's AI enrichment stage (epic 12
+  // AIEXP-002): worker requests arrive through the worker manager; the
+  // provider (guarded when remote, request_kind 'summary') is chosen here in
+  // main, so the worker never sees a key or a provider client. Writes use a
+  // short-lived writable connection; for the open repo the database must
+  // already exist (a writable open would create an empty one).
+  moduleSummaries = createModuleSummaryService({
+    openDb: (repoPath) => {
+      const repo = opener?.current();
+      if (repo && repo.path === repoPath && !workerManager.isRunning(repo.repoId) && !sessionDb()) {
+        throw new Error('no analysis data yet');
+      }
+      return openInsightDb(repoPath);
+    },
+    resolveProvider: (opts) => aiHandlers.resolveProvider(opts),
+    currentRepo: () => opener?.current() ?? null,
+  });
 }
 
 // --- lifecycle -------------------------------------------------------------------
@@ -675,15 +695,27 @@ app.whenReady().then(async () => {
       }),
     userDataPath,
     onEvent: onWorkerEvent,
+    // The AI enrichment stage's requests (AIEXP-002), answered by the module
+    // summary service once the AI services are up.
+    onAiRequest: (request, run) =>
+      moduleSummaries
+        ? moduleSummaries.handleWorkerRequest(request, run)
+        : Promise.resolve({ ok: false, error: 'The AI service is not ready yet.' }),
   });
   opener = createRepoOpener({
     recents,
     exclusions,
     userDataPath,
-    // Every run carries the current online dependency lookups (FR-054) and
-    // secret scan (FR-060) settings, read at run time.
+    // Every run carries the current online dependency lookups (FR-054),
+    // secret scan (FR-060) and module summaries (FR-079) settings, read at
+    // run time.
     startRun: (msg) =>
-      workerManager.startRun({ ...msg, onlineLookups: settings.getOnlineDependencyLookups(), secretScan: settings.getSecretScan() }),
+      workerManager.startRun({
+        ...msg,
+        onlineLookups: settings.getOnlineDependencyLookups(),
+        secretScan: settings.getSecretScan(),
+        moduleSummaries: settings.getModuleSummaries(),
+      }),
     // Before an exclusions rebuild removes the data folder (Windows won't
     // delete an open database file). HEALTH_SCORE's handles are short-lived.
     // The worker holds the file during a run, so a rebuild waits for it.

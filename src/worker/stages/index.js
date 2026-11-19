@@ -8,13 +8,16 @@
 // it as `skipped`. The ticket that implements a stage replaces its `null`.
 // A stage may also set `ownsTransactions: true` (it commits its own batches)
 // and return `{ skipped: reason }` at run time, or `{ rowsWritten, warning }`
-// when it finished with non-fatal problems.
+// when it finished with non-fatal problems. The last stage, ai_enrichment, is
+// `async` and `optional` (AIEXP-002): it awaits main's AI service and its
+// failure never fails the run.
 import { extractFilesStage } from './extractFiles.js';
 import { extractHistoryStage } from './extractHistory.js';
 import { extractBlameStage } from './extractBlame.js';
 import { transformStage } from './transform.js';
 import { depsSecretsStage } from './depsSecrets.js';
 import { loadReportingStage } from './loadReporting.js';
+import { aiEnrichmentStage } from './aiEnrichment.js';
 
 export const STAGES = Object.freeze([
   extractFilesStage,
@@ -23,5 +26,5 @@ export const STAGES = Object.freeze([
   transformStage,
   depsSecretsStage,
   loadReportingStage,
-  { id: 'ai_enrichment', label: 'AI enrichment', run: null },
+  aiEnrichmentStage,
 ]);
