@@ -45,11 +45,14 @@ import { getSecretFindings, getFileSecretLines } from './queries/secretQueries.j
 import { createModelDownloader } from './models/modelDownloader.js';
 import { openModelStore } from './models/modelStore.js';
 import { openProviderSettingsStore } from './settings/providerSettingsStore.js';
+import { openApiKeyStore } from './settings/apiKeyStore.js';
+import { openGuardSettingsStore } from './settings/guardSettingsStore.js';
 import { createInferenceClient } from './ai/inferenceClient.js';
 import { createEmbeddedProvider } from './ai/providers/embeddedProvider.js';
 import { createOllamaProvider } from './ai/providers/ollamaProvider.js';
 import { listAnswers } from './ai/answerStore.js';
 import { createAiHandlers } from './ai/aiIpc.js';
+import { createGuardedSend } from './ai/guard/guardedSend.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const devServerUrl = process.env.VITE_DEV_SERVER_URL;
@@ -587,11 +590,20 @@ async function createAiServices(userDataPath) {
     getSettings: () => ({ cpuOnly: providerSettings.getCpuOnly() }),
   });
   const ollama = createOllamaProvider({ getConfig: () => providerSettings.getOllamaConfig() });
+  // The only path to a remote provider (epic 11 GUARD-004, NFR-019). The
+  // guard's confirm prompt arrives with its IPC (GUARD-005); until then a
+  // request that needs confirmation is not sent.
+  const guardedSend = createGuardedSend({
+    providerSettings,
+    keyStore: await openApiKeyStore(),
+    guardSettings: await openGuardSettingsStore(),
+  });
   aiHandlers = createAiHandlers({
     modelStore,
     modelsDir,
     providerSettings,
     providers: { embedded, ollama },
+    guardedSend,
     totalMemBytes: os.totalmem(),
     currentRepo: () => opener?.current() ?? null,
     // Ask writes its answers, so it gets its own short-lived writable

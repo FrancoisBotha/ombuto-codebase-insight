@@ -2,8 +2,9 @@
 // ai_citation. This module and the rest of src/main/ai/ are the only code
 // that reads or writes ai_* (NFR-018).
 //
-// guard_log_id is NULL: local providers don't pass through the outbound guard
-// (Epic 11 sets it for remote providers). A citation whose file isn't in the
+// guard_log_id is set for remote answers (Epic 11 GUARD-004): the guard_log
+// row of the request that produced the stored answer. It stays NULL for local
+// providers, which don't pass through the outbound guard. A citation whose file isn't in the
 // commit has no blob to reference (ai_citation.blob_sha is a foreign key to
 // raw_blob), so it can't be stored; it stays in the answer text and in the
 // Ask result as invalid. Every other citation is stored, valid or not.

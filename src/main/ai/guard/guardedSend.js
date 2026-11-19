@@ -1,0 +1,295 @@
+// The single guarded send path (epic 11 GUARD-004, FR-071 to FR-073, NFR-019).
+//
+// This is the ONLY module that constructs the remote provider clients
+// (OpenRouter, Anthropic, OpenAI, from ../providers/remote/internal.js) and an
+// Ollama provider allowed to reach a non-loopback endpoint. Callers get a
+// guarded wrapper that implements the provider interface
+// (../providers/provider.js); every generate() call on it:
+//
+//   1. runs the GUARD-001 guard (./guard.js) over the full outgoing payload:
+//      every message's content, system and user (so the retrieved code too);
+//   2. decides what to send: send unchanged, send redacted, refuse (block),
+//      or — for a warn finding, or when the Direct API's "ask before each
+//      request" is on — await the injected confirm callback, which returns
+//      send_redacted | send_anyway | cancel. Without a callback nothing is
+//      sent (cancelled);
+//   3. writes exactly one guard_log row (./guardLog.js) with the provider,
+//      model, request kind, SHA-256 and byte length of the payload actually
+//      sent (for a request that was not sent: of the payload that was
+//      checked), the findings and the action; the full sent text only when
+//      "Keep full sent text" is on;
+//   4. only then calls the client. A failed request updates the row's action
+//      to 'failed'.
+//
+// Fails closed: if the guard settings can't be read or the guard throws, the
+// row is written with action failed_closed and nothing is sent. If guard_log
+// can't be written, nothing is sent either.
+//
+// Secrets (NFR-020): API keys stay inside the clients (read from the key
+// store at call time, used only in request headers). Nothing here reads a key,
+// logs, or stores flagged values: guard_log findings carry spans, never the
+// matched text.
+import crypto from 'node:crypto';
+import { createGenerationStream, ProviderError } from '../providers/provider.js';
+import { createOllamaProvider, isRemoteOllamaEndpoint } from '../providers/ollamaProvider.js';
+import { createRemoteClient } from '../providers/remote/internal.js';
+import { DIRECT_ACTIVE_PROVIDER } from '../../settings/providerSettingsStore.js';
+import { runGuard as defaultRunGuard, DECISIONS } from './guard.js';
+import { insertGuardLog, setGuardLogAction } from './guardLog.js';
+
+/** guard_log.action values written here. */
+export const GUARD_LOG_ACTIONS = Object.freeze({
+  SENT: 'sent',
+  REDACTED: 'redacted',
+  WARNED_SENT: 'warned_sent',
+  BLOCKED: 'blocked',
+  CANCELLED: 'cancelled',
+  FAILED: 'failed',
+  FAILED_CLOSED: 'failed_closed',
+});
+
+/** What the confirm callback may answer. Anything else counts as cancel. */
+export const CONFIRM_CHOICES = Object.freeze(['send_redacted', 'send_anyway', 'cancel']);
+
+/** ProviderError codes raised by the guarded send path. */
+export const GUARD_ERROR_CODES = Object.freeze({
+  BLOCKED: 'guard_blocked',
+  FAILED_CLOSED: 'guard_failed_closed',
+});
+
+/** guard_log.request_kind values. */
+export const REQUEST_KINDS = Object.freeze(['ask', 'explain', 'summary']);
+
+const A = GUARD_LOG_ACTIONS;
+const DECISION_RANK = Object.freeze({ send: 0, redact: 1, warn: 2, block: 3 });
+
+/** Providers built here; the Ask graph refuses any other remote provider. */
+const guardedProviders = new WeakSet();
+
+/** True for a wrapper returned by providerFor(). */
+export function isGuardedProvider(provider) {
+  return provider !== null && typeof provider === 'object' && guardedProviders.has(provider);
+}
+
+/** The exact payload text that is hashed, measured and (optionally) kept: the messages as JSON. */
+export function serializePayload(messages) {
+  return JSON.stringify((messages ?? []).map((m) => ({ role: m.role, content: m.content })));
+}
+
+const sha256 = (text) => crypto.createHash('sha256').update(text, 'utf8').digest('hex');
+
+function normalizeMessages(messages) {
+  if (!Array.isArray(messages)) return [];
+  return messages.map((m) => ({ role: String(m?.role ?? 'user'), content: typeof m?.content === 'string' ? m.content : String(m?.content ?? '') }));
+}
+
+/** Runs the guard on every message; throws on anything unexpected so the caller fails closed. */
+function checkMessages(messages, settings, guard) {
+  let decision = 'send';
+  const findings = [];
+  const reasons = { block: [], warn: [] };
+  const redacted = [];
+  const allRedacted = [];
+  messages.forEach((m, index) => {
+    const r = guard(m.content, settings);
+    if (!r || !DECISIONS.includes(r.decision) || typeof r.redactedText !== 'string' || typeof r.allRedactedText !== 'string' || !Array.isArray(r.findings)) {
+      throw new Error('the guard returned an unexpected result');
+    }
+    if (DECISION_RANK[r.decision] > DECISION_RANK[decision]) decision = r.decision;
+    if (r.decision === 'block' || r.decision === 'warn') reasons[r.decision].push(r.reason);
+    for (const f of r.findings) findings.push({ ...f, message: index });
+    redacted.push({ ...m, content: r.redactedText });
+    allRedacted.push({ ...m, content: r.allRedactedText });
+  });
+  const reason =
+    decision === 'block' || decision === 'warn'
+      ? reasons[decision].filter(Boolean).join(' ')
+      : decision === 'redact'
+        ? 'Sent with redaction.'
+        : 'No findings; the payload is sent unchanged.';
+  return { decision, reason, findings, redacted, allRedacted };
+}
+
+/** A finding as stored in guard_log: no excerpt, so no flagged value is ever stored. */
+const logFinding = (f) => ({ tier: f.tier, rule: f.rule, action: f.action, span: f.span, message: f.message });
+
+function guardedProvider({ client, db, guardSettings, requestKind, confirm, askBeforeEachRequest, now, guard }) {
+  const describeClient = () => ({ ...client.describe(), guarded: true });
+
+  const provider = {
+    describe: describeClient,
+
+    generate({ messages, stream = true, signal, ...rest } = {}) {
+      return createGenerationStream(async (push) => {
+        const { provider: providerId, model } = client.describe();
+        const base = { provider: providerId, model };
+        const original = normalizeMessages(messages);
+
+        const log = (action, payloadMessages, findings, keepText = false) => {
+          const payload = serializePayload(payloadMessages);
+          return insertGuardLog(db, {
+            createdAt: now(),
+            provider: providerId,
+            model,
+            requestKind,
+            payloadSha256: sha256(payload),
+            payloadBytes: Buffer.byteLength(payload, 'utf8'),
+            findings: findings.map(logFinding),
+            action,
+            sentText: keepText ? payload : null,
+          });
+        };
+        const cancelledResult = (guardLogId) => ({ ...base, text: '', cancelled: true, tokenCount: 0, guardLogId, guardAction: A.CANCELLED });
+
+        // 1. Check the whole payload. Any failure here fails closed.
+        let checked;
+        let keepFullSentText;
+        let askBefore;
+        try {
+          const settings = guardSettings.getGuardSettings();
+          keepFullSentText = settings?.keepFullSentText === true;
+          askBefore = askBeforeEachRequest() === true;
+          checked = checkMessages(original, settings, guard);
+        } catch {
+          const guardLogId = log(A.FAILED_CLOSED, original, []);
+          throw new ProviderError('The outbound guard could not check this request, so nothing was sent.', {
+            code: GUARD_ERROR_CODES.FAILED_CLOSED,
+            provider: providerId,
+            guardLogId,
+          });
+        }
+        const { decision, reason, findings, redacted, allRedacted } = checked;
+
+        // 2. Decide.
+        if (decision === 'block') {
+          const guardLogId = log(A.BLOCKED, original, findings);
+          throw new ProviderError(reason || 'Blocked, not sent.', { code: GUARD_ERROR_CODES.BLOCKED, provider: providerId, guardLogId, reason });
+        }
+
+        let toSend;
+        let action;
+        if (decision === 'warn' || askBefore) {
+          let choice = 'cancel';
+          if (typeof confirm === 'function' && !signal?.aborted) {
+            try {
+              choice = await confirm({
+                provider: providerId,
+                model,
+                requestKind,
+                decision,
+                reason,
+                findings: findings.map((f) => ({ ...f })),
+                messages: redacted, // what "Send anyway" sends: warned spans kept, redact-action spans still redacted
+                redactedMessages: allRedacted, // what "Send redacted" sends: every flagged span redacted
+                askBeforeEachRequest: askBefore,
+                signal,
+              });
+            } catch {
+              choice = 'cancel';
+            }
+          }
+          if (choice === 'send_redacted') {
+            toSend = allRedacted;
+            action = findings.length > 0 ? A.REDACTED : A.SENT;
+          } else if (choice === 'send_anyway') {
+            toSend = redacted;
+            action = decision === 'warn' ? A.WARNED_SENT : decision === 'redact' ? A.REDACTED : A.SENT;
+          } else {
+            return cancelledResult(log(A.CANCELLED, original, findings));
+          }
+        } else if (decision === 'redact') {
+          toSend = redacted;
+          action = A.REDACTED;
+        } else {
+          toSend = original;
+          action = A.SENT;
+        }
+        if (signal?.aborted) return cancelledResult(log(A.CANCELLED, toSend, findings));
+
+        // 3. Log what is about to be sent, then 4. send it.
+        const guardLogId = log(action, toSend, findings, keepFullSentText);
+        let result;
+        try {
+          const inner = client.generate({ ...rest, messages: toSend, stream, signal });
+          for await (const token of inner) push(token);
+          result = (await inner.result) ?? {};
+        } catch (err) {
+          try {
+            setGuardLogAction(db, guardLogId, A.FAILED);
+          } catch {
+            // the row stays as written
+          }
+          if (err && typeof err === 'object') err.guardLogId = guardLogId;
+          throw err;
+        }
+        return { ...base, ...result, guardLogId, guardAction: action };
+      });
+    },
+  };
+  guardedProviders.add(provider);
+  return provider;
+}
+
+/**
+ * @param {object} deps
+ * @param {object} deps.providerSettings  from createProviderSettingsStore
+ * @param {{getKey: Function}} deps.keyStore  the GUARD-002 key store (read by the clients only)
+ * @param {{getGuardSettings: Function}} deps.guardSettings  from createGuardSettingsStore
+ * @param {typeof fetch} [deps.fetch]
+ * @param {() => number} [deps.now]  clock, unix seconds
+ * @param {typeof defaultRunGuard} [deps.runGuard]  the guard (tests inject failures)
+ */
+export function createGuardedSend({ providerSettings, keyStore, guardSettings, fetch, now = () => Math.floor(Date.now() / 1000), runGuard = defaultRunGuard } = {}) {
+  if (!providerSettings || typeof providerSettings.getActiveProvider !== 'function') {
+    throw new TypeError('createGuardedSend needs the provider settings store');
+  }
+  if (!keyStore || typeof keyStore.getKey !== 'function') throw new TypeError('createGuardedSend needs the API key store');
+  if (!guardSettings || typeof guardSettings.getGuardSettings !== 'function') throw new TypeError('createGuardedSend needs the guard settings store');
+  if (typeof runGuard !== 'function') throw new TypeError('runGuard must be a function');
+
+  /** 'client' for OpenRouter / Direct API, 'ollama' for a non-loopback Ollama endpoint, else null (local). */
+  function remoteKind() {
+    const active = providerSettings.getActiveProvider();
+    if (active === 'openrouter' || active === DIRECT_ACTIVE_PROVIDER) return 'client';
+    if (active === 'ollama' && isRemoteOllamaEndpoint(providerSettings.getOllamaConfig?.()?.endpoint)) return 'ollama';
+    return null;
+  }
+
+  function buildClient(kind) {
+    if (kind === 'ollama') {
+      return createOllamaProvider({ getConfig: () => providerSettings.getOllamaConfig(), allowRemote: true, fetch });
+    }
+    return createRemoteClient({ settings: providerSettings, keyStore, fetch });
+  }
+
+  const askBeforeEachRequest = () =>
+    providerSettings.getActiveProvider() === DIRECT_ACTIVE_PROVIDER && providerSettings.getAskBeforeEachRequest?.() === true;
+
+  return {
+    /** True when the active provider sends requests off this machine. */
+    isRemoteActive: () => remoteKind() !== null,
+
+    /** describe() of the active remote provider (with guarded: true), or null when it is local. */
+    describe() {
+      const kind = remoteKind();
+      return kind ? { ...buildClient(kind).describe(), guarded: true } : null;
+    },
+
+    /**
+     * The guarded provider for the active remote provider, or null when it is local.
+     *
+     * @param {object} opts
+     * @param {import('better-sqlite3').Database} opts.db  the repo's writable insight.db (guard_log is written there)
+     * @param {'ask'|'explain'|'summary'} [opts.requestKind]
+     * @param {(request: object) => Promise<'send_redacted'|'send_anyway'|'cancel'>} [opts.confirm]
+     */
+    providerFor({ db, requestKind = 'ask', confirm } = {}) {
+      const kind = remoteKind();
+      if (!kind) return null;
+      if (!db || typeof db.prepare !== 'function') throw new TypeError('The guarded send path needs an open insight.db');
+      if (!REQUEST_KINDS.includes(requestKind)) throw new TypeError(`requestKind must be one of ${REQUEST_KINDS.join(', ')}`);
+      const client = buildClient(kind);
+      return guardedProvider({ client, db, guardSettings, requestKind, confirm, askBeforeEachRequest, now, guard: runGuard });
+    },
+  };
+}

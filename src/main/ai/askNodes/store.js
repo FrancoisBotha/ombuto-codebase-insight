@@ -1,6 +1,7 @@
 // Ask graph node 6: store (FR-064). Writes the answer and its citations to
-// ai_answer / ai_citation with provider, model and commit. Writes nothing
-// outside ai_*.
+// ai_answer / ai_citation with provider, model and commit, and, for a remote
+// answer, the guard_log id of its request (NULL for local providers). Writes
+// nothing outside ai_*.
 import { insertAnswer } from '../answerStore.js';
 import { askContext, emitStep } from './context.js';
 
@@ -14,6 +15,7 @@ export async function storeNode(state, config) {
     provider: state.provider,
     model: state.model,
     createdAt: now(),
+    guardLogId: Number.isInteger(state.guardLogId) ? state.guardLogId : null,
     citations: state.citations ?? [],
   });
   return { answerId };

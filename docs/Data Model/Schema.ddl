@@ -561,8 +561,8 @@ CREATE TABLE guard_log (
     request_kind    TEXT NOT NULL,          -- ask | explain | summary
     payload_sha256  TEXT NOT NULL,
     payload_bytes   INTEGER NOT NULL,
-    findings        TEXT NOT NULL,          -- JSON array of {tier, rule, action, span}
-    action          TEXT NOT NULL,          -- sent | redacted | warned_sent | blocked | failed_closed | bypassed
+    findings        TEXT NOT NULL,          -- JSON array of {tier, rule, action, span, message}; never the flagged text
+    action          TEXT NOT NULL,          -- sent | redacted | warned_sent | blocked | cancelled | failed | failed_closed | bypassed
     sent_text       TEXT                    -- full sent payload, only if the user enables it
 );
 CREATE INDEX ix_guard_log_created ON guard_log(created_at);

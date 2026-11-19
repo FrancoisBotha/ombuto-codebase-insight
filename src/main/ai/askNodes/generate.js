@@ -2,7 +2,9 @@
 // (our own provider interface, not a LangChain model wrapper). Each token is
 // written to the custom stream with the attempt it belongs to, so the Ask
 // screen can restart the answer when the retry node runs. The run's
-// AbortSignal goes to the provider; a cancelled generation ends the graph.
+// AbortSignal goes to the provider; a cancelled generation ends the graph. A
+// remote (guarded) provider's result carries its request's guard_log id,
+// which the store node writes as ai_answer.guard_log_id.
 import { ProviderError } from '../providers/provider.js';
 import { askContext, emit, emitStep } from './context.js';
 
@@ -33,5 +35,6 @@ export async function generateNode(state, config) {
     cancelled: result.cancelled === true || signal?.aborted === true,
     provider: result.provider ?? described.provider,
     model: result.model ?? described.model,
+    guardLogId: Number.isInteger(result.guardLogId) ? result.guardLogId : null,
   };
 }

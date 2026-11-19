@@ -8,8 +8,12 @@
 // LangGraph is used for orchestration only: the nodes are fixed code in
 // ./askNodes/ (one module per node), the model never chooses tools, and the
 // provider is our own interface (./providers/provider.js), not a LangChain
-// model wrapper. Epic 11 inserts its guard node here and Epic 16 its
-// semantic retrieval leg.
+// model wrapper. Epic 16 adds its semantic retrieval leg here.
+//
+// Remote providers (Epic 11, NFR-019) reach the graph only as the guarded
+// wrapper from ./guard/guardedSend.js, which checks and logs every request;
+// any other provider whose describe() says remote is refused. The guard_log
+// row of the generation that is stored becomes ai_answer.guard_log_id.
 //
 // Events (streamAsk yields them; runAsk passes them to onEvent):
 //   { type: 'node', node, step, attempt }   a thinking step, as each node starts:
@@ -24,6 +28,7 @@
 // LangSmith tracing is forced off on every run so no trace ever leaves the
 // machine, whatever the environment says (NFR-027).
 import { assertProvider } from './providers/provider.js';
+import { isGuardedProvider } from './guard/guardedSend.js';
 import { NODE_STEPS } from './askNodes/context.js';
 import { retrieveNode } from './askNodes/retrieve.js';
 import { buildPromptNode } from './askNodes/buildPrompt.js';
@@ -60,6 +65,7 @@ function compile({ Annotation, StateGraph, START, END }) {
     model: last(),
     citations: last(),
     answerId: last(),
+    guardLogId: last(),
   });
   return new StateGraph(State)
     .addNode('retrieve', retrieveNode)
@@ -99,6 +105,9 @@ function checkOptions(opts) {
   const { db, provider, question, commitSha } = opts ?? {};
   if (!db || typeof db.prepare !== 'function') throw new TypeError('Ask needs an open insight.db');
   assertProvider(provider);
+  if (provider.describe()?.remote === true && !isGuardedProvider(provider)) {
+    throw new TypeError('A remote provider can only be used through the outbound guard (guardedSend)');
+  }
   if (typeof question !== 'string' || question.trim() === '') throw new TypeError('Ask needs a question');
   if (typeof commitSha !== 'string' || commitSha === '') throw new TypeError('Ask needs the current commit');
 }

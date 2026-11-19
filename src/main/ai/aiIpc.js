@@ -16,6 +16,13 @@
 //   the repo path redacted. Downloads are by registry id only; a URL or
 //   anything not in the registry is refused before it reaches the downloader
 //   (NFR-027).
+// - Remote providers (OpenRouter, Direct API, a non-loopback Ollama endpoint)
+//   are never called directly: when one is active, Ask gets the guarded
+//   wrapper from guardedSend.providerFor (epic 11 GUARD-004, NFR-019), bound
+//   to the Ask's database so guard_log is written there. Guard decisions that
+//   need the user (warn, "ask before each request") go to the injected
+//   confirmSend(request, { requestId, sender }); without one, such requests
+//   are not sent.
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { IPC } from '../../shared/ipcChannels.js';
@@ -69,6 +76,9 @@ function redact(text, hidden) {
  * @param {() => number} [deps.tokenBudget]
  * @param {() => string} [deps.newRequestId]
  * @param {(fn: () => void) => void} [deps.defer]  runs the Ask after the start reply has gone out
+ * @param {ReturnType<import('./guard/guardedSend.js').createGuardedSend>} [deps.guardedSend]  the only way to a remote provider
+ * @param {(request: object, context: {requestId: string, sender: object}) => Promise<string>} [deps.confirmSend]
+ *        answers a guard confirmation: send_redacted | send_anyway | cancel
  */
 export function createAiHandlers({
   modelStore,
@@ -83,6 +93,8 @@ export function createAiHandlers({
   tokenBudget = () => DEFAULT_SNIPPET_BUDGET,
   newRequestId = () => `ask-${crypto.randomUUID()}`,
   defer = (fn) => setImmediate(fn),
+  guardedSend = null,
+  confirmSend = null,
 } = {}) {
   if (!modelStore || typeof modelStore.listModels !== 'function' || !modelStore.registry) {
     throw new TypeError('createAiHandlers needs the model store');
@@ -216,8 +228,22 @@ export function createAiHandlers({
     return { ok: true, question, scope };
   }
 
-  /** The active provider, or a failure explaining why it can't answer yet. */
+  const remoteActive = () => {
+    if (guardedSend) return guardedSend.isRemoteActive();
+    const id = providerSettings.getActiveProvider();
+    return id !== PROVIDER_IDS.EMBEDDED && id !== PROVIDER_IDS.OLLAMA;
+  };
+
+  /**
+   * The active provider, or a failure explaining why it can't answer yet. A
+   * remote provider is returned as { remote: true }: runOne builds its guarded
+   * wrapper once the Ask's database is open.
+   */
   function activeProvider() {
+    if (remoteActive()) {
+      if (!guardedSend) return fail('remote_unavailable', 'Remote providers are not available yet. Choose a local provider in Settings → LLM Provider.');
+      return { ok: true, remote: true };
+    }
     const id = providerSettings.getActiveProvider();
     if (id === PROVIDER_IDS.OLLAMA) {
       if (!providerSettings.getOllamaModel()) {
@@ -241,7 +267,7 @@ export function createAiHandlers({
     return { ok: true, provider: providers.embedded };
   }
 
-  async function runOne(requestId, entry, repo, question, scope, provider) {
+  async function runOne(requestId, entry, repo, question, scope, chosen) {
     const hidden = [repo.path];
     const emit = (event) => {
       if (entry.detached) return;
@@ -262,6 +288,17 @@ export function createAiHandlers({
           type: 'error',
           error: { code: 'no_database', message: 'This repository has no analysis data yet. Wait for the analysis to finish, then ask again.' },
         });
+        return;
+      }
+      const provider = chosen.remote
+        ? guardedSend.providerFor({
+            db,
+            requestKind: 'ask',
+            confirm: typeof confirmSend === 'function' ? (request) => confirmSend(request, { requestId, sender: entry.sender }) : undefined,
+          })
+        : chosen.provider;
+      if (!provider) {
+        emit({ type: 'error', error: { code: 'provider_changed', message: 'The provider changed while starting. Ask again.' } });
         return;
       }
       const outcome = await runAsk({
@@ -418,7 +455,9 @@ export function createAiHandlers({
     /** PROVIDER_RUNTIME_STATUS: the active provider and the embedded runtime (backend in use, cpuOnly). */
     async runtimeStatus() {
       const active = providerSettings.getActiveProvider();
-      const described = (active === PROVIDER_IDS.OLLAMA ? providers.ollama : providers.embedded).describe();
+      const described =
+        (guardedSend?.isRemoteActive() ? guardedSend.describe() : null) ??
+        (active === PROVIDER_IDS.OLLAMA ? providers.ollama : providers.embedded).describe();
       let status = null;
       try {
         status = await providers.embedded.status();
@@ -460,7 +499,7 @@ export function createAiHandlers({
       const requestId = newRequestId();
       const entry = { senderId: sender?.id, sender, controller: new AbortController(), ended: false, detached: false };
       asks.set(requestId, entry);
-      defer(() => runOne(requestId, entry, repo, checked.question, checked.scope, chosen.provider));
+      defer(() => runOne(requestId, entry, repo, checked.question, checked.scope, chosen));
       return { ok: true, requestId };
     },
 
