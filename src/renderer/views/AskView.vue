@@ -15,6 +15,7 @@ import {
   ASK_STARTERS, stepLabel, citationChip, groundingFooter, followUps, downloadLabel, defaultModel, findModel,
   shortModelName, SMALL_MODEL_ID,
 } from '../lib/askModel.js';
+import { answerGuardLogId } from '../lib/guardLogModel.js';
 
 const store = useInsightStore();
 const S = store.state;
@@ -74,6 +75,8 @@ const msgs = computed(() =>
       streaming: m.status === 'streaming',
       stopped: m.status === 'cancelled',
       foot: m.status === 'done' ? groundingFooter(m) : '',
+      // FR-074: remote answers link to their guard_log entry; local answers have none.
+      sentLogId: answerGuardLogId(m),
     };
   }),
 );
@@ -97,6 +100,7 @@ const onKey = (e) => {
 const send = () => ask.send();
 const stop = () => ask.stop();
 const clearScope = () => { ask.scope = null; };
+const openSent = (id) => store.go('settings', { guardLogSel: id });
 const toSettings = () => store.go('settings', { ptab: isOllama.value ? 'ollama' : 'embedded' });
 
 // Prototype componentDidUpdate: keep the chat scrolled to the bottom as it grows.
@@ -157,7 +161,10 @@ watch(
             <div v-if="m.chips.length" style="display:flex;flex-wrap:wrap;gap:5px">
               <button v-for="c in m.chips" :key="c.key" data-test="ask-cite" :data-valid="String(c.valid)" :title="c.tip" :style="c.style" @click="c.pick"><span :class="'mdi ' + (c.valid ? 'mdi-code-tags' : 'mdi-alert-circle-outline')"></span>{{ c.label }}</button>
             </div>
-            <span v-if="m.foot" data-test="ask-footer" style="font-size:.62rem;color:var(--om-text-muted)">{{ m.foot }} · verify before acting</span>
+            <div v-if="m.foot || m.sentLogId" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+              <span v-if="m.foot" data-test="ask-footer" style="font-size:.62rem;color:var(--om-text-muted)">{{ m.foot }} · verify before acting</span>
+              <button v-if="m.sentLogId" data-test="ask-what-was-sent" title="Open this request in Settings → What was sent" @click="openSent(m.sentLogId)" style="display:flex;align-items:center;gap:4px;border:none;background:transparent;padding:0;font-family:inherit;font-size:.62rem;color:var(--om-tone-blue-fg);cursor:pointer;text-decoration:underline"><span class="mdi mdi-shield-search"></span>What was sent</button>
+            </div>
           </div>
           <div v-else-if="m.kind === 'error'" data-test="ask-error" :data-kind="m.errorKind" style="display:flex;flex-direction:column;gap:10px;padding:12px 14px;border:1px solid var(--om-tone-red-border);background:var(--om-tone-red-bg);border-radius:6px;max-width:520px">
             <div style="display:flex;gap:8px;align-items:flex-start">

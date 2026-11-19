@@ -15,6 +15,7 @@ import { localBadge } from '../lib/localAiModel.js';
 import { privacyBadge, privacyModeFromState, privacyPanels } from '../lib/privacyModel.js';
 import LocalEmbeddedPane from '../components/settings/LocalEmbeddedPane.vue';
 import LocalOllamaPane from '../components/settings/LocalOllamaPane.vue';
+import WhatWasSentSection from '../components/settings/WhatWasSentSection.vue';
 import OmButton from '../components/ds/OmButton.vue';
 import OmBadge from '../components/ds/OmBadge.vue';
 import OmPrototypeBanner from '../components/ds/OmPrototypeBanner.vue';
@@ -301,6 +302,8 @@ const knobStyle = (t) => ({ position: 'absolute', top: '2px', left: t.kl, width:
           </div>
         </div>
       </div>
+
+      <WhatWasSentSection />
 
       <div data-settings-analysis style="display:flex;flex-direction:column;gap:12px">
         <span style="font-size:.95rem;font-weight:600;color:var(--om-text-strong)">Analysis</span>

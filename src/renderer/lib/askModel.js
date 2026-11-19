@@ -146,7 +146,7 @@ export const userMessage = (text, scope) => ({ kind: 'user', id: nextId(), text,
 /** An AI answer message (streaming, done, cancelled). */
 export const answerMessage = (over = {}) => ({
   kind: 'ai', id: nextId(), status: 'streaming', text: '', steps: [], citations: [], attempt: 1,
-  filesRead: null, linesRead: null, provider: null, model: null, fromHistory: false, ...over,
+  filesRead: null, linesRead: null, provider: null, model: null, guardLogId: null, fromHistory: false, ...over,
 });
 
 /** An error message for one of the screen's error states. */
@@ -162,7 +162,7 @@ export function historyToMessages(history) {
     userMessage(a.question),
     answerMessage({
       status: 'done', text: a.answerMd ?? '', citations: a.citations ?? [], provider: a.provider, model: a.model,
-      answerId: a.id, fromHistory: true,
+      answerId: a.id, guardLogId: a.guardLogId ?? null, fromHistory: true,
     }),
   ]);
 }

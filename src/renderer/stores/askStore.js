@@ -8,7 +8,7 @@ import { defineStore } from 'pinia';
 import { computed, reactive, ref } from 'vue';
 import {
   startAsk, cancelAsk, onAskEvent, fetchAskHistory, fetchModels, fetchProviderSettings,
-  downloadModel, selectModel, onModelDownloadEvent, fetchFileContent,
+  downloadModel, selectModel, onModelDownloadEvent, fetchFileContent, fetchGuardLogIdForAnswer,
 } from '../data/insightData.js';
 import {
   answerMessage, errorMessage, userMessage, historyToMessages, modelPill, needsModelDownload,
@@ -104,6 +104,7 @@ export const useAskStore = defineStore('ask', () => {
         running.value = null;
         const cite = answer.citations.find((c) => c.isValid);
         if (cite) pickCite(cite);
+        linkGuardLog(answer);
         break;
       }
       case 'cancelled': {
@@ -126,6 +127,16 @@ export const useAskStore = defineStore('ask', () => {
       default:
         break;
     }
+  }
+
+  /**
+   * FR-074 (GUARD-008): a fresh answer's guard_log entry, for its "What was
+   * sent" link. Remote answers have one; local answers resolve to null.
+   */
+  async function linkGuardLog(answer) {
+    if (!Number.isSafeInteger(answer.answerId)) return;
+    const id = await fetchGuardLogIdForAnswer(answer.answerId);
+    if (Number.isSafeInteger(id) && id > 0) answer.guardLogId = id;
   }
 
   /** FR-063: asks a question, optionally scoped to one file (FR-066). */
