@@ -1,0 +1,79 @@
+// Rebuild from empty when the exclusions change (epic 15 FR-095, epic 14
+// TREND-001).
+//
+// Extract files is incremental: a blob already in raw_blob is reused, and
+// earlier commits' rows stay in the database. That is only sound while every
+// run applies the same exclusions. A run whose exclusion set differs from the
+// previous run's (pipeline_run.exclusions of the latest run, whatever its
+// status) therefore starts from an empty database, so paths the new list
+// excludes leave no raw_* row behind, and paths it no longer excludes are
+// extracted in full.
+//
+// Main already removes the repo's data folder when the saved list differs
+// from the last *completed* run's (src/main/repo/openRepo.js). This is the
+// worker's own guard: it also covers a failed or cancelled run with another
+// list, and any caller that starts a run without going through main.
+import { exclusionsKey } from '../shared/files/pathExclusions.js';
+
+/**
+ * The exclusion patterns the latest pipeline_run applied, or null when the
+ * database has no run yet (or the stored value is unreadable).
+ *
+ * @param {import('better-sqlite3').Database} db
+ * @returns {string[]|null}
+ */
+export function previousRunExclusions(db) {
+  const row = db.prepare('SELECT exclusions FROM pipeline_run ORDER BY id DESC LIMIT 1').get();
+  if (!row) return null;
+  try {
+    const list = JSON.parse(row.exclusions);
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+}
+
+/** True when a previous run exists and applied a different exclusion set. */
+export function exclusionsChangedSinceLastRun(db, exclusions) {
+  const previous = previousRunExclusions(db);
+  return previous !== null && exclusionsKey(previous) !== exclusionsKey(exclusions);
+}
+
+/**
+ * Empties every data table, leaving the schema and schema_meta in place: the
+ * same state as a freshly created insight.db. One transaction; foreign keys are
+ * deferred to commit, by which point every table is empty. FTS5 shadow tables
+ * are left to their virtual table, which is cleared with 'delete-all'.
+ *
+ * @param {import('better-sqlite3').Database} db
+ */
+export function clearAnalysisData(db) {
+  const tables = db
+    .prepare("SELECT name, type FROM pragma_table_list WHERE schema = 'main' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'")
+    .all();
+  const plain = tables.filter((t) => t.type === 'table' && t.name !== 'schema_meta').map((t) => t.name);
+  const virtual = tables
+    .filter((t) => t.type === 'virtual')
+    .map((t) => ({ name: t.name, sql: db.prepare("SELECT sql FROM sqlite_schema WHERE name = ?").get(t.name)?.sql ?? '' }))
+    .filter((t) => /\busing\s+fts5\b/i.test(t.sql))
+    .map((t) => t.name);
+  const quote = (name) => `"${name.replace(/"/g, '""')}"`;
+  db.transaction(() => {
+    db.pragma('defer_foreign_keys = ON');
+    for (const name of plain) db.prepare(`DELETE FROM ${quote(name)}`).run();
+    for (const name of virtual) db.prepare(`INSERT INTO ${quote(name)}(${quote(name)}) VALUES ('delete-all')`).run();
+  })();
+}
+
+/**
+ * Clears the database when `exclusions` differ from the previous run's.
+ * Returns true when it did.
+ *
+ * @param {import('better-sqlite3').Database} db
+ * @param {string[]} exclusions  the run's normalised patterns
+ */
+export function rebuildIfExclusionsChanged(db, exclusions) {
+  if (!exclusionsChangedSinceLastRun(db, exclusions)) return false;
+  clearAnalysisData(db);
+  return true;
+}

@@ -33,6 +33,10 @@
 // STAGE_COMPLETED only; nothing is stored for it (no schema change), so a stage
 // that needs it after the run also writes a warning note.
 //
+// Before the run row is written, a run whose exclusions differ from the
+// latest pipeline_run's empties the database first (src/worker/exclusionsRebuild.js,
+// FR-095): extraction reuses stored blobs, which is only sound under one list.
+//
 // Events posted, in order, all carrying `runId`, `repoId` and `commitSha`:
 //   RUN_STARTED     { stages: [{ id, label }] }
 //   STAGE_STARTED   { stage, label }
@@ -44,6 +48,7 @@
 //   RUN_FAILED      { stage, error }
 import { WORKER_MSG } from '../shared/ipcChannels.js';
 import { createPathMatcher, normalisePatterns } from '../shared/files/pathExclusions.js';
+import { rebuildIfExclusionsChanged } from './exclusionsRebuild.js';
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 
@@ -145,6 +150,10 @@ export function runPipeline({ db, stages, post = () => {}, startRun, requestAi =
     runDone: db.prepare("UPDATE pipeline_run SET status = 'done', finished_at = ? WHERE id = ?"),
     runFailed: db.prepare("UPDATE pipeline_run SET status = 'failed', finished_at = ?, error = ? WHERE id = ?"),
   };
+
+  // Extraction is incremental (TREND-001), so a run whose exclusions differ
+  // from the previous run's starts from an empty database (FR-095).
+  rebuildIfExclusionsChanged(db, exclusions);
 
   // Run start: snapshot (idempotent per commit), run row and one pending row
   // per registered stage, in one transaction.

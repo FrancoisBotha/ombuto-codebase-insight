@@ -24,11 +24,21 @@
 //      vendored blobs are never parsed, so they get neither;
 //   4. writes one raw_tree_entry row per path → blob.
 //
-// raw_fingerprint and raw_todo are keyed by blob_sha. A blob that already has
-// raw_fingerprint rows from an earlier run is not fingerprinted (or
-// TODO-scanned) again: its content is immutable, so its rows still hold. A
-// blob shorter than one fingerprint window has no fingerprints and is simply
-// re-scanned, which is cheap.
+// Incremental extraction (epic 14 FR-087, TREND-001): a blob whose sha is
+// already in raw_blob is neither read with cat-file nor parsed again. Its
+// content is immutable, so its raw_blob, raw_blob_content, raw_symbol,
+// raw_function, raw_import, raw_fingerprint and raw_todo rows still hold; the
+// new commit reuses them through its raw_tree_entry rows, and they count
+// towards rows_written exactly as a fresh parse would, so the figure matches a
+// full run from an empty database. Only new or changed blobs are fetched and
+// parsed. Stored rows describe the blob as first seen: language and the
+// generated flag come from the paths it had then. A run whose exclusions
+// differ from the previous run's starts from an empty database
+// (src/worker/exclusionsRebuild.js), so reuse never crosses exclusion sets.
+//
+// raw_fingerprint and raw_todo are keyed by blob_sha. A parsed blob that already has
+// raw_fingerprint rows (from an interrupted earlier run, say) is not
+// fingerprinted (or TODO-scanned) again: its rows still hold.
 //
 // Exclusions (epic 15, FR-094, NFR-025): paths matching `ctx.isExcluded` are
 // dropped straight after ls-tree, before cat-file, so their contents are never
@@ -44,8 +54,6 @@
 // blob's symbols and imports are replaced wholesale, so re-running for the same commit
 // yields identical rows and no duplicate FTS entries.
 //
-// Every run is a full extract (epic 1 §3); re-using blobs already in raw_blob
-// across commits is incremental extraction, which arrives in epic 14.
 import { runGitSync as defaultRunGitSync } from '../../shared/git/gitRunner.js';
 import { languageForPath } from '../../shared/files/languageByExtension.js';
 import { countLines, isBinaryContent, isGenerated } from '../../shared/files/fileHeuristics.js';
@@ -246,6 +254,16 @@ export function runExtractFiles(ctx, deps = {}) {
     insertFingerprint: db.prepare('INSERT OR IGNORE INTO raw_fingerprint (blob_sha, hash, start_line, end_line) VALUES (?, ?, ?, ?)'),
     deleteTodos: db.prepare('DELETE FROM raw_todo WHERE blob_sha = ?'),
     insertTodo: db.prepare('INSERT OR IGNORE INTO raw_todo (blob_sha, line, tag, text) VALUES (?, ?, ?, ?)'),
+    // Incremental extraction: a known blob's stored rows, counted as a fresh parse would write them.
+    storedRows: db.prepare(`
+      SELECT 1
+        + (SELECT count(*) FROM raw_blob_content WHERE blob_sha = @sha)
+        + (SELECT count(*) FROM raw_symbol WHERE blob_sha = @sha)
+        + (SELECT count(*) FROM raw_function WHERE blob_sha = @sha)
+        + (SELECT count(*) FROM raw_import WHERE blob_sha = @sha)
+        + (SELECT count(*) FROM raw_fingerprint WHERE blob_sha = @sha)
+        + (SELECT count(*) FROM raw_todo WHERE blob_sha = @sha) AS n
+      FROM raw_blob WHERE blob_sha = @sha`),
   };
 
   /** Replaces a blob's fingerprints and TODOs and returns the row count. */
@@ -330,13 +348,29 @@ export function runExtractFiles(ctx, deps = {}) {
     else blobs.set(e.sha, { sha: e.sha, size: e.size ?? 0, paths: [e.path] });
   }
   for (const b of blobs.values()) b.paths.sort();
-  const toFetch = [...blobs.values()];
+
+  // 3a. Blobs already in raw_blob are reused as stored (incremental extraction):
+  //     no cat-file, no parse.
+  const toFetch = [];
   let done = 0;
+  for (const b of blobs.values()) {
+    const stored = q.storedRows.get({ sha: b.sha });
+    if (stored) {
+      rows += stored.n;
+      done += b.paths.length;
+    } else {
+      toFetch.push(b);
+    }
+  }
   // Progress is posted over IPC, so report about every 1% of files (at least every blob on small repos).
   const progressStep = Math.max(1, Math.floor(total / 100));
   let lastReported = 0;
+  if (done > 0) {
+    lastReported = done;
+    progress({ done, total, unit: 'files', message: `Reused ${done} unchanged files; parsing ${total - done}` });
+  }
 
-  // 3. Content in size-bounded batches, parsed as it arrives.
+  // 3b. New or changed blobs: content in size-bounded batches, parsed as it arrives.
   for (const batch of planBatches(toFetch, batchBytes)) {
     const input = `${batch.map((b) => b.sha).join('\n')}\n`;
     const batchSize = batch.reduce((n, b) => n + b.size, 0);
