@@ -20,6 +20,8 @@
 // Every helper tolerates a missing bridge (unit tests, a plain browser tab in
 // dev, no repository open) by resolving to an empty/"not available" value
 // instead of throwing.
+import { HISTORY_RANGE_OPTIONS } from '../../shared/history/historyWindow.js';
+
 const bridge = () => (typeof window !== 'undefined' && window.insight) || null;
 
 // --- Welcome + Indexing: IPC through the preload bridge ------------------------
@@ -516,6 +518,76 @@ export async function saveSecretScan(enabled) {
   try {
     const value = await api.setSecretScan(enabled);
     return typeof value === 'boolean' ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+// --- Branch switch and Settings → Analysis history range (epic 14 FR-091, FR-092) ---
+
+/**
+ * FR-091: Analyse Branch — incremental re-analysis of the open repo at its
+ * current HEAD. Resolves to the open result ({ ok: true, repo, incremental, … })
+ * or { ok: false, reason, message } (busy, no repo, no bridge).
+ */
+export async function reanalyseRepo() {
+  const fn = bridge()?.repo?.reanalyse;
+  if (typeof fn !== 'function') return { ok: false, reason: 'no-bridge', message: NO_BRIDGE };
+  try {
+    return (await fn()) ?? { ok: false, reason: 'no-response', message: 'No response from the application.' };
+  } catch (err) {
+    return { ok: false, reason: 'error', message: `Could not re-analyse the repository: ${err?.message ?? err}` };
+  }
+}
+
+/** FR-091: HEAD moved while the app was in the background; returns an unsubscribe function. */
+export const onHeadChanged = (callback) => bridge()?.repo?.onHeadChanged?.(callback) ?? (() => {});
+
+/** FR-091: "Auto re-analyse on branch switch"; off unless main says on (no bridge or an IPC error also reads as off). */
+export async function getAutoReanalyse() {
+  const api = bridge()?.settings;
+  if (typeof api?.autoReanalyse !== 'function') return false;
+  try {
+    return (await api.autoReanalyse()) === true;
+  } catch {
+    return false;
+  }
+}
+
+/** Saves the switch in main; resolves to the stored boolean, or null when it could not be saved. */
+export async function saveAutoReanalyse(enabled) {
+  const api = bridge()?.settings;
+  if (typeof api?.setAutoReanalyse !== 'function') return null;
+  try {
+    const value = await api.setAutoReanalyse(enabled);
+    return typeof value === 'boolean' ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+export { HISTORY_RANGE_OPTIONS };
+const HISTORY_RANGE_VALUES = HISTORY_RANGE_OPTIONS.map((o) => o.value);
+
+/** FR-092: the git history range ('all' | '24' | '12' | '6' | '3'); 'all' without a bridge or on an error. */
+export async function getHistoryRange() {
+  const api = bridge()?.settings;
+  if (typeof api?.historyRange !== 'function') return 'all';
+  try {
+    const value = await api.historyRange();
+    return HISTORY_RANGE_VALUES.includes(value) ? value : 'all';
+  } catch {
+    return 'all';
+  }
+}
+
+/** Saves the range in main (the pipeline applies it from the next run); the stored value, or null. */
+export async function saveHistoryRange(range) {
+  const api = bridge()?.settings;
+  if (typeof api?.setHistoryRange !== 'function') return null;
+  try {
+    const value = await api.setHistoryRange(range);
+    return HISTORY_RANGE_VALUES.includes(value) ? value : null;
   } catch {
     return null;
   }

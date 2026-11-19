@@ -22,6 +22,9 @@
 // score and each sub-score (green better, red worse), and the Since Last
 // Snapshot card with the new and resolved risks; with a single snapshot the
 // card says trends start from the first analysed snapshot (no back-fill).
+// Branch switch (epic 14 FR-091): with a repository open but no snapshot for
+// HEAD, the empty state reads "This branch hasn't been analysed" with Analyse
+// Branch (incremental re-analysis); a HEAD change on window focus re-reads it.
 import { computed, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
@@ -83,8 +86,9 @@ onMounted(() => {
   repo.ensureRun?.();
   load();
 });
-// FR-033: fill in as stages finish (and once more when the run ends).
-watch(() => [sig.value.ready, repo.run.status, repo.repo?.repoId], () => load());
+// FR-033: fill in as stages finish (and once more when the run ends), and
+// re-read when HEAD moves to another commit (epic 14 FR-091).
+watch(() => [sig.value.ready, repo.run.status, repo.repo?.repoId, repo.repo?.headSha], () => load());
 
 // --- header --------------------------------------------------------------------
 
@@ -180,7 +184,15 @@ watch(() => [repo.repo?.repoId, repo.repo?.headSha], () => activity.load(ACTIVIT
 
 const goReport = () => store.go('report');
 const goHotspots = () => store.go('hotspots');
-const analyse = () => (repo.repo ? repo.refresh() : store.go('welcome'));
+// Epic 14 FR-091: HEAD on a branch or commit with no snapshot. Analyse Branch
+// starts an incremental re-analysis (only new blobs and commits are read).
+const analyse = () => (repo.repo ? repo.reanalyse() : store.go('welcome'));
+const headLabel = computed(() => {
+  const r = repo.repo;
+  if (!r) return '';
+  const sha = (r.headSha || '').slice(0, 7);
+  return r.branch ? (sha ? `${r.branch} @ ${sha}` : r.branch) : sha ? `detached HEAD @ ${sha}` : '';
+});
 </script>
 
 <template>
@@ -311,10 +323,11 @@ const analyse = () => (repo.repo ? repo.refresh() : store.go('welcome'));
     <div style="max-width:440px;display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center">
       <div style="width:52px;height:52px;border-radius:999px;background:var(--om-inset);display:flex;align-items:center;justify-content:center"><span class="mdi mdi-chart-box-outline" style="font-size:1.6rem;color:var(--om-text-muted)"></span></div>
       <template v-if="repo.repo">
-        <div style="font-size:1.1rem;font-weight:600;color:var(--om-text-strong)">This commit hasn’t been reported yet.</div>
-        <div style="font-size:.82rem;color:var(--om-text-muted);line-height:1.55;text-wrap:pretty">The health score, hotspots and risks are computed by the Load reporting stage. Run the analysis to fill in the Overview.</div>
-        <OmButton variant="primary" icon="play" @click="analyse">Analyse</OmButton>
-        <span style="font-size:.68rem;color:var(--om-text-placeholder)">Press <span style="font-family:var(--font-mono)">⌘R</span> to analyse</span>
+        <div data-test="ov-branch-empty" style="font-size:1.1rem;font-weight:600;color:var(--om-text-strong)">This branch hasn’t been analysed</div>
+        <div v-if="headLabel" data-test="ov-branch-head" style="font-family:var(--font-mono);font-size:.72rem;color:var(--om-text-label)"><span class="mdi mdi-source-branch"></span> {{ headLabel }}</div>
+        <div style="font-size:.82rem;color:var(--om-text-muted);line-height:1.55;text-wrap:pretty">HEAD is on a commit with no snapshot yet. Analyse it to see its health score, hotspots and risks — only new files and commits are read.</div>
+        <OmButton variant="primary" icon="play" :disabled="repo.busy" @click="analyse">Analyse Branch</OmButton>
+        <span style="font-size:.68rem;color:var(--om-text-placeholder)">Turn on “Auto re-analyse on branch switch” in Settings to do this automatically.</span>
       </template>
       <template v-else>
         <div style="font-size:1.1rem;font-weight:600;color:var(--om-text-strong)">No repository is open.</div>

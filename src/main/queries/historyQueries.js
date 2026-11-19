@@ -49,8 +49,12 @@ export const TIMELINE_WEEKS = 26;
  *
  * @param {import('better-sqlite3').Database} db
  * @param {string} commitSha
+ * Also reports the analysed window: `historySince` (raw_snapshot.history_since,
+ * null = full history) and `headCommittedAt` (null without a snapshot).
+ *
  * @returns {{commitSha: string, available: boolean, reason: 'shallow'|'git_error'|'not_analysed'|null,
- *            message: string|null, stageStatus: string|null}}
+ *            message: string|null, stageStatus: string|null, historySince: number|null,
+ *            headCommittedAt: number|null}}
  */
 export function getHistoryStatus(db, commitSha) {
   const stage = db
@@ -61,12 +65,17 @@ export function getHistoryStatus(db, commitSha) {
        ORDER BY r.id DESC LIMIT 1`,
     )
     .get(commitSha);
+  // The analysed history window (epic 14 FR-092): the period selects disable
+  // periods that start before history_since (NULL = full history).
+  const snapshot = db.prepare('SELECT committed_at, history_since FROM raw_snapshot WHERE commit_sha = ?').get(commitSha);
   const result = (available, reason, message) => ({
     commitSha,
     available,
     reason,
     message: message ?? null,
     stageStatus: stage?.status ?? null,
+    historySince: snapshot?.history_since ?? null,
+    headCommittedAt: snapshot?.committed_at ?? null,
   });
   if (!stage) return result(false, 'not_analysed', null);
   if (stage.status === 'done') {
@@ -240,17 +249,25 @@ function clampLimit(limit) {
  * complexity are null; ownership is also null for files that were not blamed.
  * Each file also carries authorCount, busFactor, topOwnerName and topOwnerShare.
  *
+ * Period (epic 14 FR-092, the Hotspots period select): with `since` (unix
+ * seconds) churn, churn lines and fix commits count only commits committed at
+ * or after it, and the ranking is always computed. `since` is echoed back
+ * (null = the whole analysed window).
+ *
  * @param {import('better-sqlite3').Database} db
  * @param {string} commitSha
- * @param {{metric?: string, limit?: number}} [options]  unknown metric → churn_x_complexity; no limit = every file
+ * @param {{metric?: string, limit?: number, since?: number}} [options]  unknown metric → churn_x_complexity; no limit = every file
  */
 export function getHotspots(db, commitSha, options = {}) {
   const metric = HOTSPOT_METRICS.includes(options.metric) ? options.metric : DEFAULT_HOTSPOT_METRIC;
   const limit = clampLimit(options.limit);
+  const since = Number.isFinite(options.since) ? options.since : null;
   const status = getHistoryStatus(db, commitSha);
   const headAt = headCommittedAt(db, commitSha);
   const rows = db.prepare(FILE_ROWS).all(commitSha);
-  const reported = db.prepare('SELECT 1 FROM report_snapshot WHERE commit_sha = ?').get(commitSha) !== undefined;
+  // A period (the Hotspots period select) re-counts churn from `since`, so the
+  // stored churn × complexity ranking and its reasons no longer apply.
+  const reported = since === null && db.prepare('SELECT 1 FROM report_snapshot WHERE commit_sha = ?').get(commitSha) !== undefined;
   const stored = reported ? getReportHotspotRanks(db, commitSha) : new Map();
   const rankingSource = reported && metric === 'churn_x_complexity' ? 'report_hotspot' : 'computed';
 
@@ -264,10 +281,16 @@ export function getHotspots(db, commitSha, options = {}) {
     ));
   }
 
+  const inPeriod = (list) => (since === null ? list : list.filter((c) => (info.get(c.sha)?.committedAt ?? -Infinity) >= since));
+
   const files = rows.map((r) => {
     const history = status.available;
-    const churnCommits = history ? r.churn_commits : null;
-    const fixCommits = traces ? countFixes(traces.get(r.path) ?? [], info) : null;
+    const trace = traces ? inPeriod(traces.get(r.path) ?? []) : null;
+    const periodTrace = since !== null ? trace : null;
+    const churnCommits = !history ? null : periodTrace ? periodTrace.length : r.churn_commits;
+    const churnLines = !history ? null
+      : periodTrace ? periodTrace.reduce((n, c) => n + (c.linesAdded ?? 0) + (c.linesDeleted ?? 0), 0) : r.churn_lines;
+    const fixCommits = trace ? countFixes(trace, info) : null;
     const age = history ? codeAgeDays(headAt, r.last_commit_at) : null;
     // Transform leaves these NULL without history; gate anyway so a stale row never shows.
     const busFactor = history ? r.bus_factor : null;
@@ -283,7 +306,7 @@ export function getHotspots(db, commitSha, options = {}) {
       complexitySum: r.complexity_sum,
       complexityMax: r.complexity_max,
       churnCommits,
-      churnLines: history ? r.churn_lines : null,
+      churnLines,
       firstCommitAt: history ? r.first_commit_at : null,
       lastCommitAt: history ? r.last_commit_at : null,
       codeAgeDays: age,
@@ -326,6 +349,7 @@ export function getHotspots(db, commitSha, options = {}) {
     rankingSource,
     historyAvailable: status.available,
     headCommittedAt: headAt,
+    since,
     fixKeywords: [...FIX_COMMIT_KEYWORDS],
     files: ranked,
   };

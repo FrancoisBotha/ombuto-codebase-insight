@@ -15,8 +15,12 @@
 // Without git history (history:status, or the queries' historyAvailable) the
 // screen shows the shared "History unavailable" panel.
 // Out of scope: branch and tag pills, the long-lived-branch card and All
-// Branches (no refs in the schema; history is HEAD only) and the author and
-// period selects (Epic 14): '—' or disabled.
+// Branches (no refs in the schema; history is HEAD only) and the author
+// select: '—' or disabled.
+// The period select (epic 14 FR-092, TREND-007) is bound to the analysed
+// history window (history:status historySince): periods older than
+// raw_snapshot.history_since are disabled, and a chosen period reloads the
+// commit list from its start (lib/historyWindowModel.js).
 import { computed, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import {
@@ -27,6 +31,7 @@ import { createExplanationController } from '../lib/aiExplanationModel.js';
 import AiExplanationBlock from '../components/AiExplanationBlock.vue';
 import { layoutGitGraph } from '../../shared/history/gitGraph.js';
 import { historyUnavailable } from '../lib/historyModel.js';
+import { periodOptions, clampPeriod, periodSince, periodLabel } from '../lib/historyWindowModel.js';
 import {
   DASH, HEAT_COLORS, ROW_HEIGHT, statStrip, heatmapWeeks, insightCards, graphGeometry, listRows, inspectorModel,
 } from '../lib/commitHistoryModel.js';
@@ -64,13 +69,22 @@ const issue = computed(() => {
   return null;
 });
 
+// The period select, bound to the analysed history window.
+const period = ref('all');
+const periods = computed(() => periodOptions({ historySince: status.value?.historySince ?? null, headCommittedAt: status.value?.headCommittedAt ?? null }));
+const activePeriod = computed(() => clampPeriod(period.value, periods.value));
+const since = computed(() => periodSince(activePeriod.value, status.value?.headCommittedAt ?? null));
+const pickPeriod = (e) => { period.value = e.target.value; };
+
 let pageSeq = 0;
 
 async function loadPage(reset) {
   const s = ++pageSeq;
   const offset = reset ? 0 : commits.value.length;
   loadingPage.value = true;
-  const page = await fetchCommitPage({ offset, limit: PAGE_SIZE, firstParent: firstParent.value });
+  const options = { offset, limit: PAGE_SIZE, firstParent: firstParent.value };
+  if (since.value !== null) options.since = since.value;
+  const page = await fetchCommitPage(options);
   if (s !== pageSeq) return;
   loadingPage.value = false;
   const list = page?.commits ?? [];
@@ -118,7 +132,7 @@ onMounted(async () => {
   if (S.gsel) loadDetail(S.gsel);
 });
 
-watch(firstParent, () => {
+watch([firstParent, since], () => {
   if (!issue.value) loadPage(true);
 });
 watch(() => S.gsel, (sha) => loadDetail(sha));
@@ -154,7 +168,8 @@ const subtitle = computed(() => {
   if (issue.value) return 'Git history unavailable';
   if (!commits.value.length && loadingPage.value) return 'Loading history…';
   const n = total.value.toLocaleString();
-  return `${n} ${total.value === 1 ? 'commit' : 'commits'} ${firstParent.value ? 'on HEAD’s first-parent chain' : 'reachable from HEAD'} · branches ${DASH}`;
+  const inPeriod = activePeriod.value === 'all' ? '' : ` · ${periodLabel(activePeriod.value, periods.value)}`;
+  return `${n} ${total.value === 1 ? 'commit' : 'commits'} ${firstParent.value ? 'on HEAD’s first-parent chain' : 'reachable from HEAD'}${inPeriod} · branches ${DASH}`;
 });
 </script>
 
@@ -168,7 +183,9 @@ const subtitle = computed(() => {
       <button v-for="m in toggles" :key="m.k" :data-toggle="m.k" :disabled="m.disabled || !!issue" :title="m.title" @click="m.pick" :style="{ border: 'none', fontFamily: 'inherit', fontSize: '.72rem', fontWeight: 500, padding: '4px 10px', borderRadius: '4px', cursor: m.disabled ? 'not-allowed' : 'pointer', background: m.bg, color: m.fg, whiteSpace: 'nowrap' }">{{ m.l }}</button>
     </div>
     <select class="om-select om-select--md" disabled title="Author filter is not available yet"><option>All authors</option></select>
-    <select class="om-select om-select--md" disabled title="Period filter is not available yet"><option>Full history</option></select>
+    <select data-period-select class="om-select om-select--md" aria-label="Period" :value="activePeriod" :disabled="!!issue" title="List commits from this date (inside the analysed history window)" @change="pickPeriod">
+      <option v-for="o in periods" :key="o.value" :value="o.value" :disabled="o.disabled" :title="o.title">{{ o.label }}</option>
+    </select>
   </div>
   <div v-if="issue" style="flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:24px">
     <div style="max-width:440px;background:var(--om-card);border:1px solid var(--om-border);border-radius:8px">

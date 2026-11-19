@@ -330,6 +330,7 @@ ipcMain.handle(IPC.HOTSPOTS, (_e, options) =>
     getHotspots(db, repo.headSha, {
       metric: typeof options?.metric === 'string' ? options.metric : undefined,
       limit: optionalLimit(options?.limit),
+      since: optionalNumber(options?.since), // the period select (epic 14 FR-092)
     }),
   ),
 );
@@ -371,6 +372,7 @@ ipcMain.handle(IPC.COMMIT_LIST, (_e, options) =>
       offset: optionalNumber(options?.offset),
       limit: optionalNumber(options?.limit),
       firstParent: options?.firstParent === true,
+      since: optionalNumber(options?.since), // the period select (epic 14 FR-092)
     }),
   ),
 );
@@ -614,6 +616,14 @@ ipcMain.handle(IPC.SETTINGS_SECRET_SCAN_SET, (_e, enabled) => settings.setSecret
 ipcMain.handle(IPC.SETTINGS_AUTO_REANALYSE_GET, () => settings.getAutoReanalyseOnBranchSwitch());
 
 ipcMain.handle(IPC.SETTINGS_AUTO_REANALYSE_SET, (_e, enabled) => settings.setAutoReanalyseOnBranchSwitch(enabled));
+
+// --- Settings → Analysis: git history range (epic 14 FR-092) -------------------
+// App-wide, persisted with electron-store; 'all' by default and when corrupt.
+// Read at each run start and sent to the worker as historyMonths (see startRun).
+
+ipcMain.handle(IPC.SETTINGS_HISTORY_RANGE_GET, () => settings.getHistoryRange());
+
+ipcMain.handle(IPC.SETTINGS_HISTORY_RANGE_SET, (_e, range) => settings.setHistoryRange(range));
 
 // --- Ask the Codebase: models, providers and Ask (epic 10 ASK-007) -------------
 // Logic in src/main/ai/aiIpc.js. Streamed calls pass the requesting window's

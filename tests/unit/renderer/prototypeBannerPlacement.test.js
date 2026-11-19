@@ -77,33 +77,15 @@ describe('Prototype banner placement', () => {
     wrapper.unmount();
   });
 
-  it.each(['embedded', 'ollama', 'openrouter', 'cloud'])('Settings has no LLM Provider banner on the real %s pane (ASK-008, GUARD-006)', async (ptab) => {
+  // Epic 14 (TREND-007): the Analysis card lost its banner, so Settings has
+  // none on any LLM Provider tab. Only Diagrams, Share Report and
+  // Architecture C4 keep the Prototype banner.
+  it.each(['embedded', 'ollama', 'openrouter', 'cloud', 'cli'])('Settings shows no Prototype banner on the %s tab (TREND-007)', async (ptab) => {
     const pinia = createPinia();
     useInsightStore(pinia).setState({ ptab });
     const wrapper = mount(SettingsView, { global: { plugins: [pinia], directives: { hover: {} }, stubs: { Teleport: true } } });
     await nextTick();
-    const banners = wrapper.findAll(BANNER);
-    expect(banners).toHaveLength(1);
-    const html = wrapper.html();
-    expect(html.indexOf('om-prototype-banner')).toBeGreaterThan(html.indexOf('>Analysis<'));
-    wrapper.unmount();
-  });
-
-  it.each(['cli'])('Settings keeps the LLM Provider banner on the mock-backed %s tab, plus the Analysis one', async (ptab) => {
-    const pinia = createPinia();
-    useInsightStore(pinia).setState({ ptab });
-    const wrapper = mount(SettingsView, { global: { plugins: [pinia], directives: { hover: {} }, stubs: { Teleport: true } } });
-    await nextTick();
-    const banners = wrapper.findAll(BANNER);
-    expect(banners).toHaveLength(2);
-    const html = wrapper.html();
-    const idx = (s) => html.indexOf(s);
-    const [llm, analysis, appearance] = [idx('LLM Provider'), idx('>Analysis<'), idx('>Appearance<')];
-    const bannerIdx = [...html.matchAll(/om-prototype-banner/g)].map((m) => m.index);
-    expect(bannerIdx[0]).toBeGreaterThan(llm);
-    expect(bannerIdx[0]).toBeLessThan(analysis);
-    expect(bannerIdx[1]).toBeGreaterThan(analysis);
-    expect(bannerIdx[1]).toBeLessThan(appearance);
+    expect(wrapper.findAll(BANNER)).toHaveLength(0);
     wrapper.unmount();
   });
 });

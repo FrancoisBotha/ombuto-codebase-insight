@@ -30,7 +30,10 @@
 // cancels and provider errors show inline. The computed ranking reason
 // (report_hotspot.reason) and the metric cells sit outside the AI block and are
 // never replaced by AI text.
-// Out of scope here: the period select (Epic 14; analysis uses full history).
+// The period select (epic 14 FR-092, TREND-007) is bound to the analysed
+// history window (history:status historySince): periods older than
+// raw_snapshot.history_since are disabled, and a chosen period re-ranks with
+// churn and fix commits counted from its start (lib/historyWindowModel.js).
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import {
@@ -42,6 +45,7 @@ import {
   HOTSPOT_VIEW_METRICS, buildHotspotTreemap, formatCodeAge, formatMetricValue, resolveHotspotMetric,
 } from '../lib/hotspotTreemap.js';
 import { HISTORY_UNAVAILABLE, historyUnavailable } from '../lib/historyModel.js';
+import { periodOptions, clampPeriod, periodSince, periodLabel } from '../lib/historyWindowModel.js';
 import { ownershipCells, topAuthorBars } from '../lib/ownershipModel.js';
 import { EXPLAIN_REQUEST, createHotspotExplainer, explainBlock, isExplainShortcut } from '../lib/explainModel.js';
 import OmButton from '../components/ds/OmButton.vue';
@@ -72,16 +76,27 @@ const issue = computed(() =>
 
 const metric = computed(() => (historyOff.value ? COMPLEXITY : resolveHotspotMetric(S.metric)));
 
+// The period select, bound to the analysed history window.
+const period = ref('all');
+const headAt = computed(() => status.value?.headCommittedAt ?? res.value?.headCommittedAt ?? null);
+const periods = computed(() => periodOptions({ historySince: status.value?.historySince ?? null, headCommittedAt: headAt.value }));
+const activePeriod = computed(() => (historyOff.value ? 'all' : clampPeriod(period.value, periods.value)));
+const periodText = computed(() => periodLabel(activePeriod.value, periods.value));
+const pickPeriod = (e) => { period.value = e.target.value; };
+
 let seq = 0;
 let requested = null;
+let requestedSince = null;
 
 async function load() {
   const s = ++seq;
   const key = metric.value.key;
+  const since = periodSince(activePeriod.value, headAt.value);
   requested = key;
+  requestedSince = since;
   let r = null;
   try {
-    r = await fetchHotspots({ metric: key });
+    r = await fetchHotspots(since === null ? { metric: key } : { metric: key, since });
   } catch {
     r = null;
   }
@@ -172,6 +187,7 @@ function onKey(e) {
 
 let started = false;
 watch(() => metric.value.key, (key) => { if (started && key !== requested) load(); });
+watch(activePeriod, (p) => { if (started && periodSince(p, headAt.value) !== requestedSince) load(); });
 watch(selPath, (p) => { explainer.select(p); loadTimeline(p); loadOwnership(p); loadCochange(p); takeRequest(); });
 watch(() => S.explain, takeRequest);
 onMounted(() => window.addEventListener('keydown', onKey));
@@ -239,14 +255,17 @@ const hs = computed(() => {
   const ownOff = off || O?.historyAvailable === false;
   const [authorsCell, ownerCell, busCell] = ownershipCells(O, { historyOff: ownOff })
     .map(({ missing, ...c }) => ({ ...c, small: missing }));
+  // The timeline query covers the whole window; within a period the ranking's
+  // own (period) churn and fix commits are shown instead.
+  const windowed = activePeriod.value !== 'all' ? sf : src;
   const cells = [
-    { k: 'Churn', v: hv(src.churnCommits), u: 'commits · all history' },
+    { k: 'Churn', v: hv(windowed.churnCommits), u: `commits · ${periodText.value}` },
     { k: 'Complexity', v: num(src.complexitySum), u: 'cyclomatic' },
     { k: 'Lines', v: num(src.loc), u: 'LOC' },
     { k: 'Code age', v: hv(src.codeAgeDays, formatCodeAge), u: 'since last change' },
     authorsCell,
     ownerCell,
-    { k: 'Fix commits', v: hv(src.fixCommits), u: 'heuristic', tip: fixTip },
+    { k: 'Fix commits', v: hv(windowed.fixCommits), u: 'heuristic', tip: fixTip },
     busCell,
     {
       k: 'Fix ratio',
@@ -310,12 +329,14 @@ const hs = computed(() => {
   <div style="display:flex;align-items:center;gap:12px;padding:10px 20px;border-bottom:1px solid var(--om-border);flex-shrink:0;flex-wrap:wrap">
     <div style="display:flex;flex-direction:column;gap:2px;margin-right:auto">
       <div style="font-size:1.05rem;font-weight:600;color:var(--om-text-strong)">Hotspots &amp; History</div>
-      <div style="font-family:var(--font-mono);font-size:.7rem;color:var(--om-text-muted)">Area = lines of code · colour = {{ hs.metricLabel }} · all history</div>
+      <div data-test="hs-subtitle" style="font-family:var(--font-mono);font-size:.7rem;color:var(--om-text-muted)">Area = lines of code · colour = {{ hs.metricLabel }} · {{ periodText }}</div>
     </div>
     <div style="display:flex;gap:2px;padding:2px;border-radius:6px;background:var(--om-inset);border:1px solid var(--om-border)">
       <button v-for="m in hs.metricTabs" :key="m.id" data-test="hs-metric" :data-metric="m.id" :disabled="m.disabled" :title="m.title" @click="m.pick" :style="{ border: 'none', fontFamily: 'inherit', fontSize: '.74rem', fontWeight: 500, padding: '5px 10px', borderRadius: '4px', cursor: m.disabled ? 'not-allowed' : 'pointer', opacity: m.disabled ? 0.45 : 1, background: m.bg, color: m.fg, whiteSpace: 'nowrap' }">{{ m.label }}</button>
     </div>
-    <select class="om-select om-select--md" disabled title="Analysis uses the full history"><option>All history</option></select>
+    <select data-period-select class="om-select om-select--md" aria-label="Period" :value="activePeriod" :disabled="!!hs.issue" :title="hs.issue ? NO_HISTORY : 'Count churn and fix commits from this date (inside the analysed history window)'" @change="pickPeriod">
+      <option v-for="o in periods" :key="o.value" :value="o.value" :disabled="o.disabled" :title="o.title">{{ o.label }}</option>
+    </select>
   </div>
   <div v-if="hs.issue" data-test="hs-no-history" data-hotspots-history style="padding:6px 20px;border-bottom:1px solid var(--om-border);display:flex;flex-direction:column;gap:2px;flex-shrink:0">
     <HistoryUnavailable compact :title="hs.issue.title" :reason="hs.issue.reason" />

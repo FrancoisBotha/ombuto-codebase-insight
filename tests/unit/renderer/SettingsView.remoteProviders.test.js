@@ -354,13 +354,12 @@ describe('Settings → remote providers and the outbound guard (GUARD-006)', () 
   });
 
   describe('Prototype banner', () => {
-    // LCLI-006: the Local CLI pane is real too, so no LLM Provider pane has one.
-    it.each(['openrouter', 'cloud', 'cli'])('is gone from the real %s pane (only the Analysis one is left)', async (ptab) => {
+    // LCLI-006: the Local CLI pane is real too, so no LLM Provider pane has one;
+    // TREND-007 removed the Analysis one, so Settings has none.
+    it.each(['openrouter', 'cloud', 'cli'])('is gone from the real %s pane (and from Analysis)', async (ptab) => {
       window.insight = makeBridge();
       const w = await mountTab(ptab);
-      const banners = w.findAll('.om-prototype-banner');
-      expect(banners).toHaveLength(1);
-      expect(w.html().indexOf('om-prototype-banner')).toBeGreaterThan(w.html().indexOf('>Analysis<'));
+      expect(w.findAll('.om-prototype-banner')).toHaveLength(0);
     });
   });
 

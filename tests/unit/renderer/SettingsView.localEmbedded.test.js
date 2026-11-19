@@ -291,10 +291,7 @@ describe('Settings → Local · Embedded (ASK-008)', () => {
   it('has no Prototype banner on the Local · Embedded pane', async () => {
     window.insight = makeBridge();
     const w = await mountSettings();
-    const html = w.html();
-    const banners = [...html.matchAll(/om-prototype-banner/g)].map((m) => m.index);
-    // Only the Analysis section's banner remains.
-    expect(banners).toHaveLength(1);
-    expect(banners[0]).toBeGreaterThan(html.indexOf('>Analysis<'));
+    // No banner at all: the Analysis section's went too (TREND-007).
+    expect(w.html()).not.toContain('om-prototype-banner');
   });
 });

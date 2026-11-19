@@ -120,6 +120,8 @@ const IPC = {
   HEAD_CHANGED_EVENT: 'repo:head-changed',
   SETTINGS_AUTO_REANALYSE_GET: 'settings:auto-reanalyse:get',
   SETTINGS_AUTO_REANALYSE_SET: 'settings:auto-reanalyse:set',
+  SETTINGS_HISTORY_RANGE_GET: 'settings:history-range:get',
+  SETTINGS_HISTORY_RANGE_SET: 'settings:history-range:set',
 };
 
 /**
@@ -353,6 +355,8 @@ const IPC = {
  *   setModuleSummaries: (enabled: boolean) => Promise<boolean | { ok: false, code: string, message: string }>,
  *   autoReanalyse: () => Promise<boolean>,
  *   setAutoReanalyse: (enabled: boolean) => Promise<boolean>,
+ *   historyRange: () => Promise<'all'|'24'|'12'|'6'|'3'>,
+ *   setHistoryRange: (range: 'all'|'24'|'12'|'6'|'3') => Promise<string>,
  * }} settings
  * @property {{
  *   list: () => Promise<ModelList>,
@@ -617,6 +621,9 @@ const api = {
     // Auto re-analyse on branch switch (epic 14 FR-091); off by default.
     autoReanalyse: () => ipcRenderer.invoke(IPC.SETTINGS_AUTO_REANALYSE_GET),
     setAutoReanalyse: (enabled) => ipcRenderer.invoke(IPC.SETTINGS_AUTO_REANALYSE_SET, enabled),
+    // Settings → Analysis git history range (epic 14 FR-092); applies from the next run.
+    historyRange: () => ipcRenderer.invoke(IPC.SETTINGS_HISTORY_RANGE_GET),
+    setHistoryRange: (range) => ipcRenderer.invoke(IPC.SETTINGS_HISTORY_RANGE_SET, range),
   },
   // Local models (epic 10 FR-061). Download by registry id; progress arrives
   // on onDownloadEvent, in the window that asked.

@@ -64,6 +64,7 @@ import {
   runGitSyncToFile as defaultRunGitSyncToFile,
 } from '../../shared/git/gitRunner.js';
 import { GIT_LOG_FORMAT, createGitLogParser, readLinesSync } from '../history/gitLogParser.js';
+import { historyWindowStart } from '../../shared/history/historyWindow.js';
 
 /** Commits written per transaction. */
 export const DEFAULT_BATCH_SIZE = 500;
@@ -86,25 +87,12 @@ const gitFailureReason = (err) => {
 /** Known tips checked for ancestry per run, newest analysed first. */
 const MAX_KNOWN_TIPS = 50;
 
-/**
- * Start of the history window: `months` calendar months (UTC) before
- * `committedAt`, the day clamped to the target month's end (31 May − 3 months
- * = 28 Feb). Null when `months` is null (full history) or the time is unknown.
- *
- * @param {number|null} committedAt  unix seconds
- * @param {number|null} months
- * @returns {number|null}
- */
-export function historyWindowStart(committedAt, months) {
-  if (months === null || months === undefined || !Number.isFinite(committedAt)) return null;
-  const d = new Date(committedAt * 1000);
-  const target = new Date(
-    Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - months, 1, d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds()),
-  );
-  const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
-  target.setUTCDate(Math.min(d.getUTCDate(), lastDay));
-  return Math.floor(target.getTime() / 1000);
-}
+// Start of the history window: `months` calendar months (UTC) before
+// `committedAt`, the day clamped to the target month's end (31 May − 3 months
+// = 28 Feb). Null when `months` is null (full history) or the time is unknown.
+// Shared with the renderer's period selects (TREND-007), so both agree on
+// which periods fit inside raw_snapshot.history_since.
+export { historyWindowStart };
 
 /**
  * Known tips usable for an incremental read of `commitSha`: commits analysed

@@ -266,13 +266,15 @@ describe('HistoryView (real data)', () => {
     wrapper.unmount();
   });
 
-  it('shows dashes or disables refs, branches, author/period selects', async () => {
+  it('shows dashes or disables refs, branches and the author select (the period select is real, TREND-007)', async () => {
     const { wrapper } = mountView();
     await flushPromises();
     expect(wrapper.findAll('[data-ref]')).toHaveLength(0);
     expect(wrapper.find('[data-toggle="all-branches"]').attributes('disabled')).toBeDefined();
-    for (const s of wrapper.findAll('select')) expect(s.attributes('disabled')).toBeDefined();
-    expect(wrapper.findAll('select')).toHaveLength(2);
+    const selects = wrapper.findAll('select');
+    expect(selects).toHaveLength(2);
+    for (const s of selects.filter((x) => x.attributes('data-period-select') === undefined)) expect(s.attributes('disabled')).toBeDefined();
+    expect(wrapper.find('[data-period-select]').attributes('disabled')).toBeUndefined();
     const branch = wrapper.find('[data-insight="branch"]');
     expect(branch.attributes('data-disabled')).toBe('true');
     expect(branch.text()).toContain('—');

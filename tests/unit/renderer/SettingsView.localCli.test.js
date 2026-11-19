@@ -96,10 +96,8 @@ describe('Settings → Local CLI (LCLI-006)', () => {
     expect(w.find('[data-local-cli-pane]').exists()).toBe(true);
     expect(w.find('[data-cli-row="cli:claude"]').exists()).toBe(true);
     const html = w.html();
-    const banners = [...html.matchAll(/om-prototype-banner/g)].map((m) => m.index);
-    // Only the Analysis section's banner remains, below LLM Provider.
-    expect(banners).toHaveLength(1);
-    expect(banners[0]).toBeGreaterThan(html.indexOf('>Analysis<'));
+    // No banner at all: the Analysis section's went too (TREND-007).
+    expect(html).not.toContain('om-prototype-banner');
     // No sample CLI data from the old mock.
     expect(html).not.toContain('~/.local/bin/claude');
   });

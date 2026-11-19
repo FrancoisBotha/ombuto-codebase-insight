@@ -14,6 +14,7 @@ import { useInsightStore } from './insightStore.js';
 import {
   checkGit, listRecents, removeRecent, openRepoDialog, openRepoPath, openDroppedFolder,
   refreshRepo, reanalyseRepo, getRepoInfo, getRunStatus, onRunEvent, getHealthScore, getChangeSummary,
+  onHeadChanged,
 } from '../data/insightData.js';
 import { emptyRun, runFromStatus, applyRunEvent, overallProgress, canExplore, readyItems } from '../lib/indexingModel.js';
 import { historyIssue } from '../lib/historyModel.js';
@@ -74,15 +75,40 @@ export const useRepoStore = defineStore('repo', () => {
     }
   }
 
-  /** Subscribe to worker events (once, from the app shell). */
+  /**
+   * Epic 14 FR-091: HEAD moved outside the app (pull, branch switch) and main
+   * already moved the open repo to it. Follow it so every screen queries the
+   * new commit; without a snapshot Overview shows "This branch hasn't been
+   * analysed". With the auto setting on, main started a run and its events
+   * arrive on onRunEvent.
+   */
+  function handleHeadChanged(event) {
+    if (!event?.changed || !repo.value || event.repoId !== repo.value.repoId) return;
+    repo.value = {
+      ...repo.value,
+      headSha: event.headSha,
+      branch: event.branch ?? null,
+      ...(event.committedAt !== undefined ? { committedAt: event.committedAt } : {}),
+    };
+    if (event.started) run.value = emptyRun();
+    loadInfo();
+    loadScore();
+  }
+
+  let unsubscribeHead = null;
+
+  /** Subscribe to worker and HEAD-change events (once, from the app shell). */
   function start() {
     if (unsubscribe) return;
     unsubscribe = onRunEvent(handleEvent);
+    unsubscribeHead = onHeadChanged(handleHeadChanged);
   }
 
   function stop() {
     if (unsubscribe) unsubscribe();
+    if (unsubscribeHead) unsubscribeHead();
     unsubscribe = null;
+    unsubscribeHead = null;
   }
 
   async function loadInfo() {
@@ -218,11 +244,28 @@ export const useRepoStore = defineStore('repo', () => {
   const refresh = () => startRun(refreshRepo);
 
   /**
-   * ⌘R and the sidebar refresh (epic 14 FR-090): incremental re-analysis of
-   * the open repo at its current HEAD. Main refuses mid-run ('busy'); the
-   * refusal is toasted.
+   * ⌘R, the sidebar refresh (epic 14 FR-090) and Analyse Branch (epic 14
+   * FR-091): incremental re-analysis of the open repo at its current HEAD.
+   * Main refuses mid-run ('busy'); the refusal is toasted.
    */
-  const reanalyse = () => startRun(reanalyseRepo);
+  async function reanalyse() {
+    if (!repo.value || busy.value) return null;
+    busy.value = true;
+    try {
+      const result = await reanalyseRepo();
+      if (!result?.ok) {
+        insight.toast(result?.message || 'Could not analyse this branch.');
+        return result;
+      }
+      if (result.repo) repo.value = result.repo;
+      run.value = emptyRun();
+      insight.go('indexing');
+      await loadInfo();
+      return result;
+    } finally {
+      busy.value = false;
+    }
+  }
 
   /** FR-003: Remove from recents (deletes that repo's insight.db folder). */
   async function remove(repoId) {

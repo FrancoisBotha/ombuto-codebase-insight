@@ -190,7 +190,7 @@ describe('Settings → Local · Ollama (ASK-008)', () => {
   it('has no Prototype banner on the Local · Ollama pane', async () => {
     window.insight = makeBridge();
     const w = await mountOllama();
-    expect(w.findAll('.om-prototype-banner')).toHaveLength(1);
-    expect(w.html().indexOf('om-prototype-banner')).toBeGreaterThan(w.html().indexOf('>Analysis<'));
+    // No banner at all: the Analysis section's went too (TREND-007).
+    expect(w.findAll('.om-prototype-banner')).toHaveLength(0);
   });
 });

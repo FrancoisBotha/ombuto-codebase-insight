@@ -121,9 +121,9 @@ describe('Settings → Analysis → Online dependency lookups (DEPHL-003)', () =
     expect(row(w).find('[data-prototype-tag]').exists()).toBe(false);
   });
 
-  it('keeps the section-level Prototype banner while other Analysis toggles are still mock', async () => {
+  it('has no section-level Prototype banner now every Analysis row is real (TREND-007)', async () => {
     window.insight = makeBridge(true);
     const w = await mountSettings();
-    expect(w.find('[data-settings-analysis]').text()).toContain('Prototype — this screen shows sample data');
+    expect(w.find('[data-settings-analysis]').text()).not.toContain('Prototype — this screen shows sample data');
   });
 });

@@ -226,9 +226,9 @@ describe('Settings → Analysis without Ignored Paths (EXCL-009)', () => {
     expect(wrapper.find('[data-ignored-help]').exists()).toBe(false);
     expect(window.insight.settings.exclusions).not.toHaveBeenCalled();
     expect(analysis.text()).toContain('Languages Detected');
-    expect(analysis.text()).toContain('Read git history');
+    expect(analysis.text()).toContain('Git history range'); // TREND-007: the real range select
     expect(analysis.text()).toContain('Scan for secrets');
-    expect(analysis.text()).toContain('Write module summaries after indexing');
-    expect(analysis.text()).toContain('Re-analyse automatically on branch switch');
+    expect(analysis.text()).toContain('Module summaries (LLM)');
+    expect(analysis.text()).toContain('Auto re-analyse on branch switch'); // TREND-007: the real setting
   });
 });

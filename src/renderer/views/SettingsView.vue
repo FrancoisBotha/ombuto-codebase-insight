@@ -8,18 +8,25 @@
 // saved in main, with the count / time / cost estimate for the open commit.
 // The Local CLI pane is real too (epic 13, LCLI-006: components/settings/LocalCliPane.vue),
 // so no Prototype banner remains under LLM Provider.
+// The Analysis card is real end to end (epic 14 TREND-007), so it has no
+// Prototype banner either: Languages Detected lists the open commit's
+// languages, the git history range select saves the range the pipeline applies
+// from the next run (FR-092), and "Auto re-analyse on branch switch" is the
+// persisted setting main's focus check reads (FR-091).
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { usePrivacyStore } from '../stores/privacyStore.js';
 import {
-  SETTINGS_TOGGLES, SETTINGS_LANGS, SETTINGS_THEMES, SETTINGS_SWATCHES, SETTINGS_KEYS,
+  SETTINGS_THEMES, SETTINGS_SWATCHES, SETTINGS_KEYS,
   getOnlineLookups, saveOnlineLookups, getSecretScan, saveSecretScan, fetchProviderSettings, saveProviderSettings,
   getModuleSummaries, saveModuleSummaries, fetchModuleSummaryEstimate,
+  getAutoReanalyse, saveAutoReanalyse, getHistoryRange, saveHistoryRange, HISTORY_RANGE_OPTIONS, fetchOverview,
 } from '../data/insightData.js';
 import { localBadge } from '../lib/localAiModel.js';
 import { SUMMARIES_SETTING_LABEL, summaryEstimateView } from '../lib/moduleSummaryModel.js';
 import { privacyBadge, privacyModeFromState, privacyPanels } from '../lib/privacyModel.js';
 import { tabForActiveProvider, activeProviderForTab } from '../lib/remoteAiModel.js';
+import { languageSegments } from '../lib/overviewModel.js';
 import LocalEmbeddedPane from '../components/settings/LocalEmbeddedPane.vue';
 import LocalOllamaPane from '../components/settings/LocalOllamaPane.vue';
 import OpenRouterPane from '../components/settings/OpenRouterPane.vue';
@@ -29,7 +36,6 @@ import GuardSettingsSection from '../components/settings/GuardSettingsSection.vu
 import WhatWasSentSection from '../components/settings/WhatWasSentSection.vue';
 import OmButton from '../components/ds/OmButton.vue';
 import OmBadge from '../components/ds/OmBadge.vue';
-import OmPrototypeBanner from '../components/ds/OmPrototypeBanner.vue';
 
 const store = useInsightStore();
 const S = store.state;
@@ -204,11 +210,72 @@ const estimateView = computed(() => {
   return summaryEstimateView(summaryEstimate.value, { remote: badge.remote, providerLabel: badge.label });
 });
 
+// --- Analysis → Languages Detected ---
+// The open commit's languages (overview summary, by lines of code); nothing
+// before a repository has been analysed.
+const languages = ref([]);
+fetchOverview().then((o) => { languages.value = o?.available ? languageSegments(o.summary?.languages) : []; });
+
+// --- Analysis → git history range (epic 14 FR-092) ---
+// App-wide, persisted in main ('all' by default). Every run start sends it to
+// the worker, which records the window in raw_snapshot.history_since; so a new
+// range applies from the next analysis.
+const historyRange = ref('all');
+const historyRangeSaving = ref(false);
+const historyRangeChanged = ref(false);
+getHistoryRange().then((value) => { historyRange.value = value; });
+
+async function changeHistoryRange(e) {
+  const next = e.target.value;
+  const previous = historyRange.value;
+  if (next === previous || historyRangeSaving.value) {
+    e.target.value = previous;
+    return;
+  }
+  historyRange.value = next;
+  historyRangeSaving.value = true;
+  try {
+    const saved = await saveHistoryRange(next);
+    if (saved === null) {
+      historyRange.value = previous;
+      e.target.value = previous;
+      store.toast('Could not save the git history range');
+      return;
+    }
+    historyRange.value = saved;
+    historyRangeChanged.value = true;
+  } finally {
+    historyRangeSaving.value = false;
+  }
+}
+
+// --- Analysis → Auto re-analyse on branch switch (epic 14 FR-091) ---
+// App-wide, persisted in main; off by default. Main reads it each time the
+// window regains focus on a new HEAD without a snapshot.
+const AUTO_REANALYSE_LABEL = 'Auto re-analyse on branch switch';
+const autoReanalyse = ref(false);
+const autoReanalyseSaving = ref(false);
+getAutoReanalyse().then((value) => { autoReanalyse.value = value; });
+
+async function toggleAutoReanalyse() {
+  if (autoReanalyseSaving.value) return;
+  const next = !autoReanalyse.value;
+  autoReanalyseSaving.value = true;
+  try {
+    const saved = await saveAutoReanalyse(next);
+    if (saved === null) {
+      store.toast('Could not save the auto re-analyse setting');
+      return;
+    }
+    autoReanalyse.value = saved;
+  } finally {
+    autoReanalyseSaving.value = false;
+  }
+}
+const autoReanalyseToggle = computed(() => ({ bg: autoReanalyse.value ? 'var(--om-teal-btn)' : 'var(--om-gray-500)', kl: autoReanalyse.value ? '16px' : '2px' }));
+
 const st = computed(() => {
   const theme = store.theme;
-  const tg = S.tg || SETTINGS_TOGGLES;
-  const tgl = (k) => () => store.setState(() => ({ tg: { ...tg, [k]: !tg[k] } }));
-  const T = (k) => ({ bg: tg[k] ? 'var(--om-teal-btn)' : 'var(--om-gray-500)', kl: tg[k] ? '16px' : '2px', pick: tgl(k) });
   const PT = providerTab.value;
   const c = PROVIDER_TABS.find((x) => x[0] === PT);
   const isLocalTab = LOCAL_TABS.includes(PT);
@@ -233,8 +300,6 @@ const st = computed(() => {
     sent: panels.value.sent,
     dest: panels.value.dest,
     never: panels.value.never,
-    tHistory: T('history'), tBranch: T('branch'),
-    langs: SETTINGS_LANGS.map(([l, cnt, on]) => ({ l, c: cnt, ic: on ? 'mdi-checkbox-marked' : 'mdi-checkbox-blank-outline', fg: on ? 'var(--om-mint)' : 'var(--om-text-muted)' })),
     themes: SETTINGS_THEMES.map(([id, l, ic]) => {
       const on = id === theme;
       return { id, l, ic, fg: on ? '#fff' : 'var(--om-text-muted)', bg: on ? 'var(--om-blue-action)' : 'transparent', pick: () => store.setState({ theme: id }) };
@@ -293,15 +358,19 @@ const knobStyle = (t) => ({ position: 'absolute', top: '2px', left: t.kl, width:
 
       <div data-settings-analysis style="display:flex;flex-direction:column;gap:12px">
         <span style="font-size:.95rem;font-weight:600;color:var(--om-text-strong)">Analysis</span>
-        <OmPrototypeBanner style="border-radius:6px;border-bottom:none" />
+        <!-- Every Analysis row is real (TREND-007): no Prototype banner here. -->
         <div style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px">
-          <div style="padding:12px 14px;border-bottom:1px solid var(--om-border);display:flex;flex-direction:column;gap:8px">
+          <div data-languages style="padding:12px 14px;border-bottom:1px solid var(--om-border);display:flex;flex-direction:column;gap:8px">
             <span style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Languages Detected</span>
-            <div style="display:flex;flex-wrap:wrap;gap:14px">
-              <span v-for="l in st.langs" :key="l.l" style="display:flex;align-items:center;gap:6px;font-size:.78rem;color:var(--om-text)"><span :class="'mdi ' + l.ic" :style="{ color: l.fg, fontSize: '1rem' }"></span>{{ l.l }}<span style="font-family:var(--font-mono);font-size:.64rem;color:var(--om-text-muted)">{{ l.c }}</span></span>
+            <div v-if="languages.length" style="display:flex;flex-wrap:wrap;gap:14px">
+              <span v-for="l in languages" :key="l.key" data-language style="display:flex;align-items:center;gap:6px;font-size:.78rem;color:var(--om-text)"><span :style="{ width: '8px', height: '8px', borderRadius: '2px', background: l.c }"></span>{{ l.name }}<span style="font-family:var(--font-mono);font-size:.64rem;color:var(--om-text-muted)">{{ l.pct }}</span></span>
             </div>
+            <span v-else style="font-size:.74rem;color:var(--om-text-muted)">Open and analyse a repository to see its languages.</span>
           </div>
-          <div style="padding:12px 14px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--om-border)"><span style="flex:1;font-size:.8rem;color:var(--om-text)">Read git history <span style="color:var(--om-text-muted);font-size:.72rem">— needed for hotspots, ownership and code age</span></span><select class="om-select om-select--md"><option>All history</option><option>Last 2 years</option><option>Last 12 months</option></select><div @click="st.tHistory.pick" :style="toggleStyle(st.tHistory)"><div :style="knobStyle(st.tHistory)"></div></div></div>
+          <div data-history-range style="padding:12px 14px;display:flex;flex-direction:column;gap:6px;border-bottom:1px solid var(--om-border)">
+            <div style="display:flex;align-items:center;gap:10px"><span style="flex:1;font-size:.8rem;color:var(--om-text)">Git history range <span style="color:var(--om-text-muted);font-size:.72rem">— commits read for hotspots, ownership and co-change</span></span><select class="om-select om-select--md" aria-label="Git history range" :value="historyRange" :disabled="historyRangeSaving" @change="changeHistoryRange"><option v-for="o in HISTORY_RANGE_OPTIONS" :key="o.value" :value="o.value">{{ o.label }}</option></select></div>
+            <span data-history-range-note style="display:flex;align-items:center;gap:6px;font-size:.7rem;color:var(--om-text-muted)"><span class="mdi mdi-information-outline"></span>{{ historyRangeChanged ? 'Saved. Applies from the next analysis (⌘R).' : 'Applies from the next analysis; the Hotspots and Commit History periods stay inside it.' }}</span>
+          </div>
           <div data-online-lookups style="padding:12px 14px;display:flex;flex-direction:column;gap:6px;border-bottom:1px solid var(--om-border)">
             <div style="display:flex;align-items:center;gap:10px"><span style="flex:1;font-size:.8rem;color:var(--om-text)">Online dependency lookups <span style="color:var(--om-text-muted);font-size:.72rem">— latest versions, licences and advisories (OSV.dev)</span></span><div data-online-lookups-toggle role="switch" :aria-checked="String(onlineLookups)" aria-label="Online dependency lookups" @click="toggleOnlineLookups" :style="toggleStyle(onlineLookupsToggle)"><div :style="knobStyle(onlineLookupsToggle)"></div></div></div>
             <span v-if="onlineLookups" data-online-lookups-note style="display:flex;align-items:center;gap:6px;font-size:.7rem;color:var(--om-tone-blue-fg)"><span class="mdi mdi-earth"></span>{{ ONLINE_LOOKUPS_NOTE }}</span>
@@ -318,7 +387,7 @@ const knobStyle = (t) => ({ position: 'absolute', top: '2px', left: t.kl, width:
             </div>
             <span v-if="estimateView.remoteNote" data-module-summaries-remote style="display:flex;align-items:flex-start;gap:6px;padding:6px 10px;border-radius:6px;background:var(--om-tone-yellow-bg);color:var(--om-tone-yellow-fg);font-size:.7rem;line-height:1.45"><span class="mdi mdi-alert-outline"></span>{{ estimateView.remoteNote }}</span>
           </div>
-          <div style="padding:12px 14px;display:flex;align-items:center;gap:10px"><span style="flex:1;font-size:.8rem;color:var(--om-text)">Re-analyse automatically on branch switch</span><div @click="st.tBranch.pick" :style="toggleStyle(st.tBranch)"><div :style="knobStyle(st.tBranch)"></div></div></div>
+          <div data-auto-reanalyse style="padding:12px 14px;display:flex;align-items:center;gap:10px"><span style="flex:1;font-size:.8rem;color:var(--om-text)">{{ AUTO_REANALYSE_LABEL }} <span style="color:var(--om-text-muted);font-size:.72rem">— when the app regains focus on a commit with no snapshot</span></span><div data-auto-reanalyse-toggle role="switch" :aria-checked="String(autoReanalyse)" :aria-label="AUTO_REANALYSE_LABEL" @click="toggleAutoReanalyse" :style="toggleStyle(autoReanalyseToggle)"><div :style="knobStyle(autoReanalyseToggle)"></div></div></div>
         </div>
       </div>
 

@@ -323,10 +323,14 @@ function clampInt(value, fallback, min, max) {
  *
  * @param {import('better-sqlite3').Database} db
  * @param {string} commitSha
- * @param {{offset?: number, limit?: number, firstParent?: boolean}} [options]
+ * With `since` (unix seconds; the Commit History period select, epic 14
+ * FR-092) only commits committed at or after it are listed; `since` is echoed
+ * back (null = the whole analysed window).
+ *
+ * @param {{offset?: number, limit?: number, firstParent?: boolean, since?: number}} [options]
  *        limit defaults to COMMIT_PAGE_SIZE, capped at MAX_COMMIT_PAGE_SIZE
- * @returns {{commitSha: string, historyAvailable: boolean, firstParent: boolean, offset: number, limit: number,
- *            total: number, hasMore: boolean,
+ * @returns {{commitSha: string, historyAvailable: boolean, firstParent: boolean, since: number|null, offset: number,
+ *            limit: number, total: number, hasMore: boolean,
  *            commits: Array<{sha: string, parentShas: string[], subject: string, authorName: string,
  *                            authoredAt: number, committedAt: number, linesAdded: number, linesDeleted: number,
  *                            filesChanged: number, isMerge: boolean, isRevert: boolean}>}}
@@ -335,11 +339,13 @@ export function getCommitList(db, commitSha, options = {}) {
   const firstParent = options.firstParent === true;
   const offset = clampInt(options.offset, 0, 0, Number.MAX_SAFE_INTEGER);
   const limit = clampInt(options.limit, COMMIT_PAGE_SIZE, 1, MAX_COMMIT_PAGE_SIZE);
+  const since = Number.isFinite(options.since) ? options.since : null;
   const { history } = historyContext(db, commitSha);
-  const page = { commitSha, historyAvailable: history !== null, firstParent, offset, limit, total: 0, hasMore: false, commits: [] };
+  const page = { commitSha, historyAvailable: history !== null, firstParent, since, offset, limit, total: 0, hasMore: false, commits: [] };
   if (!history) return page;
 
-  const order = firstParent ? firstParentChain(commitSha, history.info) : history.order;
+  const chain = firstParent ? firstParentChain(commitSha, history.info) : history.order;
+  const order = since === null ? chain : chain.filter((sha) => history.info.get(sha).committedAt >= since);
   const commits = order.slice(offset, offset + limit).map((sha) => {
     const c = history.info.get(sha);
     return {

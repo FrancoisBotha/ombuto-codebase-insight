@@ -295,6 +295,15 @@
 //                     analysed"; started true when the auto setting began an incremental run           (FR-091)
 //   SETTINGS_AUTO_REANALYSE_GET → boolean, "Auto re-analyse on branch switch", false by default (or when corrupt) (FR-091)
 //   SETTINGS_AUTO_REANALYSE_SET (enabled: boolean) → stores it and returns it; rejects non-booleans
+//
+// Epic 14 Settings → Analysis history range and the period selects (TREND-007):
+//   SETTINGS_HISTORY_RANGE_GET → 'all' | '24' | '12' | '6' | '3', the git history range in months back
+//                     from the analysed commit ('all' by default, or when corrupt). Every run start sends it to
+//                     the worker as START_RUN historyMonths; the window lands in raw_snapshot.history_since (FR-092)
+//   SETTINGS_HISTORY_RANGE_SET (range) → stores it and returns it; rejects anything else. Applies from the next run
+//   HISTORY_STATUS also answers historySince (raw_snapshot.history_since, null = full history) and
+//                     headCommittedAt; HOTSPOTS ({ since }) and COMMIT_LIST ({ since }) count only commits from
+//                     `since` on (the period selects; echoed back as `since`, null = the whole window)
 export const IPC = Object.freeze({
   APP_INFO: 'app:info',
   WINDOW_MINIMIZE: 'window:minimize',
@@ -408,6 +417,8 @@ export const IPC = Object.freeze({
   HEAD_CHANGED_EVENT: 'repo:head-changed',
   SETTINGS_AUTO_REANALYSE_GET: 'settings:auto-reanalyse:get',
   SETTINGS_AUTO_REANALYSE_SET: 'settings:auto-reanalyse:set',
+  SETTINGS_HISTORY_RANGE_GET: 'settings:history-range:get',
+  SETTINGS_HISTORY_RANGE_SET: 'settings:history-range:set',
 });
 
 // Messages between main and the pipeline worker (utilityProcess).
