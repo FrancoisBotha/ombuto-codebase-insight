@@ -77,7 +77,8 @@ describe('stageRunner', () => {
       { id: 'extract_files', label: 'Extract files', run: writeBlobs(4) },
       { id: 'transform', label: 'Transform', run: null },
     ];
-    const { runId } = runPipeline({ db, stages, post, startRun: startRun() });
+    // The fake blobs are in no tree, so snapshot retention (TREND-003) would prune them.
+    const { runId } = runPipeline({ db, stages, post, startRun: startRun(), retention: false });
     const [files, transform] = stageRows(runId);
 
     expect(files.status).toBe('done');

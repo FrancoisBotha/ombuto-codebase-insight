@@ -46,7 +46,9 @@ CREATE TABLE schema_meta (
     value           TEXT NOT NULL
 );
 
--- One row per analysed commit. Metrics and reports hang off this.
+-- One row per analysed commit. Metrics and reports hang off this. Snapshots
+-- are kept, and raw rows no snapshot references pruned, by the retention rule
+-- in src/worker/snapshotRetention.js (Architecture §3, FR-088).
 CREATE TABLE raw_snapshot (
     commit_sha      TEXT PRIMARY KEY,
     branch          TEXT,                   -- NULL when detached
@@ -205,6 +207,9 @@ CREATE TABLE raw_commit (
 );
 CREATE INDEX ix_raw_commit_committed_at ON raw_commit(committed_at);
 CREATE INDEX ix_raw_commit_author ON raw_commit(author_id);
+-- Snapshot pruning (src/worker/snapshotRetention.js) deletes unreferenced
+-- authors; this index keeps the committer foreign-key check from scanning.
+CREATE INDEX ix_raw_commit_committer ON raw_commit(committer_id);
 
 -- git log --numstat, one row per file per commit.
 CREATE TABLE raw_commit_file (
@@ -227,6 +232,9 @@ CREATE TABLE raw_blame_range (
     commit_sha      TEXT NOT NULL REFERENCES raw_commit(sha),
     PRIMARY KEY (blob_sha, path, start_line)
 );
+-- Snapshot pruning deletes orphaned raw_commit rows; this index keeps the
+-- commit_sha foreign-key check (and the "credited by blame" lookup) from scanning.
+CREATE INDEX ix_raw_blame_range_commit ON raw_blame_range(commit_sha);
 
 -- -----------------------------------------------------------------------------
 -- raw_*: dependencies (stage 4, Extract dependencies)

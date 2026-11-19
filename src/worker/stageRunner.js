@@ -37,6 +37,13 @@
 // latest pipeline_run's empties the database first (src/worker/exclusionsRebuild.js,
 // FR-095): extraction reuses stored blobs, which is only sound under one list.
 //
+// After a run whose stages all finished (status `done`), the snapshot
+// retention rule runs (src/worker/snapshotRetention.js, FR-088): earlier
+// snapshots are kept per that rule, and raw rows no remaining snapshot
+// references are pruned. It is housekeeping: a failure there is reported on
+// the result's `retention.error` and never fails the run. A failed run prunes
+// nothing.
+//
 // Events posted, in order, all carrying `runId`, `repoId` and `commitSha`:
 //   RUN_STARTED     { stages: [{ id, label }] }
 //   STAGE_STARTED   { stage, label }
@@ -49,6 +56,7 @@
 import { WORKER_MSG } from '../shared/ipcChannels.js';
 import { createPathMatcher, normalisePatterns } from '../shared/files/pathExclusions.js';
 import { rebuildIfExclusionsChanged } from './exclusionsRebuild.js';
+import { applySnapshotRetention } from './snapshotRetention.js';
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 
@@ -107,12 +115,16 @@ function validateStages(stages) {
  * @param {((request: object) => Promise<object>) | null} [args.requestAi]  sends an AI request to main and resolves
  *          with its answer (src/worker/aiRequester.js). Stages get it as ctx.requestAi, with runId, repoId and
  *          commitSha added; null when there is no AI service.
+ * @param {{keepCount?: number, isCommitOnRef?: (sha: string) => boolean|null} | false} [args.retention]
+ *          options for the snapshot retention rule (src/worker/snapshotRetention.js) applied after a `done` run;
+ *          false skips it (tests)
  * @returns {RunResult | Promise<RunResult>}  synchronous unless an `async` stage returned a promise
  *
  * @typedef {{runId: number, status: 'done'|'failed', error: string|null,
- *            stages: Array<{stage: string, status: string, rowsWritten: number|null}>}} RunResult
+ *            stages: Array<{stage: string, status: string, rowsWritten: number|null}>,
+ *            retention?: object}} RunResult  retention: what the retention rule deleted (or `{ error }`), done runs only
  */
-export function runPipeline({ db, stages, post = () => {}, startRun, requestAi = null }) {
+export function runPipeline({ db, stages, post = () => {}, startRun, requestAi = null, retention = {} }) {
   validateStart(startRun);
   validateStages(stages);
   const { repoPath, repoId, headSha: commitSha } = startRun;
@@ -242,6 +254,16 @@ export function runPipeline({ db, stages, post = () => {}, startRun, requestAi =
     return { runId, status: 'failed', error: message, stages: summary };
   }
 
+  /** Snapshot retention and pruning (FR-088) after a done run; never throws. */
+  function applyRetention() {
+    if (retention === false) return null;
+    try {
+      return applySnapshotRetention(db, { commitSha, repoPath, ...retention });
+    } catch (err) {
+      return { error: errorMessage(err) };
+    }
+  }
+
   /** Runs the stages from index `start`. Returns the result, or a promise for it once an async stage is awaited. */
   function runFrom(start) {
     for (let i = start; i < stages.length; i++) {
@@ -316,8 +338,9 @@ export function runPipeline({ db, stages, post = () => {}, startRun, requestAi =
     }
 
     q.runDone.run(nowSeconds(), runId);
+    const pruned = applyRetention();
     emit(WORKER_MSG.RUN_COMPLETED, { stages: summary });
-    return { runId, status: 'done', error: null, stages: summary };
+    return { runId, status: 'done', error: null, stages: summary, ...(pruned ? { retention: pruned } : {}) };
   }
 
   return runFrom(0);

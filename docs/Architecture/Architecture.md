@@ -80,6 +80,19 @@ blob SHA and history by commit, so a re-run extracts only changed files and new
 commits, then recomputes the (cheap) transforms. Reopening an unchanged repo is
 just a database read.
 
+**Snapshots and retention** (FR-088). Every analysed commit keeps its own
+`raw_snapshot` and `report_snapshot`, with its `raw_tree_entry`, `metric_*`
+and `report_*` rows keyed by that commit; analysing another commit leaves them
+alone, and re-analysing the same commit replaces its rows. After each run that
+finishes, the worker applies the retention rule documented in
+`src/worker/snapshotRetention.js`: it keeps the analysed commit, the 30 newest
+snapshots and the newest snapshot per branch, except snapshots whose commit is
+no longer on any ref (rebased, force-pushed or on a deleted branch). It then
+deletes raw rows no remaining snapshot references: blobs (with their parse
+output, content and blame), blame of paths in no remaining tree, commits not
+reachable from a remaining snapshot (orphans of a rebase or force-push) and
+authors nothing points at. Registry and OSV lookup caches are not pruned.
+
 **Main process** owns the window, settings and recent repos, starts pipeline
 runs, relays progress, and serves the renderer's typed, read-only IPC queries
 (`getHotspots`, `getFile`, `getModuleGraph`, …) against the database. It also
