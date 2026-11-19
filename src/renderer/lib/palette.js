@@ -41,7 +41,7 @@ export function palItems(store) {
   const act = [
     { label: 'Ask the codebase…', icon: 'chat-question-outline', hint: '⌘J', run: () => go('ask') },
     { label: 'Re-analyse repository', icon: 'refresh', hint: '⌘R', run: () => { store.setState({ pal: false }); useRepoStore().refresh(); } },
-    { label: 'Explain selected hotspot', icon: 'creation', hint: '⌘E', run: () => go('hotspots', { explain: 'done' }) },
+    { label: 'Explain selected hotspot', icon: 'creation', hint: '⌘E', run: () => go('hotspots', { explain: 'request' }) },
     { label: 'Export report…', icon: 'export-variant', hint: '⌘⇧E', run: () => go('report') },
     { label: 'Toggle light / dark theme', icon: 'theme-light-dark', hint: '⌘⇧L', run: () => store.setState((s) => ({ pal: false, theme: (s.theme || store.props.theme || 'dark') === 'dark' ? 'light' : 'dark' })) },
     { label: 'Open repository…', icon: 'folder-open-outline', hint: '⌘O', run: () => go('welcome') },

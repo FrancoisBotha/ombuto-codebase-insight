@@ -10,6 +10,7 @@ import { useRepoStore } from './stores/repoStore.js';
 import { formatRelative } from './lib/indexingModel.js';
 import { NAV } from './lib/constants.js';
 import { palItems } from './lib/palette.js';
+import { EXPLAIN_REQUEST, isExplainShortcut } from './lib/explainModel.js';
 import { loadThresholds } from './data/insightData.js';
 import TitleBar from './components/shell/TitleBar.vue';
 import AppSidebar from './components/shell/AppSidebar.vue';
@@ -86,6 +87,13 @@ function onKey(e) {
   if (mod && k === 'j' && store.scr !== 'welcome') {
     e.preventDefault();
     store.askAbout(store.scr === 'file' ? S.fsel : store.scr === 'hotspots' ? S.sel : null);
+    return;
+  }
+  // FR-076: ⌘E / Ctrl+E explains the selected hotspot. On Hotspots the screen
+  // handles the key itself; elsewhere it opens Hotspots with the request.
+  if (isExplainShortcut(e) && store.scr !== 'welcome' && store.scr !== 'hotspots') {
+    e.preventDefault();
+    store.go('hotspots', { explain: EXPLAIN_REQUEST });
     return;
   }
   if (mod && e.key === ',') { e.preventDefault(); store.go('settings'); }

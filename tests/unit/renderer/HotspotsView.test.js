@@ -231,9 +231,12 @@ describe('HotspotsView on real data', () => {
     expect(co.text()).toContain('Not analysed yet');
     expect(co.text()).not.toMatch(/0\.71|No import/);
     const ex = wrapper.find('[data-test="hs-explain"]');
-    expect(ex.find('button').attributes('disabled')).toBeDefined();
-    await ex.find('button').trigger('click');
+    // AIEXP-004: the button is live; without an AI bridge a click shows an
+    // inline message, never sample explanation text.
+    await ex.find('[data-test="hs-explain-btn"]').trigger('click');
+    await flushPromises();
     expect(wrapper.text()).not.toMatch(/Why this is risky|invoice\.ts|llama3/);
+    expect(wrapper.find('[data-test="hs-explain-error"]').exists()).toBe(true);
     wrapper.unmount();
   });
 

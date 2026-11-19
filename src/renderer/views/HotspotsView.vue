@@ -20,17 +20,30 @@
 // files that change with the selected one, with a coupling score (confidence)
 // and a NO IMPORT tag on pairs that don't import each other; a row opens that
 // file in Files.
-// Out of scope here: Explain This Hotspot (Epic 12) and the period select
-// (Epic 14; analysis uses full history).
-import { computed, onMounted, ref, watch } from 'vue';
+// Explain This Hotspot (epic 12 FR-076, FR-081, NFR-021): the inspector button
+// and ⌘E / Ctrl+E (or explain: 'request' in the store, from the command palette
+// or ⌘E on another screen) ask the guarded AI service to explain the selected
+// file. The AI block runs idle → loading → result (src/renderer/lib/
+// explainModel.js): the explanation, its 💡 suggestion line and an AI label
+// with provider, model, commit and date. A stored explanation shows on
+// (re)select without an AI request; Regenerate replaces it. Guard blocks,
+// cancels and provider errors show inline. The computed ranking reason
+// (report_hotspot.reason) and the metric cells sit outside the AI block and are
+// never replaced by AI text.
+// Out of scope here: the period select (Epic 14; analysis uses full history).
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
-import { fetchHotspots, fetchFileTimeline, fetchFileOwnership, fetchHistoryStatus, fetchCochange } from '../data/insightData.js';
+import {
+  fetchHotspots, fetchFileTimeline, fetchFileOwnership, fetchHistoryStatus, fetchCochange,
+  fetchExplanation, generateExplanation, regenerateExplanation,
+} from '../data/insightData.js';
 import { cochangeRows } from '../lib/structureModel.js';
 import {
   HOTSPOT_VIEW_METRICS, buildHotspotTreemap, formatCodeAge, formatMetricValue, resolveHotspotMetric,
 } from '../lib/hotspotTreemap.js';
 import { HISTORY_UNAVAILABLE, historyUnavailable } from '../lib/historyModel.js';
 import { ownershipCells, topAuthorBars } from '../lib/ownershipModel.js';
+import { EXPLAIN_REQUEST, createHotspotExplainer, explainBlock, isExplainShortcut } from '../lib/explainModel.js';
 import OmButton from '../components/ds/OmButton.vue';
 import OmBadge from '../components/ds/OmBadge.vue';
 import HistoryUnavailable from '../components/HistoryUnavailable.vue';
@@ -132,9 +145,37 @@ async function loadCochange(p) {
   if (s === coSeq) co.value = r;
 }
 
+// The selected file's AI explanation (Explain This Hotspot).
+const ex = ref({ path: null, status: 'idle', explanation: null, error: null });
+const explainer = createHotspotExplainer({
+  fetchCached: (p) => fetchExplanation('hotspot', p),
+  generate: (p) => generateExplanation('hotspot', p),
+  regenerate: (p) => regenerateExplanation('hotspot', p),
+  onChange: (s) => { ex.value = s; },
+});
+const explainSelected = () => { if (selPath.value && explainer.state.path === selPath.value) explainer.explain(); };
+const regenerateSelected = () => { if (selPath.value && explainer.state.path === selPath.value) explainer.regenerate(); };
+
+// ⌘E on another screen or the command palette leave explain: 'request' in
+// the store; run it once the selected file is known.
+function takeRequest() {
+  if (S.explain !== EXPLAIN_REQUEST || !selPath.value) return;
+  store.setState({ explain: 'idle' });
+  explainSelected();
+}
+
+function onKey(e) {
+  if (!isExplainShortcut(e)) return;
+  e.preventDefault();
+  explainSelected();
+}
+
 let started = false;
 watch(() => metric.value.key, (key) => { if (started && key !== requested) load(); });
-watch(selPath, (p) => { loadTimeline(p); loadOwnership(p); loadCochange(p); });
+watch(selPath, (p) => { explainer.select(p); loadTimeline(p); loadOwnership(p); loadCochange(p); takeRequest(); });
+watch(() => S.explain, takeRequest);
+onMounted(() => window.addEventListener('keydown', onKey));
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 onMounted(async () => {
   // Read the history status first so a history-less repo is queried by
   // complexity straight away rather than ranked by a null metric.
@@ -149,6 +190,9 @@ const select = (p) => store.setState({ sel: p, explain: 'idle' });
 
 const num = (v) => Number(v).toLocaleString();
 const month = (t) => new Date(t * 1000).toLocaleString('en', { month: 'short', timeZone: 'UTC' });
+
+// The AI block (idle → loading → result, plus an inline error).
+const ai = computed(() => ({ ...explainBlock(ex.value), explain: explainSelected, regenerate: regenerateSelected }));
 
 const hs = computed(() => {
   const R = res.value;
@@ -254,6 +298,8 @@ const hs = computed(() => {
     timelineIssue: timeline ? null : off ? issue.value
       : T ? historyUnavailable({ available: false, reason: null, message: null }) : null,
     months,
+    // The computed ranking reason (report_hotspot.reason): shown apart from the AI block.
+    reason: sf.reason || '',
     openFile: () => store.openFileAt(sf.path),
     askFile: () => store.askAbout(sf.path),
   };
@@ -310,6 +356,7 @@ const hs = computed(() => {
           <OmBadge kind="flag" tone="neutral">{{ hs.f.rank }}</OmBadge>
         </div>
         <span data-test="hs-inspector-path" style="font-family:var(--font-mono);font-size:.68rem;color:var(--om-text-muted);word-break:break-all">{{ hs.f.path }}</span>
+        <div v-if="hs.reason" data-test="hs-reason" title="Ranking reason, computed from the metrics (not AI)" style="display:flex;gap:6px;font-size:.72rem;line-height:1.45;color:var(--om-text-value)"><span class="mdi mdi-calculator-variant-outline" style="color:var(--om-text-muted)"></span><span>{{ hs.reason }}</span></div>
         <div style="display:flex;gap:6px">
           <OmButton variant="secondary" icon="file-eye-outline" @click="hs.openFile">Open File</OmButton>
           <OmButton variant="ghost" icon="chat-question-outline" @click="hs.askFile">Ask</OmButton>
@@ -354,11 +401,25 @@ const hs = computed(() => {
         <HistoryUnavailable v-if="hs.cochangeIssue" compact :title="hs.cochangeIssue.title" :reason="hs.cochangeIssue.reason" />
         <span v-else-if="hs.cochangeNote" data-test="hs-cochange-note" style="font-size:.72rem;color:var(--om-text-muted)">{{ hs.cochangeNote }}</span>
       </div>
-      <div data-test="hs-explain" style="padding:14px 16px;display:flex;flex-direction:column;gap:10px">
-        <button disabled title="Not available yet" style="display:flex;align-items:center;justify-content:center;gap:8px;padding:9px 12px;border-radius:6px;border:1px dashed var(--ai-line);background:var(--ai-bg);color:var(--ai);font-family:inherit;font-size:.82rem;font-weight:500;cursor:not-allowed;opacity:.5">
-          <span class="mdi mdi-creation"></span>Explain This Hotspot
-        </button>
-        <span style="font-size:.65rem;color:var(--om-text-muted);text-align:center">Not available yet</span>
+      <div data-test="hs-explain" :data-state="ai.loading ? 'loading' : ai.done ? 'done' : 'idle'" style="padding:14px 16px;display:flex;flex-direction:column;gap:10px">
+        <template v-if="ai.idle">
+          <button data-test="hs-explain-btn" data-action="generate" title="Generate an AI explanation of this hotspot (⌘E / Ctrl+E)" @click="ai.explain" v-hover="'border-style:solid'" style="display:flex;align-items:center;justify-content:center;gap:8px;padding:9px 12px;border-radius:6px;border:1px dashed var(--ai-line);background:var(--ai-bg);color:var(--ai);font-family:inherit;font-size:.82rem;font-weight:500;cursor:pointer">
+            <span class="mdi mdi-creation"></span>Explain This Hotspot<span style="font-family:var(--font-mono);font-size:.62rem;opacity:.7;margin-left:4px">⌘E</span>
+          </button>
+          <span style="font-size:.65rem;color:var(--om-text-muted);text-align:center">No explanation yet. {{ ai.generateLabel }} sends the metrics above and code snippets to the active AI provider.</span>
+        </template>
+        <div v-if="ai.loading" data-test="hs-explain-loading" style="border:1px dashed var(--ai-line);background:var(--ai-bg);border-radius:6px;padding:12px;display:flex;align-items:center;gap:8px;font-size:.76rem;color:var(--ai)"><span class="mdi mdi-loading mdi-spin"></span>Reading the metrics and code of {{ hs.f.name }}…</div>
+        <div v-if="ai.done" data-test="hs-explain-result" style="border:1px dashed var(--ai-line);background:var(--ai-bg);border-radius:6px;padding:12px;display:flex;flex-direction:column;gap:8px">
+          <div style="display:flex;align-items:center;gap:6px">
+            <span style="display:flex;align-items:center;gap:4px;font-size:.6rem;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--ai)"><span class="mdi mdi-creation"></span>Why this is risky · AI</span>
+            <button data-test="hs-explain-regenerate" title="Ask again and replace this explanation" @click="ai.regenerate" v-hover="'color:var(--ai)'" style="margin-left:auto;display:flex;align-items:center;gap:3px;border:none;background:transparent;padding:0;font-family:inherit;font-size:.66rem;color:var(--om-text-muted);cursor:pointer"><span class="mdi mdi-refresh"></span>Regenerate</button>
+          </div>
+          <span data-test="hs-explain-text" style="font-size:.78rem;line-height:1.55;color:var(--om-text);text-wrap:pretty;white-space:pre-line">{{ ai.text }}</span>
+          <div v-if="ai.suggestion" data-test="hs-explain-suggestion" style="display:flex;gap:6px;font-size:.74rem;line-height:1.45;color:var(--om-text-strong)"><span class="mdi mdi-lightbulb-on-outline" style="color:var(--ai)"></span><span>{{ ai.suggestion }}</span></div>
+          <span data-test="hs-explain-meta" style="font-family:var(--font-mono);font-size:.6rem;color:var(--om-text-muted)">{{ ai.meta.line }}</span>
+          <span style="font-size:.62rem;color:var(--om-text-muted)">Based on computed metrics above · verify before acting</span>
+        </div>
+        <div v-if="ai.error" data-test="hs-explain-error" role="alert" style="display:flex;gap:6px;align-items:flex-start;padding:8px 10px;border-radius:6px;border:1px solid var(--ai-line);font-size:.72rem;line-height:1.45;color:var(--om-text-value)"><span class="mdi mdi-alert-circle-outline" style="color:var(--om-warning)"></span><span>{{ ai.error }}</span></div>
       </div>
     </div>
   </div>
