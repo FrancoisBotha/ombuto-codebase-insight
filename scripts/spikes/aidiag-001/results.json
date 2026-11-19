@@ -1,0 +1,1301 @@
+{
+  "ticket": "AIDIAG-001",
+  "date": "2026-11-19T22:48:32.486Z",
+  "repo": {
+    "name": "LibreChat",
+    "headSha": "000349681e4d80b7c7d2fc4a1f6b68f775bc943d"
+  },
+  "model": "qwen2.5-coder-3b-instruct-q4_k_m.gguf",
+  "host": {
+    "gpu": false,
+    "cpuOnly": true,
+    "contextSize": 8192,
+    "threads": 7,
+    "loadMs": 2561
+  },
+  "machine": {
+    "cpu": "AMD Ryzen 7 H 255 w/ Radeon 780M Graphics",
+    "logicalCores": 16,
+    "totalMemGiB": 28.8,
+    "freeMemGiBAtStart": 4.6,
+    "platform": "win32 10.0.26200",
+    "node": "v24.22.3"
+  },
+  "maxOutputTokens": 2048,
+  "series": [
+    {
+      "kind": "domain",
+      "label": "m10",
+      "maxModules": 10,
+      "maxInfraNodes": null,
+      "format": "schema",
+      "cpuOnly": true,
+      "runs": [
+        {
+          "steps": {
+            "skeletonMs": 25,
+            "promptMs": 1,
+            "generationMs": 20287,
+            "parseMs": 0.5
+          },
+          "elements": {
+            "modules": 10,
+            "infra": 0,
+            "externals": 0,
+            "edges": 22
+          },
+          "promptTokens": 571,
+          "outputTokens": 226,
+          "firstTokenMs": 3773,
+          "promptTokensPerSec": 151.3,
+          "genTokensPerSec": 13.6,
+          "hitMaxTokens": false,
+          "parsedFirstTime": true,
+          "parseError": null,
+          "groups": 6,
+          "unknownIds": 0,
+          "duplicateMembers": 0,
+          "unlistedGroups": 0,
+          "coverage": 1,
+          "output": "{\n    \"domains\": [\n        {\"name\": \"API\", \"description\": \"Contains modules related to the API layer\"},\n        {\"name\": \"Client\", \"description\": \"Contains modules related to the client layer\"},\n        {\"name\": \"Data Provider\", \"description\": \"Contains modules related to data provider\"},\n        {\"name\": \"Data Schemas\", \"description\": \"Contains modules related to data schemas\"},\n        {\"name\": \"E2E\", \"description\": \"Contains modules related to end-to-end testing\"},\n        {\"name\": \"Packages\", \"description\": \"Contains modules related to packages\"}\n    ],\n    \"assign\": {\n        \"m1\": \"API\",\n        \"m11\": \"API\",\n        \"m16\": \"API\",\n        \"m17\": \"API\",\n        \"m23\": \"Client\",\n        \"m41\": \"E2E\",\n        \"m45\": \"Packages\",\n        \"m46\": \"Packages\",\n        \"m47\": \"Data Provider\",\n        \"m48\": \"Data Schemas\"\n    }\n}"
+        },
+        {
+          "steps": {
+            "skeletonMs": 14,
+            "promptMs": 1,
+            "generationMs": 20652,
+            "parseMs": 0.3
+          },
+          "elements": {
+            "modules": 10,
+            "infra": 0,
+            "externals": 0,
+            "edges": 22
+          },
+          "promptTokens": 571,
+          "outputTokens": 226,
+          "firstTokenMs": 3809,
+          "promptTokensPerSec": 149.9,
+          "genTokensPerSec": 13.4,
+          "hitMaxTokens": false,
+          "parsedFirstTime": true,
+          "parseError": null,
+          "groups": 6,
+          "unknownIds": 0,
+          "duplicateMembers": 0,
+          "unlistedGroups": 0,
+          "coverage": 1
+        }
+      ],
+      "summary": {
+        "runs": 2,
+        "steps": {
+          "skeletonMs": {
+            "min": 14,
+            "median": 20,
+            "max": 25
+          },
+          "promptMs": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "generationMs": {
+            "min": 20287,
+            "median": 20470,
+            "max": 20652
+          },
+          "parseMs": {
+            "min": 0.3,
+            "median": 0,
+            "max": 0.5
+          }
+        },
+        "totalMs": {
+          "min": 20313.5,
+          "median": 20490,
+          "max": 20667.3
+        },
+        "promptTokens": {
+          "min": 571,
+          "median": 571,
+          "max": 571
+        },
+        "outputTokens": {
+          "min": 226,
+          "median": 226,
+          "max": 226
+        },
+        "parsedFirstTime": 2
+      }
+    },
+    {
+      "kind": "domain",
+      "label": "m20",
+      "maxModules": 20,
+      "maxInfraNodes": null,
+      "format": "schema",
+      "cpuOnly": true,
+      "runs": [
+        {
+          "steps": {
+            "skeletonMs": 16,
+            "promptMs": 1,
+            "generationMs": 34048,
+            "parseMs": 0.1
+          },
+          "elements": {
+            "modules": 20,
+            "infra": 0,
+            "externals": 0,
+            "edges": 44
+          },
+          "promptTokens": 987,
+          "outputTokens": 343,
+          "firstTokenMs": 6561,
+          "promptTokensPerSec": 150.4,
+          "genTokensPerSec": 12.4,
+          "hitMaxTokens": false,
+          "parsedFirstTime": true,
+          "parseError": null,
+          "groups": 8,
+          "unknownIds": 0,
+          "duplicateMembers": 0,
+          "unlistedGroups": 0,
+          "coverage": 1,
+          "output": "{\n    \"domains\": [\n        {\"name\": \"API\", \"description\": \"Modules related to the API layer\"},\n        {\"name\": \"Client\", \"description\": \"Modules related to the client layer\"},\n        {\"name\": \"Data\", \"description\": \"Modules related to data handling\"},\n        {\"name\": \"E2E\", \"description\": \"Modules related to end-to-end testing\"},\n        {\"name\": \"Helm\", \"description\": \"Modules related to Helm charts\"},\n        {\"name\": \"Otel\", \"description\": \"Modules related to OpenTelemetry\"},\n        {\"name\": \"Packages\", \"description\": \"Modules related to packages\"},\n        {\"name\": \"Scripts\", \"description\": \"Modules related to scripts\"}\n    ],\n    \"assign\": {\n        \"m1\": \"API\",\n        \"m7\": \"Client\",\n        \"m11\": \"API\",\n        \"m14\": \"API\",\n        \"m16\": \"API\",\n        \"m17\": \"API\",\n        \"m18\": \"API\",\n        \"m19\": \"API\",\n        \"m23\": \"Client\",\n        \"m26\": \"Client\",\n        \"m35\": \"E2E\",\n        \"m40\": \"E2E\",\n        \"m41\": \"Client\",\n        \"m42\": \"Helm\",\n        \"m44\": \"Otel\",\n        \"m45\": \"Packages\",\n        \"m46\": \"Packages\",\n        \"m47\": \"Packages\",\n        \"m48\": \"Packages\",\n        \"m52\": \"Scripts\"\n    }\n}"
+        },
+        {
+          "steps": {
+            "skeletonMs": 14,
+            "promptMs": 1,
+            "generationMs": 33080,
+            "parseMs": 0.1
+          },
+          "elements": {
+            "modules": 20,
+            "infra": 0,
+            "externals": 0,
+            "edges": 44
+          },
+          "promptTokens": 987,
+          "outputTokens": 344,
+          "firstTokenMs": 6556,
+          "promptTokensPerSec": 150.5,
+          "genTokensPerSec": 12.9,
+          "hitMaxTokens": false,
+          "parsedFirstTime": true,
+          "parseError": null,
+          "groups": 8,
+          "unknownIds": 0,
+          "duplicateMembers": 0,
+          "unlistedGroups": 0,
+          "coverage": 1
+        }
+      ],
+      "summary": {
+        "runs": 2,
+        "steps": {
+          "skeletonMs": {
+            "min": 14,
+            "median": 15,
+            "max": 16
+          },
+          "promptMs": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "generationMs": {
+            "min": 33080,
+            "median": 33564,
+            "max": 34048
+          },
+          "parseMs": {
+            "min": 0.1,
+            "median": 0,
+            "max": 0.1
+          }
+        },
+        "totalMs": {
+          "min": 33095.1,
+          "median": 33580,
+          "max": 34065.1
+        },
+        "promptTokens": {
+          "min": 987,
+          "median": 987,
+          "max": 987
+        },
+        "outputTokens": {
+          "min": 343,
+          "median": 344,
+          "max": 344
+        },
+        "parsedFirstTime": 2
+      }
+    },
+    {
+      "kind": "domain",
+      "label": "m30",
+      "maxModules": 30,
+      "maxInfraNodes": null,
+      "format": "schema",
+      "cpuOnly": true,
+      "runs": [
+        {
+          "steps": {
+            "skeletonMs": 14,
+            "promptMs": 1,
+            "generationMs": 44621,
+            "parseMs": 0.1
+          },
+          "elements": {
+            "modules": 30,
+            "infra": 0,
+            "externals": 0,
+            "edges": 62
+          },
+          "promptTokens": 1337,
+          "outputTokens": 438,
+          "firstTokenMs": 9189,
+          "promptTokensPerSec": 145.5,
+          "genTokensPerSec": 12.3,
+          "hitMaxTokens": false,
+          "parsedFirstTime": true,
+          "parseError": null,
+          "groups": 8,
+          "unknownIds": 0,
+          "duplicateMembers": 0,
+          "unlistedGroups": 3,
+          "coverage": 1,
+          "output": "{\n    \"domains\": [\n        {\"name\": \"API\", \"description\": \"Modules related to the API layer\"},\n        {\"name\": \"Client\", \"description\": \"Modules related to the client layer\"},\n        {\"name\": \"Config\", \"description\": \"Modules related to configuration\"},\n        {\"name\": \"E2E\", \"description\": \"Modules related to end-to-end testing\"},\n        {\"name\": \"Helm\", \"description\": \"Modules related to Helm charts\"},\n        {\"name\": \"Otel\", \"description\": \"Modules related to OpenTelemetry\"},\n        {\"name\": \"Packages\", \"description\": \"Modules related to packages\"},\n        {\"name\": \"Redis\", \"description\": \"Modules related to Redis configuration\"}\n    ],\n    \"assign\": {\n        \"m1\": \"API\",\n        \"m4\": \"Client\",\n        \"m7\": \"Client\",\n        \"m11\": \"API\",\n        \"m12\": \"API\",\n        \"m14\": \"API\",\n        \"m16\": \"API\",\n        \"m17\": \"API\",\n        \"m18\": \"API\",\n        \"m19\": \"API\",\n        \"m20\": \"Client\",\n        \"m23\": \"API\",\n        \"m25\": \"API\",\n        \"m26\": \"Config\",\n        \"m27\": \"Config\",\n        \"m30\": \"E2E\",\n        \"m31\": \"E2E\",\n        \"m35\": \"E2E\",\n        \"m40\": \"E2E\",\n        \"m41\": \"E2E\",\n        \"m42\": \"Helm\",\n        \"m44\": \"Otel\",\n        \"m45\": \"Packages\",\n        \"m46\": \"Packages\",\n        \"m47\": \"Packages\",\n        \"m48\": \"Packages\",\n        \"m49\": \"Redis\",\n        \"m51\": \"Scripts\",\n        \"m52\": \"Scripts\",\n        \"m53\": \"Search\"\n    }\n}"
+        },
+        {
+          "steps": {
+            "skeletonMs": 13,
+            "promptMs": 1,
+            "generationMs": 43656,
+            "parseMs": 0
+          },
+          "elements": {
+            "modules": 30,
+            "infra": 0,
+            "externals": 0,
+            "edges": 62
+          },
+          "promptTokens": 1337,
+          "outputTokens": 437,
+          "firstTokenMs": 8971,
+          "promptTokensPerSec": 149,
+          "genTokensPerSec": 12.6,
+          "hitMaxTokens": false,
+          "parsedFirstTime": true,
+          "parseError": null,
+          "groups": 8,
+          "unknownIds": 0,
+          "duplicateMembers": 0,
+          "unlistedGroups": 3,
+          "coverage": 1
+        }
+      ],
+      "summary": {
+        "runs": 2,
+        "steps": {
+          "skeletonMs": {
+            "min": 13,
+            "median": 14,
+            "max": 14
+          },
+          "promptMs": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "generationMs": {
+            "min": 43656,
+            "median": 44139,
+            "max": 44621
+          },
+          "parseMs": {
+            "min": 0,
+            "median": 0,
+            "max": 0.1
+          }
+        },
+        "totalMs": {
+          "min": 43670,
+          "median": 44153,
+          "max": 44636.1
+        },
+        "promptTokens": {
+          "min": 1337,
+          "median": 1337,
+          "max": 1337
+        },
+        "outputTokens": {
+          "min": 437,
+          "median": 438,
+          "max": 438
+        },
+        "parsedFirstTime": 2
+      }
+    },
+    {
+      "kind": "domain",
+      "label": "full",
+      "maxModules": 40,
+      "maxInfraNodes": null,
+      "format": "schema",
+      "cpuOnly": true,
+      "runs": [
+        {
+          "steps": {
+            "skeletonMs": 14,
+            "promptMs": 1,
+            "generationMs": 57398,
+            "parseMs": 0.1
+          },
+          "elements": {
+            "modules": 40,
+            "infra": 0,
+            "externals": 0,
+            "edges": 74
+          },
+          "promptTokens": 1649,
+          "outputTokens": 548,
+          "firstTokenMs": 11659,
+          "promptTokensPerSec": 141.4,
+          "genTokensPerSec": 12,
+          "hitMaxTokens": false,
+          "parsedFirstTime": true,
+          "parseError": null,
+          "groups": 8,
+          "unknownIds": 0,
+          "duplicateMembers": 0,
+          "unlistedGroups": 4,
+          "coverage": 1,
+          "output": "{\n    \"domains\": [\n        {\"name\": \"API\", \"description\": \"Modules related to the API layer of the codebase\"},\n        {\"name\": \"Client\", \"description\": \"Modules related to the client-side of the codebase\"},\n        {\"name\": \"Config\", \"description\": \"Modules related to configuration settings\"},\n        {\"name\": \"E2E\", \"description\": \"Modules related to end-to-end testing\"},\n        {\"name\": \"Helm\", \"description\": \"Modules related to Helm charts\"},\n        {\"name\": \"Otel\", \"description\": \"Modules related to OpenTelemetry\"},\n        {\"name\": \"Packages\", \"description\": \"Modules related to packages and libraries\"},\n        {\"name\": \"Redis\", \"description\": \"Modules related to Redis configuration\"}\n    ],\n    \"assign\": {\n        \"m1\": \"API\",\n        \"m2\": \"API\",\n        \"m4\": \"API\",\n        \"m6\": \"API\",\n        \"m7\": \"API\",\n        \"m11\": \"API\",\n        \"m12\": \"API\",\n        \"m14\": \"API\",\n        \"m16\": \"API\",\n        \"m17\": \"API\",\n        \"m18\": \"API\",\n        \"m19\": \"API\",\n        \"m20\": \"Client\",\n        \"m23\": \"Client\",\n        \"m25\": \"Client\",\n        \"m26\": \"Config\",\n        \"m27\": \"Config\",\n        \"m28\": \"Config\",\n        \"m30\": \"E2E\",\n        \"m31\": \"E2E\",\n        \"m32\": \"E2E\",\n        \"m33\": \"E2E\",\n        \"m34\": \"E2E\",\n        \"m35\": \"E2E\",\n        \"m36\": \"E2E\",\n        \"m38\": \"E2E\",\n        \"m40\": \"E2E\",\n        \"m41\": \"E2E\",\n        \"m42\": \"Helm\",\n        \"m43\": \"Helm\",\n        \"m44\": \"Otel\",\n        \"m45\": \"Packages\",\n        \"m46\": \"Packages\",\n        \"m47\": \"Packages\",\n        \"m48\": \"Packages\",\n        \"m49\": \"Redis\",\n        \"m51\": \"Scripts\",\n        \"m52\": \"Scripts\",\n        \"m53\": \"Search\",\n        \"m56\": \"Tests\"\n    }\n}"
+        },
+        {
+          "steps": {
+            "skeletonMs": 10,
+            "promptMs": 1,
+            "generationMs": 54837,
+            "parseMs": 0.1
+          },
+          "elements": {
+            "modules": 40,
+            "infra": 0,
+            "externals": 0,
+            "edges": 74
+          },
+          "promptTokens": 1649,
+          "outputTokens": 548,
+          "firstTokenMs": 11353,
+          "promptTokensPerSec": 145.2,
+          "genTokensPerSec": 12.6,
+          "hitMaxTokens": false,
+          "parsedFirstTime": true,
+          "parseError": null,
+          "groups": 8,
+          "unknownIds": 0,
+          "duplicateMembers": 0,
+          "unlistedGroups": 4,
+          "coverage": 1
+        },
+        {
+          "steps": {
+            "skeletonMs": 11,
+            "promptMs": 2,
+            "generationMs": 55338,
+            "parseMs": 0.1
+          },
+          "elements": {
+            "modules": 40,
+            "infra": 0,
+            "externals": 0,
+            "edges": 74
+          },
+          "promptTokens": 1649,
+          "outputTokens": 548,
+          "firstTokenMs": 11111,
+          "promptTokensPerSec": 148.4,
+          "genTokensPerSec": 12.4,
+          "hitMaxTokens": false,
+          "parsedFirstTime": true,
+          "parseError": null,
+          "groups": 8,
+          "unknownIds": 0,
+          "duplicateMembers": 0,
+          "unlistedGroups": 4,
+          "coverage": 1
+        }
+      ],
+      "summary": {
+        "runs": 3,
+        "steps": {
+          "skeletonMs": {
+            "min": 10,
+            "median": 11,
+            "max": 14
+          },
+          "promptMs": {
+            "min": 1,
+            "median": 1,
+            "max": 2
+          },
+          "generationMs": {
+            "min": 54837,
+            "median": 55338,
+            "max": 57398
+          },
+          "parseMs": {
+            "min": 0.1,
+            "median": 0.1,
+            "max": 0.1
+          }
+        },
+        "totalMs": {
+          "min": 54848.1,
+          "median": 55351.1,
+          "max": 57413.1
+        },
+        "promptTokens": {
+          "min": 1649,
+          "median": 1649,
+          "max": 1649
+        },
+        "outputTokens": {
+          "min": 548,
+          "median": 548,
+          "max": 548
+        },
+        "parsedFirstTime": 3
+      }
+    },
+    {
+      "kind": "domain",
+      "label": "all",
+      "maxModules": null,
+      "maxInfraNodes": null,
+      "format": "schema",
+      "cpuOnly": true,
+      "runs": [
+        {
+          "steps": {
+            "skeletonMs": 9,
+            "promptMs": 2,
+            "generationMs": 74897,
+            "parseMs": 0.1
+          },
+          "elements": {
+            "modules": 58,
+            "infra": 0,
+            "externals": 0,
+            "edges": 90
+          },
+          "promptTokens": 2097,
+          "outputTokens": 700,
+          "firstTokenMs": 14640,
+          "promptTokensPerSec": 143.2,
+          "genTokensPerSec": 11.6,
+          "hitMaxTokens": false,
+          "parsedFirstTime": true,
+          "parseError": null,
+          "groups": 8,
+          "unknownIds": 0,
+          "duplicateMembers": 0,
+          "unlistedGroups": 9,
+          "coverage": 1,
+          "output": "{\n    \"domains\": [\n        {\"name\": \"API\", \"description\": \"Modules related to the API service\"},\n        {\"name\": \"Client\", \"description\": \"Modules related to the client application\"},\n        {\"name\": \"Config\", \"description\": \"Modules related to configuration files\"},\n        {\"name\": \"E2E\", \"description\": \"Modules related to end-to-end testing\"},\n        {\"name\": \"Helm\", \"description\": \"Modules related to Helm charts\"},\n        {\"name\": \"Otel\", \"description\": \"Modules related to OpenTelemetry\"},\n        {\"name\": \"Packages\", \"description\": \"Modules related to packages\"},\n        {\"name\": \"Redis\", \"description\": \"Modules related to Redis configuration\"}\n    ],\n    \"assign\": {\n        \"m1\": \"API\",\n        \"m2\": \"API\",\n        \"m3\": \"API\",\n        \"m4\": \"API\",\n        \"m5\": \"API\",\n        \"m6\": \"API\",\n        \"m7\": \"API\",\n        \"m8\": \"API\",\n        \"m9\": \"API\",\n        \"m10\": \"API\",\n        \"m11\": \"API\",\n        \"m12\": \"API\",\n        \"m13\": \"API\",\n        \"m14\": \"API\",\n        \"m15\": \"API\",\n        \"m16\": \"API\",\n        \"m17\": \"API\",\n        \"m18\": \"API\",\n        \"m19\": \"API\",\n        \"m20\": \"Client\",\n        \"m21\": \"Client\",\n        \"m22\": \"Client\",\n        \"m23\": \"Client\",\n        \"m24\": \"Client\",\n        \"m25\": \"Client\",\n        \"m26\": \"Config\",\n        \"m27\": \"Config\",\n        \"m28\": \"Config\",\n        \"m29\": \"Docs\",\n        \"m30\": \"E2E\",\n        \"m31\": \"E2E\",\n        \"m32\": \"E2E\",\n        \"m33\": \"E2E\",\n        \"m34\": \"E2E\",\n        \"m35\": \"E2E\",\n        \"m36\": \"E2E\",\n        \"m37\": \"E2E\",\n        \"m38\": \"E2E\",\n        \"m39\": \"E2E\",\n        \"m40\": \"E2E\",\n        \"m41\": \"E2E\",\n        \"m42\": \"Helm\",\n        \"m43\": \"Helm\",\n        \"m44\": \"Otel\",\n        \"m45\": \"Packages\",\n        \"m46\": \"Packages\",\n        \"m47\": \"Packages\",\n        \"m48\": \"Packages\",\n        \"m49\": \"Redis\",\n        \"m50\": \"Redis\",\n        \"m51\": \"Scripts\",\n        \"m52\": \"Scripts\",\n        \"m53\": \"Search\",\n        \"m54\": \"Search\",\n        \"m55\": \"Skill\",\n        \"m56\": \"Utils\",\n        \"m57\": \"Utils\",\n        \"m58\": \"Utils\"\n    }\n}"
+        },
+        {
+          "steps": {
+            "skeletonMs": 14,
+            "promptMs": 1,
+            "generationMs": 76856,
+            "parseMs": 0.1
+          },
+          "elements": {
+            "modules": 58,
+            "infra": 0,
+            "externals": 0,
+            "edges": 90
+          },
+          "promptTokens": 2097,
+          "outputTokens": 705,
+          "firstTokenMs": 14764,
+          "promptTokensPerSec": 142,
+          "genTokensPerSec": 11.3,
+          "hitMaxTokens": false,
+          "parsedFirstTime": true,
+          "parseError": null,
+          "groups": 8,
+          "unknownIds": 0,
+          "duplicateMembers": 0,
+          "unlistedGroups": 9,
+          "coverage": 1
+        },
+        {
+          "steps": {
+            "skeletonMs": 14,
+            "promptMs": 2,
+            "generationMs": 77048,
+            "parseMs": 0.1
+          },
+          "elements": {
+            "modules": 58,
+            "infra": 0,
+            "externals": 0,
+            "edges": 90
+          },
+          "promptTokens": 2097,
+          "outputTokens": 707,
+          "firstTokenMs": 15085,
+          "promptTokensPerSec": 139,
+          "genTokensPerSec": 11.4,
+          "hitMaxTokens": false,
+          "parsedFirstTime": true,
+          "parseError": null,
+          "groups": 8,
+          "unknownIds": 0,
+          "duplicateMembers": 0,
+          "unlistedGroups": 7,
+          "coverage": 1
+        }
+      ],
+      "summary": {
+        "runs": 3,
+        "steps": {
+          "skeletonMs": {
+            "min": 9,
+            "median": 14,
+            "max": 14
+          },
+          "promptMs": {
+            "min": 1,
+            "median": 2,
+            "max": 2
+          },
+          "generationMs": {
+            "min": 74897,
+            "median": 76856,
+            "max": 77048
+          },
+          "parseMs": {
+            "min": 0.1,
+            "median": 0.1,
+            "max": 0.1
+          }
+        },
+        "totalMs": {
+          "min": 74908.1,
+          "median": 76871.1,
+          "max": 77064.1
+        },
+        "promptTokens": {
+          "min": 2097,
+          "median": 2097,
+          "max": 2097
+        },
+        "outputTokens": {
+          "min": 700,
+          "median": 705,
+          "max": 707
+        },
+        "parsedFirstTime": 3
+      }
+    },
+    {
+      "kind": "domain",
+      "label": "full-nogrammar",
+      "maxModules": 40,
+      "maxInfraNodes": null,
+      "format": "text",
+      "cpuOnly": true,
+      "runs": [
+        {
+          "steps": {
+            "skeletonMs": 11,
+            "promptMs": 1,
+            "generationMs": 44433,
+            "parseMs": 0.1
+          },
+          "elements": {
+            "modules": 40,
+            "infra": 0,
+            "externals": 0,
+            "edges": 74
+          },
+          "promptTokens": 1650,
+          "outputTokens": 568,
+          "firstTokenMs": 12733,
+          "promptTokensPerSec": 129.6,
+          "genTokensPerSec": 17.9,
+          "hitMaxTokens": false,
+          "parsedFirstTime": true,
+          "parseError": null,
+          "groups": 11,
+          "unknownIds": 0,
+          "duplicateMembers": 0,
+          "unlistedGroups": 0,
+          "coverage": 0.95,
+          "output": "```json\n{\n  \"domains\": [\n    {\"name\": \"API\", \"description\": \"Modules related to the API layer\"},\n    {\"name\": \"Client\", \"description\": \"Modules related to the client layer\"},\n    {\"name\": \"Config\", \"description\": \"Modules related to configuration\"},\n    {\"name\": \"E2E\", \"description\": \"Modules related to end-to-end testing\"},\n    {\"name\": \"Helm\", \"description\": \"Modules related to Helm charts\"},\n    {\"name\": \"Otel\", \"description\": \"Modules related to OpenTelemetry\"},\n    {\"name\": \"Packages\", \"description\": \"Modules related to packages\"},\n    {\"name\": \"Redis\", \"description\": \"Modules related to Redis configuration\"},\n    {\"name\": \"Scripts\", \"description\": \"Modules related to scripts\"},\n    {\"name\": \"Search\", \"description\": \"Modules related to search functionality\"},\n    {\"name\": \"Tests\", \"description\": \"Modules related to testing\"}\n  ],\n  \"assign\": {\n    \"m1\": \"API\",\n    \"m2\": \"API\",\n    \"m4\": \"API\",\n    \"m6\": \"API\",\n    \"m7\": \"API\",\n    \"m11\": \"API\",\n    \"m12\": \"API\",\n    \"m14\": \"API\",\n    \"m16\": \"API\",\n    \"m17\": \"API\",\n    \"m18\": \"API\",\n    \"m19\": \"API\",\n    \"m20\": \"Client\",\n    \"m23\": \"Client\",\n    \"m25\": \"Client\",\n    \"m26\": \"Config\",\n    \"m27\": \"Config\",\n    \"m28\": \"Config\",\n    \"m30\": \"E2E\",\n    \"m31\": \"E2E\",\n    \"m32\": \"E2E\",\n    \"m33\": \"E2E\",\n    \"m34\": \"E2E\",\n    \"m35\": \"E2E\",\n    \"m40\": \"E2E\",\n    \"m41\": \"E2E\",\n    \"m42\": \"Helm\",\n    \"m43\": \"Helm\",\n    \"m44\": \"Otel\",\n    \"m45\": \"Packages\",\n    \"m46\": \"Packages\",\n    \"m47\": \"Packages\",\n    \"m48\": \"Packages\",\n    \"m49\": \"Redis\",\n    \"m51\": \"Scripts\",\n    \"m52\": \"Scripts\",\n    \"m53\": \"Search\",\n    \"m56\": \"Tests\"\n  }\n}\n```"
+        },
+        {
+          "steps": {
+            "skeletonMs": 12,
+            "promptMs": 1,
+            "generationMs": 43169,
+            "parseMs": 0.1
+          },
+          "elements": {
+            "modules": 40,
+            "infra": 0,
+            "externals": 0,
+            "edges": 74
+          },
+          "promptTokens": 1650,
+          "outputTokens": 568,
+          "firstTokenMs": 11387,
+          "promptTokensPerSec": 144.9,
+          "genTokensPerSec": 17.8,
+          "hitMaxTokens": false,
+          "parsedFirstTime": true,
+          "parseError": null,
+          "groups": 11,
+          "unknownIds": 0,
+          "duplicateMembers": 0,
+          "unlistedGroups": 0,
+          "coverage": 0.95
+        },
+        {
+          "steps": {
+            "skeletonMs": 14,
+            "promptMs": 1,
+            "generationMs": 39941,
+            "parseMs": 0.1
+          },
+          "elements": {
+            "modules": 40,
+            "infra": 0,
+            "externals": 0,
+            "edges": 74
+          },
+          "promptTokens": 1650,
+          "outputTokens": 519,
+          "firstTokenMs": 11643,
+          "promptTokensPerSec": 141.7,
+          "genTokensPerSec": 18.3,
+          "hitMaxTokens": false,
+          "parsedFirstTime": true,
+          "parseError": null,
+          "groups": 8,
+          "unknownIds": 0,
+          "duplicateMembers": 0,
+          "unlistedGroups": 4,
+          "coverage": 0.95
+        }
+      ],
+      "summary": {
+        "runs": 3,
+        "steps": {
+          "skeletonMs": {
+            "min": 11,
+            "median": 12,
+            "max": 14
+          },
+          "promptMs": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          },
+          "generationMs": {
+            "min": 39941,
+            "median": 43169,
+            "max": 44433
+          },
+          "parseMs": {
+            "min": 0.1,
+            "median": 0.1,
+            "max": 0.1
+          }
+        },
+        "totalMs": {
+          "min": 39956.1,
+          "median": 43182.1,
+          "max": 44445.1
+        },
+        "promptTokens": {
+          "min": 1650,
+          "median": 1650,
+          "max": 1650
+        },
+        "outputTokens": {
+          "min": 519,
+          "median": 568,
+          "max": 568
+        },
+        "parsedFirstTime": 3
+      }
+    },
+    {
+      "kind": "c4",
+      "label": "m10",
+      "maxModules": 10,
+      "maxInfraNodes": null,
+      "format": "schema",
+      "cpuOnly": true,
+      "runs": [
+        {
+          "steps": {
+            "skeletonMs": 13,
+            "promptMs": 2,
+            "generationMs": 70374,
+            "parseMs": 0.2
+          },
+          "elements": {
+            "modules": 10,
+            "infra": 19,
+            "externals": 5,
+            "edges": 22
+          },
+          "promptTokens": 1172,
+          "outputTokens": 645,
+          "firstTokenMs": 8237,
+          "promptTokensPerSec": 142.3,
+          "genTokensPerSec": 10.4,
+          "hitMaxTokens": false,
+          "parsedFirstTime": true,
+          "parseError": null,
+          "groups": 8,
+          "unknownIds": 0,
+          "duplicateMembers": 0,
+          "unlistedGroups": 13,
+          "coverage": 1,
+          "output": "{\n    \"containers\": [\n        {\n            \"name\": \"api\",\n            \"technology\": \"Go\",\n            \"description\": \"API service\",\n            \"uses\": [\"x1\", \"x2\", \"x3\", \"x4\", \"x5\"]\n        },\n        {\n            \"name\": \"mongodb\",\n            \"technology\": \"MongoDB\",\n            \"description\": \"MongoDB database\",\n            \"uses\": [\"x1\"]\n        },\n        {\n            \"name\": \"meilisearch\",\n            \"technology\": \"MeiliSearch\",\n            \"description\": \"Search engine\",\n            \"uses\": [\"x1\"]\n        },\n        {\n            \"name\": \"langfuse-fanout\",\n            \"technology\": \"Langfuse\",\n            \"description\": \"Langfuse fanout service\",\n            \"uses\": [\"x1\"]\n        },\n        {\n            \"name\": \"ferretdb\",\n            \"technology\": \"FerretDB\",\n            \"description\": \"FerretDB database\",\n            \"uses\": [\"x1\"]\n        },\n        {\n            \"name\": \"clickhouse\",\n            \"technology\": \"ClickHouse\",\n            \"description\": \"ClickHouse database\",\n            \"uses\": [\"x1\"]\n        },\n        {\n            \"name\": \"admin-panel\",\n            \"technology\": \"React\",\n            \"description\": \"Admin panel\",\n            \"uses\": [\"x1\"]\n        },\n        {\n            \"name\": \"rag_api\",\n            \"technology\": \"Go\",\n            \"description\": \"RAG API service\",\n            \"uses\": [\"x1\"]\n        }\n    ],\n    \"assign\": {\n        \"m1\": \"api\",\n        \"m11\": \"api\",\n        \"m16\": \"api\",\n        \"m17\": \"api\",\n        \"m23\": \"client/src\",\n        \"m41\": \"e2e/specs\",\n        \"m45\": \"packages/api\",\n        \"m46\": \"packages/client\",\n        \"m47\": \"packages/data-provider\",\n        \"m48\": \"packages/data-schemas\",\n        \"i1\": \"api\",\n        \"i2\": \"mongodb\",\n        \"i3\": \"meilisearch\",\n        \"i4\": \"api\",\n        \"i5\": \"langfuse-fanout-collector\",\n        \"i6\": \"langfuse-fanout-redis\",\n        \"i7\": \"langfuse-fanout-otel\",\n        \"i8\": \"api\",\n        \"i9\": \"admin-panel\",\n        \"i10\": \"mongodb\",\n        \"i11\": \"meilisearch\",\n        \"i12\": \"vectordb\",\n        \"i13\": \"rag_api\",\n        \"i14\": \"ferretdb-postgres\",\n        \"i15\": \"ferretdb\",\n        \"i16\": \"ferretdb-postgres\",\n        \"i17\": \"ferretdb\",\n        \"i18\": \"chat_search_db\",\n        \"i19\": \"clickhouse\"\n    }\n}"
+        },
+        {
+          "steps": {
+            "skeletonMs": 12,
+            "promptMs": 1,
+            "generationMs": 64584,
+            "parseMs": 0.1
+          },
+          "elements": {
+            "modules": 10,
+            "infra": 19,
+            "externals": 5,
+            "edges": 22
+          },
+          "promptTokens": 1172,
+          "outputTokens": 611,
+          "firstTokenMs": 7688,
+          "promptTokensPerSec": 152.4,
+          "genTokensPerSec": 10.7,
+          "hitMaxTokens": false,
+          "parsedFirstTime": true,
+          "parseError": null,
+          "groups": 7,
+          "unknownIds": 0,
+          "duplicateMembers": 0,
+          "unlistedGroups": 14,
+          "coverage": 1
+        }
+      ],
+      "summary": {
+        "runs": 2,
+        "steps": {
+          "skeletonMs": {
+            "min": 12,
+            "median": 13,
+            "max": 13
+          },
+          "promptMs": {
+            "min": 1,
+            "median": 2,
+            "max": 2
+          },
+          "generationMs": {
+            "min": 64584,
+            "median": 67479,
+            "max": 70374
+          },
+          "parseMs": {
+            "min": 0.1,
+            "median": 0,
+            "max": 0.2
+          }
+        },
+        "totalMs": {
+          "min": 64597.1,
+          "median": 67493,
+          "max": 70389.2
+        },
+        "promptTokens": {
+          "min": 1172,
+          "median": 1172,
+          "max": 1172
+        },
+        "outputTokens": {
+          "min": 611,
+          "median": 628,
+          "max": 645
+        },
+        "parsedFirstTime": 2
+      }
+    },
+    {
+      "kind": "c4",
+      "label": "m20",
+      "maxModules": 20,
+      "maxInfraNodes": null,
+      "format": "schema",
+      "cpuOnly": true,
+      "runs": [
+        {
+          "steps": {
+            "skeletonMs": 10,
+            "promptMs": 1,
+            "generationMs": 79811,
+            "parseMs": 0.1
+          },
+          "elements": {
+            "modules": 20,
+            "infra": 19,
+            "externals": 5,
+            "edges": 44
+          },
+          "promptTokens": 1588,
+          "outputTokens": 701,
+          "firstTokenMs": 10927,
+          "promptTokensPerSec": 145.3,
+          "genTokensPerSec": 10.2,
+          "hitMaxTokens": false,
+          "parsedFirstTime": true,
+          "parseError": null,
+          "groups": 8,
+          "unknownIds": 0,
+          "duplicateMembers": 0,
+          "unlistedGroups": 1,
+          "coverage": 1,
+          "output": "{\n    \"containers\": [\n        {\n            \"name\": \"api\",\n            \"technology\": \"Go\",\n            \"description\": \"API service\",\n            \"uses\": [\"x1\", \"x2\", \"x3\", \"x4\", \"x5\"]\n        },\n        {\n            \"name\": \"db\",\n            \"technology\": \"PostgreSQL\",\n            \"description\": \"Database service\",\n            \"uses\": [\"x3\"]\n        },\n        {\n            \"name\": \"langfuse-fanout\",\n            \"technology\": \"Go\",\n            \"description\": \"Langfuse fanout service\",\n            \"uses\": [\"x2\"]\n        },\n        {\n            \"name\": \"vectordb\",\n            \"technology\": \"PostgreSQL\",\n            \"description\": \"Vector database service\",\n            \"uses\": [\"x3\"]\n        },\n        {\n            \"name\": \"rag_api\",\n            \"technology\": \"Go\",\n            \"description\": \"RAG API service\",\n            \"uses\": [\"x2\"]\n        },\n        {\n            \"name\": \"ferretdb\",\n            \"technology\": \"Go\",\n            \"description\": \"Ferretdb service\",\n            \"uses\": [\"x2\"]\n        },\n        {\n            \"name\": \"chat_search_db\",\n            \"technology\": \"PostgreSQL\",\n            \"description\": \"Chat search database service\",\n            \"uses\": [\"x3\"]\n        },\n        {\n            \"name\": \"clickhouse\",\n            \"technology\": \"ClickHouse\",\n            \"description\": \"ClickHouse service\",\n            \"uses\": [\"x3\"]\n        }\n    ],\n    \"assign\": {\n        \"m1\": \"api\",\n        \"m7\": \"api\",\n        \"m11\": \"api\",\n        \"m14\": \"db\",\n        \"m16\": \"api\",\n        \"m17\": \"api\",\n        \"m18\": \"api\",\n        \"m19\": \"db\",\n        \"m23\": \"api\",\n        \"m26\": \"api\",\n        \"m35\": \"db\",\n        \"m40\": \"db\",\n        \"m41\": \"api\",\n        \"m42\": \"api\",\n        \"m44\": \"ferretdb\",\n        \"m45\": \"api\",\n        \"m46\": \"api\",\n        \"m47\": \"db\",\n        \"m48\": \"db\",\n        \"m52\": \"api\",\n        \"i1\": \"api\",\n        \"i2\": \"db\",\n        \"i3\": \"db\",\n        \"i4\": \"api\",\n        \"i5\": \"api\",\n        \"i6\": \"ferretdb\",\n        \"i7\": \"ferretdb\",\n        \"i8\": \"api\",\n        \"i9\": \"admin-panel\",\n        \"i10\": \"db\",\n        \"i11\": \"db\",\n        \"i12\": \"vectordb\",\n        \"i13\": \"rag_api\",\n        \"i14\": \"ferretdb\",\n        \"i15\": \"ferretdb\",\n        \"i16\": \"ferretdb\",\n        \"i17\": \"ferretdb\",\n        \"i18\": \"chat_search_db\",\n        \"i19\": \"clickhouse\"\n    }\n}"
+        },
+        {
+          "steps": {
+            "skeletonMs": 11,
+            "promptMs": 2,
+            "generationMs": 83353,
+            "parseMs": 0.1
+          },
+          "elements": {
+            "modules": 20,
+            "infra": 19,
+            "externals": 5,
+            "edges": 44
+          },
+          "promptTokens": 1588,
+          "outputTokens": 722,
+          "firstTokenMs": 10744,
+          "promptTokensPerSec": 147.8,
+          "genTokensPerSec": 9.9,
+          "hitMaxTokens": false,
+          "parsedFirstTime": true,
+          "parseError": null,
+          "groups": 8,
+          "unknownIds": 0,
+          "duplicateMembers": 0,
+          "unlistedGroups": 4,
+          "coverage": 1
+        }
+      ],
+      "summary": {
+        "runs": 2,
+        "steps": {
+          "skeletonMs": {
+            "min": 10,
+            "median": 11,
+            "max": 11
+          },
+          "promptMs": {
+            "min": 1,
+            "median": 2,
+            "max": 2
+          },
+          "generationMs": {
+            "min": 79811,
+            "median": 81582,
+            "max": 83353
+          },
+          "parseMs": {
+            "min": 0.1,
+            "median": 0,
+            "max": 0.1
+          }
+        },
+        "totalMs": {
+          "min": 79822.1,
+          "median": 81594,
+          "max": 83366.1
+        },
+        "promptTokens": {
+          "min": 1588,
+          "median": 1588,
+          "max": 1588
+        },
+        "outputTokens": {
+          "min": 701,
+          "median": 712,
+          "max": 722
+        },
+        "parsedFirstTime": 2
+      }
+    },
+    {
+      "kind": "c4",
+      "label": "m20-i8",
+      "maxModules": 20,
+      "maxInfraNodes": 8,
+      "format": "schema",
+      "cpuOnly": true,
+      "runs": [
+        {
+          "steps": {
+            "skeletonMs": 12,
+            "promptMs": 2,
+            "generationMs": 69709,
+            "parseMs": 0.2
+          },
+          "elements": {
+            "modules": 20,
+            "infra": 8,
+            "externals": 5,
+            "edges": 44
+          },
+          "promptTokens": 1250,
+          "outputTokens": 612,
+          "firstTokenMs": 8431,
+          "promptTokensPerSec": 148.3,
+          "genTokensPerSec": 10,
+          "hitMaxTokens": false,
+          "parsedFirstTime": true,
+          "parseError": null,
+          "groups": 8,
+          "unknownIds": 0,
+          "duplicateMembers": 0,
+          "unlistedGroups": 11,
+          "coverage": 1,
+          "output": "{\n    \"containers\": [\n        {\n            \"name\": \"api\",\n            \"technology\": \"Go\",\n            \"description\": \"API service\",\n            \"uses\": [\"x1\", \"x2\", \"x3\", \"x4\", \"x5\"]\n        },\n        {\n            \"name\": \"mongodb\",\n            \"technology\": \"MongoDB\",\n            \"description\": \"MongoDB image\",\n            \"uses\": []\n        },\n        {\n            \"name\": \"meilisearch\",\n            \"technology\": \"MeiliSearch\",\n            \"description\": \"MeiliSearch image\",\n            \"uses\": []\n        },\n        {\n            \"name\": \"langfuse-fanout-collector\",\n            \"technology\": \"Langfuse Fanout Collector\",\n            \"description\": \"Langfuse Fanout Collector image\",\n            \"uses\": []\n        },\n        {\n            \"name\": \"langfuse-fanout-redis\",\n            \"technology\": \"Redis\",\n            \"description\": \"Redis image\",\n            \"uses\": []\n        },\n        {\n            \"name\": \"langfuse-fanout-otel\",\n            \"technology\": \"OpenTelemetry Collector\",\n            \"description\": \"OpenTelemetry Collector image\",\n            \"uses\": []\n        },\n        {\n            \"name\": \"api\",\n            \"technology\": \"Go\",\n            \"description\": \"API service\",\n            \"uses\": [\"x1\", \"x2\", \"x3\", \"x4\", \"x5\"]\n        },\n        {\n            \"name\": \"client\",\n            \"technology\": \"React\",\n            \"description\": \"Client application\",\n            \"uses\": []\n        }\n    ],\n    \"assign\": {\n        \"m1\": \"api\",\n        \"m7\": \"api\",\n        \"m11\": \"api\",\n        \"m14\": \"mongodb\",\n        \"m16\": \"api\",\n        \"m17\": \"api\",\n        \"m18\": \"api\",\n        \"m19\": \"api\",\n        \"m23\": \"client\",\n        \"m26\": \"config\",\n        \"m35\": \"e2e\",\n        \"m40\": \"e2e\",\n        \"m41\": \"e2e\",\n        \"m42\": \"helm\",\n        \"m44\": \"otel\",\n        \"m45\": \"packages\",\n        \"m46\": \"packages\",\n        \"m47\": \"packages\",\n        \"m48\": \"packages\",\n        \"m52\": \"scripts\",\n        \"i1\": \"api\",\n        \"i2\": \"mongodb\",\n        \"i3\": \"meilisearch\",\n        \"i4\": \"api\",\n        \"i5\": \"langfuse-fanout-collector\",\n        \"i6\": \"langfuse-fanout-redis\",\n        \"i7\": \"langfuse-fanout-otel\",\n        \"i8\": \"api\"\n    }\n}"
+        },
+        {
+          "steps": {
+            "skeletonMs": 10,
+            "promptMs": 1,
+            "generationMs": 66571,
+            "parseMs": 0.1
+          },
+          "elements": {
+            "modules": 20,
+            "infra": 8,
+            "externals": 5,
+            "edges": 44
+          },
+          "promptTokens": 1250,
+          "outputTokens": 600,
+          "firstTokenMs": 8173,
+          "promptTokensPerSec": 152.9,
+          "genTokensPerSec": 10.3,
+          "hitMaxTokens": false,
+          "parsedFirstTime": true,
+          "parseError": null,
+          "groups": 8,
+          "unknownIds": 0,
+          "duplicateMembers": 0,
+          "unlistedGroups": 11,
+          "coverage": 1
+        }
+      ],
+      "summary": {
+        "runs": 2,
+        "steps": {
+          "skeletonMs": {
+            "min": 10,
+            "median": 11,
+            "max": 12
+          },
+          "promptMs": {
+            "min": 1,
+            "median": 2,
+            "max": 2
+          },
+          "generationMs": {
+            "min": 66571,
+            "median": 68140,
+            "max": 69709
+          },
+          "parseMs": {
+            "min": 0.1,
+            "median": 0,
+            "max": 0.2
+          }
+        },
+        "totalMs": {
+          "min": 66582.1,
+          "median": 68153,
+          "max": 69723.2
+        },
+        "promptTokens": {
+          "min": 1250,
+          "median": 1250,
+          "max": 1250
+        },
+        "outputTokens": {
+          "min": 600,
+          "median": 606,
+          "max": 612
+        },
+        "parsedFirstTime": 2
+      }
+    },
+    {
+      "kind": "c4",
+      "label": "full",
+      "maxModules": 40,
+      "maxInfraNodes": null,
+      "format": "schema",
+      "cpuOnly": true,
+      "runs": [
+        {
+          "steps": {
+            "skeletonMs": 15,
+            "promptMs": 2,
+            "generationMs": 86542,
+            "parseMs": 0.2
+          },
+          "elements": {
+            "modules": 40,
+            "infra": 19,
+            "externals": 5,
+            "edges": 74
+          },
+          "promptTokens": 2250,
+          "outputTokens": 870,
+          "firstTokenMs": 15690,
+          "promptTokensPerSec": 143.4,
+          "genTokensPerSec": 12.3,
+          "hitMaxTokens": false,
+          "parsedFirstTime": true,
+          "parseError": null,
+          "groups": 8,
+          "unknownIds": 0,
+          "duplicateMembers": 0,
+          "unlistedGroups": 38,
+          "coverage": 1,
+          "output": "{\n    \"containers\": [\n        {\"name\": \"api\", \"technology\": \"Go\", \"description\": \"API service\", \"uses\": [\"x1\", \"x2\", \"x3\", \"x4\", \"x5\"]},\n        {\"name\": \"db\", \"technology\": \"PostgreSQL\", \"description\": \"Database service\", \"uses\": [\"x4\"]},\n        {\"name\": \"langfuse-fanout\", \"technology\": \"Go\", \"description\": \"Langfuse fanout service\", \"uses\": [\"x4\"]},\n        {\"name\": \"vectordb\", \"technology\": \"PostgreSQL\", \"description\": \"Vector database service\", \"uses\": [\"x4\"]},\n        {\"name\": \"rag_api\", \"technology\": \"Go\", \"description\": \"RAG API service\", \"uses\": [\"x4\"]},\n        {\"name\": \"ferretdb\", \"technology\": \"Go\", \"description\": \"Ferretdb service\", \"uses\": [\"x4\"]},\n        {\"name\": \"chat_search_db\", \"technology\": \"PostgreSQL\", \"description\": \"Chat search database service\", \"uses\": [\"x4\"]},\n        {\"name\": \"clickhouse\", \"technology\": \"ClickHouse\", \"description\": \"ClickHouse service\", \"uses\": [\"x4\"]}\n    ],\n    \"assign\": {\n        \"m1\": \"api\",\n        \"m2\": \"api\",\n        \"m4\": \"api\",\n        \"m6\": \"api\",\n        \"m7\": \"api\",\n        \"m11\": \"api\",\n        \"m12\": \"api\",\n        \"m14\": \"api\",\n        \"m16\": \"api\",\n        \"m17\": \"api\",\n        \"m18\": \"api\",\n        \"m19\": \"api\",\n        \"m20\": \"client\",\n        \"m23\": \"client\",\n        \"m25\": \"client\",\n        \"m26\": \"config\",\n        \"m27\": \"config\",\n        \"m28\": \"config\",\n        \"m30\": \"e2e\",\n        \"m31\": \"e2e\",\n        \"m32\": \"e2e\",\n        \"m33\": \"e2e\",\n        \"m34\": \"e2e\",\n        \"m35\": \"e2e\",\n        \"m36\": \"e2e\",\n        \"m38\": \"e2e\",\n        \"m40\": \"e2e\",\n        \"m41\": \"e2e\",\n        \"m42\": \"helm\",\n        \"m43\": \"helm\",\n        \"m44\": \"otel\",\n        \"m45\": \"packages\",\n        \"m46\": \"packages\",\n        \"m47\": \"packages\",\n        \"m48\": \"packages\",\n        \"m49\": \"redis-config\",\n        \"m51\": \"scripts\",\n        \"m52\": \"scripts\",\n        \"m53\": \"search\",\n        \"m56\": \"src/tests\",\n        \"i1\": \"api\",\n        \"i2\": \"mongodb\",\n        \"i3\": \"meilisearch\",\n        \"i4\": \"api\",\n        \"i5\": \"langfuse-fanout-collector\",\n        \"i6\": \"langfuse-fanout-redis\",\n        \"i7\": \"langfuse-fanout-otel\",\n        \"i8\": \"api\",\n        \"i9\": \"admin-panel\",\n        \"i10\": \"mongodb\",\n        \"i11\": \"meilisearch\",\n        \"i12\": \"vectordb\",\n        \"i13\": \"rag_api\",\n        \"i14\": \"ferretdb-postgres\",\n        \"i15\": \"ferretdb\",\n        \"i16\": \"ferretdb-postgres\",\n        \"i17\": \"ferretdb\",\n        \"i18\": \"chat_search_db\",\n        \"i19\": \"clickhouse\"\n    }\n}"
+        },
+        {
+          "steps": {
+            "skeletonMs": 12,
+            "promptMs": 2,
+            "generationMs": 86866,
+            "parseMs": 0.1
+          },
+          "elements": {
+            "modules": 40,
+            "infra": 19,
+            "externals": 5,
+            "edges": 74
+          },
+          "promptTokens": 2250,
+          "outputTokens": 871,
+          "firstTokenMs": 16108,
+          "promptTokensPerSec": 139.7,
+          "genTokensPerSec": 12.3,
+          "hitMaxTokens": false,
+          "parsedFirstTime": true,
+          "parseError": null,
+          "groups": 8,
+          "unknownIds": 0,
+          "duplicateMembers": 0,
+          "unlistedGroups": 23,
+          "coverage": 1
+        },
+        {
+          "steps": {
+            "skeletonMs": 14,
+            "promptMs": 2,
+            "generationMs": 94908,
+            "parseMs": 0.1
+          },
+          "elements": {
+            "modules": 40,
+            "infra": 19,
+            "externals": 5,
+            "edges": 74
+          },
+          "promptTokens": 2250,
+          "outputTokens": 878,
+          "firstTokenMs": 16930,
+          "promptTokensPerSec": 132.9,
+          "genTokensPerSec": 11.2,
+          "hitMaxTokens": false,
+          "parsedFirstTime": true,
+          "parseError": null,
+          "groups": 8,
+          "unknownIds": 0,
+          "duplicateMembers": 0,
+          "unlistedGroups": 7,
+          "coverage": 1
+        }
+      ],
+      "summary": {
+        "runs": 3,
+        "steps": {
+          "skeletonMs": {
+            "min": 12,
+            "median": 14,
+            "max": 15
+          },
+          "promptMs": {
+            "min": 2,
+            "median": 2,
+            "max": 2
+          },
+          "generationMs": {
+            "min": 86542,
+            "median": 86866,
+            "max": 94908
+          },
+          "parseMs": {
+            "min": 0.1,
+            "median": 0.1,
+            "max": 0.2
+          }
+        },
+        "totalMs": {
+          "min": 86559.2,
+          "median": 86880.1,
+          "max": 94924.1
+        },
+        "promptTokens": {
+          "min": 2250,
+          "median": 2250,
+          "max": 2250
+        },
+        "outputTokens": {
+          "min": 870,
+          "median": 871,
+          "max": 878
+        },
+        "parsedFirstTime": 3
+      }
+    },
+    {
+      "kind": "c4",
+      "label": "all",
+      "maxModules": null,
+      "maxInfraNodes": null,
+      "format": "schema",
+      "cpuOnly": true,
+      "runs": [
+        {
+          "steps": {
+            "skeletonMs": 12,
+            "promptMs": 3,
+            "generationMs": 141103,
+            "parseMs": 0.2
+          },
+          "elements": {
+            "modules": 58,
+            "infra": 19,
+            "externals": 5,
+            "edges": 90
+          },
+          "promptTokens": 2697,
+          "outputTokens": 1095,
+          "firstTokenMs": 21307,
+          "promptTokensPerSec": 126.6,
+          "genTokensPerSec": 9.1,
+          "hitMaxTokens": false,
+          "parsedFirstTime": true,
+          "parseError": null,
+          "groups": 8,
+          "unknownIds": 0,
+          "duplicateMembers": 0,
+          "unlistedGroups": 40,
+          "coverage": 1,
+          "output": "{\n    \"containers\": [\n        {\n            \"name\": \"api\",\n            \"technology\": \"Go\",\n            \"description\": \"API service for the LibreChat platform\",\n            \"uses\": [\"x1\", \"x2\", \"x3\", \"x4\", \"x5\"]\n        },\n        {\n            \"name\": \"client\",\n            \"technology\": \"React\",\n            \"description\": \"Client application for the LibreChat platform\",\n            \"uses\": [\"x1\"]\n        },\n        {\n            \"name\": \"db\",\n            \"technology\": \"PostgreSQL\",\n            \"description\": \"Database service for the LibreChat platform\",\n            \"uses\": [\"x4\"]\n        },\n        {\n            \"name\": \"langfuse-fanout\",\n            \"technology\": \"Go\",\n            \"description\": \"Langfuse fanout service\",\n            \"uses\": [\"x2\", \"x4\"]\n        },\n        {\n            \"name\": \"mongodb\",\n            \"technology\": \"MongoDB\",\n            \"description\": \"MongoDB service\",\n            \"uses\": [\"x4\"]\n        },\n        {\n            \"name\": \"meilisearch\",\n            \"technology\": \"MeiliSearch\",\n            \"description\": \"MeiliSearch service\",\n            \"uses\": [\"x4\"]\n        },\n        {\n            \"name\": \"vectordb\",\n            \"technology\": \"PostgreSQL\",\n            \"description\": \"Vector database service\",\n            \"uses\": [\"x4\"]\n        },\n        {\n            \"name\": \"rag_api\",\n            \"technology\": \"Go\",\n            \"description\": \"RAG API service\",\n            \"uses\": [\"x4\"]\n        }\n    ],\n    \"assign\": {\n        \"m1\": \"api\",\n        \"m2\": \"api\",\n        \"m3\": \"api\",\n        \"m4\": \"api\",\n        \"m5\": \"api\",\n        \"m6\": \"api\",\n        \"m7\": \"api\",\n        \"m8\": \"api\",\n        \"m9\": \"api\",\n        \"m10\": \"client\",\n        \"m11\": \"api\",\n        \"m12\": \"api\",\n        \"m13\": \"api\",\n        \"m14\": \"api\",\n        \"m15\": \"api\",\n        \"m16\": \"api\",\n        \"m17\": \"api\",\n        \"m18\": \"api\",\n        \"m19\": \"api\",\n        \"m20\": \"client\",\n        \"m21\": \"client\",\n        \"m22\": \"client\",\n        \"m23\": \"api\",\n        \"m24\": \"client\",\n        \"m25\": \"client\",\n        \"m26\": \"api\",\n        \"m27\": \"api\",\n        \"m28\": \"api\",\n        \"m29\": \"docs\",\n        \"m30\": \"e2e\",\n        \"m31\": \"e2e\",\n        \"m32\": \"e2e\",\n        \"m33\": \"e2e\",\n        \"m34\": \"e2e\",\n        \"m35\": \"e2e\",\n        \"m36\": \"e2e\",\n        \"m37\": \"e2e\",\n        \"m38\": \"e2e\",\n        \"m39\": \"e2e\",\n        \"m40\": \"e2e\",\n        \"m41\": \"e2e\",\n        \"m42\": \"helm\",\n        \"m43\": \"helm\",\n        \"m44\": \"otel\",\n        \"m45\": \"packages\",\n        \"m46\": \"packages\",\n        \"m47\": \"packages\",\n        \"m48\": \"packages\",\n        \"m49\": \"redis-config\",\n        \"m50\": \"redis-config\",\n        \"m51\": \"scripts\",\n        \"m52\": \"scripts\",\n        \"m53\": \"search\",\n        \"m54\": \"search\",\n        \"m55\": \"skill\",\n        \"m56\": \"src\",\n        \"m57\": \"utils\",\n        \"m58\": \"utils\",\n        \"i1\": \"api\",\n        \"i2\": \"mongodb\",\n        \"i3\": \"meilisearch\",\n        \"i4\": \"api\",\n        \"i5\": \"langfuse-fanout-collector\",\n        \"i6\": \"langfuse-fanout-redis\",\n        \"i7\": \"langfuse-fanout-otel\",\n        \"i8\": \"api\",\n        \"i9\": \"admin-panel\",\n        \"i10\": \"mongodb\",\n        \"i11\": \"meilisearch\",\n        \"i12\": \"vectordb\",\n        \"i13\": \"rag_api\",\n        \"i14\": \"ferretdb-postgres\",\n        \"i15\": \"ferretdb\",\n        \"i16\": \"ferretdb-postgres\",\n        \"i17\": \"ferretdb\",\n        \"i18\": \"chat_search_db\",\n        \"i19\": \"clickhouse\"\n    }\n}"
+        },
+        {
+          "steps": {
+            "skeletonMs": 12,
+            "promptMs": 2,
+            "generationMs": 143318,
+            "parseMs": 0.2
+          },
+          "elements": {
+            "modules": 58,
+            "infra": 19,
+            "externals": 5,
+            "edges": 90
+          },
+          "promptTokens": 2697,
+          "outputTokens": 1225,
+          "firstTokenMs": 20834,
+          "promptTokensPerSec": 129.5,
+          "genTokensPerSec": 10,
+          "hitMaxTokens": false,
+          "parsedFirstTime": true,
+          "parseError": null,
+          "groups": 8,
+          "unknownIds": 0,
+          "duplicateMembers": 0,
+          "unlistedGroups": 41,
+          "coverage": 1
+        }
+      ],
+      "summary": {
+        "runs": 2,
+        "steps": {
+          "skeletonMs": {
+            "min": 12,
+            "median": 12,
+            "max": 12
+          },
+          "promptMs": {
+            "min": 2,
+            "median": 3,
+            "max": 3
+          },
+          "generationMs": {
+            "min": 141103,
+            "median": 142211,
+            "max": 143318
+          },
+          "parseMs": {
+            "min": 0.2,
+            "median": 0,
+            "max": 0.2
+          }
+        },
+        "totalMs": {
+          "min": 141118.2,
+          "median": 142225,
+          "max": 143332.2
+        },
+        "promptTokens": {
+          "min": 2697,
+          "median": 2697,
+          "max": 2697
+        },
+        "outputTokens": {
+          "min": 1095,
+          "median": 1160,
+          "max": 1225
+        },
+        "parsedFirstTime": 2
+      }
+    }
+  ]
+}

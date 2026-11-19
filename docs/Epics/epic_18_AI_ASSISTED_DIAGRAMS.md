@@ -119,10 +119,23 @@ So that I get the big picture quickly and can trust that every box is real.
 1. NFR-034 — An AI-assisted diagram never contains an element, edge or
    participant that is not in its skeleton. Tested by feeding the
    validator model output with invented IDs.
-2. NFR-035 — With the default embedded model loaded, a domain map or C4 view
-   for a repo of 40 modules finishes within 60 seconds on CPU only, with
-   progress shown per node. The first ticket measures it and may revise the
-   target, as ASK-001 did for NFR-028.
+2. NFR-035 (revised by AIDIAG-001) — With the default embedded model loaded,
+   on CPU only, a domain map at the embedded skeleton cap (30 modules)
+   finishes within 60 seconds, and a C4 view at its embedded cap (20
+   modules, 8 infrastructure nodes, 8 external systems) finishes within 90
+   seconds. Progress is shown per node. A larger repo is capped to its
+   largest modules, and the cap is shown. The caps are in
+   `src/main/ai/diagramSkeletonCaps.js`.
+   *Reason for the revision:* the original target was 60 s for either type
+   at 40 modules. AIDIAG-001 measured the 3B Q4_K_M on an 8-core CPU
+   against a real repo (LibreChat). The domain map at 40 modules took
+   55.4 s (worst 57.4 s), which leaves no margin for slower CPUs or for
+   retrieval, validation and storage. At 30 modules it took 44 s. C4 can't
+   meet 60 s at any useful size. Decoding runs at 10–13 tok/s under the
+   JSON grammar, and the container list alone is about 330 output tokens
+   (~34 s). C4 took 67.5 s at 10 modules with 19 infra nodes, 86.9 s at 40
+   modules, and 68 s at its cap. Findings:
+   `docs/ScratchPad/aidiag-001-findings.md`.
 3. NFR-036 — Labels and descriptions written by the model are treated as
    untrusted: escaped in every renderer and export as in NFR-032, and shown
    as plain text, never as HTML.
