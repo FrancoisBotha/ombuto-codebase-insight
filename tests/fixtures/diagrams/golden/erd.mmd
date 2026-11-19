@@ -1,0 +1,19 @@
+---
+title: "Database schema"
+---
+erDiagram
+  %% note: 2 statements not parsed
+  e1["audit"] {
+  }
+  e2["orders"] {
+    INTEGER id PK
+    INTEGER user_id FK "not null"
+    NUMERIC_10_2_ total "NUMERIC#40;10,2#41;"
+    unknown created_at "created at"
+  }
+  e3["users"] {
+    INTEGER id PK
+    VARCHAR_255_ email UK "VARCHAR#40;255#41;, not null"
+  }
+  e2 }o--|| e2 : "parent_id"
+  e2 }o--|| e3 : "fk_orders_user"

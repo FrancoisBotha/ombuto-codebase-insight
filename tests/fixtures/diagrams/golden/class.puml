@@ -1,0 +1,24 @@
+@startuml
+title Classes in src/models
+' note: 4 type references unresolved
+hide empty members
+class "Animal" as C1 {
+  +name : string
+  #age : number
+  +speak() : Promise<U+003C>void<U+003E>
+}
+class "Dog" as C2 {
+  -owner : Owner
+  bark()
+}
+struct "Owner" as C3 {
+  ~pets : Map<U+003C>string, Dog<U+005B><U+005D><U+003E>
+}
+interface "Pet" as C4 {
+}
+enum "Size" as C5 {
+}
+C1 <|-- C2
+C2 --> C3
+C4 <|.. C2
+@enduml

@@ -1,0 +1,236 @@
+// Mermaid source from a computed diagram model (CDIAG-008, FR-116).
+//
+//   erd                       erDiagram: one entity per table (alias label),
+//                             one attribute per column (type, name, PK / FK /
+//                             UK), foreign keys as }o--|| relationships.
+//   class                     classDiagram: one class per type (label),
+//                             <<stereotype>> annotation, members as
+//                             'id : +type name' / 'id : +name() type',
+//                             extends <|--, implements <|.., association -->.
+//   infra, module_graph,      flowchart (LR by default): one node per box or
+//   import_neighbourhood,     graph node, edges styled by kind (dotted for
+//   cochange, package_tree    resources and transitive packages, thick for
+//                             cycle imports, undirected for co-change).
+//   git_graph                 gitGraph: commits oldest first, one branch per
+//                             lane (main, lane2, ...), merges as merge.
+// Repo text is escaped by diagramText.js (NFR-032) and never used as an
+// identifier. Comments carry the unavailable reason and the completeness
+// notes. Pure, deterministic; no dependencies (the mermaid library is not
+// used).
+import { DIAGRAM_KIND } from './diagramModel.js';
+import {
+  mermaidText as t,
+  UNNAMED,
+  identifierWord,
+  stereotypeWord,
+  visibilityMarker,
+  sortById,
+  uniqueById,
+  idMap,
+  edgesBetween,
+  rowFlags,
+  foreignKeyLabel,
+  noteLabels,
+  gitOrder,
+  planLanes,
+  cleanText,
+  graphEdgeStyle,
+} from './diagramText.js';
+
+const label = (v) => t(v, UNNAMED);
+
+function header(model, o, keyword) {
+  const lines = [];
+  const title = t(model.title);
+  if (o.title && title !== '') lines.push('---', `title: "${title}"`, '---');
+  lines.push(keyword);
+  if (model.available === false) lines.push(`  %% unavailable: ${t(model.reason)}`);
+  for (const n of noteLabels(model)) lines.push(`  %% note: ${t(n)}`);
+  return lines;
+}
+
+// --- erDiagram ---------------------------------------------------------------------
+
+const KEY_WORDS = [
+  ['pk', 'PK'],
+  ['fk', 'FK'],
+  ['unique', 'UK'],
+];
+
+function erAttribute(row) {
+  const type = identifierWord(row.type, 'unknown');
+  const name = identifierWord(row.label, 'column');
+  const flags = rowFlags(row);
+  const keys = KEY_WORDS.filter(([f]) => flags.has(f)).map(([, k]) => k);
+  const comment = [];
+  if (cleanText(row.label) !== name) comment.push(cleanText(row.label));
+  if (cleanText(row.type) !== '' && cleanText(row.type) !== type) comment.push(cleanText(row.type));
+  if (flags.has('not_null') && !flags.has('pk')) comment.push('not null');
+  const text = t(comment.join(', '));
+  return `${type} ${name}${keys.length > 0 ? ` ${keys.join(', ')}` : ''}${text !== '' ? ` "${text}"` : ''}`;
+}
+
+function erd(model, o) {
+  const lines = header(model, o, 'erDiagram');
+  const boxes = uniqueById(sortById(model.boxes));
+  const ids = idMap(boxes, 'e');
+  for (const b of boxes) {
+    lines.push(`  ${ids.get(b.id)}["${label(b.label)}"] {`);
+    for (const r of Array.isArray(b.rows) ? b.rows : []) lines.push(`    ${erAttribute(r)}`);
+    lines.push('  }');
+  }
+  for (const e of edgesBetween(model.edges, ids)) lines.push(`  ${ids.get(e.from)} }o--|| ${ids.get(e.to)} : "${t(foreignKeyLabel(e), 'references')}"`);
+  return lines;
+}
+
+// --- classDiagram ------------------------------------------------------------------
+
+function classMember(row) {
+  const vis = visibilityMarker(row.visibility);
+  const name = label(row.label);
+  const type = t(row.type);
+  if (row.kind === 'method') return `${vis}${name}()${type !== '' ? ` ${type}` : ''}`;
+  return `${vis}${type !== '' ? `${type} ` : ''}${name}`;
+}
+
+const boxStereotype = (b) => stereotypeWord(b.stereotype ?? (b.kind !== 'class' ? b.kind : null));
+
+function classDiagram(model, o) {
+  const lines = header(model, o, 'classDiagram');
+  const boxes = uniqueById(sortById(model.boxes));
+  const ids = idMap(boxes, 'c');
+  for (const b of boxes) {
+    const id = ids.get(b.id);
+    lines.push(`  class ${id}["${label(b.label)}"]`);
+    const st = boxStereotype(b);
+    if (st !== '') lines.push(`  <<${st}>> ${id}`);
+    for (const r of Array.isArray(b.rows) ? b.rows : []) lines.push(`  ${id} : ${classMember(r)}`);
+  }
+  for (const e of edgesBetween(model.edges, ids)) {
+    const from = ids.get(e.from);
+    const to = ids.get(e.to);
+    if (e.kind === 'extends') lines.push(`  ${to} <|-- ${from}`);
+    else if (e.kind === 'implements') lines.push(`  ${to} <|.. ${from}`);
+    else lines.push(`  ${from} --> ${to}`);
+  }
+  return lines;
+}
+
+// --- flowchart ---------------------------------------------------------------------
+
+const SHAPES = {
+  box: ['[', ']'],
+  stadium: ['([', '])'],
+  subroutine: ['[[', ']]'],
+  cylinder: ['[(', ')]'],
+};
+
+function infraNode(b) {
+  const st = stereotypeWord(b.stereotype);
+  return { shape: b.kind === 'volume' ? SHAPES.cylinder : SHAPES.box, text: st !== '' ? `${cleanText(b.label) || UNNAMED} (${st})` : b.label };
+}
+
+function graphNode(n) {
+  const attrs = n.attrs ?? {};
+  if (n.kind === 'lockfile' || attrs.isFocus === true) return { shape: SHAPES.stadium, text: n.label };
+  if (n.kind === 'group') return { shape: SHAPES.subroutine, text: n.label };
+  if (n.kind === 'package') {
+    const version = cleanText(attrs.version);
+    return { shape: SHAPES.box, text: `${cleanText(n.label) || UNNAMED}${version !== '' ? ` ${version}` : ''}${attrs.isDev === true ? ' dev' : ''}` };
+  }
+  return { shape: SHAPES.box, text: n.label };
+}
+
+const MERMAID_ARROWS = { solid: '-->', dotted: '-.->', line: '---', 'dotted-line': '-.-', cycle: '==>' };
+
+function flowchart(model, o) {
+  const lines = header(model, o, `flowchart ${o.direction}`);
+  const isInfra = model.type === 'infra';
+  const elements = uniqueById(sortById(isInfra ? model.boxes : model.nodes));
+  const ids = idMap(elements, 'n');
+  const cycle = [];
+  const dev = [];
+  for (const el of elements) {
+    const id = ids.get(el.id);
+    const { shape, text } = isInfra ? infraNode(el) : graphNode(el);
+    lines.push(`  ${id}${shape[0]}"${label(text)}"${shape[1]}`);
+    if (model.type === 'module_graph' && el.attrs?.inCycle === true) cycle.push(id);
+    if (model.type === 'package_tree' && el.attrs?.isDev === true) dev.push(id);
+  }
+  for (const e of edgesBetween(model.edges, ids)) {
+    const { style, text } = graphEdgeStyle(model.type, e);
+    const lbl = t(text);
+    lines.push(`  ${ids.get(e.from)} ${MERMAID_ARROWS[style]}${lbl !== '' ? `|"${lbl}"|` : ''} ${ids.get(e.to)}`);
+  }
+  if (cycle.length > 0) lines.push('  classDef cycle stroke:#c0392b,stroke-width:2px', `  class ${cycle.join(',')} cycle`);
+  if (dev.length > 0) lines.push('  classDef dev stroke-dasharray:4 2', `  class ${dev.join(',')} dev`);
+  return lines;
+}
+
+// --- gitGraph ----------------------------------------------------------------------
+
+const laneName = (lane) => (lane === 0 ? 'main' : `lane${lane + 1}`);
+
+function gitGraph(model, o) {
+  const lines = header(model, o, 'gitGraph');
+  const plan = planLanes(gitOrder(model.commits));
+  const usedIds = new Set();
+  const commitId = (c) => {
+    let id = t(c.shortSha, '') || t(c.sha, UNNAMED);
+    if (usedIds.has(id)) id = t(c.sha, UNNAMED);
+    for (let n = 2; usedIds.has(id); n++) id = `${t(c.sha, UNNAMED)} ${n}`;
+    usedIds.add(id);
+    return id;
+  };
+  const tagOf = (c) => {
+    const refs = Array.isArray(c.refs) ? c.refs.map(cleanText).filter((r) => r !== '') : [];
+    return refs.length > 0 ? ` tag: "${t(refs.join(', '))}"` : '';
+  };
+
+  let current = 0;
+  const head = new Map();
+  for (const lane of plan.startLanes) {
+    lines.push(`  branch ${laneName(lane)}`);
+    current = lane;
+  }
+  for (const { commit, parents } of plan.order) {
+    const lane = plan.laneOf.get(commit.sha);
+    if (lane !== current) {
+      lines.push(`  checkout ${laneName(lane)}`);
+      current = lane;
+    }
+    const merged = parents[1];
+    const mergedLane = merged === undefined ? undefined : plan.laneOf.get(merged);
+    const id = commitId(commit);
+    if (merged !== undefined && mergedLane !== lane && head.get(mergedLane) === merged && head.has(lane)) {
+      lines.push(`  merge ${laneName(mergedLane)} id: "${id}"${tagOf(commit)}`);
+    } else {
+      lines.push(`  commit id: "${id}"${tagOf(commit)}`);
+    }
+    head.set(lane, commit.sha);
+    for (const next of plan.branchesAt.get(commit.sha) ?? []) {
+      lines.push(`  branch ${laneName(next)}`);
+      head.set(next, commit.sha);
+      current = next;
+    }
+  }
+  return lines;
+}
+
+// --- entry point -------------------------------------------------------------------
+
+const GENERATORS = { erd, class: classDiagram, git_graph: gitGraph };
+
+/**
+ * Mermaid text for a diagram model, newline-terminated.
+ *
+ * @param {object} model   a diagram from src/main/diagrams (diagramModel.js shape)
+ * @param {{direction?: 'LR'|'TB', title?: boolean}} o  normalised options
+ * @returns {string}
+ */
+export function mermaidLines(model, o) {
+  const type = model.type;
+  const generate = Object.hasOwn(GENERATORS, type) ? GENERATORS[type] : Object.hasOwn(DIAGRAM_KIND, type) ? flowchart : null;
+  if (!generate) throw new Error(`Unknown diagram type: ${String(model.type)}`);
+  return `${generate(model, o).join('\n')}\n`;
+}

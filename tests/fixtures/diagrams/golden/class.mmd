@@ -1,0 +1,22 @@
+---
+title: "Classes in src/models"
+---
+classDiagram
+  %% note: 4 type references unresolved
+  class c1["Animal"]
+  c1 : +string name
+  c1 : #number age
+  c1 : +speak() Promise#60;void#62;
+  class c2["Dog"]
+  c2 : -Owner owner
+  c2 : bark()
+  class c3["Owner"]
+  <<struct>> c3
+  c3 : ~Map#60;string, Dog#91;#93;#62; pets
+  class c4["Pet"]
+  <<interface>> c4
+  class c5["Size"]
+  <<enum>> c5
+  c1 <|-- c2
+  c2 --> c3
+  c4 <|.. c2

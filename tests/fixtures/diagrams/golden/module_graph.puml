@@ -1,0 +1,11 @@
+@startuml
+title Module graph
+' note: 1 import unresolved
+left to right direction
+component "src/a" as N1
+component "src/b" as N2
+component "src/c" as N3
+N1 -[#c0392b]-> N2 : 3
+N2 -[#c0392b]-> N1
+N2 --> N3 : 2
+@enduml

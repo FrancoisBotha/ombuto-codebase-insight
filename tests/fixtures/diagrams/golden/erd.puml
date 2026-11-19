@@ -1,0 +1,20 @@
+@startuml
+title Database schema
+' note: 2 statements not parsed
+hide circle
+skinparam linetype ortho
+entity "audit" as E1 {
+}
+entity "orders" as E2 {
+  * id : INTEGER <<PK>>
+  * user_id : INTEGER <<FK>>
+  total : NUMERIC<U+0028>10,2<U+0029>
+  created at : unknown
+}
+entity "users" as E3 {
+  * id : INTEGER <<PK>>
+  * email : VARCHAR<U+0028>255<U+0029> <<UK>>
+}
+E2 }o--|| E2 : parent_id
+E2 }o--|| E3 : fk_orders_user
+@enduml

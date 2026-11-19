@@ -1,0 +1,9 @@
+@startuml
+title Imports of src/app.js
+left to right direction
+component "src/app.js" as N1
+component "src/main.js" as N2
+component "src/util.js" as N3
+N1 --> N3
+N2 --> N1 : 2
+@enduml

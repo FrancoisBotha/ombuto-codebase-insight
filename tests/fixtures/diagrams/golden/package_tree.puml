@@ -1,0 +1,13 @@
+@startuml
+title Packages in package-lock.json
+left to right direction
+component "package-lock.json" as N1
+component "<U+0040>scope/left-pad 1.3.0" as N2
+component "tinyspy 3.0.0 dev" as N3
+component "vitest 4.1.0 dev" as N4
+component "Transitive dependencies" as N5
+N1 --> N2
+N1 --> N4
+N1 ..> N5
+N5 ..> N3
+@enduml

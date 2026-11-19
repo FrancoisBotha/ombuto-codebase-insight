@@ -1,0 +1,9 @@
+---
+title: "Infrastructure"
+---
+flowchart LR
+  n1["web #40;service#41;"]
+  n2["db #40;service#41;"]
+  n3[("pgdata #40;volume#41;")]
+  n1 -->|"depends_on"| n2
+  n2 -.->|"volume"| n3

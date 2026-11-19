@@ -1,0 +1,64 @@
+@startuml
+title <U+007D> class Evil <U+007B> <U+002B>hack<U+0028><U+0029>
+hide empty members
+class "<U+0022><U+005D><U+003B> click n1 <U+0022>javascript<U+003A>alert<U+0028>1<U+0029><U+0022><U+003B> <U+0025><U+0025>" as C1 {
+  +<U+0022><U+005D><U+003B> click n1 <U+0022>javascript<U+003A>alert<U+0028>1<U+0029><U+0022><U+003B> <U+0025><U+0025> : <U+0025><U+0025><U+007B>init<U+003A> <U+007B><U+0022>securityLevel<U+0022><U+003A> <U+0022>loose<U+0022><U+007D><U+007D><U+0025><U+0025>
+  +<U+0023>quot<U+003B> <U+0026>amp<U+003B> <U+0026><U+0023>34<U+003B> <U+003C>U<U+002B>0022<U+003E> <U+007E><U+007E>wave<U+007E><U+007E> <U+002A><U+002A>bold<U+002A><U+002A> <U+002F><U+002F>italic<U+002F><U+002F> <U+005F><U+005F>under<U+005F><U+005F> <U+002D><U+002D>strike<U+002D><U+002D> <U+0022><U+0022>mono<U+0022><U+0022>() : <U+0022><U+005D><U+003B> click n1 <U+0022>javascript<U+003A>alert<U+0028>1<U+0029><U+0022><U+003B> <U+0025><U+0025>
+}
+interface "<U+0023>quot<U+003B> <U+0026>amp<U+003B> <U+0026><U+0023>34<U+003B> <U+003C>U<U+002B>0022<U+003E> <U+007E><U+007E>wave<U+007E><U+007E> <U+002A><U+002A>bold<U+002A><U+002A> <U+002F><U+002F>italic<U+002F><U+002F> <U+005F><U+005F>under<U+005F><U+005F> <U+002D><U+002D>strike<U+002D><U+002D> <U+0022><U+0022>mono<U+0022><U+0022>" as C2 {
+  -<U+0023>quot<U+003B> <U+0026>amp<U+003B> <U+0026><U+0023>34<U+003B> <U+003C>U<U+002B>0022<U+003E> <U+007E><U+007E>wave<U+007E><U+007E> <U+002A><U+002A>bold<U+002A><U+002A> <U+002F><U+002F>italic<U+002F><U+002F> <U+005F><U+005F>under<U+005F><U+005F> <U+002D><U+002D>strike<U+002D><U+002D> <U+0022><U+0022>mono<U+0022><U+0022> : <U+0022><U+005D><U+003B> click n1 <U+0022>javascript<U+003A>alert<U+0028>1<U+0029><U+0022><U+003B> <U+0025><U+0025>
+  +a flowchart LR evil <U+002D><U+002D><U+003E> pwned() : <U+0023>quot<U+003B> <U+0026>amp<U+003B> <U+0026><U+0023>34<U+003B> <U+003C>U<U+002B>0022<U+003E> <U+007E><U+007E>wave<U+007E><U+007E> <U+002A><U+002A>bold<U+002A><U+002A> <U+002F><U+002F>italic<U+002F><U+002F> <U+005F><U+005F>under<U+005F><U+005F> <U+002D><U+002D>strike<U+002D><U+002D> <U+0022><U+0022>mono<U+0022><U+0022>
+}
+class "<U+0025><U+0025><U+007B>init<U+003A> <U+007B><U+0022>securityLevel<U+0022><U+003A> <U+0022>loose<U+0022><U+007D><U+007D><U+0025><U+0025>" as C3 <<quot amp 34 U0022 wave bold italic _under_ strike mono>> {
+  <U+0025><U+0025><U+007B>init<U+003A> <U+007B><U+0022>securityLevel<U+0022><U+003A> <U+0022>loose<U+0022><U+007D><U+007D><U+0025><U+0025> : evil done
+  +<U+0022><U+005D><U+003B> click n1 <U+0022>javascript<U+003A>alert<U+0028>1<U+0029><U+0022><U+003B> <U+0025><U+0025>() : <U+0025><U+0025><U+007B>init<U+003A> <U+007B><U+0022>securityLevel<U+0022><U+003A> <U+0022>loose<U+0022><U+007D><U+007D><U+0025><U+0025>
+}
+class "<U+002D><U+002D> <U+002E><U+002E> <U+003D><U+003D> <U+005F><U+005F> <U+002F><U+002F>" as C4 <<scriptalertxscriptimg srcx onerroralert1>> {
+  <U+002D><U+002D> <U+002E><U+002E> <U+003D><U+003D> <U+005F><U+005F> <U+002F><U+002F> : <U+007D> class Evil <U+007B> <U+002B>hack<U+0028><U+0029>
+  +it<U+0027>s a <U+0027>quote<U+0027> and a <U+0060>tick<U+0060> and <U+005C>n escape() : <U+002D><U+002D> <U+002E><U+002E> <U+003D><U+003D> <U+005F><U+005F> <U+002F><U+002F>
+}
+interface "<U+003C>script<U+003E>alert<U+0028><U+0022>x<U+0022><U+0029><U+003C>/script<U+003E><U+003C>img src<U+003D>x onerror<U+003D>alert<U+0028>1<U+0029><U+003E>" as C5 {
+  -<U+003C>script<U+003E>alert<U+0028><U+0022>x<U+0022><U+0029><U+003C>/script<U+003E><U+003C>img src<U+003D>x onerror<U+003D>alert<U+0028>1<U+0029><U+003E> : it<U+0027>s a <U+0027>quote<U+0027> and a <U+0060>tick<U+0060> and <U+005C>n escape
+  +<U+005B><U+005B>http<U+003A><U+002F><U+002F>evil.example/x<U+005D><U+005D> <U+007C>pipe<U+007C> <U+003C><U+003C>stereo<U+003E><U+003E> <U+003A><U+003A><U+003A> <U+003B><U+003B> <U+0024>var <U+0025>date<U+0028><U+0029>() : <U+003C>script<U+003E>alert<U+0028><U+0022>x<U+0022><U+0029><U+003C>/script<U+003E><U+003C>img src<U+003D>x onerror<U+003D>alert<U+0028>1<U+0029><U+003E>
+}
+struct "<U+005B><U+005B>http<U+003A><U+002F><U+002F>evil.example/x<U+005D><U+005D> <U+007C>pipe<U+007C> <U+003C><U+003C>stereo<U+003E><U+003E> <U+003A><U+003A><U+003A> <U+003B><U+003B> <U+0024>var <U+0025>date<U+0028><U+0029>" as C6 {
+  #<U+005B><U+005B>http<U+003A><U+002F><U+002F>evil.example/x<U+005D><U+005D> <U+007C>pipe<U+007C> <U+003C><U+003C>stereo<U+003E><U+003E> <U+003A><U+003A><U+003A> <U+003B><U+003B> <U+0024>var <U+0025>date<U+0028><U+0029> : <U+003C>script<U+003E>alert<U+0028><U+0022>x<U+0022><U+0029><U+003C>/script<U+003E><U+003C>img src<U+003D>x onerror<U+003D>alert<U+0028>1<U+0029><U+003E>
+  +x <U+0040>enduml <U+0021>include /etc/passwd <U+0040>startuml() : <U+005B><U+005B>http<U+003A><U+002F><U+002F>evil.example/x<U+005D><U+005D> <U+007C>pipe<U+007C> <U+003C><U+003C>stereo<U+003E><U+003E> <U+003A><U+003A><U+003A> <U+003B><U+003B> <U+0024>var <U+0025>date<U+0028><U+0029>
+}
+struct "a flowchart LR evil <U+002D><U+002D><U+003E> pwned" as C7 {
+  #a flowchart LR evil <U+002D><U+002D><U+003E> pwned : <U+0023>quot<U+003B> <U+0026>amp<U+003B> <U+0026><U+0023>34<U+003B> <U+003C>U<U+002B>0022<U+003E> <U+007E><U+007E>wave<U+007E><U+007E> <U+002A><U+002A>bold<U+002A><U+002A> <U+002F><U+002F>italic<U+002F><U+002F> <U+005F><U+005F>under<U+005F><U+005F> <U+002D><U+002D>strike<U+002D><U+002D> <U+0022><U+0022>mono<U+0022><U+0022>
+  +end() : a flowchart LR evil <U+002D><U+002D><U+003E> pwned
+}
+enum "end" as C8 {
+  ~end : a flowchart LR evil <U+002D><U+002D><U+003E> pwned
+  +<U+007D> class Evil <U+007B> <U+002B>hack<U+0028><U+0029>() : end
+}
+class "it<U+0027>s a <U+0027>quote<U+0027> and a <U+0060>tick<U+0060> and <U+005C>n escape" as C9 {
+  +it<U+0027>s a <U+0027>quote<U+0027> and a <U+0060>tick<U+0060> and <U+005C>n escape : <U+002D><U+002D> <U+002E><U+002E> <U+003D><U+003D> <U+005F><U+005F> <U+002F><U+002F>
+  +<U+003C>script<U+003E>alert<U+0028><U+0022>x<U+0022><U+0029><U+003C>/script<U+003E><U+003C>img src<U+003D>x onerror<U+003D>alert<U+0028>1<U+0029><U+003E>() : it<U+0027>s a <U+0027>quote<U+0027> and a <U+0060>tick<U+0060> and <U+005C>n escape
+}
+enum "x <U+0040>enduml <U+0021>include /etc/passwd <U+0040>startuml" as C10 {
+  ~x <U+0040>enduml <U+0021>include /etc/passwd <U+0040>startuml : <U+005B><U+005B>http<U+003A><U+002F><U+002F>evil.example/x<U+005D><U+005D> <U+007C>pipe<U+007C> <U+003C><U+003C>stereo<U+003E><U+003E> <U+003A><U+003A><U+003A> <U+003B><U+003B> <U+0024>var <U+0025>date<U+0028><U+0029>
+  +evil done() : x <U+0040>enduml <U+0021>include /etc/passwd <U+0040>startuml
+}
+class "<U+007D> class Evil <U+007B> <U+002B>hack<U+0028><U+0029>" as C11 <<its a quote and a tick and n escape>> {
+  <U+007D> class Evil <U+007B> <U+002B>hack<U+0028><U+0029> : end
+  +<U+002D><U+002D> <U+002E><U+002E> <U+003D><U+003D> <U+005F><U+005F> <U+002F><U+002F>() : <U+007D> class Evil <U+007B> <U+002B>hack<U+0028><U+0029>
+}
+class "evil done" as C12 <<click n1 javascriptalert1>> {
+  evil done : x <U+0040>enduml <U+0021>include /etc/passwd <U+0040>startuml
+  +<U+0025><U+0025><U+007B>init<U+003A> <U+007B><U+0022>securityLevel<U+0022><U+003A> <U+0022>loose<U+0022><U+007D><U+007D><U+0025><U+0025>() : evil done
+}
+C5 <|-- C1
+C2 --> C6
+C9 <|.. C3
+C4 --> C1
+C7 <|.. C5
+C8 <|-- C6
+C7 --> C10
+C12 <|.. C8
+C9 --> C2
+C10 --> C11
+C3 <|-- C11
+C12 --> C4
+@enduml

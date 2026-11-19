@@ -1,0 +1,15 @@
+---
+title: "Packages in package-lock.json"
+---
+flowchart LR
+  n1(["package-lock.json"])
+  n2["@scope/left-pad 1.3.0"]
+  n3["tinyspy 3.0.0 dev"]
+  n4["vitest 4.1.0 dev"]
+  n5[["Transitive dependencies"]]
+  n1 --> n2
+  n1 --> n4
+  n1 -.-> n5
+  n5 -.-> n3
+  classDef dev stroke-dasharray:4 2
+  class n3,n4 dev

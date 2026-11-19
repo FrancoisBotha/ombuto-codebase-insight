@@ -1,0 +1,9 @@
+---
+title: "Changes together with src/app.js"
+---
+flowchart LR
+  n1(["src/app.js"])
+  n2["src/style.css"]
+  n3["src/util.js"]
+  n1 -.-|"0.8 no import"| n2
+  n1 ---|"0.46"| n3

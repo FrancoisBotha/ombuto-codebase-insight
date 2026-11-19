@@ -1,0 +1,169 @@
+// PlantUML source from a computed diagram model (CDIAG-008, FR-116, FR-117).
+//
+//   erd                       entity diagram: one entity per table, rows
+//                             'name : type <<PK>>' ('*' marks not null),
+//                             foreign keys as }o--||.
+//   class                     class diagram: class / interface / enum /
+//                             struct per type (other kinds as a class with a
+//                             stereotype), members '+name : type' and
+//                             '+name() : type', extends <|--, implements
+//                             <|.., association -->.
+//   infra, module_graph,      component diagram: one component per box or
+//   import_neighbourhood,     node (volumes as database), edges styled like
+//   cochange, package_tree    the Mermaid flowchart.
+//   git_graph                 none: PlantUML has no git graph diagram, so
+//                             the caller reports PLANTUML_GIT_REASON.
+// Repo text is escaped by diagramText.js (NFR-032) and never used as an
+// identifier. Comments (') carry the unavailable reason and the
+// completeness notes. Pure, deterministic; no dependencies.
+import { DIAGRAM_KIND } from './diagramModel.js';
+import {
+  plantUmlText as t,
+  UNNAMED,
+  stereotypeWord,
+  visibilityMarker,
+  sortById,
+  uniqueById,
+  idMap,
+  edgesBetween,
+  rowFlags,
+  foreignKeyLabel,
+  noteLabels,
+  cleanText,
+  graphEdgeStyle,
+} from './diagramText.js';
+
+/** Why the git graph cannot be exported as PlantUML (FR-117). */
+export const PLANTUML_GIT_REASON = 'PlantUML has no git graph diagram. Export the Mermaid source instead.';
+
+/** Types with no PlantUML equivalent, and why. */
+export const PLANTUML_UNSUPPORTED = Object.freeze({ git_graph: PLANTUML_GIT_REASON });
+
+const label = (v) => t(v, UNNAMED);
+
+function header(model, o, settings) {
+  const lines = ['@startuml'];
+  const title = t(model.title);
+  if (o.title && title !== '') lines.push(`title ${title}`);
+  if (model.available === false) lines.push(`' unavailable: ${t(model.reason)}`);
+  for (const n of noteLabels(model)) lines.push(`' note: ${t(n)}`);
+  lines.push(...settings);
+  return lines;
+}
+
+const stereotype = (value) => {
+  const st = stereotypeWord(value);
+  return st !== '' ? ` <<${st}>>` : '';
+};
+
+// --- entity ------------------------------------------------------------------------
+
+const KEY_TAGS = [
+  ['pk', ' <<PK>>'],
+  ['fk', ' <<FK>>'],
+  ['unique', ' <<UK>>'],
+];
+
+function entityRow(row) {
+  const flags = rowFlags(row);
+  const mandatory = flags.has('not_null') || flags.has('pk') ? '* ' : '';
+  const tags = KEY_TAGS.filter(([f]) => flags.has(f)).map(([, tag]) => tag).join('');
+  return `  ${mandatory}${label(row.label)} : ${t(row.type, 'unknown')}${tags}`;
+}
+
+function entityDiagram(model, o) {
+  const lines = header(model, o, ['hide circle', 'skinparam linetype ortho']);
+  const boxes = uniqueById(sortById(model.boxes));
+  const ids = idMap(boxes, 'E');
+  for (const b of boxes) {
+    lines.push(`entity "${label(b.label)}" as ${ids.get(b.id)} {`);
+    for (const r of Array.isArray(b.rows) ? b.rows : []) lines.push(entityRow(r));
+    lines.push('}');
+  }
+  for (const e of edgesBetween(model.edges, ids)) lines.push(`${ids.get(e.from)} }o--|| ${ids.get(e.to)} : ${t(foreignKeyLabel(e), 'references')}`);
+  return lines;
+}
+
+// --- class -------------------------------------------------------------------------
+
+const CLASS_KEYWORDS = new Map([
+  ['class', 'class'],
+  ['interface', 'interface'],
+  ['enum', 'enum'],
+  ['struct', 'struct'],
+]);
+
+function classMember(row) {
+  const type = t(row.type);
+  const call = row.kind === 'method' ? '()' : '';
+  return `  ${visibilityMarker(row.visibility)}${label(row.label)}${call}${type !== '' ? ` : ${type}` : ''}`;
+}
+
+function classDiagram(model, o) {
+  const lines = header(model, o, ['hide empty members']);
+  const boxes = uniqueById(sortById(model.boxes));
+  const ids = idMap(boxes, 'C');
+  for (const b of boxes) {
+    const keyword = CLASS_KEYWORDS.get(b.kind) ?? 'class';
+    // The keyword already says interface / enum / struct; other kinds keep their stereotype.
+    const st = keyword === 'class' ? stereotype(b.stereotype ?? (b.kind !== 'class' ? b.kind : null)) : '';
+    lines.push(`${keyword} "${label(b.label)}" as ${ids.get(b.id)}${st} {`);
+    for (const r of Array.isArray(b.rows) ? b.rows : []) lines.push(classMember(r));
+    lines.push('}');
+  }
+  for (const e of edgesBetween(model.edges, ids)) {
+    const from = ids.get(e.from);
+    const to = ids.get(e.to);
+    if (e.kind === 'extends') lines.push(`${to} <|-- ${from}`);
+    else if (e.kind === 'implements') lines.push(`${to} <|.. ${from}`);
+    else lines.push(`${from} --> ${to}`);
+  }
+  return lines;
+}
+
+// --- component ---------------------------------------------------------------------
+
+const PLANTUML_ARROWS = { solid: '-->', dotted: '..>', line: '--', 'dotted-line': '..', cycle: '-[#c0392b]->' };
+
+function componentText(model, el) {
+  if (model.type !== 'package_tree' || el.kind !== 'package') return el.label;
+  const version = cleanText(el.attrs?.version);
+  return `${cleanText(el.label) || UNNAMED}${version !== '' ? ` ${version}` : ''}${el.attrs?.isDev === true ? ' dev' : ''}`;
+}
+
+function componentDiagram(model, o) {
+  const lines = header(model, o, [o.direction === 'TB' ? 'top to bottom direction' : 'left to right direction']);
+  const isInfra = model.type === 'infra';
+  const elements = uniqueById(sortById(isInfra ? model.boxes : model.nodes));
+  const ids = idMap(elements, 'N');
+  for (const el of elements) {
+    const keyword = isInfra && el.kind === 'volume' ? 'database' : 'component';
+    lines.push(`${keyword} "${label(componentText(model, el))}" as ${ids.get(el.id)}${isInfra ? stereotype(el.stereotype) : ''}`);
+  }
+  for (const e of edgesBetween(model.edges, ids)) {
+    const { style, text } = graphEdgeStyle(model.type, e);
+    const lbl = t(text);
+    lines.push(`${ids.get(e.from)} ${PLANTUML_ARROWS[style]} ${ids.get(e.to)}${lbl !== '' ? ` : ${lbl}` : ''}`);
+  }
+  return lines;
+}
+
+// --- entry point -------------------------------------------------------------------
+
+const GENERATORS = { erd: entityDiagram, class: classDiagram };
+
+/**
+ * PlantUML text for a diagram model, newline-terminated; null for a type
+ * with no PlantUML equivalent (PLANTUML_UNSUPPORTED).
+ *
+ * @param {object} model
+ * @param {{direction: 'LR'|'TB', title: boolean}} o  normalised options
+ * @returns {string|null}
+ */
+export function plantUmlLines(model, o) {
+  const type = model.type;
+  if (Object.hasOwn(PLANTUML_UNSUPPORTED, type)) return null;
+  const generate = Object.hasOwn(GENERATORS, type) ? GENERATORS[type] : Object.hasOwn(DIAGRAM_KIND, type) ? componentDiagram : null;
+  if (!generate) throw new Error(`Unknown diagram type: ${String(type)}`);
+  return `${[...generate(model, o), '@enduml'].join('\n')}\n`;
+}

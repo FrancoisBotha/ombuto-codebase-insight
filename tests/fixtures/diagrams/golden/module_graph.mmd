@@ -1,0 +1,13 @@
+---
+title: "Module graph"
+---
+flowchart LR
+  %% note: 1 import unresolved
+  n1["src/a"]
+  n2["src/b"]
+  n3["src/c"]
+  n1 ==>|"3"| n2
+  n2 ==> n1
+  n2 -->|"2"| n3
+  classDef cycle stroke:#c0392b,stroke-width:2px
+  class n1,n2 cycle

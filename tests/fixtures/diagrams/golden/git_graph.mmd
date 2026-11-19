@@ -1,0 +1,18 @@
+---
+title: "Git graph"
+---
+gitGraph
+  commit id: "aaaaaaa"
+  branch lane2
+  checkout main
+  commit id: "bbbbbbb"
+  branch lane3
+  checkout lane2
+  commit id: "f1f1f1f"
+  commit id: "f2f2f2f"
+  checkout main
+  merge lane2 id: "eeeeeee"
+  checkout lane3
+  commit id: "ddddddd"
+  checkout main
+  commit id: "ccccccc" tag: "main"

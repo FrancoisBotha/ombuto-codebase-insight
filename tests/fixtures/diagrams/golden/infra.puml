@@ -1,0 +1,9 @@
+@startuml
+title Infrastructure
+left to right direction
+component "web" as N1 <<service>>
+component "db" as N2 <<service>>
+database "pgdata" as N3 <<volume>>
+N1 --> N2 : depends_on
+N2 ..> N3 : volume
+@enduml
