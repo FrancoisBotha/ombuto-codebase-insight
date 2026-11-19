@@ -83,7 +83,7 @@ describe('extractFiles · class members and raw_type_ref (FR-108)', () => {
     db.prepare('SELECT kind, target_name, line FROM raw_type_ref WHERE symbol_id = ? ORDER BY id').all(symbolId);
 
   it('bumps EXTRACT_VERSION past the SQL DDL version so existing databases are re-parsed', () => {
-    expect(EXTRACT_VERSION).toBe(3);
+    expect(EXTRACT_VERSION).toBeGreaterThanOrEqual(3); // 3 = TS/JS/Python members; later tickets bump it again
   });
 
   it('writes field / property symbols with visibility and type_text', () => {

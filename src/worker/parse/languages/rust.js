@@ -12,9 +12,29 @@
 //   type       type_item (`type Id = u32;`)
 //   variable   const_item, static_item
 //   module     mod_item (inline `mod x { }` and `mod x;`)
+//   field      a named field of a struct or union (CDIAG-004)
 //   Not recorded: trait method signatures (function_signature_item), enum
-//   variants, struct fields, closures (they count towards the enclosing
-//   function's metrics), macro definitions and invocations, `extern` blocks.
+//   variants and their fields, tuple-struct fields (`struct M(pub f64)`, no
+//   names), closures (they count towards the enclosing function's metrics),
+//   macro definitions and invocations, `extern` blocks.
+//
+// visibility (struct fields and methods; null for functions and types):
+// plain `pub` is public; a restricted `pub(crate)` / `pub(super)` /
+// `pub(in path)` is package; none is private. Methods of a trait or of an
+// `impl Trait for Type` block are public (through the trait).
+// type_text, as written: a field's type; a function's or method's return
+// type (null when it returns `()` implicitly).
+// Type references (raw_type_ref), owned by the symbol (CDIAG-004, FR-109):
+//   implements   `impl Trait for Type`, on Type's symbol when Type is declared
+//                in the same file and scope (impl blocks are not symbols; see
+//                ownerRefs in extractSymbols.js); otherwise not recorded
+//   extends      each supertrait of a trait (`trait A: B + fmt::Debug`)
+//   field_type   every named type inside a field's type
+//   return_type  every named type inside a function's or method's return type
+// Trait targets are written without type arguments (`From<T>` → From) and
+// keep their path (`fmt::Display`). Primitives, Self, common std types
+// (RUST_BUILTIN_TYPES: String, Vec, Option, Result, Box, HashMap, ...) and
+// type parameters in scope are not references.
 //
 // is_exported: the item has a plain `pub` visibility modifier (`pub(crate)`
 // and `pub(super)` are not exported), or it is a trait member, or it is a
@@ -54,6 +74,7 @@
 //                  else`, unlabelled break/continue, unsafe/async blocks,
 //                  `return`.
 import { previousNamedSiblingSkipping, hasChildOfType, operatorOf } from './treeUtils.js';
+import { namedTypeRefs, heritageRef, uniqueRefs, typeParamsInScope } from './typeRefs.js';
 
 const STRUCTURAL = new Set(['while_expression', 'for_expression', 'loop_expression']);
 const BOOLEAN_OPERATORS = new Set(['&&', '||']);
@@ -95,6 +116,77 @@ function hasPub(node) {
   return node.namedChildren.some((c) => c.type === 'visibility_modifier' && c.text === 'pub');
 }
 
+// --- struct members and type references (CDIAG-004) --------------------------
+
+/** Self and common std types: never repo types. */
+export const RUST_BUILTIN_TYPES = new Set([
+  'Self', 'String', 'str', 'Vec', 'VecDeque', 'Option', 'Result', 'Box', 'Rc', 'Arc', 'Weak', 'Cell', 'RefCell',
+  'Mutex', 'RwLock', 'HashMap', 'HashSet', 'BTreeMap', 'BTreeSet', 'BinaryHeap', 'Cow', 'PhantomData', 'Pin',
+  'Duration', 'PathBuf', 'Path', 'OsString',
+]);
+const TYPE_NAMES = new Set(['type_identifier', 'scoped_type_identifier']);
+const RUST_TYPES = {
+  names: TYPE_NAMES,
+  generic: (n) => (n.type === 'generic_type'
+    ? { head: n.childForFieldName('type'), args: n.namedChildren.filter((c) => c.type === 'type_arguments') }
+    : null),
+  builtins: RUST_BUILTIN_TYPES,
+};
+
+/** public (plain pub) | package (pub(crate) etc.) | private (none). */
+function rustVisibility(node) {
+  const vis = node.namedChildren.find((c) => c.type === 'visibility_modifier');
+  if (!vis) return 'private';
+  return vis.text === 'pub' ? 'public' : 'package';
+}
+
+/** Type parameter names declared on a node (`struct S<T>`, `impl<T>`, `fn f<T>`). */
+function declaredTypeParams(n) {
+  const params = n.childForFieldName('type_parameters');
+  if (!params) return [];
+  const names = [];
+  for (const p of params.namedChildren) {
+    if (p.type === 'type_identifier') names.push(p.text);
+    else {
+      const name = p.childForFieldName('name') ?? p.namedChildren.find((c) => c.type === 'type_identifier');
+      if (name && name.type === 'type_identifier') names.push(name.text);
+    }
+  }
+  return names;
+}
+
+const typeRefsOf = (typeNode, kind, at) => namedTypeRefs(typeNode, kind, RUST_TYPES, typeParamsInScope(at, declaredTypeParams));
+
+/** extends references for a trait's supertraits. */
+function supertraitRefs(trait) {
+  const bounds = trait.childForFieldName('bounds');
+  const refs = (bounds?.namedChildren ?? [])
+    .filter((b) => TYPE_NAMES.has(b.type) || b.type === 'generic_type')
+    .map((b) => heritageRef('extends', b, RUST_TYPES));
+  return uniqueRefs(refs);
+}
+
+/** A named field of a struct or union. */
+function fieldDecl(node, name) {
+  const item = node.parent?.parent;
+  if (node.parent?.type !== 'field_declaration_list' || (item?.type !== 'struct_item' && item?.type !== 'union_item')) return null;
+  const type = node.childForFieldName('type');
+  return {
+    kind: 'field',
+    name,
+    fnNode: null,
+    visibility: rustVisibility(node),
+    typeText: type ? type.text : null,
+    typeRefs: typeRefsOf(type, 'field_type', node),
+  };
+}
+
+/** Return type text and references of a function_item. */
+function returnOf(node) {
+  const type = node.childForFieldName('return_type');
+  return { typeText: type ? type.text : null, typeRefs: typeRefsOf(type, 'return_type', node) };
+}
+
 export const rustSpec = Object.freeze({
   id: 'rust',
   decisionPoints: DECISION_POINTS,
@@ -106,18 +198,23 @@ export const rustSpec = Object.freeze({
     if (!name) return null;
     switch (node.type) {
       case 'function_item': {
-        if (parentSym?.kind === 'interface') return { kind: 'method', name, fnNode: node };
+        if (parentSym?.kind === 'interface') return { kind: 'method', name, fnNode: node, visibility: 'public', ...returnOf(node) };
         const impl = enclosingImpl(node);
-        if (impl) return { kind: 'method', name, fnNode: node, qualifier: implTypeName(impl) };
-        return { kind: 'function', name, fnNode: node };
+        if (impl) {
+          const visibility = impl.childForFieldName('trait') ? 'public' : rustVisibility(node);
+          return { kind: 'method', name, fnNode: node, qualifier: implTypeName(impl), visibility, ...returnOf(node) };
+        }
+        return { kind: 'function', name, fnNode: node, ...returnOf(node) };
       }
+      case 'field_declaration':
+        return fieldDecl(node, name);
       case 'struct_item':
       case 'union_item':
         return { kind: 'struct', name, fnNode: null };
       case 'enum_item':
         return { kind: 'enum', name, fnNode: null };
       case 'trait_item':
-        return { kind: 'interface', name, fnNode: null };
+        return { kind: 'interface', name, fnNode: null, typeRefs: supertraitRefs(node) };
       case 'type_item':
         return { kind: 'type', name, fnNode: null };
       case 'const_item':
@@ -128,6 +225,15 @@ export const rustSpec = Object.freeze({
       default:
         return null;
     }
+  },
+
+  /** `impl Trait for Type` adds implements Trait to Type (the impl block is not a symbol). */
+  ownerRefs(node) {
+    if (node.type !== 'impl_item') return null;
+    const trait = node.childForFieldName('trait');
+    const owner = trait ? implTypeName(node) : null;
+    if (!owner) return null;
+    return { owner, refs: [{ ...heritageRef('implements', trait, RUST_TYPES), line: node.startPosition.row + 1 }] };
   },
 
   isExported(node, decl, parentSym) {

@@ -140,7 +140,7 @@ CREATE TABLE raw_symbol (
     has_doc         INTEGER NOT NULL DEFAULT 0,  -- preceded by a doc comment
     start_line      INTEGER NOT NULL,
     end_line        INTEGER NOT NULL,
-    visibility      TEXT,                   -- public | protected | private for class members; NULL = not a member, or a language without it
+    visibility      TEXT,                   -- public | protected | private | package (Java package-private, C# internal, Rust pub(crate)) for class members; NULL = not a member, or a language without it
     type_text       TEXT                    -- field / property type or function / method return type as written; NULL = not annotated
 );
 CREATE INDEX ix_raw_symbol_blob ON raw_symbol(blob_sha);

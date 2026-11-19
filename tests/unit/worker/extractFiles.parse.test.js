@@ -185,11 +185,13 @@ describe('extractFiles · parsing into raw_symbol / raw_function', () => {
       cognitive: 7,
     });
     expect(rows.find((r) => r.qualified_name === 'greet')).toMatchObject({ param_count: 2, decision_points: 1, cognitive: 1 });
-    // every function/method symbol in the repo has exactly one raw_function row, and nothing else does
+    // every function/method symbol in the repo has exactly one raw_function row, and nothing else does,
+    // except Go interface methods: signatures without a body, so no metrics (CDIAG-004)
     const mismatch = db
       .prepare(
         `SELECT count(*) AS n FROM raw_symbol s LEFT JOIN raw_function f ON f.symbol_id = s.id
-         WHERE (s.kind IN ('function', 'method')) <> (f.symbol_id IS NOT NULL)`,
+         JOIN raw_blob b ON b.blob_sha = s.blob_sha LEFT JOIN raw_symbol p ON p.id = s.parent_id
+         WHERE (s.kind IN ('function', 'method') AND NOT (b.language = 'go' AND p.kind IS 'interface')) <> (f.symbol_id IS NOT NULL)`,
       )
       .get().n;
     expect(mismatch).toBe(0);
@@ -231,6 +233,7 @@ describe('extractFiles · parsing into raw_symbol / raw_function', () => {
       fingerprints: db.prepare('SELECT blob_sha, hash, start_line, end_line FROM raw_fingerprint ORDER BY blob_sha, start_line, hash').all(),
       todos: db.prepare('SELECT blob_sha, line, tag, text FROM raw_todo ORDER BY blob_sha, line').all(),
       sqlStatements: db.prepare('SELECT blob_sha, ordinal, line, operation, table_name, detail FROM raw_sql_statement ORDER BY blob_sha, ordinal').all(),
+      typeRefs: db.prepare('SELECT blob_sha, kind, target_name, line FROM raw_type_ref ORDER BY blob_sha, line, kind, target_name').all(),
     });
     const after1 = snapshot();
     expect(after1.symbols.length).toBeGreaterThan(10);
@@ -250,7 +253,8 @@ describe('extractFiles · parsing into raw_symbol / raw_function', () => {
         after1.imports.length +
         after1.fingerprints.length +
         after1.todos.length +
-        after1.sqlStatements.length,
+        after1.sqlStatements.length +
+        after1.typeRefs.length,
     );
     expect(after1.sqlStatements.map((s) => [s.operation, s.table_name])).toEqual([['create_table', 'users']]);
   });

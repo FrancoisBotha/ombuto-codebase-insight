@@ -13,9 +13,10 @@
 //
 // History: 1 = baseline (CDIAG-001). 2 = SQL DDL in raw_sql_statement (CDIAG-002).
 // 3 = class fields / properties, visibility, type_text and raw_type_ref (CDIAG-003).
+// 4 = the same for Java, C#, Go and Rust (CDIAG-004).
 
 /** Version of what the extract stages write. Bump to force a full re-parse. */
-export const EXTRACT_VERSION = 3;
+export const EXTRACT_VERSION = 4;
 
 /** schema_meta key holding the version the database was last analysed with. */
 export const EXTRACT_VERSION_KEY = 'extract_version';

@@ -29,6 +29,13 @@
 //     `constructor(private x: T)`) belongs to the class. A `field` whose
 //     owner already has a field of that name is not recorded twice; the first
 //     one stays and takes the later one's type if it had none.
+//   ownerRefs(node) (optional) → { owner, refs } | null, for a node that is
+//     not a symbol but adds type references to one declared elsewhere in the
+//     file (Rust `impl Trait for Type` → implements on Type, CDIAG-004).
+//     After the walk the refs go to the first type symbol (class, struct,
+//     enum, interface, type) named `owner` in the same scope; when the file
+//     declares none they are dropped. Repeated kind + target pairs are not
+//     added twice.
 //   isExported(node, decl, parentSym), hasDoc(node, decl), paramCount(fnNode, kind)
 //   classify(node) → { decision, cognitive: 'structural'|'elseif'|'flat'|'function'|'boolean'|null, operator? }
 //   booleanOperator(node), isRecursiveCall(node, { name, kind })
@@ -51,6 +58,8 @@ import { fingerprintTokens, scanTokens } from './fingerprints.js';
 import { todosFromComments } from './todos.js';
 
 const FUNCTION_KINDS = new Set(['function', 'method']);
+/** Symbol kinds that can own references added by spec.ownerRefs. */
+const TYPE_KINDS = new Set(['class', 'struct', 'enum', 'interface', 'type']);
 
 function errorMessage(err) {
   return err instanceof Error ? err.message || String(err) : String(err);
@@ -166,6 +175,8 @@ export function extractFromTree(root, spec) {
   const symbols = [];
   /** `${ownerIndex}\0${name}` → index of the field symbol already recorded (hoisted fields repeat). */
   const fields = new Map();
+  /** References from spec.ownerRefs, attached to their owner after the walk. */
+  const pending = [];
 
   const visit = (node, parentIndex) => {
     for (const child of node.namedChildren) {
@@ -173,6 +184,8 @@ export function extractFromTree(root, spec) {
       const grandparent = parent && parent.parentIndex !== null ? symbols[parent.parentIndex] : null;
       const decl = spec.declaration(child, parent, grandparent);
       if (!decl || !decl.name) {
+        const extra = spec.ownerRefs?.(child);
+        if (extra && extra.owner && extra.refs.length > 0) pending.push({ scope: parentIndex, ...extra });
         visit(child, parentIndex);
         continue;
       }
@@ -225,6 +238,13 @@ export function extractFromTree(root, spec) {
   };
 
   visit(root, null);
+  for (const { scope, owner, refs } of pending) {
+    const target = symbols.find((s) => s.parentIndex === scope && s.name === owner && TYPE_KINDS.has(s.kind));
+    if (!target) continue;
+    for (const r of refs) {
+      if (!target.typeRefs.some((t) => t.kind === r.kind && t.target === r.target)) target.typeRefs.push(r);
+    }
+  }
   return symbols;
 }
 

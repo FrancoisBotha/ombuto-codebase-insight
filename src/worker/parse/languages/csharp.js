@@ -14,9 +14,40 @@
 //              constructor_declaration, destructor_declaration,
 //              operator_declaration (name "operator<op>")
 //   function   local_function_statement (recorded under the enclosing method)
-//   Not recorded: interface/abstract method signatures, fields, properties
-//   and their accessors, events, indexers, conversion operators, lambdas and
-//   anonymous methods (they count towards the enclosing method's metrics).
+//   field      each variable_declarator of a field_declaration in a class,
+//              struct, record or interface body (`int a, b;` is two fields)
+//              (CDIAG-004)
+//   property   property_declaration (auto, accessor-bodied or
+//              expression-bodied; no function metrics), and the positional
+//              parameters of a record (`record P(string Name)`)
+//   Not recorded: interface/abstract method signatures, property accessors
+//   (they are part of the property), events, indexers, conversion operators,
+//   lambdas and anonymous methods (they count towards the enclosing method's
+//   metrics).
+//
+// visibility (members of a class, struct, record or interface; null
+// elsewhere): public; protected (also `protected internal` and `private
+// protected`); private; `internal` alone is `package`. With no modifier,
+// interface members are public and other members private; record positional
+// properties are public.
+// type_text, as written: a field's or property's type; a method's or local
+// function's return type (`void` included); null for constructors.
+// Type references (raw_type_ref), owned by the symbol (CDIAG-004, FR-109):
+//   extends / implements  from the base list. C# syntax does not say which
+//                entry is a class: on a class or record the first entry is
+//                extends unless its name follows the interface convention
+//                (`I` + upper-case letter), and every other entry is
+//                implements; on a struct (and `record struct`) every entry is
+//                implements; on an interface every entry is extends. An
+//                enum's base (its underlying integral type) is not a
+//                reference. The transform (FR-110) resolves the names.
+//   field_type   every named type inside a field's or property's type
+//   return_type  every named type inside a method's return type
+// Heritage targets are written without type arguments (`IComparable<Car>` →
+// IComparable) and keep a qualifier (`App.IO.ISerializable`). Predefined
+// types, common System / System.Collections.Generic / System.Threading.Tasks
+// names (CSHARP_BUILTIN_TYPES) and type parameters in scope are not
+// references; a generic with a qualifier is referenced by its unqualified name.
 //
 // is_exported: the declaration has the `public` modifier, or it is a member
 // of an interface; namespaces are always exported.
@@ -64,6 +95,7 @@
 //   Known limit: a non-if statement used directly as an else branch gets its
 //   own structural increment but not the flat +1 for the else.
 import { isFieldChildOf, hasChildOfType, operatorOf } from './treeUtils.js';
+import { namedTypeRefs, heritageRef, uniqueRefs, typeParamsInScope, heritageName, lastSegment } from './typeRefs.js';
 
 const STRUCTURAL = new Set([
   'for_statement',
@@ -116,6 +148,144 @@ function hasModifier(node, modifier) {
   return node.namedChildren.some((c) => c.type === 'modifier' && c.text === modifier);
 }
 
+// --- class members and type references (CDIAG-004) ---------------------------
+
+/** System, System.Collections.Generic and System.Threading.Tasks names: never repo types. */
+export const CSHARP_BUILTIN_TYPES = new Set([
+  'String', 'Object', 'Boolean', 'Byte', 'SByte', 'Char', 'Decimal', 'Double', 'Single', 'Int16', 'Int32',
+  'Int64', 'UInt16', 'UInt32', 'UInt64', 'Guid', 'DateTime', 'DateTimeOffset', 'TimeSpan', 'Type',
+  'Exception', 'Nullable', 'Lazy', 'Func', 'Action', 'Predicate', 'Task', 'ValueTask', 'List', 'IList',
+  'Dictionary', 'IDictionary', 'IEnumerable', 'IEnumerator', 'ICollection', 'IReadOnlyList',
+  'IReadOnlyCollection', 'IReadOnlyDictionary', 'HashSet', 'ISet', 'Queue', 'Stack', 'LinkedList',
+  'SortedDictionary', 'SortedList', 'SortedSet', 'KeyValuePair', 'Tuple', 'ValueTuple', 'var', 'dynamic',
+]);
+const CS_TYPES = {
+  names: new Set(['identifier', 'qualified_name']),
+  generic(n) {
+    if (n.type === 'qualified_name') {
+      const name = n.childForFieldName('name');
+      return name?.type === 'generic_name' ? CS_TYPES.generic(name) : null;
+    }
+    if (n.type === 'generic_name') {
+      return { head: n.namedChildren.find((c) => c.type === 'identifier') ?? null, args: n.namedChildren.filter((c) => c.type === 'type_argument_list') };
+    }
+    if (n.type === 'tuple_element') return { head: null, args: [n.childForFieldName('type')].filter(Boolean) };
+    return null;
+  },
+  builtins: CSHARP_BUILTIN_TYPES,
+};
+const MEMBER_OWNERS = new Set(['class_declaration', 'struct_declaration', 'record_declaration', 'record_struct_declaration', 'interface_declaration']);
+const BASE_TYPES = new Set(['identifier', 'qualified_name', 'generic_name']);
+const INTERFACE_NAME = /^I\p{Lu}/u;
+
+/** The class / struct / record / interface whose body holds `member`, or null. */
+function owningType(member) {
+  const body = member.parent;
+  const decl = body?.type === 'declaration_list' ? body.parent : null;
+  return decl && MEMBER_OWNERS.has(decl.type) ? decl : null;
+}
+
+function csharpVisibility(member, owner) {
+  if (hasModifier(member, 'protected')) return 'protected';
+  if (hasModifier(member, 'public')) return 'public';
+  if (hasModifier(member, 'private')) return 'private';
+  if (hasModifier(member, 'internal')) return 'package';
+  return owner.type === 'interface_declaration' ? 'public' : 'private';
+}
+
+/** Type parameter names declared on a node (`class A<T>`, `void M<T>()`). */
+function declaredTypeParams(n) {
+  const list = n.childForFieldName('type_parameters') ?? n.namedChildren.find((c) => c.type === 'type_parameter_list');
+  if (!list) return [];
+  return list.namedChildren.filter((p) => p.type === 'type_parameter').map((p) => p.childForFieldName('name')?.text).filter(Boolean);
+}
+
+const typeRefsOf = (typeNode, kind, at) => namedTypeRefs(typeNode, kind, CS_TYPES, typeParamsInScope(at, declaredTypeParams));
+
+/** extends / implements references from a type declaration's base list (see the header). */
+function baseRefs(node) {
+  const list = node.namedChildren.find((c) => c.type === 'base_list');
+  if (!list || node.type === 'enum_declaration') return [];
+  const entries = list.namedChildren
+    .map((c) => (c.type === 'primary_constructor_base_type' ? c.namedChildren.find((t) => BASE_TYPES.has(t.type)) : c))
+    .filter((c) => c && BASE_TYPES.has(c.type));
+  const isStruct = node.type === 'struct_declaration' || node.type === 'record_struct_declaration' || node.children.some((c) => c.type === 'struct');
+  const refs = entries.map((t, i) => {
+    let kind = 'implements';
+    if (node.type === 'interface_declaration') kind = 'extends';
+    else if (!isStruct && i === 0 && !INTERFACE_NAME.test(lastSegment(heritageName(t, CS_TYPES)))) kind = 'extends';
+    return heritageRef(kind, t, CS_TYPES);
+  });
+  return uniqueRefs(refs);
+}
+
+/** A field symbol for a variable_declarator of a field_declaration in a type body. */
+function fieldDecl(declarator) {
+  const vars = declarator.parent;
+  const field = vars?.type === 'variable_declaration' ? vars.parent : null;
+  if (field?.type !== 'field_declaration') return null;
+  const owner = owningType(field);
+  const name = declarator.childForFieldName('name')?.text;
+  if (!owner || !name) return null;
+  const type = vars.childForFieldName('type');
+  return {
+    kind: 'field',
+    name,
+    fnNode: null,
+    at: field,
+    visibility: csharpVisibility(field, owner),
+    typeText: type ? type.text : null,
+    typeRefs: typeRefsOf(type, 'field_type', field),
+  };
+}
+
+function propertyDecl(node, name) {
+  const owner = owningType(node);
+  if (!owner) return null;
+  const type = node.childForFieldName('type');
+  return {
+    kind: 'property',
+    name,
+    fnNode: null,
+    visibility: csharpVisibility(node, owner),
+    typeText: type ? type.text : null,
+    typeRefs: typeRefsOf(type, 'field_type', node),
+  };
+}
+
+/** A positional record parameter (`record P(string Name)`) as a public property. */
+function recordParameterDecl(param) {
+  const list = param.parent;
+  if (list?.type !== 'parameter_list' || !['record_declaration', 'record_struct_declaration'].includes(list.parent?.type)) return null;
+  const name = param.childForFieldName('name')?.text;
+  if (!name) return null;
+  const type = param.childForFieldName('type');
+  return {
+    kind: 'property',
+    name,
+    fnNode: null,
+    visibility: 'public',
+    typeText: type ? type.text : null,
+    typeRefs: typeRefsOf(type, 'field_type', param),
+  };
+}
+
+/** Visibility (members only) and return type of a method-like declaration. */
+function callableDecl(kind, node, name) {
+  const owner = owningType(node);
+  const type = node.type === 'method_declaration' || node.type === 'local_function_statement' || node.type === 'operator_declaration'
+    ? node.childForFieldName('returns') ?? node.childForFieldName('type')
+    : null;
+  return {
+    kind,
+    name,
+    fnNode: node,
+    visibility: owner ? csharpVisibility(node, owner) : null,
+    typeText: type ? type.text : null,
+    typeRefs: typeRefsOf(type, 'return_type', node),
+  };
+}
+
 /** A switch expression arm is a decision unless it is a bare `_` with no guard. */
 function isDecisionArm(arm) {
   const first = arm.firstNamedChild;
@@ -135,8 +305,10 @@ export const csharpSpec = Object.freeze({
     const type = node.type;
     if (type === 'operator_declaration') {
       const op = node.childForFieldName('operator');
-      return { kind: 'method', name: `operator${op ? op.text : ''}`, fnNode: node };
+      return callableDecl('method', node, `operator${op ? op.text : ''}`);
     }
+    if (type === 'variable_declarator') return fieldDecl(node);
+    if (type === 'parameter') return recordParameterDecl(node);
     const name = node.childForFieldName('name')?.text;
     if (!name) return null;
     switch (type) {
@@ -145,39 +317,45 @@ export const csharpSpec = Object.freeze({
         return { kind: 'module', name, fnNode: null };
       case 'class_declaration':
       case 'record_declaration':
-        return { kind: 'class', name, fnNode: null };
+        return { kind: 'class', name, fnNode: null, typeRefs: baseRefs(node) };
       case 'struct_declaration':
       case 'record_struct_declaration':
-        return { kind: 'struct', name, fnNode: null };
+        return { kind: 'struct', name, fnNode: null, typeRefs: baseRefs(node) };
       case 'interface_declaration':
-        return { kind: 'interface', name, fnNode: null };
+        return { kind: 'interface', name, fnNode: null, typeRefs: baseRefs(node) };
       case 'enum_declaration':
         return { kind: 'enum', name, fnNode: null };
       case 'delegate_declaration':
         return { kind: 'type', name, fnNode: null };
+      case 'property_declaration':
+        return propertyDecl(node, name);
       case 'method_declaration':
-        return node.childForFieldName('body') ? { kind: 'method', name, fnNode: node } : null;
+        return node.childForFieldName('body') ? callableDecl('method', node, name) : null;
       case 'constructor_declaration':
       case 'destructor_declaration':
-        return { kind: 'method', name, fnNode: node };
+        return callableDecl('method', node, name);
       case 'local_function_statement':
-        return { kind: 'function', name, fnNode: node };
+        return callableDecl('function', node, name);
       default:
         return null;
     }
   },
 
+  // `decl.at` is the field_declaration of a field symbol (the symbol's own
+  // node is its variable_declarator): modifiers and doc comments sit there.
   isExported(node, decl, parentSym) {
     if (decl.kind === 'module') return true;
-    return hasModifier(node, 'public') || parentSym?.kind === 'interface';
+    if (decl.kind === 'property' && node.type === 'parameter') return true;
+    return hasModifier(decl.at ?? node, 'public') || parentSym?.kind === 'interface';
   },
 
-  hasDoc(node) {
-    for (const c of node.namedChildren) {
+  hasDoc(node, decl) {
+    const at = decl?.at ?? node;
+    for (const c of at.namedChildren) {
       if (!LEADING.has(c.type)) break;
       if (isDocComment(c)) return true;
     }
-    return isDocComment(node.previousNamedSibling);
+    return isDocComment(at.previousNamedSibling);
   },
 
   paramCount(fnNode) {

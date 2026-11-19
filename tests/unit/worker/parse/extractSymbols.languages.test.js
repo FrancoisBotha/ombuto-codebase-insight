@@ -74,7 +74,8 @@ describe('extractSymbols · Java fixture', () => {
     expect(result.status, result.error ?? '').toBe('parsed');
     const s = byName(result.symbols);
     expect(Object.keys(s).sort()).toEqual(
-      ['Counter', 'Counter.add', 'Counter.kind', 'Counter.loop', 'Counter.Counter', 'Counter.area', 'Shape', 'Mode', 'Point'].sort(),
+      // fields (Counter.count, the record components Point.x / Point.y) since CDIAG-004
+      ['Counter', 'Counter.count', 'Counter.add', 'Counter.kind', 'Counter.loop', 'Counter.Counter', 'Counter.area', 'Shape', 'Mode', 'Point', 'Point.x', 'Point.y'].sort(),
     );
     expect(s.Counter).toMatchObject({ kind: 'class', isExported: true, hasDoc: true, parentIndex: null, metrics: null });
     expect(s['Counter.add']).toMatchObject({ kind: 'method', name: 'add', isExported: true, hasDoc: true });
@@ -121,6 +122,8 @@ describe('extractSymbols · C# fixture', () => {
       [
         'Demo',
         'Demo.Counter',
+        'Demo.Counter.count', // fields and properties since CDIAG-004
+        'Demo.Counter.Count',
         'Demo.Counter.Add',
         'Demo.Counter.Kind',
         'Demo.Counter.Loop',
@@ -128,8 +131,10 @@ describe('extractSymbols · C# fixture', () => {
         'Demo.Counter.Area',
         'Demo.IShape',
         'Demo.Point',
+        'Demo.Point.X',
         'Demo.Mode',
         'Demo.Rec',
+        'Demo.Rec.X',
       ].sort(),
     );
     expect(s.Demo).toMatchObject({ kind: 'module', name: 'Demo', parentIndex: null, metrics: null });
@@ -168,7 +173,8 @@ describe('extractSymbols · Go fixture', () => {
   it('lists interfaces, structs, type aliases, package-level const/var, functions and receiver methods', () => {
     expect(result.status, result.error ?? '').toBe('parsed');
     const s = byName(result.symbols);
-    expect(Object.keys(s).sort()).toEqual(['Shape', 'Point', 'ID', 'Max', 'count', 'Add', 'Point.Scale', 'loop'].sort());
+    // interface methods and struct fields since CDIAG-004
+    expect(Object.keys(s).sort()).toEqual(['Shape', 'Shape.Area', 'Point', 'Point.X', 'Point.Y', 'ID', 'Max', 'count', 'Add', 'Point.Scale', 'loop'].sort());
     expect(s.Shape).toMatchObject({ kind: 'interface', isExported: true, hasDoc: true, metrics: null });
     expect(s.Point).toMatchObject({ kind: 'struct', isExported: true, hasDoc: true });
     expect(s.ID).toMatchObject({ kind: 'type', isExported: true, hasDoc: false });
@@ -200,7 +206,8 @@ describe('extractSymbols · Rust fixture', () => {
     expect(result.status, result.error ?? '').toBe('parsed');
     const s = byName(result.symbols);
     expect(Object.keys(s).sort()).toEqual(
-      ['Point', 'Mode', 'Shape', 'Shape.describe', 'Id', 'MAX', 'COUNT', 'inner', 'inner.hidden', 'add', 'Point.new', 'Point.kind', 'Point.area', 'read'].sort(),
+      // struct fields Point.x / Point.y since CDIAG-004
+      ['Point', 'Point.x', 'Point.y', 'Mode', 'Shape', 'Shape.describe', 'Id', 'MAX', 'COUNT', 'inner', 'inner.hidden', 'add', 'Point.new', 'Point.kind', 'Point.area', 'read'].sort(),
     );
     expect(s.Point).toMatchObject({ kind: 'struct', isExported: true, hasDoc: true, metrics: null });
     expect(s.Mode).toMatchObject({ kind: 'enum', isExported: true, hasDoc: false });

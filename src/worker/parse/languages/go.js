@@ -10,9 +10,29 @@
 //   type       any other type_spec, and type_alias (`type ID = int`)
 //   variable   package-level const_spec / var_spec (the first name of a
 //              multi-name spec such as `var y, z = 2, 3`)
-//   Not recorded: interface method elements, struct fields, function
-//   literals (they count towards the enclosing function's metrics), local
-//   variables, imports.
+//   field      each name of a named struct field (`X, y int` is two fields)
+//              (CDIAG-004)
+//   method     also an interface's method_elem (no body, so no metrics)
+//   Not recorded: embedded struct fields (they are `embeds` references on
+//   the struct, below), function literals (they count towards the enclosing
+//   function's metrics), local variables, imports.
+//
+// visibility (struct fields, interface methods and methods; null for
+// functions and types): exported (upper-case first letter) is public,
+// unexported is private.
+// type_text, as written: a field's type; a function's, method's or interface
+// method's result (`(Rect, error)` with its parentheses); null when there is
+// no result.
+// Type references (raw_type_ref), owned by the symbol (CDIAG-004, FR-109):
+//   embeds       each embedded field of a struct (`Base`, `*Base` and
+//                `io.Reader` are Base, Base and io.Reader) and each embedded
+//                interface of an interface (union and `~T` constraint
+//                elements are not embeddings)
+//   field_type   every named type inside a field's type
+//   return_type  every named type inside a result
+// Embedded generics are written by their base name (`List[T]` → List).
+// Predeclared types (GO_BUILTIN_TYPES: int, string, error, any, ...) and type
+// parameters in scope are not references.
 //
 // is_exported: the name starts with an upper-case letter (Go's rule).
 // has_doc: a comment immediately precedes the declaration, or precedes a
@@ -55,6 +75,7 @@
 //   Known limit: a non-if statement used directly as an else branch is not
 //   possible in Go (else bodies are blocks), so the else rule is exact here.
 import { isFieldChildOf, countFieldChildren, operatorOf } from './treeUtils.js';
+import { namedTypeRefs, heritageRef, uniqueRefs, typeParamsInScope } from './typeRefs.js';
 
 const SWITCHES = new Set(['expression_switch_statement', 'type_switch_statement', 'select_statement']);
 const CASES = new Set(['expression_case', 'type_case', 'communication_case']);
@@ -111,6 +132,93 @@ function receiverName(fnNode) {
   return recv?.childForFieldName('name')?.text ?? null;
 }
 
+// --- struct members and type references (CDIAG-004) --------------------------
+
+/** Go's predeclared types: never repo types. */
+export const GO_BUILTIN_TYPES = new Set([
+  'bool', 'string', 'int', 'int8', 'int16', 'int32', 'int64', 'uint', 'uint8', 'uint16', 'uint32', 'uint64',
+  'uintptr', 'float32', 'float64', 'complex64', 'complex128', 'byte', 'rune', 'error', 'any', 'comparable',
+]);
+const GO_TYPES = {
+  names: new Set(['type_identifier', 'qualified_type']),
+  generic: (n) => (n.type === 'generic_type'
+    ? { head: n.childForFieldName('type'), args: n.namedChildren.filter((c) => c.type === 'type_arguments') }
+    : null),
+  builtins: GO_BUILTIN_TYPES,
+};
+const EMBEDDABLE = new Set(['type_identifier', 'qualified_type', 'generic_type']);
+
+const goVisibility = (name) => (/^\p{Lu}/u.test(name) ? 'public' : 'private');
+
+/** Type parameter names declared on a node; a method's come from its receiver (`func (l *List[T])`). */
+function declaredTypeParams(n) {
+  if (n.type === 'method_declaration') {
+    const names = [];
+    const walk = (t) => {
+      if (t.type === 'type_arguments') for (const a of t.namedChildren) if (a.type === 'type_identifier' || a.type === 'type_elem') names.push(a.text);
+      for (const c of t.namedChildren) walk(c);
+    };
+    const recv = n.childForFieldName('receiver');
+    if (recv) walk(recv);
+    return names;
+  }
+  const list = n.childForFieldName('type_parameters');
+  if (!list) return [];
+  const names = [];
+  for (const p of list.namedChildren) {
+    if (p.type !== 'type_parameter_declaration') continue;
+    // `[K, V any]`: the names are the identifier children (the constraint is a type node).
+    for (const c of p.namedChildren) if (c.type === 'identifier') names.push(c.text);
+  }
+  return names;
+}
+
+const typeRefsOf = (typeNode, kind, at) => namedTypeRefs(typeNode, kind, GO_TYPES, typeParamsInScope(at, declaredTypeParams));
+
+/** embeds references of a struct (embedded fields) or interface (embedded interfaces). */
+function embedRefs(typeNode) {
+  const refs = [];
+  if (typeNode?.type === 'struct_type') {
+    const list = typeNode.namedChildren.find((c) => c.type === 'field_declaration_list');
+    for (const f of list?.namedChildren ?? []) {
+      if (f.type !== 'field_declaration' || f.childForFieldName('name')) continue;
+      const t = f.childForFieldName('type');
+      if (t && EMBEDDABLE.has(t.type)) refs.push({ ...heritageRef('embeds', t, GO_TYPES), line: f.startPosition.row + 1 });
+    }
+  } else if (typeNode?.type === 'interface_type') {
+    for (const e of typeNode.namedChildren) {
+      if (e.type !== 'type_elem' || e.namedChildCount !== 1 || !EMBEDDABLE.has(e.firstNamedChild.type)) continue;
+      refs.push(heritageRef('embeds', e.firstNamedChild, GO_TYPES));
+    }
+  }
+  return uniqueRefs(refs);
+}
+
+/** A field symbol for one name of a named struct field. */
+function fieldDecl(nameNode) {
+  const field = nameNode.parent;
+  // (a field_identifier child of a field_declaration is always one of its names)
+  if (field?.type !== 'field_declaration') return null;
+  // Only fields of a declared struct type (not anonymous struct literals in code).
+  if (field.parent?.parent?.type !== 'struct_type' || field.parent.parent.parent?.type !== 'type_spec') return null;
+  const type = field.childForFieldName('type');
+  return {
+    kind: 'field',
+    name: nameNode.text,
+    fnNode: null,
+    at: field,
+    visibility: goVisibility(nameNode.text),
+    typeText: type ? type.text : null,
+    typeRefs: typeRefsOf(type, 'field_type', field),
+  };
+}
+
+/** Result type text and references of a function, method or interface method. */
+function resultOf(node) {
+  const result = node.childForFieldName('result');
+  return { typeText: result ? result.text : null, typeRefs: typeRefsOf(result, 'return_type', node) };
+}
+
 export const goSpec = Object.freeze({
   id: 'go',
   decisionPoints: DECISION_POINTS,
@@ -122,19 +230,26 @@ export const goSpec = Object.freeze({
     switch (node.type) {
       case 'function_declaration': {
         const name = node.childForFieldName('name')?.text;
-        return name ? { kind: 'function', name, fnNode: node } : null;
+        return name ? { kind: 'function', name, fnNode: node, ...resultOf(node) } : null;
       }
       case 'method_declaration': {
         const name = node.childForFieldName('name')?.text;
         if (!name) return null;
-        return { kind: 'method', name, fnNode: node, qualifier: receiverTypeName(node) };
+        return { kind: 'method', name, fnNode: node, qualifier: receiverTypeName(node), visibility: goVisibility(name), ...resultOf(node) };
       }
+      case 'method_elem': {
+        const name = node.childForFieldName('name')?.text;
+        return name ? { kind: 'method', name, fnNode: null, visibility: goVisibility(name), ...resultOf(node) } : null;
+      }
+      case 'field_identifier':
+        return fieldDecl(node);
       case 'type_spec': {
         const name = node.childForFieldName('name')?.text;
         if (!name) return null;
-        const t = node.childForFieldName('type')?.type;
+        const typeNode = node.childForFieldName('type');
+        const t = typeNode?.type;
         const kind = t === 'struct_type' ? 'struct' : t === 'interface_type' ? 'interface' : 'type';
-        return { kind, name, fnNode: null };
+        return { kind, name, fnNode: null, typeRefs: embedRefs(typeNode) };
       }
       case 'type_alias': {
         const name = node.childForFieldName('name')?.text;
@@ -155,8 +270,9 @@ export const goSpec = Object.freeze({
     return /^\p{Lu}/u.test(decl.name);
   },
 
-  hasDoc(node) {
-    let cur = node;
+  // A field symbol's node is its name; its doc comment precedes `decl.at`, the field_declaration.
+  hasDoc(node, decl) {
+    let cur = decl?.at ?? node;
     for (;;) {
       const prev = cur.previousNamedSibling;
       if (prev) return prev.type === 'comment' && isLeadingComment(prev, cur);

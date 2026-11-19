@@ -8,9 +8,29 @@
 //   method     method_declaration with a body, constructor_declaration,
 //              compact_constructor_declaration (name = the class name). Methods
 //              of anonymous classes are recorded under the enclosing method.
-//   Not recorded: abstract/interface method signatures (no body), fields and
-//   constants, enum constants, lambdas (they count towards the enclosing
-//   method's metrics), local variables.
+//   field      each variable_declarator of a field_declaration in a class,
+//              enum or record body (`int a, b;` is two fields), interface
+//              constants, and record components (CDIAG-004)
+//   Not recorded: abstract/interface method signatures (no body), enum
+//   constants, lambdas (they count towards the enclosing method's metrics),
+//   local variables.
+//
+// visibility (class members only; null elsewhere): the public / protected /
+// private modifier; none is `package` (package-private), except interface
+// members (public) and record components (private).
+// type_text, as written: a field's type; a method's return type (`void`
+// included); null for constructors.
+// Type references (raw_type_ref), owned by the symbol (CDIAG-004, FR-109):
+//   extends      a class's superclass; each interface in an interface's
+//                `extends` list
+//   implements   each interface in a class's, enum's or record's
+//                `implements` list
+//   field_type   every named type inside a field's type
+//   return_type  every named type inside a method's return type
+// Heritage targets are written without type arguments (`Comparable<Car>` →
+// Comparable) and keep a qualifier (`app.io.Serializable`). Primitives,
+// common java.lang / java.util / java.util.function names
+// (JAVA_BUILTIN_TYPES) and type parameters in scope are not references.
 //
 // is_exported: the declaration has the `public` modifier, or it is a member of
 // an interface (implicitly public). Package-private and protected members are
@@ -55,6 +75,7 @@
 //   while (...)`) gets its own structural increment but not the flat +1 for
 //   the else.
 import { isFieldChildOf, hasChildOfType, operatorOf } from './treeUtils.js';
+import { namedTypeRefs, heritageRef, uniqueRefs, typeParamsInScope } from './typeRefs.js';
 
 const STRUCTURAL = new Set([
   'for_statement',
@@ -91,6 +112,122 @@ function hasModifier(node, modifier) {
   return Boolean(mods) && hasChildOfType(mods, modifier);
 }
 
+// --- class members and type references (CDIAG-004) ---------------------------
+
+/** java.lang, java.util and java.util.function names: never repo types. */
+export const JAVA_BUILTIN_TYPES = new Set([
+  'String', 'Object', 'Integer', 'Long', 'Short', 'Byte', 'Double', 'Float', 'Boolean', 'Character', 'Number',
+  'Void', 'Class', 'CharSequence', 'StringBuilder', 'Iterable', 'Throwable', 'Exception', 'RuntimeException',
+  'List', 'ArrayList', 'LinkedList', 'Map', 'HashMap', 'LinkedHashMap', 'TreeMap', 'Set', 'HashSet',
+  'LinkedHashSet', 'TreeSet', 'Collection', 'Iterator', 'Queue', 'Deque', 'ArrayDeque', 'Optional', 'Stream',
+  'Function', 'BiFunction', 'Supplier', 'Consumer', 'BiConsumer', 'Predicate', 'Runnable', 'Callable',
+  'Future', 'CompletableFuture',
+]);
+const TYPE_NAMES = new Set(['type_identifier', 'scoped_type_identifier']);
+const JAVA_TYPES = {
+  names: TYPE_NAMES,
+  generic: (n) => (n.type === 'generic_type'
+    ? { head: n.namedChildren.find((c) => TYPE_NAMES.has(c.type)) ?? null, args: n.namedChildren.filter((c) => c.type === 'type_arguments') }
+    : null),
+  builtins: JAVA_BUILTIN_TYPES,
+};
+const TYPE_BODIES = new Set(['class_body', 'interface_body', 'enum_body', 'annotation_type_body']);
+const TYPE_DECLS = new Set(['class_declaration', 'record_declaration', 'interface_declaration', 'enum_declaration', 'annotation_type_declaration']);
+const MEMBER_FIELDS = new Set(['field_declaration', 'constant_declaration']);
+
+/** Type parameter names declared on a declaration node (`<T, U extends X>`). */
+function declaredTypeParams(n) {
+  const params = n.childForFieldName('type_parameters') ?? n.namedChildren.find((c) => c.type === 'type_parameters');
+  if (!params) return [];
+  return params.namedChildren
+    .filter((p) => p.type === 'type_parameter')
+    .map((p) => p.namedChildren.find((c) => c.type === 'type_identifier')?.text)
+    .filter(Boolean);
+}
+
+/** The type declaration whose body holds `member`, or null. */
+function owningType(member) {
+  let body = member.parent;
+  if (body?.type === 'enum_body_declarations') body = body.parent;
+  const decl = body && TYPE_BODIES.has(body.type) ? body.parent : null;
+  return decl && TYPE_DECLS.has(decl.type) ? decl : null;
+}
+
+/** public | protected | private | package for a member declaration. */
+function javaVisibility(member, owner) {
+  if (hasModifier(member, 'public')) return 'public';
+  if (hasModifier(member, 'protected')) return 'protected';
+  if (hasModifier(member, 'private')) return 'private';
+  return owner?.type === 'interface_declaration' || owner?.type === 'annotation_type_declaration' ? 'public' : 'package';
+}
+
+const typeRefsOf = (typeNode, kind, at) => namedTypeRefs(typeNode, kind, JAVA_TYPES, typeParamsInScope(at, declaredTypeParams));
+
+/** extends / implements references of a type declaration. */
+function heritageRefs(node) {
+  const refs = [];
+  const add = (kind, list) => {
+    const types = list?.namedChildren.find((c) => c.type === 'type_list')?.namedChildren ?? [];
+    for (const t of types) refs.push(heritageRef(kind, t, JAVA_TYPES));
+  };
+  const superclass = node.childForFieldName('superclass');
+  for (const t of superclass?.namedChildren ?? []) refs.push(heritageRef('extends', t, JAVA_TYPES));
+  add('implements', node.childForFieldName('interfaces'));
+  add('extends', node.namedChildren.find((c) => c.type === 'extends_interfaces'));
+  return uniqueRefs(refs);
+}
+
+/** A field symbol for a variable_declarator of a field / constant declaration in a type body. */
+function fieldDecl(declarator) {
+  const field = declarator.parent;
+  if (!field || !MEMBER_FIELDS.has(field.type)) return null;
+  const owner = owningType(field);
+  const name = declarator.childForFieldName('name')?.text;
+  if (!owner || !name) return null;
+  const type = field.childForFieldName('type');
+  const dims = declarator.childForFieldName('dimensions');
+  return {
+    kind: 'field',
+    name,
+    fnNode: null,
+    at: field,
+    visibility: javaVisibility(field, owner),
+    typeText: type ? type.text + (dims ? dims.text : '') : null,
+    typeRefs: typeRefsOf(type, 'field_type', field),
+  };
+}
+
+/** A record component (`record P(int x)`) as a private field. */
+function recordComponentDecl(param) {
+  const list = param.parent;
+  if (list?.type !== 'formal_parameters' || list.parent?.type !== 'record_declaration') return null;
+  const name = param.childForFieldName('name')?.text;
+  if (!name) return null;
+  const type = param.childForFieldName('type');
+  return {
+    kind: 'field',
+    name,
+    fnNode: null,
+    visibility: 'private',
+    typeText: type ? type.text : null,
+    typeRefs: typeRefsOf(type, 'field_type', param),
+  };
+}
+
+/** A method or constructor with visibility and (methods only) return type. */
+function methodDecl(node, name) {
+  const owner = owningType(node);
+  const type = node.type === 'method_declaration' ? node.childForFieldName('type') : null;
+  return {
+    kind: 'method',
+    name,
+    fnNode: node,
+    visibility: owner ? javaVisibility(node, owner) : null,
+    typeText: type ? type.text : null,
+    typeRefs: typeRefsOf(type, 'return_type', node),
+  };
+}
+
 export const javaSpec = Object.freeze({
   id: 'java',
   decisionPoints: DECISION_POINTS,
@@ -99,33 +236,37 @@ export const javaSpec = Object.freeze({
   parenTypes: new Set(['parenthesized_expression']),
 
   declaration(node) {
+    if (node.type === 'variable_declarator') return fieldDecl(node);
+    if (node.type === 'formal_parameter') return recordComponentDecl(node);
     const name = node.childForFieldName('name')?.text;
     if (!name) return null;
     switch (node.type) {
       case 'class_declaration':
       case 'record_declaration':
-        return { kind: 'class', name, fnNode: null };
+        return { kind: 'class', name, fnNode: null, typeRefs: heritageRefs(node) };
       case 'interface_declaration':
       case 'annotation_type_declaration':
-        return { kind: 'interface', name, fnNode: null };
+        return { kind: 'interface', name, fnNode: null, typeRefs: heritageRefs(node) };
       case 'enum_declaration':
-        return { kind: 'enum', name, fnNode: null };
+        return { kind: 'enum', name, fnNode: null, typeRefs: heritageRefs(node) };
       case 'method_declaration':
-        return node.childForFieldName('body') ? { kind: 'method', name, fnNode: node } : null;
+        return node.childForFieldName('body') ? methodDecl(node, name) : null;
       case 'constructor_declaration':
       case 'compact_constructor_declaration':
-        return { kind: 'method', name, fnNode: node };
+        return methodDecl(node, name);
       default:
         return null;
     }
   },
 
+  // `decl.at` is the field_declaration of a field symbol (the symbol's own
+  // node is its variable_declarator): modifiers and doc comments sit there.
   isExported(node, decl, parentSym) {
-    return hasModifier(node, 'public') || parentSym?.kind === 'interface';
+    return hasModifier(decl.at ?? node, 'public') || parentSym?.kind === 'interface';
   },
 
-  hasDoc(node) {
-    const prev = node.previousNamedSibling;
+  hasDoc(node, decl) {
+    const prev = (decl?.at ?? node).previousNamedSibling;
     if (!prev) return false;
     if (prev.type === 'block_comment') return prev.text.startsWith('/**');
     return prev.type === 'line_comment' && prev.text.startsWith('///');
