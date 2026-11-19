@@ -91,7 +91,10 @@ async function loadPage(reset) {
   commits.value = reset ? list : [...commits.value, ...list];
   total.value = page?.total ?? commits.value.length;
   hasMore.value = Boolean(page?.hasMore);
-  if (!commits.value.some((c) => c.sha === S.gsel) && commits.value.length > 0 && reset) store.setState({ gsel: commits.value[0].sha });
+  // A commit opened from the Diagrams git graph (store.openCommit, CDIAG-010)
+  // stays selected even when it is not on this page.
+  const focused = S.gsel && S.gfocus === S.gsel;
+  if (!focused && !commits.value.some((c) => c.sha === S.gsel) && commits.value.length > 0 && reset) store.setState({ gsel: commits.value[0].sha });
 }
 
 function loadMore() {

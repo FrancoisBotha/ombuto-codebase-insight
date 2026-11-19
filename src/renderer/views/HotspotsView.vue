@@ -201,6 +201,8 @@ onMounted(async () => {
 });
 
 const select = (p) => store.setState({ sel: p, explain: 'idle' });
+/** Changes Together With → Open as diagram: the selected file's co-change graph (epic 17, CDIAG-010). */
+const openCochangeDiagram = () => { if (selPath.value) store.openDiagram('cochange', { kind: 'file', path: selPath.value }); };
 
 // --- view model -------------------------------------------------------------------
 
@@ -412,7 +414,10 @@ const hs = computed(() => {
         <span v-else-if="hs.authorsNote" data-test="hs-authors-note" :title="hs.authorsNote === '—' ? 'No blame for this file (binary, generated, empty, or blame failed)' : undefined" style="font-size:.72rem;color:var(--om-text-muted)">{{ hs.authorsNote }}</span>
       </div>
       <div data-test="hs-cochange" style="padding:12px 16px;border-bottom:1px solid var(--om-border);display:flex;flex-direction:column;gap:6px">
-        <span style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Changes Together With</span>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+          <span style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Changes Together With</span>
+          <button v-if="hs.cochange.length" data-test="hs-cochange-diagram" title="Open this file's co-change graph as a diagram (Diagrams → Co-change graph)" @click="openCochangeDiagram" v-hover="'color:var(--om-text-strong)'" style="display:flex;align-items:center;gap:4px;border:none;background:none;padding:0;font-family:inherit;font-size:.66rem;color:var(--om-blue);cursor:pointer"><span class="mdi mdi-graph-outline"></span>Open as diagram</button>
+        </div>
         <div v-for="c in hs.cochange" :key="c.key" data-test="hs-cochange-row" :data-path="c.path" @click="c.pick" :title="c.tip" v-hover="'color:var(--om-text-strong)'" style="display:flex;align-items:center;gap:8px;font-size:.72rem;cursor:pointer;padding:2px 0">
           <span style="font-family:var(--font-mono);color:var(--om-text-value);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ c.name }}</span>
           <span style="font-family:var(--font-mono);font-size:.62rem;color:var(--om-text-muted);max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ c.dir }}</span>

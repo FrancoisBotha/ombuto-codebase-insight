@@ -99,6 +99,8 @@ const selPath = computed(() => {
   return mods.some((m) => m.path === S.node) ? S.node : defaultModule(graph.value);
 });
 const pick = (path) => store.setState({ node: path });
+/** Module inspector → Class diagram (epic 17, CDIAG-010). */
+const openClassDiagram = (path) => { if (path) store.openDiagram('class', { kind: 'module', path }); };
 
 // --- zoom and pan ---------------------------------------------------------------
 
@@ -308,6 +310,9 @@ const chipStyle = 'font-family:var(--font-mono);font-size:.68rem;padding:2px 8px
             </div>
             <span style="font-family:var(--font-mono);font-size:.68rem;color:var(--om-text-muted);word-break:break-all">{{ insp.path === '.' ? '(repository root)' : insp.path + '/' }}</span>
             <span v-if="insp.inCycle && insp.cycleWith.length" style="font-size:.72rem;color:var(--om-tone-red-fg)">In a cycle with {{ insp.cycleWith.join(', ') }}</span>
+            <div style="display:flex;margin-top:4px">
+              <button data-test="ar-class-diagram" class="om-btn om-btn--secondary" title="Open the classes of this module as a diagram (Diagrams → Class diagram)" @click="openClassDiagram(insp.path)"><span class="mdi mdi-family-tree"></span>Class diagram</button>
+            </div>
           </div>
           <div style="padding:12px 16px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 8px;border-bottom:1px solid var(--om-border)">
             <div v-for="m in insp.stats" :key="m.k" :data-stat="m.k" style="display:flex;flex-direction:column;gap:1px"><span style="font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">{{ m.k }}</span><span style="font-family:var(--font-mono);font-size:.92rem;color:var(--om-text-strong)">{{ m.v }}</span></div>

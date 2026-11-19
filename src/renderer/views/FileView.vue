@@ -107,6 +107,9 @@ const file = ref(null);
 const metrics = ref(null);
 /** files:blame answer for the open file's blame-age strip. */
 const blameStrip = ref(null);
+/** Dependencies tab → Open as diagram: the file's import neighbourhood, 1 hop (epic 17, CDIAG-010). */
+const openDepsDiagram = () => { if (S.fsel) store.openDiagram('import_neighbourhood', { kind: 'file', path: S.fsel }, { hops: 1 }); };
+
 /** files:dependencies answer: the Dependencies tab and the header CYCLE badge. */
 const deps = ref(null);
 /** secrets:fileLines answer for the open file's secret gutter. */
@@ -459,6 +462,9 @@ const collapseAll = () => store.setState({ topen: Object.fromEntries(allDirs(tre
               </template>
             </template>
             <div v-else-if="fl.isDeps && S.fsel && fd.analysed" data-test="fl-deps" style="display:flex;flex-direction:column;gap:14px">
+              <div style="display:flex;justify-content:flex-end">
+                <button data-test="fl-deps-diagram" class="om-btn om-btn--secondary" title="Open this file's imports and importers as a diagram (Diagrams → Import neighbourhood)" @click="openDepsDiagram"><span class="mdi mdi-graph-outline"></span>Open as diagram</button>
+              </div>
               <div style="display:flex;flex-direction:column;gap:6px">
                 <span style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Imports · {{ fd.imports.length.toLocaleString() }}</span>
                 <div v-for="i in fd.imports" :key="i.key" data-test="fl-dep-import" :data-path="i.path" @click="i.pick" :title="i.tip" v-hover="'border-color:var(--om-border-hover)'" style="display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:4px;background:var(--om-card);border:1px solid var(--om-border);cursor:pointer">

@@ -4,6 +4,7 @@
 import { defineStore } from 'pinia';
 import { reactive, computed } from 'vue';
 import { fileQuestion } from '../lib/askModel.js';
+import { cardKey as diagramKey } from '../lib/diagramGalleryModel.js';
 
 // The prototype's initial state, verbatim.
 const INITIAL = {
@@ -40,6 +41,11 @@ const LATE_KEYS = [
   // Not from the prototype: a question for Ask pre-filled and scoped to one
   // file, { question, path, key } (epic 10 FR-066); Ask consumes and clears it.
   'askPrefill',
+  // Not from the prototype: a computed diagram opened from another screen,
+  // { type, scope, options, key } (epic 17 entry points, CDIAG-010); and the
+  // commit the git graph opened in Commit History, kept selected there even
+  // when it is not on the list's first page.
+  'dgOpen', 'gfocus',
 ];
 
 // The prototype's dev-only "Tweaks" props. In dev builds they can be set with
@@ -118,6 +124,37 @@ export const useInsightStore = defineStore('insight', () => {
     go('ask', { askPrefill: p ? { question: fileQuestion(p), path: p, key: ++askSeq } : null });
   }
 
+  /**
+   * Epic 17 entry points (CDIAG-010): open Diagrams on a computed diagram of
+   * `type` for `scope` ({ kind, path }), with diagrams:get `options` (e.g.
+   * { hops: 1 }). The diagram need not have a gallery card. Each call gets a
+   * fresh key so re-opening the same diagram reloads it.
+   */
+  let dgSeq = 0;
+  function openDiagram(type, scope = null, options = {}) {
+    const sc = scope ?? null;
+    go('diagrams', {
+      dgOpen: { type, scope: sc, options: { ...(options ?? {}) }, key: ++dgSeq },
+      diagram: diagramKey(type, sc),
+      dtab: 'canvas',
+    });
+  }
+
+  /** Open Architecture's Module Graph with `path` selected (a graph diagram node). */
+  function openModule(path) {
+    go('architecture', { arch: 'module', node: path });
+  }
+
+  /** Open Dependencies' package table filtered to `name` (a package tree node). */
+  function openPackage(name) {
+    go('deps', { depTab: 'packages', depQ: name });
+  }
+
+  /** Open Commit History on commit `sha` (a git graph commit, FR-115). */
+  function openCommit(sha) {
+    go('history', { gsel: sha, gfocus: sha });
+  }
+
   /** Named timeout; re-scheduling the same key clears the previous one. */
   function later(key, ms, fn) {
     clearTimeout(timers[key]);
@@ -143,5 +180,5 @@ export const useInsightStore = defineStore('insight', () => {
     setState({ toast: null, toastAction: null });
   }
 
-  return { state, props, scr, theme, viewState, setState, go, openFileAt, askAbout, openRepoSettings, closeRepoSettings, later, toast };
+  return { state, props, scr, theme, viewState, setState, go, openFileAt, askAbout, openDiagram, openModule, openPackage, openCommit, openRepoSettings, closeRepoSettings, later, toast };
 });
