@@ -1,8 +1,11 @@
-// Module Graph layout off the UI thread (epic 6 NFR-011). The renderer posts
-// the ELK graph (built by moduleGraphModel.buildElkGraph) to a module web
-// worker, src/renderer/workers/moduleLayout.worker.js, which runs elkjs and
-// answers through handleLayoutRequest. One worker is kept for the session;
-// requests carry an id so overlapping layouts resolve to their own reply.
+// Layout off the UI thread (epic 6 NFR-011; generalised for epic 17 FR-113,
+// NFR-031 in CDIAG-009). The renderer posts either the Module Graph's ELK
+// graph (built by moduleGraphModel.buildElkGraph; layoutModuleGraph) or a box
+// / graph diagram's layout input (diagramLayoutCore.diagramLayoutInput;
+// layoutDiagram) to one module web worker,
+// src/renderer/workers/moduleLayout.worker.js, which runs elkjs and answers
+// through handleLayoutRequest. One worker is kept for the session; requests
+// carry an id so overlapping layouts resolve to their own reply.
 //
 // Tests (and only tests) swap the worker for an in-process runner with
 // setModuleLayoutRunner: happy-dom / Node have no Vite-built module worker.
@@ -11,6 +14,8 @@ let runner = null;
 let worker = null;
 let nextId = 0;
 const pending = new Map();
+
+import { layoutDiagramWith, diagramLayoutInput } from './diagramLayoutCore.js';
 
 export { runElkLayout, handleLayoutRequest } from './moduleLayoutCore.js';
 
@@ -54,13 +59,7 @@ function getWorker() {
   return worker;
 }
 
-/**
- * Lay out an ELK graph in the layout web worker.
- * @param {object} graph  ELK JSON graph
- * @returns {Promise<object>} the laid-out ELK graph
- */
-export function layoutModuleGraph(graph) {
-  if (runner) return Promise.resolve().then(() => runner(graph));
+function post(message) {
   let w;
   try {
     w = getWorker();
@@ -70,6 +69,33 @@ export function layoutModuleGraph(graph) {
   const id = ++nextId;
   return new Promise((resolve, reject) => {
     pending.set(id, { resolve, reject });
-    w.postMessage({ id, graph });
+    w.postMessage({ id, ...message });
   });
+}
+
+/**
+ * Lay out an ELK graph in the layout web worker.
+ * @param {object} graph  ELK JSON graph
+ * @returns {Promise<object>} the laid-out ELK graph
+ */
+export function layoutModuleGraph(graph) {
+  if (runner) return Promise.resolve().then(() => runner(graph));
+  return post({ graph });
+}
+
+/**
+ * Lay out a box or graph diagram model (src/shared/diagrams/diagramModel.js)
+ * in the layout web worker. Rejects for the git graph (lane layout).
+ * @param {object} model  a diagram model with kind 'box' or 'graph'
+ * @returns {Promise<{kind: string, width: number, height: number, boxes?: object, nodes?: object, edges: object}>}
+ */
+export function layoutDiagram(model) {
+  let input;
+  try {
+    input = diagramLayoutInput(model);
+  } catch (err) {
+    return Promise.reject(err);
+  }
+  if (runner) return Promise.resolve().then(() => layoutDiagramWith({ layout: (g) => runner(g) }, input));
+  return post({ diagram: input });
 }

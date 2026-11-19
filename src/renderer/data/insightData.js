@@ -937,6 +937,33 @@ export async function fetchModuleGraph() {
   }
 }
 
+// --- Diagrams: read-only IPC (epic 17 FR-112, FR-113; CDIAG-009) ---------------
+// diagrams:list (the gallery groups) and diagrams:get (one computed model).
+// Shapes: src/main/diagrams/diagramQueries.js, src/shared/diagrams/diagramModel.js.
+// Both resolve to null without the bridge or on error.
+
+/** The gallery: { commitSha, groups: [...] }, or null. */
+export async function fetchDiagramList() {
+  const api = bridge()?.diagrams;
+  if (typeof api?.list !== 'function') return null;
+  try {
+    return (await api.list()) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** One diagram model for (type, scope, options), or null. */
+export async function fetchDiagram(type, scope = null, options = null) {
+  const api = bridge()?.diagrams;
+  if (typeof api?.get !== 'function') return null;
+  try {
+    return (await api.get(type, scope, options)) ?? null;
+  } catch {
+    return null;
+  }
+}
+
 // --- Dependencies: read-only IPC (epic 8 FR-053) -------------------------------
 // Header counts, the package table, a version's advisory details and "Used In"
 // (raw_import specifiers). Each call resolves to null when the bridge is absent

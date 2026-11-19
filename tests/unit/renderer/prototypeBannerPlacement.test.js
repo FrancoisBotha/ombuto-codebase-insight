@@ -34,11 +34,11 @@ function mountView(component) {
 }
 
 const WITH_BANNER = [
-  ['Diagrams', DiagramsView], ['Report', ReportView],
+  ['Report', ReportView],
 ];
 
 const WITHOUT_BANNER = [
-  ['Ask (ASK-009)', AskView], ['Architecture · Module Graph', ArchitectureView], ['Welcome', WelcomeView], ['Indexing', IndexingView], ['Inventory', InventoryView], ['File', FileView],
+  ['Diagrams (CDIAG-009)', DiagramsView], ['Ask (ASK-009)', AskView], ['Architecture · Module Graph', ArchitectureView], ['Welcome', WelcomeView], ['Indexing', IndexingView], ['Inventory', InventoryView], ['File', FileView],
   ['Complexity', ComplexityView], ['Hotspots', HotspotsView], ['History', HistoryView],
   ['Overview', OverviewView], ['Quality', QualityView], ['Deps', DepsView],
 ];
@@ -78,8 +78,8 @@ describe('Prototype banner placement', () => {
   });
 
   // Epic 14 (TREND-007): the Analysis card lost its banner, so Settings has
-  // none on any LLM Provider tab. Only Diagrams, Share Report and
-  // Architecture C4 keep the Prototype banner.
+  // none on any LLM Provider tab. Epic 17 (CDIAG-009) removed it from
+  // Diagrams. Only Share Report and Architecture C4 keep the Prototype banner.
   it.each(['embedded', 'ollama', 'openrouter', 'cloud', 'cli'])('Settings shows no Prototype banner on the %s tab (TREND-007)', async (ptab) => {
     const pinia = createPinia();
     useInsightStore(pinia).setState({ ptab });
