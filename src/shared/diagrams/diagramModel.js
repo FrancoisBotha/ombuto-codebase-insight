@@ -55,6 +55,7 @@
 //     kind        foreign_key | extends | implements | association |
 //                 depends_on | volume | network | selector | backend | config |
 //                 imports | cochange | direct | transitive | parent | merge
+//                 | calls | external (call graph, CALLG-007)
 //
 // Commit (git graph), newest first:
 //   { id, sha, shortSha, parents, subject, authorName, committedAt, isMerge, refs }
@@ -95,7 +96,11 @@ export const DIAGRAM_TYPES = Object.freeze([
   'git_graph',
 ]);
 
-/** Which renderer draws each type. */
+/**
+ * Which renderer draws each type. Also has call_graph (CALLG-007): an Epic 19
+ * graph model built by src/main/diagrams/builders/callGraph.js, listed under
+ * diagrams:list callGroups rather than in DIAGRAM_TYPES (callDiagramModel.js).
+ */
 export const DIAGRAM_KIND = Object.freeze({
   erd: 'box',
   class: 'box',
@@ -105,6 +110,7 @@ export const DIAGRAM_KIND = Object.freeze({
   cochange: 'graph',
   package_tree: 'graph',
   git_graph: 'git',
+  call_graph: 'graph',
 });
 
 /** Gallery labels per type. */
@@ -117,6 +123,7 @@ export const DIAGRAM_LABELS = Object.freeze({
   cochange: 'Co-change graph',
   package_tree: 'Package tree',
   git_graph: 'Git graph',
+  call_graph: 'Call graph',
 });
 
 export const SCOPE_KINDS = Object.freeze(['repo', 'module', 'folder', 'file', 'lockfile', 'range']);

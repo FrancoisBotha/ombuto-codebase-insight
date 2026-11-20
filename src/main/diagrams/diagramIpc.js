@@ -5,7 +5,9 @@
 // Arguments from the renderer are validated here; without data every type is
 // unavailable with a reason, never an error. The list also carries the AI
 // types (epic 18 AIDIAG-005) as aiGroups, each available or unavailable with
-// a reason, from the injected aiTypes() (src/main/ai/aiDiagramIpc.js).
+// a reason, from the injected aiTypes() (src/main/ai/aiDiagramIpc.js), and
+// the Epic 19 call graph / request flow as callGroups plus the detected
+// routes (CALLG-007, ./callDiagrams.js).
 import { listDiagrams, getDiagram, emptyDiagramList, unavailableDiagram, requireType, normaliseScope } from './diagramQueries.js';
 
 /**

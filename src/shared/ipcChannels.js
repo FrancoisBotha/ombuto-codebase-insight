@@ -339,6 +339,14 @@
 //                     options: limit (boxes / nodes; over it the largest are kept), hops (import
 //                     neighbourhood, 1 or 2), commits (git graph, capped at GIT_GRAPH_MAX_COMMITS);
 //                     a bad type or scope rejects with a TypeError                       (FR-118, FR-119)
+//   DIAGRAMS_LIST     also answers callGroups (epic 19 CALLG-007, src/main/diagrams/callDiagrams.js):
+//                     [{ type ('call_graph'|'request_flow'), label, kind ('graph'|'sequence'), stage, scopes,
+//                     available, reason, diagrams }] (request flow: one card per route), and routes:
+//                     [{ method, path, framework, file, line, handler, handlerResolved, source, scope }]
+//   DIAGRAMS_GET      also takes 'call_graph' (scope { kind: 'function', path, name, line? } or a route;
+//                     options depth 1-3, external) and 'request_flow' (scope { kind: 'route', path, method,
+//                     route, line? } or a function; options depth, cap, external, participants), see
+//                     src/shared/diagrams/callDiagramModel.js                              (FR-131, FR-132)
 //   DIAGRAMS_EXPORT   ({ format ('mmd'|'puml'|'svg'|'png'), fileName, data (text, or PNG bytes) }) → a
 //                     native save dialog in main at <repo>-<diagram>-<short sha>.<ext>, then the file is
 //                     written: { ok: true, path } | { ok: false, canceled, error? }. The renderer builds

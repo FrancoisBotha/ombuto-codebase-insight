@@ -21,6 +21,11 @@
 // graph, capped at GIT_GRAPH_MAX_COMMITS). An unknown type or a scope the
 // type does not take throws a TypeError; an unavailable type returns an
 // empty model with available false and the reason.
+//
+// Epic 19 call types (CALLG-007, ./callDiagrams.js): the list also carries
+// callGroups (call_graph, request_flow) and routes (every detected route:
+// method, path, framework, file, line, scope); getDiagram takes 'call_graph'
+// and 'request_flow' with a function or route scope.
 import {
   DIAGRAM_TYPES,
   DIAGRAM_KIND,
@@ -38,6 +43,8 @@ import { infraBuilder } from './builders/infra.js';
 import { moduleGraphBuilder, importNeighbourhoodBuilder, cochangeBuilder } from './builders/structureGraphs.js';
 import { packageTreeBuilder } from './builders/packageTree.js';
 import { gitGraphBuilder } from './builders/gitGraph.js';
+import { isCallDiagramType, CALL_DIAGRAM_TYPES } from '../../shared/diagrams/callDiagramModel.js';
+import { emptyCallGroups, normaliseCallScope, unavailableCallDiagram, listCallDiagrams, getCallDiagram } from './callDiagrams.js';
 
 const BUILDERS = Object.freeze({
   erd: erdBuilder,
@@ -68,17 +75,18 @@ function group(type, available, reason, diagrams) {
 
 /** The list with every type unavailable for `reason` (main's fallback without a database). */
 export function emptyDiagramList(commitSha, reason = NO_DATA_REASON) {
-  return { commitSha, groups: DIAGRAM_TYPES.map((t) => group(t, false, reason, [])) };
+  return { commitSha, groups: DIAGRAM_TYPES.map((t) => group(t, false, reason, [])), callGroups: emptyCallGroups(reason), routes: [] };
 }
 
 /** An unavailable model (main's fallback without a database); validates type and scope like getDiagram. */
 export function unavailableDiagram(commitSha, type, scope, reason = NO_DATA_REASON) {
   requireType(type);
+  if (isCallDiagramType(type)) return unavailableCallDiagram(commitSha, type, normaliseScope(type, scope), reason);
   return emptyDiagram(type, commitSha, normaliseScope(type, scope), reason);
 }
 
 export function requireType(type) {
-  if (typeof type !== 'string' || !DIAGRAM_TYPES.includes(type)) {
+  if (typeof type !== 'string' || !(DIAGRAM_TYPES.includes(type) || CALL_DIAGRAM_TYPES.includes(type))) {
     throw new TypeError(`diagrams: unknown diagram type ${JSON.stringify(type)}`);
   }
 }
@@ -99,6 +107,7 @@ function normalisePath(path, kind) {
  * default; types in SCOPE_REQUIRED have none.
  */
 export function normaliseScope(type, scope) {
+  if (isCallDiagramType(type)) return normaliseCallScope(type, scope);
   const allowed = TYPE_SCOPES[type];
   if (scope === undefined || scope === null) {
     if (SCOPE_REQUIRED.has(type)) throw new TypeError(`diagrams: ${type} needs a scope (${allowed.join(', ')})`);
@@ -139,13 +148,13 @@ export function listDiagrams(db, commitSha) {
     ctx ??= createDiagramContext(db, commitSha);
     return group(type, true, null, BUILDERS[type].cards(ctx));
   });
-  return { commitSha, groups };
+  return { commitSha, groups, ...listCallDiagrams(db, commitSha) };
 }
 
 /**
  * @param {import('better-sqlite3').Database} db
  * @param {string} commitSha
- * @param {string} type        one of DIAGRAM_TYPES
+ * @param {string} type        one of DIAGRAM_TYPES or CALL_DIAGRAM_TYPES
  * @param {object|null} [scope]
  * @param {{limit?: number, hops?: number, commits?: number}|null} [options]
  */
@@ -153,6 +162,7 @@ export function getDiagram(db, commitSha, type, scope = null, options = null) {
   requireType(type);
   const s = normaliseScope(type, scope);
   const opts = normaliseOptions(options);
+  if (isCallDiagramType(type)) return getCallDiagram(db, commitSha, type, s, opts);
   const reason = typeReason(db, commitSha, type);
   if (reason) return emptyDiagram(type, commitSha, s, reason);
   const ctx = createDiagramContext(db, commitSha);
