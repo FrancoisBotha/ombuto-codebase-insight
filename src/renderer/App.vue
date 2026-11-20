@@ -54,8 +54,10 @@ const VIEWS = {
 };
 const view = computed(() => VIEWS[store.scr] || WelcomeView);
 // Keyed by repo as well as screen, so switching repos on the same screen
-// remounts it and it reloads the new repo's data (OPINV-009).
-const viewKey = computed(() => (repoStore.repo?.repoId || '') + ':' + store.scr);
+// remounts it and it reloads the new repo's data (OPINV-009). Back / Forward
+// bump navKey so the view remounts with the restored location state, even on
+// the same screen (epic 23 NAV-001).
+const viewKey = computed(() => (repoStore.repo?.repoId || '') + ':' + store.scr + ':' + store.navKey);
 const hasRepo = computed(() => store.scr !== 'welcome');
 
 const sb = computed(() => {

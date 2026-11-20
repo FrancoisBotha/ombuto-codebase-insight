@@ -197,6 +197,8 @@ export const useRepoStore = defineStore('repo', () => {
     repo.value = result.repo;
     run.value = result.status === 'ready' ? runFromStatus(result.run) : emptyRun();
     await Promise.all([loadInfo(), loadScore()]);
+    // Epic 23 FR-157: history covers the open repo only; Back never crosses repos.
+    insight.clearHistory();
     insight.go(result.status === 'ready' ? 'overview' : 'indexing');
     // The open moved this repo to the top of recents (sidebar switcher order).
     loadRecents();
@@ -279,6 +281,8 @@ export const useRepoStore = defineStore('repo', () => {
         info.value = null;
         score.value = null;
         run.value = emptyRun();
+        // Epic 23 FR-157: the open repo closed, so its history goes with it.
+        insight.clearHistory();
       }
     } else {
       openError.value = result?.message || 'Could not remove the repository.';

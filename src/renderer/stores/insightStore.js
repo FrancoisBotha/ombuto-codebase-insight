@@ -2,9 +2,12 @@
 // (docs/References/Ombuto Codebase Insight prototype) so that deep links between
 // screens behave exactly as designed. See docs/Architecture/prototype-port.md.
 import { defineStore } from 'pinia';
-import { reactive, computed } from 'vue';
+import { reactive, computed, ref } from 'vue';
 import { fileQuestion } from '../lib/askModel.js';
 import { cardKey as diagramKey } from '../lib/diagramGalleryModel.js';
+import { pickLocation, sameEntry, HISTORY_LIMIT } from './navHistory.js';
+
+export { LOCATION_KEYS, TRANSIENT_KEYS, HISTORY_LIMIT } from './navHistory.js';
 
 // The prototype's initial state, verbatim.
 const INITIAL = {
@@ -77,10 +80,81 @@ export const useInsightStore = defineStore('insight', () => {
     if (p) Object.assign(state, p);
   }
 
-  /** Prototype go(): navigate, closing the palette and export menu. */
+  // Navigation history (epic 23 FR-156, FR-157): entries of { screen, loc }
+  // where loc is the screen's location state (navHistory.js LOCATION_KEYS).
+  // Session only, for the open repo only.
+  const history = reactive({ entries: [entryFor(scr.value)], index: 0 });
+  /** Bumped on every Back / Forward so App.vue's viewKey remounts the view with the restored state. */
+  const navKey = ref(0);
+
+  function entryFor(screen) {
+    return { screen, loc: pickLocation(screen, state) };
+  }
+
+  /** Save the location state of the screen being left into its entry. */
+  function saveCurrent() {
+    const cur = history.entries[history.index];
+    if (cur && cur.screen === scr.value) cur.loc = pickLocation(cur.screen, state);
+    return cur;
+  }
+
+  /** Forget every entry (a repo opened or closed). The next go() starts the list. */
+  function clearHistory() {
+    history.entries = [];
+    history.index = -1;
+  }
+
+  const canBack = computed(() => history.index > 0);
+  const canForward = computed(() => history.index >= 0 && history.index < history.entries.length - 1);
+  /** Screen id Back would go to, or null. */
+  const backScreen = computed(() => (canBack.value ? history.entries[history.index - 1].screen : null));
+  /** Screen id Forward would go to, or null. */
+  const forwardScreen = computed(() => (canForward.value ? history.entries[history.index + 1].screen : null));
+
+  /** Prototype go(): navigate, closing the palette and export menu. Records a history entry. */
   function go(id, extra) {
+    const cur = saveCurrent();
     // Welcome has no open repo, so Repository Settings closes with it.
     setState({ screen: id, pal: false, exportOpen: false, ...(id === 'welcome' ? { rset: false } : {}), ...(extra || {}) });
+    const next = entryFor(scr.value);
+    // Going to Welcome leaves the repo: Back never crosses into it again.
+    if (id === 'welcome') {
+      history.entries = [next];
+      history.index = 0;
+      return;
+    }
+    // The exact location we are already on: no new entry.
+    if (sameEntry(cur, next)) {
+      cur.loc = next.loc;
+      return;
+    }
+    // A new navigation after Back drops the forward entries.
+    const entries = history.entries.slice(0, history.index + 1);
+    entries.push(next);
+    while (entries.length > HISTORY_LIMIT) entries.shift();
+    history.entries = entries;
+    history.index = entries.length - 1;
+  }
+
+  /** Restore entry `i`: its screen and location state, without adding an entry. */
+  function restore(i) {
+    if (i < 0 || i >= history.entries.length || i === history.index) return;
+    saveCurrent();
+    history.index = i;
+    const e = history.entries[i];
+    // One-shot keys are never replayed: a prefilled Ask question is dropped.
+    setState({ screen: e.screen, pal: false, exportOpen: false, askPrefill: null, ...pickLocation(e.screen, e.loc) });
+    navKey.value++;
+  }
+
+  /** Go back one entry (FR-156). */
+  function back() {
+    if (canBack.value) restore(history.index - 1);
+  }
+
+  /** Go forward one entry (FR-156). */
+  function forward() {
+    if (canForward.value) restore(history.index + 1);
   }
 
   /**
@@ -180,5 +254,8 @@ export const useInsightStore = defineStore('insight', () => {
     setState({ toast: null, toastAction: null });
   }
 
-  return { state, props, scr, theme, viewState, setState, go, openFileAt, askAbout, openDiagram, openModule, openPackage, openCommit, openRepoSettings, closeRepoSettings, later, toast };
+  return {
+    state, props, scr, theme, viewState, setState, go,
+    history, navKey, canBack, canForward, backScreen, forwardScreen, back, forward, clearHistory,
+openFileAt, askAbout, openDiagram, openModule, openPackage, openCommit, openRepoSettings, closeRepoSettings, later, toast };
 });
