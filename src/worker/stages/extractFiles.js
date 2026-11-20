@@ -14,8 +14,9 @@
 //      writes raw_symbol and raw_function, and the symbols' type references
 //      (extends, implements, field and return types) to raw_type_ref
 //      (CDIAG-003, FR-108), and the call sites inside each function, method
-//      or accessor to raw_call (TS/JS/TSX and Python; module-level calls are
-//      skipped, see src/worker/parse/extractSymbols.js) (CALLG-001, FR-128).
+//      or accessor to raw_call (TS/JS/TSX and Python, CALLG-001; Java, C#, Go
+//      and Rust, CALLG-002; module-level calls are skipped, see
+//      src/worker/parse/extractSymbols.js) (FR-128).
 //      parse_status becomes `parsed`,
 //      `skipped` (binary, generated, or no extractor for the language) or
 //      `error` (grammar unavailable, syntax error, or the extractor threw)

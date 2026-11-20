@@ -34,6 +34,26 @@
 // Predeclared types (GO_BUILTIN_TYPES: int, string, error, any, ...) and type
 // parameters in scope are not references.
 //
+// CALL SITES (raw_call, CALLG-002 FR-128; the caller rules are in
+// src/worker/parse/extractSymbols.js: package-level var / const initialisers
+// have no caller and are skipped, function literals belong to the enclosing
+// function or method):
+//   call         call_expression on an identifier (`f()`, also the builtins
+//                `new(T)`, `make(...)`, `len(x)`); no receiver
+//   method       call_expression on a selector (`s.repo.Find()`): callee the
+//                selected name, receiver the operand as written (`s`,
+//                `s.repo`, and a package qualifier: `fmt.Println` → fmt).
+//                Syntax cannot tell a package from a variable; Transform does
+//   new          Go has no constructors: a composite literal of a named type
+//                (`Item{...}`, `&Item{...}`, `pkg.Item{...}` → receiver pkg,
+//                `List[int]{}` → List) is recorded as `new`. Slice, array, map
+//                and anonymous struct literals are not; a `NewX()` function
+//                is a plain call
+//   Go has no await. Not recorded: calls whose callee has no name
+//   (`func(){}()`, `f()()` for the outer call, `fns[0]()`), explicit generic
+//   instantiations `F[int](x)` (indistinguishable from indexing),
+//   conversions `T(x)` parsed as type conversions.
+//
 // is_exported: the name starts with an upper-case letter (Go's rule).
 // has_doc: a comment immediately precedes the declaration, or precedes a
 // grouped `type ( ... )` / `var ( ... )` / `const ( ... )` block whose first
@@ -219,6 +239,37 @@ function resultOf(node) {
   return { typeText: result ? result.text : null, typeRefs: typeRefsOf(result, 'return_type', node) };
 }
 
+// --- call sites (CALLG-002) ----------------------------------------------------
+
+/** { calleeName, receiver, nameNode } for the named type of a composite literal, or null. */
+function literalType(type) {
+  if (type?.type === 'generic_type') type = type.childForFieldName('type');
+  if (type?.type === 'type_identifier') return { calleeName: type.text, receiver: null, nameNode: type };
+  if (type?.type === 'qualified_type') {
+    const name = type.childForFieldName('name');
+    const pkg = type.childForFieldName('package');
+    return name && pkg ? { calleeName: name.text, receiver: pkg.text, nameNode: name } : null;
+  }
+  return null;
+}
+
+/** The call site at `node`, or null. */
+function callSite(node) {
+  if (node.type === 'composite_literal') {
+    const callee = literalType(node.childForFieldName('type'));
+    return callee ? { ...callee, kind: 'new' } : null;
+  }
+  if (node.type !== 'call_expression') return null;
+  const fn = node.childForFieldName('function');
+  if (fn?.type === 'identifier') return { calleeName: fn.text, receiver: null, kind: 'call', nameNode: fn };
+  if (fn?.type === 'selector_expression') {
+    const field = fn.childForFieldName('field');
+    const operand = fn.childForFieldName('operand');
+    if (field && operand) return { calleeName: field.text, receiver: operand.text, kind: 'method', nameNode: field };
+  }
+  return null;
+}
+
 export const goSpec = Object.freeze({
   id: 'go',
   decisionPoints: DECISION_POINTS,
@@ -265,6 +316,8 @@ export const goSpec = Object.freeze({
         return null;
     }
   },
+
+  callSite,
 
   isExported(node, decl) {
     return /^\p{Lu}/u.test(decl.name);

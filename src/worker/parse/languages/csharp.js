@@ -49,6 +49,27 @@
 // names (CSHARP_BUILTIN_TYPES) and type parameters in scope are not
 // references; a generic with a qualifier is referenced by its unqualified name.
 //
+// CALL SITES (raw_call, CALLG-002 FR-128; the caller rules are in
+// src/worker/parse/extractSymbols.js: field initialisers have no caller and
+// are skipped, lambdas belong to the enclosing method, a local function is
+// its own caller, and a property owns the calls in its accessors, its
+// expression body and its initialiser):
+//   call         invocation_expression on a name (`F()`, `F<T>()`), and a
+//                constructor initialiser `: base(...)` / `: this(...)`
+//                (callee `base` / `this`); no receiver
+//   method       invocation_expression on a member access: callee the name
+//                (without type arguments), receiver the expression as written
+//                (`this._repo`, `_repo`, `base`, and the qualifier of a static
+//                call: `Helper.Hash` → Helper, `System.Console.WriteLine` →
+//                System.Console); `a?.B()` has receiver `a`
+//   new          object_creation_expression: callee the type's simple name
+//                without type arguments, receiver its qualifier
+//                (`new Models.Model<T>()` → Model, Models)
+//   await        a call or method call that is the operand of `await`; the
+//                receiver is kept
+//   Not recorded: target-typed `new()`, array and anonymous-object creation,
+//   delegate invocations whose callee has no name (`F()()`, `fns[0]()`).
+//
 // is_exported: the declaration has the `public` modifier, or it is a member
 // of an interface; namespaces are always exported.
 // has_doc: a `///` or `/** */` comment immediately precedes the declaration
@@ -247,6 +268,7 @@ function propertyDecl(node, name) {
     kind: 'property',
     name,
     fnNode: null,
+    ownsCalls: true,
     visibility: csharpVisibility(node, owner),
     typeText: type ? type.text : null,
     typeRefs: typeRefsOf(type, 'field_type', node),
@@ -292,6 +314,67 @@ function isDecisionArm(arm) {
   if (!first) return false;
   if (first.type !== 'discard') return true;
   return hasChildOfType(arm, 'when_clause');
+}
+
+// --- call sites (CALLG-002) ----------------------------------------------------
+
+/** The identifier of a simple or generic name (`F`, `F<T>`), or null. */
+function simpleName(n) {
+  if (n?.type === 'identifier') return n;
+  if (n?.type === 'generic_name') return n.namedChildren.find((c) => c.type === 'identifier') ?? null;
+  return null;
+}
+
+/** { calleeName, receiver, nameNode } for an invoked expression, or null when it has no name. */
+function invokedName(fn) {
+  const plain = simpleName(fn);
+  if (plain) return { calleeName: plain.text, receiver: null, nameNode: plain };
+  if (fn?.type === 'member_access_expression') {
+    const name = simpleName(fn.childForFieldName('name'));
+    const object = fn.childForFieldName('expression');
+    return name && object ? { calleeName: name.text, receiver: object.text, nameNode: name } : null;
+  }
+  if (fn?.type === 'conditional_access_expression') {
+    const binding = fn.namedChildren.find((c) => c.type === 'member_binding_expression');
+    const name = simpleName(binding?.childForFieldName('name'));
+    const object = fn.childForFieldName('condition');
+    return name && object ? { calleeName: name.text, receiver: object.text, nameNode: name } : null;
+  }
+  return null;
+}
+
+/** { calleeName, receiver, nameNode } for the type of `new T()`, or null. */
+function constructedType(type) {
+  const plain = simpleName(type);
+  if (plain) return { calleeName: plain.text, receiver: null, nameNode: plain };
+  if (type?.type === 'qualified_name') {
+    const name = simpleName(type.childForFieldName('name'));
+    const qualifier = type.childForFieldName('qualifier');
+    return name && qualifier ? { calleeName: name.text, receiver: qualifier.text, nameNode: name } : null;
+  }
+  return null;
+}
+
+/** The call site at `node`, or null. */
+function callSite(node) {
+  switch (node.type) {
+    case 'invocation_expression': {
+      const callee = invokedName(node.childForFieldName('function'));
+      if (!callee) return null;
+      const kind = node.parent?.type === 'await_expression' ? 'await' : callee.receiver === null ? 'call' : 'method';
+      return { ...callee, kind };
+    }
+    case 'constructor_initializer': {
+      const target = node.children.find((c) => c.type === 'base' || c.type === 'this');
+      return target ? { calleeName: target.text, receiver: null, kind: 'call', nameNode: target } : null;
+    }
+    case 'object_creation_expression': {
+      const callee = constructedType(node.childForFieldName('type'));
+      return callee ? { ...callee, kind: 'new' } : null;
+    }
+    default:
+      return null;
+  }
 }
 
 export const csharpSpec = Object.freeze({
@@ -340,6 +423,8 @@ export const csharpSpec = Object.freeze({
         return null;
     }
   },
+
+  callSite,
 
   // `decl.at` is the field_declaration of a field symbol (the symbol's own
   // node is its variable_declarator): modifiers and doc comments sit there.

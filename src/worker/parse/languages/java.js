@@ -32,6 +32,23 @@
 // common java.lang / java.util / java.util.function names
 // (JAVA_BUILTIN_TYPES) and type parameters in scope are not references.
 //
+// CALL SITES (raw_call, CALLG-002 FR-128; the caller rules are in
+// src/worker/parse/extractSymbols.js: field initialisers have no caller and
+// are skipped, lambdas belong to the enclosing method, a method of an
+// anonymous class is its own caller):
+//   call         method_invocation with no object (`f()`), and an explicit
+//                constructor invocation `super(...)` / `this(...)` (callee
+//                `super` / `this`); no receiver
+//   method       method_invocation with an object: callee the name, receiver
+//                the object as written (`this.repo`, `repo`, `super`, and the
+//                qualifier of a static call: `Objects.hash` → Objects,
+//                `java.util.Objects.hash` → java.util.Objects)
+//   new          object_creation_expression: callee the type's simple name
+//                without type arguments (`new Model<T>()` → Model), receiver
+//                its qualifier (`new app.model.Model()` → app.model)
+//   Java has no await. Not recorded: method references (`String::valueOf`),
+//   array creation, `outer.super(...)`.
+//
 // is_exported: the declaration has the `public` modifier, or it is a member of
 // an interface (implicitly public). Package-private and protected members are
 // not exported.
@@ -228,6 +245,46 @@ function methodDecl(node, name) {
   };
 }
 
+// --- call sites (CALLG-002) ----------------------------------------------------
+
+/** { calleeName, receiver, nameNode } for the type of `new T()`, or null. */
+function constructedType(type) {
+  if (type?.type === 'generic_type') type = type.namedChildren.find((c) => TYPE_NAMES.has(c.type));
+  if (type?.type === 'type_identifier') return { calleeName: type.text, receiver: null, nameNode: type };
+  if (type?.type === 'scoped_type_identifier') {
+    const parts = type.namedChildren;
+    const name = parts[parts.length - 1];
+    if (parts.length < 2 || name.type !== 'type_identifier') return null;
+    return { calleeName: name.text, receiver: parts.slice(0, -1).map((p) => p.text).join('.'), nameNode: name };
+  }
+  return null;
+}
+
+/** The call site at `node`, or null. */
+function callSite(node) {
+  switch (node.type) {
+    case 'method_invocation': {
+      const name = node.childForFieldName('name');
+      if (!name) return null;
+      const object = node.childForFieldName('object');
+      return object
+        ? { calleeName: name.text, receiver: object.text, kind: 'method', nameNode: name }
+        : { calleeName: name.text, receiver: null, kind: 'call', nameNode: name };
+    }
+    case 'explicit_constructor_invocation': {
+      const ctor = node.childForFieldName('constructor');
+      if (!ctor || node.childForFieldName('object')) return null;
+      return { calleeName: ctor.text, receiver: null, kind: 'call', nameNode: ctor };
+    }
+    case 'object_creation_expression': {
+      const callee = constructedType(node.childForFieldName('type'));
+      return callee ? { ...callee, kind: 'new' } : null;
+    }
+    default:
+      return null;
+  }
+}
+
 export const javaSpec = Object.freeze({
   id: 'java',
   decisionPoints: DECISION_POINTS,
@@ -258,6 +315,8 @@ export const javaSpec = Object.freeze({
         return null;
     }
   },
+
+  callSite,
 
   // `decl.at` is the field_declaration of a field symbol (the symbol's own
   // node is its variable_declarator): modifiers and doc comments sit there.

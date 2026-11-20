@@ -1,6 +1,7 @@
 // Extract files writes call sites (CALLG-001, epic 19 FR-128): raw_call rows
 // (blob, caller symbol, callee name, receiver text, kind, line) for every call
-// inside a function or method in TS, TSX, JS and Python. Module-level calls
+// inside a function or method in TS, TSX, JS and Python, and (CALLG-002) in
+// Java, C#, Go and Rust. Module-level calls
 // are skipped. Re-running is idempotent and the rows count towards
 // rows_written, also when a later run reuses the blob. EXTRACT_VERSION is
 // bumped so existing databases are re-parsed once.
@@ -24,6 +25,11 @@ const FILES = {
   'src/calls.tsx': read('calls.tsx'),
   'src/calls.js': read('calls.js'),
   'src/calls.py': read('calls.py'),
+  // CALLG-002: Java, C#, Go and Rust
+  'src/Calls.java': read('Calls.java'),
+  'src/Calls.cs': read('Calls.cs'),
+  'src/calls.go': read('calls.go'),
+  'src/calls.rs': read('calls.rs'),
 };
 
 async function makeRepo() {
@@ -57,7 +63,7 @@ describe('extractFiles · raw_call (FR-128)', () => {
 
   beforeAll(async () => {
     repo = await makeRepo();
-    grammars = await loadGrammars({ languages: ['javascript', 'typescript', 'tsx', 'python'] });
+    grammars = await loadGrammars({ languages: ['javascript', 'typescript', 'tsx', 'python', 'java', 'c_sharp', 'go', 'rust'] });
   });
   afterAll(() => fs.rmSync(repo.dir, { recursive: true, force: true }));
   beforeEach(() => {
@@ -108,6 +114,29 @@ describe('extractFiles · raw_call (FR-128)', () => {
     expect(callsOf('src/calls.ts', 'Service.load')).toContainEqual(expect.objectContaining({ kind: 'new', callee: 'Item' }));
     // module-level calls have no caller and are skipped
     expect(db.prepare("SELECT count(*) AS n FROM raw_call WHERE callee_name IN ('setup', 'require')").get().n).toBe(0);
+  });
+
+  it('writes call sites for Java, C#, Go and Rust with the same fields and kinds (CALLG-002)', () => {
+    expect(run().status).toBe('done');
+    const java = callsOf('src/Calls.java', 'Service.load');
+    expect(java).toContainEqual(expect.objectContaining({ kind: 'method', receiver: 'this.repo', callee: 'find' }));
+    expect(java).toContainEqual(expect.objectContaining({ kind: 'method', receiver: 'Objects', callee: 'hash' }));
+    expect(java).toContainEqual(expect.objectContaining({ kind: 'new', receiver: null, callee: 'Item' }));
+    const cs = callsOf('src/Calls.cs', 'App.Service.Load');
+    expect(cs).toContainEqual(expect.objectContaining({ kind: 'await', receiver: '_repo', callee: 'FindAsync' }));
+    expect(cs).toContainEqual(expect.objectContaining({ kind: 'method', receiver: 'Helper', callee: 'Hash' }));
+    expect(cs).toContainEqual(expect.objectContaining({ kind: 'new', receiver: null, callee: 'Item' }));
+    const go = callsOf('src/calls.go', 'Service.Load');
+    expect(go).toContainEqual(expect.objectContaining({ kind: 'method', receiver: 's.repo', callee: 'Find' }));
+    expect(go).toContainEqual(expect.objectContaining({ kind: 'method', receiver: 'strings', callee: 'ToUpper' }));
+    expect(go).toContainEqual(expect.objectContaining({ kind: 'new', receiver: null, callee: 'Item' }));
+    const rs = callsOf('src/calls.rs', 'Service.load');
+    expect(rs).toContainEqual(expect.objectContaining({ kind: 'await', receiver: 'self.repo', callee: 'find' }));
+    expect(rs).toContainEqual(expect.objectContaining({ kind: 'method', receiver: 'Item', callee: 'key_for' }));
+    expect(rs).toContainEqual(expect.objectContaining({ kind: 'new', receiver: null, callee: 'Item' }));
+    for (const [p, name] of [['src/Calls.java', 'Service.factorial'], ['src/Calls.cs', 'App.Service.Factorial'], ['src/calls.go', 'factorial'], ['src/calls.rs', 'factorial']]) {
+      expect(callsOf(p, name)).toEqual([expect.objectContaining({ kind: 'call', receiver: null, callee: name.split('.').pop() })]);
+    }
   });
 
   it('is idempotent and counts raw_call rows in rows_written, also when the blobs are reused', () => {

@@ -34,7 +34,10 @@
 //
 // Spec hooks:
 //   declaration(node, parentSym, grandparentSym) →
-//       { kind, name, fnNode, qualifier?, hoist?, visibility?, typeText?, typeRefs? } | null
+//       { kind, name, fnNode, qualifier?, hoist?, ownsCalls?, visibility?, typeText?, typeRefs? } | null
+//     `ownsCalls: true` makes a property with no fnNode (C# properties, whose
+//     accessors are part of the symbol) the caller of the calls inside it
+//     (CALLG-002); a property or function with a fnNode always is.
 //     `qualifier` (optional) is inserted between the parent's qualified name
 //     and `name`, for receivers and impl blocks that are not symbols
 //     themselves (Go `func (p *Point) Scale` → Point.Scale, Rust `impl Point`).
@@ -93,7 +96,7 @@ function receiverText(text) {
 
 /** The caller scope inside a new symbol: itself for a function-like symbol, none inside a type, unchanged otherwise. */
 function callerScope(sym, index, decl, outer) {
-  if (decl.fnNode && (FUNCTION_KINDS.has(sym.kind) || sym.kind === 'property')) return index;
+  if ((decl.fnNode || decl.ownsCalls) && (FUNCTION_KINDS.has(sym.kind) || sym.kind === 'property')) return index;
   if (SCOPE_KINDS.has(sym.kind)) return null;
   return outer; // fields and variables: a hoisted `self.x = make()` in __init__ stays __init__'s call
 }

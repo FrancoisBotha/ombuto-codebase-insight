@@ -15,7 +15,9 @@
 // 3 = class fields / properties, visibility, type_text and raw_type_ref (CDIAG-003).
 // 4 = the same for Java, C#, Go and Rust (CDIAG-004).
 // 5 = docker-compose and Kubernetes infrastructure in raw_infra_node / raw_infra_link (CDIAG-006).
-// 6 = call sites for TS/JS/TSX and Python in raw_call (CALLG-001).
+// 6 = call sites for TS/JS/TSX and Python in raw_call (CALLG-001), and for
+//     Java, C#, Go and Rust (CALLG-002: version 6 had not been released yet,
+//     so it was reused rather than bumped again).
 
 /** Version of what the extract stages write. Bump to force a full re-parse. */
 export const EXTRACT_VERSION = 6;

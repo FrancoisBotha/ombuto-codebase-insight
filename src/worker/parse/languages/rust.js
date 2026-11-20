@@ -36,6 +36,29 @@
 // (RUST_BUILTIN_TYPES: String, Vec, Option, Result, Box, HashMap, ...) and
 // type parameters in scope are not references.
 //
+// CALL SITES (raw_call, CALLG-002 FR-128; the caller rules are in
+// src/worker/parse/extractSymbols.js: const / static initialisers have no
+// caller and are skipped, closures belong to the enclosing function, a nested
+// fn item is its own caller):
+//   call         call_expression on an identifier (`f()`, also tuple-struct
+//                and enum-variant constructors such as `Point(1, 2)`,
+//                `Some(x)`; nothing is guessed from the name); no receiver
+//   method       call_expression on a field expression (`self.repo.find()`):
+//                callee the field, receiver the value as written (`self`,
+//                `self.repo`, `items.iter()`); and on a path (`Type::func`,
+//                `Self::check`, `crate::config::load`): callee the last
+//                segment, receiver the path before it (`Item`, `Self`,
+//                `crate::config`, `Vec::<i32>`). Turbofish arguments on the
+//                callee itself (`x.parse::<i32>()`) are dropped
+//   new          Rust has no constructors: a struct expression (`Item { .. }`,
+//                `Self { .. }`, `models::Point { .. }` → receiver models) is
+//                recorded as `new`; `Item::new()` is a path call (method)
+//   await        a call or method call that is the operand of `.await`; the
+//                receiver is kept
+//   Not recorded: macro invocations (`println!`, `vec!`; calls inside a
+//   macro's token tree are not parsed), calls whose callee has no name
+//   (`(self.cb)()`, `f()()` for the outer call).
+//
 // is_exported: the item has a plain `pub` visibility modifier (`pub(crate)`
 // and `pub(super)` are not exported), or it is a trait member, or it is a
 // method of an `impl Trait for Type` block (public through the trait).
@@ -187,6 +210,50 @@ function returnOf(node) {
   return { typeText: type ? type.text : null, typeRefs: typeRefsOf(type, 'return_type', node) };
 }
 
+// --- call sites (CALLG-002) ----------------------------------------------------
+
+/** { calleeName, receiver, nameNode } for a `path::name` node, or null. */
+function pathCallee(n) {
+  const name = n.childForFieldName('name');
+  if (!name) return null;
+  const path = n.childForFieldName('path');
+  return { calleeName: name.text, receiver: path ? path.text : null, nameNode: name };
+}
+
+/** { calleeName, receiver, nameNode } for a called expression, or null when it has no name. */
+function calledName(fn) {
+  if (fn?.type === 'generic_function') fn = fn.childForFieldName('function');
+  if (fn?.type === 'identifier') return { calleeName: fn.text, receiver: null, nameNode: fn };
+  if (fn?.type === 'scoped_identifier') return pathCallee(fn);
+  if (fn?.type === 'field_expression') {
+    const field = fn.childForFieldName('field');
+    const value = fn.childForFieldName('value');
+    return field && value && field.type === 'field_identifier' ? { calleeName: field.text, receiver: value.text, nameNode: field } : null;
+  }
+  return null;
+}
+
+/** { calleeName, receiver, nameNode } for the name of a struct expression, or null. */
+function structName(name) {
+  if (name?.type === 'generic_type_with_turbofish' || name?.type === 'generic_type') name = name.childForFieldName('type');
+  if (name?.type === 'type_identifier') return { calleeName: name.text, receiver: null, nameNode: name };
+  if (name?.type === 'scoped_type_identifier') return pathCallee(name);
+  return null;
+}
+
+/** The call site at `node`, or null. */
+function callSite(node) {
+  if (node.type === 'struct_expression') {
+    const callee = structName(node.childForFieldName('name'));
+    return callee ? { ...callee, kind: 'new' } : null;
+  }
+  if (node.type !== 'call_expression') return null;
+  const callee = calledName(node.childForFieldName('function'));
+  if (!callee) return null;
+  const kind = node.parent?.type === 'await_expression' ? 'await' : callee.receiver === null ? 'call' : 'method';
+  return { ...callee, kind };
+}
+
 export const rustSpec = Object.freeze({
   id: 'rust',
   decisionPoints: DECISION_POINTS,
@@ -235,6 +302,8 @@ export const rustSpec = Object.freeze({
     if (!owner) return null;
     return { owner, refs: [{ ...heritageRef('implements', trait, RUST_TYPES), line: node.startPosition.row + 1 }] };
   },
+
+  callSite,
 
   isExported(node, decl, parentSym) {
     if (hasPub(node)) return true;
