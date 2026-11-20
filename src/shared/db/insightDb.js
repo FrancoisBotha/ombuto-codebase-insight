@@ -30,8 +30,9 @@ import Database from 'better-sqlite3';
  * 15: raw_infra_node, raw_infra_link, metric_infra_edge (CDIAG-006).
  * 16: AI-assisted diagram storage and its citations; the diagram request kind (AIDIAG-002).
  * 17: raw_call (CALLG-001).
+ * 18: metric_call_edge, metric_call_external, metric_call_count, metric_call_file (CALLG-003).
  */
-export const SCHEMA_VERSION = 17;
+export const SCHEMA_VERSION = 18;
 
 export const DB_FILE_NAME = 'insight.db';
 export const REPOS_DIR_NAME = 'repos';

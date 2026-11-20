@@ -115,19 +115,17 @@ function embedsKind(owner, target) {
  */
 
 /**
- * Resolves type references to repo symbols. Pure.
+ * The type-name resolver behind resolveTypeEdges, shared with call
+ * resolution (src/worker/transform/callEdges.js, CALLG-003) so both follow the
+ * same rules (same file, resolved imports, the module; unique candidates only).
  *
  * @param {object} args
  * @param {TypeSymbol[]} args.symbols      every symbol of the commit's files
- * @param {TypeRef[]} args.typeRefs        every raw_type_ref of the commit's files
  * @param {Array<{fromPath: string, toPath: string, importedNames: string[]|null}>} args.resolutions
- *        per-import resolutions from resolveImportEdges
- * @returns {{edges: Array<{fromSymbolId: number, toSymbolId: number, kind: string, refCount: number,
- *                          fromPath: string, toPath: string, line: number}>,
- *            modules: Array<{modulePath: string, refCount: number, resolvedCount: number, externalCount: number}>,
- *            stats: {refs: number, resolved: number, external: number}}}
+ * @returns {{byId: Map<number, TypeSymbol>, ownerOf: (sym: TypeSymbol) => TypeSymbol|null,
+ *            resolve: (ref: {targetName: string, path: string, language: string|null}, owner: {path: string}) => TypeSymbol|null}}
  */
-export function resolveTypeEdges({ symbols = [], typeRefs = [], resolutions = [] }) {
+export function createTypeResolver({ symbols = [], resolutions = [] }) {
   const byId = new Map();
   const typesByPath = new Map();
   const typesByName = new Map(); // family \0 name → types
@@ -226,6 +224,25 @@ export function resolveTypeEdges({ symbols = [], typeRefs = [], resolutions = []
     found = pick(others.filter((t) => moduleOf(t.path) === mod));
     return found === null ? null : decided(found);
   };
+
+  return { byId, ownerOf, resolve };
+}
+
+/**
+ * Resolves type references to repo symbols. Pure.
+ *
+ * @param {object} args
+ * @param {TypeSymbol[]} args.symbols      every symbol of the commit's files
+ * @param {TypeRef[]} args.typeRefs        every raw_type_ref of the commit's files
+ * @param {Array<{fromPath: string, toPath: string, importedNames: string[]|null}>} args.resolutions
+ *        per-import resolutions from resolveImportEdges
+ * @returns {{edges: Array<{fromSymbolId: number, toSymbolId: number, kind: string, refCount: number,
+ *                          fromPath: string, toPath: string, line: number}>,
+ *            modules: Array<{modulePath: string, refCount: number, resolvedCount: number, externalCount: number}>,
+ *            stats: {refs: number, resolved: number, external: number}}}
+ */
+export function resolveTypeEdges({ symbols = [], typeRefs = [], resolutions = [] }) {
+  const { byId, ownerOf, resolve } = createTypeResolver({ symbols, resolutions });
 
   const edgeMap = new Map();
   const moduleMap = new Map();

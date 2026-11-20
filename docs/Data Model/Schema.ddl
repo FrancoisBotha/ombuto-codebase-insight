@@ -709,6 +709,90 @@ CREATE TABLE metric_infra_edge (
     PRIMARY KEY (commit_sha, edge_id)
 );
 
+-- Call graph at the commit (CALLG-003, FR-129): the commit's raw_call rows
+-- resolved to repo functions (src/worker/transform/callEdges.js, where the
+-- rules are documented). Resolution kinds, strongest first:
+--   exact           same file, this / self / super / Self members, static or
+--                   qualified calls on a type, Java and Go same-package calls
+--   import          a name or module brought in by a resolved import
+--                   (metric_import_edge's per-import resolutions with
+--                   raw_import.imported_names)
+--   typed_receiver  a receiver typed by Epic 17 field and return types (an
+--                   interface type goes to its single implementation)
+--   name_only       exactly one repo function of that name in scope (same
+--                   folder, then the module); never a guess between several
+--                   (NFR-038)
+-- Repeated calls from one function to another are one row with call_count,
+-- the strongest kind and the first line. Recursion is a self-edge. Calls that
+-- resolve to nothing are counted in metric_call_count, never stored as
+-- edges. Files under generated or vendored paths are left out. Rows go with
+-- their symbols when Extract files re-parses a blob; Transform rewrites the
+-- commit's rows, reusing a file's rows from an earlier snapshot when nothing
+-- its resolution read has changed (metric_call_file, NFR-037).
+CREATE TABLE metric_call_edge (
+    commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
+    from_symbol_id  INTEGER NOT NULL REFERENCES raw_symbol(id) ON DELETE CASCADE,  -- calling function / method / property
+    to_symbol_id    INTEGER NOT NULL REFERENCES raw_symbol(id) ON DELETE CASCADE,  -- called function / method, or a type for a constructor call with no constructor symbol
+    call_count      INTEGER NOT NULL,       -- raw_call rows behind the edge
+    resolution      TEXT NOT NULL,          -- exact | import | typed_receiver | name_only (strongest of the calls)
+    from_path       TEXT NOT NULL,          -- file of from_symbol_id
+    to_path         TEXT NOT NULL,          -- file of to_symbol_id
+    line            INTEGER NOT NULL,       -- first call's line in from_path
+    PRIMARY KEY (commit_sha, from_symbol_id, to_symbol_id)
+);
+CREATE INDEX ix_metric_call_edge_to ON metric_call_edge(commit_sha, to_symbol_id);
+
+-- Calls into external packages (CALLG-003, FR-129). Settled as a separate
+-- table rather than a column on metric_call_edge: an external call has no
+-- target symbol, and keeping to_symbol_id NOT NULL keeps the call graph a
+-- plain symbol-to-symbol join. A call is external when its callee or its
+-- receiver's first name is bound by an import that resolves to no repo file
+-- and does not look local, or its receiver's declared type is such a name.
+-- package is the package as imported: the npm package name (`lodash`,
+-- `@scope/pkg`), Python's top-level module, the Java package, the C#
+-- namespace, the Go import path or the Rust crate.
+CREATE TABLE metric_call_external (
+    commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
+    from_symbol_id  INTEGER NOT NULL REFERENCES raw_symbol(id) ON DELETE CASCADE,
+    package         TEXT NOT NULL,
+    call_count      INTEGER NOT NULL,
+    from_path       TEXT NOT NULL,
+    line            INTEGER NOT NULL,       -- first call's line in from_path
+    PRIMARY KEY (commit_sha, from_symbol_id, package)
+);
+
+-- Call counts per calling function (CALLG-003, FR-129), for "12 of 87 calls
+-- unresolved" footers. One row per function with at least one raw_call;
+-- call_count = resolved_count + external_count + unresolved_count.
+CREATE TABLE metric_call_count (
+    commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
+    symbol_id       INTEGER NOT NULL REFERENCES raw_symbol(id) ON DELETE CASCADE,
+    path            TEXT NOT NULL,          -- file of symbol_id
+    call_count      INTEGER NOT NULL,       -- raw_call rows of the function
+    resolved_count  INTEGER NOT NULL,       -- calls behind metric_call_edge rows
+    external_count  INTEGER NOT NULL,       -- calls behind metric_call_external rows
+    unresolved_count INTEGER NOT NULL,      -- resolved to nothing (or ambiguous), never guessed
+    PRIMARY KEY (commit_sha, symbol_id)
+);
+CREATE INDEX ix_metric_call_count_path ON metric_call_count(commit_sha, path);
+
+-- What each file's call resolution read (CALLG-003, NFR-037). input_key
+-- hashes the file's blob, its resolved imports with their targets' blobs and
+-- the blobs of the files in its module; deps is a JSON object of the other
+-- facts it read (a file's blob, a type's supertypes, an interface's
+-- implementations, a member's resolved type) with their values. A later
+-- run reuses the file's call rows from this snapshot when its blob,
+-- input_key and every deps value are unchanged, and resolves it again
+-- otherwise.
+CREATE TABLE metric_call_file (
+    commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
+    path            TEXT NOT NULL,
+    blob_sha        TEXT NOT NULL,
+    input_key       TEXT NOT NULL,          -- sha1 hex; 'duplicate:' prefixed when another caller file has the same blob (its rows are that file's)
+    deps            TEXT NOT NULL DEFAULT '{}',  -- JSON object: fact key -> value
+    PRIMARY KEY (commit_sha, path)
+);
+
 CREATE TABLE metric_dependency (
     commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
     lockfile_path   TEXT NOT NULL,

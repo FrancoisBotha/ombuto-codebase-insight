@@ -97,12 +97,25 @@
 //      ConfigMaps / Secrets. Links that resolve to nothing are unresolved
 //      rows. Generated and vendored files are left out. File, unparsed-file,
 //      node, link, edge and unresolved counts go out as `stats.infra` when the
-//      commit has any infrastructure rows (CDIAG-006, FR-111).
+//      commit has any infrastructure rows (CDIAG-006, FR-111);
+//   14. resolves the commit's raw_call rows to repo functions
+//      (src/worker/transform/callEdges.js, where the resolution rules are
+//      documented) through the same file, step 5's resolved imports, this /
+//      self members, step 12's type edges with declared field and return
+//      types, and static or qualified calls, and writes metric_call_edge
+//      (with the resolution kind), metric_call_external (calls into external
+//      packages, by package), metric_call_count (calls per function, the
+//      unresolved ones included) and metric_call_file (what each file's
+//      resolution read). A file whose blob, imports, module and recorded
+//      facts are unchanged since the latest earlier snapshot keeps that
+//      snapshot's rows instead of being resolved again (NFR-037). Generated
+//      and vendored files are left out. Counts go out as `stats.calls` when
+//      the commit has any call sites (CALLG-003, FR-129).
 //
 // Reads raw_* only; never re-parses. Writes are idempotent: metric_file,
 // metric_ownership, metric_import_edge, metric_module, metric_module_edge,
 // metric_cycle, metric_cochange, metric_smell, metric_duplication_cluster,
-// metric_duplication_instance, metric_dead_code, metric_sql_*, metric_type_* and metric_infra_edge rows for the commit
+// metric_duplication_instance, metric_dead_code, metric_sql_*, metric_type_*, metric_infra_edge and metric_call_* rows for the commit
 // are replaced wholesale and
 // metric_function rows are upserted
 // by symbol id (Extract files replaces a blob's symbols, which cascades its old
@@ -123,6 +136,7 @@ import { detectDeadCode } from '../transform/deadCode.js';
 import { loadSqlSchema } from '../transform/sqlSchema.js';
 import { loadTypeEdges } from '../transform/typeEdges.js';
 import { loadInfraEdges } from '../transform/infraEdges.js';
+import { loadCallEdges } from '../transform/callEdges.js';
 
 const NO_HISTORY = Object.freeze({ churnCommits: null, churnLines: null, firstCommitAt: null, lastCommitAt: null });
 const NO_OWNERSHIP = Object.freeze({ owners: [], authorCount: null, busFactor: null, topOwnerId: null, topOwnerShare: null });
@@ -134,7 +148,8 @@ const NO_OWNERSHIP = Object.freeze({ owners: [], authorCount: null, busFactor: n
  * metric_module_edge + metric_cycle + metric_cochange + metric_smell +
  * metric_duplication_cluster + metric_duplication_instance + metric_dead_code +
  * metric_sql_table + metric_sql_column + metric_sql_relation + metric_type_edge +
- * metric_type_ref_count + metric_infra_edge), the import resolution, SQL schema, type and infrastructure stats, and a
+ * metric_type_ref_count + metric_infra_edge + metric_call_edge + metric_call_external + metric_call_count +
+ * metric_call_file), the import resolution, SQL schema, type, infrastructure and call stats, and a
  * warning note when some local-looking
  * imports did not resolve.
  * This is what the registered stage returns; runTransform is the row count only.
@@ -147,7 +162,9 @@ const NO_OWNERSHIP = Object.freeze({ owners: [], authorCount: null, busFactor: n
  *                  relations: number, unresolvedRelations: number},
  *            types?: {refs: number, resolved: number, external: number},
  *            infra?: {files: number, unparsed: number, nodes: number, links: number, edges: number,
- *                     unresolved: number}}, warning?: string}}
+ *                     unresolved: number},
+ *            calls?: {calls: number, resolved: number, external: number, unresolved: number, edges: number,
+ *                     files: number, recomputedFiles: number, reusedFiles: number}}, warning?: string}}
  */
 export function transformCommit(ctx) {
   const { db, commitSha } = ctx;
@@ -274,6 +291,22 @@ export function transformCommit(ctx) {
       INSERT INTO metric_infra_edge (commit_sha, edge_id, kind, from_node_id, to_node_id, target, is_resolved, from_path,
         to_path, line, link_id)
       VALUES (@commitSha, @edgeId, @kind, @fromNodeId, @toNodeId, @target, @isResolved, @fromPath, @toPath, @line, @linkId)`),
+    deleteCallEdges: db.prepare('DELETE FROM metric_call_edge WHERE commit_sha = ?'),
+    deleteCallExternals: db.prepare('DELETE FROM metric_call_external WHERE commit_sha = ?'),
+    deleteCallCounts: db.prepare('DELETE FROM metric_call_count WHERE commit_sha = ?'),
+    deleteCallFiles: db.prepare('DELETE FROM metric_call_file WHERE commit_sha = ?'),
+    insertCallEdge: db.prepare(`
+      INSERT INTO metric_call_edge (commit_sha, from_symbol_id, to_symbol_id, call_count, resolution, from_path, to_path, line)
+      VALUES (@commitSha, @fromSymbolId, @toSymbolId, @callCount, @resolution, @fromPath, @toPath, @line)`),
+    insertCallExternal: db.prepare(`
+      INSERT INTO metric_call_external (commit_sha, from_symbol_id, package, call_count, from_path, line)
+      VALUES (@commitSha, @fromSymbolId, @package, @callCount, @fromPath, @line)`),
+    insertCallCount: db.prepare(`
+      INSERT INTO metric_call_count (commit_sha, symbol_id, path, call_count, resolved_count, external_count, unresolved_count)
+      VALUES (@commitSha, @symbolId, @path, @callCount, @resolvedCount, @externalCount, @unresolvedCount)`),
+    insertCallFile: db.prepare(`
+      INSERT INTO metric_call_file (commit_sha, path, blob_sha, input_key, deps)
+      VALUES (@commitSha, @path, @blobSha, @inputKey, @deps)`),
   };
 
   let rows = 0;
@@ -568,10 +601,44 @@ export function transformCommit(ctx) {
     });
   }
 
+  // 14. metric_call_edge, metric_call_external, metric_call_count and
+  // metric_call_file, replaced wholesale (unchanged files reuse earlier rows).
+  progress({ done: total, total, unit: 'files', message: 'Resolving call sites' });
+  const callGraph = loadCallEdges(db, { commitSha, resolutions, typeEdges: types.edges, isExcludedPath: isGeneratedPath });
+  q.deleteCallEdges.run(commitSha);
+  q.deleteCallExternals.run(commitSha);
+  q.deleteCallCounts.run(commitSha);
+  q.deleteCallFiles.run(commitSha);
+  for (const e of callGraph.edges) {
+    q.insertCallEdge.run({ commitSha, ...e });
+    rows++;
+  }
+  for (const x of callGraph.externals) {
+    q.insertCallExternal.run({ commitSha, ...x });
+    rows++;
+  }
+  for (const c of callGraph.counts) {
+    q.insertCallCount.run({ commitSha, ...c });
+    rows++;
+  }
+  for (const f of callGraph.files) {
+    q.insertCallFile.run({ commitSha, ...f });
+    rows++;
+  }
+  if (callGraph.stats.calls > 0) {
+    progress({
+      done: total,
+      total,
+      unit: 'files',
+      message: `Resolved ${callGraph.stats.resolved} of ${callGraph.stats.calls} calls (${callGraph.stats.external} external, ${callGraph.stats.unresolved} unresolved; ${callGraph.stats.recomputedFiles} of ${callGraph.stats.files} files recomputed)`,
+    });
+  }
+
   const result = { rowsWritten: rows, stats: { imports: stats } };
   if (schema.stats.statements > 0) result.stats.sql = schema.stats;
   if (types.stats.refs > 0) result.stats.types = types.stats;
   if (infra.stats.files > 0) result.stats.infra = infra.stats;
+  if (callGraph.stats.files > 0) result.stats.calls = callGraph.stats;
   if (stats.unresolved > 0) result.warning = formatImportStats(stats);
   return result;
 }
