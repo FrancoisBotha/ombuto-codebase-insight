@@ -16,7 +16,10 @@
 //      (CDIAG-003, FR-108), and the call sites inside each function, method
 //      or accessor to raw_call (TS/JS/TSX and Python, CALLG-001; Java, C#, Go
 //      and Rust, CALLG-002; module-level calls are skipped, see
-//      src/worker/parse/extractSymbols.js) (FR-128).
+//      src/worker/parse/extractSymbols.js) (FR-128), and the HTTP routes the
+//      blob declares to raw_route (Express, Fastify and NestJS in TS/JS/TSX;
+//      method, full path with same-file prefixes, handler symbol or handler
+//      source text, line; src/worker/parse/routes/) (CALLG-004, FR-130).
 //      parse_status becomes `parsed`,
 //      `skipped` (binary, generated, or no extractor for the language) or
 //      `error` (grammar unavailable, syntax error, or the extractor threw)
@@ -51,7 +54,7 @@
 // Incremental extraction (epic 14 FR-087, TREND-001): a blob whose sha is
 // already in raw_blob is neither read with cat-file nor parsed again. Its
 // content is immutable, so its raw_blob, raw_blob_content, raw_symbol,
-// raw_function, raw_type_ref, raw_call, raw_import, raw_fingerprint, raw_todo, raw_sql_statement,
+// raw_function, raw_type_ref, raw_call, raw_route, raw_import, raw_fingerprint, raw_todo, raw_sql_statement,
 // raw_infra_node and raw_infra_link rows still hold; the
 // new commit reuses them through its raw_tree_entry rows, and they count
 // towards rows_written exactly as a fresh parse would, so the figure matches a
@@ -205,7 +208,7 @@ export function planBatches(blobs, budgetBytes = DEFAULT_BATCH_BYTES) {
  * @returns {{status: 'parsed'|'skipped'|'error', error: string|null, symbols: Array<object>, imports: Array<object>}}
  */
 function parseBlob({ text, language, isBinary, isGenerated: isGen, quality }, { grammars, extractors, importExtractors }) {
-  const empty = { symbols: [], imports: [], fingerprints: [], todos: [] };
+  const empty = { symbols: [], imports: [], fingerprints: [], todos: [], routes: [] };
   if (isBinary || isGen || !language) return { status: 'skipped', error: null, ...empty };
   try {
     return parseSource({ language, text, grammars, extractors, importExtractors, quality });
@@ -218,7 +221,7 @@ function parseBlob({ text, language, isBinary, isGenerated: isGen, quality }, { 
 /**
  * Runs the Extract files stage for `ctx.commitSha` inside the transaction the
  * stage runner opened. Returns the number of rows written (tree entries +
- * blobs + content rows + symbols + functions + type references + call sites + imports + fingerprints +
+ * blobs + content rows + symbols + functions + type references + call sites + routes + imports + fingerprints +
  * todos + SQL statements + infrastructure nodes and links; fingerprint and TODO rows kept from an earlier run count too, so the
  * figure is stable across re-runs).
  *
@@ -277,6 +280,11 @@ export function runExtractFiles(ctx, deps = {}) {
     insertCall: db.prepare(`
       INSERT INTO raw_call (blob_sha, caller_symbol_id, callee_name, receiver_text, kind, line)
       VALUES (@blobSha, @callerId, @calleeName, @receiver, @kind, @line)`),
+    // Routes go with the blob's symbols (their handler symbol is replaced with them).
+    deleteRoutes: db.prepare('DELETE FROM raw_route WHERE blob_sha = ?'),
+    insertRoute: db.prepare(`
+      INSERT INTO raw_route (blob_sha, framework, method, path, handler_symbol_id, handler_text, line)
+      VALUES (@blobSha, @framework, @method, @path, @handlerSymbolId, @handlerText, @line)`),
     insertFunction: db.prepare(`
       INSERT INTO raw_function (symbol_id, blob_sha, param_count, line_count, decision_points, max_nesting, nesting_weight, cognitive)
       VALUES (@symbolId, @blobSha, @paramCount, @lineCount, @decisionPoints, @maxNesting, @nestingWeight, @cognitive)`),
@@ -314,6 +322,7 @@ export function runExtractFiles(ctx, deps = {}) {
         + (SELECT count(*) FROM raw_function WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_type_ref WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_call WHERE blob_sha = @sha)
+        + (SELECT count(*) FROM raw_route WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_import WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_fingerprint WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_todo WHERE blob_sha = @sha)
@@ -415,8 +424,13 @@ export function runExtractFiles(ctx, deps = {}) {
     return imports.length;
   };
 
-  /** Writes a blob's symbols (parents before children), their type references and call sites, and returns the row count. */
-  const writeSymbols = (blobSha, symbols) => {
+  /**
+   * Writes a blob's symbols (parents before children), their type references
+   * and call sites, and the blob's routes (whose handler symbol index points
+   * into `symbols`), and returns the row count.
+   */
+  const writeSymbols = (blobSha, symbols, routes = []) => {
+    q.deleteRoutes.run(blobSha);
     q.deleteCalls.run(blobSha);
     q.deleteTypeRefs.run(blobSha);
     q.deleteSymbols.run(blobSha);
@@ -453,6 +467,18 @@ export function runExtractFiles(ctx, deps = {}) {
         q.insertFunction.run({ symbolId: id, blobSha, ...s.metrics });
         n++;
       }
+    }
+    for (const r of routes) {
+      q.insertRoute.run({
+        blobSha,
+        framework: r.framework,
+        method: r.method,
+        path: r.path,
+        handlerSymbolId: r.handlerSymbolIndex === null || r.handlerSymbolIndex === undefined ? null : ids[r.handlerSymbolIndex] ?? null,
+        handlerText: r.handlerText,
+        line: r.line,
+      });
+      n++;
     }
     return n;
   };
@@ -547,7 +573,7 @@ export function runExtractFiles(ctx, deps = {}) {
         q.insertContent.run(b.sha, text);
         rows++;
       }
-      rows += writeSymbols(b.sha, parsed.symbols);
+      rows += writeSymbols(b.sha, parsed.symbols, parsed.routes ?? []);
       rows += writeImports(b.sha, parsed.imports ?? []);
       rows += writeSqlStatements(b.sha, language, text);
       rows += writeInfra(b.sha, b.paths, text);

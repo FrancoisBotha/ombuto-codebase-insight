@@ -18,9 +18,10 @@
 // 6 = call sites for TS/JS/TSX and Python in raw_call (CALLG-001), and for
 //     Java, C#, Go and Rust (CALLG-002: version 6 had not been released yet,
 //     so it was reused rather than bumped again).
+// 7 = HTTP routes for Express, Fastify and NestJS in raw_route (CALLG-004).
 
 /** Version of what the extract stages write. Bump to force a full re-parse. */
-export const EXTRACT_VERSION = 6;
+export const EXTRACT_VERSION = 7;
 
 /** schema_meta key holding the version the database was last analysed with. */
 export const EXTRACT_VERSION_KEY = 'extract_version';

@@ -173,6 +173,16 @@ describe('Schema.ddl', () => {
     expect(fksOf('metric_infra_edge')).toEqual(['raw_infra_link', 'raw_infra_node', 'raw_infra_node', 'raw_snapshot']);
   });
 
+  it('has raw_route keyed by blob with a nullable handler symbol (CALLG-004)', () => {
+    const cols = db.prepare('PRAGMA table_info(raw_route)').all();
+    expect(cols.map((c) => c.name)).toEqual(['id', 'blob_sha', 'framework', 'method', 'path', 'handler_symbol_id', 'handler_text', 'line']);
+    const byName = Object.fromEntries(cols.map((c) => [c.name, c]));
+    expect(byName.handler_symbol_id.notnull).toBe(0);
+    for (const c of ['blob_sha', 'framework', 'method', 'path', 'handler_text', 'line']) expect(byName[c].notnull, c).toBe(1);
+    const fks = db.prepare('PRAGMA foreign_key_list(raw_route)').all().map((f) => f.table).sort();
+    expect(fks).toEqual(['raw_blob', 'raw_symbol']);
+  });
+
   it('stores AI-assisted diagrams in ai_diagram and ai_diagram_citation, shaped like ai_citation (AIDIAG-002)', () => {
     const colsOf = (t) => db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
     const fksOf = (t) => db.prepare(`PRAGMA foreign_key_list(${t})`).all().map((f) => f.table).sort();

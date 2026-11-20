@@ -78,6 +78,7 @@ import { EXTRACTORS } from './languages/index.js';
 import { IMPORT_EXTRACTORS } from './imports/index.js';
 import { fingerprintTokens, scanTokens } from './fingerprints.js';
 import { todosFromComments } from './todos.js';
+import { extractRoutes } from './routes/index.js';
 
 const FUNCTION_KINDS = new Set(['function', 'method']);
 /** Symbol kinds that can own references added by spec.ownerRefs. */
@@ -315,6 +316,8 @@ export function extractFromTree(root, spec) {
  * import extractor, src/worker/parse/imports/) its imports, and its
  * normalised token-window fingerprints and TODO/FIXME/HACK/XXX comments
  * (CQUAL-001; fingerprints.js, todos.js), all from one parse. Never throws.
+ * It also yields the HTTP routes the blob declares (CALLG-004, FR-130;
+ * src/worker/parse/routes/), with handlerSymbolIndex pointing into `symbols`.
  * Extract files uses this; extractSource below is the symbols-only view.
  * Pass `quality: false` to skip fingerprints and TODOs (Extract files does
  * for a blob it already fingerprinted in an earlier run); both come back empty.
@@ -329,7 +332,8 @@ export function extractFromTree(root, spec) {
  * @returns {{status: 'parsed'|'skipped'|'error', error: string|null, symbols: Array<object>,
  *            imports: Array<{specifier: string, kind: string, importedNames: string[]|null, line: number}>,
  *            fingerprints: Array<{hash: number, startLine: number, endLine: number}>,
- *            todos: Array<{line: number, tag: string, text: string}>}}
+ *            todos: Array<{line: number, tag: string, text: string}>,
+ *            routes: Array<{framework: string, method: string, path: string, handlerSymbolIndex: number|null, handlerText: string, line: number}>}}
  */
 export function parseSource({
   language,
@@ -339,7 +343,7 @@ export function parseSource({
   importExtractors = IMPORT_EXTRACTORS,
   quality = true,
 }) {
-  const empty = { symbols: [], imports: [], fingerprints: [], todos: [] };
+  const empty = { symbols: [], imports: [], fingerprints: [], todos: [], routes: [] };
   const spec = language ? extractors[language] : null;
   if (!spec) return { status: 'skipped', error: null, ...empty };
   const { error } = grammars.get(language);
@@ -358,6 +362,7 @@ export function parseSource({
     const symbols = extractFromTree(root, spec);
     const extractImports = importExtractors[language];
     const imports = extractImports ? extractImports(root) : [];
+    const routes = extractRoutes({ language, root, imports, symbols });
     let fingerprints = [];
     let todos = [];
     if (quality) {
@@ -365,7 +370,7 @@ export function parseSource({
       fingerprints = fingerprintTokens(scan.tokens);
       todos = todosFromComments(scan.comments);
     }
-    return { status: 'parsed', error: null, symbols, imports, fingerprints, todos };
+    return { status: 'parsed', error: null, symbols, imports, fingerprints, todos, routes };
   } catch (err) {
     return { status: 'error', error: errorMessage(err), ...empty };
   } finally {

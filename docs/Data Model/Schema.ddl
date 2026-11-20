@@ -189,6 +189,30 @@ CREATE INDEX ix_raw_call_blob ON raw_call(blob_sha);
 CREATE INDEX ix_raw_call_caller ON raw_call(caller_symbol_id);
 CREATE INDEX ix_raw_call_callee ON raw_call(callee_name);
 
+-- HTTP routes a blob declares (CALLG-004, FR-130), one row per method and
+-- full path: Express and Fastify (app.METHOD(path, handler), Express routers
+-- mounted with use() and app.route() chains, fastify.route({...}), Fastify
+-- plugins registered with a prefix) and NestJS (@Controller prefix combined
+-- with @Get / @Post / ... on its methods). Prefixes are applied only when the
+-- mount or registration is in the same file; a router or plugin mounted
+-- from another file keeps the path relative to it. handler_symbol_id is the
+-- handler when it is a named function or method declared in the same blob;
+-- otherwise it is NULL and handler_text (always set) holds the handler's
+-- source text: an inline function, or a name to resolve later. Rules per
+-- framework in src/worker/parse/routes/.
+CREATE TABLE raw_route (
+    id              INTEGER PRIMARY KEY,
+    blob_sha        TEXT NOT NULL REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,
+    framework       TEXT NOT NULL,          -- express | fastify | nestjs
+    method          TEXT NOT NULL,          -- GET | POST | PUT | DELETE | PATCH | OPTIONS | HEAD | ALL
+    path            TEXT NOT NULL,          -- full path with prefixes applied, leading slash, no trailing slash (`/api/users/:id`)
+    handler_symbol_id INTEGER REFERENCES raw_symbol(id) ON DELETE SET NULL,  -- NULL = inline or not declared in this blob
+    handler_text    TEXT NOT NULL,          -- source text as written (`listUsers`, `UsersController.findOne`, an inline arrow), capped
+    line            INTEGER NOT NULL        -- line of the method call or method decorator
+);
+CREATE INDEX ix_raw_route_blob ON raw_route(blob_sha);
+CREATE INDEX ix_raw_route_handler ON raw_route(handler_symbol_id);
+
 -- Raw complexity inputs per function/method symbol, counted from the AST so the
 -- transform stage never re-parses. The per-language node lists are documented
 -- in src/worker/parse/languages/.
