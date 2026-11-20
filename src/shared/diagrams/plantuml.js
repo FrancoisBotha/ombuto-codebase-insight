@@ -13,6 +13,9 @@
 //   cochange, package_tree    the Mermaid flowchart.
 //   git_graph                 none: PlantUML has no git graph diagram, so
 //                             the caller reports PLANTUML_GIT_REASON.
+//   request_flow              sequence diagram (CALLG-006): participants,
+//                             numbered calls ->, dashed returns -->,
+//                             self-calls, opt / loop blocks for conditions.
 // Repo text is escaped by diagramText.js (NFR-032) and never used as an
 // identifier. Comments (') carry the unavailable reason and the
 // completeness notes. Pure, deterministic; no dependencies.
@@ -32,6 +35,7 @@ import {
   cleanText,
   graphEdgeStyle,
 } from './diagramText.js';
+import { SEQUENCE_TYPES, isSequenceDiagram, readSequence, sequenceSegments, messageNumber } from './sequenceModel.js';
 
 /** Why the git graph cannot be exported as PlantUML (FR-117). */
 export const PLANTUML_GIT_REASON = 'PlantUML has no git graph diagram. Export the Mermaid source instead.';
@@ -148,6 +152,32 @@ function componentDiagram(model, o) {
   return lines;
 }
 
+// --- sequence (CALLG-006, FR-133) --------------------------------------------------
+
+/**
+ * Sequence diagram: one participant per file / class ("label" as P1, P2, ...
+ * in model order; external packages <<external>>), calls as -> with their
+ * number, returns as dashed --> (labelled 'return' when the type is unknown),
+ * a self-call as an arrow to the same participant, and each run of messages
+ * under one condition inside opt / loop ... end.
+ */
+function sequenceDiagram(model, o) {
+  const lines = header(model, o, ['hide footbox']);
+  const { participants, messages } = readSequence(model);
+  const ids = idMap(participants, 'P');
+  for (const p of participants) lines.push(`participant "${label(p.label)}" as ${ids.get(p.id)}${p.kind === 'external' ? ' <<external>>' : ''}`);
+  for (const seg of sequenceSegments(messages)) {
+    if (seg.condition) lines.push(`${seg.condition.kind === 'loop' ? 'loop' : 'opt'} ${t(seg.condition.label, 'condition')}`);
+    for (const m of seg.messages) {
+      const arrow = m.kind === 'return' ? '-->' : '->';
+      const text = m.kind === 'return' ? t(m.label, 'return') : `${messageNumber(m)}${label(m.label)}`;
+      lines.push(`${ids.get(m.from)} ${arrow} ${ids.get(m.to)} : ${text}`);
+    }
+    if (seg.condition) lines.push('end');
+  }
+  return lines;
+}
+
 // --- entry point -------------------------------------------------------------------
 
 const GENERATORS = { erd: entityDiagram, class: classDiagram };
@@ -163,7 +193,9 @@ const GENERATORS = { erd: entityDiagram, class: classDiagram };
 export function plantUmlLines(model, o) {
   const type = model.type;
   if (Object.hasOwn(PLANTUML_UNSUPPORTED, type)) return null;
-  const generate = Object.hasOwn(GENERATORS, type) ? GENERATORS[type] : Object.hasOwn(DIAGRAM_KIND, type) ? componentDiagram : null;
+  const generate = isSequenceDiagram(model) && SEQUENCE_TYPES.includes(type)
+    ? sequenceDiagram
+    : Object.hasOwn(GENERATORS, type) ? GENERATORS[type] : Object.hasOwn(DIAGRAM_KIND, type) ? componentDiagram : null;
   if (!generate) throw new Error(`Unknown diagram type: ${String(type)}`);
   return `${[...generate(model, o), '@enduml'].join('\n')}\n`;
 }

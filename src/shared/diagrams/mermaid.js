@@ -13,6 +13,9 @@
 //                             cycle imports, undirected for co-change).
 //   git_graph                 gitGraph: commits oldest first, one branch per
 //                             lane (main, lane2, ...), merges as merge.
+//   request_flow              sequenceDiagram (CALLG-006): participants,
+//                             numbered calls ->>, dashed returns -->>,
+//                             self-calls, opt / loop blocks for conditions.
 // Repo text is escaped by diagramText.js (NFR-032) and never used as an
 // identifier. Comments carry the unavailable reason and the completeness
 // notes. Pure, deterministic; no dependencies (the mermaid library is not
@@ -36,6 +39,7 @@ import {
   cleanText,
   graphEdgeStyle,
 } from './diagramText.js';
+import { SEQUENCE_TYPES, isSequenceDiagram, readSequence, sequenceSegments, messageNumber } from './sequenceModel.js';
 
 const label = (v) => t(v, UNNAMED);
 
@@ -217,6 +221,32 @@ function gitGraph(model, o) {
   return lines;
 }
 
+// --- sequenceDiagram (CALLG-006, FR-133) -------------------------------------------
+
+/**
+ * sequenceDiagram: one participant per file / class (p1, p2, ... in model
+ * order, the escaped label as the alias), calls as ->> with their number,
+ * returns as dashed -->> (labelled 'return' when the type is unknown), a
+ * self-call as an arrow to the same participant, and each run of messages
+ * under one condition inside opt / loop ... end.
+ */
+function sequenceDiagram(model, o) {
+  const lines = header(model, o, 'sequenceDiagram');
+  const { participants, messages } = readSequence(model);
+  const ids = idMap(participants, 'p');
+  for (const p of participants) lines.push(`  participant ${ids.get(p.id)} as ${label(p.label)}`);
+  for (const seg of sequenceSegments(messages)) {
+    if (seg.condition) lines.push(`  ${seg.condition.kind === 'loop' ? 'loop' : 'opt'} ${t(seg.condition.label, 'condition')}`);
+    for (const m of seg.messages) {
+      const arrow = m.kind === 'return' ? '-->>' : '->>';
+      const text = m.kind === 'return' ? t(m.label, 'return') : `${messageNumber(m)}${label(m.label)}`;
+      lines.push(`  ${ids.get(m.from)}${arrow}${ids.get(m.to)}: ${text}`);
+    }
+    if (seg.condition) lines.push('  end');
+  }
+  return lines;
+}
+
 // --- entry point -------------------------------------------------------------------
 
 const GENERATORS = { erd, class: classDiagram, git_graph: gitGraph };
@@ -230,7 +260,9 @@ const GENERATORS = { erd, class: classDiagram, git_graph: gitGraph };
  */
 export function mermaidLines(model, o) {
   const type = model.type;
-  const generate = Object.hasOwn(GENERATORS, type) ? GENERATORS[type] : Object.hasOwn(DIAGRAM_KIND, type) ? flowchart : null;
+  const generate = isSequenceDiagram(model) && SEQUENCE_TYPES.includes(type)
+    ? sequenceDiagram
+    : Object.hasOwn(GENERATORS, type) ? GENERATORS[type] : Object.hasOwn(DIAGRAM_KIND, type) ? flowchart : null;
   if (!generate) throw new Error(`Unknown diagram type: ${String(model.type)}`);
   return `${generate(model, o).join('\n')}\n`;
 }

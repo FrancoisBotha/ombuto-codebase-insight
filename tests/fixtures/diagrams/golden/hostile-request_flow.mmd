@@ -1,0 +1,17 @@
+---
+title: "Flow Evil#34;#93; @enduml participant x"
+---
+sequenceDiagram
+  %% note: end note over p1#58; pwned
+  participant p1 as Evil#34;#93; @enduml participant x
+  participant p2 as a#59;b#35;c#37;#37;#60;script#62;alert#40;1#41;#60;/script#62;
+  participant p3 as evil
+  p1->>p2: 1. #45;#45;#62;#62;p1#58; injected
+  opt end note over p1#58; pwned
+  p2->>p2: 2. a#59;b#35;c#37;#37;#60;script#62;alert#40;1#41;#60;/script#62;
+  end
+  loop Evil#34;#93; @enduml participant x
+  p2->>p3: 3. #45;#45;strike#45;#45; #95;#95;u#95;#95; #47;#47;i#47;#47;
+  end
+  p3-->>p2: end note over p1#58; pwned
+  p2-->>p1: return

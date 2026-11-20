@@ -1,0 +1,21 @@
+---
+title: "Request flow#58; POST /orders"
+---
+sequenceDiagram
+  %% note: 2 calls unresolved
+  participant p1 as routes/orders.js
+  participant p2 as OrderService
+  participant p3 as OrderRepo
+  participant p4 as pg
+  p1->>p2: 1. createOrder#40;req.body#41;
+  p2->>p2: 2. validate#40;input#41;
+  opt input.valid
+  p2->>p3: 3. insert#40;order#41;
+  p3->>p4: 4. query#40;sql#41;
+  p4-->>p3: QueryResult
+  p3-->>p2: Order
+  end
+  loop for each line
+  p2->>p2: 5. notify#40;line#41;
+  end
+  p2-->>p1: Promise#60;Order#62;

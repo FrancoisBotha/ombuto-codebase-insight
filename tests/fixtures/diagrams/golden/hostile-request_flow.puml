@@ -1,0 +1,17 @@
+@startuml
+title Flow Evil<U+0022><U+005D> <U+0040>enduml participant x
+' note: end note over p1<U+003A> pwned
+hide footbox
+participant "Evil<U+0022><U+005D> <U+0040>enduml participant x" as P1
+participant "a<U+003B>b<U+0023>c<U+0025><U+0025><U+003C>script<U+003E>alert<U+0028>1<U+0029><U+003C>/script<U+003E>" as P2
+participant "evil" as P3 <<external>>
+P1 -> P2 : 1. <U+002D><U+002D><U+003E><U+003E>p1<U+003A> injected
+opt end note over p1<U+003A> pwned
+P2 -> P2 : 2. a<U+003B>b<U+0023>c<U+0025><U+0025><U+003C>script<U+003E>alert<U+0028>1<U+0029><U+003C>/script<U+003E>
+end
+loop Evil<U+0022><U+005D> <U+0040>enduml participant x
+P2 -> P3 : 3. <U+002D><U+002D>strike<U+002D><U+002D> <U+005F><U+005F>u<U+005F><U+005F> <U+002F><U+002F>i<U+002F><U+002F>
+end
+P3 --> P2 : end note over p1<U+003A> pwned
+P2 --> P1 : return
+@enduml

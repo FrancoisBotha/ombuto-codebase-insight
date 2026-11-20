@@ -1,6 +1,7 @@
 // Standalone SVG and 2x PNG for the diagram exports (CDIAG-011, epic 17
 // FR-117, NFR-032). diagramSvg draws the same view models the canvas draws
-// (boxDiagramModel, graphDiagramModel, gitDiagramModel) as one self-contained
+// (boxDiagramModel, graphDiagramModel, gitDiagramModel, and
+// sequenceDiagramModel for request flows, CALLG-006) as one self-contained
 // SVG document: theme colours are resolved from the CSS variables to plain
 // colours, the drawing is not zoomed or panned, and it references nothing
 // outside itself (no fonts, images, links or stylesheets), so opening,
@@ -16,6 +17,7 @@
 import { buildBoxView, HEADER_HEIGHT, ROW_HEIGHT, clip } from './boxDiagramModel.js';
 import { buildGraphView } from './graphDiagramModel.js';
 import { buildGitView, GIT_ROW_HEIGHT } from './gitDiagramModel.js';
+import { buildSequenceView } from './sequenceDiagramModel.js';
 import { PNG_SCALE } from '../../shared/diagrams/diagramExport.js';
 import { aiAssistedInfo, aiMarkerText } from '../../shared/diagrams/aiMarker.js';
 
@@ -244,6 +246,55 @@ function graphBody(view, paint, font) {
   return out.join('');
 }
 
+/**
+ * A sequence diagram (CALLG-006, handoff §12): participant boxes, dashed
+ * lifelines, condition frames, solid numbered calls with a filled arrow,
+ * dashed returns with an open arrow, and self-calls looping back.
+ */
+function sequenceDrawing(view, paint, font) {
+  const out = [];
+  const card = paint('var(--om-card-raised)');
+  const border = paint('var(--om-border)');
+  const strong = paint('var(--om-text-strong)');
+  const muted = paint('var(--om-text-muted)');
+  const value = paint('var(--om-text-value)');
+  const line = paint('var(--om-gray-300)');
+  const life = paint('var(--om-gray-500)');
+  const inset = paint('var(--om-inset)');
+  const blue = paint('var(--om-blue)');
+  const yellow = paint('var(--om-tone-yellow-fg)');
+  for (const l of view.lifelines) {
+    out.push(el('line', { 'data-seq': 'lifeline', x1: l.x, x2: l.x, y1: l.y1, y2: l.y2, stroke: life, 'stroke-width': 1, 'stroke-dasharray': l.dash }));
+  }
+  for (const b of view.blocks) {
+    const tag = `${b.kind} ${b.label}`.trim();
+    out.push(`<g data-seq="block" data-kind="${escapeXml(b.kind)}">${title(b.title)}${[
+      el('rect', { x: b.x, y: b.y, width: b.w, height: b.h, rx: 4, fill: 'none', stroke: yellow, 'stroke-width': 1, 'stroke-dasharray': '3 3' }),
+      el('text', { x: b.x + 6, y: b.y + 12, 'font-family': font, 'font-size': 9, 'font-weight': 700, fill: yellow }, escapeXml(tag)),
+    ].join('')}</g>`);
+  }
+  for (const p of view.participants) {
+    out.push(`<g data-seq="participant" data-kind="${escapeXml(p.kind)}">${title(p.title)}${[
+      el('rect', { x: p.x, y: p.y, width: p.w, height: p.h, rx: 6, fill: card, stroke: border, 'stroke-dasharray': p.kind === 'external' ? '4 3' : null }),
+      el('text', { x: p.cx, y: p.y + p.h / 2 + 4, 'text-anchor': 'middle', 'font-family': font, 'font-size': 11, 'font-weight': 600, fill: p.kind === 'external' ? muted : strong }, escapeXml(p.label)),
+    ].join('')}</g>`);
+  }
+  for (const m of view.messages) {
+    const isReturn = m.kind === 'return';
+    const spans = [];
+    if (m.number !== null) spans.push(el('tspan', { 'font-weight': 700, fill: blue }, `${m.number}.`), ' ');
+    spans.push(el('tspan', {}, escapeXml(m.label)));
+    out.push(`<g data-seq="message" data-kind="${isReturn ? 'return' : 'call'}" data-self="${m.self ? 'true' : 'false'}">${title(m.title)}${[
+      el('path', { d: m.d, fill: 'none', stroke: line, 'stroke-width': 1.3, 'stroke-dasharray': m.dash || null, 'marker-end': marker(isReturn ? 'dg-m-arrow' : 'dg-m-arrow-solid') }),
+      el('text', {
+        x: m.lx, y: m.ly, 'text-anchor': m.anchor, 'font-family': font, 'font-size': 11, fill: isReturn ? muted : value,
+        stroke: inset, 'stroke-width': 3, 'paint-order': 'stroke',
+      }, spans.join('')),
+    ].join('')}</g>`);
+  }
+  return { width: view.width, height: view.height, body: out.join('') };
+}
+
 const GIT_SUBJECT_CHARS = 64;
 const GIT_SUBJECT_WIDTH = 470;
 const GIT_AUTHOR_WIDTH = 150;
@@ -296,6 +347,10 @@ export function diagramSvg(model, { layout = null, readVar = documentVar } = {})
   let drawing;
   if (model.kind === 'git') {
     drawing = gitDrawing(buildGitView(model, null), paint, font);
+  } else if (model.kind === 'sequence') {
+    const view = buildSequenceView(model);
+    if (view.participants.length === 0) return null;
+    drawing = sequenceDrawing(view, paint, font);
   } else if (model.kind === 'box' || model.kind === 'graph') {
     if (!layout) return null;
     const view = model.kind === 'box' ? buildBoxView(model, layout) : buildGraphView(model, layout);

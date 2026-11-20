@@ -416,6 +416,8 @@ const pictureReason = computed(() => {
   const m = model.value;
   if (!m || exportBlocked.value) return exportBlocked.value;
   if (m.kind === 'git') return (m.commits?.length ?? 0) === 0 ? 'No commits to draw' : null;
+  // Sequence diagrams (request flows, CALLG-006) are laid out by diagramSvg itself, without elkjs.
+  if (m.kind === 'sequence') return (m.participants?.length ?? 0) === 0 ? 'Nothing to draw in this scope' : null;
   if (elementCount(m) === 0) return 'Nothing to draw in this scope';
   if (layoutError.value) return 'The layout failed';
   if (!layout.value) return 'Laying out…';

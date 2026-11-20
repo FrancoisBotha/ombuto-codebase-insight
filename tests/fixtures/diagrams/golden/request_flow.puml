@@ -1,0 +1,21 @@
+@startuml
+title Request flow<U+003A> POST /orders
+' note: 2 calls unresolved
+hide footbox
+participant "routes/orders.js" as P1
+participant "OrderService" as P2
+participant "OrderRepo" as P3
+participant "pg" as P4 <<external>>
+P1 -> P2 : 1. createOrder<U+0028>req.body<U+0029>
+P2 -> P2 : 2. validate<U+0028>input<U+0029>
+opt input.valid
+P2 -> P3 : 3. insert<U+0028>order<U+0029>
+P3 -> P4 : 4. query<U+0028>sql<U+0029>
+P4 --> P3 : QueryResult
+P3 --> P2 : Order
+end
+loop for each line
+P2 -> P2 : 5. notify<U+0028>line<U+0029>
+end
+P2 --> P1 : Promise<U+003C>Order<U+003E>
+@enduml
