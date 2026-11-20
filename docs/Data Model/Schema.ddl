@@ -1106,7 +1106,7 @@ CREATE TABLE guard_log (
     created_at      INTEGER NOT NULL,
     provider        TEXT NOT NULL,          -- openrouter | anthropic | openai | cli:claude | cli:codex | cli:gemini | ollama
     model           TEXT,
-    request_kind    TEXT NOT NULL,          -- ask | explain | summary | diagram
+    request_kind    TEXT NOT NULL,          -- ask | explain | summary | diagram | help
     payload_sha256  TEXT NOT NULL,
     payload_bytes   INTEGER NOT NULL,
     findings        TEXT NOT NULL,          -- JSON array of {tier, rule, action, span, message}; never the flagged text

@@ -344,6 +344,23 @@ const emptyScreenContext = (descriptor) => ({
 export const fetchScreenContext = (descriptor) =>
   aiCall('help', 'context', [ipcPlain(descriptor)], () => emptyScreenContext(descriptor));
 
+// --- In-app help: the help chatbot (epic 21 HELP-008, FR-146) -------------------
+
+/**
+ * FR-146: asks about the current screen. `request` is { screen, question,
+ * descriptor? } (sent as a plain copy). Resolves { ok: true, requestId, screen }
+ * (events tagged with that requestId follow on onHelpEvent), { ok: true,
+ * handoff: { target: 'ask', question, message } } for a question about the
+ * code, or { ok: false, code, message } ('no-provider' when none is set up).
+ */
+export const askHelp = (request) => aiCall('help', 'ask', [ipcPlain(request)], failure);
+
+/** FR-146: Stop. True when the question was being answered. */
+export const cancelHelp = (requestId) => aiCall('help', 'cancel', [requestId], false);
+
+/** FR-146: subscribe to help chatbot events for this window; returns an unsubscribe function. */
+export const onHelpEvent = (callback) => bridge()?.help?.onEvent?.(callback) ?? (() => {});
+
 // --- Screens still on sample data ---------------------------------------------
 export * from '../mock/harborApi.js';
 export * from '../mock/screens/architecture.js';

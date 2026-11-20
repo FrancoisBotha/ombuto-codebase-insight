@@ -434,6 +434,25 @@
 //                     query modules, at most 2,000 estimated tokens, cut at whole rows (truncated: rows left out).
 //                     Welcome, Settings, Ask, Diagrams, no repo open or a bad descriptor → { screen, text: '',
 //                     facts: {}, truncated: false }
+//
+// Epic 21 help chatbot (HELP-008; see src/main/ai/helpAskIpc.js, graph in src/main/ai/helpGraph.js). Answers
+// only from the screen's help, its glossary entries and the screen context; one run at a time, events to
+// the requesting window only, remote providers only through the outbound guard (request_kind 'help'), local
+// providers not logged. History is per screen, in main's memory, for the session only (no ai_* table):
+//   HELP_ASK          ({ screen, question, descriptor?: { selection?, tab?, filters? } }, plain objects) →
+//                     { ok: true, requestId, screen } | { ok: true, handoff: { target: 'ask', question, message } }
+//                     (a question about the code, by a fixed rule: open Ask the Codebase with the question
+//                     prefilled; nothing is sent) | { ok: false, code ('bad_request'|'no-provider'|'no_repo'|
+//                     'busy'), message } (no-provider: link to Settings → LLM Provider)
+//   HELP_EVENT        main → requesting window: { requestId, screen, type: 'node', node, step ('reading_help'|
+//                     'reading_screen'|'checking'|'loading'|'generating'|'validating'), attempt } |
+//                     { requestId, screen, type: 'token', token, attempt } | { requestId, screen, type: 'retry',
+//                     attempt, reason } and finally one of { requestId, screen, type: 'done', result: { answer
+//                     (markers removed), sources (['help'|'glossary:<id>'|'screen data']), sourceLabels, answered
+//                     (false: the material does not answer it), unverified (no source even after the one retry),
+//                     provider, model, guarded, guardLogId, attempts } } | { ..., type: 'cancelled' } |
+//                     { ..., type: 'error', error: { code, message } }
+//   HELP_CANCEL       (requestId) → boolean; only the window that started the run can stop it (within 1 s)
 export const IPC = Object.freeze({
   APP_INFO: 'app:info',
   WINDOW_MINIMIZE: 'window:minimize',
@@ -568,6 +587,9 @@ export const IPC = Object.freeze({
   DIAGRAMS_GET_AI: 'diagrams:getAi',
   DIAGRAMS_AI_EVENT: 'diagrams:aiEvent',
   HELP_CONTEXT: 'help:context',
+  HELP_ASK: 'help:ask',
+  HELP_CANCEL: 'help:cancel',
+  HELP_EVENT: 'help:event',
 });
 
 // Messages between main and the pipeline worker (utilityProcess).

@@ -141,6 +141,9 @@ const IPC = {
   DIAGRAMS_GET_AI: 'diagrams:getAi',
   DIAGRAMS_AI_EVENT: 'diagrams:aiEvent',
   HELP_CONTEXT: 'help:context',
+  HELP_ASK: 'help:ask',
+  HELP_CANCEL: 'help:cancel',
+  HELP_EVENT: 'help:event',
 };
 
 /**
@@ -411,7 +414,12 @@ const IPC = {
  * @property {{
  *   context: (descriptor: { screen: string, selection?: string|null, tab?: string|null, filters?: Record<string, string|number|boolean|null> })
  *     => Promise<{ screen: string|null, text: string, facts: object, truncated: boolean }>,
- * }} help  In-app help (epic 21 HELP-007): the bounded screen summary, built in main; sends nothing to a provider
+ *   ask: (request: { screen: string, question: string, descriptor?: object })
+ *     => Promise<{ ok: true, requestId: string, screen: string } | { ok: true, handoff: { target: 'ask', question: string, message: string } }
+ *                | { ok: false, code: 'bad_request'|'no-provider'|'no_repo'|'busy', message: string }>,
+ *   cancel: (requestId: string) => Promise<boolean>,
+ *   onEvent: (callback: (event: object) => void) => () => void,
+ * }} help  In-app help (epic 21 HELP-007, HELP-008): the bounded screen summary (sends nothing) and the help chatbot
  * @property {{
  *   settings: () => Promise<GuardSettings>,
  *   setSettings: (patch: Partial<GuardSettings>) => Promise<{ ok: true, settings: GuardSettings } | { ok: false, code: string, message: string }>,
@@ -777,8 +785,14 @@ const api = {
   },
   // In-app help (epic 21 HELP-007): a plain screen descriptor in, the screen
   // summary main builds from the query modules out (NFR-042).
+  // The help chatbot (HELP-008): ask resolves with a request id (or a handoff
+  // to Ask the Codebase, or { ok: false, code: 'no-provider' }); node / token /
+  // retry / done / cancelled / error events follow on onEvent.
   help: {
     context: (descriptor) => ipcRenderer.invoke(IPC.HELP_CONTEXT, descriptor),
+    ask: (request) => ipcRenderer.invoke(IPC.HELP_ASK, request),
+    cancel: (requestId) => ipcRenderer.invoke(IPC.HELP_CANCEL, requestId),
+    onEvent: (callback) => subscribe(IPC.HELP_EVENT, callback),
   },
 };
 

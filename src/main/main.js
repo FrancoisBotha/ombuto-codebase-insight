@@ -68,6 +68,7 @@ import { createModuleSummaryService } from './ai/moduleSummaries.js';
 import { createEmbedRequestHandler } from './ai/embedRequests.js';
 import { createExplanationHandlers } from './ai/explanationIpc.js';
 import { createAiDiagramHandlers, unavailableAiTypes } from './ai/aiDiagramIpc.js';
+import { createHelpAskHandlers } from './ai/helpAskIpc.js';
 import { createGuardDecisionBroker } from './ai/guard/guardDecisions.js';
 import { createGuardHandlers } from './ai/guard/guardIpc.js';
 import { createCliHandlers } from './ai/cliIpc.js';
@@ -110,6 +111,7 @@ let embeddingModelForRun = () => null;
 let explanationHandlers = null;
 /** AI-assisted diagrams: generate with streamed progress, cancel, get and the AI types' availability (epic 18 AIDIAG-005). */
 let aiDiagramHandlers = null;
+let helpAskHandlers = null;
 /** HEAD-change check on window focus (epic 14 TREND-005, FR-091). */
 let headMonitor = null;
 
@@ -772,6 +774,15 @@ ipcMain.handle(IPC.GUARD_LOG_FOR_ANSWER, (_e, answerId) => guardHandlers.guardLo
 const helpHandlers = createHelpHandlers({ query, thresholds: () => settings?.getComplexityThresholds() });
 ipcMain.handle(IPC.HELP_CONTEXT, (_e, descriptor) => helpHandlers.context(descriptor));
 
+// --- In-app help: the help chatbot (epic 21 HELP-008, FR-146, FR-147) ----------------
+// Logic in src/main/ai/helpAskIpc.js (graph in src/main/ai/helpGraph.js). Events
+// go to the requesting window only, on HELP_EVENT, and only that window can
+// cancel. Before the AI services are up there is no provider.
+ipcMain.handle(IPC.HELP_ASK, (e, request) =>
+  helpAskHandlers ? helpAskHandlers.ask(e.sender, request) : { ok: false, code: 'no-provider', message: 'The AI services are not ready yet.' },
+);
+ipcMain.handle(IPC.HELP_CANCEL, (e, requestId) => helpAskHandlers?.cancel(e.sender, requestId) ?? false);
+
 // --- Local CLI providers and the local-LLM guard tier (epic 13 LCLI-005) ---------
 // Logic in src/main/ai/cliIpc.js and src/main/ai/guard/guardIpc.js. A CLI is
 // activated with PROVIDER_SETTINGS_SET above; the test run has guardrails on.
@@ -952,6 +963,21 @@ async function createAiServices(userDataPath) {
     providerStatus: () => aiHandlers.providerStatus(),
     confirmSend: (request, context) => guardDecisions.confirm(request, context),
   });
+  // The help chatbot (epic 21 HELP-008). Nothing is stored: a remote request
+  // only writes its outbound guard log row (request kind 'help'), on a short-lived
+  // writable connection; the readonly session one must exist first. Local
+  // providers open no database. The screen context is HELP-007's builder.
+  helpAskHandlers = createHelpAskHandlers({
+    currentRepo: () => opener?.current() ?? null,
+    openDb: (repo) => {
+      if (!sessionDb()) throw new Error('no analysis data yet');
+      return openInsightDb(repo.path);
+    },
+    resolveProvider: (opts) => aiHandlers.resolveProvider(opts),
+    providerStatus: () => aiHandlers.providerStatus(),
+    screenContext: (descriptor) => helpHandlers.context(descriptor),
+    confirmSend: (request, context) => guardDecisions.confirm(request, context),
+  });
 }
 
 // --- lifecycle -------------------------------------------------------------------
@@ -1056,6 +1082,7 @@ app.on('before-quit', () => {
   guardDecisions?.dispose();
   aiHandlers?.dispose();
   aiDiagramHandlers?.dispose();
+  helpAskHandlers?.dispose();
   inferenceClient?.dispose();
   closeSessionDb();
   workerManager?.dispose();
