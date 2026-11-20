@@ -881,6 +881,56 @@ CREATE TABLE metric_call_file (
     PRIMARY KEY (commit_sha, path)
 );
 
+-- State machines of a commit (STAPI-003, epic 20 FR-137 / FR-138), declared
+-- and inferred together. Declared machines (inferred = 0) copy
+-- raw_state_machine / raw_state_transition. Inferred machines (inferred = 1)
+-- group raw_status_assignment rows per enum_name and field_name across the
+-- commit's files; one is written only when the group has at least
+-- MIN_INFERRED_TRANSITIONS (2) assignments (NFR-039). States come from the
+-- enum's members (raw_symbol enum / class of that name, members read from its
+-- declaration), else from SQL CHECK / enum values for the field or enum
+-- (the commit's SQL files), else from the values the assignments use.
+-- Generated and vendored files are left out. Rules in
+-- src/worker/transform/stateMachines.js.
+CREATE TABLE metric_state_machine (
+    commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
+    machine_id      INTEGER NOT NULL,       -- 1-based within the commit: declared by path and line, then inferred by name
+    inferred        INTEGER NOT NULL,       -- 0 = declared (XState / transitions), 1 = inferred from guarded status assignments
+    kind            TEXT NOT NULL,          -- xstate | transitions (declared) | status (inferred)
+    name            TEXT NOT NULL,          -- declared machine name; inferred: `<enum>.<field>`, or the field for string values
+    enum_name       TEXT,                   -- inferred: raw_status_assignment.enum_name; NULL = declared or string values
+    field_name      TEXT,                   -- inferred: raw_status_assignment.field_name; NULL = declared
+    initial_state   TEXT,                   -- NULL = not declared (always NULL when inferred)
+    states          TEXT NOT NULL,          -- JSON array of state names in declaration order
+    isolated_states TEXT NOT NULL,          -- JSON array: states with no incoming and no outgoing transition (flagged in the diagram)
+    state_source    TEXT NOT NULL,          -- declared | enum | sql | observed (where the states came from)
+    states_path     TEXT,                   -- file declaring the enum or SQL values; NULL = declared or observed
+    states_line     INTEGER,
+    assignment_count INTEGER,               -- inferred: raw_status_assignment rows behind the machine; NULL = declared
+    path            TEXT NOT NULL,          -- declared: the definition's file; inferred: file of the first transition
+    line            INTEGER NOT NULL,
+    PRIMARY KEY (commit_sha, machine_id)
+);
+
+-- One row per transition of a metric_state_machine. Declared: one per
+-- raw_state_transition (label = event). Inferred: one per guard value of each
+-- assignment, guard value -> assigned value (label = enclosing function).
+-- Source '*' = any state (declared root-level events; inferred guards with no
+-- value); it counts as outgoing for every state when flagging isolated ones.
+CREATE TABLE metric_state_transition (
+    commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
+    machine_id      INTEGER NOT NULL,       -- metric_state_machine.machine_id
+    transition_id   INTEGER NOT NULL,       -- 1-based within the machine, in source order
+    inferred        INTEGER NOT NULL,       -- same as the machine's
+    source_state    TEXT NOT NULL,          -- state name, or '*' = any state
+    target_state    TEXT,                   -- NULL = targetless / internal (declared only)
+    label           TEXT,                   -- event (declared) or function (inferred); NULL = top-level or anonymous function
+    label_kind      TEXT NOT NULL,          -- event | function
+    path            TEXT NOT NULL,
+    line            INTEGER NOT NULL,
+    PRIMARY KEY (commit_sha, machine_id, transition_id)
+);
+
 CREATE TABLE metric_dependency (
     commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
     lockfile_path   TEXT NOT NULL,

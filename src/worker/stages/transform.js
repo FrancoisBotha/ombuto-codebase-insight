@@ -110,12 +110,21 @@
 //      facts are unchanged since the latest earlier snapshot keeps that
 //      snapshot's rows instead of being resolved again (NFR-037). Generated
 //      and vendored files are left out. Counts go out as `stats.calls` when
-//      the commit has any call sites (CALLG-003, FR-129).
+//      the commit has any call sites (CALLG-003, FR-129);
+//   15. builds the commit's state machines (src/worker/transform/stateMachines.js,
+//      where the grouping, the NFR-039 threshold and the state sources are
+//      documented) and writes metric_state_machine and metric_state_transition:
+//      declared machines from raw_state_machine / raw_state_transition
+//      (inferred = 0) and machines inferred from raw_status_assignment per enum
+//      and field (inferred = 1), with states with no incoming or outgoing
+//      transition listed in isolated_states. Generated and vendored files are
+//      left out. Counts go out as `stats.stateMachines` when the commit has any
+//      declared machine or status assignment (STAPI-003, FR-137).
 //
 // Reads raw_* only; never re-parses. Writes are idempotent: metric_file,
 // metric_ownership, metric_import_edge, metric_module, metric_module_edge,
 // metric_cycle, metric_cochange, metric_smell, metric_duplication_cluster,
-// metric_duplication_instance, metric_dead_code, metric_sql_*, metric_type_*, metric_infra_edge and metric_call_* rows for the commit
+// metric_duplication_instance, metric_dead_code, metric_sql_*, metric_type_*, metric_infra_edge, metric_call_* and metric_state_* rows for the commit
 // are replaced wholesale and
 // metric_function rows are upserted
 // by symbol id (Extract files replaces a blob's symbols, which cascades its old
@@ -137,6 +146,7 @@ import { loadSqlSchema } from '../transform/sqlSchema.js';
 import { loadTypeEdges } from '../transform/typeEdges.js';
 import { loadInfraEdges } from '../transform/infraEdges.js';
 import { loadCallEdges } from '../transform/callEdges.js';
+import { MIN_INFERRED_TRANSITIONS, loadStateMachines } from '../transform/stateMachines.js';
 
 const NO_HISTORY = Object.freeze({ churnCommits: null, churnLines: null, firstCommitAt: null, lastCommitAt: null });
 const NO_OWNERSHIP = Object.freeze({ owners: [], authorCount: null, busFactor: null, topOwnerId: null, topOwnerShare: null });
@@ -149,7 +159,8 @@ const NO_OWNERSHIP = Object.freeze({ owners: [], authorCount: null, busFactor: n
  * metric_duplication_cluster + metric_duplication_instance + metric_dead_code +
  * metric_sql_table + metric_sql_column + metric_sql_relation + metric_type_edge +
  * metric_type_ref_count + metric_infra_edge + metric_call_edge + metric_call_external + metric_call_count +
- * metric_call_file), the import resolution, SQL schema, type, infrastructure and call stats, and a
+ * metric_call_file + metric_state_machine + metric_state_transition), the import resolution, SQL schema,
+ * type, infrastructure, call and state machine stats, and a
  * warning note when some local-looking
  * imports did not resolve.
  * This is what the registered stage returns; runTransform is the row count only.
@@ -164,7 +175,9 @@ const NO_OWNERSHIP = Object.freeze({ owners: [], authorCount: null, busFactor: n
  *            infra?: {files: number, unparsed: number, nodes: number, links: number, edges: number,
  *                     unresolved: number},
  *            calls?: {calls: number, resolved: number, external: number, unresolved: number, edges: number,
- *                     files: number, recomputedFiles: number, reusedFiles: number}}, warning?: string}}
+ *                     files: number, recomputedFiles: number, reusedFiles: number},
+ *            stateMachines?: {declared: number, inferred: number, assignments: number, belowThreshold: number,
+ *                             transitions: number}}, warning?: string}}
  */
 export function transformCommit(ctx) {
   const { db, commitSha } = ctx;
@@ -307,6 +320,17 @@ export function transformCommit(ctx) {
     insertCallFile: db.prepare(`
       INSERT INTO metric_call_file (commit_sha, path, blob_sha, input_key, deps)
       VALUES (@commitSha, @path, @blobSha, @inputKey, @deps)`),
+    deleteStateTransitions: db.prepare('DELETE FROM metric_state_transition WHERE commit_sha = ?'),
+    deleteStateMachines: db.prepare('DELETE FROM metric_state_machine WHERE commit_sha = ?'),
+    insertStateMachine: db.prepare(`
+      INSERT INTO metric_state_machine (commit_sha, machine_id, inferred, kind, name, enum_name, field_name, initial_state,
+        states, isolated_states, state_source, states_path, states_line, assignment_count, path, line)
+      VALUES (@commitSha, @machineId, @inferred, @kind, @name, @enumName, @fieldName, @initialState,
+        @states, @isolatedStates, @stateSource, @statesPath, @statesLine, @assignmentCount, @path, @line)`),
+    insertStateTransition: db.prepare(`
+      INSERT INTO metric_state_transition (commit_sha, machine_id, transition_id, inferred, source_state, target_state,
+        label, label_kind, path, line)
+      VALUES (@commitSha, @machineId, @transitionId, @inferred, @source, @target, @label, @labelKind, @path, @line)`),
   };
 
   let rows = 0;
@@ -634,11 +658,53 @@ export function transformCommit(ctx) {
     });
   }
 
+  // 15. metric_state_machine and metric_state_transition, replaced wholesale.
+  progress({ done: total, total, unit: 'files', message: 'Building state machines' });
+  const stateMachines = loadStateMachines(db, { commitSha, isExcludedPath: isGeneratedPath });
+  q.deleteStateTransitions.run(commitSha);
+  q.deleteStateMachines.run(commitSha);
+  for (const m of stateMachines.machines) {
+    const inferred = m.inferred ? 1 : 0;
+    q.insertStateMachine.run({
+      commitSha,
+      machineId: m.machineId,
+      inferred,
+      kind: m.kind,
+      name: m.name,
+      enumName: m.enumName,
+      fieldName: m.fieldName,
+      initialState: m.initialState,
+      states: JSON.stringify(m.states),
+      isolatedStates: JSON.stringify(m.isolatedStates),
+      stateSource: m.stateSource,
+      statesPath: m.statesPath,
+      statesLine: m.statesLine,
+      assignmentCount: m.assignmentCount,
+      path: m.path,
+      line: m.line,
+    });
+    rows++;
+    m.transitions.forEach((t, i) => {
+      q.insertStateTransition.run({ commitSha, machineId: m.machineId, transitionId: i + 1, inferred, ...t });
+      rows++;
+    });
+  }
+  const smStats = stateMachines.stats;
+  if (smStats.declared + smStats.assignments > 0) {
+    progress({
+      done: total,
+      total,
+      unit: 'files',
+      message: `Found ${smStats.declared} declared and ${smStats.inferred} inferred state machines (${smStats.belowThreshold} status fields below the ${MIN_INFERRED_TRANSITIONS}-assignment threshold)`,
+    });
+  }
+
   const result = { rowsWritten: rows, stats: { imports: stats } };
   if (schema.stats.statements > 0) result.stats.sql = schema.stats;
   if (types.stats.refs > 0) result.stats.types = types.stats;
   if (infra.stats.files > 0) result.stats.infra = infra.stats;
   if (callGraph.stats.files > 0) result.stats.calls = callGraph.stats;
+  if (smStats.declared + smStats.assignments > 0) result.stats.stateMachines = smStats;
   if (stats.unresolved > 0) result.warning = formatImportStats(stats);
   return result;
 }

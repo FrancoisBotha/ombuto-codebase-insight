@@ -221,6 +221,59 @@ describe('Schema.ddl', () => {
     expect(fks).toEqual(['raw_blob']);
   });
 
+  it('has metric_state_machine and metric_state_transition keyed by commit with an inferred flag (STAPI-003)', () => {
+    const colsOf = (t) => db.prepare(`PRAGMA table_info(${t})`).all();
+    const fksOf = (t) => db.prepare(`PRAGMA foreign_key_list(${t})`).all().map((f) => f.table).sort();
+    const machine = colsOf('metric_state_machine');
+    expect(machine.map((c) => c.name)).toEqual([
+      'commit_sha',
+      'machine_id',
+      'inferred',
+      'kind',
+      'name',
+      'enum_name',
+      'field_name',
+      'initial_state',
+      'states',
+      'isolated_states',
+      'state_source',
+      'states_path',
+      'states_line',
+      'assignment_count',
+      'path',
+      'line',
+    ]);
+    const m = Object.fromEntries(machine.map((c) => [c.name, c]));
+    for (const c of ['initial_state', 'enum_name', 'field_name', 'states_path', 'states_line', 'assignment_count']) {
+      expect(m[c].notnull, c).toBe(0);
+    }
+    for (const c of ['commit_sha', 'machine_id', 'inferred', 'kind', 'name', 'states', 'isolated_states', 'state_source', 'path', 'line']) {
+      expect(m[c].notnull, c).toBe(1);
+    }
+    expect(machine.filter((c) => c.pk > 0).map((c) => c.name)).toEqual(['commit_sha', 'machine_id']);
+    expect(fksOf('metric_state_machine')).toEqual(['raw_snapshot']);
+
+    const transition = colsOf('metric_state_transition');
+    expect(transition.map((c) => c.name)).toEqual([
+      'commit_sha',
+      'machine_id',
+      'transition_id',
+      'inferred',
+      'source_state',
+      'target_state',
+      'label',
+      'label_kind',
+      'path',
+      'line',
+    ]);
+    const t = Object.fromEntries(transition.map((c) => [c.name, c]));
+    for (const c of ['target_state', 'label']) expect(t[c].notnull, c).toBe(0);
+    for (const c of ['commit_sha', 'machine_id', 'transition_id', 'inferred', 'source_state', 'label_kind', 'path', 'line']) {
+      expect(t[c].notnull, c).toBe(1);
+    }
+    expect(fksOf('metric_state_transition')).toEqual(['raw_snapshot']);
+  });
+
   it('stores AI-assisted diagrams in ai_diagram and ai_diagram_citation, shaped like ai_citation (AIDIAG-002)', () => {
     const colsOf = (t) => db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
     const fksOf = (t) => db.prepare(`PRAGMA foreign_key_list(${t})`).all().map((f) => f.table).sort();

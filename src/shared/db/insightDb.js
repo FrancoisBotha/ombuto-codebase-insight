@@ -34,8 +34,9 @@ import Database from 'better-sqlite3';
  * 19: raw_route (CALLG-004).
  * 20: raw_state_machine, raw_state_transition (STAPI-001).
  * 21: raw_status_assignment (STAPI-002).
+ * 22: metric_state_machine, metric_state_transition (STAPI-003).
  */
-export const SCHEMA_VERSION = 21;
+export const SCHEMA_VERSION = 22;
 
 export const DB_FILE_NAME = 'insight.db';
 export const REPOS_DIR_NAME = 'repos';
