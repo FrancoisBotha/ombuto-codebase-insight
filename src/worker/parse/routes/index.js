@@ -2,6 +2,13 @@
 //   express.js  Express: app / router METHOD calls, use() mounts, route() chains
 //   fastify.js  Fastify: shorthand methods, route({...}), register() prefixes
 //   nestjs.js   NestJS: @Controller prefixes with @Get / @Post / ... methods
+// and (CALLG-005) for Java, C# and Python:
+//   spring.js      Spring MVC: class @RequestMapping prefixes with @GetMapping / ... methods
+//   aspnetcore.js  ASP.NET Core: [Route] / [ApiController] controllers with [HttpGet] / ...,
+//                  and minimal APIs (MapGet / MapPost / ..., MapGroup prefixes)
+//   fastapi.js     FastAPI: @app.get / @router.get, APIRouter and include_router prefixes
+//   flask.js       Flask: @app.route / @bp.route, Blueprint and register_blueprint prefixes
+//   python.js      helpers shared by the FastAPI and Flask rules
 // Each rule is `({ root, imports, symbols }) => routes` and runs on the tree
 // the symbol extractor already parsed (no extra parse), with the blob's
 // imports (src/worker/parse/imports/) and symbols (extractFromTree output).
@@ -20,6 +27,10 @@
 import { detectExpressRoutes } from './express.js';
 import { detectFastifyRoutes } from './fastify.js';
 import { detectNestRoutes } from './nestjs.js';
+import { detectSpringRoutes } from './spring.js';
+import { detectAspNetCoreRoutes } from './aspnetcore.js';
+import { detectFastApiRoutes } from './fastapi.js';
+import { detectFlaskRoutes } from './flask.js';
 
 export { joinRoutePaths, MAX_HANDLER_TEXT_LENGTH } from './common.js';
 
@@ -28,6 +39,10 @@ export const ROUTE_RULES = Object.freeze({
   express: detectExpressRoutes,
   fastify: detectFastifyRoutes,
   nestjs: detectNestRoutes,
+  spring: detectSpringRoutes,
+  aspnetcore: detectAspNetCoreRoutes,
+  fastapi: detectFastApiRoutes,
+  flask: detectFlaskRoutes,
 });
 
 /** Frameworks whose rules run for each language (raw_blob.language / grammar id). */
@@ -35,6 +50,9 @@ export const ROUTE_FRAMEWORKS_BY_LANGUAGE = Object.freeze({
   javascript: ['express', 'fastify', 'nestjs'],
   typescript: ['express', 'fastify', 'nestjs'],
   tsx: ['express', 'fastify', 'nestjs'],
+  java: ['spring'],
+  c_sharp: ['aspnetcore'],
+  python: ['fastapi', 'flask'],
 });
 
 /**

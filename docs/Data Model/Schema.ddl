@@ -203,7 +203,7 @@ CREATE INDEX ix_raw_call_callee ON raw_call(callee_name);
 CREATE TABLE raw_route (
     id              INTEGER PRIMARY KEY,
     blob_sha        TEXT NOT NULL REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,
-    framework       TEXT NOT NULL,          -- express | fastify | nestjs
+    framework       TEXT NOT NULL,          -- express | fastify | nestjs | spring | aspnetcore | fastapi | flask
     method          TEXT NOT NULL,          -- GET | POST | PUT | DELETE | PATCH | OPTIONS | HEAD | ALL
     path            TEXT NOT NULL,          -- full path with prefixes applied, leading slash, no trailing slash (`/api/users/:id`)
     handler_symbol_id INTEGER REFERENCES raw_symbol(id) ON DELETE SET NULL,  -- NULL = inline or not declared in this blob

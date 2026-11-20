@@ -17,7 +17,8 @@
 //      or accessor to raw_call (TS/JS/TSX and Python, CALLG-001; Java, C#, Go
 //      and Rust, CALLG-002; module-level calls are skipped, see
 //      src/worker/parse/extractSymbols.js) (FR-128), and the HTTP routes the
-//      blob declares to raw_route (Express, Fastify and NestJS in TS/JS/TSX;
+//      blob declares to raw_route (Express, Fastify and NestJS in TS/JS/TSX,
+//      CALLG-004; Spring, ASP.NET Core, FastAPI and Flask, CALLG-005;
 //      method, full path with same-file prefixes, handler symbol or handler
 //      source text, line; src/worker/parse/routes/) (CALLG-004, FR-130).
 //      parse_status becomes `parsed`,

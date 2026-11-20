@@ -1,5 +1,6 @@
 // Shared helpers for the per-framework route rules (CALLG-004, FR-130).
-// Every rule works on a TS / JS / TSX tree-sitter tree and returns routes as
+// The JS-specific helpers work on a TS / JS / TSX tree-sitter tree; the
+// symbol and path helpers serve every language (CALLG-005). Rules return routes as
 //   { framework, method, path, handlerSymbolIndex, handlerText, line }
 // (see src/worker/parse/routes/index.js and raw_route in Schema.ddl).
 
@@ -118,7 +119,7 @@ function enclosingClassName(node) {
 }
 
 /** Index of the single function / method symbol matching `pred`, preferring module-level ones; null when none or ambiguous. */
-function findHandlerSymbol(symbols, pred) {
+export function findHandlerSymbol(symbols, pred) {
   const hits = [];
   symbols.forEach((s, i) => {
     if (HANDLER_KINDS.has(s.kind) && pred(s)) hits.push(i);
@@ -178,6 +179,11 @@ export function walk(node, visit) {
     const children = n.namedChildren;
     for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
   }
+}
+
+/** Index of the function / method symbol named `name` declared on line `line`, or null. */
+export function symbolAt(symbols, name, line) {
+  return findHandlerSymbol(symbols, (s) => s.name === name && s.startLine === line);
 }
 
 /** Line (1-based) of a node. */

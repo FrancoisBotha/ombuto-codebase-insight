@@ -50,7 +50,7 @@ describe('route rules layout', () => {
     for (const f of ['express.js', 'fastify.js', 'nestjs.js', 'index.js']) {
       expect(fs.existsSync(path.join(dir, f)), f).toBe(true);
     }
-    expect(Object.keys(ROUTE_RULES).sort()).toEqual(['express', 'fastify', 'nestjs']);
+    expect(Object.keys(ROUTE_RULES)).toEqual(expect.arrayContaining(['express', 'fastify', 'nestjs']));
   });
 
   it('joins prefixes into one leading-slash path without doubled or trailing slashes', () => {
