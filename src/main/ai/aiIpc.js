@@ -34,6 +34,13 @@
 //   Local CLI · <name> for the epic 13 CLI providers, selectable here with the
 //   guarded send path, LCLI-005) is readable, and the injected notifyPrivacyMode(mode) is called whenever a
 //   settings change here changes it.
+// - Provider readiness (epic 21 HELP-010, FR-149): the privacy mode also carries the
+//   provider, the model and a readiness state, computed without sending a prompt: the
+//   embedded model file present and verified, a short GET /api/tags on a loopback Ollama
+//   with the model listed, the API key present for OpenRouter / the Direct API, the CLI
+//   detected (injected detectCli). Probe results are cached and refreshed on a provider
+//   or key change, on download progress and on a slow interval (startReadinessMonitor);
+//   notifyPrivacyMode is called whenever the payload changes.
 // - Each Ask's snippet budget is sized for the provider that will answer it
 //   (ASK-011, ./snippetBudget.js): its context (the embedded host's
 //   contextSize, Ollama's num_ctx) and, for Embedded, its measured prompt
@@ -57,7 +64,7 @@ import { findModel, modelFilename } from '../models/modelRegistry.js';
 import { MODEL_STATE } from '../models/modelStore.js';
 import { PROVIDER_BADGES, PROVIDER_IDS, REMOTE_OLLAMA_BADGE } from './providers/provider.js';
 import { isCliProviderId } from './providers/cli/cliTemplates.js';
-import { validateOllamaEndpoint } from './providers/ollamaProvider.js';
+import { OLLAMA_TEST_STATUS, validateOllamaEndpoint } from './providers/ollamaProvider.js';
 import {
   ACTIVE_PROVIDERS,
   DIRECT_ACTIVE_PROVIDER,
@@ -96,6 +103,25 @@ export const PRIVACY_MODES = Object.freeze({
   REMOTE_OLLAMA: 'remote_ollama',
   LOCAL_CLI: 'local_cli',
 });
+
+/**
+ * Whether the active provider can answer (epic 21 FR-149), in the privacy mode payload's readiness.
+ * Computed without sending a prompt.
+ */
+export const PROVIDER_READINESS = Object.freeze({
+  READY: 'ready',
+  NOT_CONFIGURED: 'not_configured',
+  MODEL_MISSING: 'model_missing',
+  UNREACHABLE: 'unreachable',
+  DOWNLOADING: 'downloading',
+});
+
+/** How long the loopback Ollama readiness probe (GET /api/tags) waits. */
+export const READINESS_PROBE_TIMEOUT_MS = 1500;
+/** The slow readiness refresh (startReadinessMonitor). */
+export const READINESS_REFRESH_INTERVAL_MS = 60_000;
+// Download progress refreshes readiness at most this often.
+const PROGRESS_REFRESH_MS = 1000;
 
 /** Why Semantic and Hybrid can't be chosen right now (the mode control's tooltip, FR-104). */
 export const RETRIEVAL_MODE_UNAVAILABLE = Object.freeze({
@@ -145,6 +171,9 @@ function redact(text, hidden) {
  * @param {(texts: string[]) => Promise<Float32Array[]>} [deps.embed]  the inference host's embed, for the semantic leg
  * @param {(repo: object, modelId: string) => number} [deps.countVectors]  the open snapshot's vectors for the model
  * @param {(answerId: number) => object|null} [deps.readAnswer]  a stored answer of the open repo ("Ask again with…")
+ * @param {(id: string) => boolean | Promise<boolean>} [deps.detectCli]  whether a local CLI ('cli:<name>') is
+ *        installed, for its readiness (HELP-010); without it a CLI counts as ready
+ * @param {number} [deps.readinessTimeoutMs]  the loopback Ollama readiness probe's timeout
  */
 export function createAiHandlers({
   modelStore,
@@ -167,6 +196,8 @@ export function createAiHandlers({
   embed = null,
   countVectors = null,
   readAnswer = null,
+  detectCli = null,
+  readinessTimeoutMs = READINESS_PROBE_TIMEOUT_MS,
 } = {}) {
   if (!modelStore || typeof modelStore.listModels !== 'function' || !modelStore.registry) {
     throw new TypeError('createAiHandlers needs the model store');
@@ -308,16 +339,47 @@ export function createAiHandlers({
     return view;
   }
 
+  // --- privacy mode and provider readiness (FR-075, epic 21 FR-149) --------------
+
+  const R = PROVIDER_READINESS;
+  const hasKey = (provider) => keyStatus()[provider] === true;
+
+  /** The OpenRouter routing provider: the one provider the allow-list pins, else null (OpenRouter routes). */
+  function openRouterRoutingProvider() {
+    if (!has('getOpenRouterConfig')) return null;
+    const allowed = providerSettings.getOpenRouterConfig()?.allowedProviders;
+    return Array.isArray(allowed) && allowed.length === 1 && typeof allowed[0] === 'string' && allowed[0] !== '' ? allowed[0] : null;
+  }
+
+  function embeddedReadiness(modelId) {
+    let state;
+    try {
+      state = modelStore.getState(modelId);
+    } catch {
+      state = MODEL_STATE.NOT_DOWNLOADED;
+    }
+    if (state === MODEL_STATE.READY) return R.READY;
+    if (state === MODEL_STATE.DOWNLOADING) return R.DOWNLOADING;
+    return R.MODEL_MISSING; // not downloaded, or present but not verified
+  }
+
+  /** GET /api/tags on the loopback endpoint with a short timeout: no prompt is sent. */
+  async function probeOllama() {
+    const result = await providers.ollama.test({ signal: AbortSignal.timeout(readinessTimeoutMs) });
+    if (result?.ok === true) return result.modelAvailable === false ? R.MODEL_MISSING : R.READY;
+    if (result?.status === OLLAMA_TEST_STATUS.NO_MODELS) return R.MODEL_MISSING;
+    return R.UNREACHABLE;
+  }
+
   /**
-   * The active privacy mode (FR-075): { mode, label, remote, provider, model }. A local CLI
-   * (epic 13) is { mode: 'local_cli', label: 'Local CLI · <name>', remote: true (the CLI sends
-   * the prompt to its own provider), provider: 'cli:<name>', model: <name>, bypass }.
+   * The active provider as the payload shows it (without readiness), plus its readiness when no
+   * probe is needed, or the probe ({ key, run, onError }) that decides it.
    */
-  function privacyMode() {
+  function describeActive() {
     const active = providerSettings.getActiveProvider();
     if (isCliProviderId(active)) {
       const label = PROVIDER_BADGES[active];
-      return {
+      const payload = {
         mode: PRIVACY_MODES.LOCAL_CLI,
         label,
         remote: true,
@@ -325,69 +387,173 @@ export function createAiHandlers({
         model: label.replace(/^Local CLI · /, ''),
         bypass: has('getCliBypassGuard') && providerSettings.getCliBypassGuard() === true,
       };
+      if (typeof detectCli !== 'function') return { payload, readiness: R.READY };
+      const run = async () => ((await detectCli(active)) === true ? R.READY : R.NOT_CONFIGURED);
+      return { payload, probe: { key: `cli|${active}`, run, onError: R.NOT_CONFIGURED } };
     }
     if (active === PROVIDER_IDS.OPENROUTER) {
+      const model = (has('getOpenRouterModel') && providerSettings.getOpenRouterModel()) || null;
       return {
-        mode: PRIVACY_MODES.OPENROUTER,
-        label: PROVIDER_BADGES[PROVIDER_IDS.OPENROUTER],
-        remote: true,
-        provider: PROVIDER_IDS.OPENROUTER,
-        model: (has('getOpenRouterModel') && providerSettings.getOpenRouterModel()) || null,
+        payload: {
+          mode: PRIVACY_MODES.OPENROUTER,
+          label: PROVIDER_BADGES[PROVIDER_IDS.OPENROUTER],
+          remote: true,
+          provider: openRouterRoutingProvider(),
+          model,
+        },
+        readiness: model && hasKey(PROVIDER_IDS.OPENROUTER) ? R.READY : R.NOT_CONFIGURED,
       };
     }
     if (active === DIRECT_ACTIVE_PROVIDER) {
       const provider = has('getDirectProvider') ? providerSettings.getDirectProvider() : PROVIDER_IDS.ANTHROPIC;
+      const model = (has('getDirectModel') && providerSettings.getDirectModel(provider)) || null;
       return {
-        mode: PRIVACY_MODES.DIRECT,
-        label: PROVIDER_BADGES[provider] ?? PROVIDER_BADGES[PROVIDER_IDS.ANTHROPIC],
-        remote: true,
-        provider,
-        model: (has('getDirectModel') && providerSettings.getDirectModel(provider)) || null,
+        payload: {
+          mode: PRIVACY_MODES.DIRECT,
+          label: PROVIDER_BADGES[provider] ?? PROVIDER_BADGES[PROVIDER_IDS.ANTHROPIC],
+          remote: true,
+          provider,
+          model,
+        },
+        readiness: model && hasKey(provider) ? R.READY : R.NOT_CONFIGURED,
       };
     }
     if (active === PROVIDER_IDS.OLLAMA) {
       const { endpoint, model } = providerSettings.getOllamaConfig();
       const remote = isRemoteEndpoint(endpoint);
-      return {
+      const payload = {
         mode: remote ? PRIVACY_MODES.REMOTE_OLLAMA : PRIVACY_MODES.LOCAL_OLLAMA,
         label: remote ? REMOTE_OLLAMA_BADGE : PROVIDER_BADGES[PROVIDER_IDS.OLLAMA],
         remote,
         provider: PROVIDER_IDS.OLLAMA,
         model: model || null,
       };
+      if (!model) return { payload, readiness: R.NOT_CONFIGURED };
+      // A remote endpoint is reached only through the outbound guard, never probed from here.
+      if (remote) return { payload, readiness: R.READY };
+      return { payload, probe: { key: `ollama|${endpoint}|${model}`, run: probeOllama, onError: R.UNREACHABLE } };
     }
+    const modelId = modelStore.getActiveModelId() ?? null;
     return {
-      mode: PRIVACY_MODES.LOCAL_EMBEDDED,
-      label: PROVIDER_BADGES[PROVIDER_IDS.EMBEDDED],
-      remote: false,
-      provider: PROVIDER_IDS.EMBEDDED,
-      model: modelStore.getActiveModelId() ?? null,
+      payload: {
+        mode: PRIVACY_MODES.LOCAL_EMBEDDED,
+        label: PROVIDER_BADGES[PROVIDER_IDS.EMBEDDED],
+        remote: false,
+        provider: PROVIDER_IDS.EMBEDDED,
+        model: modelId ? (knownModel(modelId)?.name ?? modelId) : null,
+      },
+      readiness: embeddedReadiness(modelId),
     };
+  }
+
+  /** The last probe result ({ key, readiness }); valid while the probed provider is unchanged. */
+  let probeCache = null;
+  /** The running probe ({ key, promise }), shared by concurrent refreshes. */
+  let probing = null;
+  /** The payload (JSON) windows last saw, returned or notified. */
+  let lastSent = null;
+  let monitor = null;
+  let lastProgressRefresh = 0;
+
+  /**
+   * The active privacy mode (FR-075, FR-149): { mode, label, remote, provider, model, readiness }.
+   * A probed provider (loopback Ollama, a local CLI) answers its cached probe result; until its
+   * first probe returns it reports its settings alone (configured → ready), and the probe's
+   * answer follows as a PRIVACY_MODE_EVENT when it differs.
+   */
+  function currentMode() {
+    const { payload, readiness, probe } = describeActive();
+    if (!probe) return { ...payload, readiness };
+    return { ...payload, readiness: probeCache?.key === probe.key ? probeCache.readiness : R.READY };
   }
 
   const modeKey = () => {
     try {
-      return JSON.stringify(privacyMode());
+      return JSON.stringify(currentMode());
     } catch {
       return null;
     }
   };
 
-  /** Runs a settings change and calls notifyPrivacyMode when it changed the mode. */
-  function watchingMode(change) {
-    const before = modeKey();
-    const result = change();
-    if (typeof notifyPrivacyMode === 'function' && result?.ok !== false) {
-      const after = modeKey();
-      if (after !== null && after !== before) {
-        try {
-          notifyPrivacyMode(JSON.parse(after));
-        } catch {
-          // a closed window must not fail the settings change
-        }
+  /** Calls notifyPrivacyMode when the payload differs from the one windows last saw. */
+  function publishIfChanged() {
+    const key = modeKey();
+    if (key === null || key === lastSent) return;
+    lastSent = key;
+    if (typeof notifyPrivacyMode !== 'function') return;
+    try {
+      notifyPrivacyMode(JSON.parse(key));
+    } catch {
+      // a closed window must not fail the change
+    }
+  }
+
+  /** Runs the probe (no prompt is sent), caches its result and publishes a change. Never rejects. */
+  function runProbe(probe) {
+    if (probing?.key === probe.key) return probing.promise;
+    const promise = (async () => {
+      let readiness;
+      try {
+        readiness = await probe.run();
+      } catch {
+        readiness = probe.onError;
       }
+      probeCache = { key: probe.key, readiness: Object.values(R).includes(readiness) ? readiness : probe.onError };
+      publishIfChanged();
+    })().finally(() => {
+      if (probing?.promise === promise) probing = null;
+    });
+    probing = { key: probe.key, promise };
+    return promise;
+  }
+
+  /** Re-checks the active provider's readiness (provider change, the slow interval). */
+  async function refreshReadiness() {
+    let probe = null;
+    try {
+      probe = describeActive().probe ?? null;
+    } catch {
+      probe = null;
+    }
+    if (probe) await runProbe(probe);
+    publishIfChanged();
+    return currentMode();
+  }
+
+  /** PRIVACY_MODE_GET: the cached payload; probes the active provider when it has no result yet. */
+  function privacyMode() {
+    const { probe } = describeActive();
+    if (probe && probeCache?.key !== probe.key) void runProbe(probe);
+    publishIfChanged();
+    return currentMode();
+  }
+
+  /** Runs a settings change, notifies when it changed the mode, and re-checks readiness. */
+  function watchingMode(change) {
+    if (lastSent === null) lastSent = modeKey();
+    const result = change();
+    if (result?.ok !== false) {
+      publishIfChanged();
+      void refreshReadiness().catch(() => {});
     }
     return result;
+  }
+
+  /** A download of the active embedded model changes its readiness (start, progress, finish). */
+  function downloadChanged(modelId, { throttle = false } = {}) {
+    let active = null;
+    try {
+      active = modelStore.getActiveModelId();
+    } catch {
+      active = null;
+    }
+    if (modelId !== active || providerSettings.getActiveProvider() !== PROVIDER_IDS.EMBEDDED) return;
+    if (throttle) {
+      const now = Date.now();
+      if (now - lastProgressRefresh < PROGRESS_REFRESH_MS) return;
+      lastProgressRefresh = now;
+    }
+    publishIfChanged();
   }
 
   /** Validates the OpenRouter and Direct API parts of a settings patch; a failure or null. */
@@ -728,14 +894,17 @@ export function createAiHandlers({
       if (running.has(model.id)) return { ok: true, modelId: model.id, started: false };
 
       running.add(model.id);
-      const onProgress = ({ receivedBytes, totalBytes }) =>
+      const onProgress = ({ receivedBytes, totalBytes }) => {
         emitDownload(model.id, { type: 'progress', modelId: model.id, receivedBytes, totalBytes });
+        downloadChanged(model.id, { throttle: true });
+      };
       let transfer;
       try {
         transfer = Promise.resolve(modelStore.download(model.id, { onProgress }));
       } catch (err) {
         transfer = Promise.reject(err);
       }
+      downloadChanged(model.id);
       transfer
         .then(
           (result) => finishDownload(model.id, result),
@@ -744,6 +913,7 @@ export function createAiHandlers({
         .finally(() => {
           running.delete(model.id);
           downloadSubscribers.delete(model.id);
+          downloadChanged(model.id);
         });
       return { ok: true, modelId: model.id, started: true };
     },
@@ -765,6 +935,7 @@ export function createAiHandlers({
       }
       try {
         await modelStore.delete(model.id);
+        downloadChanged(model.id);
         return { ok: true, modelId: model.id };
       } catch (err) {
         return fail('DELETE_FAILED', `Could not delete ${model.name}: ${messageOf(err)}`, { modelId: model.id });
@@ -832,12 +1003,15 @@ export function createAiHandlers({
       const bad = checkKeyProvider(provider);
       if (bad) return bad;
       if (typeof key !== 'string' || key.trim() === '') return fail('bad_request', 'The API key must be a non-empty string.');
-      try {
-        keyStore.setKey(provider, key);
-      } catch (err) {
-        return keyFailure(err, key);
-      }
-      return { ok: true, keys: keyStatus() };
+      // A key makes OpenRouter or the Direct API ready (readiness, FR-149).
+      return watchingMode(() => {
+        try {
+          keyStore.setKey(provider, key);
+        } catch (err) {
+          return keyFailure(err, key);
+        }
+        return { ok: true, keys: keyStatus() };
+      });
     },
 
     /** PROVIDER_KEY_REMOVE (provider): deletes the key → { ok: true, keys } or a failure. */
@@ -845,12 +1019,14 @@ export function createAiHandlers({
       if (!keyStore || typeof keyStore.removeKey !== 'function') return fail('key_store_unavailable', 'The API key store is not available.');
       const bad = checkKeyProvider(provider);
       if (bad) return bad;
-      try {
-        keyStore.removeKey(provider);
-      } catch (err) {
-        return keyFailure(err);
-      }
-      return { ok: true, keys: keyStatus() };
+      return watchingMode(() => {
+        try {
+          keyStore.removeKey(provider);
+        } catch (err) {
+          return keyFailure(err);
+        }
+        return { ok: true, keys: keyStatus() };
+      });
     },
 
     /**
@@ -868,8 +1044,28 @@ export function createAiHandlers({
       }
     },
 
-    /** PRIVACY_MODE_GET: { mode, label, remote, provider, model }. */
+    /** PRIVACY_MODE_GET: { mode, label, remote, provider, model, readiness } (plus bypass for a local CLI). */
     privacyMode,
+
+    /** Re-checks the active provider's readiness without sending a prompt → the privacy mode. Never rejects. */
+    refreshReadiness,
+
+    /**
+     * Starts the slow readiness refresh (every intervalMs; a PRIVACY_MODE_EVENT follows a change).
+     * Returns its stop function; dispose() stops it too.
+     */
+    startReadinessMonitor({ intervalMs = READINESS_REFRESH_INTERVAL_MS } = {}) {
+      if (monitor) clearInterval(monitor);
+      const timer = setInterval(() => {
+        refreshReadiness().catch(() => {});
+      }, intervalMs);
+      timer.unref?.();
+      monitor = timer;
+      return () => {
+        clearInterval(timer);
+        if (monitor === timer) monitor = null;
+      };
+    },
 
     /** PROVIDER_TEST ({ endpoint?, model? }): tests Ollama with the saved or candidate settings. Never throws. */
     async testProvider(candidate) {
@@ -1037,6 +1233,8 @@ export function createAiHandlers({
 
     /** App quit: cancels every running Ask. */
     dispose() {
+      if (monitor) clearInterval(monitor);
+      monitor = null;
       for (const entry of asks.values()) entry.controller.abort();
     },
   };

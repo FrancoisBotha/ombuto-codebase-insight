@@ -234,11 +234,13 @@ describe('OpenRouter model list IPC (GUARD-005, FR-068)', () => {
 
 describe('privacy mode IPC (GUARD-005, FR-075)', () => {
   it.each([
-    ['embedded', {}, { mode: 'local_embedded', label: 'Local · Embedded', remote: false, provider: 'embedded', model: 'qwen-3b' }],
-    ['ollama', { ollama: { endpoint: 'http://127.0.0.1:11434', model: 'llama' } }, { mode: 'local_ollama', label: 'Local · Ollama', remote: false, provider: 'ollama', model: 'llama' }],
-    ['ollama', { ollama: { endpoint: 'http://10.1.2.3:11434', model: 'llama' } }, { mode: 'remote_ollama', label: 'Remote · Ollama', remote: true, provider: 'ollama', model: 'llama' }],
-    ['openrouter', {}, { mode: 'openrouter', label: 'OpenRouter', remote: true, provider: 'openrouter', model: 'vendor/model-test' }],
-    ['direct', { direct: { provider: 'openai', model: 'gpt-test' } }, { mode: 'direct', label: 'Direct API', remote: true, provider: 'openai', model: 'gpt-test' }],
+    // No API keys are stored here, so OpenRouter and the Direct API are not configured (HELP-010);
+    // the loopback Ollama answers from its settings until its probe returns.
+    ['embedded', {}, { mode: 'local_embedded', label: 'Local · Embedded', remote: false, provider: 'embedded', model: 'qwen-3b', readiness: 'ready' }],
+    ['ollama', { ollama: { endpoint: 'http://127.0.0.1:11434', model: 'llama' } }, { mode: 'local_ollama', label: 'Local · Ollama', remote: false, provider: 'ollama', model: 'llama', readiness: 'ready' }],
+    ['ollama', { ollama: { endpoint: 'http://10.1.2.3:11434', model: 'llama' } }, { mode: 'remote_ollama', label: 'Remote · Ollama', remote: true, provider: 'ollama', model: 'llama', readiness: 'ready' }],
+    ['openrouter', {}, { mode: 'openrouter', label: 'OpenRouter', remote: true, provider: null, model: 'vendor/model-test', readiness: 'not_configured' }],
+    ['direct', { direct: { provider: 'openai', model: 'gpt-test' } }, { mode: 'direct', label: 'Direct API', remote: true, provider: 'openai', model: 'gpt-test', readiness: 'not_configured' }],
   ])('reports %s %j', (activeProvider, extra, expected) => {
     const { handlers } = setup();
     expect(handlers.setProviderSettings({ activeProvider, ...extra }).ok).toBe(true);

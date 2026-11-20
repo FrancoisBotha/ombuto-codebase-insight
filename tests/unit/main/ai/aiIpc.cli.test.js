@@ -40,7 +40,7 @@ describe('activating a local CLI provider (LCLI-005)', () => {
     expect(r).toMatchObject({ ok: true, settings: { activeProvider: id, badge } });
     expect(env.providerSettings.getActiveProvider()).toBe(id);
     expect(handlers.getProviderSettings()).toMatchObject({ activeProvider: id, badge });
-    expect(handlers.privacyMode()).toEqual({ mode: 'local_cli', label: badge, remote: true, provider: id, model: name, bypass: false });
+    expect(handlers.privacyMode()).toEqual({ mode: 'local_cli', label: badge, remote: true, provider: id, model: name, bypass: false, readiness: 'ready' });
   });
 
   it('reports the bypass state in the privacy mode while a CLI is active', () => {

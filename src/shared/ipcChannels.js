@@ -193,8 +193,18 @@
 //                     fetched in main with the stored key                                   (FR-068)
 //   PRIVACY_MODE_GET  → { mode ('local_embedded'|'local_ollama'|'openrouter'|'direct'|'remote_ollama'), label
 //                     ('Local · Embedded'|'Local · Ollama'|'OpenRouter'|'Direct API'|'Remote · Ollama'),
-//                     remote, provider, model }                                              (FR-075)
-//   PRIVACY_MODE_EVENT main → every window: the same object, whenever it changes
+//                     remote, provider, model, readiness }                                   (FR-075, FR-149)
+//                     provider: 'embedded' | 'ollama' | 'anthropic' | 'openai' (Direct API) | the OpenRouter
+//                     routing provider when the allow-list pins one, else null | 'cli:<name>' (local CLI);
+//                     model: the display name or id, or null when none is chosen;
+//                     readiness ('ready'|'not_configured'|'model_missing'|'unreachable'|'downloading'),
+//                     computed without sending a prompt: embedded = model file present and verified
+//                     (downloading while it downloads); Ollama = a model chosen and, on a loopback
+//                     endpoint, GET /api/tags answering within a short timeout with that model listed
+//                     (a remote endpoint is not probed); OpenRouter / Direct API = a model and its API
+//                     key present; local CLI = the CLI detected. Cached; refreshed on a provider or key
+//                     change, on download progress and on a slow interval
+//   PRIVACY_MODE_EVENT main → every window: the same object, whenever any of it changes (readiness too)
 //   GUARD_SETTINGS_GET → { actions: { secrets, pii, denyList } ('off'|'warn'|'redact'|'block'), denyTerms,
 //                     denyPaths, keepFullSentText }                                          (FR-072, FR-073)
 //   GUARD_SETTINGS_SET ({ actions?, denyTerms?, denyPaths?, keepFullSentText? }) → { ok: true, settings } |
@@ -246,7 +256,7 @@
 // one that enables more than read-only tools), else 'bad_request'. A CLI is activated with the
 // existing PROVIDER_SETTINGS_SET { activeProvider: 'cli:<name>' } (with the guarded send path),
 // which badges it 'Local CLI · <name>'; PRIVACY_MODE_GET then answers { mode: 'local_cli', label,
-// remote: true, provider, model, bypass }:
+// remote: true, provider, model, bypass, readiness }:
 //   CLI_DETECT        ({ refresh? }) → { ok: true, clis: [{ id ('cli:claude'), cliId ('claude'), displayName,
 //                     installed, path, version, signedIn (true|'unknown'), installCommand }], detectedAt } |
 //                     { ok: false, code ('bad_request'|'detect_failed'), message }; cached until refresh (FR-082)

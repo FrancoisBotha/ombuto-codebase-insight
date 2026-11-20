@@ -842,7 +842,15 @@ async function createAiServices(userDataPath) {
     embed: (texts) => inferenceClient.embed(texts),
     countVectors: (repo, modelId) => query((db) => countSnapshotVectors(db, { commitSha: repo.headSha, modelId })) ?? 0,
     readAnswer: (answerId) => query((db) => getAnswer(db, answerId)) ?? null,
+    // Provider readiness for the title bar (epic 21 HELP-010): a local CLI is ready once
+    // detected, from the CLI handlers' cached detection (created below).
+    detectCli: async (id) => {
+      const detected = await cliHandlers?.detect();
+      return detected?.ok === true && detected.clis.some((c) => c.id === id && c.installed === true);
+    },
   });
+  // The slow readiness refresh; provider changes and downloads refresh it at once.
+  aiHandlers.startReadinessMonitor();
   // Settings → Local CLI (epic 13 LCLI-005). Probes never see our API keys;
   // activating a CLI (or switching the active one) goes through the existing
   // provider flow, so the badge and the privacy mode follow.
