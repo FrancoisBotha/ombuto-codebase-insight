@@ -28,6 +28,8 @@
 // Folder rows offer "Exclude from analysis" (epic 15 FR-097): a hover icon and
 // a context-menu item append '<folder>/' to the open repo's exclusions and
 // toast "Re-analyse now" (the ⌘R refresh flow). File rows have no such action.
+// The header's Call graph opens Diagrams on the call graph of the function at
+// the code pane's cursor (CALLG-009, epic 19 FR-135); disabled outside one.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
@@ -48,6 +50,7 @@ import { lineHeatFn, DEFAULT_HEAT_THRESHOLDS } from '../lib/complexityHeat.js';
 import { BLAME_AGE_BUCKETS, blameLineFn, blameStripNote } from '../lib/ownershipModel.js';
 import { SEV } from '../lib/constants.js';
 import { secretLineFn, secretPanelView } from '../lib/secretGutterModel.js';
+import { functionAtLine, callGraphScope } from '../lib/callGraphEntryModel.js';
 
 const NOT_YET = 'Not analysed yet';
 const NOT_MEASURED = 'Not measured';
@@ -312,6 +315,26 @@ const fileModule = computed(() => {
   const D = deps.value && deps.value.path === S.fsel ? deps.value : null;
   return D?.modulePath || null;
 });
+// Call graph for the function at the cursor (CALLG-009, epic 19 FR-135). The
+// cursor is the line last clicked or moved to in the code pane, or the first
+// line of a function opened at its lines (store.openFileAt); it resets when
+// another file opens. Disabled while the cursor is not inside a function.
+const cursorLine = ref(null);
+watch(() => S.fsel, () => { cursorLine.value = null; });
+watch(() => hl.value.key, () => { if (hl.value.a) cursorLine.value = hl.value.a; }, { immediate: true });
+const onCursorLine = (line) => { cursorLine.value = line; };
+const cursorFn = computed(() => {
+  const M = metrics.value;
+  if (!S.fsel || !M || (M.path && M.path !== S.fsel)) return null;
+  return functionAtLine(M.functions || [], cursorLine.value);
+});
+const callGraphTip = computed(() => (cursorFn.value
+  ? 'Call graph of ' + (cursorFn.value.qualifiedName || cursorFn.value.name) + '() (Diagrams → Call graph)'
+  : 'Place the cursor inside a function to open its call graph'));
+const openCallGraph = () => {
+  const scope = callGraphScope(S.fsel, cursorFn.value);
+  if (scope) store.openDiagram('call_graph', scope);
+};
 const askFile = () => store.askAbout(S.fsel);
 const openEditor = () => store.toast('Open in Editor is not available yet');
 
@@ -386,6 +409,7 @@ const collapseAll = () => store.setState({ topen: Object.fromEntries(allDirs(tre
             <OmBadge v-if="fd.inCycle" data-test="fl-cycle" kind="flag" tone="red" icon="sync" title="This file's module is in an import cycle">CYCLE</OmBadge>
           </div>
         </div>
+        <button data-test="fl-call-graph" class="om-btn om-btn--secondary" :disabled="!cursorFn" :title="callGraphTip" @click="openCallGraph" :style="{ opacity: cursorFn ? 1 : 0.5, cursor: cursorFn ? 'pointer' : 'not-allowed' }"><span class="mdi mdi-sitemap-outline"></span>Call graph</button>
         <OmButton variant="secondary" icon="chat-question-outline" @click="askFile">Ask About File</OmButton>
         <OmButton variant="ghost" icon="open-in-new" @click="openEditor">Open in Editor</OmButton>
       </div>
@@ -402,7 +426,7 @@ const collapseAll = () => store.setState({ topen: Object.fromEntries(allDirs(tre
           </div>
           <div v-else style="flex:1;min-height:0;display:flex;flex-direction:column;font-family:var(--font-mono);font-size:.74rem;line-height:1.7">
             <div style="flex:1;min-height:0;position:relative">
-              <CodeView variant="file" :code="fl.code" :start="1" :language="fl.lang" :heat="heat" :blame="blame" :secrets="secrets" :hl-a="hl.a" :hl-b="hl.b" :hl-key="hl.key" @secret-hover="onSecretHover" @secret-select="onSecretSelect" />
+              <CodeView variant="file" :code="fl.code" :start="1" :language="fl.lang" :heat="heat" :blame="blame" :secrets="secrets" :hl-a="hl.a" :hl-b="hl.b" :hl-key="hl.key" @secret-hover="onSecretHover" @secret-select="onSecretSelect" @cursor-line="onCursorLine" />
               <div v-if="secretPanel" data-test="secret-panel" :data-line="secretPanel.line" style="position:absolute;top:8px;right:16px;z-index:5;width:320px;max-width:calc(100% - 32px);display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:6px;background:var(--om-dialog);border:1px solid var(--om-border);box-shadow:0 4px 20px rgba(0,0,0,.5);font-family:var(--font-sans)">
                 <div style="display:flex;align-items:center;gap:8px">
                   <span style="flex:1;font-size:.62rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Secret · line {{ secretPanel.line }}</span>

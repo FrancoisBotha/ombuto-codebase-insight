@@ -12,11 +12,14 @@
 // snapshot (epic 14 FR-089, trends:complexity); Rising lists every function
 // whose complexity rose, largest rise first. With a single snapshot Δ is "—"
 // and Rising stays disabled.
+// Each Most Complex Functions row ends in a Call graph button (CALLG-009,
+// epic 19 FR-135) that opens Diagrams on that function's call graph.
 import { computed, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { fetchComplexity, fetchComplexityDeltas, loadThresholds, saveThresholds } from '../data/insightData.js';
 import { SEV } from '../lib/constants.js';
 import { TREND_START_NOTE, complexityDeltaCell } from '../lib/trendModel.js';
+import { callGraphScope } from '../lib/callGraphEntryModel.js';
 import OmButton from '../components/ds/OmButton.vue';
 import OmBadge from '../components/ds/OmBadge.vue';
 
@@ -202,6 +205,11 @@ const cx = computed(() => {
       parFg: f.params >= 5 ? 'var(--om-warning)' : 'var(--om-text-value)',
       selected: f.symbolId === sel.symbolId,
       pick: () => store.setState({ cxSel: f.symbolId }),
+      callTip: 'Call graph of ' + (f.qualifiedName || f.name) + '() (Diagrams → Call graph)',
+      callGraph: () => {
+        const scope = callGraphScope(f.path, f);
+        if (scope) store.openDiagram('call_graph', scope);
+      },
     })),
     empty: fns.length === 0,
     emptyText: cf === 'rising' ? 'No function’s complexity rose since the previous snapshot.' : 'No functions in this band at the current thresholds.',
@@ -218,7 +226,7 @@ const cx = computed(() => {
   };
 });
 
-const GRID = 'minmax(0,1.2fr) minmax(0,1.2fr) 110px 40px 40px 46px 34px 40px 50px 44px 80px';
+const GRID = 'minmax(0,1.2fr) minmax(0,1.2fr) 110px 40px 40px 46px 34px 40px 50px 44px 80px 24px';
 </script>
 
 <template>
@@ -289,7 +297,7 @@ const GRID = 'minmax(0,1.2fr) minmax(0,1.2fr) 110px 40px 40px 46px 34px 40px 50p
         <span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);margin-right:auto">Most Complex Functions</span>
         <button v-for="f in cx.filters" :key="f.k" :data-filter="f.k" :disabled="!f.enabled" :title="f.tip" @click="f.pick" :style="{ display: 'flex', alignItems: 'center', gap: '6px', fontFamily: 'inherit', fontSize: '.7rem', fontWeight: 500, padding: '3px 10px', borderRadius: '999px', cursor: f.enabled ? 'pointer' : 'not-allowed', opacity: f.enabled ? 1 : 0.6, background: f.bg, color: f.fg, border: '1px solid ' + f.bd }"><span v-if="f.k === 'rising'" class="mdi mdi-trending-up"></span>{{ f.l }}<span style="font-family:var(--font-mono);font-size:.62rem;opacity:.75">{{ f.n }}</span></button>
       </div>
-      <div data-cx-head :style="{ display: 'grid', gridTemplateColumns: GRID }" style="gap:10px;padding:6px 16px;border-top:1px solid var(--om-border);font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)"><span>Function</span><span>File</span><span>Cyclomatic</span><span style="text-align:right" title="Cognitive complexity">Cog</span><span style="text-align:right" title="Max nesting depth">Nest</span><span style="text-align:right" title="Parameter count">Params</span><span style="text-align:right" title="Return points · Not measured">Ret</span><span style="text-align:right" title="Maintainability index · Not measured">MI</span><span style="text-align:right" title="Cyclomatic change since the previous snapshot">Δ</span><span style="text-align:right" title="Test coverage · Not measured">Cov</span><span>Severity</span></div>
+      <div data-cx-head :style="{ display: 'grid', gridTemplateColumns: GRID }" style="gap:10px;padding:6px 16px;border-top:1px solid var(--om-border);font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)"><span>Function</span><span>File</span><span>Cyclomatic</span><span style="text-align:right" title="Cognitive complexity">Cog</span><span style="text-align:right" title="Max nesting depth">Nest</span><span style="text-align:right" title="Parameter count">Params</span><span style="text-align:right" title="Return points · Not measured">Ret</span><span style="text-align:right" title="Maintainability index · Not measured">MI</span><span style="text-align:right" title="Cyclomatic change since the previous snapshot">Δ</span><span style="text-align:right" title="Test coverage · Not measured">Cov</span><span>Severity</span><span></span></div>
       <div v-for="r in cx.rows" :key="r.key" data-cx-row :data-selected="String(r.selected)" @click="r.pick" v-hover="'background:var(--om-card-raised)'" :style="{ display: 'grid', gridTemplateColumns: GRID, gap: '10px', padding: '7px 16px', borderTop: '1px solid var(--om-border)', alignItems: 'center', fontFamily: 'var(--font-mono)', fontSize: '.72rem', cursor: 'pointer', background: r.selected ? 'var(--om-mint-tint)' : 'transparent' }">
         <span data-col="fn" :title="(r.qualifiedName || r.name) + ' · ' + r.kind" style="color:var(--om-text-strong);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ r.name }}()</span>
         <div data-col="file" :title="r.path" style="min-width:0;display:flex;flex-direction:column"><span style="color:var(--om-text-value);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ r.file }}</span><span style="font-size:.6rem;color:var(--om-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ r.dir }} · {{ r.range }}</span></div>
@@ -302,6 +310,7 @@ const GRID = 'minmax(0,1.2fr) minmax(0,1.2fr) 110px 40px 40px 46px 34px 40px 50p
         <span data-col="delta" :title="r.d.tip" :style="{ textAlign: 'right', color: r.d.fg }">{{ r.d.text }}</span>
         <span data-col="cov" title="Not measured" style="text-align:right;color:var(--om-text-muted)">—</span>
         <span data-col="sev"><OmBadge kind="flag" :tone="r.tone">{{ r.sev }}</OmBadge></span>
+        <button data-test="cx-call-graph" class="om-ghost-icon" :title="r.callTip" :aria-label="'Call graph of ' + r.name" @click.stop="r.callGraph" style="padding:1px;font-size:.9rem;color:var(--om-text-muted)"><span class="mdi mdi-sitemap-outline"></span></button>
       </div>
       <div v-if="cx.empty" style="padding:24px;text-align:center;font-size:.76rem;color:var(--om-text-muted);border-top:1px solid var(--om-border)">{{ cx.emptyText }}</div>
     </div>

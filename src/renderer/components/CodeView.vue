@@ -35,8 +35,11 @@ const props = defineProps({
   language: { type: String, default: 'typescript' },
 });
 
-/** secret-hover: line number under the pointer, or null on leave. secret-select: the clicked marker's line. */
-const emit = defineEmits(['secret-hover', 'secret-select']);
+/**
+ * secret-hover: line number under the pointer, or null on leave. secret-select: the clicked marker's line.
+ * cursor-line: the line (document numbering) the cursor moved to, by click or keyboard (CALLG-009).
+ */
+const emit = defineEmits(['secret-hover', 'secret-select', 'cursor-line']);
 
 const host = ref(null);
 let view = null;
@@ -184,6 +187,17 @@ function extensions() {
       : []),
     lineNumbers({ formatNumber: (n) => String(n + props.start - 1) }),
     citeHighlight(),
+    // The cursor (selection head) line, for "the function at the cursor" (Files → Call graph).
+    EditorView.updateListener.of((u) => {
+      if (u.selectionSet) emit('cursor-line', lineNo(u.view, u.state.selection.main.head));
+    }),
+    EditorView.domEventHandlers({
+      click: (e, v) => {
+        const pos = v.posAtCoords({ x: e.clientX, y: e.clientY });
+        if (pos != null) emit('cursor-line', lineNo(v, pos));
+        return false;
+      },
+    }),
   ];
   if (props.variant === 'file') {
     ext.push(
