@@ -58,6 +58,7 @@
 //                 imports | cochange | direct | transitive | parent | merge
 //                 | calls | external (call graph, CALLG-007) | initial |
 //                 transition (state machine, STAPI-004)
+//                 | contains (route surface prefix -> route, STAPI-008)
 //
 // Commit (git graph), newest first:
 //   { id, sha, shortSha, parents, subject, authorName, committedAt, isMerge, refs }
@@ -106,9 +107,12 @@ export const DIAGRAM_TYPES = Object.freeze([
  * src/main/diagrams/builders/testMap.js, listed under diagrams:list
  * testGroups (testMapModel.js); module_api (STAPI-006): an Epic 20 box
  * model built by src/main/diagrams/builders/moduleApi.js, listed under
- * diagrams:list apiGroups (moduleApiModel.js); and state_machine (STAPI-004):
- * an Epic 20 graph model built by src/main/diagrams/builders/stateMachine.js,
- * listed under diagrams:list stateGroups (stateMachineModel.js).
+ * diagrams:list apiGroups (moduleApiModel.js); state_machine (STAPI-004): an
+ * Epic 20 graph model built by src/main/diagrams/builders/stateMachine.js,
+ * listed under diagrams:list stateGroups (stateMachineModel.js); and
+ * route_surface (STAPI-008): an Epic 20 graph model (a route tree) built by
+ * src/main/diagrams/builders/routeSurface.js, listed under diagrams:list
+ * surfaceGroups (routeSurfaceModel.js).
  */
 export const DIAGRAM_KIND = Object.freeze({
   erd: 'box',
@@ -123,6 +127,7 @@ export const DIAGRAM_KIND = Object.freeze({
   test_map: 'graph',
   module_api: 'box',
   state_machine: 'graph',
+  route_surface: 'graph',
 });
 
 /** Gallery labels per type. */
@@ -139,6 +144,7 @@ export const DIAGRAM_LABELS = Object.freeze({
   test_map: 'Test map',
   module_api: 'Module API',
   state_machine: 'State machine',
+  route_surface: 'Route surface',
 });
 
 export const SCOPE_KINDS = Object.freeze(['repo', 'module', 'folder', 'file', 'lockfile', 'range']);

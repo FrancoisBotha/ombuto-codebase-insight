@@ -360,6 +360,13 @@
 //   DIAGRAMS_GET      also takes 'state_machine' (scope { kind: 'machine', path, name, line? }, required;
 //                     options limit): the machine's states and transitions, see
 //                     src/shared/diagrams/stateMachineModel.js                              (FR-138)
+//   DIAGRAMS_LIST     also answers surfaceGroups (epic 20 STAPI-008, src/main/diagrams/apiDiagrams.js):
+//                     [{ type ('route_surface'), label, kind ('graph'), stage, scopes (['repo']), available,
+//                     reason, diagrams }] (one repo card when routes or unmatched OpenAPI operations exist)
+//   DIAGRAMS_GET      also takes 'route_surface' (scope { kind: 'repo' }, the default; options limit): the
+//                     routes grouped by path prefix with method, path, handler, module and OpenAPI tag, and
+//                     the declared-but-not-found operations, see src/shared/diagrams/routeSurfaceModel.js
+//                                                                                            (FR-140, FR-142)
 //   DIAGRAMS_EXPORT   ({ format ('mmd'|'puml'|'svg'|'png'), fileName, data (text, or PNG bytes) }) → a
 //                     native save dialog in main at <repo>-<diagram>-<short sha>.<ext>, then the file is
 //                     written: { ok: true, path } | { ok: false, canceled, error? }. The renderer builds

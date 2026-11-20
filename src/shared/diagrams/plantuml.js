@@ -32,6 +32,13 @@
 //                             labelled transitions, dashed -[dashed]-> and an
 //                             "inferred from N assignments" note for an
 //                             inferred machine.
+//   route_surface             component diagram route tree (STAPI-008): path
+//                             prefixes as rectangles linked --> to their
+//                             routes, each route a component with its method
+//                             as the <<stereotype>> coloured in the Epic 19
+//                             method tones (undocumented tagged in the text),
+//                             declared-but-not-found operations <<not found>>
+//                             in grey.
 // Repo text is escaped by diagramText.js (NFR-032) and never used as an
 // identifier. Comments (') carry the unavailable reason and the
 // completeness notes. Pure, deterministic; no dependencies.
@@ -58,6 +65,7 @@ import {
 import { SEQUENCE_TYPES, isSequenceDiagram, readSequence, sequenceSegments, messageNumber } from './sequenceModel.js';
 import { apiMember } from './moduleApiModel.js';
 import { readStateMachine, START_NODE_ID, STATE_FLAG_STYLES } from './stateMachineModel.js';
+import { routeNodeText, treeEdges, methodWord, methodTone, ROUTE_TONE_COLOURS } from './routeSurfaceModel.js';
 
 /** Why the git graph cannot be exported as PlantUML (FR-117). */
 export const PLANTUML_GIT_REASON = 'PlantUML has no git graph diagram. Export the Mermaid source instead.';
@@ -199,6 +207,35 @@ function stateDiagram(model, o) {
   return lines;
 }
 
+// --- route surface component diagram (STAPI-008, FR-140) ---------------------------
+
+const NOT_FOUND_STEREOTYPE = 'not found';
+
+function routeSurfaceDiagram(model, o) {
+  const lines = header(model, o, [o.direction === 'TB' ? 'top to bottom direction' : 'left to right direction']);
+  // Model order (prefix, then its routes and operations): the tree reads top down.
+  const nodes = uniqueById((Array.isArray(model.nodes) ? model.nodes : []).filter((n) => n && typeof n.id === 'string'));
+  const ids = idMap(nodes, 'N');
+  const stereotypeOf = (n) => (n.kind === 'declared' ? NOT_FOUND_STEREOTYPE : n.kind === 'route' ? stereotypeWord(methodWord(n.attrs?.method)) : '');
+  const colours = new Map();
+  for (const n of nodes) {
+    const st = stereotypeOf(n);
+    if (st === '' || colours.has(st)) continue;
+    colours.set(st, ROUTE_TONE_COLOURS[n.kind === 'declared' ? 'neutral' : methodTone(n.attrs?.method)]);
+  }
+  for (const st of [...colours.keys()].sort()) {
+    const c = colours.get(st);
+    lines.push(`skinparam componentBackgroundColor<<${st}>> ${c.fill}`, `skinparam componentBorderColor<<${st}>> ${c.stroke}`);
+  }
+  for (const n of nodes) {
+    const text = label(routeNodeText(n));
+    if (n.kind === 'prefix') lines.push(`rectangle "${text}" as ${ids.get(n.id)}`);
+    else lines.push(`component "${text}" as ${ids.get(n.id)}${stereotype(stereotypeOf(n))}`);
+  }
+  for (const e of treeEdges(model.edges, ids)) lines.push(`${ids.get(e.from)} --> ${ids.get(e.to)}`);
+  return lines;
+}
+
 // --- component ---------------------------------------------------------------------
 
 const PLANTUML_ARROWS = { solid: '-->', dotted: '..>', line: '--', 'dotted-line': '..', cycle: '-[#c0392b]->' };
@@ -269,7 +306,13 @@ function sequenceDiagram(model, o) {
 
 // --- entry point -------------------------------------------------------------------
 
-const GENERATORS = { erd: entityDiagram, class: classDiagram, module_api: moduleApiDiagram, state_machine: stateDiagram };
+const GENERATORS = {
+  erd: entityDiagram,
+  class: classDiagram,
+  module_api: moduleApiDiagram,
+  state_machine: stateDiagram,
+  route_surface: routeSurfaceDiagram,
+};
 
 /**
  * PlantUML text for a diagram model, newline-terminated; null for a type

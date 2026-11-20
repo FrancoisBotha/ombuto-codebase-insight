@@ -32,6 +32,13 @@
 //                             (unlabelled for an unnamed function), an
 //                             "inferred from N assignments" note on an
 //                             inferred machine, flagged states as classes.
+//   route_surface             flowchart route tree (STAPI-008): path prefixes
+//                             as stadiums linked --> to their routes
+//                             ('METHOD path · handler · module'), one
+//                             classDef per method in the Epic 19 method tones,
+//                             undocumented routes tagged in the text and with
+//                             an amber stroke, declared-but-not-found
+//                             operations grey and dashed.
 // Repo text is escaped by diagramText.js (NFR-032) and never used as an
 // identifier. Comments carry the unavailable reason and the completeness
 // notes. Pure, deterministic; no dependencies (the mermaid library is not
@@ -62,6 +69,7 @@ import {
 import { SEQUENCE_TYPES, isSequenceDiagram, readSequence, sequenceSegments, messageNumber } from './sequenceModel.js';
 import { apiMember } from './moduleApiModel.js';
 import { readStateMachine, START_NODE_ID, STATE_FLAG_STYLES } from './stateMachineModel.js';
+import { routeNodeText, treeEdges, methodWord, methodTone, ROUTE_TONE_COLOURS, UNDOCUMENTED_STROKE } from './routeSurfaceModel.js';
 
 const label = (v) => t(v, UNNAMED);
 
@@ -189,6 +197,45 @@ function stateDiagram(model, o) {
     const members = sm.states.filter((s) => s.attrs?.flag === flag).map((s) => ids.get(s.id));
     if (members.length === 0) continue;
     lines.push(`  classDef ${style.cls} stroke:${style.stroke},stroke-width:2px${flag === 'isolated' ? ',stroke-dasharray:4 2' : ''}`, `  class ${members.join(',')} ${style.cls}`);
+  }
+  return lines;
+}
+
+// --- route surface flowchart (STAPI-008, FR-140) -----------------------------------
+
+/** The Mermaid class of a method: its lower-case letters ('get'), 'any' when none. */
+const methodClass = (method) => methodWord(method).toLowerCase().replace(/[^a-z]/g, '') || 'any';
+
+function routeSurfaceDiagram(model, o) {
+  const lines = header(model, o, `flowchart ${o.direction}`);
+  // Model order (prefix, then its routes and operations): the tree reads top down.
+  const nodes = uniqueById((Array.isArray(model.nodes) ? model.nodes : []).filter((n) => n && typeof n.id === 'string'));
+  const ids = idMap(nodes, 'n');
+  const byMethod = new Map();
+  const undocumented = [];
+  const notFound = [];
+  for (const n of nodes) {
+    const id = ids.get(n.id);
+    const shape = n.kind === 'prefix' ? SHAPES.stadium : SHAPES.box;
+    lines.push(`  ${id}${shape[0]}"${label(routeNodeText(n))}"${shape[1]}`);
+    if (n.kind === 'declared') notFound.push(id);
+    else if (n.kind === 'route') {
+      const cls = methodClass(n.attrs?.method);
+      if (!byMethod.has(cls)) byMethod.set(cls, { tone: methodTone(n.attrs?.method), ids: [] });
+      byMethod.get(cls).ids.push(id);
+      if (n.attrs?.doc === 'undocumented') undocumented.push(id);
+    }
+  }
+  for (const e of treeEdges(model.edges, ids)) lines.push(`  ${ids.get(e.from)} --> ${ids.get(e.to)}`);
+  for (const cls of [...byMethod.keys()].sort()) {
+    const { tone, ids: members } = byMethod.get(cls);
+    const c = ROUTE_TONE_COLOURS[tone];
+    lines.push(`  classDef ${cls} fill:${c.fill},stroke:${c.stroke}`, `  class ${members.join(',')} ${cls}`);
+  }
+  if (undocumented.length > 0) lines.push(`  classDef undocumented stroke:${UNDOCUMENTED_STROKE},stroke-width:2px`, `  class ${undocumented.join(',')} undocumented`);
+  if (notFound.length > 0) {
+    const c = ROUTE_TONE_COLOURS.neutral;
+    lines.push(`  classDef notfound fill:${c.fill},stroke:${c.stroke},stroke-dasharray:4 2`, `  class ${notFound.join(',')} notfound`);
   }
   return lines;
 }
@@ -331,7 +378,14 @@ function sequenceDiagram(model, o) {
 
 // --- entry point -------------------------------------------------------------------
 
-const GENERATORS = { erd, class: classDiagram, git_graph: gitGraph, module_api: moduleApiDiagram, state_machine: stateDiagram };
+const GENERATORS = {
+  erd,
+  class: classDiagram,
+  git_graph: gitGraph,
+  module_api: moduleApiDiagram,
+  state_machine: stateDiagram,
+  route_surface: routeSurfaceDiagram,
+};
 
 /**
  * Mermaid text for a diagram model, newline-terminated.

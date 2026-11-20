@@ -101,6 +101,18 @@
 // inferred machine has dashed states and transitions, "· inferred" in the
 // header pill and "inferred from N assignments" in the footer. Clicking a
 // transition opens its line in Files; it exports like any Epic 17 diagram.
+//
+// Route surface (STAPI-008, epic 20 FR-140, FR-142;
+// src/renderer/lib/routeSurfaceViewModel.js): the gallery's Route surface
+// group lists the repo card (diagrams:list surfaceGroups). The graph renderer
+// draws the route tree: path prefixes linked to their routes, each route with
+// a method pill in the Epic 19 method colours, its path, handler and module;
+// undocumented routes carry an amber tag and OpenAPI operations no route
+// matches a grey one, with a legend; the footer states the counts ("3 OpenAPI
+// paths not matched"). Clicking a route opens its handler in Files (an
+// inline handler at the route's line), clicking a declared operation opens
+// the spec at its line, and a route's "flow" action opens its Epic 19
+// request flow. It exports like any Epic 17 diagram.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
@@ -133,6 +145,7 @@ import { requestFlowGroup, callFooterNotes, CALL_EDGE_LEGEND, CALL_DEPTH_CHOICES
 import { testMapGroup, testMapLegend, TEST_MAP_NOTE } from '../lib/testMapViewModel.js';
 import { moduleApiGroup } from '../lib/moduleApiViewModel.js';
 import { stateMachineGroup, stateTypeLabel } from '../lib/stateDiagramViewModel.js';
+import { routeSurfaceGroup, routeFlowScope, ROUTE_SURFACE_LEGEND, ROUTE_SURFACE_HINT } from '../lib/routeSurfaceViewModel.js';
 
 const store = useInsightStore();
 const S = store.state;
@@ -188,7 +201,12 @@ const stateGroup = computed(() => stateMachineGroup(list.value, selectedKey.valu
 const testGroup = computed(() => testMapGroup(list.value, selectedKey.value));
 // The Module API group (STAPI-006): after the test map, only when main reports API groups.
 const apiGroup = computed(() => moduleApiGroup(list.value, selectedKey.value));
-const computedGroups = computed(() => [...galleryGroups(list.value, selectedKey.value), ...[routeGroup.value, stateGroup.value, testGroup.value, apiGroup.value].filter(Boolean)]);
+// The Route surface group (STAPI-008): after Module API, only when main reports surface groups.
+const surfaceGroup = computed(() => routeSurfaceGroup(list.value, selectedKey.value));
+const computedGroups = computed(() => [
+  ...galleryGroups(list.value, selectedKey.value),
+  ...[routeGroup.value, stateGroup.value, testGroup.value, apiGroup.value, surfaceGroup.value].filter(Boolean),
+]);
 // The AI-assisted group (AIDIAG-006): last, only when main reports AI types.
 const aiGroup = computed(() => aiGalleryGroup(list.value, ai.recent, S.diagram));
 const groups = computed(() => (aiGroup.value ? [...computedGroups.value, aiGroup.value] : computedGroups.value));
@@ -202,6 +220,7 @@ const selectedKey = computed(() => {
     ...(stateMachineGroup(list.value, null)?.cards ?? []),
     ...(testMapGroup(list.value, null)?.cards ?? []),
     ...(moduleApiGroup(list.value, null)?.cards ?? []),
+    ...(routeSurfaceGroup(list.value, null)?.cards ?? []),
   ];
   return (cards.find((c) => c.key === S.diagram) ?? openedCard.value ?? cards[0])?.key ?? null;
 });
@@ -214,6 +233,7 @@ const isEmpty = computed(
     !(stateGroup.value?.cards.length) &&
     !(testGroup.value?.cards.length) &&
     !(apiGroup.value?.cards.length) &&
+    !(surfaceGroup.value?.cards.length) &&
     !(aiGroup.value?.cards.length),
 );
 const emptyItems = computed(() => emptyStateItems(list.value));
@@ -348,6 +368,9 @@ const callLegend = CALL_EDGE_LEGEND;
 const isTestMap = computed(() => model.value?.type === 'test_map' && model.value.available !== false);
 const testLegend = computed(() => (isTestMap.value ? testMapLegend(model.value) : []));
 const testNote = TEST_MAP_NOTE;
+const isRouteSurface = computed(() => model.value?.type === 'route_surface' && model.value.available !== false);
+const routeLegend = ROUTE_SURFACE_LEGEND;
+const routeHint = ROUTE_SURFACE_HINT;
 const isHops = computed(() => model.value?.type === 'import_neighbourhood');
 const hopChoices = computed(() => [1, 2].map((h) => ({ h, label: h === 1 ? '1 hop' : '2 hops', on: hops.value === h, pick: () => { hops.value = h; } })));
 const countChoices = gitCountChoices();
@@ -495,9 +518,20 @@ function openNode(id) {
   // A module of the test map's repo view opens that module's test map (STAPI-005).
   if (t.kind === 'module' && model.value?.type === 'test_map') store.openDiagram('test_map', { kind: 'module', path: t.path });
   else if (t.kind === 'module') store.openModule(t.path);
-  else if (t.kind === 'file') store.openFileAt(t.path);
+  // A file ref may carry a line (a route surface's declared OpenAPI operation, STAPI-008).
+  else if (t.kind === 'file') store.openFileAt(t.path, t.line, t.line);
   else if (t.kind === 'package') store.openPackage(t.path);
   else if (t.kind === 'function') store.openFileAt(t.path, t.line, t.line);
+}
+
+/** A route's secondary action (STAPI-008): its Epic 19 request flow. */
+function openFlow(id) {
+  if (suppressClick) {
+    suppressClick = false;
+    return;
+  }
+  const scope = routeFlowScope((model.value?.nodes ?? []).find((n) => n.id === id));
+  if (scope) store.openDiagram('request_flow', scope);
 }
 
 /** Git graph commit click: open it in Commit History (FR-115). */
@@ -852,10 +886,28 @@ const narrowScope = () => openGenerate(model.value ? { type: model.value.type, s
                       <circle v-if="n.shape === 'dot'" data-test="dg-state-start" :cx="n.x + n.w / 2" :cy="n.y + n.h / 2" :r="Math.min(n.w, n.h) / 2" :style="{ fill: n.fill }" />
                       <template v-else>
                         <rect :x="n.x" :y="n.y" :width="n.w" :height="n.h" :rx="n.rx" :stroke-dasharray="n.dash || null" :style="{ fill: n.fill, stroke: n.stroke, strokeWidth: n.tone === 'default' ? 1 : 1.6 }" />
-                        <text data-test="dg-node-label" :x="n.x + n.w / 2" :y="n.y + (n.sub || n.badges.length ? 15 : 22)" text-anchor="middle" style="font-family:var(--font-mono);font-size:11px;fill:var(--om-text-strong)">{{ n.label }}</text>
-                        <text v-if="n.sub || n.badges.length" :x="n.x + n.w / 2" :y="n.y + 29" text-anchor="middle" style="font-family:var(--font-mono);font-size:9px;fill:var(--om-text-muted)">
-                          <tspan v-for="b in n.badges" :key="b.text" data-test="dg-node-badge" :style="{ fontWeight: 700, fill: b.tone === 'red' ? 'var(--om-danger)' : 'var(--om-tone-yellow-fg)' }">{{ b.text }} </tspan><tspan v-if="n.sub">{{ n.sub }}</tspan>
-                        </text>
+                        <template v-if="n.pill">
+                          <!-- Route surface (STAPI-008): method pill, path, tag + handler · module, and the "flow" action. -->
+                          <g data-test="dg-route-pill" :data-method="n.pill.text" :data-tone="n.pill.tone">
+                            <rect :x="n.x + 8" :y="n.y + 5" :width="n.pill.w" height="13" rx="6.5" :style="{ fill: n.pill.bg }" />
+                            <text :x="n.x + 8 + n.pill.w / 2" :y="n.y + 15" text-anchor="middle" :style="{ fontFamily: 'var(--font-mono)', fontSize: '8px', fontWeight: 700, fill: n.pill.fg }">{{ n.pill.text }}</text>
+                          </g>
+                          <text data-test="dg-node-label" :x="n.x + 14 + n.pill.w" :y="n.y + 15" style="font-family:var(--font-mono);font-size:11px;fill:var(--om-text-strong)">{{ n.label }}</text>
+                          <text :x="n.x + 8" :y="n.y + 29" style="font-family:var(--font-mono);font-size:9px;fill:var(--om-text-muted)">
+                            <tspan v-if="n.tag" data-test="dg-route-tag" :data-doc="n.tag.doc" :style="{ fontWeight: 700, fill: n.tag.fg }">{{ n.tag.text }} </tspan><tspan v-if="n.sub">{{ n.sub }}</tspan>
+                          </text>
+                          <g v-if="n.flow" data-test="dg-route-flow" role="button" aria-label="Open the request flow" @click.stop="openFlow(n.id)" style="cursor:pointer">
+                            <title>Open the request flow of this route</title>
+                            <rect :x="n.x + n.w - 36" :y="n.y + 20" width="32" height="13" rx="3" style="fill:transparent" />
+                            <text :x="n.x + n.w - 6" :y="n.y + 29" text-anchor="end" style="font-family:var(--font-mono);font-size:9px;font-weight:600;fill:var(--om-blue)">flow ›</text>
+                          </g>
+                        </template>
+                        <template v-else>
+                          <text data-test="dg-node-label" :x="n.x + n.w / 2" :y="n.y + (n.sub || n.badges.length ? 15 : 22)" text-anchor="middle" style="font-family:var(--font-mono);font-size:11px;fill:var(--om-text-strong)">{{ n.label }}</text>
+                          <text v-if="n.sub || n.badges.length" :x="n.x + n.w / 2" :y="n.y + 29" text-anchor="middle" style="font-family:var(--font-mono);font-size:9px;fill:var(--om-text-muted)">
+                            <tspan v-for="b in n.badges" :key="b.text" data-test="dg-node-badge" :style="{ fontWeight: 700, fill: b.tone === 'red' ? 'var(--om-danger)' : 'var(--om-tone-yellow-fg)' }">{{ b.text }} </tspan><tspan v-if="n.sub">{{ n.sub }}</tspan>
+                          </text>
+                        </template>
                       </template>
                     </g>
                   </template>
@@ -932,6 +984,12 @@ const narrowScope = () => openGenerate(model.value ? { type: model.value.type, s
                   </span>
                 </div>
                 <span data-test="dg-test-note" style="display:flex;align-items:center;gap:4px"><span class="mdi mdi-information-outline"></span>{{ testNote }}</span>
+              </div>
+              <div v-if="isRouteSurface && graphView" data-test="dg-route-legend" style="position:absolute;left:12px;bottom:12px;max-width:calc(100% - 200px);display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:5px 10px;border-radius:6px;background:var(--om-card);border:1px solid var(--om-border);font-size:.66rem;color:var(--om-text-muted)" @mousedown.stop>
+                <span v-for="l in routeLegend" :key="l.doc" data-test="dg-route-legend-item" :data-doc="l.doc" style="display:flex;align-items:center;gap:5px">
+                  <span :style="{ fontFamily: 'var(--font-mono)', fontSize: '.6rem', fontWeight: 700, color: l.fg }">{{ l.text }}</span>{{ l.label }}
+                </span>
+                <span style="display:flex;align-items:center;gap:4px"><span class="mdi mdi-cursor-default-click-outline"></span>{{ routeHint }}</span>
               </div>
               <div style="position:absolute;right:12px;bottom:12px;display:flex;align-items:center;gap:2px;padding:2px;border-radius:6px;background:var(--om-card);border:1px solid var(--om-border)" @mousedown.stop>
                 <button class="om-ghost-icon" data-test="dg-zoom-out" title="Zoom out" @click="zout"><span class="mdi mdi-minus"></span></button>

@@ -8,8 +8,9 @@
 // a reason, from the injected aiTypes() (src/main/ai/aiDiagramIpc.js), and
 // the Epic 19 call graph / request flow as callGroups plus the detected
 // routes (CALLG-007, ./callDiagrams.js), the Epic 20 module API as
-// apiGroups (STAPI-006, ./apiDiagrams.js) and the Epic 20 state machines as
-// stateGroups (STAPI-004, ./stateDiagrams.js).
+// apiGroups (STAPI-006, ./apiDiagrams.js), the Epic 20 state machines as
+// stateGroups (STAPI-004, ./stateDiagrams.js) and the route surface as
+// surfaceGroups (STAPI-008, ./apiDiagrams.js).
 import { listDiagrams, getDiagram, emptyDiagramList, unavailableDiagram, requireType, normaliseScope } from './diagramQueries.js';
 
 /**

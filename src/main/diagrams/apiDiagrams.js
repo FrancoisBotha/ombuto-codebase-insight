@@ -12,15 +12,30 @@
 //              consumers } }.
 // diagrams:get takes type 'module_api' with a module scope (required) and
 // options.limit (boxes; the API box is always kept).
+//
+// The route surface (STAPI-008, FR-140, FR-142;
+// src/shared/diagrams/routeSurfaceModel.js) is listed as
+//   surfaceGroups  [{ type ('route_surface'), label, kind ('graph'), stage,
+//                  scopes (['repo']), available, reason, diagrams }],
+//                  unavailable until Transform (metric_route_doc) has
+//                  finished. One card for the repo when it has routes or
+//                  OpenAPI operations no route matches: { type, scope:
+//                  { kind: 'repo', path: null }, title ('Route surface'),
+//                  source (the frameworks), counts: { routes, prefixes,
+//                  documented, undocumented, notFound } }.
+// diagrams:get takes 'route_surface' with the repo scope (the default) and
+// options.limit (nodes; prefix nodes are kept first).
 import { emptyDiagram, finishDiagram, elementLimit } from '../../shared/diagrams/diagramModel.js';
 import { API_DIAGRAM_TYPES, API_DIAGRAM_KIND, API_DIAGRAM_LABELS, API_TYPE_SCOPES } from '../../shared/diagrams/moduleApiModel.js';
 import { createDiagramContext, stageReason } from './diagramContext.js';
 import { moduleApiBuilder } from './builders/moduleApi.js';
+import { SURFACE_DIAGRAM_TYPES, ROUTE_SURFACE_LABEL, ROUTE_SURFACE_SCOPES } from '../../shared/diagrams/routeSurfaceModel.js';
+import { routeSurfaceBuilder } from './builders/routeSurface.js';
 
 /** The stage the API types read from (metric_import_edge). */
 export const API_STAGE = 'transform';
 
-const BUILDERS = Object.freeze({ module_api: moduleApiBuilder });
+const BUILDERS = Object.freeze({ module_api: moduleApiBuilder, route_surface: routeSurfaceBuilder });
 
 function apiGroup(type, available, reason, diagrams) {
   return {
@@ -56,3 +71,32 @@ export function getApiDiagram(db, commitSha, type, scope, options) {
     { elements: parts.elements, edges: parts.edges, limit: elementLimit(type, options.limit), notes: parts.notes },
   );
 }
+
+// --- route surface (STAPI-008) -------------------------------------------------------
+
+function surfaceGroup(type, available, reason, diagrams) {
+  return {
+    type,
+    label: ROUTE_SURFACE_LABEL,
+    kind: 'graph',
+    stage: API_STAGE,
+    scopes: [...ROUTE_SURFACE_SCOPES],
+    available,
+    reason,
+    diagrams,
+  };
+}
+
+/** surfaceGroups with every surface type unavailable for `reason`. */
+export const emptySurfaceGroups = (reason) => SURFACE_DIAGRAM_TYPES.map((t) => surfaceGroup(t, false, reason, []));
+
+/** { surfaceGroups } for diagrams:list. */
+export function listSurfaceDiagrams(db, commitSha) {
+  const reason = stageReason(db, commitSha, API_STAGE);
+  if (reason) return { surfaceGroups: emptySurfaceGroups(reason) };
+  const ctx = createDiagramContext(db, commitSha);
+  return { surfaceGroups: SURFACE_DIAGRAM_TYPES.map((t) => surfaceGroup(t, true, null, BUILDERS[t].cards(ctx))) };
+}
+
+/** One surface diagram model; the scope must already be normalised. */
+export const getSurfaceDiagram = getApiDiagram;

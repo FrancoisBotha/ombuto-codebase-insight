@@ -45,6 +45,17 @@ const FALLBACK_VARS = Object.freeze({
   '--om-teal': '#2dd4bf',
   '--om-tone-yellow-fg': '#e5c46a',
   '--om-tone-orange-fg': '#e8955a',
+  // Method pill tones (route surface, STAPI-008; colors.css dark values).
+  '--om-tone-blue-bg': '#1e2a3a',
+  '--om-tone-blue-fg': '#7eb8e5',
+  '--om-tone-green-bg': '#1a3a24',
+  '--om-tone-green-fg': '#6ae08a',
+  '--om-tone-orange-bg': '#3a2e1e',
+  '--om-tone-yellow-bg': '#3a3520',
+  '--om-tone-red-bg': '#3a2020',
+  '--om-tone-red-fg': '#f0a0a0',
+  '--om-tone-neutral-bg': '#373d45',
+  '--om-tone-neutral-fg': '#b0b8c4',
   '--om-card': '#21262d',
   '--om-inset': '#1a1e24',
   '--om-card-raised': '#282d35',
@@ -214,6 +225,25 @@ function boxBody(view, paint, font) {
   return out.join('');
 }
 
+/**
+ * A route surface node's content (STAPI-008), as on the canvas: the method
+ * pill in its Epic 19 colours, the path, then the documentation tag and the
+ * handler and module (or the spec file). The "flow" action is canvas-only.
+ */
+function routeNodeParts(nd, paint, font) {
+  const p = nd.pill;
+  const muted = paint('var(--om-text-muted)');
+  const line2 = [];
+  if (nd.tag) line2.push(el('tspan', { 'font-weight': 700, fill: paint(nd.tag.fg) }, `${escapeXml(nd.tag.text)} `));
+  if (nd.sub) line2.push(el('tspan', {}, escapeXml(nd.sub)));
+  return [
+    el('rect', { x: nd.x + 8, y: nd.y + 5, width: p.w, height: 13, rx: 6.5, fill: paint(p.bg) }),
+    el('text', { x: nd.x + 8 + p.w / 2, y: nd.y + 15, 'text-anchor': 'middle', 'font-family': font, 'font-size': 8, 'font-weight': 700, fill: paint(p.fg) }, escapeXml(p.text)),
+    el('text', { x: nd.x + 14 + p.w, y: nd.y + 15, 'font-family': font, 'font-size': 11, fill: paint('var(--om-text-strong)') }, escapeXml(nd.label)),
+    el('text', { x: nd.x + 8, y: nd.y + 29, 'font-family': font, 'font-size': 9, fill: muted }, line2.join('')),
+  ];
+}
+
 function graphBody(view, paint, font) {
   const out = [];
   const inset = paint('var(--om-inset)');
@@ -241,6 +271,11 @@ function graphBody(view, paint, font) {
       continue;
     }
     parts.push(el('rect', { x: nd.x, y: nd.y, width: nd.w, height: nd.h, rx: nd.rx ?? 6, fill: paint(nd.fill), stroke: paint(nd.stroke), 'stroke-width': nd.tone === 'default' ? 1 : 1.6, 'stroke-dasharray': nd.dash || null }));
+    if (nd.pill) {
+      parts.push(...routeNodeParts(nd, paint, font));
+      out.push(`<g>${parts.join('')}</g>`);
+      continue;
+    }
     const twoLines = nd.sub || nd.badges.length;
     parts.push(el('text', { x: nd.x + nd.w / 2, y: nd.y + (twoLines ? 15 : 22), 'text-anchor': 'middle', 'font-family': font, 'font-size': 11, fill: strong }, escapeXml(nd.label)));
     if (twoLines) {

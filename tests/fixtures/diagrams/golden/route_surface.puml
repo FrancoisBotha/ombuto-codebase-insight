@@ -1,0 +1,29 @@
+@startuml
+title Route surface
+' note: 2 undocumented routes
+' note: 2 OpenAPI paths not matched
+left to right direction
+skinparam componentBackgroundColor<<DELETE>> #fde8ea
+skinparam componentBorderColor<<DELETE>> #7f1d1d
+skinparam componentBackgroundColor<<GET>> #e6f0ff
+skinparam componentBorderColor<<GET>> #3451a3
+skinparam componentBackgroundColor<<POST>> #dcfce7
+skinparam componentBorderColor<<POST>> #166534
+skinparam componentBackgroundColor<<not found>> #e1e4e8
+skinparam componentBorderColor<<not found>> #44546f
+rectangle "/orders" as N1
+component "GET /orders - listOrders - src/orders" as N2 <<GET>>
+component "POST /orders - createOrder - src/orders - undocumented" as N3 <<POST>>
+component "GET /orders/<U+003A>id - <U+0028>req, res<U+0029> <U+003D><U+003E> res.json<U+0028>order<U+0029> - src/orders - undocumented" as N4 <<GET>>
+component "PUT /orders/<U+007B>id<U+007D> - declared, not found - openapi.yaml" as N5 <<not found>>
+rectangle "/status" as N6
+component "GET /status - declared, not found - openapi.yaml" as N7 <<not found>>
+rectangle "/users" as N8
+component "DELETE /users/<U+003A>id - UsersController.remove - src/users" as N9 <<DELETE>>
+N1 --> N2
+N1 --> N3
+N1 --> N4
+N1 --> N5
+N6 --> N7
+N8 --> N9
+@enduml

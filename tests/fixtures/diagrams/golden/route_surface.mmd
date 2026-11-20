@@ -1,0 +1,31 @@
+---
+title: "Route surface"
+---
+flowchart LR
+  %% note: 2 undocumented routes
+  %% note: 2 OpenAPI paths not matched
+  n1(["/orders"])
+  n2["GET /orders - listOrders - src/orders"]
+  n3["POST /orders - createOrder - src/orders - undocumented"]
+  n4["GET /orders/#58;id - #40;req, res#41; #61;#62; res.json#40;order#41; - src/orders - undocumented"]
+  n5["PUT /orders/#123;id#125; - declared, not found - openapi.yaml"]
+  n6(["/status"])
+  n7["GET /status - declared, not found - openapi.yaml"]
+  n8(["/users"])
+  n9["DELETE /users/#58;id - UsersController.remove - src/users"]
+  n1 --> n2
+  n1 --> n3
+  n1 --> n4
+  n1 --> n5
+  n6 --> n7
+  n8 --> n9
+  classDef delete fill:#fde8ea,stroke:#7f1d1d
+  class n9 delete
+  classDef get fill:#e6f0ff,stroke:#3451a3
+  class n2,n4 get
+  classDef post fill:#dcfce7,stroke:#166534
+  class n3 post
+  classDef undocumented stroke:#b7791f,stroke-width:2px
+  class n3,n4 undocumented
+  classDef notfound fill:#e1e4e8,stroke:#44546f,stroke-dasharray:4 2
+  class n5,n7 notfound

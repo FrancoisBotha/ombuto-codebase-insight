@@ -23,6 +23,12 @@
 //                         rounded state boxes, flagged states with a badge,
 //                         labelled transitions carrying their line, dashed
 //                         when inferred (stateDiagramViewModel.js)
+//   route surface         (STAPI-008, epic 20 FR-140, FR-142) a route tree:
+//                         prefixes as group nodes, routes with a method pill
+//                         in the Epic 19 colours, path, handler and module,
+//                         an amber UNDOCUMENTED tag and a "flow" action;
+//                         declared-but-not-found operations dashed with a
+//                         grey NOT FOUND tag (routeSurfaceViewModel.js)
 // nodeTarget(node) says what clicking a node opens: a module, a file, a
 // package or a function (null for a group or an external package).
 //
@@ -32,6 +38,7 @@ import { clip, orthogonalPath } from './boxDiagramModel.js';
 import { CALL_EDGE_DASH, RESOLUTION_LABELS } from './callDiagramViewModel.js';
 import { testMapNodeStyle } from './testMapViewModel.js';
 import { stateNodeStyle, stateEdgeStyle, stateEdgeFacts } from './stateDiagramViewModel.js';
+import { routeNodeStyle, pillWidth } from './routeSurfaceViewModel.js';
 
 /** Characters of a node label that fit (monospace, the widest elkjs node). */
 export const NODE_LABEL_CHARS = 34;
@@ -117,6 +124,8 @@ function nodeStyle(type, n) {
     return { badges, ...testMapNodeStyle(n) };
   } else if (type === 'state_machine') {
     return stateNodeStyle(n);
+  } else if (type === 'route_surface') {
+    return routeNodeStyle(n);
   } else if (type === 'call_graph') {
     if (a.external === true || n?.kind === 'external') {
       tone = 'external';
@@ -212,6 +221,18 @@ function aiNodeFacts(n, facts) {
 
 const TARGET_KINDS = new Set(['module', 'file', 'package', 'function']);
 
+/** Monospace advance of a 9px second line, and the room the "flow" action takes (route surface). */
+const SUB_CHAR_W = 5.4;
+const FLOW_W = 34;
+
+/** A route surface node's pill (with its drawn width), tag, second line clipped to the frame, and flow scope. */
+function routeParts(st, w) {
+  if (!st.pill) return { pill: null, tag: null, flow: null, sub: st.sub };
+  const tagChars = st.tag ? st.tag.text.length + 1 : 0;
+  const room = Math.max(4, Math.floor((w - 16 - (st.flow ? FLOW_W : 0)) / SUB_CHAR_W) - tagChars);
+  return { pill: { ...st.pill, w: pillWidth(st.pill.text) }, tag: st.tag, flow: st.flow, sub: oneLine(st.sub, room) };
+}
+
 /**
  * What clicking a node opens: { kind: 'module'|'file'|'package'|'function', path, ... },
  * or null when the node opens nothing (a group, no ref).
@@ -243,11 +264,12 @@ export function buildGraphView(model, layout) {
     if (ai) aiNodeFacts(n, st.facts);
     const target = nodeTarget(n);
     const label = String(n.label ?? n.id);
+    const route = routeParts(st, f.width);
     nodes.push({
       id: n.id,
       kind: n.kind,
-      label: oneLine(label, NODE_LABEL_CHARS),
-      sub: st.sub,
+      label: oneLine(st.label ?? label, NODE_LABEL_CHARS),
+      sub: route.sub,
       title: [oneLine(label, 400), ...st.facts].join(' · '),
       x: f.x,
       y: f.y,
@@ -263,6 +285,10 @@ export function buildGraphView(model, layout) {
       flag: st.flag ?? null,
       isDirect: type === 'package_tree' && n.kind === 'package' ? n.attrs?.isDirect === true : null,
       clickable: target !== null,
+      // Route surface (STAPI-008): method pill, documentation tag and the request flow scope; null elsewhere.
+      pill: route.pill,
+      tag: route.tag,
+      flow: route.flow,
     });
   }
   const edges = [];

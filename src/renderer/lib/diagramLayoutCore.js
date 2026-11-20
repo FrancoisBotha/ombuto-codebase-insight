@@ -21,6 +21,7 @@
 //           edges: { [id]: { points: [{x, y}, ...] } } }
 import { BOX_WIDTH, HEADER_HEIGHT, ROW_HEIGHT, rowCentre } from './boxDiagramModel.js';
 import { START_DOT_SIZE } from './stateDiagramViewModel.js';
+import { routeNodeChars } from '../../shared/diagrams/routeSurfaceModel.js';
 
 const BOX_OPTIONS = Object.freeze({
   'elk.algorithm': 'layered',
@@ -66,10 +67,11 @@ export function diagramLayoutInput(model) {
   if (kind === 'graph') {
     return {
       kind,
+      // Route surface nodes (STAPI-008) are sized for their second line too: tag, handler, module.
       nodes: (model.nodes ?? []).map((n) =>
         model.type === 'state_machine' && n.kind === 'start'
           ? { id: String(n.id), chars: 0, dot: true }
-          : { id: String(n.id), chars: String(n.label ?? n.id).length },
+          : { id: String(n.id), chars: model.type === 'route_surface' ? routeNodeChars(n) : String(n.label ?? n.id).length },
       ),
       edges: (model.edges ?? []).map((e) => ({ id: String(e.id), from: String(e.from), to: String(e.to) })),
     };
