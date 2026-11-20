@@ -36,6 +36,21 @@
 // and everything inside Literal[...] are not references; one row per kind and
 // name per symbol.
 //
+// CALL SITES (raw_call, CALLG-001 FR-128; the caller rules are in
+// src/worker/parse/extractSymbols.js, module-level calls are skipped):
+//   call         `call` on an identifier (`f()`, `Item()`, `super()`,
+//                `cls()`); no receiver. Python has no `new`: instantiating
+//                a class is a plain call, and nothing is guessed from the name
+//   method       `call` on an attribute (`self.repo.find()`): callee `find`,
+//                receiver `self.repo` as written (`self`, `cls`, `super()`)
+//   await        a call or method call that is the operand of `await`; the
+//                receiver is kept
+//   Calls in comprehensions and lambdas belong to the enclosing function.
+//   Decorators of a method or module-level function are outside every
+//   function and are not recorded; a decorator on a nested function is a
+//   call of the enclosing function. Not recorded: calls whose callee has no
+//   name (`f()()` for the outer call, `fns[0]()`).
+//
 // is_exported: a module-level definition whose name does not start with `_`
 // (methods are never exported themselves; `__all__` is not consulted).
 // has_doc: the first statement of the body is a string (a docstring).
@@ -220,6 +235,23 @@ function fieldDecl(node, name, extra = {}) {
   };
 }
 
+/** The call site at `node` (a `call`), or null when it is not one or its callee has no name (CALLG-001). */
+function callSite(node) {
+  if (node.type !== 'call') return null;
+  const fn = node.childForFieldName('function');
+  let callee = null;
+  if (fn?.type === 'identifier') {
+    callee = { calleeName: fn.text, receiver: null, nameNode: fn };
+  } else if (fn?.type === 'attribute') {
+    const attribute = fn.childForFieldName('attribute');
+    const object = fn.childForFieldName('object');
+    if (attribute && object) callee = { calleeName: attribute.text, receiver: object.text, nameNode: attribute };
+  }
+  if (!callee) return null;
+  const kind = node.parent?.type === 'await' ? 'await' : callee.receiver === null ? 'call' : 'method';
+  return { ...callee, kind };
+}
+
 export const pythonSpec = Object.freeze({
   id: 'python',
   decisionPoints: DECISION_POINTS,
@@ -266,6 +298,8 @@ export const pythonSpec = Object.freeze({
         return null;
     }
   },
+
+  callSite,
 
   isExported(node, decl) {
     return isModuleLevel(node) && !decl.name.startsWith('_');

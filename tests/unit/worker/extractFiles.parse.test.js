@@ -234,6 +234,7 @@ describe('extractFiles · parsing into raw_symbol / raw_function', () => {
       todos: db.prepare('SELECT blob_sha, line, tag, text FROM raw_todo ORDER BY blob_sha, line').all(),
       sqlStatements: db.prepare('SELECT blob_sha, ordinal, line, operation, table_name, detail FROM raw_sql_statement ORDER BY blob_sha, ordinal').all(),
       typeRefs: db.prepare('SELECT blob_sha, kind, target_name, line FROM raw_type_ref ORDER BY blob_sha, line, kind, target_name').all(),
+      calls: db.prepare('SELECT blob_sha, kind, receiver_text, callee_name, line FROM raw_call ORDER BY blob_sha, line, callee_name, kind').all(),
     });
     const after1 = snapshot();
     expect(after1.symbols.length).toBeGreaterThan(10);
@@ -254,7 +255,8 @@ describe('extractFiles · parsing into raw_symbol / raw_function', () => {
         after1.fingerprints.length +
         after1.todos.length +
         after1.sqlStatements.length +
-        after1.typeRefs.length,
+        after1.typeRefs.length +
+        after1.calls.length,
     );
     expect(after1.sqlStatements.map((s) => [s.operation, s.table_name])).toEqual([['create_table', 'users']]);
   });

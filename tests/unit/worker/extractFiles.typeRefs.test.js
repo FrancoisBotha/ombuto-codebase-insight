@@ -146,7 +146,8 @@ describe('extractFiles · class members and raw_type_ref (FR-108)', () => {
       .prepare(
         `SELECT (SELECT count(*) FROM raw_tree_entry) + (SELECT count(*) FROM raw_blob) + (SELECT count(*) FROM raw_blob_content)
           + (SELECT count(*) FROM raw_symbol) + (SELECT count(*) FROM raw_function) + (SELECT count(*) FROM raw_import)
-          + (SELECT count(*) FROM raw_fingerprint) + (SELECT count(*) FROM raw_todo) + (SELECT count(*) FROM raw_sql_statement) AS n`,
+          + (SELECT count(*) FROM raw_fingerprint) + (SELECT count(*) FROM raw_todo) + (SELECT count(*) FROM raw_sql_statement)
+          + (SELECT count(*) FROM raw_call) AS n`,
       )
       .get().n;
     expect(first.stages[0].rowsWritten).toBe(others + typeRefCount);

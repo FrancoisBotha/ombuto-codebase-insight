@@ -165,6 +165,30 @@ CREATE TABLE raw_type_ref (
 CREATE INDEX ix_raw_type_ref_blob ON raw_type_ref(blob_sha);
 CREATE INDEX ix_raw_type_ref_symbol ON raw_type_ref(symbol_id);
 
+-- Call sites (CALLG-001, FR-128): every call inside a function, method or
+-- accessor body, owned by the innermost enclosing function / method /
+-- property symbol (calls in an anonymous callback belong to the function
+-- around it). Calls at module level, in class bodies outside a method (field
+-- initialisers) and in decorators outside every function have no caller and
+-- are not recorded. The callee is the name as written (`find` in
+-- `this.repo.find(id)`), the receiver the expression before it as written
+-- (`this.repo`; NULL for a plain call). Calls whose callee has no name (an
+-- IIFE, a call of a call's result, a subscript) are skipped. Rules per
+-- language in src/worker/parse/languages/. Resolution to repo symbols is a
+-- transform's job.
+CREATE TABLE raw_call (
+    id              INTEGER PRIMARY KEY,
+    blob_sha        TEXT NOT NULL REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,
+    caller_symbol_id INTEGER NOT NULL REFERENCES raw_symbol(id) ON DELETE CASCADE,  -- enclosing function / method / property
+    callee_name     TEXT NOT NULL,          -- as written, without receiver or arguments
+    receiver_text   TEXT,                   -- as written (`this`, `self.repo`, `console`); NULL = no receiver
+    kind            TEXT NOT NULL,          -- call | method | new | await (await wins over call / method; the receiver still shows which)
+    line            INTEGER NOT NULL        -- line of the callee name
+);
+CREATE INDEX ix_raw_call_blob ON raw_call(blob_sha);
+CREATE INDEX ix_raw_call_caller ON raw_call(caller_symbol_id);
+CREATE INDEX ix_raw_call_callee ON raw_call(callee_name);
+
 -- Raw complexity inputs per function/method symbol, counted from the AST so the
 -- transform stage never re-parses. The per-language node lists are documented
 -- in src/worker/parse/languages/.

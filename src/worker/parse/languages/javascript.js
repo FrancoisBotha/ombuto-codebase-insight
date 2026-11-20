@@ -52,6 +52,21 @@
 // library globals in TS_GLOBAL_TYPES (Array, Promise, Map, Record, ...) are
 // not references; one row per kind and name per symbol.
 //
+// CALL SITES (raw_call, CALLG-001 FR-128; the caller rules are in
+// src/worker/parse/extractSymbols.js, module-level calls are skipped):
+//   call         call_expression on an identifier (`f()`), and `super(...)`
+//                (callee `super`); no receiver
+//   method       call_expression on a member_expression (`a.b.c()`, also
+//                `a?.c()` and `this.cb?.()`): callee `c`, receiver `a.b` as
+//                written (`this`, `super`, `this.repo`, `console`)
+//   new          new_expression (`new X()`, `new ns.X()` → receiver `ns`)
+//   await        a call or method call that is the operand of `await`; the
+//                receiver is kept, so an awaited method call still shows it
+//   Not recorded: calls whose callee has no name (an IIFE `(function(){})()`,
+//   `g()()` for the outer call, `h[0]()`), dynamic `import()`, tagged
+//   templates, decorators, JSX elements (`<Foo />` is not a call; calls
+//   inside JSX expressions are).
+//
 // is_exported: the declaration (or the lexical declaration holding it) is the
 // child of an export_statement. Class and object members are never exported
 // themselves. `export { a as b }` re-exports and CommonJS `module.exports`
@@ -310,6 +325,37 @@ function isParameterProperty(node, parentSym, grandparentSym) {
   return Boolean(childOfType(node, ACCESSIBILITY)) || hasChildOfType(node, 'readonly');
 }
 
+// --- call sites (CALLG-001) ----------------------------------------------------
+
+const MEMBER_NAME_NODES = new Set(['property_identifier', 'private_property_identifier']);
+
+/** { calleeName, receiver, nameNode } for a callee expression, or null when it has no name. */
+function calleeOf(fn) {
+  if (!fn) return null;
+  if (fn.type === 'identifier' || fn.type === 'super') return { calleeName: fn.text, receiver: null, nameNode: fn };
+  if (fn.type === 'member_expression') {
+    const property = fn.childForFieldName('property');
+    const object = fn.childForFieldName('object');
+    if (!property || !object || !MEMBER_NAME_NODES.has(property.type)) return null;
+    return { calleeName: property.text, receiver: object.text, nameNode: property };
+  }
+  return null;
+}
+
+/** The call site at `node` (call_expression / new_expression), or null. */
+function callSite(node) {
+  if (node.type === 'new_expression') {
+    const callee = calleeOf(node.childForFieldName('constructor'));
+    return callee ? { ...callee, kind: 'new' } : null;
+  }
+  if (node.type !== 'call_expression') return null;
+  if (node.childForFieldName('arguments')?.type === 'template_string') return null; // tagged template
+  const callee = calleeOf(node.childForFieldName('function'));
+  if (!callee) return null;
+  const kind = node.parent?.type === 'await_expression' ? 'await' : callee.receiver === null ? 'call' : 'method';
+  return { ...callee, kind };
+}
+
 export function createJavaScriptSpec(id) {
   return Object.freeze({
     id,
@@ -392,6 +438,8 @@ export function createJavaScriptSpec(id) {
           return null;
       }
     },
+
+    callSite,
 
     isExported(node) {
       if (node.type === 'export_statement') return true;

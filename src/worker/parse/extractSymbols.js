@@ -6,7 +6,7 @@
 //
 // Output per symbol (see raw_symbol / raw_function / raw_type_ref in Schema.ddl):
 //   { kind, name, qualifiedName, parentIndex, isExported, hasDoc, startLine,
-//     endLine, visibility, typeText, typeRefs, metrics }
+//     endLine, visibility, typeText, typeRefs, calls, metrics }
 // where `metrics` is null except for function/method symbols (and property
 // accessors that have a body):
 //   { paramCount, lineCount, decisionPoints, maxNesting, nestingWeight, cognitive }
@@ -14,6 +14,20 @@
 // return type as written) are null unless the spec says otherwise, and
 // `typeRefs` is a list of { kind, target, line } (CDIAG-003, FR-108):
 // kind extends | implements | embeds | field_type | return_type.
+// `calls` is a list of { calleeName, receiver, kind, line } in source order
+// (CALLG-001, FR-128), see CALLERS below.
+//
+// CALLERS. A call site belongs to the innermost enclosing function, method
+// or property symbol (calls in anonymous callbacks and lambdas belong to the
+// function around them; a nested named function gets its own). Entering a
+// class, interface, struct, enum, module or type symbol leaves the caller
+// scope, so field initialisers and class-level decorators have no caller.
+// Calls with no caller, which includes every module-level (top-level) call,
+// are SKIPPED: there is no file-level caller symbol. A module's top-level
+// code is setup (registration, configuration) rather than a function anyone
+// calls, and recording it against a synthetic symbol would add raw_symbol
+// rows that every symbol consumer would have to filter out. Route
+// registrations at top level are covered by raw_route instead (epic 19).
 //
 // Metrics cover everything inside the function, including nested functions
 // and callbacks (which also get their own symbol when they are named).
@@ -36,6 +50,11 @@
 //     enum, interface, type) named `owner` in the same scope; when the file
 //     declares none they are dropped. Repeated kind + target pairs are not
 //     added twice.
+//   callSite(node) (optional) → { calleeName, receiver, kind, nameNode } | null,
+//     for a node that is a call site (CALLG-001, FR-128). `kind` is call |
+//     method | new | await, `receiver` the receiver node's text or null, and
+//     `nameNode` the callee name node (its position is the call's line).
+//     A spec without the hook records no calls.
 //   isExported(node, decl, parentSym), hasDoc(node, decl), paramCount(fnNode, kind)
 //   classify(node) → { decision, cognitive: 'structural'|'elseif'|'flat'|'function'|'boolean'|null, operator? }
 //   booleanOperator(node), isRecursiveCall(node, { name, kind })
@@ -60,6 +79,24 @@ import { todosFromComments } from './todos.js';
 const FUNCTION_KINDS = new Set(['function', 'method']);
 /** Symbol kinds that can own references added by spec.ownerRefs. */
 const TYPE_KINDS = new Set(['class', 'struct', 'enum', 'interface', 'type']);
+/** Symbol kinds whose body is not executable code of the enclosing function: entering one leaves the caller scope. */
+const SCOPE_KINDS = new Set([...TYPE_KINDS, 'module']);
+/** Longest receiver_text kept; longer receivers (long call chains) are cut and end in `…`. */
+export const MAX_RECEIVER_LENGTH = 200;
+
+/** Receiver text as written, with line breaks and their indentation removed (`a\n  .b()` → `a.b()`) and capped. */
+function receiverText(text) {
+  if (text === null || text === undefined) return null;
+  const flat = text.replace(/\s*\n\s*/g, '');
+  return flat.length > MAX_RECEIVER_LENGTH ? `${flat.slice(0, MAX_RECEIVER_LENGTH - 1)}…` : flat;
+}
+
+/** The caller scope inside a new symbol: itself for a function-like symbol, none inside a type, unchanged otherwise. */
+function callerScope(sym, index, decl, outer) {
+  if (decl.fnNode && (FUNCTION_KINDS.has(sym.kind) || sym.kind === 'property')) return index;
+  if (SCOPE_KINDS.has(sym.kind)) return null;
+  return outer; // fields and variables: a hoisted `self.x = make()` in __init__ stays __init__'s call
+}
 
 function errorMessage(err) {
   return err instanceof Error ? err.message || String(err) : String(err);
@@ -178,15 +215,29 @@ export function extractFromTree(root, spec) {
   /** References from spec.ownerRefs, attached to their owner after the walk. */
   const pending = [];
 
-  const visit = (node, parentIndex) => {
+  // `callerIndex` is the symbol that owns call sites found here (see CALLERS
+  // in the header); null at module level and in class bodies, where calls are skipped.
+  const visit = (node, parentIndex, callerIndex) => {
     for (const child of node.namedChildren) {
+      if (callerIndex !== null && spec.callSite) {
+        const call = spec.callSite(child);
+        if (call && call.calleeName) {
+          symbols[callerIndex].calls.push({
+            calleeName: call.calleeName,
+            receiver: receiverText(call.receiver),
+            kind: call.kind,
+            line: call.nameNode.startPosition.row + 1,
+            column: call.nameNode.startPosition.column,
+          });
+        }
+      }
       const parent = parentIndex === null ? null : symbols[parentIndex];
       const grandparent = parent && parent.parentIndex !== null ? symbols[parent.parentIndex] : null;
       const decl = spec.declaration(child, parent, grandparent);
       if (!decl || !decl.name) {
         const extra = spec.ownerRefs?.(child);
         if (extra && extra.owner && extra.refs.length > 0) pending.push({ scope: parentIndex, ...extra });
-        visit(child, parentIndex);
+        visit(child, parentIndex, callerIndex);
         continue;
       }
       // A hoisted declaration (Python `self.x` in __init__, TS constructor
@@ -203,7 +254,7 @@ export function extractFromTree(root, spec) {
             first.typeText = decl.typeText;
             first.typeRefs = decl.typeRefs ?? [];
           }
-          visit(child, parentIndex);
+          visit(child, parentIndex, callerIndex);
           continue;
         }
         fields.set(key, symbols.length);
@@ -222,6 +273,7 @@ export function extractFromTree(root, spec) {
         visibility: decl.visibility ?? null,
         typeText: decl.typeText ?? null,
         typeRefs: decl.typeRefs ?? [],
+        calls: [],
         metrics: null,
       };
       const index = symbols.push(sym) - 1;
@@ -233,11 +285,18 @@ export function extractFromTree(root, spec) {
           fnNode: decl.fnNode,
         });
       }
-      visit(child, index);
+      visit(child, index, callerScope(sym, index, decl, callerIndex));
     }
   };
 
-  visit(root, null);
+  visit(root, null, null);
+  // Source order: the walk is pre-order, so `f(g())` meets f first and
+  // `super().m()` meets m first; order by the callee name's position instead.
+  for (const sym of symbols) {
+    if (sym.calls.length === 0) continue;
+    sym.calls.sort((a, b) => a.line - b.line || a.column - b.column);
+    sym.calls = sym.calls.map(({ column, ...c }) => c);
+  }
   for (const { scope, owner, refs } of pending) {
     const target = symbols.find((s) => s.parentIndex === scope && s.name === owner && TYPE_KINDS.has(s.kind));
     if (!target) continue;
