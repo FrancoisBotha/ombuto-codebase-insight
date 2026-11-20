@@ -28,14 +28,15 @@
 //   { id, label, kind, stereotype, source, size, rows: Row[] }
 //     kind        table | class | interface | struct | enum | type |
 //                 service | volume | network | deployment | statefulset |
-//                 ingress | configmap | secret
+//                 ingress | configmap | secret | module (module API)
 //     stereotype  text shown above the label ('interface', 'volume'), or null
 //     size        what "largest" means for the box limit (columns, members,
 //                 rows plus links)
 // Row (a column, a member, an image / port / env name):
 //   { id, label, kind, type, visibility, flags, source }
 //     kind        column | field | property | method | image | port | env |
-//                 container | key
+//                 container | key; module API rows (STAPI-006): the symbol
+//                 kind (function | class | variable | ...) or 'uses'
 //     type        declared type text, or null
 //     visibility  public | protected | private | package, or null
 //     flags       subset of ROW_FLAGS in that order ('pk', 'fk', 'unique',
@@ -100,9 +101,11 @@ export const DIAGRAM_TYPES = Object.freeze([
  * Which renderer draws each type. Also has call_graph (CALLG-007): an Epic 19
  * graph model built by src/main/diagrams/builders/callGraph.js, listed under
  * diagrams:list callGroups rather than in DIAGRAM_TYPES (callDiagramModel.js);
- * and test_map (STAPI-005): an Epic 20 graph model built by
+ * test_map (STAPI-005): an Epic 20 graph model built by
  * src/main/diagrams/builders/testMap.js, listed under diagrams:list
- * testGroups (testMapModel.js).
+ * testGroups (testMapModel.js); and module_api (STAPI-006): an Epic 20 box
+ * model built by src/main/diagrams/builders/moduleApi.js, listed under
+ * diagrams:list apiGroups (moduleApiModel.js).
  */
 export const DIAGRAM_KIND = Object.freeze({
   erd: 'box',
@@ -115,6 +118,7 @@ export const DIAGRAM_KIND = Object.freeze({
   git_graph: 'git',
   call_graph: 'graph',
   test_map: 'graph',
+  module_api: 'box',
 });
 
 /** Gallery labels per type. */
@@ -129,6 +133,7 @@ export const DIAGRAM_LABELS = Object.freeze({
   git_graph: 'Git graph',
   call_graph: 'Call graph',
   test_map: 'Test map',
+  module_api: 'Module API',
 });
 
 export const SCOPE_KINDS = Object.freeze(['repo', 'module', 'folder', 'file', 'lockfile', 'range']);

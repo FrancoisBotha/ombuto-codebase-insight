@@ -32,6 +32,10 @@
 // scopes, available, reason, diagrams }]: the repo card, then one card per
 // module with source files, counts { tested, analysable }); getDiagram takes
 // 'test_map' with a repo (default), module or folder scope.
+//
+// Epic 20 API types (STAPI-006, ./apiDiagrams.js): the list also carries
+// apiGroups (module_api: one card per module with exported symbols);
+// getDiagram takes 'module_api' with a module scope.
 import {
   DIAGRAM_TYPES,
   DIAGRAM_KIND,
@@ -53,6 +57,8 @@ import { isCallDiagramType, CALL_DIAGRAM_TYPES } from '../../shared/diagrams/cal
 import { emptyCallGroups, normaliseCallScope, unavailableCallDiagram, listCallDiagrams, getCallDiagram } from './callDiagrams.js';
 import { testMapBuilder } from './builders/testMap.js';
 import { TEST_DIAGRAM_TYPES, isTestDiagramType } from '../../shared/diagrams/testMapModel.js';
+import { isApiDiagramType, API_DIAGRAM_TYPES, API_TYPE_SCOPES } from '../../shared/diagrams/moduleApiModel.js';
+import { emptyApiGroups, listApiDiagrams, getApiDiagram } from './apiDiagrams.js';
 
 const BUILDERS = Object.freeze({
   erd: erdBuilder,
@@ -102,6 +108,7 @@ export function emptyDiagramList(commitSha, reason = NO_DATA_REASON) {
     callGroups: emptyCallGroups(reason),
     routes: [],
     testGroups: emptyTestGroups(reason),
+    apiGroups: emptyApiGroups(reason),
   };
 }
 
@@ -113,7 +120,10 @@ export function unavailableDiagram(commitSha, type, scope, reason = NO_DATA_REAS
 }
 
 export function requireType(type) {
-  if (typeof type !== 'string' || !(DIAGRAM_TYPES.includes(type) || CALL_DIAGRAM_TYPES.includes(type) || isTestDiagramType(type))) {
+  if (
+    typeof type !== 'string' ||
+    !(DIAGRAM_TYPES.includes(type) || CALL_DIAGRAM_TYPES.includes(type) || isTestDiagramType(type) || API_DIAGRAM_TYPES.includes(type))
+  ) {
     throw new TypeError(`diagrams: unknown diagram type ${JSON.stringify(type)}`);
   }
 }
@@ -135,9 +145,9 @@ function normalisePath(path, kind) {
  */
 export function normaliseScope(type, scope) {
   if (isCallDiagramType(type)) return normaliseCallScope(type, scope);
-  const allowed = TYPE_SCOPES[type];
+  const allowed = isApiDiagramType(type) ? API_TYPE_SCOPES[type] : TYPE_SCOPES[type];
   if (scope === undefined || scope === null) {
-    if (SCOPE_REQUIRED.has(type)) throw new TypeError(`diagrams: ${type} needs a scope (${allowed.join(', ')})`);
+    if (SCOPE_REQUIRED.has(type) || isApiDiagramType(type)) throw new TypeError(`diagrams: ${type} needs a scope (${allowed.join(', ')})`);
     return { kind: allowed[0], path: null };
   }
   if (typeof scope !== 'object' || Array.isArray(scope)) throw new TypeError('diagrams: scope must be an object');
@@ -175,13 +185,19 @@ export function listDiagrams(db, commitSha) {
     ctx ??= createDiagramContext(db, commitSha);
     return group(type, true, null, BUILDERS[type].cards(ctx));
   });
-  return { commitSha, groups, ...listCallDiagrams(db, commitSha), testGroups: listTestGroups(db, commitSha) };
+  return {
+    commitSha,
+    groups,
+    ...listCallDiagrams(db, commitSha),
+    testGroups: listTestGroups(db, commitSha),
+    ...listApiDiagrams(db, commitSha),
+  };
 }
 
 /**
  * @param {import('better-sqlite3').Database} db
  * @param {string} commitSha
- * @param {string} type        one of DIAGRAM_TYPES, CALL_DIAGRAM_TYPES or TEST_DIAGRAM_TYPES
+ * @param {string} type        one of DIAGRAM_TYPES, CALL_DIAGRAM_TYPES, TEST_DIAGRAM_TYPES or API_DIAGRAM_TYPES
  * @param {object|null} [scope]
  * @param {{limit?: number, hops?: number, commits?: number}|null} [options]
  */
@@ -190,6 +206,7 @@ export function getDiagram(db, commitSha, type, scope = null, options = null) {
   const s = normaliseScope(type, scope);
   const opts = normaliseOptions(options);
   if (isCallDiagramType(type)) return getCallDiagram(db, commitSha, type, s, opts);
+  if (isApiDiagramType(type)) return getApiDiagram(db, commitSha, type, s, opts);
   const reason = typeReason(db, commitSha, type);
   if (reason) return emptyDiagram(type, commitSha, s, reason);
   const ctx = createDiagramContext(db, commitSha);

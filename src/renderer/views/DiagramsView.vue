@@ -83,6 +83,14 @@
 // coverage. Clicking a file opens it in Files; clicking a module of the repo
 // view opens that module's test map. The gallery's Test map group lists the
 // repo view and one card per module. Exports like any Epic 17 diagram.
+//
+// Module API (STAPI-006, epic 20 FR-141; src/renderer/lib/moduleApiViewModel.js):
+// the gallery's Module API group lists one card per module with exported
+// symbols (diagrams:list apiGroups). The diagram is drawn by the box renderer
+// above: one box listing the module's public API (kind key, name, signature;
+// the full signature and its consumers on hover) and one box per consuming
+// module linked to it. Clicking a symbol opens its definition line in Files;
+// it exports like any Epic 17 diagram.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
@@ -113,6 +121,7 @@ import { buildSequenceView } from '../lib/sequenceDiagramModel.js';
 import { CALL_DIAGRAM_LABELS, callGraphDepth, isCallDiagramType } from '../../shared/diagrams/callDiagramModel.js';
 import { requestFlowGroup, callFooterNotes, CALL_EDGE_LEGEND, CALL_DEPTH_CHOICES } from '../lib/callDiagramViewModel.js';
 import { testMapGroup, testMapLegend, TEST_MAP_NOTE } from '../lib/testMapViewModel.js';
+import { moduleApiGroup } from '../lib/moduleApiViewModel.js';
 
 const store = useInsightStore();
 const S = store.state;
@@ -164,7 +173,9 @@ onBeforeUnmount(() => privacy.stop());
 const routeGroup = computed(() => requestFlowGroup(list.value, selectedKey.value));
 // The Test map group (STAPI-005): after Request flows, only when main reports test groups.
 const testGroup = computed(() => testMapGroup(list.value, selectedKey.value));
-const computedGroups = computed(() => [...galleryGroups(list.value, selectedKey.value), routeGroup.value, testGroup.value].filter(Boolean));
+// The Module API group (STAPI-006): after the test map, only when main reports API groups.
+const apiGroup = computed(() => moduleApiGroup(list.value, selectedKey.value));
+const computedGroups = computed(() => [...galleryGroups(list.value, selectedKey.value), ...[routeGroup.value, testGroup.value, apiGroup.value].filter(Boolean)]);
 // The AI-assisted group (AIDIAG-006): last, only when main reports AI types.
 const aiGroup = computed(() => aiGalleryGroup(list.value, ai.recent, S.diagram));
 const groups = computed(() => (aiGroup.value ? [...computedGroups.value, aiGroup.value] : computedGroups.value));
@@ -176,10 +187,20 @@ const selectedKey = computed(() => {
     ...galleryGroups(list.value, null).flatMap((g) => g.cards),
     ...(requestFlowGroup(list.value, null)?.cards ?? []),
     ...(testMapGroup(list.value, null)?.cards ?? []),
+    ...(moduleApiGroup(list.value, null)?.cards ?? []),
   ];
   return (cards.find((c) => c.key === S.diagram) ?? openedCard.value ?? cards[0])?.key ?? null;
 });
-const isEmpty = computed(() => !listLoading.value && !openedCard.value && !hasAnyDiagram(list.value) && !(routeGroup.value?.cards.length) && !(testGroup.value?.cards.length) && !(aiGroup.value?.cards.length));
+const isEmpty = computed(
+  () =>
+    !listLoading.value &&
+    !openedCard.value &&
+    !hasAnyDiagram(list.value) &&
+    !(routeGroup.value?.cards.length) &&
+    !(testGroup.value?.cards.length) &&
+    !(apiGroup.value?.cards.length) &&
+    !(aiGroup.value?.cards.length),
+);
 const emptyItems = computed(() => emptyStateItems(list.value));
 const pick = (c) => store.setState({ diagram: c.key, exportOpen: false });
 

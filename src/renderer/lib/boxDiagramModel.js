@@ -3,7 +3,10 @@
 // and its elkjs layout (src/renderer/lib/diagramLayoutCore.js) into what
 // DiagramsView draws as SVG: boxes 230px wide with a 30px header and 24px
 // rows (design handoff §12), PK rows amber, FK rows blue, UML visibility
-// markers, and orthogonal connectors with relation markers.
+// markers, and orthogonal connectors with relation markers. Module API rows
+// (STAPI-006) show the symbol kind as the key (fn, cls, val, ...), the
+// signature in the type column and the full signature with the consuming
+// modules on hover; consumer rows show 'uses'.
 //
 // Repo-derived text (names, types, labels) is passed through as plain strings
 // and only ever rendered by Vue text interpolation and attribute binding,
@@ -34,7 +37,23 @@ const MUTED_FG = 'var(--om-text-muted)';
 const PK_FILL = 'color-mix(in srgb, var(--om-warning) 9%, transparent)';
 const FK_FILL = 'color-mix(in srgb, var(--om-blue) 9%, transparent)';
 
-const ROW_KIND_LABEL = Object.freeze({ image: 'img', port: 'port', env: 'env', container: 'ctr', key: 'key' });
+const ROW_KIND_LABEL = Object.freeze({
+  image: 'img',
+  port: 'port',
+  env: 'env',
+  container: 'ctr',
+  key: 'key',
+  // module API symbols and consumer rows (STAPI-006)
+  function: 'fn',
+  class: 'cls',
+  interface: 'ifc',
+  struct: 'st',
+  enum: 'enum',
+  type: 'type',
+  variable: 'val',
+  module: 'mod',
+  uses: 'use',
+});
 const MEMBER_KINDS = new Set(['field', 'property', 'method']);
 
 /** Text in one line, at most `max` characters (an ellipsis when clipped). */
@@ -98,6 +117,18 @@ export function orthogonalPath(points) {
   return d;
 }
 
+/**
+ * A row's hover text: 'name : type'; for a module API symbol (STAPI-006) its
+ * full signature and the modules that use it.
+ */
+export function rowTitle(r) {
+  if (typeof r?.signature === 'string') {
+    const users = Array.isArray(r.consumers) && r.consumers.length > 0 ? r.consumers.join(', ') : 'nothing outside the module';
+    return `${r.signature}\nUsed by: ${users}`;
+  }
+  return [r?.label, r?.type].filter((x) => x !== null && x !== undefined && x !== '').join(' : ');
+}
+
 const stereotypeText = (box) => (box?.stereotype ? `«${clip(box.stereotype, 14)}»` : '');
 
 /**
@@ -121,7 +152,7 @@ export function buildBoxView(model, layout) {
         y: f.y + HEADER_HEIGHT + i * ROW_HEIGHT,
         label: clip(r.label, NAME_CHARS),
         type: clip(r.type, TYPE_CHARS),
-        title: [r.label, r.type].filter((x) => x !== null && x !== undefined && x !== '').join(' : '),
+        title: rowTitle(r),
         key: k.text,
         keyFg: k.fg,
         tone: k.tone,

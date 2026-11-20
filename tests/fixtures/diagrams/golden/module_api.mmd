@@ -1,0 +1,22 @@
+---
+title: "Public API of src/orders"
+---
+classDiagram
+  %% note: 2 exported symbols not imported by another module
+  class c1["src/orders"]
+  <<module API>> c1
+  c1 : +number MAX_ITEMS
+  c1 : +createOrder(input#58; OrderInput, opts#63;#58; CreateOptions) Promise#60;Order#62;
+  c1 : +cancelOrder(customerId#58; string, items#58; ReadonlyAr#8230;) Promise#60;CancellationResult#62;
+  c1 : +class OrderService
+  c1 : +interface Order
+  class c2["src/jobs"]
+  <<consumer>> c2
+  c2 : createOrder
+  c2 : Order
+  class c3["src/web"]
+  <<consumer>> c3
+  c3 : createOrder
+  c3 : OrderService
+  c2 ..> c1 : uses 3
+  c3 ..> c1 : uses 1

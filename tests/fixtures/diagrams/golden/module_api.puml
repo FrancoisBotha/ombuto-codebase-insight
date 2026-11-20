@@ -1,0 +1,23 @@
+@startuml
+title Public API of src/orders
+' note: 2 exported symbols not imported by another module
+hide empty members
+hide circle
+class "src/orders" as C1 <<module API>> {
+  +MAX_ITEMS : number
+  +createOrder(input<U+003A> OrderInput, opts<U+003F><U+003A> CreateOptions) : Promise<U+003C>Order<U+003E>
+  +cancelOrder(customerId<U+003A> string, items<U+003A> ReadonlyAr<U+2026>) : Promise<U+003C>CancellationResult<U+003E>
+  +OrderService : class
+  +Order : interface
+}
+class "src/jobs" as C2 <<consumer>> {
+  createOrder
+  Order
+}
+class "src/web" as C3 <<consumer>> {
+  createOrder
+  OrderService
+}
+C2 ..> C1 : uses 3
+C3 ..> C1 : uses 1
+@enduml

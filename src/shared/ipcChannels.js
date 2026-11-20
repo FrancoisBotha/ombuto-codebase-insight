@@ -347,6 +347,12 @@
 //                     options depth 1-3, external) and 'request_flow' (scope { kind: 'route', path, method,
 //                     route, line? } or a function; options depth, cap, external, participants), see
 //                     src/shared/diagrams/callDiagramModel.js                              (FR-131, FR-132)
+//   DIAGRAMS_LIST     also answers apiGroups (epic 20 STAPI-006, src/main/diagrams/apiDiagrams.js):
+//                     [{ type ('module_api'), label, kind ('box'), stage, scopes, available, reason,
+//                     diagrams }] (one card per module with exported symbols)
+//   DIAGRAMS_GET      also takes 'module_api' (scope { kind: 'module', path }, required; options limit):
+//                     the module's exported symbols with kind and signature, and its consuming modules,
+//                     see src/shared/diagrams/moduleApiModel.js                             (FR-141)
 //   DIAGRAMS_EXPORT   ({ format ('mmd'|'puml'|'svg'|'png'), fileName, data (text, or PNG bytes) }) → a
 //                     native save dialog in main at <repo>-<diagram>-<short sha>.<ext>, then the file is
 //                     written: { ok: true, path } | { ok: false, canceled, error? }. The renderer builds

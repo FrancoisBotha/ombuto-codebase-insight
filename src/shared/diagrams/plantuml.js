@@ -20,6 +20,11 @@
 //   request_flow              sequence diagram (CALLG-006): participants,
 //                             numbered calls ->, dashed returns -->,
 //                             self-calls, opt / loop blocks for conditions.
+//   module_api                class diagram (STAPI-006): the API as a
+//                             <<module API>> class with one member per
+//                             symbol ('+name(params) : return', '+name :
+//                             type'), signatures cut to SIGNATURE_MAX;
+//                             consumers as <<consumer>> classes, ..> 'uses N'.
 // Repo text is escaped by diagramText.js (NFR-032) and never used as an
 // identifier. Comments (') carry the unavailable reason and the
 // completeness notes. Pure, deterministic; no dependencies.
@@ -41,8 +46,10 @@ import {
   testMapNodeText,
   TEST_MAP_CLASSES,
   TEST_MAP_COLOURS,
+  formatNumber,
 } from './diagramText.js';
 import { SEQUENCE_TYPES, isSequenceDiagram, readSequence, sequenceSegments, messageNumber } from './sequenceModel.js';
+import { apiMember } from './moduleApiModel.js';
 
 /** Why the git graph cannot be exported as PlantUML (FR-117). */
 export const PLANTUML_GIT_REASON = 'PlantUML has no git graph diagram. Export the Mermaid source instead.';
@@ -132,6 +139,32 @@ function classDiagram(model, o) {
   return lines;
 }
 
+// --- module API class diagram (STAPI-006, FR-141) ----------------------------------
+
+function apiMemberLine(row) {
+  const m = apiMember(row);
+  if (m.kind === 'call') return `  +${label(m.name)}(${t(m.params)})${m.returnType ? ` : ${t(m.returnType)}` : ''}`;
+  if (m.kind === 'value') return `  +${label(m.name)}${m.type ? ` : ${t(m.type)}` : ''}`;
+  if (m.kind === 'uses') return `  ${label(m.name)}`;
+  return `  +${label(m.name)} : ${t(m.type)}`;
+}
+
+function moduleApiDiagram(model, o) {
+  const lines = header(model, o, ['hide empty members', 'hide circle']);
+  const boxes = uniqueById(sortById(model.boxes));
+  const ids = idMap(boxes, 'C');
+  for (const b of boxes) {
+    lines.push(`class "${label(b.label)}" as ${ids.get(b.id)}${stereotype(b.stereotype)} {`);
+    for (const r of Array.isArray(b.rows) ? b.rows : []) lines.push(apiMemberLine(r));
+    lines.push('}');
+  }
+  for (const e of edgesBetween(model.edges, ids)) {
+    const n = formatNumber(e.weight);
+    lines.push(`${ids.get(e.from)} ..> ${ids.get(e.to)} : uses${n !== '' ? ` ${n}` : ''}`);
+  }
+  return lines;
+}
+
 // --- component ---------------------------------------------------------------------
 
 const PLANTUML_ARROWS = { solid: '-->', dotted: '..>', line: '--', 'dotted-line': '..', cycle: '-[#c0392b]->' };
@@ -202,7 +235,7 @@ function sequenceDiagram(model, o) {
 
 // --- entry point -------------------------------------------------------------------
 
-const GENERATORS = { erd: entityDiagram, class: classDiagram };
+const GENERATORS = { erd: entityDiagram, class: classDiagram, module_api: moduleApiDiagram };
 
 /**
  * PlantUML text for a diagram model, newline-terminated; null for a type

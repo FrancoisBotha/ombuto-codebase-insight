@@ -20,6 +20,12 @@
 //   request_flow              sequenceDiagram (CALLG-006): participants,
 //                             numbered calls ->>, dashed returns -->>,
 //                             self-calls, opt / loop blocks for conditions.
+//   module_api                classDiagram (STAPI-006): the API box as a
+//                             <<module API>> class, one member per symbol
+//                             ('+name(params) return', '+type name',
+//                             '+kind name'), signatures cut to SIGNATURE_MAX;
+//                             consumers as <<consumer>> classes listing the
+//                             symbols they use, linked ..> 'uses N'.
 // Repo text is escaped by diagramText.js (NFR-032) and never used as an
 // identifier. Comments carry the unavailable reason and the completeness
 // notes. Pure, deterministic; no dependencies (the mermaid library is not
@@ -45,8 +51,10 @@ import {
   testMapNodeText,
   TEST_MAP_CLASSES,
   TEST_MAP_COLOURS,
+  formatNumber,
 } from './diagramText.js';
 import { SEQUENCE_TYPES, isSequenceDiagram, readSequence, sequenceSegments, messageNumber } from './sequenceModel.js';
+import { apiMember } from './moduleApiModel.js';
 
 const label = (v) => t(v, UNNAMED);
 
@@ -123,6 +131,34 @@ function classDiagram(model, o) {
     if (e.kind === 'extends') lines.push(`  ${to} <|-- ${from}`);
     else if (e.kind === 'implements') lines.push(`  ${to} <|.. ${from}`);
     else lines.push(`  ${from} --> ${to}`);
+  }
+  return lines;
+}
+
+// --- module API classDiagram (STAPI-006, FR-141) ------------------------------------
+
+function apiMemberLine(row) {
+  const m = apiMember(row);
+  if (m.kind === 'call') return `+${label(m.name)}(${t(m.params)})${m.returnType ? ` ${t(m.returnType)}` : ''}`;
+  if (m.kind === 'value') return `+${m.type ? `${t(m.type)} ` : ''}${label(m.name)}`;
+  if (m.kind === 'uses') return label(m.name);
+  return `+${t(m.type)} ${label(m.name)}`;
+}
+
+function moduleApiDiagram(model, o) {
+  const lines = header(model, o, 'classDiagram');
+  const boxes = uniqueById(sortById(model.boxes));
+  const ids = idMap(boxes, 'c');
+  for (const b of boxes) {
+    const id = ids.get(b.id);
+    lines.push(`  class ${id}["${label(b.label)}"]`);
+    const st = stereotypeWord(b.stereotype);
+    if (st !== '') lines.push(`  <<${st}>> ${id}`);
+    for (const r of Array.isArray(b.rows) ? b.rows : []) lines.push(`  ${id} : ${apiMemberLine(r)}`);
+  }
+  for (const e of edgesBetween(model.edges, ids)) {
+    const n = formatNumber(e.weight);
+    lines.push(`  ${ids.get(e.from)} ..> ${ids.get(e.to)} : uses${n !== '' ? ` ${n}` : ''}`);
   }
   return lines;
 }
@@ -265,7 +301,7 @@ function sequenceDiagram(model, o) {
 
 // --- entry point -------------------------------------------------------------------
 
-const GENERATORS = { erd, class: classDiagram, git_graph: gitGraph };
+const GENERATORS = { erd, class: classDiagram, git_graph: gitGraph, module_api: moduleApiDiagram };
 
 /**
  * Mermaid text for a diagram model, newline-terminated.
