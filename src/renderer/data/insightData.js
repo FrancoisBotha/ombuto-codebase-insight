@@ -500,6 +500,42 @@ export async function saveOnlineLookups(enabled) {
   }
 }
 
+// --- Repository Settings: single-owner risks (epic 5 FR-150, OVHS-006) --------
+
+const OWNERSHIP_RISKS_VALUES = Object.freeze(['auto', true, false]);
+
+/**
+ * The open repo's single-owner risks setting: 'auto' (default), true or
+ * false. 'auto' without a bridge, with no repo open, on a bad value or an
+ * IPC error.
+ */
+export async function getOwnershipRisks() {
+  const api = bridge()?.settings;
+  if (typeof api?.ownershipRisks !== 'function') return 'auto';
+  try {
+    const value = await api.ownershipRisks();
+    return OWNERSHIP_RISKS_VALUES.includes(value) ? value : 'auto';
+  } catch {
+    return 'auto';
+  }
+}
+
+/**
+ * Saves the open repo's single-owner risks setting in main ('auto', true or
+ * false). Resolves to { ok: true, setting } or { ok: false, message }. Does
+ * not start a run: it applies from the next analysis.
+ * @param {'auto'|boolean} value
+ */
+export async function saveOwnershipRisks(value) {
+  const api = bridge()?.settings;
+  if (typeof api?.setOwnershipRisks !== 'function') return { ok: false, message: NO_BRIDGE };
+  try {
+    return (await api.setOwnershipRisks(value)) ?? { ok: false, message: 'No response from the application.' };
+  } catch (err) {
+    return { ok: false, message: `Could not save the single-owner risks setting: ${err?.message ?? err}` };
+  }
+}
+
 // --- Settings → Analysis: secret scan (epic 9 FR-060) --------------------------
 
 /** On unless main says otherwise (default true; no bridge or an IPC error also reads as on). */

@@ -61,7 +61,8 @@ export function attachWorker(port, { stages = STAGES, openDb = openInsightDb, re
   function handleStartRun(msg) {
     // exclusions (epic 15) is optional; the stage runner defaults it to [].
     // onlineLookups (epic 8 FR-054) and secretScan (epic 9 FR-060) are optional;
-    // the stage runner defaults both to true. moduleSummaries (epic 12 FR-079)
+    // the stage runner defaults both to true. ownershipRisks (OVHS-006) is
+    // optional and defaults to 'auto'. moduleSummaries (epic 12 FR-079)
     // is optional and defaults to false. historyMonths (epic 14 FR-092) is
     // optional; null or absent means full history. semanticSearch and
     // embeddingModel (epic 16 SEMRET-004) are optional; absent means the
@@ -76,6 +77,7 @@ export function attachWorker(port, { stages = STAGES, openDb = openInsightDb, re
       exclusions,
       onlineLookups,
       secretScan,
+      ownershipRisks,
       moduleSummaries,
       historyMonths,
       semanticSearch,
@@ -102,6 +104,7 @@ export function attachWorker(port, { stages = STAGES, openDb = openInsightDb, re
           exclusions,
           onlineLookups,
           secretScan,
+          ownershipRisks,
           moduleSummaries,
           historyMonths,
           semanticSearch,

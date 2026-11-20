@@ -1057,7 +1057,8 @@ CREATE TABLE report_snapshot (
     languages       TEXT NOT NULL,          -- JSON: {"typescript": 41200, ...} loc per language
     test_file_count INTEGER NOT NULL,       -- Coverage measure (not line coverage): metric_file rows with is_test = 1
     source_file_count INTEGER NOT NULL,     -- metric_file rows with has_test NOT NULL (files that can have a test)
-    untested_file_count INTEGER NOT NULL    -- metric_file rows with has_test = 0
+    untested_file_count INTEGER NOT NULL,   -- metric_file rows with has_test = 0
+    ownership_risks INTEGER NOT NULL DEFAULT 1  -- single-owner (bus factor 1) files: 1 = counted as risks, 0 = not counted (per-repo setting; 'auto' = 0 with at most one author)
 );
 
 -- The health score's sub-scores. Keys are not fixed yet (Architecture §6).

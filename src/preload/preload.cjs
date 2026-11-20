@@ -51,6 +51,8 @@ const IPC = {
   COCHANGE: 'hotspots:cochange',
   SETTINGS_EXCLUSIONS_GET: 'settings:exclusions:get',
   SETTINGS_EXCLUSIONS_SET: 'settings:exclusions:set',
+  SETTINGS_OWNERSHIP_RISKS_GET: 'settings:ownership-risks:get',
+  SETTINGS_OWNERSHIP_RISKS_SET: 'settings:ownership-risks:set',
   SETTINGS_ONLINE_LOOKUPS_GET: 'settings:online-lookups:get',
   SETTINGS_ONLINE_LOOKUPS_SET: 'settings:online-lookups:set',
   SETTINGS_SECRET_SCAN_GET: 'settings:secret-scan:get',
@@ -361,6 +363,8 @@ const IPC = {
  *   setThresholds: (preset: '10/20'|'15/30') => Promise<'10/20'|'15/30'>,
  *   exclusions: () => Promise<ExclusionsState|null>,
  *   setExclusions: (patterns: string[]) => Promise<SetExclusionsResult>,
+ *   ownershipRisks: () => Promise<'auto'|boolean|null>,
+ *   setOwnershipRisks: (value: 'auto'|boolean) => Promise<{ ok: true, setting: 'auto'|boolean } | { ok: false, message: string }>,
  *   onlineLookups: () => Promise<boolean>,
  *   setOnlineLookups: (enabled: boolean) => Promise<boolean>,
  *   secretScan: () => Promise<boolean>,
@@ -655,6 +659,9 @@ const api = {
     // Saving never starts a run; re-analysis is repo.refresh (epic 15 FR-095).
     exclusions: () => ipcRenderer.invoke(IPC.SETTINGS_EXCLUSIONS_GET),
     setExclusions: (patterns) => ipcRenderer.invoke(IPC.SETTINGS_EXCLUSIONS_SET, patterns),
+    // Single-owner risks for the open repo (epic 5 FR-150): 'auto' | true | false; applies from the next run.
+    ownershipRisks: () => ipcRenderer.invoke(IPC.SETTINGS_OWNERSHIP_RISKS_GET),
+    setOwnershipRisks: (value) => ipcRenderer.invoke(IPC.SETTINGS_OWNERSHIP_RISKS_SET, value),
     // Online dependency lookups (epic 8 FR-054); applies from the next run.
     onlineLookups: () => ipcRenderer.invoke(IPC.SETTINGS_ONLINE_LOOKUPS_GET),
     setOnlineLookups: (enabled) => ipcRenderer.invoke(IPC.SETTINGS_ONLINE_LOOKUPS_SET, enabled),

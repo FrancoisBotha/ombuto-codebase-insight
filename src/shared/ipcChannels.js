@@ -83,6 +83,16 @@
 //   SETTINGS_EXCLUSIONS_SET (patterns) → validates and saves the list:
 //                     { ok: true, patterns, pending } | { ok: false, message }           (FR-093)
 //
+// Epic 5 single-owner risks setting (per repo, stored in main's electron-store
+// keyed by repoId; see src/main/settings/ownershipRisksIpc.js). 'auto' (the
+// default, nothing stored) counts bus-factor-1 files as risks only when the
+// analysed history has more than one author. Main reads it at each run start
+// and passes it to the worker as START_RUN.ownershipRisks; OVERVIEW reports the
+// resolved value as ownershipRisks { counted, setting, fromAuto, pending, reason } (FR-150):
+//   SETTINGS_OWNERSHIP_RISKS_GET → the open repo's 'auto' | true | false, or null when no repo is open
+//   SETTINGS_OWNERSHIP_RISKS_SET (value: 'auto' | true | false) → saves it (applies from the next run):
+//                     { ok: true, setting } | { ok: false, message }
+//
 // Epic 8 online dependency lookups switch (app-wide, stored in main's
 // electron-store settings; see src/main/settings/settingsStore.js). Main reads
 // it at each run start and passes it to the worker as START_RUN.onlineLookups:
@@ -451,6 +461,8 @@ export const IPC = Object.freeze({
   COCHANGE: 'hotspots:cochange',
   SETTINGS_EXCLUSIONS_GET: 'settings:exclusions:get',
   SETTINGS_EXCLUSIONS_SET: 'settings:exclusions:set',
+  SETTINGS_OWNERSHIP_RISKS_GET: 'settings:ownership-risks:get',
+  SETTINGS_OWNERSHIP_RISKS_SET: 'settings:ownership-risks:set',
   SETTINGS_ONLINE_LOOKUPS_GET: 'settings:online-lookups:get',
   SETTINGS_ONLINE_LOOKUPS_SET: 'settings:online-lookups:set',
   SETTINGS_SECRET_SCAN_GET: 'settings:secret-scan:get',
@@ -540,8 +552,10 @@ export const IPC = Object.freeze({
 
 // Messages between main and the pipeline worker (utilityProcess).
 // main → worker: PING, START_RUN { repoPath, repoId, userDataDir, headSha, branch?, committedAt?,
-//                exclusions?, onlineLookups?, secretScan?, moduleSummaries? } (onlineLookups: the
+//                exclusions?, onlineLookups?, secretScan?, ownershipRisks?, moduleSummaries? } (onlineLookups: the
 //                FR-054 setting, default true; secretScan: the FR-060 setting, default true;
+//                ownershipRisks: the repo's single-owner risks setting, FR-150, 'auto' | true | false,
+//                default 'auto';
 //                moduleSummaries: the "Module summaries (LLM)" setting, FR-079, default false)
 //                AI_RESPONSE { requestId, ok: true, reused, provider, model, guardLogId }
 //                          | { requestId, ok: false, error }   (the answer to an AI_REQUEST)

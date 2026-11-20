@@ -25,6 +25,10 @@
 //   - test_file_count, source_file_count, untested_file_count: the Coverage
 //     measure (test:source file ratio and untested files, not line
 //     coverage; providers.coverageCounts over metric_file is_test/has_test);
+//   - ownership_risks: 1 when single-owner (bus factor 1) files count as
+//     risks, 0 when not (OVHS-006): ctx.ownershipRisks true / false, or
+//     'auto' (default) = more than one author in the history window
+//     (providers.historyWindowAuthorCount);
 //   - generated_at is raw_snapshot.analysed_at, so re-running the stage on
 //     the same inputs gives identical rows.
 //
@@ -33,7 +37,8 @@
 // for the commit is deleted and rewritten. The stage runner wraps `run` in
 // one transaction.
 import { WEIGHTS, WEIGHTS_VERSION, combineHealthScore } from '../../shared/report/healthScore.js';
-import { HOTSPOT_PROVIDER, RISK_PROVIDERS, SUBSCORE_PROVIDERS, coverageCounts } from '../report/providers.js';
+import { normaliseOwnershipRisksSetting, resolveOwnershipRisks } from '../../shared/report/ownershipRisks.js';
+import { HOTSPOT_PROVIDER, RISK_PROVIDERS, SUBSCORE_PROVIDERS, coverageCounts, historyWindowAuthorCount } from '../report/providers.js';
 import { orderNewestFirst } from '../transform/churn.js';
 
 const DAY = 86_400;
@@ -158,6 +163,7 @@ function validateHotspot(providerId, h) {
  * uses the defaults.
  *
  * @param {{db: import('better-sqlite3').Database, commitSha: string, secretScan?: boolean,
+ *          ownershipRisks?: 'auto'|boolean,
  *          progress?: (p: {done?: number, total?: number, unit?: string, message?: string}) => void}} ctx
  * @param {{subscoreProviders?: ReadonlyArray<object>, riskProviders?: ReadonlyArray<object>,
  *          hotspotProvider?: object, riskLimit?: number,
@@ -187,11 +193,11 @@ export function runLoadReporting(ctx, options = {}) {
       INSERT INTO report_snapshot (
         commit_sha, generated_at, health_score, weights_version, file_count, loc,
         commit_count, author_count, active_author_count, languages,
-        test_file_count, source_file_count, untested_file_count)
+        test_file_count, source_file_count, untested_file_count, ownership_risks)
       VALUES (
         @commitSha, @generatedAt, @healthScore, @weightsVersion, @fileCount, @loc,
         @commitCount, @authorCount, @activeAuthorCount, @languages,
-        @testFileCount, @sourceFileCount, @untestedFileCount)`),
+        @testFileCount, @sourceFileCount, @untestedFileCount, @ownershipRisks)`),
     insertSubscore: db.prepare(`
       INSERT INTO report_subscore (commit_sha, score_key, score, weight, detail)
       VALUES (@commitSha, @key, @score, @weight, @detail)`),
@@ -221,7 +227,21 @@ export function runLoadReporting(ctx, options = {}) {
   const ranked = hotspots.map((h, i) => Object.freeze({ ...h, rank: i + 1 }));
   // secretScan: the run's "Secret scan" setting (FR-060); only an explicit
   // false means off, so the secret sub-score is left out ("Not analysed").
-  const providerCtx = { db, commitSha, files, hotspots: ranked, secretScan: ctx.secretScan !== false };
+  // ownershipRisks: the repo's "single-owner risks" setting (OVHS-006,
+  // FR-150), 'auto' resolved from the authors in the history window; when
+  // false there are no ownership risks and no ownership sub-score.
+  const ownership = resolveOwnershipRisks(
+    normaliseOwnershipRisksSetting(ctx.ownershipRisks),
+    historyWindowAuthorCount(db, commitSha),
+  );
+  const providerCtx = {
+    db,
+    commitSha,
+    files,
+    hotspots: ranked,
+    secretScan: ctx.secretScan !== false,
+    ownershipRisks: ownership.counted,
+  };
 
   const subscores = [];
   let done = 0;
@@ -267,6 +287,7 @@ export function runLoadReporting(ctx, options = {}) {
     testFileCount: coverage.testFiles,
     sourceFileCount: coverage.sourceFiles,
     untestedFileCount: coverage.untestedFiles,
+    ownershipRisks: ownership.counted ? 1 : 0,
   });
   rows++;
   for (const s of subscores) {

@@ -9,7 +9,8 @@
 // skipped), there is no report_snapshot row and every query returns nulls /
 // empty lists, never an error. The sub-score list then holds every known key
 // as 'not_analysed'.
-import { SUBSCORE_PROVIDERS } from '../../worker/report/providers.js';
+import { SUBSCORE_PROVIDERS, historyWindowAuthorCount } from '../../worker/report/providers.js';
+import { ownershipRisksStatus } from '../../shared/report/ownershipRisks.js';
 import { orderNewestFirst } from '../../worker/transform/churn.js';
 import { healthTone, riskLevel, subscoreTone } from '../../shared/report/scoreTone.js';
 
@@ -92,10 +93,18 @@ function subscoreList(rows) {
  * test), untested source files and the test:source file ratio (null without
  * source files). File counts, not line coverage.
  *
+ * ownershipRisks (OVHS-006, FR-150): whether single-owner files were counted
+ * as risks for this snapshot (report_snapshot.ownership_risks), the repo's
+ * current setting, whether the value comes from 'auto', a reason for the UI
+ * ("Off for this repo" and why) and `pending` when the setting changed since
+ * (see shared/report/ownershipRisks.ownershipRisksStatus); null when not
+ * reported yet.
+ *
  * @param {import('better-sqlite3').Database} db
  * @param {string} commitSha
+ * @param {{ownershipRisksSetting?: 'auto'|boolean}} [options]  the repo's stored setting (default 'auto')
  */
-export function getReportOverview(db, commitSha) {
+export function getReportOverview(db, commitSha, options = {}) {
   const snap = snapshotOf(db, commitSha);
   const subRows = snap ? db.prepare('SELECT score_key, score, weight, detail FROM report_subscore WHERE commit_sha = ?').all(commitSha) : [];
   const base = { commitSha, available: snap !== null, subscores: subscoreList(subRows) };
@@ -107,9 +116,15 @@ export function getReportOverview(db, commitSha) {
       tone: healthTone(null),
       weightsVersion: null,
       provisional: null,
+      ownershipRisks: null,
       summary: null,
     };
   }
+  const ownershipRisks = ownershipRisksStatus({
+    counted: snap.ownership_risks !== 0,
+    setting: options.ownershipRisksSetting,
+    authorCount: historyWindowAuthorCount(db, commitSha),
+  });
 
   const langLoc = parseJson(snap.languages) ?? {};
   const langTotal = Object.values(langLoc).reduce((n, v) => n + v, 0);
@@ -128,6 +143,7 @@ export function getReportOverview(db, commitSha) {
     tone: healthTone(snap.health_score),
     weightsVersion: snap.weights_version,
     provisional: isProvisional(snap.weights_version),
+    ownershipRisks,
     summary: {
       files: snap.file_count,
       loc: snap.loc,

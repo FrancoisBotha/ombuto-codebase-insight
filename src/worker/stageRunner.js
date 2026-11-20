@@ -59,6 +59,7 @@
 //   RUN_FAILED      { stage, error }
 import { WORKER_MSG } from '../shared/ipcChannels.js';
 import { createPathMatcher, normalisePatterns } from '../shared/files/pathExclusions.js';
+import { normaliseOwnershipRisksSetting } from '../shared/report/ownershipRisks.js';
 import { rebuildIfExclusionsChanged, rebuildIfExtractVersionChanged } from './exclusionsRebuild.js';
 import { EXTRACT_UPGRADE_REASON, recordExtractVersion } from './extractVersion.js';
 import { applySnapshotRetention } from './snapshotRetention.js';
@@ -118,12 +119,14 @@ function validateStages(stages) {
  * @param {Array<{id: string, label: string, run: ((ctx: object) => number | {rowsWritten?: number}) | null}>} args.stages
  * @param {(event: object) => void} args.post  receives each progress event
  * @param {{repoPath: string, repoId: string, headSha: string, branch?: string|null, committedAt?: number|null,
- *          exclusions?: string[], onlineLookups?: boolean, secretScan?: boolean, moduleSummaries?: boolean,
+ *          exclusions?: string[], onlineLookups?: boolean, secretScan?: boolean, ownershipRisks?: 'auto'|boolean,
+ *          moduleSummaries?: boolean,
  *          historyMonths?: number|null, semanticSearch?: boolean,
  *          embeddingModel?: {id: string, dimensions: number}|null}} args.startRun
  *          exclusions: path patterns to leave out (epic 15), default []; onlineLookups: the "Online dependency
  *          lookups" setting (epic 8 FR-054), default true; secretScan: the "Secret scan" setting (epic 9 FR-060),
- *          default true; moduleSummaries: the "Module summaries (LLM)" setting (epic 12 FR-079), default false;
+ *          default true; ownershipRisks: the repo's "single-owner risks" setting (OVHS-006), default 'auto';
+ *          moduleSummaries: the "Module summaries (LLM)" setting (epic 12 FR-079), default false;
  *          historyMonths: the history range (epic 14 FR-092) in months back from the analysed commit, default
  *          null (full history). Extract history records the window start in raw_snapshot.history_since;
  *          semanticSearch: the "Semantic search" setting (epic 16 FR-101), default false; embeddingModel: the
@@ -156,6 +159,9 @@ export function runPipeline({ db, stages, post = () => {}, startRun, requestAi =
   const onlineLookups = startRun.onlineLookups !== false;
   // Secret scan (FR-060): likewise on unless explicitly false.
   const secretScan = startRun.secretScan !== false;
+  // Single-owner risks (OVHS-006, FR-150): the repo's 'auto' | true | false
+  // setting; anything else (absent) is 'auto'. Load reporting resolves 'auto'.
+  const ownershipRisks = normaliseOwnershipRisksSetting(startRun.ownershipRisks);
   // Module summaries (FR-079): off unless explicitly true, so a run started
   // without the flag makes no AI request.
   const moduleSummaries = startRun.moduleSummaries === true;
@@ -318,6 +324,7 @@ export function runPipeline({ db, stages, post = () => {}, startRun, requestAi =
         isExcluded,
         onlineLookups,
         secretScan,
+        ownershipRisks,
         moduleSummaries,
         historyMonths,
         semanticSearch,

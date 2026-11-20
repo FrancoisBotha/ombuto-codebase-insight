@@ -18,6 +18,8 @@ import { openRecentsStore } from './repo/recentsStore.js';
 import { openSettingsStore } from './settings/settingsStore.js';
 import { openExclusionsStore } from './settings/exclusionsStore.js';
 import { createExclusionsHandlers } from './settings/exclusionsIpc.js';
+import { openOwnershipRisksStore } from './settings/ownershipRisksStore.js';
+import { createOwnershipRisksHandlers } from './settings/ownershipRisksIpc.js';
 import { createRepoOpener } from './repo/openRepo.js';
 import { createGuardedOpen } from './repo/openGuard.js';
 import { createWorkerManager } from './pipeline/workerManager.js';
@@ -77,6 +79,9 @@ let settings = null;
 let exclusions = null;
 /** SETTINGS_EXCLUSIONS_GET / _SET over the exclusions store and the open repo (epic 15). */
 let exclusionsHandlers = null;
+/** Per-repo single-owner risks setting ('auto' | true | false) and its GET / SET handlers (epic 5 FR-150). */
+let ownershipRisks = null;
+let ownershipRisksHandlers = null;
 let opener = null;
 let workerManager = null;
 /** opener.open behind the busy guard: no switching repos mid-run (OPINV-009). */
@@ -412,7 +417,13 @@ ipcMain.handle(IPC.BLAME_STRIP, (_e, filePath) => {
 // Read-only over report_* for the analysed commit. Until the Load reporting
 // stage has run they return nulls / empty lists.
 
-ipcMain.handle(IPC.OVERVIEW, () => query((db, repo) => getReportOverview(db, repo.headSha)));
+// The overview also carries whether single-owner risks were counted, with the
+// repo's current setting and the reason (OVHS-006).
+ipcMain.handle(IPC.OVERVIEW, () =>
+  query((db, repo) =>
+    getReportOverview(db, repo.headSha, { ownershipRisksSetting: ownershipRisks?.get(repo.repoId) ?? 'auto' }),
+  ),
+);
 
 ipcMain.handle(IPC.RISKS, (_e, options) =>
   query((db, repo) => getReportRisks(db, repo.headSha, { limit: optionalLimit(options?.limit) })),
@@ -643,6 +654,14 @@ ipcMain.handle(IPC.SETTINGS_THRESHOLDS_SET, (_e, preset) => settings.setComplexi
 ipcMain.handle(IPC.SETTINGS_EXCLUSIONS_GET, () => exclusionsHandlers.get());
 
 ipcMain.handle(IPC.SETTINGS_EXCLUSIONS_SET, (_e, patterns) => exclusionsHandlers.set(patterns));
+
+// --- Settings: the open repo's single-owner risks (epic 5 FR-150, OVHS-006) ----
+// 'auto' (default, nothing stored) | true | false, keyed by repoId. SET only
+// saves; the value is read at each run start and sent to the worker.
+
+ipcMain.handle(IPC.SETTINGS_OWNERSHIP_RISKS_GET, () => ownershipRisksHandlers.get());
+
+ipcMain.handle(IPC.SETTINGS_OWNERSHIP_RISKS_SET, (_e, value) => ownershipRisksHandlers.set(value));
 
 // --- Settings: online dependency lookups (epic 8 FR-054) ------------------------
 // App-wide, persisted with electron-store; on by default and when corrupt. The
@@ -928,6 +947,11 @@ app.whenReady().then(async () => {
     currentRepo: () => opener?.current() ?? null,
     readLastRun: () => query((db) => findLastCompletedRun(db)),
   });
+  ownershipRisks = await openOwnershipRisksStore();
+  ownershipRisksHandlers = createOwnershipRisksHandlers({
+    ownershipRisks,
+    currentRepo: () => opener?.current() ?? null,
+  });
   workerManager = createWorkerManager({
     fork: () =>
       utilityProcess.fork(path.join(__dirname, '../worker/pipeline.js'), [], {
@@ -954,7 +978,8 @@ app.whenReady().then(async () => {
     exclusions,
     userDataPath,
     // Every run carries the current online dependency lookups (FR-054),
-    // secret scan (FR-060), module summaries (FR-079), history range
+    // secret scan (FR-060), the repo's single-owner risks (FR-150),
+    // module summaries (FR-079), history range
     // (FR-092) and semantic search (FR-101) settings, read at run time, and
     // the embedding model that is downloaded, if any (SEMRET-004).
     startRun: (msg) =>
@@ -962,6 +987,8 @@ app.whenReady().then(async () => {
         ...msg,
         onlineLookups: settings.getOnlineDependencyLookups(),
         secretScan: settings.getSecretScan(),
+        // The repo's single-owner risks setting (OVHS-006); the report stage resolves 'auto'.
+        ownershipRisks: ownershipRisks.get(msg.repoId),
         moduleSummaries: settings.getModuleSummaries(),
         historyMonths: settings.getHistoryMonths(),
         semanticSearch: settings.getSemanticSearch(),

@@ -39,13 +39,19 @@
 // provider-key rules, high (WARNING level) for entropy-only hits. Risk text
 // carries the stored masked preview only, never the value.
 //
+// Ownership (OVHS-006, FR-150): the 'ownership' sub-score and the single-owner
+// risks are left out when ctx.ownershipRisks === false (the repo's
+// "single-owner risks" setting, resolved by the stage: 'auto' is off with at
+// most one author in the history window, see historyWindowAuthorCount).
+//
 // The hotspot provider (HOTSPOT_PROVIDER, one) ranks report_hotspot.
 //
-// `ctx` is `{ db, commitSha, files, hotspots, secretScan }`: `files` are the commit's
+// `ctx` is `{ db, commitSha, files, hotspots, secretScan, ownershipRisks }`: `files` are the commit's
 // metric_file rows (camelCase, ordered by path), loaded once by the stage;
 // `hotspots` is the HOTSPOT_PROVIDER ranking the stage writes to
 // report_hotspot (with `rank`, 1-based); `secretScan` is false when the run's
-// "Secret scan" setting was off (default true). Providers read metric_* / raw_*
+// "Secret scan" setting was off (default true); `ownershipRisks` is false when
+// single-owner files do not count as risks (default true). Providers read metric_* / raw_*
 // only: no parsing, no git.
 import {
   churnConcentrationScore,
@@ -59,6 +65,39 @@ import {
 import { SECRET_RULES, SEVERITY_ENTROPY } from '../../shared/secretRules.js';
 import { churnComplexityScore, compareRankValues, hotspotReason } from '../../shared/history/hotspotMetrics.js';
 import { BAND_CUTOFFS, bandOf } from '../transform/complexityBands.js';
+import { orderNewestFirst } from '../transform/churn.js';
+
+/**
+ * Distinct authors (raw_author ids) of the commits reachable from `commitSha`
+ * inside the snapshot's history window (committed at or after
+ * raw_snapshot.history_since; NULL = full history). 0 without history. Decides
+ * the 'auto' single-owner risks setting (OVHS-006).
+ *
+ * @param {import('better-sqlite3').Database} db
+ * @param {string} commitSha
+ * @returns {number}
+ */
+export function historyWindowAuthorCount(db, commitSha) {
+  const commits = db
+    .prepare('SELECT sha, parent_shas, committed_at, author_id FROM raw_commit')
+    .all()
+    .map((r) => ({
+      sha: r.sha,
+      parentShas: r.parent_shas === '' ? [] : r.parent_shas.split(' '),
+      committedAt: r.committed_at,
+      authorId: r.author_id,
+    }));
+  if (commits.length === 0) return 0;
+  const since = db.prepare('SELECT history_since FROM raw_snapshot WHERE commit_sha = ?').pluck().get(commitSha) ?? null;
+  const bySha = new Map(commits.map((c) => [c.sha, c]));
+  const authors = new Set();
+  for (const sha of orderNewestFirst(commitSha, commits)) {
+    const c = bySha.get(sha);
+    if (!c || (since !== null && c.committedAt < since)) continue;
+    authors.add(c.authorId);
+  }
+  return authors.size;
+}
 
 /** Function counts per complexity band for the commit's functions. */
 function bandCounts(db, commitSha) {
@@ -234,8 +273,11 @@ export const SUBSCORE_PROVIDERS = Object.freeze([
   Object.freeze({
     key: 'ownership',
     label: 'Ownership / bus factor',
-    compute: ({ files }) =>
-      ownershipBusFactorScore(files.filter((f) => f.busFactor !== null).map((f) => ({ busFactor: f.busFactor, loc: f.loc }))),
+    // Left out (null) when single-owner risks are not counted for the repo (OVHS-006).
+    compute: ({ files, ownershipRisks }) =>
+      ownershipRisks === false
+        ? null
+        : ownershipBusFactorScore(files.filter((f) => f.busFactor !== null).map((f) => ({ busFactor: f.busFactor, loc: f.loc }))),
   }),
   Object.freeze({
     key: 'structure',
@@ -352,9 +394,11 @@ export function ownershipSeverity(topOwnerShare, loc) {
  * Ownership risks: one per file with bus factor 1 (one author owns at least
  * half its lines, from blame). Score = loc x top owner share (siloed lines).
  * Files without history or blame (bus_factor / top_owner_share NULL) and
- * empty files produce nothing.
+ * empty files produce nothing. None when single-owner risks are not counted
+ * for the repo (ctx.ownershipRisks === false, OVHS-006).
  */
-function ownershipRisks({ db, files }) {
+function ownershipRisks({ db, files, ownershipRisks: counted }) {
+  if (counted === false) return [];
   const candidates = files.filter(
     (f) => f.churnCommits !== null && f.busFactor === 1 && f.topOwnerShare !== null && f.loc > 0,
   );
