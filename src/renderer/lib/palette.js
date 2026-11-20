@@ -4,6 +4,7 @@
 // with refreshPaletteFiles() as the query changes and keeps them in
 // state.palFiles so palItems() stays synchronous.
 import { NAV } from './constants.js';
+import { isMacPlatform, navHint } from './navControls.js';
 import { searchFiles } from '../data/insightData.js';
 import { useRepoStore } from '../stores/repoStore.js';
 import { useHelpStore } from '../stores/helpStore.js';
@@ -35,7 +36,12 @@ export function palItems(store) {
   const q = S.q.trim().toLowerCase();
   const m = (s) => !q || s.toLowerCase().includes(q);
   const out = [];
+  // Epic 23 FR-156: Back / Forward. They run the history directly (restoring
+  // an entry closes the palette), not the panel-close rule of the Back control.
+  const mac = isMacPlatform();
   const nav = [
+    { label: 'Go back', icon: 'arrow-left', hint: navHint('back', mac), run: () => { store.setState({ pal: false }); store.back(); } },
+    { label: 'Go forward', icon: 'arrow-right', hint: navHint('forward', mac), run: () => { store.setState({ pal: false }); store.forward(); } },
     ...NAV.map((n) => ({ label: 'Go to ' + n.label, icon: n.icon, hint: n.hint, run: () => go(n.id) })),
     { label: 'Go to Settings', icon: 'cog-outline', hint: '⌘,', run: () => go('settings') },
   ].filter((i) => m(i.label));

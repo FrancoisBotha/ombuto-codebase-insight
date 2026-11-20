@@ -9,6 +9,7 @@ import { shortSha } from '../../lib/indexingModel.js';
 import { privacyModeFromState } from '../../lib/privacyModel.js';
 import { providerIndicator } from '../../lib/providerIndicatorModel.js';
 import { fetchProviderSettings } from '../../data/insightData.js';
+import { isMacPlatform, navTooltip, navigate } from '../../lib/navControls.js';
 import OmTooltip from '../ds/OmTooltip.vue';
 import logoUrl from '../../assets/logo.svg';
 
@@ -58,6 +59,14 @@ const help = useHelpStore();
 // The repo name opens Repository Settings for that repo (epic 15 §14).
 const openRepoSettings = () => store.openRepoSettings();
 const win = (action) => window.insight?.window?.[action]?.();
+// Epic 23 FR-156: Back / Forward, disabled (35% opacity) when there is nowhere
+// to go; the tooltip names the destination screen and the shortcut.
+const mac = isMacPlatform();
+const navButtons = computed(() => [
+  { dir: 'back', attr: 'data-nav-back', icon: 'arrow-left', enabled: store.canBack, tip: navTooltip('back', store.backScreen, mac) },
+  { dir: 'forward', attr: 'data-nav-forward', icon: 'arrow-right', enabled: store.canForward, tip: navTooltip('forward', store.forwardScreen, mac) },
+]);
+const onNav = (dir) => navigate(store, dir);
 </script>
 
 <template>
@@ -65,6 +74,9 @@ const win = (action) => window.insight?.window?.[action]?.();
     <div style="display:flex;align-items:center;gap:8px;font-size:12px;font-weight:500;letter-spacing:.5px;white-space:nowrap">
       <img :src="logoUrl" alt="" style="width:16px;height:16px;display:block">
       <span>Codebase Insight</span>
+    </div>
+    <div data-nav-buttons class="app-no-drag" style="display:flex;align-items:center;gap:2px;margin-left:-4px">
+      <button v-for="b in navButtons" :key="b.dir" type="button" v-bind="{ [b.attr]: '' }" :disabled="!b.enabled" :title="b.tip" :aria-label="b.tip" @click="onNav(b.dir)" v-hover="b.enabled ? 'background:rgba(255,255,255,.13)' : ''" :style="{ width: '22px', height: '22px', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0, borderRadius: '4px', border: '1px solid transparent', background: 'transparent', cursor: b.enabled ? 'pointer' : 'default', fontFamily: 'inherit', fontSize: '.9rem', lineHeight: 1, color: 'rgba(255,255,255,.75)', opacity: b.enabled ? 1 : 0.35 }"><span :class="'mdi mdi-' + b.icon"></span></button>
     </div>
     <template v-if="hasRepo">
       <div style="width:1px;height:14px;background:rgba(255,255,255,.2)"></div>

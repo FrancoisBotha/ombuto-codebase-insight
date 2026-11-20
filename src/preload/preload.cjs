@@ -147,6 +147,7 @@ const IPC = {
   REPORT_MODEL: 'report:model',
   REPORT_SETTINGS_GET: 'report:settings:get',
   REPORT_SETTINGS_SET: 'report:settings:set',
+  NAV_COMMAND_EVENT: 'nav:command',
 };
 
 /**
@@ -423,6 +424,8 @@ const IPC = {
  *   cancel: (requestId: string) => Promise<boolean>,
  *   onEvent: (callback: (event: object) => void) => () => void,
  * }} help  In-app help (epic 21 HELP-007, HELP-008): the bounded screen summary (sends nothing) and the help chatbot
+ * @property {{ onCommand: (callback: (dir: 'back'|'forward') => void) => () => void }} nav
+ *           Back / Forward app-commands (mouse side buttons) forwarded by main (epic 23 NAV-002)
  * @property {{
  *   settings: () => Promise<GuardSettings>,
  *   setSettings: (patch: Partial<GuardSettings>) => Promise<{ ok: true, settings: GuardSettings } | { ok: false, code: string, message: string }>,
@@ -803,6 +806,11 @@ const api = {
     model: (options) => ipcRenderer.invoke(IPC.REPORT_MODEL, options ?? null),
     settings: () => ipcRenderer.invoke(IPC.REPORT_SETTINGS_GET),
     setSettings: (patch) => ipcRenderer.invoke(IPC.REPORT_SETTINGS_SET, patch),
+  },
+  // Back / Forward (epic 23 NAV-002): main forwards the window's app-command
+  // browser-backward / browser-forward as 'back' / 'forward'.
+  nav: {
+    onCommand: (callback) => subscribe(IPC.NAV_COMMAND_EVENT, callback),
   },
 };
 

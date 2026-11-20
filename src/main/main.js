@@ -77,6 +77,7 @@ import { createGuardHandlers } from './ai/guard/guardIpc.js';
 import { createCliHandlers } from './ai/cliIpc.js';
 import { detectClis } from './ai/providers/cli/cliDetect.js';
 import { createHelpHandlers } from './help/helpIpc.js';
+import { attachNavCommands } from './navCommands.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const devServerUrl = process.env.VITE_DEV_SERVER_URL;
@@ -203,6 +204,8 @@ function createWindow() {
   });
 
   win.once('ready-to-show', () => win.show());
+  // Epic 23 NAV-002: mouse back / forward buttons arrive as app-commands on Windows.
+  attachNavCommands(win);
 
   if (devServerUrl) {
     win.loadURL(devServerUrl);

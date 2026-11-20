@@ -468,6 +468,11 @@
 //   REPORT_SETTINGS_GET → the open repo's { sections, includeNames } (electron-store keyed by repoId; every
 //                     section but the narrative, names hidden, when unset), or null with no repo open
 //   REPORT_SETTINGS_SET ({ sections?, includeNames? }) → { ok: true, settings } | { ok: false, message }
+//
+// Epic 23 channel (NAV-002):
+//   NAV_COMMAND_EVENT main → the window: 'back' | 'forward' when the BrowserWindow emits the app-command
+//                     browser-backward / browser-forward (mouse side buttons on Windows). The renderer runs Back /
+//                     Forward, pairing it with the DOM mouse event of the same press so it is handled once (FR-156)
 export const IPC = Object.freeze({
   APP_INFO: 'app:info',
   WINDOW_MINIMIZE: 'window:minimize',
@@ -608,6 +613,7 @@ export const IPC = Object.freeze({
   REPORT_MODEL: 'report:model',
   REPORT_SETTINGS_GET: 'report:settings:get',
   REPORT_SETTINGS_SET: 'report:settings:set',
+  NAV_COMMAND_EVENT: 'nav:command',
 });
 
 // Messages between main and the pipeline worker (utilityProcess).

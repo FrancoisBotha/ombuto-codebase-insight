@@ -13,6 +13,7 @@ import { OPEN_HELP_EVENT } from './lib/helpEvents.js';
 import { formatRelative } from './lib/indexingModel.js';
 import { NAV } from './lib/constants.js';
 import { palItems } from './lib/palette.js';
+import { navShortcut, isTypingTarget, isMacPlatform, navigate, createNavDispatcher } from './lib/navControls.js';
 import { EXPLAIN_REQUEST, isExplainShortcut } from './lib/explainModel.js';
 import { loadThresholds } from './data/insightData.js';
 import TitleBar from './components/shell/TitleBar.vue';
@@ -82,12 +83,22 @@ function onKey(e) {
   if (mod && k === 'k') { e.preventDefault(); store.setState((s) => ({ pal: !s.pal, q: '', pi: 0 })); return; }
   // FR-144: F1 and Ctrl/Cmd+/ toggle the help panel on every screen, Welcome included.
   if (isHelpShortcut(e)) { e.preventDefault(); help.toggle(); return; }
+  // Epic 23 FR-156: Alt+Left / Alt+Right (Cmd+[ / Cmd+] on macOS).
+  const navDir = navShortcut(e, isMacPlatform());
   if (S.pal) {
+    // Back closes the palette instead of navigating, as Esc does (also from its own search input).
+    if (navDir === 'back') { e.preventDefault(); store.setState({ pal: false }); return; }
     const items = palItems(store).filter((i) => !i.header);
     if (e.key === 'Escape') store.setState({ pal: false });
     else if (e.key === 'ArrowDown') { e.preventDefault(); store.setState((s) => ({ pi: Math.min(items.length - 1, s.pi + 1) })); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); store.setState((s) => ({ pi: Math.max(0, s.pi - 1) })); }
     else if (e.key === 'Enter') { const it = items[S.pi]; it && it.run(); }
+    return;
+  }
+  // Ignored while typing in a text input or textarea (Alt+arrows move the caret there).
+  // Back closes Repository Settings or the export menu first (navControls.navigate).
+  if (navDir) {
+    if (!isTypingTarget(e.target)) { e.preventDefault(); navigate(store, navDir); }
     return;
   }
   if (e.key === 'Escape' && S.rset) { store.closeRepoSettings(); return; }
@@ -114,6 +125,19 @@ function onKey(e) {
   if (mod && k === 'r') { e.preventDefault(); repoStore.reanalyse(); }
 }
 
+// Epic 23 FR-156: mouse buttons 4/5 (DOM buttons 3/4). On Windows the same
+// press also arrives from main as an app-command; the dispatcher pairs the two
+// so one press navigates once.
+const navDispatch = createNavDispatcher((dir) => navigate(store, dir));
+const MOUSE_NAV = { 3: 'back', 4: 'forward' };
+function onMouseUp(e) {
+  const dir = MOUSE_NAV[e.button];
+  if (!dir) return;
+  e.preventDefault();
+  navDispatch.fromMouse(dir);
+}
+let offNavCommand = null;
+
 onMounted(() => {
   appStore.loadAppInfo();
   repoStore.start();
@@ -125,11 +149,18 @@ onMounted(() => {
   help.load();
   window.addEventListener('keydown', onKey);
   window.addEventListener(OPEN_HELP_EVENT, onOpenHelp);
+  window.addEventListener('mouseup', onMouseUp);
+  offNavCommand = window.insight?.nav?.onCommand?.((dir) => {
+    if (dir === 'back' || dir === 'forward') navDispatch.fromAppCommand(dir);
+  }) || null;
 });
 onBeforeUnmount(() => {
   repoStore.stop();
   window.removeEventListener('keydown', onKey);
   window.removeEventListener(OPEN_HELP_EVENT, onOpenHelp);
+  window.removeEventListener('mouseup', onMouseUp);
+  offNavCommand?.();
+  offNavCommand = null;
 });
 </script>
 
