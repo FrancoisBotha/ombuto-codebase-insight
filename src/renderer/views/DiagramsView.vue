@@ -91,6 +91,16 @@
 // the full signature and its consumers on hover) and one box per consuming
 // module linked to it. Clicking a symbol opens its definition line in Files;
 // it exports like any Epic 17 diagram.
+//
+// State machines (STAPI-004, epic 20 FR-138; src/renderer/lib/stateDiagramViewModel.js):
+// the gallery's State machines group lists one card per machine
+// (diagrams:list stateGroups); an inferred machine's card reads "Computed ·
+// inferred" and has a dashed border. The graph renderer draws a filled start
+// dot, rounded state boxes and labelled transition arrows; states with no
+// incoming or outgoing transitions get a coloured border and a badge; an
+// inferred machine has dashed states and transitions, "· inferred" in the
+// header pill and "inferred from N assignments" in the footer. Clicking a
+// transition opens its line in Files; it exports like any Epic 17 diagram.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
@@ -122,6 +132,7 @@ import { CALL_DIAGRAM_LABELS, callGraphDepth, isCallDiagramType } from '../../sh
 import { requestFlowGroup, callFooterNotes, CALL_EDGE_LEGEND, CALL_DEPTH_CHOICES } from '../lib/callDiagramViewModel.js';
 import { testMapGroup, testMapLegend, TEST_MAP_NOTE } from '../lib/testMapViewModel.js';
 import { moduleApiGroup } from '../lib/moduleApiViewModel.js';
+import { stateMachineGroup, stateTypeLabel } from '../lib/stateDiagramViewModel.js';
 
 const store = useInsightStore();
 const S = store.state;
@@ -171,11 +182,13 @@ onBeforeUnmount(() => privacy.stop());
 
 // The Request flows group (CALLG-008): after the computed types, only when main reports call groups.
 const routeGroup = computed(() => requestFlowGroup(list.value, selectedKey.value));
-// The Test map group (STAPI-005): after Request flows, only when main reports test groups.
+// The State machines group (STAPI-004): after Request flows, only when main reports state groups.
+const stateGroup = computed(() => stateMachineGroup(list.value, selectedKey.value));
+// The Test map group (STAPI-005): after State machines, only when main reports test groups.
 const testGroup = computed(() => testMapGroup(list.value, selectedKey.value));
 // The Module API group (STAPI-006): after the test map, only when main reports API groups.
 const apiGroup = computed(() => moduleApiGroup(list.value, selectedKey.value));
-const computedGroups = computed(() => [...galleryGroups(list.value, selectedKey.value), ...[routeGroup.value, testGroup.value, apiGroup.value].filter(Boolean)]);
+const computedGroups = computed(() => [...galleryGroups(list.value, selectedKey.value), ...[routeGroup.value, stateGroup.value, testGroup.value, apiGroup.value].filter(Boolean)]);
 // The AI-assisted group (AIDIAG-006): last, only when main reports AI types.
 const aiGroup = computed(() => aiGalleryGroup(list.value, ai.recent, S.diagram));
 const groups = computed(() => (aiGroup.value ? [...computedGroups.value, aiGroup.value] : computedGroups.value));
@@ -186,6 +199,7 @@ const selectedKey = computed(() => {
   const cards = [
     ...galleryGroups(list.value, null).flatMap((g) => g.cards),
     ...(requestFlowGroup(list.value, null)?.cards ?? []),
+    ...(stateMachineGroup(list.value, null)?.cards ?? []),
     ...(testMapGroup(list.value, null)?.cards ?? []),
     ...(moduleApiGroup(list.value, null)?.cards ?? []),
   ];
@@ -197,6 +211,7 @@ const isEmpty = computed(
     !openedCard.value &&
     !hasAnyDiagram(list.value) &&
     !(routeGroup.value?.cards.length) &&
+    !(stateGroup.value?.cards.length) &&
     !(testGroup.value?.cards.length) &&
     !(apiGroup.value?.cards.length) &&
     !(aiGroup.value?.cards.length),
@@ -357,7 +372,8 @@ const header = computed(() => {
   }
   return {
     title: m?.title ?? c?.title ?? 'Diagrams',
-    type: type ? DIAGRAM_LABELS[type] ?? CALL_DIAGRAM_LABELS[type] ?? type : '',
+    // A state machine's pill says when it is inferred (STAPI-004).
+    type: type === 'state_machine' ? stateTypeLabel(m) : type ? DIAGRAM_LABELS[type] ?? CALL_DIAGRAM_LABELS[type] ?? type : '',
     source: m?.source ?? c?.source ?? '',
     sha,
   };
@@ -640,8 +656,8 @@ const narrowScope = () => openGenerate(model.value ? { type: model.value.type, s
             </div>
           </div>
           <div
-            v-for="c in g.cards.filter((x) => !x.route)" :key="c.key" data-test="dg-card" :data-ai="c.ai ? 'true' : null" @click="pick(c)" v-hover="c.ai ? 'border-color:var(--ai)' : 'border-color:var(--om-border-hover)'"
-            :style="{ border: (c.ai ? '1px dashed ' : '1px solid ') + (c.selected ? (c.ai ? 'var(--ai)' : 'var(--om-mint)') : (c.ai ? 'var(--ai-line)' : 'var(--om-border)')), background: c.ai ? 'var(--ai-bg)' : c.selected ? 'var(--om-card-raised)' : 'var(--om-card)', borderRadius: '6px', padding: '10px', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: '8px', transition: 'border-color .15s' }"
+            v-for="c in g.cards.filter((x) => !x.route)" :key="c.key" data-test="dg-card" :data-ai="c.ai ? 'true' : null" :data-inferred="c.inferred ? 'true' : null" @click="pick(c)" v-hover="c.ai ? 'border-color:var(--ai)' : 'border-color:var(--om-border-hover)'"
+            :style="{ border: (c.ai || c.inferred ? '1px dashed ' : '1px solid ') + (c.selected ? (c.ai ? 'var(--ai)' : 'var(--om-mint)') : (c.ai ? 'var(--ai-line)' : 'var(--om-border)')), background: c.ai ? 'var(--ai-bg)' : c.selected ? 'var(--om-card-raised)' : 'var(--om-card)', borderRadius: '6px', padding: '10px', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: '8px', transition: 'border-color .15s' }"
           >
             <div style="height:54px;border-radius:4px;background:var(--om-inset);display:flex;align-items:center;justify-content:center"><span :class="'mdi ' + c.thumb" :style="{ fontSize: '1.4rem', color: c.ai ? 'var(--ai)' : 'var(--om-text-muted)' }"></span></div>
             <div style="display:flex;flex-direction:column;gap:2px;min-width:0">
@@ -812,7 +828,7 @@ const narrowScope = () => openGenerate(model.value ? { type: model.value.type, s
                     <g
                       v-for="e in graphView.edges" :key="e.id" data-test="dg-edge" :data-id="e.id" :data-kind="e.kind"
                       :data-cycle="String(e.inCycle)" :data-no-import="String(e.noImport)" :data-direction="e.direction || null"
-                      :data-resolution="e.resolution || null" @click="e.source && openEdge(e)" :style="{ cursor: e.source ? 'pointer' : 'default' }"
+                      :data-resolution="e.resolution || null" :data-inferred="e.inferred === undefined ? null : String(e.inferred)" @click="e.source && openEdge(e)" :style="{ cursor: e.source ? 'pointer' : 'default' }"
                     >
                       <title>{{ e.title }}</title>
                       <path
@@ -827,16 +843,20 @@ const narrowScope = () => openGenerate(model.value ? { type: model.value.type, s
                       >{{ e.tag ? e.tag + ' · ' + e.label : e.label }}</text>
                     </g>
                     <g
-                      v-for="n in graphView.nodes" :key="n.id" data-test="dg-node" :data-id="n.id" :data-tone="n.tone"
+                      v-for="n in graphView.nodes" :key="n.id" data-test="dg-node" :data-id="n.id" :data-tone="n.tone" :data-kind="n.kind || null" :data-flag="n.flag || null"
                       :data-direct="n.isDirect === null ? null : String(n.isDirect)"
                       @click.stop="openNode(n.id)" :style="{ cursor: n.clickable ? 'pointer' : 'default' }"
                     >
                       <title>{{ n.title }}</title>
-                      <rect :x="n.x" :y="n.y" :width="n.w" :height="n.h" rx="6" :stroke-dasharray="n.dash || null" :style="{ fill: n.fill, stroke: n.stroke, strokeWidth: n.tone === 'default' ? 1 : 1.6 }" />
-                      <text data-test="dg-node-label" :x="n.x + n.w / 2" :y="n.y + (n.sub || n.badges.length ? 15 : 22)" text-anchor="middle" style="font-family:var(--font-mono);font-size:11px;fill:var(--om-text-strong)">{{ n.label }}</text>
-                      <text v-if="n.sub || n.badges.length" :x="n.x + n.w / 2" :y="n.y + 29" text-anchor="middle" style="font-family:var(--font-mono);font-size:9px;fill:var(--om-text-muted)">
-                        <tspan v-for="b in n.badges" :key="b.text" data-test="dg-node-badge" :style="{ fontWeight: 700, fill: b.tone === 'red' ? 'var(--om-danger)' : 'var(--om-tone-yellow-fg)' }">{{ b.text }} </tspan><tspan v-if="n.sub">{{ n.sub }}</tspan>
-                      </text>
+                      <!-- A state machine's start dot (STAPI-004). -->
+                      <circle v-if="n.shape === 'dot'" data-test="dg-state-start" :cx="n.x + n.w / 2" :cy="n.y + n.h / 2" :r="Math.min(n.w, n.h) / 2" :style="{ fill: n.fill }" />
+                      <template v-else>
+                        <rect :x="n.x" :y="n.y" :width="n.w" :height="n.h" :rx="n.rx" :stroke-dasharray="n.dash || null" :style="{ fill: n.fill, stroke: n.stroke, strokeWidth: n.tone === 'default' ? 1 : 1.6 }" />
+                        <text data-test="dg-node-label" :x="n.x + n.w / 2" :y="n.y + (n.sub || n.badges.length ? 15 : 22)" text-anchor="middle" style="font-family:var(--font-mono);font-size:11px;fill:var(--om-text-strong)">{{ n.label }}</text>
+                        <text v-if="n.sub || n.badges.length" :x="n.x + n.w / 2" :y="n.y + 29" text-anchor="middle" style="font-family:var(--font-mono);font-size:9px;fill:var(--om-text-muted)">
+                          <tspan v-for="b in n.badges" :key="b.text" data-test="dg-node-badge" :style="{ fontWeight: 700, fill: b.tone === 'red' ? 'var(--om-danger)' : 'var(--om-tone-yellow-fg)' }">{{ b.text }} </tspan><tspan v-if="n.sub">{{ n.sub }}</tspan>
+                        </text>
+                      </template>
                     </g>
                   </template>
                   <template v-if="seqView">

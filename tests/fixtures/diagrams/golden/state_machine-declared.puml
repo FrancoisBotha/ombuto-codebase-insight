@@ -1,0 +1,18 @@
+@startuml
+title order state machine
+' note: 1 state with no incoming or outgoing transitions
+' note: 2 states with no outgoing transitions
+hide empty description
+skinparam stateBorderColor<<isolated>> #c0392b
+skinparam stateBorderColor<<no outgoing>> #b7791f
+state "pending" as S1
+state "paid" as S2
+state "shipped" as S3 <<no outgoing>>
+state "cancelled" as S4 <<no outgoing>>
+state "archived" as S5 <<isolated>>
+[*] --> S1
+S1 --> S2 : PAY
+S1 --> S4 : CANCEL
+S2 --> S3 : SHIP
+S2 --> S4 : REFUND
+@enduml

@@ -1,0 +1,16 @@
+@startuml
+title OrderStatus.status state machine
+' note: inferred from 4 assignments
+' note: 1 state with no incoming or outgoing transitions
+hide empty description
+skinparam stateBorderColor<<isolated>> #c0392b
+state "NEW" as S1
+state "PAID" as S2
+state "SHIPPED" as S3
+state "LOST" as S4 <<isolated>>
+S1 -[dashed]-> S2 : pay
+S2 -[dashed]-> S3 : ship
+S2 -[dashed]-> S1 : reopen
+S3 -[dashed]-> S2
+note right of S1 : inferred from 4 assignments
+@enduml

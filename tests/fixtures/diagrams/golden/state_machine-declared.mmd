@@ -1,0 +1,20 @@
+---
+title: "order state machine"
+---
+stateDiagram-v2
+  %% note: 1 state with no incoming or outgoing transitions
+  %% note: 2 states with no outgoing transitions
+  state "pending" as s1
+  state "paid" as s2
+  state "shipped" as s3
+  state "cancelled" as s4
+  state "archived" as s5
+  [*] --> s1
+  s1 --> s2 : PAY
+  s1 --> s4 : CANCEL
+  s2 --> s3 : SHIP
+  s2 --> s4 : REFUND
+  classDef isolated stroke:#c0392b,stroke-width:2px,stroke-dasharray:4 2
+  class s5 isolated
+  classDef nooutgoing stroke:#b7791f,stroke-width:2px
+  class s3,s4 nooutgoing

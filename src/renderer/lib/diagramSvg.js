@@ -1,7 +1,8 @@
 // Standalone SVG and 2x PNG for the diagram exports (CDIAG-011, epic 17
 // FR-117, NFR-032). diagramSvg draws the same view models the canvas draws
-// (boxDiagramModel, graphDiagramModel, gitDiagramModel, and
-// sequenceDiagramModel for request flows, CALLG-006) as one self-contained
+// (boxDiagramModel, graphDiagramModel (with the state machine start dot and
+// rounded states, STAPI-004), gitDiagramModel, and sequenceDiagramModel for
+// request flows, CALLG-006) as one self-contained
 // SVG document: theme colours are resolved from the CSS variables to plain
 // colours, the drawing is not zoomed or panned, and it references nothing
 // outside itself (no fonts, images, links or stylesheets), so opening,
@@ -233,7 +234,13 @@ function graphBody(view, paint, font) {
   }
   for (const nd of view.nodes) {
     const parts = [title(nd.title)];
-    parts.push(el('rect', { x: nd.x, y: nd.y, width: nd.w, height: nd.h, rx: 6, fill: paint(nd.fill), stroke: paint(nd.stroke), 'stroke-width': nd.tone === 'default' ? 1 : 1.6, 'stroke-dasharray': nd.dash || null }));
+    // A state machine's start dot (STAPI-004).
+    if (nd.shape === 'dot') {
+      parts.push(el('circle', { cx: nd.x + nd.w / 2, cy: nd.y + nd.h / 2, r: Math.min(nd.w, nd.h) / 2, fill: paint(nd.fill) }));
+      out.push(`<g>${parts.join('')}</g>`);
+      continue;
+    }
+    parts.push(el('rect', { x: nd.x, y: nd.y, width: nd.w, height: nd.h, rx: nd.rx ?? 6, fill: paint(nd.fill), stroke: paint(nd.stroke), 'stroke-width': nd.tone === 'default' ? 1 : 1.6, 'stroke-dasharray': nd.dash || null }));
     const twoLines = nd.sub || nd.badges.length;
     parts.push(el('text', { x: nd.x + nd.w / 2, y: nd.y + (twoLines ? 15 : 22), 'text-anchor': 'middle', 'font-family': font, 'font-size': 11, fill: strong }, escapeXml(nd.label)));
     if (twoLines) {

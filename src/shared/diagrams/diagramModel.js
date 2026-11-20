@@ -56,7 +56,8 @@
 //     kind        foreign_key | extends | implements | association |
 //                 depends_on | volume | network | selector | backend | config |
 //                 imports | cochange | direct | transitive | parent | merge
-//                 | calls | external (call graph, CALLG-007)
+//                 | calls | external (call graph, CALLG-007) | initial |
+//                 transition (state machine, STAPI-004)
 //
 // Commit (git graph), newest first:
 //   { id, sha, shortSha, parents, subject, authorName, committedAt, isMerge, refs }
@@ -103,9 +104,11 @@ export const DIAGRAM_TYPES = Object.freeze([
  * diagrams:list callGroups rather than in DIAGRAM_TYPES (callDiagramModel.js);
  * test_map (STAPI-005): an Epic 20 graph model built by
  * src/main/diagrams/builders/testMap.js, listed under diagrams:list
- * testGroups (testMapModel.js); and module_api (STAPI-006): an Epic 20 box
+ * testGroups (testMapModel.js); module_api (STAPI-006): an Epic 20 box
  * model built by src/main/diagrams/builders/moduleApi.js, listed under
- * diagrams:list apiGroups (moduleApiModel.js).
+ * diagrams:list apiGroups (moduleApiModel.js); and state_machine (STAPI-004):
+ * an Epic 20 graph model built by src/main/diagrams/builders/stateMachine.js,
+ * listed under diagrams:list stateGroups (stateMachineModel.js).
  */
 export const DIAGRAM_KIND = Object.freeze({
   erd: 'box',
@@ -119,6 +122,7 @@ export const DIAGRAM_KIND = Object.freeze({
   call_graph: 'graph',
   test_map: 'graph',
   module_api: 'box',
+  state_machine: 'graph',
 });
 
 /** Gallery labels per type. */
@@ -134,6 +138,7 @@ export const DIAGRAM_LABELS = Object.freeze({
   call_graph: 'Call graph',
   test_map: 'Test map',
   module_api: 'Module API',
+  state_machine: 'State machine',
 });
 
 export const SCOPE_KINDS = Object.freeze(['repo', 'module', 'folder', 'file', 'lockfile', 'range']);

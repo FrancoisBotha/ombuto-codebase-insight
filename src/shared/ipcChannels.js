@@ -353,6 +353,13 @@
 //   DIAGRAMS_GET      also takes 'module_api' (scope { kind: 'module', path }, required; options limit):
 //                     the module's exported symbols with kind and signature, and its consuming modules,
 //                     see src/shared/diagrams/moduleApiModel.js                             (FR-141)
+//   DIAGRAMS_LIST     also answers stateGroups (epic 20 STAPI-004, src/main/diagrams/stateDiagrams.js):
+//                     [{ type ('state_machine'), label, kind ('graph'), stage, scopes, available, reason,
+//                     diagrams }] (one card per metric_state_machine row: inferred, counts { states,
+//                     transitions })
+//   DIAGRAMS_GET      also takes 'state_machine' (scope { kind: 'machine', path, name, line? }, required;
+//                     options limit): the machine's states and transitions, see
+//                     src/shared/diagrams/stateMachineModel.js                              (FR-138)
 //   DIAGRAMS_EXPORT   ({ format ('mmd'|'puml'|'svg'|'png'), fileName, data (text, or PNG bytes) }) → a
 //                     native save dialog in main at <repo>-<diagram>-<short sha>.<ext>, then the file is
 //                     written: { ok: true, path } | { ok: false, canceled, error? }. The renderer builds

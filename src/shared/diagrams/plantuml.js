@@ -25,6 +25,13 @@
 //                             symbol ('+name(params) : return', '+name :
 //                             type'), signatures cut to SIGNATURE_MAX;
 //                             consumers as <<consumer>> classes, ..> 'uses N'.
+//   state_machine             state diagram (STAPI-004): 'state "name" as S1'
+//                             (flagged states with an <<isolated>> / <<no
+//                             incoming>> / <<no outgoing>> stereotype and a
+//                             coloured border), [*] --> the initial state,
+//                             labelled transitions, dashed -[dashed]-> and an
+//                             "inferred from N assignments" note for an
+//                             inferred machine.
 // Repo text is escaped by diagramText.js (NFR-032) and never used as an
 // identifier. Comments (') carry the unavailable reason and the
 // completeness notes. Pure, deterministic; no dependencies.
@@ -50,6 +57,7 @@ import {
 } from './diagramText.js';
 import { SEQUENCE_TYPES, isSequenceDiagram, readSequence, sequenceSegments, messageNumber } from './sequenceModel.js';
 import { apiMember } from './moduleApiModel.js';
+import { readStateMachine, START_NODE_ID, STATE_FLAG_STYLES } from './stateMachineModel.js';
 
 /** Why the git graph cannot be exported as PlantUML (FR-117). */
 export const PLANTUML_GIT_REASON = 'PlantUML has no git graph diagram. Export the Mermaid source instead.';
@@ -165,6 +173,32 @@ function moduleApiDiagram(model, o) {
   return lines;
 }
 
+// --- state diagram (STAPI-004, FR-138) --------------------------------------------
+
+function stateDiagram(model, o) {
+  const lines = header(model, o, ['hide empty description']);
+  const sm = readStateMachine(model);
+  const ids = idMap(sm.states, 'S');
+  const ends = new Map(ids);
+  if (sm.start) ends.set(START_NODE_ID, '[*]');
+  const present = new Set(sm.states.map((s) => s.attrs?.flag));
+  for (const [flag, style] of Object.entries(STATE_FLAG_STYLES)) {
+    if (present.has(flag)) lines.push(`skinparam stateBorderColor<<${style.stereotype}>> ${style.stroke}`);
+  }
+  for (const s of sm.states) {
+    const style = STATE_FLAG_STYLES[s.attrs?.flag];
+    lines.push(`state "${label(s.label)}" as ${ids.get(s.id)}${style ? stereotype(style.stereotype) : ''}`);
+  }
+  for (const e of [...edgesBetween(sm.initial, ends), ...sm.transitions.filter((x) => ends.has(x.from) && ends.has(x.to))]) {
+    const text = t(e.label);
+    const arrow = e.attrs?.inferred === true ? '-[dashed]->' : '-->';
+    lines.push(`${ends.get(e.from)} ${arrow} ${ends.get(e.to)}${text !== '' ? ` : ${text}` : ''}`);
+  }
+  const first = sm.states.find((s) => s.kind === 'state') ?? sm.states[0];
+  if (sm.note && first) lines.push(`note right of ${ids.get(first.id)} : ${t(sm.note)}`);
+  return lines;
+}
+
 // --- component ---------------------------------------------------------------------
 
 const PLANTUML_ARROWS = { solid: '-->', dotted: '..>', line: '--', 'dotted-line': '..', cycle: '-[#c0392b]->' };
@@ -235,7 +269,7 @@ function sequenceDiagram(model, o) {
 
 // --- entry point -------------------------------------------------------------------
 
-const GENERATORS = { erd: entityDiagram, class: classDiagram, module_api: moduleApiDiagram };
+const GENERATORS = { erd: entityDiagram, class: classDiagram, module_api: moduleApiDiagram, state_machine: stateDiagram };
 
 /**
  * PlantUML text for a diagram model, newline-terminated; null for a type

@@ -36,6 +36,11 @@
 // Epic 20 API types (STAPI-006, ./apiDiagrams.js): the list also carries
 // apiGroups (module_api: one card per module with exported symbols);
 // getDiagram takes 'module_api' with a module scope.
+//
+// Epic 20 state machines (STAPI-004, ./stateDiagrams.js): the list also
+// carries stateGroups (state_machine: one card per metric_state_machine row,
+// with the inferred flag and transition count); getDiagram takes
+// 'state_machine' with a machine scope { kind: 'machine', path, name, line? }.
 import {
   DIAGRAM_TYPES,
   DIAGRAM_KIND,
@@ -59,6 +64,8 @@ import { testMapBuilder } from './builders/testMap.js';
 import { TEST_DIAGRAM_TYPES, isTestDiagramType } from '../../shared/diagrams/testMapModel.js';
 import { isApiDiagramType, API_DIAGRAM_TYPES, API_TYPE_SCOPES } from '../../shared/diagrams/moduleApiModel.js';
 import { emptyApiGroups, listApiDiagrams, getApiDiagram } from './apiDiagrams.js';
+import { STATE_DIAGRAM_TYPES, isStateDiagramType, emptyStateDiagram } from '../../shared/diagrams/stateMachineModel.js';
+import { emptyStateGroups, listStateDiagrams, getStateDiagram, normaliseStateScope } from './stateDiagrams.js';
 
 const BUILDERS = Object.freeze({
   erd: erdBuilder,
@@ -109,6 +116,7 @@ export function emptyDiagramList(commitSha, reason = NO_DATA_REASON) {
     routes: [],
     testGroups: emptyTestGroups(reason),
     apiGroups: emptyApiGroups(reason),
+    stateGroups: emptyStateGroups(reason),
   };
 }
 
@@ -116,13 +124,14 @@ export function emptyDiagramList(commitSha, reason = NO_DATA_REASON) {
 export function unavailableDiagram(commitSha, type, scope, reason = NO_DATA_REASON) {
   requireType(type);
   if (isCallDiagramType(type)) return unavailableCallDiagram(commitSha, type, normaliseScope(type, scope), reason);
+  if (isStateDiagramType(type)) return emptyStateDiagram(commitSha, normaliseScope(type, scope), reason);
   return emptyDiagram(type, commitSha, normaliseScope(type, scope), reason);
 }
 
 export function requireType(type) {
   if (
     typeof type !== 'string' ||
-    !(DIAGRAM_TYPES.includes(type) || CALL_DIAGRAM_TYPES.includes(type) || isTestDiagramType(type) || API_DIAGRAM_TYPES.includes(type))
+    !(DIAGRAM_TYPES.includes(type) || CALL_DIAGRAM_TYPES.includes(type) || isTestDiagramType(type) || API_DIAGRAM_TYPES.includes(type) || STATE_DIAGRAM_TYPES.includes(type))
   ) {
     throw new TypeError(`diagrams: unknown diagram type ${JSON.stringify(type)}`);
   }
@@ -145,6 +154,7 @@ function normalisePath(path, kind) {
  */
 export function normaliseScope(type, scope) {
   if (isCallDiagramType(type)) return normaliseCallScope(type, scope);
+  if (isStateDiagramType(type)) return normaliseStateScope(type, scope);
   const allowed = isApiDiagramType(type) ? API_TYPE_SCOPES[type] : TYPE_SCOPES[type];
   if (scope === undefined || scope === null) {
     if (SCOPE_REQUIRED.has(type) || isApiDiagramType(type)) throw new TypeError(`diagrams: ${type} needs a scope (${allowed.join(', ')})`);
@@ -191,13 +201,14 @@ export function listDiagrams(db, commitSha) {
     ...listCallDiagrams(db, commitSha),
     testGroups: listTestGroups(db, commitSha),
     ...listApiDiagrams(db, commitSha),
+    ...listStateDiagrams(db, commitSha),
   };
 }
 
 /**
  * @param {import('better-sqlite3').Database} db
  * @param {string} commitSha
- * @param {string} type        one of DIAGRAM_TYPES, CALL_DIAGRAM_TYPES, TEST_DIAGRAM_TYPES or API_DIAGRAM_TYPES
+ * @param {string} type        one of DIAGRAM_TYPES, CALL_DIAGRAM_TYPES, TEST_DIAGRAM_TYPES, API_DIAGRAM_TYPES or STATE_DIAGRAM_TYPES
  * @param {object|null} [scope]
  * @param {{limit?: number, hops?: number, commits?: number}|null} [options]
  */
@@ -207,6 +218,7 @@ export function getDiagram(db, commitSha, type, scope = null, options = null) {
   const opts = normaliseOptions(options);
   if (isCallDiagramType(type)) return getCallDiagram(db, commitSha, type, s, opts);
   if (isApiDiagramType(type)) return getApiDiagram(db, commitSha, type, s, opts);
+  if (isStateDiagramType(type)) return getStateDiagram(db, commitSha, type, s, opts);
   const reason = typeReason(db, commitSha, type);
   if (reason) return emptyDiagram(type, commitSha, s, reason);
   const ctx = createDiagramContext(db, commitSha);

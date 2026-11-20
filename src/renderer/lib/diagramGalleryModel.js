@@ -58,14 +58,18 @@ export function countsText(type, counts) {
   }
 }
 
+/** Scope kinds whose key adds the name / method, route and line. */
+const NAMED_SCOPES = new Set(['function', 'route', 'machine']);
+
 /**
  * A stable key for a card: its type and scope. Function and route scopes
- * (Epic 19 call types, CALLG-008) add the name / method, route and line, so
- * two functions or routes in one file get different keys.
+ * (Epic 19 call types, CALLG-008) and state machine scopes (STAPI-004) add
+ * the name / method, route and line, so two functions, routes or machines in
+ * one file get different keys.
  */
 export function cardKey(type, scope) {
   const base = `${type}|${scope?.kind ?? ''}|${scope?.path ?? ''}|${scope?.from ?? ''}|${scope?.to ?? ''}`;
-  if (scope?.kind !== 'function' && scope?.kind !== 'route') return base;
+  if (!NAMED_SCOPES.has(scope?.kind)) return base;
   return `${base}|${scope.name ?? scope.method ?? ''}|${scope.route ?? ''}|${scope.line ?? ''}`;
 }
 

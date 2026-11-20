@@ -1,0 +1,17 @@
+---
+title: "OrderStatus.status state machine"
+---
+stateDiagram-v2
+  %% note: inferred from 4 assignments
+  %% note: 1 state with no incoming or outgoing transitions
+  state "NEW" as s1
+  state "PAID" as s2
+  state "SHIPPED" as s3
+  state "LOST" as s4
+  s1 --> s2 : pay
+  s2 --> s3 : ship
+  s2 --> s1 : reopen
+  s3 --> s2
+  note right of s1 : inferred from 4 assignments
+  classDef isolated stroke:#c0392b,stroke-width:2px,stroke-dasharray:4 2
+  class s4 isolated

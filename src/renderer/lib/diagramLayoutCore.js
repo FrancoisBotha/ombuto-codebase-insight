@@ -14,11 +14,13 @@
 // enters its target row on the west side, through fixed ports at the row
 // centres; if elkjs rejects the ports, the layout is retried box to box.
 //
-// Graph diagrams: layered, top to bottom, nodes sized for their labels.
+// Graph diagrams: layered, top to bottom, nodes sized for their labels; a
+// state machine's start node (STAPI-004) is a small square for its dot.
 //
 // Result: { kind, width, height, boxes | nodes: { [id]: {x, y, width, height} },
 //           edges: { [id]: { points: [{x, y}, ...] } } }
 import { BOX_WIDTH, HEADER_HEIGHT, ROW_HEIGHT, rowCentre } from './boxDiagramModel.js';
+import { START_DOT_SIZE } from './stateDiagramViewModel.js';
 
 const BOX_OPTIONS = Object.freeze({
   'elk.algorithm': 'layered',
@@ -64,7 +66,11 @@ export function diagramLayoutInput(model) {
   if (kind === 'graph') {
     return {
       kind,
-      nodes: (model.nodes ?? []).map((n) => ({ id: String(n.id), chars: String(n.label ?? n.id).length })),
+      nodes: (model.nodes ?? []).map((n) =>
+        model.type === 'state_machine' && n.kind === 'start'
+          ? { id: String(n.id), chars: 0, dot: true }
+          : { id: String(n.id), chars: String(n.label ?? n.id).length },
+      ),
       edges: (model.edges ?? []).map((e) => ({ id: String(e.id), from: String(e.from), to: String(e.to) })),
     };
   }
@@ -107,11 +113,11 @@ export function buildGraphElkGraph(input) {
   return {
     id: 'root',
     layoutOptions: { ...GRAPH_OPTIONS },
-    children: input.nodes.map((n, i) => ({
-      id: `n${i}`,
-      width: Math.min(GRAPH_NODE_MAX_W, Math.max(GRAPH_NODE_MIN_W, n.chars * 7 + 24)),
-      height: GRAPH_NODE_HEIGHT,
-    })),
+    children: input.nodes.map((n, i) =>
+      n.dot
+        ? { id: `n${i}`, width: START_DOT_SIZE, height: START_DOT_SIZE }
+        : { id: `n${i}`, width: Math.min(GRAPH_NODE_MAX_W, Math.max(GRAPH_NODE_MIN_W, n.chars * 7 + 24)), height: GRAPH_NODE_HEIGHT },
+    ),
     edges: input.edges
       .map((e, i) => (index.has(e.from) && index.has(e.to) ? { id: `e${i}`, sources: [`n${index.get(e.from)}`], targets: [`n${index.get(e.to)}`] } : null))
       .filter(Boolean),

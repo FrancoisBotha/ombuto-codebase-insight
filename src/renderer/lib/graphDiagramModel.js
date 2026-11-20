@@ -19,6 +19,10 @@
 //                         Code Quality missing-tests tones by status
 //                         (testMapViewModel.js), test links solid for an
 //                         import, dotted for a name match, labelled
+//   state machine         (STAPI-004, epic 20 FR-138) a filled start dot,
+//                         rounded state boxes, flagged states with a badge,
+//                         labelled transitions carrying their line, dashed
+//                         when inferred (stateDiagramViewModel.js)
 // nodeTarget(node) says what clicking a node opens: a module, a file, a
 // package or a function (null for a group or an external package).
 //
@@ -27,6 +31,7 @@
 import { clip, orthogonalPath } from './boxDiagramModel.js';
 import { CALL_EDGE_DASH, RESOLUTION_LABELS } from './callDiagramViewModel.js';
 import { testMapNodeStyle } from './testMapViewModel.js';
+import { stateNodeStyle, stateEdgeStyle, stateEdgeFacts } from './stateDiagramViewModel.js';
 
 /** Characters of a node label that fit (monospace, the widest elkjs node). */
 export const NODE_LABEL_CHARS = 34;
@@ -110,6 +115,8 @@ function nodeStyle(type, n) {
     }
   } else if (type === 'test_map') {
     return { badges, ...testMapNodeStyle(n) };
+  } else if (type === 'state_machine') {
+    return stateNodeStyle(n);
   } else if (type === 'call_graph') {
     if (a.external === true || n?.kind === 'external') {
       tone = 'external';
@@ -160,6 +167,7 @@ function edgeStyle(type, e, focusIds) {
   if (type === 'test_map') {
     return { ...base, dash: a.byImport === true ? CALL_EDGE_DASH.solid : CALL_EDGE_DASH.dotted, label: typeof e.label === 'string' ? oneLine(e.label, 24) : '' };
   }
+  if (type === 'state_machine') return stateEdgeStyle(e);
   if (type === 'call_graph') {
     const resolution = typeof a.resolution === 'string' ? a.resolution : e.kind === 'external' ? 'external' : 'name_only';
     const style = Object.hasOwn(CALL_EDGE_DASH, a.style) ? a.style : 'dotted';
@@ -250,6 +258,9 @@ export function buildGraphView(model, layout) {
       fill: st.fill ?? FILL[st.tone] ?? FILL.default,
       dash: st.dash,
       badges: st.badges,
+      shape: st.shape ?? 'box',
+      rx: st.rx ?? 6,
+      flag: st.flag ?? null,
       isDirect: type === 'package_tree' && n.kind === 'package' ? n.attrs?.isDirect === true : null,
       clickable: target !== null,
     });
@@ -263,8 +274,10 @@ export function buildGraphView(model, layout) {
     // AI-assisted diagrams (AIDIAG-006): the model-written edge label, one clipped line of plain text.
     if (ai && !st.label && e.label) st.label = oneLine(String(e.label), EDGE_LABEL_CHARS);
     const mid = midpoint(r.points);
-    const facts = [e.kind];
-    if (type === 'cochange') {
+    let facts = [e.kind];
+    if (type === 'state_machine') {
+      facts = stateEdgeFacts(e, st);
+    } else if (type === 'cochange') {
       const a = e.attrs ?? {};
       if (Number.isFinite(Number(a.coCommits))) facts.push(`${s(Number(a.coCommits), 'commit')} together`);
       if (st.label) facts.push(`confidence ${st.label}`);

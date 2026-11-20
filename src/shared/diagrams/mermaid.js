@@ -26,6 +26,12 @@
 //                             '+kind name'), signatures cut to SIGNATURE_MAX;
 //                             consumers as <<consumer>> classes listing the
 //                             symbols they use, linked ..> 'uses N'.
+//   state_machine             stateDiagram-v2 (STAPI-004): one state per
+//                             state ('state "name" as s1'), [*] --> the
+//                             initial state, transitions 's1 --> s2 : event'
+//                             (unlabelled for an unnamed function), an
+//                             "inferred from N assignments" note on an
+//                             inferred machine, flagged states as classes.
 // Repo text is escaped by diagramText.js (NFR-032) and never used as an
 // identifier. Comments carry the unavailable reason and the completeness
 // notes. Pure, deterministic; no dependencies (the mermaid library is not
@@ -55,6 +61,7 @@ import {
 } from './diagramText.js';
 import { SEQUENCE_TYPES, isSequenceDiagram, readSequence, sequenceSegments, messageNumber } from './sequenceModel.js';
 import { apiMember } from './moduleApiModel.js';
+import { readStateMachine, START_NODE_ID, STATE_FLAG_STYLES } from './stateMachineModel.js';
 
 const label = (v) => t(v, UNNAMED);
 
@@ -159,6 +166,29 @@ function moduleApiDiagram(model, o) {
   for (const e of edgesBetween(model.edges, ids)) {
     const n = formatNumber(e.weight);
     lines.push(`  ${ids.get(e.from)} ..> ${ids.get(e.to)} : uses${n !== '' ? ` ${n}` : ''}`);
+  }
+  return lines;
+}
+
+// --- stateDiagram-v2 (STAPI-004, FR-138) ------------------------------------------
+
+function stateDiagram(model, o) {
+  const lines = header(model, o, 'stateDiagram-v2');
+  const sm = readStateMachine(model);
+  const ids = idMap(sm.states, 's');
+  const ends = new Map(ids);
+  if (sm.start) ends.set(START_NODE_ID, '[*]');
+  for (const s of sm.states) lines.push(`  state "${label(s.label)}" as ${ids.get(s.id)}`);
+  for (const e of [...edgesBetween(sm.initial, ends), ...sm.transitions.filter((x) => ends.has(x.from) && ends.has(x.to))]) {
+    const text = t(e.label);
+    lines.push(`  ${ends.get(e.from)} --> ${ends.get(e.to)}${text !== '' ? ` : ${text}` : ''}`);
+  }
+  const first = sm.states.find((s) => s.kind === 'state') ?? sm.states[0];
+  if (sm.note && first) lines.push(`  note right of ${ids.get(first.id)} : ${t(sm.note)}`);
+  for (const [flag, style] of Object.entries(STATE_FLAG_STYLES)) {
+    const members = sm.states.filter((s) => s.attrs?.flag === flag).map((s) => ids.get(s.id));
+    if (members.length === 0) continue;
+    lines.push(`  classDef ${style.cls} stroke:${style.stroke},stroke-width:2px${flag === 'isolated' ? ',stroke-dasharray:4 2' : ''}`, `  class ${members.join(',')} ${style.cls}`);
   }
   return lines;
 }
@@ -301,7 +331,7 @@ function sequenceDiagram(model, o) {
 
 // --- entry point -------------------------------------------------------------------
 
-const GENERATORS = { erd, class: classDiagram, git_graph: gitGraph, module_api: moduleApiDiagram };
+const GENERATORS = { erd, class: classDiagram, git_graph: gitGraph, module_api: moduleApiDiagram, state_machine: stateDiagram };
 
 /**
  * Mermaid text for a diagram model, newline-terminated.
