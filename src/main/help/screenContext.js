@@ -1,0 +1,594 @@
+// Screen context builders (epic 21 HELP-007, NFR-042). For the help chatbot,
+// main builds a short, bounded plain-text summary of what a screen is showing
+// right now. It reads the same query modules the screen uses
+// (src/main/queries/*), never the DOM, and includes only data the screen
+// already shows.
+//
+// The renderer sends a small plain descriptor: { screen, selection?, tab?,
+// filters? } (screen: a SCREEN_IDS id; selection: the selected file or
+// module path; tab: the screen's tab key; filters: scalar filter values such
+// as the Hotspots metric or period). buildScreenContext answers
+// { screen, text, facts, truncated }:
+//   text       the summary: a title, then sections of header lines and
+//              "- " data rows (top N rows, most important first);
+//   facts      headline values as a flat object of scalars (commit, score, …);
+//   truncated  true when rows were left out to stay within the budget.
+//
+// The text is at most SCREEN_CONTEXT_MAX_TOKENS estimated tokens (the
+// retrieval estimate, about four characters per token). It is cut at whole
+// lines, never mid-row; a final "(… N more rows not shown)" line says how
+// many were left out. Screens without repo data (Welcome, Settings), and
+// Ask / Diagrams (whose content is not read from the query modules), return an
+// empty context. Building a context never sends anything anywhere.
+import { estimateTokens } from '../ai/retrieval.js';
+import { getReportOverview, getReportRisks, getTopHotspots } from '../queries/reportQueries.js';
+import { getHotspots, getFileHistory } from '../queries/historyQueries.js';
+import { getComplexity, getFileMetrics } from '../queries/complexityQueries.js';
+import { getInventory } from '../queries/inventoryQueries.js';
+import { getModuleGraph } from '../queries/moduleQueries.js';
+import { getQualityStats, getDuplication, getDeadCode, getSmells, getDocsTodos, getUntestedFiles } from '../queries/qualityQueries.js';
+import { getDependencySummary, getDependencies } from '../queries/dependencyQueries.js';
+import { getSecretFindings } from '../queries/secretQueries.js';
+import { getCommitStats, getCommitInsights, getCommitList } from '../queries/commitHistoryQueries.js';
+import { getRunStatus } from '../queries/repoQueries.js';
+
+/** NFR-042: the most estimated tokens a screen summary may take. */
+export const SCREEN_CONTEXT_MAX_TOKENS = 2000;
+
+/** Rows per list, matching what each screen shows first. */
+export const CONTEXT_LIMITS = Object.freeze({
+  overviewRisks: 10,
+  overviewHotspots: 6, // OverviewView TOP_LIMIT
+  hotspots: 10,
+  functions: 50,
+  modules: 10,
+  largestFiles: 10,
+  folders: 10,
+  languages: 8,
+  qualityRows: 20,
+  dependencies: 30,
+  secrets: 20,
+  commits: 15,
+  fileFunctions: 25,
+  fileCommits: 5,
+});
+
+const TITLES = Object.freeze({
+  overview: 'Overview',
+  report: 'Share Report',
+  indexing: 'Indexing',
+  inventory: 'Size & Inventory',
+  architecture: 'Architecture',
+  complexity: 'Complexity',
+  quality: 'Code Quality',
+  deps: 'Dependencies',
+  hotspots: 'Hotspots',
+  history: 'Commit History',
+  file: 'Files (file view)',
+});
+
+const MAX_TEXT = 500; // longest string kept from the descriptor
+
+// --- formatting ------------------------------------------------------------------------
+
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+const fmt = (v, digits = 1) => (isNum(v) ? String(Math.round(v * 10 ** digits) / 10 ** digits) : 'n/a');
+const pct = (share) => (isNum(share) ? `${Math.round(share * 100)}%` : 'n/a');
+const day = (seconds) => (isNum(seconds) ? new Date(seconds * 1000).toISOString().slice(0, 10) : 'n/a');
+const oneLine = (s, max = 160) => {
+  const t = String(s ?? '').replace(/\s+/g, ' ').trim();
+  return t.length > max ? `${t.slice(0, max - 1)}…` : t;
+};
+const orNa = (v) => (v === null || v === undefined || v === '' ? 'n/a' : v);
+
+// --- descriptor ------------------------------------------------------------------------
+
+const cleanString = (v) => (typeof v === 'string' && v.trim() !== '' ? v.slice(0, MAX_TEXT) : null);
+
+/**
+ * The renderer's descriptor as a plain { screen, selection, tab, filters }:
+ * strings only for screen / tab, a path string for selection (or an object's
+ * `path`), and only scalar filter values. Null when it is not an object with a
+ * screen string.
+ *
+ * @param {unknown} d
+ * @returns {{screen: string, selection: string|null, tab: string|null, filters: Record<string, string|number|boolean|null>}|null}
+ */
+export function normaliseDescriptor(d) {
+  if (!d || typeof d !== 'object' || Array.isArray(d)) return null;
+  const screen = cleanString(d.screen);
+  if (!screen) return null;
+  const sel = d.selection;
+  const selection = cleanString(sel) ?? (sel && typeof sel === 'object' ? cleanString(sel.path) : null);
+  const filters = {};
+  if (d.filters && typeof d.filters === 'object' && !Array.isArray(d.filters)) {
+    for (const [k, v] of Object.entries(d.filters)) {
+      if (typeof v === 'string') filters[k] = v.slice(0, MAX_TEXT);
+      else if (v === null || typeof v === 'boolean' || isNum(v)) filters[k] = v;
+    }
+  }
+  return { screen, selection, tab: cleanString(d.tab), filters };
+}
+
+/** The context of a screen with nothing to summarise. */
+export function emptyScreenContext(screen) {
+  return { screen: typeof screen === 'string' ? screen : null, text: '', facts: {}, truncated: false };
+}
+
+// --- rendering under the budget -----------------------------------------------------------
+
+/**
+ * Joins the title and blocks into text of at most `maxTokens` estimated
+ * tokens, adding whole lines in order (a block's heading and header lines,
+ * then its rows) and stopping at the first line that does not fit.
+ *
+ * @param {string} title
+ * @param {Array<{heading?: string|null, lines?: string[], rows?: string[]}>} blocks
+ * @param {number} maxTokens
+ */
+function render(title, blocks, maxTokens) {
+  const budget = maxTokens * 4; // estimateTokens(text) <= maxTokens  ⇔  text.length <= 4 * maxTokens
+  const totalRows = blocks.reduce((n, b) => n + (b.rows?.length ?? 0), 0);
+  const note = (n) => `(… ${n} more row${n === 1 ? '' : 's'} not shown)`;
+  const reserve = note(totalRows).length + 1;
+  const out = [];
+  let used = 0;
+  let rowsKept = 0;
+  let truncated = false;
+  const push = (line, room) => {
+    const cost = line.length + (out.length ? 1 : 0);
+    if (used + cost > room) return false;
+    out.push(line);
+    used += cost;
+    return true;
+  };
+
+  if (!push(`Screen: ${title}`, budget)) return { text: '', truncated: true };
+  outer: for (const b of blocks) {
+    const header = [...(b.heading ? ['', `## ${b.heading}`] : []), ...(b.lines ?? [])];
+    for (const line of header) {
+      if (!push(line, budget - reserve)) {
+        truncated = true;
+        break outer;
+      }
+    }
+    for (const row of b.rows ?? []) {
+      if (!push(row, budget - reserve)) {
+        truncated = true;
+        break outer;
+      }
+      rowsKept++;
+    }
+  }
+  if (truncated) push(note(totalRows - rowsKept), budget);
+  const text = out.join('\n');
+  return { text, truncated };
+}
+
+// --- builders ------------------------------------------------------------------------------
+// Each takes (db, commitSha, descriptor, options) and returns { facts, blocks }
+// or null (nothing to summarise: an empty context).
+
+function reportBuilder(db, sha) {
+  const o = getReportOverview(db, sha);
+  if (!o.available) {
+    return { facts: { commitSha: sha, available: false }, blocks: [{ lines: ['The report has not been generated for this commit yet.'] }] };
+  }
+  const s = o.summary;
+  const facts = {
+    commitSha: sha,
+    available: true,
+    healthScore: o.healthScore,
+    healthLabel: o.tone?.label ?? null,
+    provisional: o.provisional === true,
+    files: s.files,
+    loc: s.loc,
+    contributors: s.contributors,
+    commits: s.commits,
+  };
+  const languages = s.languages
+    .slice(0, CONTEXT_LIMITS.languages)
+    .map((l) => `${l.language} ${pct(l.share)}`)
+    .join(', ');
+  const summary = {
+    heading: 'Summary',
+    lines: [
+      `Health score: ${o.healthScore}/100${o.tone?.label ? ` (${o.tone.label})` : ''}${o.provisional ? ', provisional weights' : ''}`,
+      `Files ${s.files}, lines of code ${s.loc}, contributors ${s.contributors} (${orNa(s.activeContributors)} active), commits ${s.commits}, age ${orNa(s.ageDays)} days, import cycles ${s.cycles}`,
+      ...(languages ? [`Languages: ${languages}`] : []),
+      `Tests: ${s.coverage.testFiles} test files for ${s.coverage.sourceFiles} source files, ${s.coverage.untestedFiles} untested`,
+    ],
+  };
+  const subscores = {
+    heading: 'Sub-scores',
+    rows: o.subscores.map((x) => `- ${x.label}: ${x.status === 'analysed' ? `${fmt(x.score, 0)}/100` : 'not analysed'}`),
+  };
+  const { risks } = getReportRisks(db, sha, { limit: CONTEXT_LIMITS.overviewRisks });
+  const riskBlock = {
+    heading: 'Key risks',
+    lines: risks.length ? [] : ['No risks found.'],
+    rows: risks.map((r) => `- [${r.level}] ${oneLine(r.title)}${r.detail ? `: ${oneLine(r.detail)}` : ''}`),
+  };
+  const { hotspots, total } = getTopHotspots(db, sha, { limit: CONTEXT_LIMITS.overviewHotspots, treemapLimit: 1 });
+  const hotBlock = {
+    heading: 'Top hotspots',
+    lines: [`${total} ranked files`],
+    rows: hotspots.map(
+      (h) =>
+        `- ${h.rank}. ${h.path}: score ${fmt(h.score, 2)}, churn ${orNa(h.churnCommits)} commits, complexity ${orNa(h.complexitySum)}, bus factor ${orNa(h.busFactor)}, owner ${orNa(h.topOwnerName)}`,
+    ),
+  };
+  return { facts, blocks: [summary, subscores, riskBlock, hotBlock] };
+}
+
+function hotspotRow(f, metric) {
+  const owner = f.topOwnerName ? `${f.topOwnerName}${isNum(f.topOwnerShare) ? ` (${pct(f.topOwnerShare)})` : ''}` : 'n/a';
+  return `${f.path}: ${metric} ${fmt(f.metrics?.[metric], 2)}, churn ${orNa(f.churnCommits)} commits, complexity ${orNa(f.complexitySum)}, bus factor ${orNa(f.busFactor)}, owner ${owner}`;
+}
+
+function hotspotsBuilder(db, sha, d) {
+  const since = isNum(d.filters.since) ? d.filters.since : undefined;
+  const h = getHotspots(db, sha, { metric: d.filters.metric ?? undefined, since });
+  const facts = {
+    commitSha: sha,
+    metric: h.metric,
+    rankingSource: h.rankingSource,
+    historyAvailable: h.historyAvailable,
+    rankedFiles: h.files.length,
+    since: h.since,
+  };
+  const blocks = [];
+  const selected = d.selection ? h.files.find((f) => f.path === d.selection) : null;
+  if (selected) {
+    facts.selection = selected.path;
+    blocks.push({
+      heading: 'Inspector',
+      lines: [
+        `Selected file: ${selected.path}, rank ${selected.rank} of ${h.files.length}`,
+        `${hotspotRow(selected, h.metric)}, code age ${orNa(selected.codeAgeDays)} days, fix commits ${orNa(selected.fixCommits)}, lines ${orNa(selected.lines)}`,
+        ...(selected.reason ? [`Reason: ${oneLine(selected.reason)}`] : []),
+      ],
+    });
+  }
+  blocks.push({
+    heading: `Top ${CONTEXT_LIMITS.hotspots} hotspots by ${h.metric}`,
+    lines: [
+      `${h.files.length} files ranked${h.since !== null ? ` over commits since ${day(h.since)}` : ''}${h.historyAvailable ? '' : '; git history unavailable'}`,
+    ],
+    rows: h.files.slice(0, CONTEXT_LIMITS.hotspots).map((f) => `- ${f.rank}. ${hotspotRow(f, h.metric)}`),
+  });
+  return { facts, blocks };
+}
+
+function thresholdOptions(options) {
+  const t = options.thresholds ?? {};
+  return { warn: isNum(t.warn) ? t.warn : undefined, critical: isNum(t.critical) ? t.critical : undefined };
+}
+
+const functionRow = (fn, path) =>
+  `- ${fn.qualifiedName ?? fn.name} CC ${fn.cyclomatic}, cognitive ${orNa(fn.cognitive)}, ${orNa(fn.lines)} lines, ${fn.severity} — ${path}:${fn.startLine}`;
+
+function complexityBuilder(db, sha, _d, options) {
+  const c = getComplexity(db, sha, { ...thresholdOptions(options), limit: CONTEXT_LIMITS.functions, moduleLimit: CONTEXT_LIMITS.modules });
+  const { stats, thresholds, longTail } = c;
+  const facts = {
+    commitSha: sha,
+    functions: stats.functions,
+    files: stats.files,
+    medianCc: stats.medianCc,
+    p90Cc: stats.p90Cc,
+    overWarn: stats.overWarn,
+    overCritical: stats.overCritical,
+    warn: thresholds.warn,
+    critical: thresholds.critical,
+  };
+  const head = {
+    heading: 'Stats',
+    lines: [
+      `Thresholds: warn above CC ${thresholds.warn}, critical above CC ${thresholds.critical}`,
+      `${stats.functions} functions in ${stats.files} files; median CC ${fmt(stats.medianCc)}, P90 CC ${fmt(stats.p90Cc)}; ${stats.overWarn} over warn, ${stats.overCritical} over critical`,
+      `Long tail: ${longTail.functionsOver} functions over CC ${longTail.threshold} hold ${longTail.excessTotal} excess CC; the top ${longTail.top.length} hold ${pct(longTail.topShare)} of it`,
+    ],
+  };
+  const worst = { heading: 'Most complex functions', rows: c.topFunctions.map((fn) => functionRow(fn, fn.path)) };
+  const modules = {
+    heading: 'Modules by average CC',
+    rows: c.modules.map((m) => `- ${m.modulePath || '(root)'}: average CC ${fmt(m.avgCc)}, max CC ${m.maxCc}, ${m.functions} functions, ${m.overWarn} over warn`),
+  };
+  return { facts, blocks: [head, worst, modules] };
+}
+
+function fileBuilder(db, sha, d, options) {
+  if (!d.selection) return null;
+  const m = getFileMetrics(db, sha, d.selection, thresholdOptions(options));
+  if (!m) return null;
+  const f = m.file;
+  const facts = { commitSha: sha, path: m.path, analysed: f !== null };
+  const lines = [`File: ${m.path}`];
+  if (f) {
+    Object.assign(facts, {
+      language: f.language,
+      lines: f.lines,
+      loc: f.loc,
+      functionCount: f.functionCount,
+      complexitySum: f.complexitySum,
+      complexityMax: f.complexityMax,
+    });
+    lines.push(
+      `Language ${orNa(f.language)}, module ${f.modulePath || '(root)'}${f.isTest ? ', test file' : ''}`,
+      `${f.lines} lines, ${f.loc} lines of code, ${f.functionCount} functions, complexity total ${f.complexitySum}, max ${f.complexityMax}, average ${fmt(f.complexityAvg)}`,
+    );
+  } else {
+    lines.push('Not analysed (binary, or the Transform stage has not run).');
+  }
+  const blocks = [{ heading: 'Metrics', lines }];
+  const hist = getFileHistory(db, sha, m.path);
+  if (hist.historyAvailable) {
+    facts.churnCommits = hist.commits.length;
+    blocks.push({
+      heading: 'History',
+      lines: [`Changes: churn ${hist.commits.length} commits${hist.commits.length ? `, last changed ${day(hist.commits[0].committedAt)}` : ''}`],
+      rows: hist.commits
+        .slice(0, CONTEXT_LIMITS.fileCommits)
+        .map((c) => `- ${c.sha.slice(0, 7)} ${day(c.committedAt)} ${c.authorName}: ${oneLine(c.subject, 100)}${c.isFix ? ' (fix)' : ''}`),
+    });
+  }
+  const fns = [...m.functions].sort((a, b) => b.cyclomatic - a.cyclomatic || a.startLine - b.startLine);
+  blocks.push({ heading: 'Functions, most complex first', rows: fns.slice(0, CONTEXT_LIMITS.fileFunctions).map((fn) => functionRow(fn, m.path)) });
+  return { facts, blocks };
+}
+
+function inventoryBuilder(db, sha) {
+  const inv = getInventory(db, sha, { largestLimit: CONTEXT_LIMITS.largestFiles, folderLimit: CONTEXT_LIMITS.folders });
+  const t = inv.totals;
+  const s = inv.sizeDistribution;
+  const facts = { commitSha: sha, files: t.files, sourceFiles: t.sourceFiles, lines: t.lines, sourceLines: t.sourceLines, bytes: t.bytes };
+  return {
+    facts,
+    blocks: [
+      {
+        heading: 'Totals',
+        lines: [
+          `${t.files} files (${t.sourceFiles} source, ${t.binaryFiles} binary, ${t.generatedFiles} generated), ${t.lines} lines (${t.sourceLines} in source files), ${t.bytes} bytes`,
+          `Source file size in lines: median ${fmt(s.median)}, P90 ${fmt(s.p90)}, max ${s.max}, mean ${fmt(s.mean)}; the largest 10% hold ${pct(s.concentration?.topShare)} of lines`,
+        ],
+      },
+      {
+        heading: 'Languages',
+        rows: inv.languages.slice(0, CONTEXT_LIMITS.languages).map((l) => `- ${l.language ?? 'Other'}: ${l.files} files, ${l.lines} lines (${pct(l.share)})`),
+      },
+      { heading: 'Largest files', rows: inv.largestFiles.map((f) => `- ${f.path}: ${f.lines} lines, ${orNa(f.language)}`) },
+      { heading: 'Folders', rows: inv.folders.map((f) => `- ${f.folder}: ${f.files} files, ${f.lines} lines`) },
+    ],
+  };
+}
+
+function architectureBuilder(db, sha, d) {
+  const g = getModuleGraph(db, sha);
+  const facts = { commitSha: sha, modules: g.modules.length, edges: g.edges.length, cycles: g.cycles.length };
+  const moduleRow = (m) =>
+    `- ${m.path || '(root)'}: ${m.fileCount} files, ${m.loc} loc, fan-in ${m.fanIn}, fan-out ${m.fanOut}, instability ${fmt(m.instability, 2)}, bus factor ${m.busFactor}${m.cycleId !== null ? `, in cycle ${m.cycleId}` : ''}`;
+  const blocks = [];
+  const selected = d.selection ? g.modules.find((m) => m.path === d.selection) : null;
+  if (selected) {
+    facts.selection = selected.path;
+    const out = g.edges.filter((e) => e.from === selected.path).map((e) => `${e.to} (${e.importCount})`);
+    const inc = g.edges.filter((e) => e.to === selected.path).map((e) => `${e.from} (${e.importCount})`);
+    blocks.push({
+      heading: 'Selected module',
+      lines: [moduleRow(selected).slice(2), `Imports: ${out.slice(0, 10).join(', ') || 'none'}`, `Imported by: ${inc.slice(0, 10).join(', ') || 'none'}`],
+    });
+  }
+  const u = g.unresolvedImports;
+  blocks.push({
+    heading: 'Graph',
+    lines: [
+      `${g.modules.length} modules, ${g.edges.length} module edges, ${g.cycles.length} import cycles${u ? `; ${pct(u.share)} of imports unresolved` : ''}`,
+    ],
+  });
+  if (g.cycles.length) {
+    blocks.push({ heading: 'Cycles', rows: g.cycles.map((c) => `- cycle ${c.cycleId}: ${c.moduleCount} modules, ${c.edgeCount} edges`) });
+  }
+  blocks.push({
+    heading: 'Modules, largest first',
+    rows: [...g.modules].sort((a, b) => b.loc - a.loc || (a.path < b.path ? -1 : 1)).slice(0, 25).map(moduleRow),
+  });
+  return { facts, blocks };
+}
+
+const QUALITY_TABS = Object.freeze(['dup', 'dead', 'types', 'docs', 'tests']);
+
+function qualityTab(db, sha, tab) {
+  const limit = CONTEXT_LIMITS.qualityRows;
+  switch (tab) {
+    case 'dead': {
+      const r = getDeadCode(db, sha, { limit });
+      return {
+        heading: 'Dead Code tab',
+        lines: [`${r.total} likely dead-code findings`],
+        rows: r.findings.map((f) => `- ${f.path}:${f.startLine} ${f.reason}${f.symbolName ? ` ${f.symbolName}` : ''}${f.possibleDynamicUse ? ' (possible dynamic use)' : ''}`),
+      };
+    }
+    case 'types': {
+      const r = getSmells(db, sha, { limit });
+      return { heading: 'Type Safety tab', lines: [`${r.total} smells`], rows: r.findings.map((f) => `- ${f.path}:${f.line} [${f.severity}] ${f.ruleId}: ${oneLine(f.message, 100)}`) };
+    }
+    case 'docs': {
+      const r = getDocsTodos(db, sha, { limit });
+      return {
+        heading: 'Docs & TODOs tab',
+        lines: [`Tags: ${r.tags.map((t) => `${t.tag} ${t.count}`).join(', ') || 'none'}`],
+        rows: [
+          ...r.todos.map((t) => `- ${t.path}:${t.line} ${t.tag}: ${oneLine(t.text, 100)}${isNum(t.ageDays) ? ` (${t.ageDays} days old)` : ''}`),
+          ...r.undocumented.map((u) => `- ${u.path}: ${u.undocumentedExports} undocumented exports`),
+        ],
+      };
+    }
+    case 'tests': {
+      const r = getUntestedFiles(db, sha, { limit });
+      return {
+        heading: 'Tests tab',
+        lines: [`Untested source files: ${r.untestedFiles} of ${r.sourceFiles}; ${r.testFiles} test files`],
+        rows: r.files.map((f) => `- ${f.path}: ${orNa(f.loc)} loc, churn ${orNa(f.churnCommits)} commits`),
+      };
+    }
+    default: {
+      const r = getDuplication(db, sha, { limit });
+      return {
+        heading: 'Duplication tab',
+        lines: [`${r.total} duplicate clusters`],
+        rows: r.clusters.map(
+          (c) => `- ${c.lineCount} lines × ${c.instanceCount} (${c.kind}, ${c.similarity}% similar): ${c.instances.map((i) => `${i.path}:${i.startLine}`).join(', ')}`,
+        ),
+      };
+    }
+  }
+}
+
+function qualityBuilder(db, sha, d) {
+  const s = getQualityStats(db, sha);
+  const tab = QUALITY_TABS.includes(d.tab) ? d.tab : 'dup';
+  const facts = { commitSha: sha, available: s.available, tab, ...Object.fromEntries(Object.entries(s.counts).map(([k, v]) => [`${k}Count`, v])) };
+  const strip = {
+    heading: 'Stat strip',
+    lines: [
+      `Duplication: ${s.duplication.clusters} clusters, ${s.duplication.instances} instances, ${s.duplication.duplicatedLines} of ${s.duplication.totalLines} lines (${pct(s.duplication.share)})`,
+      `Dead code: ${s.deadCode.count} findings (${s.deadCode.unreferencedExports} unreferenced exports, ${s.deadCode.unimportedFiles} unimported files, ${s.deadCode.unusedPrivates} unused privates, ${s.deadCode.possibleDynamicUse} possible dynamic use)`,
+      `Smells: ${s.smells.count} (${s.smells.bySeverity.error} error, ${s.smells.bySeverity.warning} warning, ${s.smells.bySeverity.info} info)`,
+      `Docs & TODOs: ${s.docsTodos.todos} TODO-style comments, ${s.docsTodos.undocumentedExports} undocumented exports`,
+      `Tests: ${s.tests.untestedFiles} untested of ${s.tests.sourceFiles} source files, ${s.tests.testFiles} test files`,
+    ],
+  };
+  return { facts, blocks: [strip, qualityTab(db, sha, tab)] };
+}
+
+function depsBuilder(db, sha, d) {
+  if (d.tab === 'secrets') {
+    // Counts and locations only: never a secret value or its masked preview.
+    const r = getSecretFindings(db, sha, { limit: CONTEXT_LIMITS.secrets });
+    return {
+      facts: { commitSha: sha, tab: 'secrets', total: r.total, critical: r.counts.critical, warning: r.counts.warning },
+      blocks: [
+        {
+          heading: 'Secrets tab',
+          lines: [`${r.total} possible secrets (${r.counts.critical} critical, ${r.counts.warning} warning)`],
+          rows: r.findings.map((f) => `- ${f.path}:${f.line} ${f.ruleLabel} (${f.tone})`),
+        },
+      ],
+    };
+  }
+  const { counts } = getDependencySummary(db, sha);
+  const list = getDependencies(db, sha, {
+    filter: d.filters.filter ?? undefined,
+    search: typeof d.filters.search === 'string' ? d.filters.search : undefined,
+    limit: CONTEXT_LIMITS.dependencies,
+  });
+  const facts = { commitSha: sha, tab: 'packages', filter: list.filter, ...counts };
+  return {
+    facts,
+    blocks: [
+      {
+        heading: 'Header',
+        lines: [
+          `${counts.total} package versions (${counts.direct} direct, ${counts.dev} dev); ${counts.vulnerable} vulnerable (${counts.critical} critical, ${counts.high} high, ${counts.moderate} moderate, ${counts.low} low), ${counts.outdated} outdated, ${counts.majorBehind} a major version behind, ${counts.deprecated} deprecated, ${counts.licenseIssues} licence issues, ${counts.notChecked} not checked`,
+        ],
+      },
+      {
+        heading: `Packages (filter ${list.filter}${list.search ? `, search "${list.search}"` : ''}: ${list.shown} shown)`,
+        rows: list.rows.map(
+          (r) =>
+            `- ${r.package} ${r.version} (${r.ecosystem}${r.isDirect ? ', direct' : ''}${r.isDev ? ', dev' : ''}): latest ${orNa(r.latestVersion)}, ${r.advisoryCount} advisories${r.maxSeverity ? ` (max ${r.maxSeverity})` : ''}, licence ${orNa(r.license)}${r.flags.length ? `, flags ${r.flags.join(' ')}` : ''}`,
+        ),
+      },
+    ],
+  };
+}
+
+function historyBuilder(db, sha, d) {
+  const stats = getCommitStats(db, sha);
+  const facts = { commitSha: sha, historyAvailable: stats.historyAvailable };
+  if (!stats.historyAvailable) return { facts, blocks: [{ lines: ['Git history is not available for this repository.'] }] };
+  Object.assign(facts, { commits: stats.commits, activeAuthors: stats.activeAuthors, totalAuthors: stats.totalAuthors, windowDays: stats.windowDays });
+  const ins = getCommitInsights(db, sha);
+  const since = isNum(d.filters.since) ? d.filters.since : undefined;
+  const list = getCommitList(db, sha, { limit: CONTEXT_LIMITS.commits, since, firstParent: d.filters.firstParent === true });
+  const lines = [
+    `Last ${stats.windowDays} days: ${stats.commits} commits (${stats.commitsPrior} the ${stats.windowDays} days before), ${stats.activeAuthors} active of ${stats.totalAuthors} authors, ${stats.mergedPrs.count} merged PRs (estimate), ${stats.reverts} reverts, ${fmt(stats.avgSize.lines, 0)} lines per commit on average, ${pct(stats.offHours.share)} off-hours`,
+  ];
+  const rc = ins.reviewConcentration;
+  if (rc && rc.merges > 0) lines.push(`Merges: ${rc.top.map((e) => e.name).join(', ')} merged ${pct(rc.topShare)} of ${rc.merges}`);
+  if (ins.reverts?.topFile) lines.push(`Most reverted file: ${ins.reverts.topFile.path} (${ins.reverts.topFile.reverts})`);
+  return {
+    facts,
+    blocks: [
+      { heading: 'Stats', lines },
+      {
+        heading: `Commits, newest first (${list.total} in range)`,
+        rows: list.commits.map((c) => `- ${c.sha.slice(0, 7)} ${day(c.committedAt)} ${c.authorName}: ${oneLine(c.subject, 100)} (+${orNa(c.linesAdded)} -${orNa(c.linesDeleted)})`),
+      },
+    ],
+  };
+}
+
+function indexingBuilder(db) {
+  const run = getRunStatus(db);
+  if (!run) return null;
+  return {
+    facts: { commitSha: run.commitSha, runId: run.runId, status: run.status },
+    blocks: [
+      {
+        heading: 'Latest run',
+        lines: [`Run ${run.runId} for ${run.commitSha.slice(0, 7)}: ${run.status}${run.error ? ` (${oneLine(run.error)})` : ''}`],
+        rows: run.stages.map((s) => `- ${s.stage}: ${s.status}${isNum(s.rowsWritten) ? `, ${s.rowsWritten} rows` : ''}${s.error ? ` (${oneLine(s.error, 100)})` : ''}`),
+      },
+    ],
+  };
+}
+
+const BUILDERS = Object.freeze({
+  overview: reportBuilder,
+  report: reportBuilder,
+  indexing: indexingBuilder,
+  inventory: inventoryBuilder,
+  architecture: architectureBuilder,
+  complexity: complexityBuilder,
+  quality: qualityBuilder,
+  deps: depsBuilder,
+  hotspots: hotspotsBuilder,
+  history: historyBuilder,
+  file: fileBuilder,
+});
+
+/** Screens that have a context builder; every other screen answers an empty context. */
+export const CONTEXT_SCREENS = Object.freeze(Object.keys(BUILDERS));
+
+/** The most recently analysed snapshot, when the caller gives no commit. */
+function latestCommit(db) {
+  return db.prepare('SELECT commit_sha FROM raw_snapshot ORDER BY analysed_at DESC, rowid DESC LIMIT 1').get()?.commit_sha ?? null;
+}
+
+/**
+ * The bounded summary of what a screen shows for the open repo's snapshot.
+ *
+ * @param {import('better-sqlite3').Database|null} db  the per-repo insight.db (readonly is fine)
+ * @param {{screen: string, selection?: string, tab?: string, filters?: object}} descriptor
+ * @param {{commitSha?: string, thresholds?: {warn?: number, critical?: number}, maxTokens?: number}} [options]
+ *        commitSha: the analysed commit (default: the latest snapshot); thresholds: the
+ *        Complexity setting; maxTokens: the budget (default and ceiling SCREEN_CONTEXT_MAX_TOKENS)
+ * @returns {{screen: string|null, text: string, facts: object, truncated: boolean}}
+ */
+export function buildScreenContext(db, descriptor, options = {}) {
+  const d = normaliseDescriptor(descriptor);
+  if (!d) return emptyScreenContext(descriptor?.screen);
+  const builder = BUILDERS[d.screen];
+  if (!builder || !db) return emptyScreenContext(d.screen);
+  const commitSha = typeof options.commitSha === 'string' && options.commitSha ? options.commitSha : latestCommit(db);
+  if (!commitSha && d.screen !== 'indexing') return emptyScreenContext(d.screen);
+  const built = builder(db, commitSha, d, options);
+  if (!built) return emptyScreenContext(d.screen);
+  const maxTokens = isNum(options.maxTokens) && options.maxTokens > 0 ? Math.min(options.maxTokens, SCREEN_CONTEXT_MAX_TOKENS) : SCREEN_CONTEXT_MAX_TOKENS;
+  const { text, truncated } = render(TITLES[d.screen] ?? d.screen, built.blocks, maxTokens);
+  // render keeps text.length <= 4 * maxTokens, so estimateTokens(text) <= maxTokens.
+  if (estimateTokens(text) > maxTokens) return { screen: d.screen, text: '', facts: built.facts, truncated: true };
+  return { screen: d.screen, text, facts: built.facts, truncated };
+}

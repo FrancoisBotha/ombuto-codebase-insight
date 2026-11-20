@@ -305,6 +305,44 @@ export async function saveModuleSummaries(enabled) {
   return typeof value === 'boolean' ? value : null;
 }
 
+// --- In-app help: screen context (epic 21 HELP-007) ----------------------------
+// IPC arguments are structured-cloned, and Vue reactive proxies can't be (the
+// epic 17 fix), so help arguments go over as plain copies (ipcPlain).
+
+/**
+ * A deep plain copy of `value` for IPC: arrays and objects are rebuilt from
+ * their own enumerable entries (unwrapping reactive proxies), primitives are
+ * kept, and functions, symbols and undefined values are dropped.
+ */
+export function ipcPlain(value) {
+  if (value === null || typeof value !== 'object') {
+    return typeof value === 'function' || typeof value === 'symbol' ? undefined : value;
+  }
+  if (Array.isArray(value)) return value.map((v) => ipcPlain(v) ?? null);
+  const out = {};
+  for (const [k, v] of Object.entries(value)) {
+    const copy = ipcPlain(v);
+    if (copy !== undefined) out[k] = copy;
+  }
+  return out;
+}
+
+const emptyScreenContext = (descriptor) => ({
+  screen: typeof descriptor?.screen === 'string' ? descriptor.screen : null,
+  text: '',
+  facts: {},
+  truncated: false,
+});
+
+/**
+ * NFR-042: the bounded summary main builds of what a screen shows, for the
+ * help chatbot. `descriptor` is { screen, selection?, tab?, filters? } (sent
+ * as a plain copy). Resolves to { screen, text, facts, truncated }; an empty
+ * context without a bridge or on an IPC error. Sends nothing to a provider.
+ */
+export const fetchScreenContext = (descriptor) =>
+  aiCall('help', 'context', [ipcPlain(descriptor)], () => emptyScreenContext(descriptor));
+
 // --- Screens still on sample data ---------------------------------------------
 export * from '../mock/harborApi.js';
 export * from '../mock/screens/architecture.js';

@@ -70,6 +70,7 @@ import { createGuardDecisionBroker } from './ai/guard/guardDecisions.js';
 import { createGuardHandlers } from './ai/guard/guardIpc.js';
 import { createCliHandlers } from './ai/cliIpc.js';
 import { detectClis } from './ai/providers/cli/cliDetect.js';
+import { createHelpHandlers } from './help/helpIpc.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const devServerUrl = process.env.VITE_DEV_SERVER_URL;
@@ -747,6 +748,14 @@ ipcMain.handle(IPC.GUARD_DECISION_RESPOND, (e, requestId, choice) => guardHandle
 ipcMain.handle(IPC.GUARD_LOG_LIST, (_e, options) => guardHandlers.listGuardLog(options));
 ipcMain.handle(IPC.GUARD_LOG_ENTRY, (_e, id) => guardHandlers.getGuardLogEntry(id));
 ipcMain.handle(IPC.GUARD_LOG_FOR_ANSWER, (_e, answerId) => guardHandlers.guardLogIdForAnswer(answerId));
+
+// --- In-app help: screen context (epic 21 HELP-007, NFR-042) -----------------------
+// The renderer sends a plain { screen, selection, tab, filters } descriptor;
+// main builds the screen's bounded summary from the query modules for the
+// open repo's HEAD. Read-only; nothing goes to a provider here.
+
+const helpHandlers = createHelpHandlers({ query, thresholds: () => settings?.getComplexityThresholds() });
+ipcMain.handle(IPC.HELP_CONTEXT, (_e, descriptor) => helpHandlers.context(descriptor));
 
 // --- Local CLI providers and the local-LLM guard tier (epic 13 LCLI-005) ---------
 // Logic in src/main/ai/cliIpc.js and src/main/ai/guard/guardIpc.js. A CLI is

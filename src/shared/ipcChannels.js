@@ -417,6 +417,14 @@
 //                     citations: [{ ordinal, targetId, path, blobSha, startLine, endLine }], skeletonSha256,
 //                     skeleton, guard: { guarded, guardLogId, action, findingCount }, outOfDate } | null }:
 //                     the latest stored result for the open commit; no AI request             (FR-127)
+//
+// Epic 21 in-app help (HELP-007; see src/main/help/screenContext.js and helpIpc.js). Read-only; never
+// sends anything to a provider (NFR-042: only a help question does):
+//   HELP_CONTEXT      ({ screen, selection?, tab?, filters? }, a plain descriptor) → { screen, text, facts,
+//                     truncated }: a summary of what the screen shows for the open repo's HEAD, built from the
+//                     query modules, at most 2,000 estimated tokens, cut at whole rows (truncated: rows left out).
+//                     Welcome, Settings, Ask, Diagrams, no repo open or a bad descriptor → { screen, text: '',
+//                     facts: {}, truncated: false }
 export const IPC = Object.freeze({
   APP_INFO: 'app:info',
   WINDOW_MINIMIZE: 'window:minimize',
@@ -548,6 +556,7 @@ export const IPC = Object.freeze({
   DIAGRAMS_CANCEL_AI: 'diagrams:cancelAi',
   DIAGRAMS_GET_AI: 'diagrams:getAi',
   DIAGRAMS_AI_EVENT: 'diagrams:aiEvent',
+  HELP_CONTEXT: 'help:context',
 });
 
 // Messages between main and the pipeline worker (utilityProcess).

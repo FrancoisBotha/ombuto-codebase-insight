@@ -138,6 +138,7 @@ const IPC = {
   DIAGRAMS_CANCEL_AI: 'diagrams:cancelAi',
   DIAGRAMS_GET_AI: 'diagrams:getAi',
   DIAGRAMS_AI_EVENT: 'diagrams:aiEvent',
+  HELP_CONTEXT: 'help:context',
 };
 
 /**
@@ -403,6 +404,10 @@ const IPC = {
  *   privacyMode: () => Promise<PrivacyMode>,
  *   onPrivacyMode: (callback: (mode: PrivacyMode) => void) => () => void,
  * }} providers  AI providers (epic 10 FR-067, FR-098, FR-099; epic 11 FR-068..FR-070, FR-075). Keys go in, booleans come out (NFR-020)
+ * @property {{
+ *   context: (descriptor: { screen: string, selection?: string|null, tab?: string|null, filters?: Record<string, string|number|boolean|null> })
+ *     => Promise<{ screen: string|null, text: string, facts: object, truncated: boolean }>,
+ * }} help  In-app help (epic 21 HELP-007): the bounded screen summary, built in main; sends nothing to a provider
  * @property {{
  *   settings: () => Promise<GuardSettings>,
  *   setSettings: (patch: Partial<GuardSettings>) => Promise<{ ok: true, settings: GuardSettings } | { ok: false, code: string, message: string }>,
@@ -762,6 +767,11 @@ const api = {
     // in another mode as a new answer (events on onEvent).
     retrievalModes: () => ipcRenderer.invoke(IPC.ASK_RETRIEVAL_MODES),
     again: (request) => ipcRenderer.invoke(IPC.ASK_AGAIN, request),
+  },
+  // In-app help (epic 21 HELP-007): a plain screen descriptor in, the screen
+  // summary main builds from the query modules out (NFR-042).
+  help: {
+    context: (descriptor) => ipcRenderer.invoke(IPC.HELP_CONTEXT, descriptor),
   },
 };
 
