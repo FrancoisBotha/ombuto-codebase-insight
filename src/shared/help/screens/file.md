@@ -1,0 +1,50 @@
+# Files
+
+## What this screen shows
+
+Files lets you read any file in the open repository as it was at the analysed commit (HEAD). Next to the code, it shows the file's metrics, its change history, its imports and importers, and an AI summary of its module.
+
+The screen has three parts: the **Explorer** tree on the left, the read-only code pane in the middle and a tabbed side panel on the right.
+
+## How to read it
+
+- **Explorer.** The folder tree of the analysed files, with the file count at the bottom. Binary and generated files are shown in a muted colour.
+- **Header.** The file's folder and name, then its lines, language and size. A **CYCLE** badge means the file's module is part of an import cycle.
+- *Code pane gutters.* **Complexity per line** colours each line by the complexity of the function it is in, warmer for more complex. The warning and critical levels follow the thresholds chosen on the Complexity screen. **Blame age** colours each line by when it was last changed, from new to old. If a file has secret findings, a **Secret** marker appears on each finding line.
+- **Metrics tab.** The **LOC**, **Functions**, **Complexity** and **Max CC** tiles, then one row per function with **Function**, **Lines**, **Cyclomatic** and **Cog** (cognitive complexity). **MI**, **Halstead**, **Ret** and **Cov** are not measured yet and show "—".
+- **History tab.** **Commits per Month** bars, then the commits that touched the file with hash, author, date and lines changed. A commit made under an older name shows that name.
+- **Dependencies tab.** **Imports** lists the repository files this file imports. **Imported By** lists the files that import it. A **CYCLE** badge marks entries whose module is in an import cycle.
+- **Summary tab.** The AI summary of the file's module, labelled with the provider, model, commit and date.
+
+## What to do next
+
+- Type in **Filter files** to find a file by path, or click **Collapse all** to fold the tree.
+- Click a function row on the **Metrics** tab to jump to and highlight its lines.
+- Click a line inside a function, then click **Call graph** to open that function's call graph in Diagrams.
+- Click **Ask About File** to open Ask the Codebase with a question about this file, or press ⌘J.
+- On the **Dependencies** tab, click an entry to open that file, or click **Open as diagram** to see its import neighbourhood in Diagrams.
+- On the **Summary** tab, click **Generate** to write a module summary with the active AI provider, or **Regenerate** to replace one.
+- Hover or click a **Secret** marker to see the rule and a masked preview of the finding.
+- Hover a folder and click the **Exclude from analysis** icon, or right-click the folder, to leave it out of future analyses. Then click **Re-analyse now** in the message that appears.
+
+## Common questions
+
+### Why does a tab say "Not analysed yet"?
+
+Function metrics, imports and importers come from code analysis. Until that stage has run for this commit, the **Metrics** and **Dependencies** tabs have nothing to show.
+
+### Why is the Call graph button disabled?
+
+It needs a function. Click a line inside a function in the code pane, or click a function row on the **Metrics** tab, and the button turns on.
+
+### Why does the History tab say "History unavailable"?
+
+The repository's git history could not be read, for example because it is a shallow clone. The panel gives the reason. The blame-age strip then shows "history unavailable" too.
+
+### Why can't I see a file's code?
+
+Binary files can't be viewed. A file that is not tracked at HEAD, or whose content was not stored, has no code to show either.
+
+### Does the code pane hide secrets?
+
+No. The code pane shows the file as committed. Only the finding panel masks the secret value.
