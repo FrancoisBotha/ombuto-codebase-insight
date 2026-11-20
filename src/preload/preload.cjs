@@ -144,6 +144,9 @@ const IPC = {
   HELP_ASK: 'help:ask',
   HELP_CANCEL: 'help:cancel',
   HELP_EVENT: 'help:event',
+  REPORT_MODEL: 'report:model',
+  REPORT_SETTINGS_GET: 'report:settings:get',
+  REPORT_SETTINGS_SET: 'report:settings:set',
 };
 
 /**
@@ -793,6 +796,13 @@ const api = {
     ask: (request) => ipcRenderer.invoke(IPC.HELP_ASK, request),
     cancel: (requestId) => ipcRenderer.invoke(IPC.HELP_CANCEL, requestId),
     onEvent: (callback) => subscribe(IPC.HELP_EVENT, callback),
+  },
+  // Share Report (epic 22 SHARE-001): the report model for the open repo's
+  // HEAD and its per-repo section choice / names option. Plain arguments.
+  report: {
+    model: (options) => ipcRenderer.invoke(IPC.REPORT_MODEL, options ?? null),
+    settings: () => ipcRenderer.invoke(IPC.REPORT_SETTINGS_GET),
+    setSettings: (patch) => ipcRenderer.invoke(IPC.REPORT_SETTINGS_SET, patch),
   },
 };
 

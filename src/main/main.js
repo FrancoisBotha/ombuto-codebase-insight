@@ -21,6 +21,9 @@ import { createExclusionsHandlers } from './settings/exclusionsIpc.js';
 import { openOwnershipRisksStore } from './settings/ownershipRisksStore.js';
 import { createOwnershipRisksHandlers } from './settings/ownershipRisksIpc.js';
 import { openHelpPanelStore } from './settings/helpPanelStore.js';
+import { openReportSettingsStore } from './report/reportSettingsStore.js';
+import { createReportHandlers } from './report/reportIpc.js';
+import { emptyReportModel } from './report/reportModel.js';
 import { HELP_PANEL_DEFAULTS } from '../shared/help/helpPanel.js';
 import { createRepoOpener } from './repo/openRepo.js';
 import { createGuardedOpen } from './repo/openGuard.js';
@@ -87,6 +90,9 @@ let exclusionsHandlers = null;
 let ownershipRisks = null;
 let ownershipRisksHandlers = null;
 let helpPanel = null;
+/** Per-repo Share Report settings (sections, includeNames) and the report:* handlers (epic 22 SHARE-001). */
+let reportSettings = null;
+let reportHandlers = null;
 let opener = null;
 let workerManager = null;
 /** opener.open behind the busy guard: no switching repos mid-run (OPINV-009). */
@@ -783,6 +789,18 @@ ipcMain.handle(IPC.HELP_ASK, (e, request) =>
 );
 ipcMain.handle(IPC.HELP_CANCEL, (e, requestId) => helpAskHandlers?.cancel(e.sender, requestId) ?? false);
 
+// --- Share Report: the report model and its per-repo settings (epic 22 SHARE-001) ---
+// Read-only over the query modules for the open repo's HEAD (src/main/report/);
+// metrics and file paths only, contributor names hidden unless includeNames
+// (FR-152, NFR-044). The section choice and includeNames are stored per repo
+// with electron-store. Before the store is open, the model is unavailable.
+
+ipcMain.handle(IPC.REPORT_MODEL, (_e, options) => (reportHandlers ? reportHandlers.model(options) : emptyReportModel(headSha())));
+
+ipcMain.handle(IPC.REPORT_SETTINGS_GET, () => reportHandlers?.getSettings() ?? null);
+
+ipcMain.handle(IPC.REPORT_SETTINGS_SET, (_e, patch) => reportHandlers?.setSettings(patch) ?? { ok: false, message: 'Settings are not ready yet.' });
+
 // --- Local CLI providers and the local-LLM guard tier (epic 13 LCLI-005) ---------
 // Logic in src/main/ai/cliIpc.js and src/main/ai/guard/guardIpc.js. A CLI is
 // activated with PROVIDER_SETTINGS_SET above; the test run has guardrails on.
@@ -999,6 +1017,14 @@ app.whenReady().then(async () => {
   });
   ownershipRisks = await openOwnershipRisksStore();
   helpPanel = await openHelpPanelStore();
+  reportSettings = await openReportSettingsStore();
+  reportHandlers = createReportHandlers({
+    query,
+    currentRepo: () => opener?.current() ?? null,
+    reportSettings,
+    ownershipRisksSetting: (repoId) => ownershipRisks?.get(repoId) ?? 'auto',
+    secretScan: () => settings?.getSecretScan() !== false,
+  });
   ownershipRisksHandlers = createOwnershipRisksHandlers({
     ownershipRisks,
     currentRepo: () => opener?.current() ?? null,

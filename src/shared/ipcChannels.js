@@ -453,6 +453,21 @@
 //                     provider, model, guarded, guardLogId, attempts } } | { ..., type: 'cancelled' } |
 //                     { ..., type: 'error', error: { code, message } }
 //   HELP_CANCEL       (requestId) → boolean; only the window that started the run can stop it (within 1 s)
+//
+// Epic 22 Share Report (SHARE-001; see src/main/report/reportModel.js and reportIpc.js). Read-only over the
+// query modules for the open repo's HEAD; metrics, file paths and package / rule names only (FR-152,
+// NFR-044: never raw_blob_content, secret values or previews). Arguments are plain objects (ipcPlain):
+//   REPORT_MODEL      ({ sections?, includeNames? } | null) → { version, commitSha, shortSha, available, reason,
+//                     repo: { name, branch }, analysedAt, generatedAt, options: { sections, includeNames },
+//                     contributors: { hidden, count }, availability: [{ key, label, available, reason, selected }],
+//                     sections: { [key]: { key, label, available, reason, ...data } } }: sections summary, health,
+//                     trend, hotspots, risks, quality, deps, secrets, architecture, narrative (selected ones only,
+//                     in that order). Missing option parts take the repo's stored choice. Contributor names read
+//                     "Contributor A", "Contributor B", ... unless includeNames. No repo / database → every section
+//                     unavailable with "Analyse a repository first."                                (FR-151, FR-152)
+//   REPORT_SETTINGS_GET → the open repo's { sections, includeNames } (electron-store keyed by repoId; every
+//                     section but the narrative, names hidden, when unset), or null with no repo open
+//   REPORT_SETTINGS_SET ({ sections?, includeNames? }) → { ok: true, settings } | { ok: false, message }
 export const IPC = Object.freeze({
   APP_INFO: 'app:info',
   WINDOW_MINIMIZE: 'window:minimize',
@@ -590,6 +605,9 @@ export const IPC = Object.freeze({
   HELP_ASK: 'help:ask',
   HELP_CANCEL: 'help:cancel',
   HELP_EVENT: 'help:event',
+  REPORT_MODEL: 'report:model',
+  REPORT_SETTINGS_GET: 'report:settings:get',
+  REPORT_SETTINGS_SET: 'report:settings:set',
 });
 
 // Messages between main and the pipeline worker (utilityProcess).

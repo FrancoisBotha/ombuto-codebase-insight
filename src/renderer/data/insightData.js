@@ -22,6 +22,7 @@
 // instead of throwing.
 import { HISTORY_RANGE_OPTIONS } from '../../shared/history/historyWindow.js';
 import { HELP_PANEL_DEFAULTS, normaliseHelpPanelState } from '../../shared/help/helpPanel.js';
+import { REPORT_SECTION_KEYS, REPORT_SECTION_LABELS, normaliseReportSettings } from '../../shared/report/reportSections.js';
 
 const bridge = () => (typeof window !== 'undefined' && window.insight) || null;
 
@@ -360,6 +361,72 @@ export const cancelHelp = (requestId) => aiCall('help', 'cancel', [requestId], f
 
 /** FR-146: subscribe to help chatbot events for this window; returns an unsubscribe function. */
 export const onHelpEvent = (callback) => bridge()?.help?.onEvent?.(callback) ?? (() => {});
+
+// --- Share Report: the report model and per-repo settings (epic 22 SHARE-001) ---
+// Arguments go over as plain copies (ipcPlain): the section checklist is
+// reactive state.
+
+const NO_REPORT_REASON = 'Analyse a repository first.';
+
+/** An unavailable report model (no bridge, no repo open, or an IPC error). */
+function emptyReportModel(reason = NO_REPORT_REASON) {
+  return {
+    version: 1,
+    commitSha: null,
+    shortSha: null,
+    available: false,
+    reason,
+    repo: { name: null, branch: null },
+    analysedAt: null,
+    generatedAt: null,
+    options: { sections: [], includeNames: false },
+    contributors: { hidden: true, count: 0 },
+    availability: REPORT_SECTION_KEYS.map((key) => ({ key, label: REPORT_SECTION_LABELS[key], available: false, reason, selected: false })),
+    sections: {},
+  };
+}
+
+/**
+ * FR-151 / FR-152: the report model for the open repo's HEAD. `options`
+ * { sections?, includeNames? } overrides the repo's stored choice for this
+ * call (missing parts take the stored values); sent as a plain copy. An
+ * unavailable model without a bridge or on an IPC error.
+ */
+export async function fetchReportModel(options = null) {
+  const api = bridge()?.report;
+  if (typeof api?.model !== 'function') return emptyReportModel();
+  try {
+    return (await api.model(options === null || options === undefined ? null : ipcPlain(options))) ?? emptyReportModel();
+  } catch (err) {
+    return emptyReportModel(`Could not build the report: ${err?.message ?? err}`);
+  }
+}
+
+/** The open repo's { sections, includeNames } (normalised); the defaults without a bridge, a repo or on an error. */
+export async function getReportSettings() {
+  const api = bridge()?.report;
+  if (typeof api?.settings !== 'function') return normaliseReportSettings(null);
+  try {
+    return normaliseReportSettings(await api.settings());
+  } catch {
+    return normaliseReportSettings(null);
+  }
+}
+
+/**
+ * Saves the open repo's section choice / names option (a { sections?,
+ * includeNames? } patch, sent as a plain copy). Resolves to { ok: true,
+ * settings } or { ok: false, message }.
+ */
+export async function saveReportSettings(patch) {
+  const api = bridge()?.report;
+  if (typeof api?.setSettings !== 'function') return { ok: false, message: NO_BRIDGE };
+  try {
+    return (await api.setSettings(ipcPlain(patch))) ?? { ok: false, message: 'No response from the application.' };
+  } catch (err) {
+    return { ok: false, message: `Could not save the report settings: ${err?.message ?? err}` };
+  }
+}
 
 // --- Screens still on sample data ---------------------------------------------
 export * from '../mock/harborApi.js';

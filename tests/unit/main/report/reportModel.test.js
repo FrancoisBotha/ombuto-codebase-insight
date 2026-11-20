@@ -1,0 +1,283 @@
+// SHARE-001 (epic 22 FR-151, FR-152): the report model built in main from the
+// existing query modules, one test group per section, against a fixture
+// insight.db produced by the real Transform, Dependencies & secrets and Load
+// reporting stages (./reportFixture.js).
+import { describe, it, expect, afterEach } from 'vitest';
+import { buildReportModel, DEFAULT_ARCHITECTURE_MODULES } from '../../../../src/main/report/reportModel.js';
+import { REPORT_SECTION_KEYS } from '../../../../src/shared/report/reportSections.js';
+import { buildReportFixture, CURRENT, PREVIOUS, ALICE, BOB, HEAD_AT } from './reportFixture.js';
+
+const ALL = [...REPORT_SECTION_KEYS];
+
+describe('buildReportModel (SHARE-001)', () => {
+  let fx;
+  afterEach(() => fx?.cleanup());
+
+  const build = async (fixtureOpts = {}, modelOpts = {}) => {
+    fx = await buildReportFixture(fixtureOpts);
+    return buildReportModel(fx.db, CURRENT, { sections: ALL, repoName: 'fixture-repo', ...modelOpts });
+  };
+
+  describe('model shape', () => {
+    it('lists all ten sections in report order with their availability, and carries the selected ones', async () => {
+      const m = await build();
+      expect(REPORT_SECTION_KEYS).toEqual([
+        'summary', 'health', 'trend', 'hotspots', 'risks', 'quality', 'deps', 'secrets', 'architecture', 'narrative',
+      ]);
+      expect(m.available).toBe(true);
+      expect(m.commitSha).toBe(CURRENT);
+      expect(m.shortSha).toBe(CURRENT.slice(0, 7));
+      expect(m.availability.map((a) => a.key)).toEqual(ALL);
+      expect(Object.keys(m.sections)).toEqual(ALL);
+      for (const key of ALL) {
+        expect(m.sections[key].key).toBe(key);
+        expect(typeof m.sections[key].label).toBe('string');
+        expect(typeof m.sections[key].available).toBe('boolean');
+      }
+    });
+
+    it('builds only the selected sections, in report order, while availability still covers every section', async () => {
+      const m = await build({}, { sections: ['risks', 'summary', 'nope'] });
+      expect(Object.keys(m.sections)).toEqual(['summary', 'risks']);
+      expect(m.options.sections).toEqual(['summary', 'risks']);
+      expect(m.availability.find((a) => a.key === 'health')).toMatchObject({ selected: false, available: true });
+      expect(m.availability.find((a) => a.key === 'summary')).toMatchObject({ selected: true });
+    });
+
+    it('is plain JSON (survives a structured clone and a JSON round trip unchanged)', async () => {
+      const m = await build();
+      expect(JSON.parse(JSON.stringify(m))).toEqual(m);
+      expect(structuredClone(m)).toEqual(m);
+    });
+
+    it('without a report for the commit, every section is unavailable with a reason', async () => {
+      const m = await build({ report: false });
+      expect(m.available).toBe(false);
+      expect(typeof m.reason).toBe('string');
+      for (const key of ALL) {
+        expect(m.sections[key].available, key).toBe(false);
+        expect(m.sections[key].reason, key).toMatch(/\w/);
+      }
+    });
+  });
+
+  describe('summary', () => {
+    it('has repo name, branch, commit, analysis date, files, lines, languages, contributors, tested-files share and cycles', async () => {
+      const s = (await build()).sections.summary;
+      expect(s).toMatchObject({
+        available: true,
+        reason: null,
+        repoName: 'fixture-repo',
+        branch: 'main',
+        commitSha: CURRENT,
+        shortSha: CURRENT.slice(0, 7),
+        analysedAt: HEAD_AT + 100,
+        committedAt: HEAD_AT,
+        files: 5,
+        loc: 26,
+        contributors: 2,
+        commits: 4,
+        cycles: 0,
+      });
+      expect(s.languages[0]).toMatchObject({ language: 'javascript', loc: 24 });
+      expect(s.languages[0].share).toBeCloseTo(1);
+      expect(s.testedFiles).toEqual({ sourceFiles: 3, tested: 1, untested: 2, share: 1 / 3, testFiles: 1 });
+    });
+  });
+
+  describe('health', () => {
+    it('has the score, tone, weights_version, provisional and every sub-score with its status', async () => {
+      const h = (await build()).sections.health;
+      expect(h.available).toBe(true);
+      expect(h.score).toBeCloseTo(61.2);
+      expect(h.tone).toBeTypeOf('string');
+      expect(h.weightsVersion).toBe('provisional-5');
+      expect(h.provisional).toBe(true);
+      const byKey = Object.fromEntries(h.subscores.map((s) => [s.key, s]));
+      expect(byKey.complexity).toMatchObject({ status: 'analysed', label: 'Complexity' });
+      expect(byKey.complexity.score).toBeTypeOf('number');
+      expect(byKey.secrets.status).toBe('analysed');
+      expect(byKey.ownership.status).toBe('analysed');
+      for (const s of h.subscores) expect(s).not.toHaveProperty('detail');
+    });
+
+    it('shows the secrets sub-score as off when the secret scan was off', async () => {
+      const h = (await build({ secretScan: false }, { secretScan: false })).sections.health;
+      const secrets = h.subscores.find((s) => s.key === 'secrets');
+      expect(secrets).toMatchObject({ status: 'off', score: null });
+      expect(secrets.reason).toMatch(/secret scan/i);
+    });
+
+    it('shows the ownership sub-score as off when single-owner risks are not counted for the repo', async () => {
+      const h = (await build({ ownershipRisks: false }, { ownershipRisksSetting: false })).sections.health;
+      const ownership = h.subscores.find((s) => s.key === 'ownership');
+      expect(ownership).toMatchObject({ status: 'off', score: null });
+      expect(ownership.reason).toMatch(/off/i);
+      expect(h.ownershipRisks).toMatchObject({ counted: false });
+    });
+  });
+
+  describe('trend', () => {
+    it('has the previous snapshot, the score delta and new and resolved risks', async () => {
+      const t = (await build()).sections.trend;
+      expect(t.available).toBe(true);
+      expect(t.previous).toMatchObject({ shortSha: PREVIOUS.slice(0, 7), healthScore: 60 });
+      expect(t.health).toMatchObject({ current: 61.2, previous: 60, delta: 1.2, direction: 'up' });
+      expect(t.newRisks.length).toBeGreaterThan(0);
+      expect(t.resolvedRisks.map((r) => r.title)).toEqual(['Old resolved risk in src/gone.js']);
+      expect(t.counts.resolved.total).toBe(1);
+      expect(t.counts.new.total).toBe(t.newRisks.length);
+    });
+
+    it('is unavailable with a reason when there is no previous snapshot', async () => {
+      const t = (await build({ previous: false })).sections.trend;
+      expect(t.available).toBe(false);
+      expect(t.reason).toMatch(/previous/i);
+    });
+  });
+
+  describe('hotspots', () => {
+    it('has path, churn, complexity and reason, in rank order', async () => {
+      const h = (await build()).sections.hotspots;
+      expect(h.available).toBe(true);
+      expect(h.total).toBe(3);
+      expect(h.hotspots.map((x) => x.path)).toEqual(['src/app.js', 'src/util.js', 'config/app.env']);
+      expect(h.hotspots[0]).toMatchObject({ rank: 1, churnCommits: 4, complexitySum: 31, busFactor: 1 });
+      expect(h.hotspots[0].reason).toMatch(/4 commits/);
+    });
+
+    it('is unavailable with a reason when there is no analysed history', async () => {
+      const h = (await build({ history: false })).sections.hotspots;
+      expect(h.available).toBe(false);
+      expect(h.reason).toMatch(/history/i);
+    });
+  });
+
+  describe('risks', () => {
+    it('lists the key risks by severity with the category and target, and counts per level', async () => {
+      const r = (await build()).sections.risks;
+      expect(r.available).toBe(true);
+      expect(r.risks.length).toBe(10);
+      expect(r.risks[0]).toMatchObject({ rank: 1, category: 'secret', severity: 'critical', level: 'critical', targetKind: 'secret' });
+      const complexity = r.risks.find((x) => x.category === 'complexity');
+      expect(complexity).toMatchObject({ targetKind: 'file', targetRef: 'src/app.js' });
+      expect(r.counts.total).toBe(10);
+      expect(r.counts.critical + r.counts.warning + r.counts.info).toBe(10);
+    });
+
+    it('describes a secret risk by rule and path only (no masked preview, no line)', async () => {
+      const secret = (await build()).sections.risks.risks.find((x) => x.category === 'secret');
+      expect(secret.title).toBe('Committed AWS access key ID in config/app.env');
+      expect(secret.targetRef).toBe('config/app.env');
+      expect(JSON.stringify(secret)).not.toMatch(/\*{4}|Masked|app\.env:2/);
+    });
+  });
+
+  describe('quality', () => {
+    it('has counts for smells, duplication, dead code and TODO age', async () => {
+      const q = (await build()).sections.quality;
+      expect(q.available).toBe(true);
+      expect(q.smells).toEqual({ count: expect.any(Number), bySeverity: { info: expect.any(Number), warning: expect.any(Number), error: expect.any(Number) } });
+      expect(q.duplication).toMatchObject({ clusters: 0, instances: 0, duplicatedLines: 0 });
+      expect(q.deadCode.count).toBe(3);
+      // The TODO in src/app.js line 3 is blamed to the commit 200 days before HEAD.
+      expect(q.todos).toEqual({ count: 1, oldestDays: 200, unknownAge: 0, byAge: { under30: 0, from30to180: 0, from180to365: 1, over365: 0 } });
+      expect(JSON.stringify(q)).not.toMatch(/tidy this up/);
+    });
+
+    it('is unavailable with a reason before the code metrics exist', async () => {
+      const q = (await build({ report: false })).sections.quality;
+      expect(q.available).toBe(false);
+    });
+  });
+
+  describe('deps', () => {
+    it('has direct and transitive packages, vulnerabilities by severity, outdated packages and licence flags', async () => {
+      const d = (await build()).sections.deps;
+      expect(d.available).toBe(true);
+      expect(d.packages).toEqual({ total: 4, direct: 2, transitive: 2, dev: 1 });
+      expect(d.vulnerabilities).toEqual({ packages: 2, critical: 1, high: 1, moderate: 0, low: 0 });
+      expect(d.vulnerable.map((p) => p.package)).toEqual(['vitest', 'lodash']);
+      expect(d.outdated.count).toBe(2);
+      expect(d.outdated.packages.map((p) => p.package)).toEqual(['left-pad', 'lodash']);
+      expect(d.outdated.majorBehind).toBe(1);
+      expect(d.licenseFlags).toEqual([{ ecosystem: 'npm', package: 'gpl-lib', version: '3.1.0', license: 'GPL-3.0', flag: 'copyleft' }]);
+    });
+
+    it('is unavailable with a reason when the repo has no dependencies', async () => {
+      const d = (await build({ dependencies: false })).sections.deps;
+      expect(d.available).toBe(false);
+      expect(d.reason).toMatch(/no dependencies/i);
+    });
+  });
+
+  describe('secrets', () => {
+    it('has counts by rule and severity plus file paths only', async () => {
+      const s = (await build()).sections.secrets;
+      expect(s).toMatchObject({ available: true, total: 1, bySeverity: { critical: 1, warning: 0 } });
+      expect(s.byRule).toEqual([{ ruleId: 'aws-access-key-id', ruleLabel: 'AWS access key ID', severity: 'critical', count: 1 }]);
+      expect(s.paths).toEqual([{ path: 'config/app.env', count: 1 }]);
+      expect(JSON.stringify(s)).not.toMatch(/maskedPreview|\*{4}|"line"/);
+    });
+
+    it('is unavailable with a reason when the secret scan is off', async () => {
+      const s = (await build({ secretScan: false }, { secretScan: false })).sections.secrets;
+      expect(s.available).toBe(false);
+      expect(s.reason).toMatch(/secret scan is off/i);
+    });
+  });
+
+  describe('architecture', () => {
+    it('carries the epic 17 module graph diagram model', async () => {
+      const a = (await build()).sections.architecture;
+      expect(a.available).toBe(true);
+      expect(a.diagram.type).toBe('module_graph');
+      expect(a.diagram.nodes.map((n) => n.id).sort()).toEqual(['module:config', 'module:src', 'module:src/api', 'module:tests']);
+      expect(a.diagram.edges.length).toBe(2);
+      expect(a).toMatchObject({ shownModules: 4, totalModules: 4, limit: DEFAULT_ARCHITECTURE_MODULES, truncated: false, note: null });
+    });
+
+    it('caps the graph to the largest modules and says so', async () => {
+      const a = (await build({}, { architectureLimit: 2 })).sections.architecture;
+      expect(a.diagram.nodes.map((n) => n.id)).toContain('module:src');
+      expect(a).toMatchObject({ shownModules: 2, totalModules: 4, truncated: true });
+      expect(a.note).toBe('Showing the 2 largest of 4 modules.');
+    });
+  });
+
+  describe('narrative', () => {
+    it('is a placeholder, unavailable until it is generated (SHARE-006)', async () => {
+      const n = (await build()).sections.narrative;
+      expect(n).toMatchObject({ available: false, aiWritten: true, text: null });
+      expect(n.reason).toMatch(/not generated/i);
+    });
+  });
+
+  describe('contributor names (FR-152)', () => {
+    it('replaces names with "Contributor A", "Contributor B", ... using one mapping across the report', async () => {
+      const m = await build();
+      const json = JSON.stringify(m);
+      expect(json).not.toContain(ALICE);
+      expect(json).not.toContain(BOB);
+      // Alice has the most commits: A; Bob: B. Same mapping in hotspots and risks.
+      const hot = m.sections.hotspots.hotspots;
+      expect(hot.find((h) => h.path === 'src/app.js').topOwner).toBe('Contributor A');
+      expect(hot.find((h) => h.path === 'src/util.js').topOwner).toBe('Contributor B');
+      const owners = m.sections.risks.risks.filter((r) => r.category === 'ownership');
+      expect(owners.find((r) => r.targetRef === 'src/app.js').detail).toMatch(/^Contributor A wrote/);
+      expect(owners.find((r) => r.targetRef === 'src/util.js').detail).toMatch(/^Contributor B wrote/);
+      const trendOwner = m.sections.trend.newRisks.find((r) => r.category === 'ownership' && r.targetRef === 'src/util.js');
+      expect(trendOwner.detail).toMatch(/^Contributor B wrote/);
+      expect(m.contributors).toEqual({ hidden: true, count: 2 });
+    });
+
+    it('keeps real names when includeNames is true', async () => {
+      const m = await build({}, { includeNames: true });
+      const hot = m.sections.hotspots.hotspots;
+      expect(hot.find((h) => h.path === 'src/app.js').topOwner).toBe(ALICE);
+      expect(m.sections.risks.risks.find((r) => r.targetRef === 'src/util.js' && r.category === 'ownership').detail).toMatch(/^Bob Jones wrote/);
+      expect(m.contributors).toEqual({ hidden: false, count: 2 });
+      expect(m.options.includeNames).toBe(true);
+    });
+  });
+});
