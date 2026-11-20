@@ -83,6 +83,27 @@ describe('trend queries', () => {
       expect(byKey.coverage).toMatchObject({ current: 40, previous: null, delta: null, direction: null });
     });
 
+    // OVHS-007 (FR-150): the trend says when report_snapshot.ownership_risks
+    // changed between the two snapshots, so a health score jump is explained.
+    it('reports whether single-owner risks were counted on each side and whether that changed', () => {
+      seedSnapshot(t.db, OLD, { analysedAt: T });
+      seedReportRows(t.db, OLD, { health: 60, subscores: { ownership: 20 } });
+      seedSnapshot(t.db, NEW, { analysedAt: T + 100 });
+      seedReportRows(t.db, NEW, { health: 75 });
+      t.db.prepare('UPDATE report_snapshot SET ownership_risks = 0 WHERE commit_sha = ?').run(NEW);
+
+      expect(getHealthTrend(t.db, NEW).ownershipRisks).toEqual({ current: false, previous: true, changed: true });
+
+      t.db.prepare('UPDATE report_snapshot SET ownership_risks = 0 WHERE commit_sha = ?').run(OLD);
+      expect(getHealthTrend(t.db, NEW).ownershipRisks).toEqual({ current: false, previous: false, changed: false });
+    });
+
+    it('has no ownershipRisks change without a trend', () => {
+      seedSnapshot(t.db, NEW, { analysedAt: T + 100 });
+      seedReportRows(t.db, NEW, { health: 70 });
+      expect(getHealthTrend(t.db, NEW).ownershipRisks).toBeNull();
+    });
+
     it('picks the latest snapshot analysed before the current one, skipping later and unreported ones', () => {
       seedSnapshot(t.db, OLD, { analysedAt: T });
       seedReportRows(t.db, OLD, { health: 50 });

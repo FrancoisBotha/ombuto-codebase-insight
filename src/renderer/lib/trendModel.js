@@ -64,13 +64,33 @@ export function trendBadge(item, previous, { higherIsBetter = true } = {}) {
  * @param {object|null} trend  the trends:health answer
  */
 export function healthTrendView(trend) {
-  if (!trend?.hasTrend || !trend.previous) return { hasTrend: false, note: TREND_START_NOTE, since: null, health: null, subscores: {} };
+  if (!trend?.hasTrend || !trend.previous) return { hasTrend: false, note: TREND_START_NOTE, since: null, health: null, subscores: {}, ownershipMarker: null };
   const subscores = {};
   for (const s of trend.subscores ?? []) {
     const badge = trendBadge(s, trend.previous);
     if (badge) subscores[s.key] = badge;
   }
-  return { hasTrend: true, note: null, since: sinceOf(trend.previous), health: trendBadge(trend.health, trend.previous), subscores };
+  return {
+    hasTrend: true, note: null, since: sinceOf(trend.previous), health: trendBadge(trend.health, trend.previous), subscores,
+    ownershipMarker: ownershipMarker(trend.ownershipRisks, trend.previous),
+  };
+}
+
+/**
+ * OVHS-007 (FR-150): a marker for a health score trend across snapshots whose
+ * report_snapshot.ownership_risks differ: `{ tip }` explaining the jump, or
+ * null when the setting did not change (or is unknown).
+ * @param {{current: boolean, previous: boolean, changed: boolean}|null|undefined} change
+ * @param {object|null} previous  the previous snapshot
+ */
+export function ownershipMarker(change, previous) {
+  if (!change?.changed) return null;
+  const since = sinceOf(previous);
+  const at = since ? ` (${since})` : '';
+  const tip = change.current
+    ? `Single-owner risks were not counted in the previous snapshot${at} and are counted in this one, so the Ownership / bus factor sub-score is back in the health score.`
+    : `Single-owner risks were counted in the previous snapshot${at} and are not counted in this one, so the Ownership / bus factor sub-score left the health score.`;
+  return { tip: `${tip} Change it in Repository Settings → Risks.` };
 }
 
 /**

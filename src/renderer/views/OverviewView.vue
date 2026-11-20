@@ -25,6 +25,12 @@
 // Branch switch (epic 14 FR-091): with a repository open but no snapshot for
 // HEAD, the empty state reads "This branch hasn't been analysed" with Analyse
 // Branch (incremental re-analysis); a HEAD change on window focus re-reads it.
+// Single-owner risks (epic 5 FR-150, OVHS-007): when the snapshot did not count
+// them (overview.ownershipRisks.counted false), the Ownership / bus factor row
+// reads "Off for this repo" with a link to Repository Settings, Key Risks and
+// its counts hold no single-owner risks, and the score tooltip says the
+// ownership sub-score is not counted. The health score trend shows a marker
+// when the previous snapshot counted them differently.
 import { computed, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
@@ -39,6 +45,7 @@ import { SEV } from '../lib/constants.js';
 import { HOTSPOT_VIEW_METRICS, buildHotspotTreemap } from '../lib/hotspotTreemap.js';
 import {
   languageSegments, summaryCells, subscoreRows, scoreTooltip, riskLink, riskCounts, signalsReady, splitPath,
+  ownershipRisksOff, visibleRisks,
 } from '../lib/overviewModel.js';
 import OmButton from '../components/ds/OmButton.vue';
 import OmBadge from '../components/ds/OmBadge.vue';
@@ -115,13 +122,17 @@ const summary = computed(() => {
   const structure = (ovData.value?.subscores ?? []).find((s) => s.key === 'structure');
   return summaryCells(ovData.value?.summary, { structureAnalysed: structure ? structure.status === 'analysed' : undefined });
 });
-const subscores = computed(() => subscoreRows(ovData.value?.subscores));
+const ownershipOff = computed(() => ownershipRisksOff(ovData.value));
+const subscores = computed(() => subscoreRows(ovData.value?.subscores, { ownershipOff: ownershipOff.value }));
 const analysedCount = computed(() => subscores.value.filter((s) => s.analysed).length);
 // The dependency sub-score bar opens Dependencies (epic 8 FR-055), the secret
 // one its Secrets tab (epic 9 FR-060).
 const openSubscore = (s) => {
-  if (s.link) store.go(s.link.id, s.link.extra);
+  if (s.repoSettings) store.openRepoSettings();
+  else if (s.link) store.go(s.link.id, s.link.extra);
 };
+const subscoreTitle = (s) =>
+  s.repoSettings ? 'Single-owner files are not counted as risks for this repo. Open Repository Settings' : s.link ? `Open ${s.label}` : null;
 const score = computed(() => {
   const v = ovData.value?.healthScore;
   return typeof v === 'number' ? String(Math.round(v)) : '—';
@@ -139,14 +150,15 @@ const topHot = computed(() =>
   })),
 );
 
+const shownRisks = computed(() => visibleRisks(res.value?.risks, { ownershipOff: ownershipOff.value }));
 const risks = computed(() =>
-  res.value?.risks.map((r) => {
+  shownRisks.value.map((r) => {
     const sev = SEV[r.level] ?? SEV.info;
     const link = riskLink(r);
     return { key: `${r.rank}-${r.title}`, ...sev, sev: sev.label, title: r.title, detail: r.detail, go: () => store.go(link.id, link.extra) };
-  }) ?? [],
+  }),
 );
-const riskSummary = computed(() => riskCounts(res.value?.risks));
+const riskSummary = computed(() => riskCounts(shownRisks.value));
 
 // --- trends versus the previous snapshot (epic 14 FR-089) ------------------------
 
@@ -236,12 +248,12 @@ const headLabel = computed(() => {
           <div style="display:flex;flex-direction:column;gap:4px;padding-bottom:2px">
             <OmBadge v-if="badge.label" kind="flag" :tone="badge.tone">{{ badge.label }}</OmBadge>
             <span v-if="ovData?.provisional !== false" :title="tooltip" style="font-size:.68rem;color:var(--om-text-muted);cursor:help">Provisional</span>
-            <span v-if="trend.health" data-test="ov-score-trend" :data-tone="trend.health.tone" title="Versus the previous snapshot" :style="{ fontFamily: 'var(--font-mono)', fontSize: '.68rem', fontWeight: 500, color: trend.health.fg, whiteSpace: 'nowrap' }">{{ trend.health.text }}</span>
+            <span v-if="trend.health" style="display:flex;align-items:center;gap:4px"><span data-test="ov-score-trend" :data-tone="trend.health.tone" title="Versus the previous snapshot" :style="{ fontFamily: 'var(--font-mono)', fontSize: '.68rem', fontWeight: 500, color: trend.health.fg, whiteSpace: 'nowrap' }">{{ trend.health.text }}</span><span v-if="trend.ownershipMarker" data-test="ov-score-trend-marker" class="mdi mdi-account-switch-outline" :title="trend.ownershipMarker.tip" style="font-size:.72rem;color:var(--om-tone-blue-fg);cursor:help"></span></span>
           </div>
         </div>
         <div style="display:flex;flex-direction:column;gap:9px">
-          <div v-for="s in subscores" :key="s.key" data-test="ov-subscore" :data-link="s.link ? s.link.id : null" @click="openSubscore(s)" :title="s.link ? `Open ${s.label}` : null" :style="{ display: 'flex', flexDirection: 'column', gap: '3px', cursor: s.link ? 'pointer' : 'default' }">
-            <div style="display:flex;justify-content:space-between;font-size:.72rem"><span style="color:var(--om-text-label)">{{ s.label }}<span v-if="s.link" class="mdi mdi-arrow-right" style="margin-left:4px;color:var(--om-text-muted)"></span></span><span style="display:flex;align-items:baseline;gap:8px"><span v-if="trend.subscores[s.key]" data-test="ov-subscore-trend" :data-tone="trend.subscores[s.key].tone" title="Versus the previous snapshot" :style="{ fontFamily: 'var(--font-mono)', fontSize: '.62rem', color: trend.subscores[s.key].fg, whiteSpace: 'nowrap' }">{{ trend.subscores[s.key].text }}</span><span :style="s.analysed ? { fontFamily: 'var(--font-mono)', color: s.fg } : { color: 'var(--om-text-placeholder)' }">{{ s.v }}</span></span></div>
+          <div v-for="s in subscores" :key="s.key" data-test="ov-subscore" :data-link="s.link ? s.link.id : s.repoSettings ? 'repo-settings' : null" @click="openSubscore(s)" :title="subscoreTitle(s)" :style="{ display: 'flex', flexDirection: 'column', gap: '3px', cursor: s.link || s.repoSettings ? 'pointer' : 'default' }">
+            <div style="display:flex;justify-content:space-between;font-size:.72rem"><span style="color:var(--om-text-label)">{{ s.label }}<span v-if="s.link" class="mdi mdi-arrow-right" style="margin-left:4px;color:var(--om-text-muted)"></span></span><a v-if="s.off" data-test="ov-subscore-off-link" @click.stop="openSubscore(s)" style="display:flex;align-items:center;gap:4px;cursor:pointer;color:var(--om-text-muted)">{{ s.v }}<span class="mdi mdi-cog-outline"></span></a><span v-else style="display:flex;align-items:baseline;gap:8px"><span v-if="trend.subscores[s.key]" data-test="ov-subscore-trend" :data-tone="trend.subscores[s.key].tone" title="Versus the previous snapshot" :style="{ fontFamily: 'var(--font-mono)', fontSize: '.62rem', color: trend.subscores[s.key].fg, whiteSpace: 'nowrap' }">{{ trend.subscores[s.key].text }}</span><span :style="s.analysed ? { fontFamily: 'var(--font-mono)', color: s.fg } : { color: 'var(--om-text-placeholder)' }">{{ s.v }}</span></span></div>
             <div style="height:4px;border-radius:2px;background:var(--om-inset);overflow:hidden"><div :style="{ height: '100%', width: s.w, background: s.fg }"></div></div>
           </div>
         </div>

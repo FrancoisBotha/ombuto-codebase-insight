@@ -103,18 +103,21 @@ function trendBase(db, commitSha) {
  * `health` and each sub-score are `{ current, previous, delta, direction }`,
  * delta rounded to one decimal, direction 'up' | 'down' | 'same' (null when a
  * side is missing). Sub-scores list every known key (report order) that either
- * side has, then any other keys.
+ * side has, then any other keys. `ownershipRisks` says whether single-owner
+ * files counted as risks in each snapshot and whether that changed (OVHS-007);
+ * null without a trend.
  *
  * @param {import('better-sqlite3').Database} db
  * @param {string} commitSha
  * @returns {{commitSha: string, hasTrend: boolean, previous: object|null,
  *            health: {current: number, previous: number, delta: number, direction: string}|null,
  *            subscores: Array<{key: string, label: string, current: number|null, previous: number|null,
- *                              delta: number|null, direction: string|null}>}}
+ *                              delta: number|null, direction: string|null}>,
+ *            ownershipRisks: {current: boolean, previous: boolean, changed: boolean}|null}}
  */
 export function getHealthTrend(db, commitSha) {
   const base = trendBase(db, commitSha);
-  if (!base) return { commitSha, hasTrend: false, previous: null, health: null, subscores: [] };
+  if (!base) return { commitSha, hasTrend: false, previous: null, health: null, subscores: [], ownershipRisks: null };
   const { current, previous } = base;
 
   const scores = (sha) =>
@@ -134,7 +137,21 @@ export function getHealthTrend(db, commitSha) {
     previous,
     health: delta(current.health_score, previous.healthScore),
     subscores: [...known, ...extra].map(({ key, label }) => ({ key, label, ...delta(now.get(key), before.get(key)) })),
+    ownershipRisks: ownershipRisksChange(db, commitSha, previous.commitSha),
   };
+}
+
+/**
+ * Whether single-owner files counted as risks (report_snapshot.ownership_risks)
+ * in the current and previous snapshots, and whether that changed (OVHS-007,
+ * FR-150): a change moves the health score (the ownership sub-score is left
+ * out or brought back), so trend views mark it.
+ */
+function ownershipRisksChange(db, commitSha, previousSha) {
+  const counted = db.prepare('SELECT ownership_risks FROM report_snapshot WHERE commit_sha = ?').pluck();
+  const current = counted.get(commitSha) !== 0;
+  const previous = counted.get(previousSha) !== 0;
+  return { current, previous, changed: current !== previous };
 }
 
 function riskKey(r) {

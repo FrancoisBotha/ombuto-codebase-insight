@@ -297,7 +297,9 @@
 // answers hasTrend: false with no deltas. Null with no repo or insight.db, never an error:
 //   TREND_HEALTH      → { commitSha, hasTrend, previous: { commitSha, shortSha, branch, committedAt, analysedAt,
 //                     healthScore } | null, health: { current, previous, delta, direction ('up'|'down'|'same') } | null,
-//                     subscores: [{ key, label, current, previous, delta, direction }] }      (FR-089)
+//                     subscores: [{ key, label, current, previous, delta, direction }],
+//                     ownershipRisks: { current, previous, changed } | null }  (FR-089; FR-150: single-owner
+//                     risks counted in each snapshot, report_snapshot.ownership_risks)
 //   TREND_RISKS       → { commitSha, hasTrend, previous, newRisks, resolvedRisks (RISKS rows), counts: { new, resolved }
 //                     ({ critical, warning, info, total }) }                                      (FR-089)
 //   TREND_COMPLEXITY  ({ risingOnly, limit }) → { commitSha, hasTrend, previous, total, rising, functions: [{ symbolId,

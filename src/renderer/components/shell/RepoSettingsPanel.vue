@@ -5,10 +5,19 @@
 // section with unchanged behaviour. Opened from the repo name in the title
 // bar and the "Repository settings" palette entry; App.vue renders it while
 // state.rset is set and a repo is open.
+// Risks (epic 5 FR-150, OVHS-007): the switch "Count single-owner files as
+// risks". The setting is 'auto' (default), true or false; in automatic mode the
+// switch shows the effective value and why, from the overview's ownershipRisks
+// status (authors in the analysed history). Once overridden, "Reset to
+// automatic" stores 'auto' again. A change applies after re-analysis: like an
+// exclusion change it raises a "Re-analyse now" toast and notice.
 import { computed, ref, watch } from 'vue';
 import { useInsightStore } from '../../stores/insightStore.js';
 import { useRepoStore } from '../../stores/repoStore.js';
-import { getExclusions, setExclusions, normalisePattern } from '../../data/insightData.js';
+import {
+  getExclusions, setExclusions, normalisePattern, getOwnershipRisks, saveOwnershipRisks, fetchOverview,
+} from '../../data/insightData.js';
+import { OWNERSHIP_RISKS_AUTO, ownershipRisksStatus, resolveOwnershipRisks } from '../../../shared/report/ownershipRisks.js';
 import OmButton from '../ds/OmButton.vue';
 
 const store = useInsightStore();
@@ -84,6 +93,92 @@ function onIgnoredInput(e) {
   ignoredError.value = null;
 }
 
+// --- Risks: count single-owner files as risks (epic 5 FR-150, OVHS-007) ---
+const OWNERSHIP_LABEL = 'Count single-owner files as risks';
+const OWNERSHIP_HELP = 'Flags files that one author owns (bus factor 1). Automatic is off for one-author repositories.';
+const ownershipSetting = ref(OWNERSHIP_RISKS_AUTO);
+// The open commit's ownershipRisks status from the overview (null before the first report).
+const ownershipReported = ref(null);
+const ownershipError = ref(null);
+const ownershipSaving = ref(false);
+
+async function loadOwnership() {
+  const repoId = repoStore.repo?.repoId ?? null;
+  ownershipError.value = null;
+  if (!repoId) {
+    ownershipSetting.value = OWNERSHIP_RISKS_AUTO;
+    ownershipReported.value = null;
+    return;
+  }
+  const [setting, overview] = await Promise.all([getOwnershipRisks(), fetchOverview()]);
+  // A repo switch while the queries were in flight: the answer is for the old repo.
+  if ((repoStore.repo?.repoId ?? null) !== repoId) return;
+  ownershipSetting.value = setting;
+  ownershipReported.value = overview?.ownershipRisks ?? null;
+}
+watch(() => repoStore.repo?.repoId ?? null, loadOwnership, { immediate: true });
+
+const authorCount = computed(() => {
+  const n = ownershipReported.value?.authorCount;
+  return Number.isFinite(n) ? n : null;
+});
+const ownershipAuto = computed(() => ownershipSetting.value === OWNERSHIP_RISKS_AUTO);
+/** The value the next analysis uses; null in automatic mode before the first report (author count unknown). */
+const ownershipEffective = computed(() => {
+  if (!ownershipAuto.value) return ownershipSetting.value;
+  return authorCount.value === null ? null : resolveOwnershipRisks(OWNERSHIP_RISKS_AUTO, authorCount.value).counted;
+});
+const ownershipOn = computed(() => ownershipEffective.value === true);
+
+/** Why automatic mode gives its value, e.g. "Off: this repository has one author". */
+const autoReason = computed(() => {
+  const n = authorCount.value;
+  if (n === null) return 'decided from the number of authors at the next analysis';
+  if (n > 1) return `On: this repository has ${n} authors`;
+  return n === 0 ? 'Off: no authors in the analysed history' : 'Off: this repository has one author';
+});
+const ownershipNote = computed(() =>
+  ownershipAuto.value
+    ? `Automatic: ${autoReason.value}.`
+    : `Overridden for this repo: ${ownershipSetting.value ? 'On' : 'Off'}. Automatic would be ${autoReason.value}.`,
+);
+/** The saved setting differs from what the open commit was reported with: applies after re-analysis. */
+const ownershipPending = computed(() => {
+  const r = ownershipReported.value;
+  if (!hasRepo.value || !r || typeof r.counted !== 'boolean') return false;
+  return ownershipRisksStatus({ counted: r.counted, setting: ownershipSetting.value, authorCount: authorCount.value ?? 0 }).pending;
+});
+
+async function saveOwnership(value) {
+  if (!hasRepo.value || ownershipSaving.value) return;
+  ownershipSaving.value = true;
+  ownershipError.value = null;
+  try {
+    const result = await saveOwnershipRisks(value);
+    if (!result?.ok) {
+      ownershipError.value = result?.message || 'Could not save the single-owner risks setting.';
+      return;
+    }
+    ownershipSetting.value = result.setting ?? value;
+  } finally {
+    ownershipSaving.value = false;
+  }
+  // Same offer as an exclusion change (FileView): a toast with "Re-analyse now".
+  if (ownershipPending.value) {
+    const what = ownershipOn.value ? 'counted as risks' : 'no longer counted as risks';
+    store.toast(`Single-owner files ${what} · re-analyse to apply`, { label: 'Re-analyse now', run: reanalyse });
+  }
+}
+const toggleOwnership = () => saveOwnership(!ownershipOn.value);
+const resetOwnership = () => saveOwnership(OWNERSHIP_RISKS_AUTO);
+const ownershipToggleStyle = computed(() => ({
+  width: '34px', height: '18px', borderRadius: '999px', background: ownershipOn.value ? 'var(--om-teal-btn)' : 'var(--om-gray-500)',
+  position: 'relative', cursor: hasRepo.value ? 'pointer' : 'not-allowed', flexShrink: 0, opacity: hasRepo.value ? 1 : 0.5,
+}));
+const ownershipKnobStyle = computed(() => ({
+  position: 'absolute', top: '2px', left: ownershipOn.value ? '16px' : '2px', width: '14px', height: '14px', borderRadius: '50%', background: '#fff', transition: 'left .15s',
+}));
+
 /** "Re-analyse now": the same run as ⌘R, which goes to Indexing. */
 const reanalyse = () => {
   close();
@@ -118,6 +213,25 @@ const reanalyse = () => {
             <div v-if="hasRepo && ignoredPending" data-ignored-pending style="display:flex;align-items:center;gap:10px;padding:7px 12px;border-radius:6px;background:var(--om-tone-blue-bg);color:var(--om-tone-blue-fg);font-size:.74rem">
               <span class="mdi mdi-information-outline"></span><span style="flex:1">Changes apply after re-analysis</span>
               <OmButton data-reanalyse variant="secondary" icon="refresh" :disabled="repoStore.busy" @click="reanalyse">Re-analyse now</OmButton>
+            </div>
+          </div>
+        </div>
+        <div data-ownership-risks style="margin-top:12px;background:var(--om-card);border:1px solid var(--om-border);border-radius:8px">
+          <div style="padding:12px 14px;display:flex;flex-direction:column;gap:8px">
+            <span style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Risks</span>
+            <div style="display:flex;align-items:center;gap:10px">
+              <span style="flex:1;font-size:.8rem;color:var(--om-text)">{{ OWNERSHIP_LABEL }}</span>
+              <div data-ownership-toggle role="switch" :aria-checked="String(ownershipOn)" :aria-label="OWNERSHIP_LABEL" :aria-disabled="String(!hasRepo)" @click="toggleOwnership" :style="ownershipToggleStyle"><div :style="ownershipKnobStyle"></div></div>
+            </div>
+            <span data-ownership-help style="font-size:.66rem;color:var(--om-text-muted);line-height:1.45">{{ OWNERSHIP_HELP }}</span>
+            <div v-if="hasRepo" style="display:flex;align-items:baseline;gap:10px;font-size:.7rem;color:var(--om-text-value)">
+              <span data-ownership-note style="flex:1">{{ ownershipNote }}</span>
+              <a v-if="!ownershipAuto" data-ownership-reset @click="resetOwnership" style="cursor:pointer;white-space:nowrap">Reset to automatic</a>
+            </div>
+            <span v-if="ownershipError" data-ownership-error style="font-size:.68rem;color:var(--om-danger)">{{ ownershipError }}</span>
+            <div v-if="ownershipPending" data-ownership-pending style="display:flex;align-items:center;gap:10px;padding:7px 12px;border-radius:6px;background:var(--om-tone-blue-bg);color:var(--om-tone-blue-fg);font-size:.74rem">
+              <span class="mdi mdi-information-outline"></span><span style="flex:1">Changes apply after re-analysis</span>
+              <OmButton data-ownership-reanalyse variant="secondary" icon="refresh" :disabled="repoStore.busy" @click="reanalyse">Re-analyse now</OmButton>
             </div>
           </div>
         </div>

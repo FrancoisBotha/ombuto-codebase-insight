@@ -80,6 +80,19 @@ function coverageCell(c) {
   return { v: c.testToSourceRatio.toFixed(2), sub: `test:source · ${num(n)} untested ${n === 1 ? 'file' : 'files'}` };
 }
 
+/** OVHS-007 (FR-150): the ownership sub-score row when single-owner risks are not counted. */
+export const OWNERSHIP_OFF = 'Off for this repo';
+const OWNERSHIP_KEY = 'ownership';
+
+/** True when the overview's snapshot did not count single-owner files as risks (report_snapshot.ownership_risks = 0). */
+export const ownershipRisksOff = (overview) => overview?.ownershipRisks?.counted === false;
+
+/** Key Risks without the single-owner (ownership) risks when they are not counted (OVHS-007). */
+export function visibleRisks(risks, { ownershipOff = false } = {}) {
+  const list = Array.isArray(risks) ? risks : [];
+  return ownershipOff ? list.filter((r) => r?.category !== OWNERSHIP_KEY) : list;
+}
+
 const TONE_FG = Object.freeze({
   green: 'var(--om-success)', yellow: 'var(--om-warning)', red: 'var(--om-danger)', neutral: 'var(--om-text-muted)',
 });
@@ -101,10 +114,23 @@ const SUBSCORE_LINKS = Object.freeze({
  * written, so it shows Not analysed, never 100; likewise the secret
  * sub-score when the secret scan was off). `link` is null for bars that
  * open nothing.
+ *
+ * `ownershipOff` (OVHS-007, FR-150: single-owner risks not counted for the
+ * snapshot, overview.ownershipRisks.counted false) turns the ownership row
+ * into "Off for this repo" (`off: true`) with `repoSettings: true`: its link
+ * opens Repository Settings.
+ * @param {Array<object>} subscores
+ * @param {{ownershipOff?: boolean}} [options]
  */
-export function subscoreRows(subscores) {
+export function subscoreRows(subscores, { ownershipOff = false } = {}) {
   if (!Array.isArray(subscores)) return [];
   return subscores.map((s) => {
+    if (ownershipOff && s.key === OWNERSHIP_KEY) {
+      return {
+        key: s.key, label: s.label ?? s.key, analysed: false, off: true, v: OWNERSHIP_OFF, w: '0%', fg: TONE_FG.neutral,
+        link: null, repoSettings: true,
+      };
+    }
     const analysed = s.status === 'analysed' && isNum(s.score);
     const link = SUBSCORE_LINKS[s.key];
     return {
@@ -134,11 +160,18 @@ function dependencyFilter(title) {
   return 'vuln';
 }
 
-/** Health score tooltip: provisional label (FR-030) and the formula's weights_version. */
+/**
+ * Health score tooltip: provisional label (FR-030), the formula's
+ * weights_version and, when single-owner risks are off (OVHS-007), that the
+ * ownership sub-score is not counted.
+ */
 export function scoreTooltip(overview) {
   const version = overview?.weightsVersion ?? 'unknown';
   const head = overview?.provisional === false ? 'Health score' : 'Provisional health score — the weights are not final';
-  return `${head} · weights_version ${version} · sub-scores marked Not analysed are excluded`;
+  const tip = `${head} · weights_version ${version} · sub-scores marked Not analysed are excluded`;
+  return ownershipRisksOff(overview)
+    ? `${tip} · Ownership / bus factor is not counted: single-owner risks are off for this repo (Repository Settings)`
+    : tip;
 }
 
 /**
