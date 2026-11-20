@@ -20,6 +20,8 @@ import { openExclusionsStore } from './settings/exclusionsStore.js';
 import { createExclusionsHandlers } from './settings/exclusionsIpc.js';
 import { openOwnershipRisksStore } from './settings/ownershipRisksStore.js';
 import { createOwnershipRisksHandlers } from './settings/ownershipRisksIpc.js';
+import { openHelpPanelStore } from './settings/helpPanelStore.js';
+import { HELP_PANEL_DEFAULTS } from '../shared/help/helpPanel.js';
 import { createRepoOpener } from './repo/openRepo.js';
 import { createGuardedOpen } from './repo/openGuard.js';
 import { createWorkerManager } from './pipeline/workerManager.js';
@@ -83,6 +85,7 @@ let exclusionsHandlers = null;
 /** Per-repo single-owner risks setting ('auto' | true | false) and its GET / SET handlers (epic 5 FR-150). */
 let ownershipRisks = null;
 let ownershipRisksHandlers = null;
+let helpPanel = null;
 let opener = null;
 let workerManager = null;
 /** opener.open behind the busy guard: no switching repos mid-run (OPINV-009). */
@@ -664,6 +667,18 @@ ipcMain.handle(IPC.SETTINGS_OWNERSHIP_RISKS_GET, () => ownershipRisksHandlers.ge
 
 ipcMain.handle(IPC.SETTINGS_OWNERSHIP_RISKS_SET, (_e, value) => ownershipRisksHandlers.set(value));
 
+// --- Settings: the help panel's open state and width (epic 21 FR-144, HELP-006) --
+// App-wide, persisted with electron-store; closed at 340 px by default. SET
+// clamps the width to 280–560 px and rejects bad values (the renderer gets the
+// thrown error and keeps its own state).
+
+ipcMain.handle(IPC.SETTINGS_HELP_PANEL_GET, () => helpPanel?.get() ?? { ...HELP_PANEL_DEFAULTS });
+
+ipcMain.handle(IPC.SETTINGS_HELP_PANEL_SET, (_e, patch) => {
+  if (!helpPanel) throw new Error('Settings are not ready yet.');
+  return helpPanel.set(patch);
+});
+
 // --- Settings: online dependency lookups (epic 8 FR-054) ------------------------
 // App-wide, persisted with electron-store; on by default and when corrupt. The
 // value is read at each run start and sent to the worker (see startRun below).
@@ -957,6 +972,7 @@ app.whenReady().then(async () => {
     readLastRun: () => query((db) => findLastCompletedRun(db)),
   });
   ownershipRisks = await openOwnershipRisksStore();
+  helpPanel = await openHelpPanelStore();
   ownershipRisksHandlers = createOwnershipRisksHandlers({
     ownershipRisks,
     currentRepo: () => opener?.current() ?? null,

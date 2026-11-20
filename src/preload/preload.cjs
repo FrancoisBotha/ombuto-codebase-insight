@@ -53,6 +53,8 @@ const IPC = {
   SETTINGS_EXCLUSIONS_SET: 'settings:exclusions:set',
   SETTINGS_OWNERSHIP_RISKS_GET: 'settings:ownership-risks:get',
   SETTINGS_OWNERSHIP_RISKS_SET: 'settings:ownership-risks:set',
+  SETTINGS_HELP_PANEL_GET: 'settings:help-panel:get',
+  SETTINGS_HELP_PANEL_SET: 'settings:help-panel:set',
   SETTINGS_ONLINE_LOOKUPS_GET: 'settings:online-lookups:get',
   SETTINGS_ONLINE_LOOKUPS_SET: 'settings:online-lookups:set',
   SETTINGS_SECRET_SCAN_GET: 'settings:secret-scan:get',
@@ -366,6 +368,8 @@ const IPC = {
  *   setExclusions: (patterns: string[]) => Promise<SetExclusionsResult>,
  *   ownershipRisks: () => Promise<'auto'|boolean|null>,
  *   setOwnershipRisks: (value: 'auto'|boolean) => Promise<{ ok: true, setting: 'auto'|boolean } | { ok: false, message: string }>,
+ *   helpPanel: () => Promise<{ open: boolean, width: number }>,
+ *   setHelpPanel: (patch: { open?: boolean, width?: number }) => Promise<{ open: boolean, width: number }>,
  *   onlineLookups: () => Promise<boolean>,
  *   setOnlineLookups: (enabled: boolean) => Promise<boolean>,
  *   secretScan: () => Promise<boolean>,
@@ -667,6 +671,9 @@ const api = {
     // Single-owner risks for the open repo (epic 5 FR-150): 'auto' | true | false; applies from the next run.
     ownershipRisks: () => ipcRenderer.invoke(IPC.SETTINGS_OWNERSHIP_RISKS_GET),
     setOwnershipRisks: (value) => ipcRenderer.invoke(IPC.SETTINGS_OWNERSHIP_RISKS_SET, value),
+    // The help panel's open state and width (epic 21 FR-144), app-wide.
+    helpPanel: () => ipcRenderer.invoke(IPC.SETTINGS_HELP_PANEL_GET),
+    setHelpPanel: (patch) => ipcRenderer.invoke(IPC.SETTINGS_HELP_PANEL_SET, patch),
     // Online dependency lookups (epic 8 FR-054); applies from the next run.
     onlineLookups: () => ipcRenderer.invoke(IPC.SETTINGS_ONLINE_LOOKUPS_GET),
     setOnlineLookups: (enabled) => ipcRenderer.invoke(IPC.SETTINGS_ONLINE_LOOKUPS_SET, enabled),

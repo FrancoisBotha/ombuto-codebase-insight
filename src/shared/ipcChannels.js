@@ -99,6 +99,13 @@
 //   SETTINGS_ONLINE_LOOKUPS_GET → boolean, true by default (or when the stored value is corrupt) (FR-054)
 //   SETTINGS_ONLINE_LOOKUPS_SET (enabled: boolean) → stores it and returns it; rejects non-booleans
 //
+// Epic 21 help panel (app-wide, stored in main's electron-store; see
+// src/main/settings/helpPanelStore.js). Open state and width (280–560 px,
+// default 340), restored at start-up (FR-144):
+//   SETTINGS_HELP_PANEL_GET → { open: boolean, width: number }; closed at 340 px when unset or corrupt
+//   SETTINGS_HELP_PANEL_SET ({ open?: boolean, width?: number }) → saves it (width clamped) and returns
+//                     the stored { open, width }; rejects bad values, keeping the stored ones
+//
 // Epic 8 Dependencies screen channels (read-only, over metric_dependency /
 // metric_dependency_advisory / raw_advisory and raw_import; see
 // src/main/queries/dependencyQueries.js). One row per package version. Null
@@ -473,6 +480,8 @@ export const IPC = Object.freeze({
   SETTINGS_EXCLUSIONS_SET: 'settings:exclusions:set',
   SETTINGS_OWNERSHIP_RISKS_GET: 'settings:ownership-risks:get',
   SETTINGS_OWNERSHIP_RISKS_SET: 'settings:ownership-risks:set',
+  SETTINGS_HELP_PANEL_GET: 'settings:help-panel:get',
+  SETTINGS_HELP_PANEL_SET: 'settings:help-panel:set',
   SETTINGS_ONLINE_LOOKUPS_GET: 'settings:online-lookups:get',
   SETTINGS_ONLINE_LOOKUPS_SET: 'settings:online-lookups:set',
   SETTINGS_SECRET_SCAN_GET: 'settings:secret-scan:get',

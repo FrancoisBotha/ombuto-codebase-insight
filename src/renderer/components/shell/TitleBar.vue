@@ -4,6 +4,7 @@ import { computed, onBeforeUnmount, onMounted } from 'vue';
 import { useInsightStore } from '../../stores/insightStore.js';
 import { useRepoStore } from '../../stores/repoStore.js';
 import { usePrivacyStore } from '../../stores/privacyStore.js';
+import { useHelpStore } from '../../stores/helpStore.js';
 import { shortSha } from '../../lib/indexingModel.js';
 import { privacyBadge, privacyModeFromState } from '../../lib/privacyModel.js';
 import { fetchProviderSettings } from '../../data/insightData.js';
@@ -33,6 +34,8 @@ const llmBadge = computed(() =>
   !privacy.mode && S.llm === 'cli' ? 'Local CLI · ' + { claude: 'Claude Code', codex: 'Codex' }[S.cli || 'claude'] : badge.value.label,
 );
 const openPalette = () => store.setState({ pal: true, q: '', pi: 0 });
+// FR-144: the "?" button toggles the help panel and is highlighted while it is open.
+const help = useHelpStore();
 // The repo name opens Repository Settings for that repo (epic 15 §14).
 const openRepoSettings = () => store.openRepoSettings();
 const win = (action) => window.insight?.window?.[action]?.();
@@ -58,6 +61,7 @@ const win = (action) => window.insight?.window?.[action]?.();
         <span style="font-family:var(--font-mono);font-size:.62rem;padding:0 5px;border:1px solid rgba(255,255,255,.2);border-radius:3px;line-height:1.5">⌘K</span>
       </div>
     </div>
+    <button type="button" data-help-toggle class="app-no-drag" :data-active="String(help.open)" :aria-pressed="String(help.open)" aria-label="Help" title="Help (F1)" @click="help.toggle()" v-hover="help.open ? '' : 'background:rgba(255,255,255,.13)'" :style="{ width: '22px', height: '22px', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0, borderRadius: '4px', cursor: 'pointer', fontFamily: 'inherit', fontSize: '.9rem', lineHeight: 1, color: help.open ? '#fff' : 'rgba(255,255,255,.75)', background: help.open ? 'rgba(255,255,255,.22)' : 'transparent', border: '1px solid ' + (help.open ? 'rgba(255,255,255,.35)' : 'transparent') }"><span class="mdi mdi-help-circle-outline"></span></button>
     <div :data-privacy-mode="badge.mode" :data-remote="String(badge.remote)" :data-guard-state="badge.state" style="display:flex;align-items:center;gap:6px;font-size:.68rem;color:rgba(255,255,255,.65);white-space:nowrap" :title="badge.title">
       <span :class="'mdi mdi-' + badge.icon" :style="{ color: badge.color, fontSize: '.85rem' }"></span>
       <span data-privacy-badge>{{ llmBadge }}</span>

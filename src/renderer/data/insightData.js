@@ -21,6 +21,7 @@
 // dev, no repository open) by resolving to an empty/"not available" value
 // instead of throwing.
 import { HISTORY_RANGE_OPTIONS } from '../../shared/history/historyWindow.js';
+import { HELP_PANEL_DEFAULTS, normaliseHelpPanelState } from '../../shared/help/helpPanel.js';
 
 const bridge = () => (typeof window !== 'undefined' && window.insight) || null;
 
@@ -571,6 +572,38 @@ export async function saveOwnershipRisks(value) {
     return (await api.setOwnershipRisks(value)) ?? { ok: false, message: 'No response from the application.' };
   } catch (err) {
     return { ok: false, message: `Could not save the single-owner risks setting: ${err?.message ?? err}` };
+  }
+}
+
+// --- Help panel: open state and width (epic 21 FR-144, HELP-006) --------------
+
+/**
+ * The help panel's saved { open, width } from main's app settings. Closed at
+ * 340 px without a bridge or on an IPC error; a bad value is normalised
+ * (width clamped to 280–560 px).
+ */
+export async function getHelpPanel() {
+  const api = bridge()?.settings;
+  if (typeof api?.helpPanel !== 'function') return { ...HELP_PANEL_DEFAULTS };
+  try {
+    return normaliseHelpPanelState(await api.helpPanel());
+  } catch {
+    return { ...HELP_PANEL_DEFAULTS };
+  }
+}
+
+/**
+ * Saves `{ open?, width? }` in main (sent as a plain copy). Resolves to the
+ * stored { open, width }, or null when it could not be saved.
+ */
+export async function saveHelpPanel(patch) {
+  const api = bridge()?.settings;
+  if (typeof api?.setHelpPanel !== 'function') return null;
+  try {
+    const value = await api.setHelpPanel(ipcPlain(patch));
+    return value && typeof value === 'object' ? normaliseHelpPanelState(value) : null;
+  } catch {
+    return null;
   }
 }
 

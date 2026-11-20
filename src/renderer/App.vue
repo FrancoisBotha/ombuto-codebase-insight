@@ -7,6 +7,9 @@ import { computed, onMounted, onBeforeUnmount } from 'vue';
 import { useAppStore } from './stores/appStore.js';
 import { useInsightStore } from './stores/insightStore.js';
 import { useRepoStore } from './stores/repoStore.js';
+import { useHelpStore } from './stores/helpStore.js';
+import { isHelpShortcut } from './lib/helpPanelModel.js';
+import { OPEN_HELP_EVENT } from './lib/helpEvents.js';
 import { formatRelative } from './lib/indexingModel.js';
 import { NAV } from './lib/constants.js';
 import { palItems } from './lib/palette.js';
@@ -18,6 +21,7 @@ import CommandPalette from './components/shell/CommandPalette.vue';
 import RepoSettingsPanel from './components/shell/RepoSettingsPanel.vue';
 import GuardDecisionDialog from './components/shell/GuardDecisionDialog.vue';
 import OmStatusBar from './components/ds/OmStatusBar.vue';
+import HelpPanel from './components/help/HelpPanel.vue';
 import WelcomeView from './views/WelcomeView.vue';
 import IndexingView from './views/IndexingView.vue';
 import OverviewView from './views/OverviewView.vue';
@@ -37,7 +41,10 @@ import SettingsView from './views/SettingsView.vue';
 const appStore = useAppStore();
 const store = useInsightStore();
 const repoStore = useRepoStore();
+const help = useHelpStore();
 const S = store.state;
+// MetricTip "More in help" (epic 21 FR-148) opens the help panel at the metric.
+const onOpenHelp = (e) => help.openAt(e?.detail?.metricId);
 
 const VIEWS = {
   welcome: WelcomeView, indexing: IndexingView, overview: OverviewView, inventory: InventoryView,
@@ -71,6 +78,8 @@ function onKey(e) {
   const mod = e.metaKey || e.ctrlKey;
   const k = e.key.toLowerCase();
   if (mod && k === 'k') { e.preventDefault(); store.setState((s) => ({ pal: !s.pal, q: '', pi: 0 })); return; }
+  // FR-144: F1 and Ctrl/Cmd+/ toggle the help panel on every screen, Welcome included.
+  if (isHelpShortcut(e)) { e.preventDefault(); help.toggle(); return; }
   if (S.pal) {
     const items = palItems(store).filter((i) => !i.header);
     if (e.key === 'Escape') store.setState({ pal: false });
@@ -110,11 +119,15 @@ onMounted(() => {
   loadThresholds().then((th) => {
     if (S.cxTh === undefined && (th === '10/20' || th === '15/30')) store.setState({ cxTh: th });
   });
+  // FR-144: the help panel's open state and width are restored from app settings.
+  help.load();
   window.addEventListener('keydown', onKey);
+  window.addEventListener(OPEN_HELP_EVENT, onOpenHelp);
 });
 onBeforeUnmount(() => {
   repoStore.stop();
   window.removeEventListener('keydown', onKey);
+  window.removeEventListener(OPEN_HELP_EVENT, onOpenHelp);
 });
 </script>
 
@@ -123,9 +136,11 @@ onBeforeUnmount(() => {
     <TitleBar />
     <div style="flex:1;display:flex;min-height:0">
       <AppSidebar v-if="hasRepo" />
-      <div style="flex:1;min-width:0;display:flex;flex-direction:column;min-height:0;background:var(--om-bg)">
+      <div data-screen-content style="flex:1;min-width:0;display:flex;flex-direction:column;min-height:0;background:var(--om-bg)">
         <component :is="view" :key="viewKey" />
       </div>
+      <!-- The help panel (epic 21 FR-144): a flex sibling, so it pushes the screen; no space when closed. -->
+      <HelpPanel v-if="help.open" />
     </div>
     <div data-theme="dark">
       <OmStatusBar :path="sb.path" :branch="sb.branch" :project="sb.project" :build="build" />

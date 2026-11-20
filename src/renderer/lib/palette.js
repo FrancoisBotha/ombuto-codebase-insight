@@ -6,6 +6,7 @@
 import { NAV } from './constants.js';
 import { searchFiles } from '../data/insightData.js';
 import { useRepoStore } from '../stores/repoStore.js';
+import { useHelpStore } from '../stores/helpStore.js';
 
 export const PALETTE_FILE_LIMIT = 5;
 
@@ -47,6 +48,8 @@ export function palItems(store) {
     { label: 'Open repository…', icon: 'folder-open-outline', hint: '⌘O', run: () => go('welcome') },
     // Repository Settings belongs to the open repo: not offered on Welcome (epic 15 §14).
     ...(store.scr !== 'welcome' ? [{ label: 'Repository settings', icon: 'folder-cog-outline', hint: '', run: () => store.openRepoSettings() }] : []),
+    // FR-144: the help panel, on every screen (Welcome included).
+    { label: 'Help', icon: 'help-circle-outline', hint: 'F1', run: () => { store.setState({ pal: false }); useHelpStore().toggle(); } },
     { label: 'Toggle navigation drawer', icon: 'dock-left', hint: '⌘B', run: () => store.setState((s) => ({ pal: false, collapsed: !s.collapsed })) },
   ].filter((i) => m(i.label));
   const files = (q ? S.palFiles || [] : [])
