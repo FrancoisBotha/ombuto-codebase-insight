@@ -62,7 +62,20 @@
 // action: the caption and notes appear in a side panel
 // (components/diagrams/AnnotatePanel.vue) and the computed diagram is not
 // changed. Model-written text is only ever rendered by text interpolation.
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+//
+// Call graph and request flow (CALLG-008, epic 19 FR-131, FR-132, FR-134;
+// src/renderer/lib/callDiagramViewModel.js): the call graph is drawn by the
+// graph renderer with edges styled by resolution (solid exact / import,
+// dashed typed receiver, dotted name only) and a legend; a depth control
+// (1-3) and an external-calls toggle (grey leaf nodes) re-request it; the
+// footer shows the unresolved share. Request flows are drawn by the sequence
+// renderer (src/renderer/lib/sequenceDiagramModel.js) on the same zoomable
+// canvas, with the depth / cap message in the footer. Clicking a call graph
+// edge or a request flow message opens the call site in Files. The gallery's
+// Request flows group lists the detected routes (method pill in the
+// Dependencies tone colours, path, framework), and "+ Generate diagram"
+// offers both. Both export like any Epic 17 diagram.
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
 import { fetchDiagramList, fetchDiagram, exportDiagram, copyDiagramText } from '@/data/insightData.js';
@@ -88,6 +101,9 @@ import { useAiDiagramStore } from '../stores/aiDiagramStore.js';
 import { usePrivacyStore } from '../stores/privacyStore.js';
 import { privacyBadge, privacyModeFromState } from '../lib/privacyModel.js';
 import { aiGalleryGroup, aiResultToModel, aiRunKey, aiTypeStatus, AI_KIND_LABELS } from '../lib/aiDiagramModel.js';
+import { buildSequenceView } from '../lib/sequenceDiagramModel.js';
+import { CALL_DIAGRAM_LABELS, callGraphDepth, isCallDiagramType } from '../../shared/diagrams/callDiagramModel.js';
+import { requestFlowGroup, callFooterNotes, CALL_EDGE_LEGEND, CALL_DEPTH_CHOICES } from '../lib/callDiagramViewModel.js';
 
 const store = useInsightStore();
 const S = store.state;
@@ -121,7 +137,7 @@ const openedCard = computed(() => {
   if (!o || !o.type) return null;
   const key = cardKey(o.type, o.scope);
   if (key !== S.diagram) return null;
-  const label = DIAGRAM_LABELS[o.type] ?? String(o.type);
+  const label = DIAGRAM_LABELS[o.type] ?? CALL_DIAGRAM_LABELS[o.type] ?? String(o.type);
   return {
     key, type: o.type, scope: o.scope ?? null, title: label, typeLabel: label, source: o.scope?.path ?? '', counts: '',
     computed: 'Computed', icon: 'mdi-function-variant', thumb: `mdi-${TYPE_ICONS[o.type] ?? 'shape-outline'}`, selected: true,
@@ -135,7 +151,12 @@ onMounted(() => {
 });
 onBeforeUnmount(() => privacy.stop());
 
-const computedGroups = computed(() => galleryGroups(list.value, selectedKey.value));
+// The Request flows group (CALLG-008): after the computed types, only when main reports call groups.
+const routeGroup = computed(() => requestFlowGroup(list.value, selectedKey.value));
+const computedGroups = computed(() => {
+  const g = galleryGroups(list.value, selectedKey.value);
+  return routeGroup.value ? [...g, routeGroup.value] : g;
+});
 // The AI-assisted group (AIDIAG-006): last, only when main reports AI types.
 const aiGroup = computed(() => aiGalleryGroup(list.value, ai.recent, S.diagram));
 const groups = computed(() => (aiGroup.value ? [...computedGroups.value, aiGroup.value] : computedGroups.value));
@@ -143,10 +164,10 @@ const allCards = computed(() => groups.value.flatMap((g) => g.cards));
 const selectedAiCard = computed(() => (aiGroup.value?.cards ?? []).find((c) => c.key === S.diagram) ?? null);
 const selectedCard = computed(() => allCards.value.find((c) => c.key === S.diagram) ?? openedCard.value ?? firstCard(computedGroups.value));
 const selectedKey = computed(() => {
-  const cards = galleryGroups(list.value, null).flatMap((g) => g.cards);
+  const cards = [...galleryGroups(list.value, null).flatMap((g) => g.cards), ...(requestFlowGroup(list.value, null)?.cards ?? [])];
   return (cards.find((c) => c.key === S.diagram) ?? openedCard.value ?? cards[0])?.key ?? null;
 });
-const isEmpty = computed(() => !listLoading.value && !openedCard.value && !hasAnyDiagram(list.value) && !(aiGroup.value?.cards.length));
+const isEmpty = computed(() => !listLoading.value && !openedCard.value && !hasAnyDiagram(list.value) && !(routeGroup.value?.cards.length) && !(aiGroup.value?.cards.length));
 const emptyItems = computed(() => emptyStateItems(list.value));
 const pick = (c) => store.setState({ diagram: c.key, exportOpen: false });
 
@@ -166,12 +187,17 @@ let modelSeq = 0;
 // the documented cap). A diagram opened with options starts from them.
 const hops = ref(1);
 const gitCount = ref(DEFAULT_GIT_COMMITS);
+// Call graph depth (1-3) and whether external packages are shown (CALLG-008).
+const callDepth = ref(callGraphDepth());
+const callExternal = ref(false);
 watch(
   () => S.dgOpen?.key ?? null,
   () => {
     const o = S.dgOpen?.options ?? {};
     hops.value = importHops(o.hops);
     gitCount.value = gitCommitLimit(o.commits);
+    callDepth.value = callGraphDepth(o.depth);
+    callExternal.value = o.external === true;
   },
   { immediate: true },
 );
@@ -179,6 +205,7 @@ watch(
 function optionsFor(type) {
   if (type === 'import_neighbourhood') return { hops: hops.value };
   if (type === 'git_graph') return { commits: gitCount.value };
+  if (type === 'call_graph') return { depth: callDepth.value, external: callExternal.value };
   return {};
 }
 
@@ -266,6 +293,10 @@ watch(annotateKey, (k) => {
 const isBox = computed(() => model.value?.kind === 'box');
 const isGraph = computed(() => model.value?.kind === 'graph');
 const isGit = computed(() => model.value?.kind === 'git');
+const isSequence = computed(() => model.value?.kind === 'sequence');
+const isCallGraph = computed(() => model.value?.type === 'call_graph');
+const depthChoices = computed(() => CALL_DEPTH_CHOICES.map((d) => ({ d, on: callDepth.value === d, pick: () => { callDepth.value = d; } })));
+const callLegend = CALL_EDGE_LEGEND;
 const isHops = computed(() => model.value?.type === 'import_neighbourhood');
 const hopChoices = computed(() => [1, 2].map((h) => ({ h, label: h === 1 ? '1 hop' : '2 hops', on: hops.value === h, pick: () => { hops.value = h; } })));
 const countChoices = gitCountChoices();
@@ -273,7 +304,12 @@ const pickCount = (e) => { gitCount.value = gitCommitLimit(e.target.value); };
 const countTitle = `Commits to show, newest first (at most ${GIT_GRAPH_MAX_COMMITS}, the git graph cap)`;
 const elementCount = (m) => (m.kind === 'box' ? (m.boxes?.length ?? 0) : (m.nodes?.length ?? 0));
 const mermaid = computed(() => (model.value ? exportSource(model.value, 'mermaid') : ''));
-const footer = computed(() => (model.value && model.value.available !== false ? completenessNotes(model.value) : []));
+const footer = computed(() => {
+  const m = model.value;
+  if (!m || m.available === false) return [];
+  if (isCallDiagramType(m.type)) return callFooterNotes(m, { depth: m.type === 'call_graph' ? callDepth.value : undefined });
+  return completenessNotes(m);
+});
 
 const header = computed(() => {
   const m = model.value;
@@ -285,7 +321,7 @@ const header = computed(() => {
   }
   return {
     title: m?.title ?? c?.title ?? 'Diagrams',
-    type: type ? DIAGRAM_LABELS[type] ?? type : '',
+    type: type ? DIAGRAM_LABELS[type] ?? CALL_DIAGRAM_LABELS[type] ?? type : '',
     source: m?.source ?? c?.source ?? '',
     sha,
   };
@@ -327,6 +363,18 @@ const boxView = computed(() => (isBox.value && layout.value?.kind === 'box' ? bu
 const graphView = computed(() => (isGraph.value && layout.value?.kind === 'graph' ? buildGraphView(model.value, layout.value) : null));
 const canvasView = computed(() => boxView.value ?? graphView.value);
 const gitView = computed(() => (isGit.value && model.value.available !== false ? buildGitView(model.value, S.gsel ?? null) : null));
+// Request flows (CALLG-008): the sequence renderer lays them out itself, without elkjs.
+const seqView = computed(() => {
+  if (!isSequence.value || model.value.available === false) return null;
+  const v = buildSequenceView(model.value);
+  return v.participants.length > 0 ? v : null;
+});
+const canvasAny = computed(() => canvasView.value ?? seqView.value);
+watch(seqView, async (v) => {
+  if (!v) return;
+  await nextTick();
+  fit();
+});
 
 // --- zoom, pan and fit --------------------------------------------------------------
 
@@ -337,8 +385,9 @@ const transform = computed(() => `translate(${view.value.x} ${view.value.y}) sca
 const zoomPct = computed(() => `${Math.round(view.value.zoom * 100)}%`);
 
 function fit() {
-  if (!layout.value) return;
-  view.value = fitView(layout.value, viewportSize());
+  const size = layout.value ?? seqView.value;
+  if (!size) return;
+  view.value = fitView(size, viewportSize());
 }
 function zoomBy(factor) {
   const { width, height } = viewportSize();
@@ -380,7 +429,10 @@ function openSource(source) {
   store.openFileAt(source.path, source.line, source.line);
 }
 
-/** Graph node click: the module in Architecture, the file in Files, the package in Dependencies. */
+/** A call graph edge click: its call site in Files (CALLG-008). */
+const openEdge = (e) => openSource(e.source);
+
+/** Graph node click: the module in Architecture, the file in Files, the package in Dependencies, a function at its line. */
 function openNode(id) {
   if (suppressClick) {
     suppressClick = false;
@@ -391,6 +443,7 @@ function openNode(id) {
   if (t.kind === 'module') store.openModule(t.path);
   else if (t.kind === 'file') store.openFileAt(t.path);
   else if (t.kind === 'package') store.openPackage(t.path);
+  else if (t.kind === 'function') store.openFileAt(t.path, t.line, t.line);
 }
 
 /** Git graph commit click: open it in Commit History (FR-115). */
@@ -536,7 +589,20 @@ const narrowScope = () => openGenerate(model.value ? { type: model.value.type, s
             <span v-if="!g.available" class="mdi mdi-lock-outline"></span><span>{{ g.note }}</span>
           </div>
           <div
-            v-for="c in g.cards" :key="c.key" data-test="dg-card" :data-ai="c.ai ? 'true' : null" @click="pick(c)" v-hover="c.ai ? 'border-color:var(--ai)' : 'border-color:var(--om-border-hover)'"
+            v-for="c in g.cards.filter((x) => x.route)" :key="c.key" data-test="dg-route-card" :data-selected="c.selected ? 'true' : 'false'" @click="pick(c)" v-hover="'border-color:var(--om-border-hover)'"
+            :title="c.title + ' · ' + c.source" :style="{ border: '1px solid ' + (c.selected ? 'var(--om-mint)' : 'var(--om-border)'), background: c.selected ? 'var(--om-card-raised)' : 'var(--om-card)', borderRadius: '6px', padding: '7px 9px', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: '3px', transition: 'border-color .15s' }"
+          >
+            <div style="display:flex;align-items:center;gap:6px;min-width:0">
+              <span data-test="dg-route-method" :style="{ fontFamily: 'var(--font-mono)', fontSize: '.6rem', fontWeight: 700, padding: '0 6px', borderRadius: '999px', background: c.method.bg, color: c.method.fg, whiteSpace: 'nowrap' }">{{ c.method.text }}</span>
+              <span data-test="dg-route-path" style="font-family:var(--font-mono);font-size:.74rem;color:var(--om-text-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ c.path }}</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;gap:6px;font-size:.64rem;color:var(--om-text-muted);min-width:0">
+              <span data-test="dg-route-source" style="font-family:var(--font-mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ c.source }}</span>
+              <span data-test="dg-route-framework" style="white-space:nowrap">{{ c.framework }}</span>
+            </div>
+          </div>
+          <div
+            v-for="c in g.cards.filter((x) => !x.route)" :key="c.key" data-test="dg-card" :data-ai="c.ai ? 'true' : null" @click="pick(c)" v-hover="c.ai ? 'border-color:var(--ai)' : 'border-color:var(--om-border-hover)'"
             :style="{ border: (c.ai ? '1px dashed ' : '1px solid ') + (c.selected ? (c.ai ? 'var(--ai)' : 'var(--om-mint)') : (c.ai ? 'var(--ai-line)' : 'var(--om-border)')), background: c.ai ? 'var(--ai-bg)' : c.selected ? 'var(--om-card-raised)' : 'var(--om-card)', borderRadius: '6px', padding: '10px', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: '8px', transition: 'border-color .15s' }"
           >
             <div style="height:54px;border-radius:4px;background:var(--om-inset);display:flex;align-items:center;justify-content:center"><span :class="'mdi ' + c.thumb" :style="{ fontSize: '1.4rem', color: c.ai ? 'var(--ai)' : 'var(--om-text-muted)' }"></span></div>
@@ -581,6 +647,14 @@ const narrowScope = () => openGenerate(model.value ? { type: model.value.type, s
           <div v-if="isHops" style="display:flex;gap:2px;padding:2px;border-radius:6px;background:var(--om-inset);border:1px solid var(--om-border)" title="Imports and importers this many steps from the file">
             <button v-for="h in hopChoices" :key="h.h" data-test="dg-hops" :data-hops="h.h" @click="h.pick" :style="{ border: 'none', fontFamily: 'inherit', fontSize: '.72rem', fontWeight: 500, padding: '4px 10px', borderRadius: '4px', cursor: 'pointer', background: h.on ? 'var(--om-card-raised)' : 'transparent', color: h.on ? 'var(--om-mint)' : 'var(--om-text-muted)' }">{{ h.label }}</button>
           </div>
+          <div v-if="isCallGraph" style="display:flex;align-items:center;gap:6px;font-size:.72rem;color:var(--om-text-muted)" title="Levels of callers and callees to show">Depth
+            <div style="display:flex;gap:2px;padding:2px;border-radius:6px;background:var(--om-inset);border:1px solid var(--om-border)">
+              <button v-for="c in depthChoices" :key="c.d" data-test="dg-call-depth" :data-depth="c.d" :aria-pressed="c.on ? 'true' : 'false'" @click="c.pick" :style="{ border: 'none', fontFamily: 'inherit', fontSize: '.72rem', fontWeight: 500, padding: '4px 9px', borderRadius: '4px', cursor: 'pointer', background: c.on ? 'var(--om-card-raised)' : 'transparent', color: c.on ? 'var(--om-mint)' : 'var(--om-text-muted)' }">{{ c.d }}</button>
+            </div>
+          </div>
+          <label v-if="isCallGraph" style="display:flex;align-items:center;gap:5px;font-size:.72rem;color:var(--om-text-muted);cursor:pointer" title="Show calls into external packages as grey leaf nodes">
+            <input v-model="callExternal" type="checkbox" data-test="dg-call-external">External calls
+          </label>
           <label v-if="isGit" style="display:flex;align-items:center;gap:6px;font-size:.72rem;color:var(--om-text-muted)">Commits
             <select data-test="dg-git-count" class="om-select om-select--md" :value="gitCount" :title="countTitle" @change="pickCount">
               <option v-for="n in countChoices" :key="n" :value="n">{{ n === GIT_GRAPH_MAX_COMMITS ? n + ' (max)' : n }}</option>
@@ -648,6 +722,7 @@ const narrowScope = () => openGenerate(model.value ? { type: model.value.type, s
             <div v-else-if="layoutError" style="padding:24px;font-size:.8rem;color:var(--om-danger)">Layout failed: {{ layoutError }}</div>
             <div v-else-if="model && (isBox || isGraph) && elementCount(model) === 0" data-test="dg-nothing" style="padding:24px;font-size:.8rem;color:var(--om-text-muted)">Nothing to draw in this scope.</div>
             <div v-else-if="model && isGit && (model.commits?.length ?? 0) === 0" data-test="dg-nothing" style="padding:24px;font-size:.8rem;color:var(--om-text-muted)">No commits in this range.</div>
+            <div v-else-if="model && isSequence && !seqView" data-test="dg-nothing" style="padding:24px;font-size:.8rem;color:var(--om-text-muted)">Nothing to draw in this scope.</div>
 
             <div v-if="gitView && gitView.rows.length" data-test="dg-git" style="flex:1;min-height:0;overflow:auto;background:var(--om-surface)">
               <div data-test="dg-git-stats" style="position:sticky;top:0;z-index:1;display:flex;gap:14px;padding:6px 16px;border-bottom:1px solid var(--om-border);background:var(--om-surface);font-size:.7rem;color:var(--om-text-muted)">
@@ -680,7 +755,7 @@ const narrowScope = () => openGenerate(model.value ? { type: model.value.type, s
             </div>
 
             <div
-              v-else-if="canvasView" ref="viewport" data-test="dg-canvas-wrap"
+              v-else-if="canvasAny" ref="viewport" data-test="dg-canvas-wrap"
               @wheel.prevent="onWheel" @mousedown="onDown" @mousemove="onMove" @mouseup="onUp" @mouseleave="onUp"
               style="flex:1;min-height:0;position:relative;overflow:hidden;cursor:grab"
             >
@@ -699,6 +774,7 @@ const narrowScope = () => openGenerate(model.value ? { type: model.value.type, s
                     <g
                       v-for="e in graphView.edges" :key="e.id" data-test="dg-edge" :data-id="e.id" :data-kind="e.kind"
                       :data-cycle="String(e.inCycle)" :data-no-import="String(e.noImport)" :data-direction="e.direction || null"
+                      :data-resolution="e.resolution || null" @click="e.source && openEdge(e)" :style="{ cursor: e.source ? 'pointer' : 'default' }"
                     >
                       <title>{{ e.title }}</title>
                       <path
@@ -706,6 +782,7 @@ const narrowScope = () => openGenerate(model.value ? { type: model.value.type, s
                         :marker-end="e.markerEnd ? 'url(#' + e.markerEnd + ')' : null"
                         :style="{ fill: 'none', stroke: e.stroke }"
                       />
+                      <path v-if="e.source" :d="e.d" style="fill:none;stroke:transparent;stroke-width:10" />
                       <text
                         v-if="e.label || e.tag" :x="e.lx" :y="e.ly - 4" text-anchor="middle"
                         :style="{ fontFamily: 'var(--font-mono)', fontSize: '9px', fontWeight: e.tag ? 700 : 400, fill: e.tag ? 'var(--om-tone-yellow-fg)' : 'var(--om-text-muted)', paintOrder: 'stroke', stroke: 'var(--om-inset)', strokeWidth: 3 }"
@@ -722,6 +799,34 @@ const narrowScope = () => openGenerate(model.value ? { type: model.value.type, s
                       <text v-if="n.sub || n.badges.length" :x="n.x + n.w / 2" :y="n.y + 29" text-anchor="middle" style="font-family:var(--font-mono);font-size:9px;fill:var(--om-text-muted)">
                         <tspan v-for="b in n.badges" :key="b.text" data-test="dg-node-badge" :style="{ fontWeight: 700, fill: b.tone === 'red' ? 'var(--om-danger)' : 'var(--om-tone-yellow-fg)' }">{{ b.text }} </tspan><tspan v-if="n.sub">{{ n.sub }}</tspan>
                       </text>
+                    </g>
+                  </template>
+                  <template v-if="seqView">
+                    <line v-for="l in seqView.lifelines" :key="'life:' + l.id" :x1="l.x" :x2="l.x" :y1="l.y1" :y2="l.y2" :stroke-dasharray="l.dash" style="stroke:var(--om-gray-500);stroke-width:1" />
+                    <g v-for="b in seqView.blocks" :key="'block:' + b.id" data-test="dg-seq-block" :data-kind="b.kind">
+                      <title>{{ b.title }}</title>
+                      <rect :x="b.x" :y="b.y" :width="b.w" :height="b.h" rx="4" stroke-dasharray="3 3" style="fill:none;stroke:var(--om-tone-yellow-fg);stroke-width:1" />
+                      <text :x="b.x + 6" :y="b.y + 12" style="font-family:var(--font-mono);font-size:9px;font-weight:700;fill:var(--om-tone-yellow-fg)">{{ b.kind }} {{ b.label }}</text>
+                    </g>
+                    <g
+                      v-for="p in seqView.participants" :key="'p:' + p.id" data-test="dg-seq-participant" :data-kind="p.kind"
+                      @click.stop="openSource(p.source)" :style="{ cursor: p.source ? 'pointer' : 'default' }"
+                    >
+                      <title>{{ p.title }}</title>
+                      <rect :x="p.x" :y="p.y" :width="p.w" :height="p.h" rx="6" :stroke-dasharray="p.kind === 'external' ? '4 3' : null" style="fill:var(--om-card-raised);stroke:var(--om-border)" />
+                      <text :x="p.cx" :y="p.y + p.h / 2 + 4" text-anchor="middle" :style="{ fontFamily: 'var(--font-mono)', fontSize: '11px', fontWeight: 600, fill: p.kind === 'external' ? 'var(--om-text-muted)' : 'var(--om-text-strong)' }">{{ p.label }}</text>
+                    </g>
+                    <g
+                      v-for="m in seqView.messages" :key="'m:' + m.id" data-test="dg-seq-message" :data-id="m.id" :data-kind="m.kind" :data-self="String(m.self)"
+                      @click.stop="openSource(m.source)" :style="{ cursor: m.source ? 'pointer' : 'default' }"
+                    >
+                      <title>{{ m.title }}</title>
+                      <path :d="m.d" :stroke-dasharray="m.dash || null" :marker-end="'url(#' + (m.kind === 'return' ? 'dg-m-arrow' : 'dg-m-arrow-solid') + ')'" style="fill:none;stroke:var(--om-gray-300);stroke-width:1.3" />
+                      <path :d="m.d" style="fill:none;stroke:transparent;stroke-width:10" />
+                      <text
+                        :x="m.lx" :y="m.ly" :text-anchor="m.anchor"
+                        :style="{ fontFamily: 'var(--font-mono)', fontSize: '11px', fill: m.kind === 'return' ? 'var(--om-text-muted)' : 'var(--om-text-value)', paintOrder: 'stroke', stroke: 'var(--om-inset)', strokeWidth: 3 }"
+                      ><tspan v-if="m.number !== null" style="font-weight:700;fill:var(--om-blue)">{{ m.number }}. </tspan>{{ m.label }}</text>
                     </g>
                   </template>
                   <template v-if="boxView">
@@ -754,6 +859,14 @@ const narrowScope = () => openGenerate(model.value ? { type: model.value.type, s
                   </template>
                 </g>
               </svg>
+              <div v-if="isCallGraph && graphView" data-test="dg-call-legend" style="position:absolute;left:12px;bottom:12px;display:flex;align-items:center;gap:12px;padding:5px 10px;border-radius:6px;background:var(--om-card);border:1px solid var(--om-border);font-size:.66rem;color:var(--om-text-muted)" @mousedown.stop>
+                <span v-for="l in callLegend" :key="l.style" data-test="dg-call-legend-item" :data-style="l.style" style="display:flex;align-items:center;gap:5px">
+                  <svg width="26" height="8" aria-hidden="true"><line x1="1" y1="4" x2="25" y2="4" :stroke-dasharray="l.dash || null" style="stroke:var(--om-gray-300);stroke-width:1.5" /></svg>{{ l.label }}
+                </span>
+                <span v-if="callExternal" data-test="dg-call-legend-item" data-style="external" style="display:flex;align-items:center;gap:5px">
+                  <svg width="14" height="10" aria-hidden="true"><rect x="1" y="1" width="12" height="8" rx="2" stroke-dasharray="3 2" style="fill:var(--om-inset);stroke:var(--om-gray-500)" /></svg>External package
+                </span>
+              </div>
               <div style="position:absolute;right:12px;bottom:12px;display:flex;align-items:center;gap:2px;padding:2px;border-radius:6px;background:var(--om-card);border:1px solid var(--om-border)" @mousedown.stop>
                 <button class="om-ghost-icon" data-test="dg-zoom-out" title="Zoom out" @click="zout"><span class="mdi mdi-minus"></span></button>
                 <span style="font-family:var(--font-mono);font-size:.66rem;color:var(--om-text-muted);min-width:38px;text-align:center">{{ zoomPct }}</span>

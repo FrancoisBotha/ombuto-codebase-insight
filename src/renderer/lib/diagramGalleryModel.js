@@ -58,8 +58,16 @@ export function countsText(type, counts) {
   }
 }
 
-/** A stable key for a card: its type and scope. */
-export const cardKey = (type, scope) => `${type}|${scope?.kind ?? ''}|${scope?.path ?? ''}|${scope?.from ?? ''}|${scope?.to ?? ''}`;
+/**
+ * A stable key for a card: its type and scope. Function and route scopes
+ * (Epic 19 call types, CALLG-008) add the name / method, route and line, so
+ * two functions or routes in one file get different keys.
+ */
+export function cardKey(type, scope) {
+  const base = `${type}|${scope?.kind ?? ''}|${scope?.path ?? ''}|${scope?.from ?? ''}|${scope?.to ?? ''}`;
+  if (scope?.kind !== 'function' && scope?.kind !== 'route') return base;
+  return `${base}|${scope.name ?? scope.method ?? ''}|${scope.route ?? ''}|${scope.line ?? ''}`;
+}
 
 const groupsOf = (list) => (Array.isArray(list?.groups) ? list.groups : []);
 

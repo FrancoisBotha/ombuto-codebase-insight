@@ -10,12 +10,18 @@
 //   co-change             undirected edges, width by confidence, the score as
 //                         the label and NO IMPORT dashed and tagged
 //   package tree          direct packages solid, transitive dashed, a DEV badge
-// nodeTarget(node) says what clicking a node opens: a module, a file or a
-// package (null for a group).
+//   call graph            (CALLG-008, epic 19 FR-131) the function in mint,
+//                         external packages as grey leaves; edges solid for
+//                         exact / import, dashed for typed receiver, dotted
+//                         for name only (callDiagramViewModel.js
+//                         CALL_EDGE_DASH), each carrying its call site
+// nodeTarget(node) says what clicking a node opens: a module, a file, a
+// package or a function (null for a group or an external package).
 //
 // Repo-derived text is passed through as plain single-line strings and only
 // ever rendered by Vue text interpolation and attribute binding. Pure, no I/O.
 import { clip, orthogonalPath } from './boxDiagramModel.js';
+import { CALL_EDGE_DASH, RESOLUTION_LABELS } from './callDiagramViewModel.js';
 
 /** Characters of a node label that fit (monospace, the widest elkjs node). */
 export const NODE_LABEL_CHARS = 34;
@@ -29,6 +35,7 @@ const STROKE = Object.freeze({
   lockfile: 'var(--om-teal)',
   group: 'var(--om-gray-500)',
   dev: 'var(--om-tone-yellow-fg)',
+  external: 'var(--om-gray-500)',
 });
 const FILL = Object.freeze({
   default: 'var(--om-card)',
@@ -39,6 +46,7 @@ const FILL = Object.freeze({
   lockfile: 'var(--om-card-raised)',
   group: 'var(--om-inset)',
   dev: 'var(--om-card)',
+  external: 'var(--om-inset)',
 });
 
 const EDGE_STROKE = 'var(--om-gray-500)';
@@ -95,6 +103,22 @@ function nodeStyle(type, n) {
       if (a.isDev) facts.push('dev only');
       if (Number(a.advisoryCount) > 0) facts.push(s(Number(a.advisoryCount), 'advisory', 'advisories'));
     }
+  } else if (type === 'call_graph') {
+    if (a.external === true || n?.kind === 'external') {
+      tone = 'external';
+      dash = '3 3';
+      facts.push('external package');
+    } else {
+      if (a.isFocus || a.hop === 0) {
+        tone = 'focus';
+        facts.push('the function');
+      } else if (Number.isFinite(Number(a.hop)) && a.hop !== null) {
+        const dir = a.direction === 'caller' ? 'caller' : a.direction === 'both' ? 'caller and callee' : 'callee';
+        facts.push(`${dir}, ${s(Number(a.hop), 'level')} away`);
+      }
+      if (Number.isFinite(Number(a.callCount))) facts.push(s(Number(a.callCount), 'call'));
+      if (Number(a.unresolvedCount) > 0) facts.push(`${Number(a.unresolvedCount)} unresolved`);
+    }
   }
   return { tone, badges, sub, dash, facts };
 }
@@ -125,6 +149,11 @@ function edgeStyle(type, e, focusIds) {
   }
   if (type === 'package_tree') {
     return { ...base, dash: e.kind === 'transitive' ? '4 3' : '' };
+  }
+  if (type === 'call_graph') {
+    const resolution = typeof a.resolution === 'string' ? a.resolution : e.kind === 'external' ? 'external' : 'name_only';
+    const style = Object.hasOwn(CALL_EDGE_DASH, a.style) ? a.style : 'dotted';
+    return { ...base, dash: CALL_EDGE_DASH[style], resolution, style, source: e.source && typeof e.source.path === 'string' ? { ...e.source } : null };
   }
   return base;
 }
@@ -163,10 +192,10 @@ function aiNodeFacts(n, facts) {
   if (Array.isArray(a.members) && a.members.length > 0) facts.push(oneLine(a.members.map(String).join(', '), 400));
 }
 
-const TARGET_KINDS = new Set(['module', 'file', 'package']);
+const TARGET_KINDS = new Set(['module', 'file', 'package', 'function']);
 
 /**
- * What clicking a node opens: { kind: 'module'|'file'|'package', path, ... },
+ * What clicking a node opens: { kind: 'module'|'file'|'package'|'function', path, ... },
  * or null when the node opens nothing (a group, no ref).
  */
 export function nodeTarget(node) {
@@ -230,6 +259,10 @@ export function buildGraphView(model, layout) {
       if (Number.isFinite(Number(a.coCommits))) facts.push(`${s(Number(a.coCommits), 'commit')} together`);
       if (st.label) facts.push(`confidence ${st.label}`);
       if (st.noImport) facts.push('no import between them');
+    } else if (type === 'call_graph') {
+      facts[0] = RESOLUTION_LABELS[st.resolution] ?? st.resolution;
+      if (Number.isFinite(Number(e.weight)) && e.weight !== null) facts.push(s(Number(e.weight), 'call'));
+      if (st.source) facts.push(`${st.source.path}${Number.isInteger(st.source.line) ? `:${st.source.line}` : ''}`);
     } else if (Number.isFinite(Number(e.weight)) && e.weight !== null) {
       facts.push(s(Number(e.weight), 'import'));
     }

@@ -13,9 +13,17 @@
 // reason when it can't be generated (diagrams:list aiGroups,
 // src/renderer/lib/aiDiagramModel.js). Choosing one emits 'generate-ai' with
 // { kind, scopeRef, question } for diagrams:generateAi.
+//
+// Call types (CALLG-008, epic 19 FR-134; src/renderer/lib/callDiagramViewModel.js):
+// a call graph (pick a function: its file and name) and a request flow (pick
+// one of the detected routes), disabled with the reason when unavailable.
+// Choosing one emits 'generate' with { type, scope } like a computed type.
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { generateTypeOptions, scopeOptions, generateRequest, pathSuggestions, pathHint } from '../../lib/generateDiagramModel.js';
 import { aiGenerateOptions, aiGenerateRequest } from '../../lib/aiDiagramModel.js';
+import {
+  callGenerateOptions, callGenerateRequest, routeChoices, functionPathSuggestions, functionNameSuggestions,
+} from '../../lib/callDiagramViewModel.js';
 import OmButton from '../ds/OmButton.vue';
 
 const props = defineProps({
@@ -30,9 +38,10 @@ const emit = defineEmits(['close', 'generate', 'generate-ai']);
 
 const types = computed(() => generateTypeOptions(props.list));
 const aiTypes = computed(() => aiGenerateOptions(props.list));
+const callTypes = computed(() => callGenerateOptions(props.list));
 const firstType = () => {
   const t = props.initial?.type;
-  if (t && types.value.some((o) => o.type === t)) return t;
+  if (t && (types.value.some((o) => o.type === t) || callTypes.value.some((o) => o.type === t))) return t;
   return (types.value.find((o) => o.available) ?? types.value[0])?.type ?? 'erd';
 };
 
@@ -50,6 +59,23 @@ const aiQuestion = ref('');
 
 const aiType = computed(() => aiTypes.value.find((o) => o.value === type.value) ?? null);
 watch([aiTarget, aiQuestion], () => { error.value = null; });
+
+// Call graph: a function (file and name); request flow: a route.
+const callType = computed(() => callTypes.value.find((o) => o.type === type.value) ?? null);
+const initialScope = (t) => (props.initial?.type === t ? props.initial?.scope ?? null : null);
+const fnPath = ref(typeof initialScope('call_graph')?.path === 'string' ? initialScope('call_graph').path : props.currentFile ?? '');
+const fnName = ref(typeof initialScope('call_graph')?.name === 'string' ? initialScope('call_graph').name : '');
+const routes = computed(() => routeChoices(props.list));
+const initialRoute = () => {
+  const sc = initialScope('request_flow');
+  if (!sc) return '';
+  const r = routes.value.find((x) => x.scope.path === sc.path && x.scope.method === sc.method && x.scope.route === sc.route);
+  return r ? r.value : '';
+};
+const routeValue = ref(initialRoute());
+const fnPaths = computed(() => functionPathSuggestions(props.list, props.currentFile));
+const fnNames = computed(() => functionNameSuggestions(props.list, fnPath.value));
+watch([fnPath, fnName, routeValue], () => { error.value = null; });
 
 watch(type, () => {
   if (!scopes.value.some((s) => s.kind === scopeKind.value)) scopeKind.value = scopes.value[0]?.kind ?? 'repo';
@@ -76,9 +102,27 @@ function submitAi(o) {
   emit('generate-ai', { kind: r.kind, scopeRef: r.scopeRef, question: r.question });
 }
 
+function submitCall(o) {
+  if (!o.available) {
+    error.value = o.reason;
+    return;
+  }
+  const route = routes.value.find((r) => r.value === routeValue.value) ?? null;
+  const r = callGenerateRequest({ type: o.type, path: fnPath.value, name: fnName.value, route });
+  if (!r.ok) {
+    error.value = r.error;
+    return;
+  }
+  emit('generate', { type: r.type, scope: r.scope });
+}
+
 function submit() {
   if (aiType.value) {
     submitAi(aiType.value);
+    return;
+  }
+  if (callType.value) {
+    submitCall(callType.value);
     return;
   }
   if (selectedType.value && !selectedType.value.available) {
@@ -124,6 +168,9 @@ onMounted(async () => {
             <optgroup label="Computed">
               <option v-for="o in types" :key="o.type" :value="o.type" :disabled="!o.available">{{ optionText(o) }}</option>
             </optgroup>
+            <optgroup label="Calls and routes">
+              <option v-for="o in callTypes" :key="o.type" data-test="dg-gen-call-option" :value="o.type" :disabled="!o.available">{{ optionText(o) }}</option>
+            </optgroup>
             <optgroup label="AI-assisted">
               <option v-for="o in aiTypes" :key="o.value" data-test="dg-gen-ai-option" :value="o.value" :disabled="!o.available">{{ optionText(o) }}</option>
             </optgroup>
@@ -137,6 +184,30 @@ onMounted(async () => {
             <input v-model="aiTarget" data-test="dg-gen-ai-target" class="om-input" spellcheck="false" autocomplete="off" :placeholder="aiType.hint" style="font-family:var(--font-mono);font-size:.76rem" @keydown.enter.prevent="submit">
           </label>
         </template>
+        <template v-else-if="callType">
+          <template v-if="callType.pick === 'function'">
+            <label style="display:flex;flex-direction:column;gap:5px;font-size:.72rem;color:var(--om-text-label)">File
+              <input
+                v-model="fnPath" data-test="dg-gen-fn-path" class="om-input" list="dg-gen-fn-paths" spellcheck="false" autocomplete="off" @keydown.enter.prevent="submit"
+                placeholder="src/orders/service.ts" style="font-family:var(--font-mono);font-size:.76rem"
+              >
+              <datalist id="dg-gen-fn-paths"><option v-for="p in fnPaths" :key="p" :value="p"></option></datalist>
+            </label>
+            <label style="display:flex;flex-direction:column;gap:5px;font-size:.72rem;color:var(--om-text-label)">Function
+              <input
+                v-model="fnName" data-test="dg-gen-fn-name" class="om-input" list="dg-gen-fn-names" spellcheck="false" autocomplete="off" @keydown.enter.prevent="submit"
+                placeholder="OrderService.create or createOrder" style="font-family:var(--font-mono);font-size:.76rem"
+              >
+              <datalist id="dg-gen-fn-names"><option v-for="n in fnNames" :key="n" :value="n"></option></datalist>
+            </label>
+          </template>
+          <label v-else style="display:flex;flex-direction:column;gap:5px;font-size:.72rem;color:var(--om-text-label)">Route
+            <select v-model="routeValue" data-test="dg-gen-route" class="om-select om-select--md" style="font-family:var(--font-mono);font-size:.74rem">
+              <option value="" disabled>Pick a route…</option>
+              <option v-for="r in routes" :key="r.value" :value="r.value" :title="r.file">{{ r.label }}</option>
+            </select>
+          </label>
+        </template>
         <div v-else style="display:flex;flex-direction:column;gap:5px">
           <span style="font-size:.72rem;color:var(--om-text-label)">Scope</span>
           <div role="radiogroup" aria-label="Scope" style="display:flex;gap:2px;padding:2px;border-radius:6px;background:var(--om-inset);border:1px solid var(--om-border);align-self:flex-start">
@@ -147,7 +218,7 @@ onMounted(async () => {
             >{{ s.label }}</button>
           </div>
         </div>
-        <label v-if="needsPath && !aiType" style="display:flex;flex-direction:column;gap:5px;font-size:.72rem;color:var(--om-text-label)">{{ scope.label }} path
+        <label v-if="needsPath && !aiType && !callType" style="display:flex;flex-direction:column;gap:5px;font-size:.72rem;color:var(--om-text-label)">{{ scope.label }} path
           <input
             v-model="path" data-test="dg-gen-path" class="om-input" list="dg-gen-paths" spellcheck="false" autocomplete="off" @keydown.enter.prevent="submit"
             :placeholder="pathHint(scopeKind)" style="font-family:var(--font-mono);font-size:.76rem"
@@ -156,6 +227,7 @@ onMounted(async () => {
         </label>
         <div v-if="error" data-test="dg-gen-error" role="alert" style="font-size:.72rem;color:var(--om-danger);display:flex;gap:5px"><span class="mdi mdi-alert-circle-outline"></span>{{ error }}</div>
         <div v-if="aiType" data-test="dg-gen-ai-note" style="font-size:.68rem;color:var(--ai);display:flex;gap:5px"><span class="mdi mdi-creation"></span><span>AI-assisted: the code supplies every element; the AI model only groups, orders and labels them. Check against source before sharing.</span></div>
+        <div v-else-if="callType" data-test="dg-gen-call-note" style="font-size:.68rem;color:var(--om-text-muted)">Computed from the analysed commit. Calls are resolved from names, imports and declared types, never run, so some stay unresolved.</div>
         <div v-else style="font-size:.68rem;color:var(--om-text-muted)">Computed from the analysed commit. Large scopes show the largest elements; narrow the scope to see the rest.</div>
         <div style="display:flex;justify-content:flex-end;gap:8px">
           <OmButton type="button" variant="secondary" data-test="dg-gen-cancel" @click="emit('close')">Cancel</OmButton>
