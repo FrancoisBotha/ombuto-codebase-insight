@@ -171,10 +171,14 @@ describe('test map gallery and export', () => {
     w.unmount();
   });
 
-  it('shows why the group is unavailable', async () => {
+  it('hides the group without data and gives the reason on the "+ Generate diagram" option (STAPI-009)', async () => {
     bridge(testMapList({ available: false }));
     const { wrapper: w } = await mountView();
-    expect(w.findAll('[data-test="dg-group-note"]').some((n) => n.text().includes('Waiting for Transform'))).toBe(true);
+    expect(w.findAll('[data-test="dg-group-label"]').some((l) => l.text() === 'Test map')).toBe(false);
+    await w.get('[data-test="dg-generate"]').trigger('click');
+    const opt = w.findAll('[data-test="dg-gen-stapi-option"]').find((o) => o.attributes('value') === 'test_map');
+    expect(opt.attributes('disabled')).toBeDefined();
+    expect(opt.text()).toContain('Waiting for Transform');
     w.unmount();
   });
 

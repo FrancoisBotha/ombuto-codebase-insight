@@ -18,12 +18,22 @@
 // a call graph (pick a function: its file and name) and a request flow (pick
 // one of the detected routes), disabled with the reason when unavailable.
 // Choosing one emits 'generate' with { type, scope } like a computed type.
+//
+// State, tests and API (STAPI-009, epic 20 FR-143; src/renderer/lib/stateTestApiModel.js):
+// a state machine (machine scope: pick one of the detected machines), a test
+// map (module, folder or the whole repository), the route surface (the whole
+// repository) and a module API (module), each disabled with the reason when
+// there is no data for it. Choosing one emits 'generate' with { type, scope }.
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { generateTypeOptions, scopeOptions, generateRequest, pathSuggestions, pathHint } from '../../lib/generateDiagramModel.js';
 import { aiGenerateOptions, aiGenerateRequest } from '../../lib/aiDiagramModel.js';
 import {
   callGenerateOptions, callGenerateRequest, routeChoices, functionPathSuggestions, functionNameSuggestions,
 } from '../../lib/callDiagramViewModel.js';
+import {
+  stateTestApiGenerateOptions, stateTestApiScopeOptions, stateTestApiPathSuggestions, stateTestApiGenerateRequest,
+  machineChoices, isStateTestApiType,
+} from '../../lib/stateTestApiModel.js';
 import OmButton from '../ds/OmButton.vue';
 
 const props = defineProps({
@@ -39,14 +49,15 @@ const emit = defineEmits(['close', 'generate', 'generate-ai']);
 const types = computed(() => generateTypeOptions(props.list));
 const aiTypes = computed(() => aiGenerateOptions(props.list));
 const callTypes = computed(() => callGenerateOptions(props.list));
+const stapiTypes = computed(() => stateTestApiGenerateOptions(props.list));
 const firstType = () => {
   const t = props.initial?.type;
-  if (t && (types.value.some((o) => o.type === t) || callTypes.value.some((o) => o.type === t))) return t;
+  if (t && (types.value.some((o) => o.type === t) || callTypes.value.some((o) => o.type === t) || isStateTestApiType(t))) return t;
   return (types.value.find((o) => o.available) ?? types.value[0])?.type ?? 'erd';
 };
 
 const type = ref(firstType());
-const scopes = computed(() => scopeOptions(type.value));
+const scopes = computed(() => (isStateTestApiType(type.value) ? stateTestApiScopeOptions(type.value) : scopeOptions(type.value)));
 const initialKind = () => {
   const k = props.initial?.type === type.value ? props.initial?.scope?.kind : null;
   return scopes.value.some((s) => s.kind === k) ? k : scopes.value[0]?.kind ?? 'repo';
@@ -77,6 +88,18 @@ const fnPaths = computed(() => functionPathSuggestions(props.list, props.current
 const fnNames = computed(() => functionNameSuggestions(props.list, fnPath.value));
 watch([fnPath, fnName, routeValue], () => { error.value = null; });
 
+// State machine, test map, route surface, module API (STAPI-009).
+const stapiType = computed(() => stapiTypes.value.find((o) => o.type === type.value) ?? null);
+const machines = computed(() => machineChoices(props.list));
+const initialMachine = () => {
+  const sc = initialScope('state_machine');
+  if (!sc) return '';
+  const m = machines.value.find((x) => x.scope.path === sc.path && x.scope.name === sc.name && (sc.line == null || x.scope.line === sc.line));
+  return m ? m.value : '';
+};
+const machineValue = ref(initialMachine());
+watch(machineValue, () => { error.value = null; });
+
 watch(type, () => {
   if (!scopes.value.some((s) => s.kind === scopeKind.value)) scopeKind.value = scopes.value[0]?.kind ?? 'repo';
   error.value = null;
@@ -85,7 +108,9 @@ watch([scopeKind, path], () => { error.value = null; });
 
 const scope = computed(() => scopes.value.find((s) => s.kind === scopeKind.value) ?? null);
 const needsPath = computed(() => scope.value?.needsPath === true);
-const suggestions = computed(() => pathSuggestions(props.list, type.value, scopeKind.value, { currentFile: props.currentFile }));
+const suggestions = computed(() => (stapiType.value
+  ? stateTestApiPathSuggestions(props.list, type.value, scopeKind.value)
+  : pathSuggestions(props.list, type.value, scopeKind.value, { currentFile: props.currentFile })));
 const selectedType = computed(() => types.value.find((o) => o.type === type.value) ?? null);
 const optionText = (o) => (o.available ? o.label : `${o.label} — ${o.reason}`);
 
@@ -116,7 +141,25 @@ function submitCall(o) {
   emit('generate', { type: r.type, scope: r.scope });
 }
 
+function submitStateTestApi(o) {
+  if (!o.available) {
+    error.value = o.reason;
+    return;
+  }
+  const machine = machines.value.find((m) => m.value === machineValue.value) ?? null;
+  const r = stateTestApiGenerateRequest({ type: o.type, scopeKind: scopeKind.value, path: path.value, machine });
+  if (!r.ok) {
+    error.value = r.error;
+    return;
+  }
+  emit('generate', { type: r.type, scope: r.scope });
+}
+
 function submit() {
+  if (stapiType.value) {
+    submitStateTestApi(stapiType.value);
+    return;
+  }
   if (aiType.value) {
     submitAi(aiType.value);
     return;
@@ -171,6 +214,9 @@ onMounted(async () => {
             <optgroup label="Calls and routes">
               <option v-for="o in callTypes" :key="o.type" data-test="dg-gen-call-option" :value="o.type" :disabled="!o.available">{{ optionText(o) }}</option>
             </optgroup>
+            <optgroup label="State, tests and API">
+              <option v-for="o in stapiTypes" :key="o.type" data-test="dg-gen-stapi-option" :value="o.type" :disabled="!o.available">{{ optionText(o) }}</option>
+            </optgroup>
             <optgroup label="AI-assisted">
               <option v-for="o in aiTypes" :key="o.value" data-test="dg-gen-ai-option" :value="o.value" :disabled="!o.available">{{ optionText(o) }}</option>
             </optgroup>
@@ -218,6 +264,12 @@ onMounted(async () => {
             >{{ s.label }}</button>
           </div>
         </div>
+        <label v-if="stapiType && scopeKind === 'machine'" style="display:flex;flex-direction:column;gap:5px;font-size:.72rem;color:var(--om-text-label)">State machine
+          <select v-model="machineValue" data-test="dg-gen-machine" class="om-select om-select--md" style="font-family:var(--font-mono);font-size:.74rem">
+            <option value="" disabled>Pick a state machine…</option>
+            <option v-for="m in machines" :key="m.value" :value="m.value" :title="m.scope.path">{{ m.label }}<template v-if="m.inferred"> (inferred)</template></option>
+          </select>
+        </label>
         <label v-if="needsPath && !aiType && !callType" style="display:flex;flex-direction:column;gap:5px;font-size:.72rem;color:var(--om-text-label)">{{ scope.label }} path
           <input
             v-model="path" data-test="dg-gen-path" class="om-input" list="dg-gen-paths" spellcheck="false" autocomplete="off" @keydown.enter.prevent="submit"

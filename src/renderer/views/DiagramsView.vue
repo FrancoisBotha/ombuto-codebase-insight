@@ -113,6 +113,11 @@
 // inline handler at the route's line), clicking a declared operation opens
 // the spec at its line, and a route's "flow" action opens its Epic 19
 // request flow. It exports like any Epic 17 diagram.
+//
+// Epic 20 gallery and Generate (STAPI-009, FR-143; src/renderer/lib/stateTestApiModel.js):
+// the State machines, Test map and API surface (Route surface, Module API)
+// groups appear only when they have cards; "+ Generate diagram" offers the four
+// types with their scope picker, disabled with the reason when there is no data.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
@@ -146,6 +151,7 @@ import { testMapGroup, testMapLegend, TEST_MAP_NOTE } from '../lib/testMapViewMo
 import { moduleApiGroup } from '../lib/moduleApiViewModel.js';
 import { stateMachineGroup, stateTypeLabel } from '../lib/stateDiagramViewModel.js';
 import { routeSurfaceGroup, routeFlowScope, ROUTE_SURFACE_LEGEND, ROUTE_SURFACE_HINT } from '../lib/routeSurfaceViewModel.js';
+import { stateTestApiGroups } from '../lib/stateTestApiModel.js';
 
 const store = useInsightStore();
 const S = store.state;
@@ -203,9 +209,13 @@ const testGroup = computed(() => testMapGroup(list.value, selectedKey.value));
 const apiGroup = computed(() => moduleApiGroup(list.value, selectedKey.value));
 // The Route surface group (STAPI-008): after Module API, only when main reports surface groups.
 const surfaceGroup = computed(() => routeSurfaceGroup(list.value, selectedKey.value));
+// The Epic 20 groups in gallery order (STAPI-009, FR-143): State machines, Test
+// map, then the API surface section (Route surface, Module API), each only when it has cards.
+const stateTestApi = computed(() => stateTestApiGroups(list.value, selectedKey.value));
 const computedGroups = computed(() => [
   ...galleryGroups(list.value, selectedKey.value),
-  ...[routeGroup.value, stateGroup.value, testGroup.value, apiGroup.value, surfaceGroup.value].filter(Boolean),
+  ...[routeGroup.value].filter(Boolean),
+  ...stateTestApi.value,
 ]);
 // The AI-assisted group (AIDIAG-006): last, only when main reports AI types.
 const aiGroup = computed(() => aiGalleryGroup(list.value, ai.recent, S.diagram));
@@ -672,6 +682,7 @@ const narrowScope = () => openGenerate(model.value ? { type: model.value.type, s
       <div style="flex:1;overflow:auto;padding:10px;display:flex;flex-direction:column;gap:8px">
         <div v-if="listLoading" style="font-size:.74rem;color:var(--om-text-muted);padding:4px">Loading diagrams…</div>
         <div v-for="g in groups" :key="g.type" data-test="dg-group" style="display:flex;flex-direction:column;gap:6px">
+          <div v-if="g.heading" data-test="dg-section-label" style="font-size:.66rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--om-text-strong);padding:8px 2px 0;border-top:1px solid var(--om-border);display:flex;align-items:center;gap:4px"><span class="mdi mdi-api"></span>{{ g.heading }}</div>
           <div data-test="dg-group-label" :style="{ fontSize: '.64rem', fontWeight: 600, letterSpacing: '.06em', textTransform: 'uppercase', color: g.ai ? 'var(--ai)' : 'var(--om-text-label)', padding: '4px 2px 0', display: 'flex', alignItems: 'center', gap: '4px' }"><span v-if="g.ai" class="mdi mdi-creation"></span>{{ g.label }}</div>
           <div v-if="g.note" data-test="dg-group-note" :style="{ fontSize: '.68rem', color: g.available ? 'var(--om-text-muted)' : 'var(--om-text-placeholder)', padding: '0 2px', display: 'flex', gap: '5px' }">
             <span v-if="!g.available" class="mdi mdi-lock-outline"></span><span>{{ g.note }}</span>

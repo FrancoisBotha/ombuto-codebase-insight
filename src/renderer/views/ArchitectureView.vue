@@ -15,6 +15,8 @@
 // C4 · Containers is on real AI data (epic 18 AIDIAG-007, FR-123): the latest
 // stored C4 result for the commit, Generate / Regenerate with graph steps and
 // Cancel, and its own inspector (components/architecture/C4ContainersPanel.vue).
+// The module inspector's "Public API" button (STAPI-009, epic 20 FR-143) opens
+// the module's API diagram (Diagrams → Module API).
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { fetchModuleGraph } from '@/data/insightData.js';
@@ -27,6 +29,7 @@ import { layoutModuleGraph } from '../lib/moduleLayout.js';
 import OmBadge from '../components/ds/OmBadge.vue';
 import ModuleSummaryBlock from '../components/ModuleSummaryBlock.vue';
 import C4ContainersPanel from '../components/architecture/C4ContainersPanel.vue';
+import { moduleApiEntryScope } from '../lib/stateTestApiModel.js';
 
 const store = useInsightStore();
 const S = store.state;
@@ -102,6 +105,11 @@ const selPath = computed(() => {
 const pick = (path) => store.setState({ node: path });
 /** Module inspector → Class diagram (epic 17, CDIAG-010). */
 const openClassDiagram = (path) => { if (path) store.openDiagram('class', { kind: 'module', path }); };
+/** Module inspector → Public API (epic 20, STAPI-009). */
+const openPublicApi = (path) => {
+  const scope = moduleApiEntryScope(path);
+  if (scope) store.openDiagram('module_api', scope);
+};
 
 // --- zoom and pan ---------------------------------------------------------------
 
@@ -269,8 +277,9 @@ const chipStyle = 'font-family:var(--font-mono);font-size:.68rem;padding:2px 8px
             </div>
             <span style="font-family:var(--font-mono);font-size:.68rem;color:var(--om-text-muted);word-break:break-all">{{ insp.path === '.' ? '(repository root)' : insp.path + '/' }}</span>
             <span v-if="insp.inCycle && insp.cycleWith.length" style="font-size:.72rem;color:var(--om-tone-red-fg)">In a cycle with {{ insp.cycleWith.join(', ') }}</span>
-            <div style="display:flex;margin-top:4px">
+            <div style="display:flex;gap:6px;margin-top:4px;flex-wrap:wrap">
               <button data-test="ar-class-diagram" class="om-btn om-btn--secondary" title="Open the classes of this module as a diagram (Diagrams → Class diagram)" @click="openClassDiagram(insp.path)"><span class="mdi mdi-family-tree"></span>Class diagram</button>
+              <button data-test="ar-public-api" class="om-btn om-btn--secondary" title="Open this module's exported symbols and their consumers as a diagram (Diagrams → Module API)" @click="openPublicApi(insp.path)"><span class="mdi mdi-api"></span>Public API</button>
             </div>
           </div>
           <div style="padding:12px 16px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 8px;border-bottom:1px solid var(--om-border)">

@@ -9,6 +9,9 @@
 // years or more are amber; untested files are listed by churn.
 // States: loading (first fetch), unavailable (no repository / not analysed),
 // loaded with a per-tab empty state when a tab has no findings.
+// The Tests tab's "Test map" link (STAPI-009, epic 20 FR-143) opens the test
+// map diagram for the current scope; this screen lists the whole repository,
+// so that is the repository view (src/renderer/lib/stateTestApiModel.js).
 import { computed, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
@@ -18,6 +21,7 @@ import {
 import {
   qualityStatCells, qualityTabs, cloneRows, deadCodeRows, smellRows, todoRows, undocumentedRows, untestedRows, testTiles,
 } from '../lib/qualityModel.js';
+import { testMapEntryScope } from '../lib/stateTestApiModel.js';
 import OmBadge from '../components/ds/OmBadge.vue';
 
 const store = useInsightStore();
@@ -79,6 +83,8 @@ const dupSummary = computed(() => {
 const dynamicCount = computed(() => dead.value.filter((d) => d.dynamic).length);
 
 const open = (f) => store.openFileAt(f.path, f.startLine, f.endLine);
+/** Tests → "Test map": the test map of the current scope (the whole repository here). */
+const openTestMap = () => store.openDiagram('test_map', testMapEntryScope(null));
 const analyse = () => (repo.repo ? repo.refresh() : store.go('welcome'));
 </script>
 
@@ -191,7 +197,7 @@ const analyse = () => (repo.repo ? repo.refresh() : store.go('welcome'));
         <div v-for="t in tiles" :key="t.k" data-test="q-test-tile" style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:10px 14px;display:flex;flex-direction:column;gap:1px"><span style="font-size:.6rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">{{ t.k }}</span><span style="font-family:var(--font-mono);font-size:1.2rem;color:var(--om-text-strong)">{{ t.v }}</span><span style="font-size:.6rem;color:var(--om-text-muted)">{{ t.sub }}</span></div>
       </div>
       <div style="flex-shrink:0;background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;overflow:hidden">
-        <div style="display:flex;justify-content:space-between;padding:12px 16px 8px"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Source Files Without Tests · by churn</span><span style="font-size:.64rem;color:var(--om-text-muted)">matched by test naming and imports</span></div>
+        <div style="display:flex;justify-content:space-between;padding:12px 16px 8px"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Source Files Without Tests · by churn</span><span style="display:flex;align-items:center;gap:10px"><span style="font-size:.64rem;color:var(--om-text-muted)">matched by test naming and imports</span><button data-test="q-test-map" type="button" title="Open the test map of the repository (Diagrams → Test map)" @click="openTestMap" style="display:flex;align-items:center;gap:4px;border:none;background:transparent;padding:0;font-family:inherit;font-size:.68rem;color:var(--om-mint);cursor:pointer"><span class="mdi mdi-test-tube"></span>Test map</button></span></div>
         <div v-for="u in untested" :key="u.key" data-test="q-untested" :data-path="u.path" @click="open(u)" v-hover="'background:var(--om-card-raised)'" style="display:flex;align-items:center;gap:10px;padding:7px 16px;border-top:1px solid var(--om-border);font-size:.72rem;cursor:pointer">
           <span style="font-family:var(--font-mono);color:var(--om-text-strong);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ u.path }}</span>
           <span style="font-family:var(--font-mono);font-size:.66rem;color:var(--om-text-muted)">{{ u.churn }}<template v-if="u.lines"> · {{ u.lines }}</template></span>
