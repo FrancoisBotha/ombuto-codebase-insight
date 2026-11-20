@@ -13,6 +13,7 @@ import { nextTick } from 'vue';
 import QualityView from '../../../src/renderer/views/QualityView.vue';
 import { useInsightStore } from '../../../src/renderer/stores/insightStore.js';
 import * as data from '../../../src/renderer/data/insightData.js';
+import { labelIds, tipOf, expectScreenTips } from './screenMetricTips.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const SHA = 'q'.repeat(40);
@@ -222,5 +223,71 @@ describe('QualityView (real data)', () => {
     };
     walk(path.join(ROOT, 'src'));
     expect(offenders).toEqual([]);
+  });
+});
+
+// HELP-005 (FR-148): every metric label, column header and score on Code
+// Quality carries a MetricTip with its glossary id. A new stat cell, column or
+// tile without one shows up as null below and fails.
+describe('QualityView metric tooltips (HELP-005)', () => {
+  afterEach(() => {
+    delete window.insight;
+  });
+
+  it('labels every stat cell with its glossary metric and value', async () => {
+    bridge();
+    const { wrapper } = mountView();
+    await flushPromises();
+    expect(labelIds(wrapper, '[data-test="q-stat"]'))
+      .toEqual(['duplicated_lines', 'dead_code', 'smells', 'todo_count', 'test_to_source_ratio', 'untested_files']);
+    expect(tipOf(wrapper, 'untested_files').props('value')).toBe('3');
+    // No native title on the stat labels.
+    for (const c of wrapper.findAll('[data-test="q-stat"]')) expect(c.find('[title]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('labels the Duplication header and its metric columns', async () => {
+    bridge();
+    const { wrapper, store } = mountView();
+    await flushPromises();
+    await pickTab(wrapper, store, 'dup');
+    expect(labelIds(wrapper, '[data-test="q-section"]')).toEqual(['duplicated_lines']);
+    expect(labelIds(wrapper, '[data-test="q-col"]')).toEqual(['clone_similarity', null, 'duplicated_lines', 'duplicated_lines', 'clone_similarity', 'clone_similarity']);
+    expectScreenTips(wrapper, 'quality', ['duplicated_lines', 'dead_code', 'smells', 'todo_count', 'test_to_source_ratio', 'untested_files', 'clone_similarity']);
+    wrapper.unmount();
+  });
+
+  it('labels the Dead Code and Type Safety section headers', async () => {
+    bridge();
+    const { wrapper, store } = mountView();
+    await flushPromises();
+    await pickTab(wrapper, store, 'dead');
+    expect(labelIds(wrapper, '[data-test="q-section"]')).toEqual(['dead_code']);
+    await pickTab(wrapper, store, 'types');
+    expect(labelIds(wrapper, '[data-test="q-section"]')).toEqual(['smells']);
+    wrapper.unmount();
+  });
+
+  it('labels Undocumented Exports, TODOs and each TODO age', async () => {
+    bridge();
+    const { wrapper, store } = mountView();
+    await flushPromises();
+    await pickTab(wrapper, store, 'docs');
+    expect(labelIds(wrapper, '[data-test="q-section"]')).toEqual(['undocumented_exports', 'todo_count']);
+    expect(labelIds(wrapper, '[data-test="q-todo-age"]')).toEqual(['todo_age', 'todo_age']);
+    expect(wrapper.find('[data-test="q-todo-age"]').attributes('title')).toBeUndefined();
+    expectScreenTips(wrapper, 'quality', ['duplicated_lines', 'dead_code', 'smells', 'todo_count', 'test_to_source_ratio', 'untested_files', 'undocumented_exports', 'todo_age']);
+    wrapper.unmount();
+  });
+
+  it('labels every Tests tile and the untested files list', async () => {
+    bridge();
+    const { wrapper, store } = mountView();
+    await flushPromises();
+    await pickTab(wrapper, store, 'tests');
+    expect(labelIds(wrapper, '[data-test="q-test-tile"]')).toEqual(['test_to_source_ratio', 'test_file_count', 'source_file_count', 'untested_files']);
+    expect(labelIds(wrapper, '[data-test="q-section"]')).toEqual(['untested_files']);
+    expectScreenTips(wrapper, 'quality', ['duplicated_lines', 'dead_code', 'smells', 'todo_count', 'test_to_source_ratio', 'untested_files', 'test_file_count', 'source_file_count']);
+    wrapper.unmount();
   });
 });

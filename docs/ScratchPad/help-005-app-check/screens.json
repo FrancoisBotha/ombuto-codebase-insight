@@ -1,0 +1,75 @@
+[
+ {
+  "id": "quality",
+  "nav": "Code Quality",
+  "focus": [
+   0,
+   1,
+   4
+  ]
+ },
+ {
+  "id": "deps",
+  "nav": "Dependencies",
+  "focus": [
+   0,
+   1
+  ]
+ },
+ {
+  "id": "architecture",
+  "nav": "Architecture",
+  "focus": [
+   0,
+   3,
+   6
+  ]
+ },
+ {
+  "id": "history",
+  "nav": "Commit History",
+  "focus": [
+   0,
+   3
+  ]
+ },
+ {
+  "id": "file",
+  "nav": "Files",
+  "prepare": [
+   "(() => { const inExp = e => { for (let p = e; p; p = p.parentElement) if ((p.innerText||'').trim().startsWith('EXPLORER')) return true; return false; }; const el = [...document.querySelectorAll('*')].find(e => e.children.length === 0 && e.textContent.trim() === 'main' && inExp(e)); el?.click(); return !!el; })()",
+   "(() => { const el = [...document.querySelectorAll('*')].find(e => e.children.length === 0 && e.textContent.trim() === 'main.js'); el?.click(); return !!el; })()",
+   "(() => { const el = [...document.querySelectorAll('button,[role=tab]')].find(e => e.textContent.trim() === 'Metrics'); el?.click(); return !!el; })()"
+  ],
+  "focus": [
+   0,
+   2
+  ]
+ },
+ {
+  "id": "diagrams",
+  "nav": "Diagrams",
+  "focus": [
+   0,
+   1
+  ]
+ },
+ {
+  "id": "diagrams-open",
+  "nav": "Diagrams",
+  "prepare": [
+   "(async () => { const cards=[...document.querySelectorAll('[data-test=dg-card]')]; for (let k=0;k<cards.length;k++){ cards[k].click(); await new Promise(r=>setTimeout(r,2500)); if (document.querySelector('[data-test=dg-footer-note]')) return k; } return -1; })()"
+  ],
+  "focus": [
+   "Diagram completeness"
+  ]
+ },
+ {
+  "id": "report",
+  "nav": "Share Report",
+  "focus": [
+   0,
+   3
+  ]
+ }
+]

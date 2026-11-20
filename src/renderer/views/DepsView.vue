@@ -15,6 +15,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
 import OmBadge from '../components/ds/OmBadge.vue';
+import MetricTip from '../components/ds/MetricTip.vue';
 import {
   fetchDependencySummary, fetchDependencies, fetchDependencyAdvisories, fetchDependencyUsage,
   fetchSecretFindings, getSecretScan,
@@ -158,6 +159,18 @@ const openSecret = (r) => store.openFileAt(r.path, r.line, r.line);
 const openSettings = () => store.go('settings');
 const SGRID = '100px minmax(150px,1.2fr) minmax(200px,1.6fr) minmax(180px,1.4fr) minmax(180px,1.4fr)';
 
+// Metric tooltips (epic 21 HELP-005, FR-148): the glossary id of each header
+// count, tab, filter pill and metric column. Package, Current and Latest name
+// the package; Size and Last Release have no data in the schema; the Secrets
+// columns other than Severity describe one finding. None of those is a metric.
+const COUNT_METRIC = { Critical: 'advisories', Warning: 'advisories', 'Major Behind': 'major_behind' };
+const TAB_METRIC = { packages: 'package_count', secrets: 'secret_findings' };
+const PILL_METRIC = { all: 'package_count', vuln: 'advisories', major: 'major_behind', license: 'license_flag', deprecated: 'deprecated_packages' };
+const COL_METRIC = { status: 'major_behind', vulns: 'advisories', lic: 'license_flag', used: 'used_in' };
+const SECRET_COL_METRIC = { sev: 'secret_findings' };
+/** A MetricTip around `metric`'s element, or a plain span when it is not a metric. */
+const tipWrap = (metric) => (metric ? { is: MetricTip, props: { metric } } : { is: 'span', props: {} });
+
 const GRID = 'minmax(140px,1.3fr) 80px 80px 120px minmax(200px,2fr) minmax(110px,1fr) 70px 110px 70px';
 const LOCKFILES = 'package-lock.json, yarn.lock, pnpm-lock.yaml, poetry.lock, requirements.txt, go.sum, Cargo.lock, packages.lock.json, gradle.lockfile, pom.xml';
 </script>
@@ -169,12 +182,12 @@ const LOCKFILES = 'package-lock.json, yarn.lock, pnpm-lock.yaml, poetry.lock, re
       <div data-test="dp-sub" style="font-family:var(--font-mono);font-size:.7rem;color:var(--om-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ subtitle }}</div>
     </div>
     <div v-if="state.loaded" style="display:flex;gap:16px">
-      <div v-for="h in head" :key="h.k" data-test="dp-count" style="display:flex;flex-direction:column;align-items:flex-end"><span :style="{ fontFamily: 'var(--font-mono)', fontSize: '1rem', color: h.fg }">{{ h.v }}</span><span style="font-size:.6rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">{{ h.k }}</span></div>
+      <div v-for="h in head" :key="h.k" data-test="dp-count" style="display:flex;flex-direction:column;align-items:flex-end"><span :style="{ fontFamily: 'var(--font-mono)', fontSize: '1rem', color: h.fg }">{{ h.v }}</span><span style="font-size:.6rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)"><MetricTip :metric="COUNT_METRIC[h.k]" :value="h.v">{{ h.k }}</MetricTip></span></div>
     </div>
   </div>
 
   <div v-if="!state.loading && !state.unavailable" data-test="dp-tabs" style="flex-shrink:0;display:flex;gap:4px;padding:0 20px;border-bottom:1px solid var(--om-border)">
-    <button v-for="t in tabs" :key="t.k" data-test="dp-tab" :data-tab="t.k" @click="t.pick" :style="{ display: 'flex', alignItems: 'center', gap: '7px', border: 'none', background: 'transparent', fontFamily: 'inherit', fontSize: '.8rem', fontWeight: 500, padding: '8px 12px 7px', cursor: 'pointer', color: t.fg, borderBottom: '2px solid ' + t.bd, marginBottom: '-1px', whiteSpace: 'nowrap' }">{{ t.l }}<span data-test="dp-tab-n" style="font-family:var(--font-mono);font-size:.64rem;padding:0 6px;border-radius:999px;background:var(--om-tone-neutral-bg);color:var(--om-tone-neutral-fg)">{{ t.n }}</span></button>
+    <MetricTip v-for="t in tabs" :key="t.k" :metric="TAB_METRIC[t.k]" :value="t.n"><button data-test="dp-tab" :data-tab="t.k" @click="t.pick" :style="{ display: 'flex', alignItems: 'center', gap: '7px', border: 'none', background: 'transparent', fontFamily: 'inherit', fontSize: '.8rem', fontWeight: 500, padding: '8px 12px 7px', cursor: 'pointer', color: t.fg, borderBottom: '2px solid ' + t.bd, marginBottom: '-1px', whiteSpace: 'nowrap' }">{{ t.l }}<span data-test="dp-tab-n" style="font-family:var(--font-mono);font-size:.64rem;padding:0 6px;border-radius:999px;background:var(--om-tone-neutral-bg);color:var(--om-tone-neutral-fg)">{{ t.n }}</span></button></MetricTip>
   </div>
 
   <div v-if="state.loading" data-test="dp-loading" style="flex:1;overflow:hidden;padding:16px 20px;display:flex;flex-direction:column;gap:14px">
@@ -220,7 +233,7 @@ const LOCKFILES = 'package-lock.json, yarn.lock, pnpm-lock.yaml, poetry.lock, re
     <div style="flex:1;min-height:0;overflow:auto">
       <div data-test="sc-table" style="min-width:900px">
         <div :style="{ position: 'sticky', top: 0, zIndex: 2, display: 'grid', gridTemplateColumns: SGRID, gap: '12px', padding: '8px 20px', background: 'var(--om-surface)', borderBottom: '1px solid var(--om-border)' }">
-          <button v-for="c in sCols" :key="c.k" data-test="sc-col" :data-col="c.k" @click="c.pick" :style="{ display: 'flex', alignItems: 'center', gap: '3px', justifyContent: 'flex-start', border: 'none', background: 'transparent', padding: 0, cursor: 'pointer', fontFamily: 'inherit', fontSize: '.62rem', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.5px', color: c.fg, textAlign: 'left' }">{{ c.l }}<span :class="'mdi ' + c.arrow"></span></button>
+          <component :is="tipWrap(SECRET_COL_METRIC[c.k]).is" v-for="c in sCols" :key="c.k" v-bind="tipWrap(SECRET_COL_METRIC[c.k]).props"><button data-test="sc-col" :data-col="c.k" @click="c.pick" :style="{ display: 'inline-flex', alignItems: 'center', gap: '3px', justifyContent: 'flex-start', border: 'none', background: 'transparent', padding: 0, cursor: 'pointer', fontFamily: 'inherit', fontSize: '.62rem', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.5px', color: c.fg, textAlign: 'left' }">{{ c.l }}<span :class="'mdi ' + c.arrow"></span></button></component>
         </div>
         <div v-for="r in sRows" :key="r.key" data-test="sc-row" :data-path="r.path" :data-line="r.line" role="button" tabindex="0" :title="'Open ' + r.loc + ' in Files'" @click="openSecret(r)" @keydown.enter="openSecret(r)" v-hover="'background:var(--om-surface)'" :style="{ display: 'grid', gridTemplateColumns: SGRID, gap: '12px', padding: '8px 20px', borderBottom: '1px solid var(--om-border)', alignItems: 'center', fontSize: '.76rem', cursor: 'pointer' }">
           <span><OmBadge data-test="sc-sev" kind="flag" :tone="r.sev.tone" :icon="r.sev.icon.replace(/^mdi-/, '')">{{ r.sev.label }}</OmBadge></span>
@@ -238,13 +251,13 @@ const LOCKFILES = 'package-lock.json, yarn.lock, pnpm-lock.yaml, poetry.lock, re
   <template v-else>
     <div style="display:flex;align-items:center;gap:8px;padding:10px 20px;border-bottom:1px solid var(--om-border);flex-wrap:wrap;flex-shrink:0">
       <div style="position:relative;width:240px"><span class="mdi mdi-magnify" style="position:absolute;left:9px;top:50%;transform:translateY(-50%);color:var(--om-text-muted)"></span><input data-test="dp-search" class="om-input" :value="S.depQ" @input="onQ" placeholder="Filter packages" style="padding-left:28px;padding-top:5px;padding-bottom:5px;font-size:.78rem"></div>
-      <button v-for="f in pills" :key="f.k" data-test="dp-pill" :data-filter="f.k" @click="f.pick" :style="{ display: 'flex', alignItems: 'center', gap: '6px', fontFamily: 'inherit', fontSize: '.72rem', fontWeight: 500, padding: '4px 10px', borderRadius: '999px', cursor: 'pointer', background: f.bg, color: f.fg, border: '1px solid ' + f.bd }">{{ f.l }}<span data-test="dp-pill-n" style="font-family:var(--font-mono);font-size:.64rem;opacity:.75">{{ f.n }}</span></button>
+      <MetricTip v-for="f in pills" :key="f.k" :metric="PILL_METRIC[f.k]" :value="f.n"><button data-test="dp-pill" :data-filter="f.k" @click="f.pick" :style="{ display: 'flex', alignItems: 'center', gap: '6px', fontFamily: 'inherit', fontSize: '.72rem', fontWeight: 500, padding: '4px 10px', borderRadius: '999px', cursor: 'pointer', background: f.bg, color: f.fg, border: '1px solid ' + f.bd }">{{ f.l }}<span data-test="dp-pill-n" style="font-family:var(--font-mono);font-size:.64rem;opacity:.75">{{ f.n }}</span></button></MetricTip>
       <span data-test="dp-shown" style="margin-left:auto;font-size:.68rem;color:var(--om-text-muted)">{{ rows.length }} shown · click a column to sort</span>
     </div>
     <div style="flex:1;min-height:0;overflow:auto">
       <div style="min-width:1000px">
         <div :style="{ position: 'sticky', top: 0, zIndex: 2, display: 'grid', gridTemplateColumns: GRID, gap: '12px', padding: '8px 20px', background: 'var(--om-surface)', borderBottom: '1px solid var(--om-border)' }">
-          <button v-for="c in cols" :key="c.k" data-test="dp-col" :data-col="c.k" @click="c.pick" :style="{ display: 'flex', alignItems: 'center', gap: '3px', justifyContent: c.al === 'right' ? 'flex-end' : 'flex-start', border: 'none', background: 'transparent', padding: 0, cursor: 'pointer', fontFamily: 'inherit', fontSize: '.62rem', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.5px', color: c.fg, textAlign: c.al }">{{ c.l }}<span :class="'mdi ' + c.arrow"></span></button>
+          <component :is="tipWrap(COL_METRIC[c.k]).is" v-for="c in cols" :key="c.k" v-bind="tipWrap(COL_METRIC[c.k]).props" :style="{ textAlign: c.al }"><button data-test="dp-col" :data-col="c.k" @click="c.pick" :style="{ display: 'inline-flex', alignItems: 'center', gap: '3px', justifyContent: c.al === 'right' ? 'flex-end' : 'flex-start', border: 'none', background: 'transparent', padding: 0, cursor: 'pointer', fontFamily: 'inherit', fontSize: '.62rem', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.5px', color: c.fg, textAlign: c.al }">{{ c.l }}<span :class="'mdi ' + c.arrow"></span></button></component>
         </div>
         <template v-for="r in rows" :key="r.key">
           <div data-test="dp-row" :data-package="r.name" v-hover="'background:var(--om-surface)'" :style="{ display: 'grid', gridTemplateColumns: GRID, gap: '12px', padding: '8px 20px', borderBottom: '1px solid var(--om-border)', alignItems: 'center', fontSize: '.76rem' }">

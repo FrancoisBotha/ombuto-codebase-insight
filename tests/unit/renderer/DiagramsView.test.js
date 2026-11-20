@@ -14,6 +14,7 @@ import { setModuleLayoutRunner } from '../../../src/renderer/lib/moduleLayout.js
 import { toMermaid } from '../../../src/shared/diagrams/diagramSource.js';
 import { DIAGRAM_TYPES, DIAGRAM_LABELS, DIAGRAM_KIND } from '../../../src/shared/diagrams/diagramModel.js';
 import { erdModel, classModel, infraModel, moduleGraphModel, hostileErdModel, hostileClassModel } from '../../fixtures/diagrams/models.js';
+import { labelIds, expectScreenTips } from './screenMetricTips.js';
 
 const elk = new ELK();
 
@@ -318,6 +319,28 @@ describe('graph diagrams', () => {
     const w = await mountView();
     expect(w.get('[data-test="dg-title"]').text()).toBe('Module graph');
     expect(w.find('[data-test="dg-footer"]').text()).toContain('1 import unresolved');
+    w.unmount();
+  });
+});
+
+// HELP-005 (FR-148): each gallery card's counts and each canvas completeness
+// note carry a MetricTip with their glossary id.
+describe('metric tooltips (HELP-005)', () => {
+  it('labels every card count and every completeness note', async () => {
+    const m = classModel();
+    m.completeness.notes.push({ key: 'truncated', count: 40, label: 'showing 40 of 112' });
+    const e = erdModel();
+    bridge([e, m]);
+    const w = await mountView();
+    const cards = w.findAll('[data-test="dg-card-counts"]');
+    expect(cards.length).toBeGreaterThan(1);
+    expect(labelIds(w, '[data-test="dg-card-counts"]')).toEqual(cards.map(() => 'diagram_counts'));
+    const notes = w.findAll('[data-test="dg-footer-note"]');
+    expect(notes.length).toBeGreaterThan(0);
+    expect(labelIds(w, '[data-test="dg-footer-note"]')).toEqual(notes.map(() => 'diagram_completeness'));
+    expectScreenTips(w, 'diagrams', ['diagram_counts', 'diagram_completeness']);
+    // The footer still reads as the notes (the tooltip text is hidden).
+    expect(w.get('[data-test="dg-footer-note"]').text()).toContain('2 statements not parsed');
     w.unmount();
   });
 });

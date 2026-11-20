@@ -23,6 +23,7 @@ import {
 } from '../lib/qualityModel.js';
 import { testMapEntryScope } from '../lib/stateTestApiModel.js';
 import OmBadge from '../components/ds/OmBadge.vue';
+import MetricTip from '../components/ds/MetricTip.vue';
 
 const store = useInsightStore();
 const repo = useRepoStore();
@@ -86,6 +87,27 @@ const open = (f) => store.openFileAt(f.path, f.startLine, f.endLine);
 /** Tests → "Test map": the test map of the current scope (the whole repository here). */
 const openTestMap = () => store.openDiagram('test_map', testMapEntryScope(null));
 const analyse = () => (repo.repo ? repo.refresh() : store.go('welcome'));
+
+// Metric tooltips (epic 21 HELP-005, FR-148): the glossary id of each stat
+// cell and Tests tile (by label), and of the metric columns of the clone table.
+const STAT_METRIC = {
+  'Duplicated lines': 'duplicated_lines',
+  'Dead code': 'dead_code',
+  'Type safety': 'smells',
+  'TODO / FIXME / HACK': 'todo_count',
+  'Test : source files': 'test_to_source_ratio',
+  'Untested files': 'untested_files',
+  'Test files': 'test_file_count',
+  'Source files': 'source_file_count',
+};
+const CLONE_COLS = [
+  { l: 'Type', metric: 'clone_similarity' },
+  { l: 'Locations', metric: null },
+  { l: 'Lines', metric: 'duplicated_lines', right: true },
+  { l: 'Copies', metric: 'duplicated_lines', right: true },
+  { l: 'Tokens', metric: 'clone_similarity', right: true },
+  { l: 'Sim', metric: 'clone_similarity', right: true },
+];
 </script>
 
 <template>
@@ -115,7 +137,7 @@ const analyse = () => (repo.repo ? repo.refresh() : store.go('welcome'));
 
   <div v-else style="flex:1;overflow:auto;padding:16px 20px;display:flex;flex-direction:column;gap:14px">
     <div data-test="q-stats" style="flex-shrink:0;background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:12px 16px;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px">
-      <div v-for="s in cells" :key="s.k" data-test="q-stat" style="display:flex;flex-direction:column;gap:1px;border-left:1px solid var(--om-border);padding-left:12px;min-width:0"><span style="font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ s.k }}</span><span style="font-family:var(--font-mono);font-size:1.05rem;color:var(--om-text-strong)">{{ s.v }}</span><span style="font-size:.6rem;color:var(--om-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ s.sub }}</span></div>
+      <div v-for="s in cells" :key="s.k" data-test="q-stat" style="display:flex;flex-direction:column;gap:1px;border-left:1px solid var(--om-border);padding-left:12px;min-width:0"><span style="font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><MetricTip :metric="STAT_METRIC[s.k]" :value="s.v">{{ s.k }}</MetricTip></span><span style="font-family:var(--font-mono);font-size:1.05rem;color:var(--om-text-strong)">{{ s.v }}</span><span style="font-size:.6rem;color:var(--om-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ s.sub }}</span></div>
     </div>
     <div style="flex-shrink:0;display:flex;border-bottom:1px solid var(--om-border);gap:4px">
       <button v-for="t in tabs" :key="t.k" data-test="q-tab" :data-tab="t.k" @click="t.pick" :style="{ display: 'flex', alignItems: 'center', gap: '7px', border: 'none', background: 'transparent', fontFamily: 'inherit', fontSize: '.8rem', fontWeight: 500, padding: '8px 12px 7px', cursor: 'pointer', color: t.fg, borderBottom: '2px solid ' + t.bd, marginBottom: '-1px', whiteSpace: 'nowrap' }">{{ t.l }}<span data-test="q-pill" style="font-family:var(--font-mono);font-size:.64rem;padding:0 6px;border-radius:999px;background:var(--om-tone-neutral-bg);color:var(--om-tone-neutral-fg)">{{ t.n }}</span></button>
@@ -123,9 +145,9 @@ const analyse = () => (repo.repo ? repo.refresh() : store.go('welcome'));
 
     <!-- Duplication -->
     <div v-if="QT === 'dup'" style="flex-shrink:0;background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;overflow:hidden">
-      <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px 8px"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Clone Groups · token-based</span><span style="font-size:.64rem;color:var(--om-text-muted)">{{ dupSummary }}</span></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px 8px"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)" data-test="q-section"><MetricTip metric="duplicated_lines">Clone Groups · token-based</MetricTip></span><span style="font-size:.64rem;color:var(--om-text-muted)">{{ dupSummary }}</span></div>
       <template v-if="clones.length">
-        <div style="display:grid;grid-template-columns:64px minmax(0,2fr) 50px 50px 56px 50px;gap:12px;padding:6px 16px;border-top:1px solid var(--om-border);font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)"><span>Type</span><span>Locations</span><span style="text-align:right">Lines</span><span style="text-align:right">Copies</span><span style="text-align:right">Tokens</span><span style="text-align:right">Sim</span></div>
+        <div style="display:grid;grid-template-columns:64px minmax(0,2fr) 50px 50px 56px 50px;gap:12px;padding:6px 16px;border-top:1px solid var(--om-border);font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)"><span v-for="h in CLONE_COLS" :key="h.l" data-test="q-col" :style="h.right ? 'text-align:right' : undefined"><MetricTip v-if="h.metric" :metric="h.metric">{{ h.l }}</MetricTip><template v-else>{{ h.l }}</template></span></div>
         <div v-for="c in clones" :key="c.key" data-test="q-clone" style="display:grid;grid-template-columns:64px minmax(0,2fr) 50px 50px 56px 50px;gap:12px;padding:8px 16px;border-top:1px solid var(--om-border);align-items:center;font-size:.72rem">
           <span><OmBadge kind="flag" :tone="c.tone">{{ c.kind }}</OmBadge></span>
           <div style="min-width:0;display:flex;flex-wrap:wrap;gap:4px 14px;font-family:var(--font-mono)">
@@ -142,7 +164,7 @@ const analyse = () => (repo.repo ? repo.refresh() : store.go('welcome'));
 
     <!-- Dead Code -->
     <div v-if="QT === 'dead'" style="flex-shrink:0;background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;overflow:hidden">
-      <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px 8px"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Likely Dead Code · {{ dead.length }}</span><span style="font-size:.64rem;color:var(--om-text-muted)">static analysis can’t see reflection, dynamic imports or framework entry points<template v-if="dynamicCount"> · {{ dynamicCount }} possible dynamic use</template></span></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px 8px"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)" data-test="q-section"><MetricTip metric="dead_code" :value="dead.length">Likely Dead Code · {{ dead.length }}</MetricTip></span><span style="font-size:.64rem;color:var(--om-text-muted)">static analysis can’t see reflection, dynamic imports or framework entry points<template v-if="dynamicCount"> · {{ dynamicCount }} possible dynamic use</template></span></div>
       <div v-for="d in dead" :key="d.key" data-test="q-dead" :data-path="d.path" @click="open(d)" v-hover="'background:var(--om-card-raised)'" style="display:flex;align-items:center;gap:10px;padding:7px 16px;border-top:1px solid var(--om-border);font-size:.72rem;cursor:pointer">
         <span style="font-family:var(--font-mono);color:var(--om-text-strong);min-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ d.name }}</span>
         <span style="font-family:var(--font-mono);color:var(--om-text-muted);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="d.loc">{{ d.loc }}</span>
@@ -155,7 +177,7 @@ const analyse = () => (repo.repo ? repo.refresh() : store.go('welcome'));
 
     <!-- Type Safety -->
     <div v-if="QT === 'types'" style="flex-shrink:0;background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;overflow:hidden">
-      <div style="display:flex;align-items:center;gap:8px;padding:12px 16px 8px;flex-wrap:wrap"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);margin-right:auto">Type Safety &amp; Language Smells · signals, not a type checker</span>
+      <div style="display:flex;align-items:center;gap:8px;padding:12px 16px 8px;flex-wrap:wrap"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);margin-right:auto" data-test="q-section"><MetricTip metric="smells">Type Safety &amp; Language Smells · signals, not a type checker</MetricTip></span>
         <span v-for="r in rules" :key="r.ruleId" style="font-family:var(--font-mono);font-size:.64rem;padding:1px 8px;border-radius:999px;background:var(--om-tone-neutral-bg);color:var(--om-tone-neutral-fg)">{{ r.ruleId }} {{ r.count }}</span>
       </div>
       <div v-for="m in smells" :key="m.key" data-test="q-smell" :data-path="m.path" @click="open(m)" v-hover="'background:var(--om-card-raised)'" style="display:grid;grid-template-columns:72px minmax(0,1fr) minmax(0,1.2fr) 120px;gap:12px;padding:7px 16px;border-top:1px solid var(--om-border);align-items:center;font-size:.72rem;cursor:pointer">
@@ -170,7 +192,7 @@ const analyse = () => (repo.repo ? repo.refresh() : store.go('welcome'));
     <!-- Docs & TODOs -->
     <div v-if="QT === 'docs'" style="flex-shrink:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:14px">
       <div style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;overflow:hidden;align-self:start">
-        <div style="padding:12px 16px 8px"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Undocumented Exports</span></div>
+        <div style="padding:12px 16px 8px"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)" data-test="q-section"><MetricTip metric="undocumented_exports">Undocumented Exports</MetricTip></span></div>
         <div v-for="u in undoc" :key="u.key" data-test="q-undoc" :data-path="u.path" @click="open(u)" v-hover="'background:var(--om-card-raised)'" style="display:flex;flex-direction:column;gap:1px;padding:7px 16px;border-top:1px solid var(--om-border);cursor:pointer">
           <div style="display:flex;justify-content:space-between;gap:8px;font-family:var(--font-mono);font-size:.72rem"><span style="color:var(--om-text-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ u.path }}</span><span style="color:var(--om-warning)">{{ u.n }}</span></div>
           <span style="font-family:var(--font-mono);font-size:.62rem;color:var(--om-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ u.symbols }}</span>
@@ -178,14 +200,14 @@ const analyse = () => (repo.repo ? repo.refresh() : store.go('welcome'));
         <div v-if="!undoc.length" data-test="q-empty" style="padding:14px 16px;border-top:1px solid var(--om-border);font-size:.75rem;color:var(--om-text-muted)">Every export is documented.</div>
       </div>
       <div style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;overflow:hidden">
-        <div style="display:flex;align-items:center;gap:8px;padding:12px 16px 8px"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);margin-right:auto">TODO / FIXME / HACK · oldest first</span>
+        <div style="display:flex;align-items:center;gap:8px;padding:12px 16px 8px"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);margin-right:auto" data-test="q-section"><MetricTip metric="todo_count">TODO / FIXME / HACK · oldest first</MetricTip></span>
           <span v-for="k in tags" :key="k.tag" style="font-family:var(--font-mono);font-size:.64rem;padding:1px 8px;border-radius:999px;background:var(--om-tone-neutral-bg);color:var(--om-tone-neutral-fg)">{{ k.tag }} {{ k.count }}</span>
         </div>
         <div v-for="t in todos" :key="t.key" data-test="q-todo" :data-path="t.path" @click="open(t)" v-hover="'background:var(--om-card-raised)'" style="display:grid;grid-template-columns:64px minmax(0,1fr) 90px 60px;gap:12px;padding:8px 16px;border-top:1px solid var(--om-border);align-items:center;font-size:.72rem;cursor:pointer">
           <span><OmBadge kind="flag" :tone="t.tone">{{ t.tag }}</OmBadge></span>
           <div style="min-width:0;display:flex;flex-direction:column;gap:1px"><span style="color:var(--om-text-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ t.text }}</span><span style="font-family:var(--font-mono);font-size:.62rem;color:var(--om-text-muted)">{{ t.loc }}</span></div>
           <span style="font-family:var(--font-mono);font-size:.66rem;color:var(--om-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ t.author }}</span>
-          <span data-test="q-todo-age" :data-aged="t.aged ? 'true' : 'false'" :style="{ fontFamily: 'var(--font-mono)', fontSize: '.7rem', textAlign: 'right', color: t.afg }" title="Age from git blame">{{ t.age }}</span>
+          <span data-test="q-todo-age" :data-aged="t.aged ? 'true' : 'false'" :style="{ fontFamily: 'var(--font-mono)', fontSize: '.7rem', textAlign: 'right', color: t.afg }"><MetricTip metric="todo_age">{{ t.age }}</MetricTip></span>
         </div>
         <div v-if="!todos.length" data-test="q-empty" style="padding:14px 16px;border-top:1px solid var(--om-border);font-size:.75rem;color:var(--om-text-muted)">No TODO, FIXME or HACK comments found.</div>
       </div>
@@ -194,10 +216,10 @@ const analyse = () => (repo.repo ? repo.refresh() : store.go('welcome'));
     <!-- Tests -->
     <template v-if="QT === 'tests'">
       <div style="flex-shrink:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">
-        <div v-for="t in tiles" :key="t.k" data-test="q-test-tile" style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:10px 14px;display:flex;flex-direction:column;gap:1px"><span style="font-size:.6rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">{{ t.k }}</span><span style="font-family:var(--font-mono);font-size:1.2rem;color:var(--om-text-strong)">{{ t.v }}</span><span style="font-size:.6rem;color:var(--om-text-muted)">{{ t.sub }}</span></div>
+        <div v-for="t in tiles" :key="t.k" data-test="q-test-tile" style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:10px 14px;display:flex;flex-direction:column;gap:1px"><span style="font-size:.6rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)"><MetricTip :metric="STAT_METRIC[t.k]" :value="t.v">{{ t.k }}</MetricTip></span><span style="font-family:var(--font-mono);font-size:1.2rem;color:var(--om-text-strong)">{{ t.v }}</span><span style="font-size:.6rem;color:var(--om-text-muted)">{{ t.sub }}</span></div>
       </div>
       <div style="flex-shrink:0;background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;overflow:hidden">
-        <div style="display:flex;justify-content:space-between;padding:12px 16px 8px"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Source Files Without Tests · by churn</span><span style="display:flex;align-items:center;gap:10px"><span style="font-size:.64rem;color:var(--om-text-muted)">matched by test naming and imports</span><button data-test="q-test-map" type="button" title="Open the test map of the repository (Diagrams → Test map)" @click="openTestMap" style="display:flex;align-items:center;gap:4px;border:none;background:transparent;padding:0;font-family:inherit;font-size:.68rem;color:var(--om-mint);cursor:pointer"><span class="mdi mdi-test-tube"></span>Test map</button></span></div>
+        <div style="display:flex;justify-content:space-between;padding:12px 16px 8px"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)" data-test="q-section"><MetricTip metric="untested_files">Source Files Without Tests · by churn</MetricTip></span><span style="display:flex;align-items:center;gap:10px"><span style="font-size:.64rem;color:var(--om-text-muted)">matched by test naming and imports</span><button data-test="q-test-map" type="button" title="Open the test map of the repository (Diagrams → Test map)" @click="openTestMap" style="display:flex;align-items:center;gap:4px;border:none;background:transparent;padding:0;font-family:inherit;font-size:.68rem;color:var(--om-mint);cursor:pointer"><span class="mdi mdi-test-tube"></span>Test map</button></span></div>
         <div v-for="u in untested" :key="u.key" data-test="q-untested" :data-path="u.path" @click="open(u)" v-hover="'background:var(--om-card-raised)'" style="display:flex;align-items:center;gap:10px;padding:7px 16px;border-top:1px solid var(--om-border);font-size:.72rem;cursor:pointer">
           <span style="font-family:var(--font-mono);color:var(--om-text-strong);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ u.path }}</span>
           <span style="font-family:var(--font-mono);font-size:.66rem;color:var(--om-text-muted)">{{ u.churn }}<template v-if="u.lines"> · {{ u.lines }}</template></span>

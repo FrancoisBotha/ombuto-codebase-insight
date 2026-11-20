@@ -17,6 +17,7 @@ import { useInsightStore } from '../../../src/renderer/stores/insightStore.js';
 import { setModuleLayoutRunner, runElkLayout } from '../../../src/renderer/lib/moduleLayout.js';
 import * as data from '../../../src/renderer/data/insightData.js';
 import * as harbor from '../../../src/renderer/mock/harborApi.js';
+import { labelIds, tipOf, expectScreenTips } from './screenMetricTips.js';
 
 const elk = new ELK();
 const mod = (path, over = {}) => ({
@@ -243,5 +244,28 @@ describe('ArchitectureView · Module Graph on real data', () => {
     const w2 = mountView();
     await until(() => w2.text().includes('No module graph yet'));
     w2.unmount();
+  });
+});
+
+// HELP-005 (FR-148): the module inspector's stats, cycle badge and import
+// lists carry a MetricTip with their glossary id. The Layer cell is a name,
+// not a metric; the class metrics (DIT, NOC, LCOM) are not measured and have
+// no glossary entry.
+describe('ArchitectureView metric tooltips (HELP-005)', () => {
+  it('labels every inspector stat, the cycle badge and the import lists', async () => {
+    bridge();
+    const w = mountView();
+    await until(ready(w));
+    await node(w, 'src/billing').trigger('click');
+    await flushPromises();
+    const insp = w.find('[data-inspector]');
+    expect(labelIds(insp, '[data-stat]')).toEqual(['file_count', 'lines_of_code', 'fan_in', 'fan_out', 'instability', 'module_bus_factor', null]);
+    expect(tipOf(insp, 'instability').props('value')).toBe('0.67');
+    expect(labelIds(insp, '[data-arch-cycle]')).toEqual(['import_cycles']);
+    expect(labelIds(insp, '[data-arch-section]')).toEqual(['import_count', 'import_count']);
+    expectScreenTips(insp, 'architecture', ['file_count', 'lines_of_code', 'fan_in', 'fan_out', 'instability', 'module_bus_factor', 'import_cycles', 'import_count']);
+    // The graph legend names the cycle metric too.
+    expect(labelIds(w, '[data-legend-cycle]')).toEqual(['import_cycles']);
+    w.unmount();
   });
 });

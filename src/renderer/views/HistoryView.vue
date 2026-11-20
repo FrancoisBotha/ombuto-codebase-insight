@@ -37,6 +37,7 @@ import {
 } from '../lib/commitHistoryModel.js';
 import { SEV } from '../lib/constants.js';
 import OmBadge from '../components/ds/OmBadge.vue';
+import MetricTip from '../components/ds/MetricTip.vue';
 import HistoryUnavailable from '../components/HistoryUnavailable.vue';
 
 /** Commits per page of the list (history:commits default). */
@@ -142,6 +143,12 @@ watch(() => S.gsel, (sha) => loadDetail(sha));
 
 // --- view-model ----------------------------------------------------------------
 
+// Metric tooltips (epic 21 HELP-005, FR-148): the glossary id of each stat cell.
+const STAT_METRIC = {
+  commits: 'commits_window', authors: 'active_authors', prs: 'merged_prs',
+  reverts: 'reverts', size: 'avg_commit_size', offHours: 'off_hours_share',
+};
+
 const cells = computed(() => statStrip(stats.value));
 const weeks = computed(() => heatmapWeeks(heatmap.value));
 const cards = computed(() => insightCards(insights.value).map((c) => ({ ...c, fg: c.disabled ? 'var(--om-text-placeholder)' : SEV[c.sev].fg })));
@@ -199,14 +206,14 @@ const subtitle = computed(() => {
     <div data-history-scroll @scroll="onScroll" style="flex:1;min-width:0;overflow:auto;padding:16px 20px;display:flex;flex-direction:column;gap:14px">
       <div data-stats style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:12px 16px;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px">
         <div v-for="s in cells" :key="s.key" :data-stat="s.key" style="display:flex;flex-direction:column;gap:1px;border-left:1px solid var(--om-border);padding-left:14px;min-width:0">
-          <span style="font-size:.6rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);white-space:nowrap" :title="s.key === 'prs' ? 'Estimated from merge commits and pull-request subjects' : undefined">{{ s.label }}</span>
+          <span style="font-size:.6rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);white-space:nowrap"><MetricTip :metric="STAT_METRIC[s.key]" :value="s.value">{{ s.label }}</MetricTip></span>
           <span style="font-family:var(--font-mono);font-size:1rem;color:var(--om-text-strong);white-space:nowrap">{{ s.value }}</span>
           <span :title="s.sub" :style="{ fontSize: '.62rem', color: s.warn ? 'var(--om-warning)' : 'var(--om-text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }">{{ s.sub }}</span>
         </div>
       </div>
       <div style="display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px">
         <div style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:12px 16px;display:flex;flex-direction:column;gap:8px">
-          <span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Activity · 26 Weeks</span>
+          <span data-activity style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)"><MetricTip metric="commit_activity">Activity · 26 Weeks</MetricTip></span>
           <div style="display:flex;gap:3px">
             <div style="display:grid;grid-template-rows:repeat(7,10px);gap:3px;font-size:.55rem;color:var(--om-text-placeholder);line-height:10px;margin-right:2px"><span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span><span></span><span>Sun</span></div>
             <div v-for="w in weeks" :key="w.key" data-heat-week style="display:grid;grid-template-rows:repeat(7,10px);gap:3px"><span v-for="d in w.days" :key="d.date" data-heat-day :title="d.tip" :style="{ width: '10px', height: '10px', borderRadius: '2px', background: d.bg }"></span></div>

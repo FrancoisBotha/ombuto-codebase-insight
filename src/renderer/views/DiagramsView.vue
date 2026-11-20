@@ -137,6 +137,7 @@ import { galleryGroups, hasAnyDiagram, emptyStateItems, firstCard, cardKey, TYPE
 import { buildGraphView, nodeTarget } from '../lib/graphDiagramModel.js';
 import { buildGitView, gitCountChoices, GIT_ROW_HEIGHT } from '../lib/gitDiagramModel.js';
 import OmButton from '../components/ds/OmButton.vue';
+import MetricTip from '../components/ds/MetricTip.vue';
 import AiNoticeStrip from '../components/diagrams/AiNoticeStrip.vue';
 import AiDiagramProgress from '../components/diagrams/AiDiagramProgress.vue';
 import AnnotatePanel from '../components/diagrams/AnnotatePanel.vue';
@@ -708,7 +709,7 @@ const narrowScope = () => openGenerate(model.value ? { type: model.value.type, s
             <div style="display:flex;flex-direction:column;gap:2px;min-width:0">
               <span style="font-size:.8rem;font-weight:600;color:var(--om-text-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="c.title">{{ c.title }}</span>
               <span data-test="dg-card-source" style="font-family:var(--font-mono);font-size:.64rem;color:var(--om-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="c.source">{{ c.source }}</span>
-              <span data-test="dg-card-counts" style="font-size:.64rem;color:var(--om-text-value)">{{ c.counts }}</span>
+              <span style="font-size:.64rem;color:var(--om-text-value)"><MetricTip v-if="c.counts" metric="diagram_counts"><span data-test="dg-card-counts">{{ c.counts }}</span></MetricTip><span v-else data-test="dg-card-counts"></span></span>
               <div style="display:flex;justify-content:space-between;gap:6px;font-size:.64rem;color:var(--om-text-muted)">
                 <span data-test="dg-card-type">{{ c.typeLabel }}</span>
                 <span data-test="dg-card-computed" :style="{ display: 'flex', alignItems: 'center', gap: '3px', color: c.ai ? 'var(--ai)' : 'var(--om-text-muted)' }"><span :class="'mdi ' + c.icon"></span>{{ c.computed }}</span>
@@ -1013,7 +1014,7 @@ const narrowScope = () => openGenerate(model.value ? { type: model.value.type, s
           </template>
 
           <div v-if="footer.length" data-test="dg-footer" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:6px 16px;border-top:1px solid var(--om-border);background:var(--om-surface);font-size:.7rem;color:var(--om-text-muted)">
-            <span v-for="(f, i) in footer" :key="i" style="display:flex;align-items:center;gap:4px"><span class="mdi mdi-information-outline"></span>{{ f }}</span>
+            <span v-for="(f, i) in footer" :key="i" data-test="dg-footer-note" style="display:flex;align-items:center;gap:4px"><span class="mdi mdi-information-outline"></span><MetricTip metric="diagram_completeness">{{ f }}</MetricTip></span>
           </div>
         </div>
         <AnnotatePanel

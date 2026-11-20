@@ -27,6 +27,7 @@ import {
 } from '../lib/moduleGraphModel.js';
 import { layoutModuleGraph } from '../lib/moduleLayout.js';
 import OmBadge from '../components/ds/OmBadge.vue';
+import MetricTip from '../components/ds/MetricTip.vue';
 import ModuleSummaryBlock from '../components/ModuleSummaryBlock.vue';
 import C4ContainersPanel from '../components/architecture/C4ContainersPanel.vue';
 import { moduleApiEntryScope } from '../lib/stateTestApiModel.js';
@@ -211,6 +212,12 @@ const ar = computed(() => {
 });
 
 const insp = computed(() => (selPath.value ? inspectorModel(graph.value, selPath.value) : null));
+// Metric tooltips (epic 21 HELP-005, FR-148): the glossary id of each inspector
+// stat (Layer is a name, not a metric).
+const STAT_METRIC = {
+  Files: 'file_count', LOC: 'lines_of_code', 'Fan-in': 'fan_in', 'Fan-out': 'fan_out',
+  Instability: 'instability', 'Bus factor': 'module_bus_factor',
+};
 
 const svgStyle = { position: 'absolute', left: 0, top: 0, overflow: 'visible', pointerEvents: 'none' };
 const chipStyle = 'font-family:var(--font-mono);font-size:.68rem;padding:2px 8px;border-radius:999px;background:var(--om-tone-neutral-bg);color:var(--om-tone-neutral-fg);cursor:pointer;display:flex;align-items:center;gap:4px';
@@ -260,7 +267,7 @@ const chipStyle = 'font-family:var(--font-mono);font-size:.68rem;padding:2px 8px
         </template>
       </div>
       <div v-if="ar.isModule" data-footer style="position:absolute;left:12px;bottom:12px;display:flex;gap:14px;flex-wrap:wrap;font-size:.66rem;color:var(--om-text-muted);background:var(--om-card);border:1px solid var(--om-border);border-radius:6px;padding:5px 10px">
-        <span style="display:flex;align-items:center;gap:5px"><span style="width:16px;border-top:1.5px dashed var(--om-danger)"></span>Cycle</span>
+        <span style="display:flex;align-items:center;gap:5px"><span style="width:16px;border-top:1.5px dashed var(--om-danger)"></span><span data-legend-cycle><MetricTip metric="import_cycles">Cycle</MetricTip></span></span>
         <span style="display:flex;align-items:center;gap:5px"><span style="width:16px;border-top:1.5px solid var(--om-mint)"></span>Selected</span>
         <span style="display:flex;align-items:center;gap:5px"><span style="width:16px;border-top:1px solid var(--om-gray-500)"></span>Import</span>
         <span v-if="ar.showFooterShare" style="display:flex;align-items:center;gap:4px" title="In-repo imports the analysis could not resolve to a file are left out of the graph"><span class="mdi mdi-link-variant-off"></span>{{ ar.footer }}</span>
@@ -273,7 +280,7 @@ const chipStyle = 'font-family:var(--font-mono);font-size:.68rem;padding:2px 8px
         <template v-else>
           <div style="padding:14px 16px;border-bottom:1px solid var(--om-border);display:flex;flex-direction:column;gap:6px">
             <div style="display:flex;align-items:center;gap:8px"><span class="mdi mdi-cube-outline" style="color:var(--om-text-muted)"></span><span style="font-family:var(--font-mono);font-size:.95rem;font-weight:500;color:var(--om-text-strong);flex:1;overflow:hidden;text-overflow:ellipsis">{{ insp.label }}</span>
-              <OmBadge v-if="insp.inCycle" kind="flag" tone="red" icon="sync">IN CYCLE</OmBadge>
+              <span v-if="insp.inCycle" data-arch-cycle><MetricTip metric="import_cycles"><OmBadge kind="flag" tone="red" icon="sync">IN CYCLE</OmBadge></MetricTip></span>
             </div>
             <span style="font-family:var(--font-mono);font-size:.68rem;color:var(--om-text-muted);word-break:break-all">{{ insp.path === '.' ? '(repository root)' : insp.path + '/' }}</span>
             <span v-if="insp.inCycle && insp.cycleWith.length" style="font-size:.72rem;color:var(--om-tone-red-fg)">In a cycle with {{ insp.cycleWith.join(', ') }}</span>
@@ -283,15 +290,15 @@ const chipStyle = 'font-family:var(--font-mono);font-size:.68rem;padding:2px 8px
             </div>
           </div>
           <div style="padding:12px 16px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 8px;border-bottom:1px solid var(--om-border)">
-            <div v-for="m in insp.stats" :key="m.k" :data-stat="m.k" style="display:flex;flex-direction:column;gap:1px"><span style="font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">{{ m.k }}</span><span style="font-family:var(--font-mono);font-size:.92rem;color:var(--om-text-strong)">{{ m.v }}</span></div>
+            <div v-for="m in insp.stats" :key="m.k" :data-stat="m.k" style="display:flex;flex-direction:column;gap:1px"><span style="font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)"><MetricTip v-if="STAT_METRIC[m.k]" :metric="STAT_METRIC[m.k]" :value="m.v">{{ m.k }}</MetricTip><template v-else>{{ m.k }}</template></span><span style="font-family:var(--font-mono);font-size:.92rem;color:var(--om-text-strong)">{{ m.v }}</span></div>
           </div>
           <div style="padding:12px 16px;border-bottom:1px solid var(--om-border);display:flex;flex-direction:column;gap:6px">
-            <span style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Imports →</span>
+            <span data-arch-section style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)"><MetricTip metric="import_count">Imports →</MetricTip></span>
             <div style="display:flex;flex-wrap:wrap;gap:5px">
               <span v-for="i in insp.imports" :key="i.path" :data-import="i.path" :title="i.path + ' · ' + i.importCount + ' import' + (i.importCount === 1 ? '' : 's')" @click="pick(i.path)" :style="chipStyle">{{ i.path }}<span v-if="i.inCycle" class="mdi mdi-sync" style="color:var(--om-danger)"></span></span>
               <span v-if="!insp.imports.length" style="font-size:.7rem;color:var(--om-text-muted)">None</span>
             </div>
-            <span style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);margin-top:6px">← Imported By</span>
+            <span data-arch-section style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);margin-top:6px"><MetricTip metric="import_count">← Imported By</MetricTip></span>
             <div style="display:flex;flex-wrap:wrap;gap:5px">
               <span v-for="i in insp.importedBy" :key="i.path" :data-importer="i.path" :title="i.path + ' · ' + i.importCount + ' import' + (i.importCount === 1 ? '' : 's')" @click="pick(i.path)" :style="chipStyle">{{ i.path }}<span v-if="i.inCycle" class="mdi mdi-sync" style="color:var(--om-danger)"></span></span>
               <span v-if="!insp.importedBy.length" style="font-size:.7rem;color:var(--om-text-muted)">None</span>

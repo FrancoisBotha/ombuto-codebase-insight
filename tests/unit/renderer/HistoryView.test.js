@@ -11,6 +11,7 @@ import { mount, flushPromises } from '@vue/test-utils';
 import { createPinia } from 'pinia';
 import HistoryView from '../../../src/renderer/views/HistoryView.vue';
 import { useInsightStore } from '../../../src/renderer/stores/insightStore.js';
+import { labelIds, tipOf, expectScreenTips } from './screenMetricTips.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const HEAD = 'h'.repeat(40);
@@ -309,6 +310,28 @@ describe('HistoryView (real data)', () => {
     const { wrapper } = mountView({ ...OK, available: true }, { noHistoryData: true });
     await flushPromises();
     expect(wrapper.find('[data-history-unavailable]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+});
+
+// HELP-005 (FR-148): every stat cell and the activity heatmap on Commit
+// History carry a MetricTip with their glossary id. A new stat cell without
+// one shows up as null below and fails.
+describe('HistoryView metric tooltips (HELP-005)', () => {
+  afterEach(() => {
+    delete window.insight;
+  });
+
+  it('labels every stat cell and the activity heatmap with their glossary metrics', async () => {
+    const { wrapper } = mountView();
+    await flushPromises();
+    expect(labelIds(wrapper, '[data-stat]'))
+      .toEqual(['commits_window', 'active_authors', 'merged_prs', 'reverts', 'avg_commit_size', 'off_hours_share']);
+    expect(labelIds(wrapper, '[data-activity]')).toEqual(['commit_activity']);
+    expect(tipOf(wrapper, 'reverts').props('value')).toBe('6');
+    // The Merged PRs estimate note moved from a native title into the tooltip.
+    expect(wrapper.find('[data-stat="prs"] [title="Estimated from merge commits and pull-request subjects"]').exists()).toBe(false);
+    expectScreenTips(wrapper, 'history', ['commits_window', 'active_authors', 'merged_prs', 'reverts', 'avg_commit_size', 'off_hours_share', 'commit_activity']);
     wrapper.unmount();
   });
 });

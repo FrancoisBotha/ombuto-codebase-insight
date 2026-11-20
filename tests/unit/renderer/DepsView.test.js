@@ -13,6 +13,7 @@ import { nextTick } from 'vue';
 import DepsView from '../../../src/renderer/views/DepsView.vue';
 import { useInsightStore } from '../../../src/renderer/stores/insightStore.js';
 import * as data from '../../../src/renderer/data/insightData.js';
+import { labelIds, tipOf, expectScreenTips } from './screenMetricTips.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const SHA = 'd'.repeat(40);
@@ -224,6 +225,52 @@ describe('DepsView (real data)', () => {
     await flushPromises();
     expect(names(wrapper)).toEqual(['zod']);
     await nextTick();
+    wrapper.unmount();
+  });
+});
+
+// HELP-005 (FR-148): the header counts, tab counts, filter pills and metric
+// columns on Dependencies carry a MetricTip with their glossary id. The
+// identity columns (package, versions) and the columns with no data in the
+// schema (Size, Last Release) are not metrics and have none.
+describe('DepsView metric tooltips (HELP-005)', () => {
+  afterEach(() => {
+    delete window.insight;
+  });
+
+  it('labels the header counts, tabs and filter pills', async () => {
+    bridge();
+    const { wrapper } = mountView();
+    await flushPromises();
+    expect(labelIds(wrapper, '[data-test="dp-count"]')).toEqual(['advisories', 'advisories', 'major_behind']);
+    expect(tipOf(wrapper, 'major_behind').props('value')).toBe(1);
+    expect(labelIds(wrapper, '[data-test="dp-tab"]')).toEqual(['package_count', 'secret_findings']);
+    expect(labelIds(wrapper, '[data-test="dp-pill"]')).toEqual(['package_count', 'advisories', 'major_behind', 'license_flag', 'deprecated_packages']);
+    wrapper.unmount();
+  });
+
+  it('labels the metric column headers of the package table', async () => {
+    bridge();
+    const { wrapper } = mountView();
+    await flushPromises();
+    expect(labelIds(wrapper, '[data-test="dp-col"]')).toEqual([null, null, null, 'major_behind', 'advisories', 'license_flag', null, null, 'used_in']);
+    expectScreenTips(wrapper, 'deps', ['advisories', 'major_behind', 'package_count', 'secret_findings', 'license_flag', 'deprecated_packages', 'used_in']);
+    // Sorting still works through the tooltip anchor.
+    await wrapper.find('[data-test="dp-col"][data-col="used"]').trigger('click');
+    wrapper.unmount();
+  });
+
+  it('labels the Severity column of the Secrets tab', async () => {
+    bridge();
+    window.insight.secrets = {
+      list: async () => ({ commitSha: SHA, total: 1, counts: { critical: 1, warning: 0 }, findings: [
+        { id: 1, ruleId: 'aws-access-key-id', ruleLabel: 'AWS access key ID', severity: 'provider', tone: 'critical', path: 'src/a.js', line: 3, maskedPreview: 'AKIA****', entropy: 3.7, firstSeen: null },
+      ] }),
+    };
+    const { wrapper } = mountView({ depTab: 'secrets' });
+    await flushPromises();
+    expect(labelIds(wrapper, '[data-test="sc-col"]')).toEqual(['secret_findings', null, null, null, null]);
+    expectScreenTips(wrapper, 'deps', ['advisories', 'major_behind', 'package_count', 'secret_findings']);
     wrapper.unmount();
   });
 });

@@ -35,6 +35,7 @@ import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
 import OmButton from '../components/ds/OmButton.vue';
 import OmBadge from '../components/ds/OmBadge.vue';
+import MetricTip from '../components/ds/MetricTip.vue';
 import CodeView from '../components/CodeView.vue';
 import { tabs } from '../lib/viewHelpers.js';
 import HistoryUnavailable from '../components/HistoryUnavailable.vue';
@@ -258,10 +259,10 @@ const fm = computed(() => {
   const maxCc = Math.max(1, F?.complexityMax ?? 0, ...fns.map((f) => f.cyclomatic || 0));
   const muted = 'var(--om-text-muted)';
   const tiles = [
-    { k: 'LOC', v: fmtN(F?.loc), s: F ? fmtN(F.lines) + ' lines' : NOT_YET, sf: muted },
-    { k: 'Functions', v: fmtN(F?.functionCount ?? (fns.length || null)), s: F?.isTest ? 'test file' : F?.modulePath || '', sf: muted },
-    { k: 'Complexity', v: fmtN(F?.complexitySum), s: F && F.functionCount > 0 ? 'avg ' + F.complexityAvg.toFixed(1) : 'sum', sf: muted },
-    { k: 'Max CC', v: fmtN(F?.complexityMax), s: F ? (F.complexityMax > critical ? 'critical' : F.complexityMax > warn ? 'warning' : 'ok') : '', sf: F && F.complexityMax > critical ? 'var(--om-danger)' : F && F.complexityMax > warn ? 'var(--om-warning)' : muted },
+    { k: 'LOC', metric: 'lines_of_code', value: F?.loc ?? null, v: fmtN(F?.loc), s: F ? fmtN(F.lines) + ' lines' : NOT_YET, sf: muted },
+    { k: 'Functions', metric: 'function_count', value: F?.functionCount ?? null, v: fmtN(F?.functionCount ?? (fns.length || null)), s: F?.isTest ? 'test file' : F?.modulePath || '', sf: muted },
+    { k: 'Complexity', metric: 'complexity', value: F?.complexitySum ?? null, v: fmtN(F?.complexitySum), s: F && F.functionCount > 0 ? 'avg ' + F.complexityAvg.toFixed(1) : 'sum', sf: muted },
+    { k: 'Max CC', metric: 'complexity_max', value: F?.complexityMax ?? null, v: fmtN(F?.complexityMax), s: F ? (F.complexityMax > critical ? 'critical' : F.complexityMax > warn ? 'warning' : 'ok') : '', sf: F && F.complexityMax > critical ? 'var(--om-danger)' : F && F.complexityMax > warn ? 'var(--om-warning)' : muted },
     { k: 'MI', v: DASH, s: NOT_MEASURED, sf: muted, tip: NOT_MEASURED },
     { k: 'Halstead', v: DASH, s: NOT_MEASURED, sf: muted, tip: NOT_MEASURED },
   ];
@@ -447,14 +448,14 @@ const collapseAll = () => store.setState({ topen: Object.fromEntries(allDirs(tre
           <div style="flex:1;min-height:0;overflow:auto;padding:14px 16px;display:flex;flex-direction:column;gap:14px">
             <template v-if="fl.isMetrics && fm.has">
               <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
-                <div v-for="m in fm.tiles" :key="m.k" :title="m.tip" style="background:var(--om-card);border:1px solid var(--om-border);border-radius:6px;padding:8px 10px;display:flex;flex-direction:column;gap:1px">
-                  <span style="font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">{{ m.k }}</span>
+                <div v-for="m in fm.tiles" :key="m.k" data-fl-tile :title="m.tip" style="background:var(--om-card);border:1px solid var(--om-border);border-radius:6px;padding:8px 10px;display:flex;flex-direction:column;gap:1px">
+                  <span style="font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)"><MetricTip v-if="m.metric" :metric="m.metric" :value="m.value">{{ m.k }}</MetricTip><template v-else>{{ m.k }}</template></span>
                   <span style="font-family:var(--font-mono);font-size:1rem;color:var(--om-text-strong)">{{ m.v }}</span>
                   <span :style="{ fontSize: '.6rem', color: m.sf }">{{ m.s }}</span>
                 </div>
               </div>
               <div style="display:flex;flex-direction:column">
-                <div style="display:grid;grid-template-columns:minmax(0,1fr) 52px 64px 26px 26px 26px;gap:8px;padding-bottom:6px;font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)"><span>Function</span><span>Lines</span><span>Cyclomatic</span><span style="text-align:right">Cog</span><span style="text-align:right" :title="NOT_MEASURED">Ret</span><span style="text-align:right" :title="NOT_MEASURED">Cov</span></div>
+                <div style="display:grid;grid-template-columns:minmax(0,1fr) 52px 64px 26px 26px 26px;gap:8px;padding-bottom:6px;font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)"><span data-fn-col>Function</span><span data-fn-col>Lines</span><span data-fn-col><MetricTip metric="cyclomatic_complexity">Cyclomatic</MetricTip></span><span data-fn-col style="text-align:right"><MetricTip metric="cognitive_complexity">Cog</MetricTip></span><span data-fn-col style="text-align:right" :title="NOT_MEASURED">Ret</span><span data-fn-col style="text-align:right" :title="NOT_MEASURED">Cov</span></div>
                 <div v-for="f in fm.fns" :key="f.id" data-fn-row :data-selected="f.selected" @click="f.pick" :title="f.tip" v-hover="'background:var(--om-white-04)'" :style="{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 52px 64px 26px 26px 26px', gap: '8px', padding: '6px 4px', margin: '0 -4px', borderTop: '1px solid var(--om-border)', alignItems: 'center', fontFamily: 'var(--font-mono)', fontSize: '.7rem', cursor: 'pointer', borderRadius: '3px', background: f.selected ? 'var(--om-mint-tint)' : 'transparent', boxShadow: f.selected ? 'inset 2px 0 0 var(--om-mint)' : 'none' }">
                   <span :style="{ color: f.selected ? 'var(--om-mint)' : 'var(--om-text-strong)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }">{{ f.n }}</span><span style="color:var(--om-text-muted)">{{ f.l }}</span>
                   <span style="display:flex;align-items:center;gap:5px"><span style="width:20px;text-align:right;color:var(--om-text-value)">{{ f.cc }}</span><span style="flex:1;height:4px;border-radius:2px;background:var(--om-inset);overflow:hidden"><span :style="{ display: 'block', height: '100%', width: f.w, background: f.fg }"></span></span></span>

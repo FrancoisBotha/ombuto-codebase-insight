@@ -11,6 +11,7 @@ import FileView from '../../../src/renderer/views/FileView.vue';
 import { useInsightStore } from '../../../src/renderer/stores/insightStore.js';
 import { fetchFileMetrics } from '../../../src/renderer/data/insightData.js';
 import { cyclomaticHeat } from '../../../src/renderer/lib/complexityHeat.js';
+import { labelIds, tipOf, expectScreenTips } from './screenMetricTips.js';
 
 const CODE = Array.from({ length: 30 }, (_, i) => `line ${i + 1}`).join('\n') + '\n';
 
@@ -236,6 +237,27 @@ describe('FileView.vue Metrics tab', () => {
     store.setState({ fsel: 'src/other.js' });
     await flushPromises();
     expect(wrapper.find('.code-stub').attributes('data-hl-a')).toBe('0');
+    wrapper.unmount();
+  });
+});
+
+// HELP-005 (FR-148): the Metrics tab's tiles and function-table headers carry
+// a MetricTip with their glossary id. MI, Halstead, Ret and Cov are not
+// measured (no glossary entry) and keep their "Not measured" title; Function
+// and Lines name and locate the function and are not metrics.
+describe('FileView Metrics tab tooltips (HELP-005)', () => {
+  afterEach(() => { delete window.insight; });
+
+  it('labels every measured tile and metric column with its glossary metric', async () => {
+    bridge();
+    const { wrapper } = mountView({ fsel: 'src/app.js', ftab: 'metrics' });
+    await flushPromises();
+    expect(labelIds(wrapper, '[data-fl-tile]')).toEqual(['lines_of_code', 'function_count', 'complexity', 'complexity_max', null, null]);
+    expect(labelIds(wrapper, '[data-fn-col]')).toEqual([null, null, 'cyclomatic_complexity', 'cognitive_complexity', null, null]);
+    const max = tipOf(wrapper, 'complexity_max');
+    expect(max.props('value')).toBe(22);
+    expect(max.find('.om-metric-tip__band').exists()).toBe(true);
+    expectScreenTips(wrapper, 'file', ['lines_of_code', 'function_count', 'complexity', 'complexity_max', 'cyclomatic_complexity', 'cognitive_complexity']);
     wrapper.unmount();
   });
 });

@@ -149,7 +149,7 @@
     "formula": "lines − blank lines − comment-only lines",
     "direction": "neutral",
     "thresholds": [],
-    "screens": ["overview", "inventory", "architecture", "hotspots", "file"]
+    "screens": ["overview", "inventory", "architecture", "hotspots", "file", "report"]
   },
   {
     "id": "total_lines",
@@ -169,7 +169,7 @@
     "computedFrom": ["src/main/queries/inventoryQueries.js", "raw_tree_entry", "report_snapshot.file_count"],
     "direction": "neutral",
     "thresholds": [],
-    "screens": ["overview", "inventory"]
+    "screens": ["overview", "inventory", "architecture"]
   },
   {
     "id": "comment_lines",
@@ -252,7 +252,7 @@
     "computedFrom": ["src/main/queries/reportQueries.js", "report_snapshot.author_count", "report_snapshot.active_author_count"],
     "direction": "neutral",
     "thresholds": [],
-    "screens": ["overview"]
+    "screens": ["overview", "report"]
   },
   {
     "id": "repo_age",
@@ -283,7 +283,7 @@
     "formula": "test files / source files",
     "direction": "higher_better",
     "thresholds": [],
-    "screens": ["overview", "quality"]
+    "screens": ["overview", "quality", "report"]
   },
   {
     "id": "untested_files",
@@ -323,7 +323,7 @@
     "computedFrom": ["src/worker/transform/modules.js", "metric_cycle", "metric_module.cycle_id"],
     "direction": "higher_worse",
     "thresholds": [],
-    "screens": ["overview", "architecture", "file"]
+    "screens": ["overview", "architecture", "file", "report"]
   },
   {
     "id": "fan_in",
@@ -399,7 +399,7 @@
     "computedFrom": ["src/worker/parse/extractSymbols.js", "metric_function.cognitive"],
     "direction": "higher_worse",
     "thresholds": [],
-    "screens": ["complexity"]
+    "screens": ["complexity", "file"]
   },
   {
     "id": "max_nesting",
@@ -492,7 +492,7 @@
     "formula": "Σ cyclomatic over the file's functions",
     "direction": "higher_worse",
     "thresholds": [],
-    "screens": ["hotspots", "file"]
+    "screens": ["hotspots", "file", "report"]
   },
   {
     "id": "complexity_max",
@@ -537,7 +537,7 @@
     "computedFrom": ["src/worker/transform/churn.js", "metric_file.churn_commits", "metric_file.churn_lines"],
     "direction": "higher_worse",
     "thresholds": [],
-    "screens": ["hotspots"]
+    "screens": ["hotspots", "report"]
   },
   {
     "id": "code_age",
@@ -881,6 +881,16 @@
     "short": "What a diagram card holds: its elements (tables, types, modules, files, ...) and the edges between them.",
     "long": "Counted when the diagram is built from the analysis, so they say how big the diagram will be before you open it.",
     "computedFrom": ["src/main/diagrams/diagramQueries.js", "src/renderer/lib/diagramGalleryModel.js"],
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["diagrams"]
+  },
+  {
+    "id": "diagram_completeness",
+    "name": "Diagram completeness",
+    "short": "Whether the diagram shows everything in its scope: \"Complete\", or what was left out (capped, truncated, unresolved or unparsed).",
+    "long": "Each diagram builder reports what it drew and what it could not: elements over the size cap (the largest are kept, \"showing N of M\"), references it could not resolve and statements it could not parse. With nothing left out the note reads \"Complete\" with the element and connector counts.",
+    "computedFrom": ["src/main/diagrams/diagramQueries.js", "src/renderer/lib/boxDiagramModel.js", "src/renderer/lib/callDiagramViewModel.js"],
     "direction": "neutral",
     "thresholds": [],
     "screens": ["diagrams"]
