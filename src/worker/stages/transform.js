@@ -120,11 +120,21 @@
 //      transition listed in isolated_states. Generated and vendored files are
 //      left out. Counts go out as `stats.stateMachines` when the commit has any
 //      declared machine or status assignment (STAPI-003, FR-137).
+//   16. matches the commit's raw_openapi_operation rows to its raw_route rows
+//      by method and normalised path ({id}, :id and <id> alike), under each
+//      spec file's servers / basePath prefixes, then bare
+//      (src/worker/transform/routeDocs.js, where the rules are documented),
+//      and writes metric_route_doc: each route documented or undocumented,
+//      and each operation no route matches declared_not_found. Nothing is
+//      written unless the commit has a parsed OpenAPI file. Generated and
+//      vendored files are left out. File (parsed, too large, unparsed),
+//      remote $ref, operation and match counts go out as `stats.openapi`
+//      when the commit has any OpenAPI file (STAPI-007, FR-142, NFR-040).
 //
 // Reads raw_* only; never re-parses. Writes are idempotent: metric_file,
 // metric_ownership, metric_import_edge, metric_module, metric_module_edge,
 // metric_cycle, metric_cochange, metric_smell, metric_duplication_cluster,
-// metric_duplication_instance, metric_dead_code, metric_sql_*, metric_type_*, metric_infra_edge, metric_call_* and metric_state_* rows for the commit
+// metric_duplication_instance, metric_dead_code, metric_sql_*, metric_type_*, metric_infra_edge, metric_call_*, metric_state_* and metric_route_doc rows for the commit
 // are replaced wholesale and
 // metric_function rows are upserted
 // by symbol id (Extract files replaces a blob's symbols, which cascades its old
@@ -147,6 +157,7 @@ import { loadTypeEdges } from '../transform/typeEdges.js';
 import { loadInfraEdges } from '../transform/infraEdges.js';
 import { loadCallEdges } from '../transform/callEdges.js';
 import { MIN_INFERRED_TRANSITIONS, loadStateMachines } from '../transform/stateMachines.js';
+import { loadRouteDocs } from '../transform/routeDocs.js';
 
 const NO_HISTORY = Object.freeze({ churnCommits: null, churnLines: null, firstCommitAt: null, lastCommitAt: null });
 const NO_OWNERSHIP = Object.freeze({ owners: [], authorCount: null, busFactor: null, topOwnerId: null, topOwnerShare: null });
@@ -159,8 +170,8 @@ const NO_OWNERSHIP = Object.freeze({ owners: [], authorCount: null, busFactor: n
  * metric_duplication_cluster + metric_duplication_instance + metric_dead_code +
  * metric_sql_table + metric_sql_column + metric_sql_relation + metric_type_edge +
  * metric_type_ref_count + metric_infra_edge + metric_call_edge + metric_call_external + metric_call_count +
- * metric_call_file + metric_state_machine + metric_state_transition), the import resolution, SQL schema,
- * type, infrastructure, call and state machine stats, and a
+ * metric_call_file + metric_state_machine + metric_state_transition + metric_route_doc), the import resolution, SQL schema,
+ * type, infrastructure, call, state machine and OpenAPI stats, and a
  * warning note when some local-looking
  * imports did not resolve.
  * This is what the registered stage returns; runTransform is the row count only.
@@ -331,6 +342,10 @@ export function transformCommit(ctx) {
       INSERT INTO metric_state_transition (commit_sha, machine_id, transition_id, inferred, source_state, target_state,
         label, label_kind, path, line)
       VALUES (@commitSha, @machineId, @transitionId, @inferred, @source, @target, @label, @labelKind, @path, @line)`),
+    deleteRouteDocs: db.prepare('DELETE FROM metric_route_doc WHERE commit_sha = ?'),
+    insertRouteDoc: db.prepare(`
+      INSERT INTO metric_route_doc (commit_sha, status, method, path, route_id, route_file, openapi_operation_id, openapi_file)
+      VALUES (@commitSha, @status, @method, @path, @routeId, @routeFile, @operationId, @specFile)`),
   };
 
   let rows = 0;
@@ -699,12 +714,31 @@ export function transformCommit(ctx) {
     });
   }
 
+  // 16. metric_route_doc, replaced wholesale.
+  progress({ done: total, total, unit: 'files', message: 'Matching OpenAPI operations to routes' });
+  const routeDocs = loadRouteDocs(db, { commitSha, isExcludedPath: isGeneratedPath });
+  q.deleteRouteDocs.run(commitSha);
+  for (const d of routeDocs.rows) {
+    q.insertRouteDoc.run({ commitSha, ...d });
+    rows++;
+  }
+  if (routeDocs.stats.files > 0) {
+    const s = routeDocs.stats;
+    progress({
+      done: total,
+      total,
+      unit: 'files',
+      message: `Matched ${s.operations} OpenAPI operations to routes: ${s.documented} documented, ${s.undocumented} undocumented, ${s.declaredNotFound} declared but not found (${s.tooLarge} files too large, ${s.unparsed} not parsed, ${s.remoteRefs} remote $refs skipped)`,
+    });
+  }
+
   const result = { rowsWritten: rows, stats: { imports: stats } };
   if (schema.stats.statements > 0) result.stats.sql = schema.stats;
   if (types.stats.refs > 0) result.stats.types = types.stats;
   if (infra.stats.files > 0) result.stats.infra = infra.stats;
   if (callGraph.stats.files > 0) result.stats.calls = callGraph.stats;
   if (smStats.declared + smStats.assignments > 0) result.stats.stateMachines = smStats;
+  if (routeDocs.stats.files > 0) result.stats.openapi = routeDocs.stats;
   if (stats.unresolved > 0) result.warning = formatImportStats(stats);
   return result;
 }

@@ -57,13 +57,24 @@
 //      counted, never fatal. raw_blob.language and parse_status are not
 //      changed, so Size & Inventory and code metrics are not either
 //      (CDIAG-006, FR-111);
+//   4c. reads every text OpenAPI / Swagger file (a .yml / .yaml blob with
+//      `openapi:` or `swagger:` at the root, read with the vendored
+//      tree-sitter-yaml grammar, or a .json blob with that root key, read as
+//      JSON) with src/worker/parse/openapi.js into raw_openapi_file (format,
+//      version, status, base paths, remote $ref count) and
+//      raw_openapi_operation (method, path, operationId, line). Local $refs
+//      are resolved; remote ones are skipped and counted. A file over
+//      OPENAPI_MAX_BYTES is not parsed but recorded as too_large, and one
+//      that fails to parse as unparsed; neither is fatal. Generated or not,
+//      like SQL; Transform leaves generated and vendored paths out
+//      (STAPI-007, FR-142, NFR-040);
 //   5. writes one raw_tree_entry row per path → blob.
 //
 // Incremental extraction (epic 14 FR-087, TREND-001): a blob whose sha is
 // already in raw_blob is neither read with cat-file nor parsed again. Its
 // content is immutable, so its raw_blob, raw_blob_content, raw_symbol,
 // raw_function, raw_type_ref, raw_call, raw_route, raw_state_machine, raw_state_transition, raw_status_assignment, raw_import, raw_fingerprint, raw_todo, raw_sql_statement,
-// raw_infra_node and raw_infra_link rows still hold; the
+// raw_infra_node, raw_infra_link, raw_openapi_file and raw_openapi_operation rows still hold; the
 // new commit reuses them through its raw_tree_entry rows, and they count
 // towards rows_written exactly as a fresh parse would, so the figure matches a
 // full run from an empty database. Only new or changed blobs are fetched and
@@ -99,6 +110,7 @@ import { parseSource } from '../parse/extractSymbols.js';
 import { IMPORT_EXTRACTORS } from '../parse/imports/index.js';
 import { extractSqlDdl } from '../parse/sqlDdl.js';
 import { extractInfra } from '../parse/infra.js';
+import { OPENAPI_MAX_BYTES, extractOpenApi } from '../parse/openapi.js';
 
 /** Summed blob size per `cat-file --batch` call. Bounds memory on large repos. */
 export const DEFAULT_BATCH_BYTES = 32 * 1024 * 1024;
@@ -230,7 +242,7 @@ function parseBlob({ text, language, isBinary, isGenerated: isGen, quality }, { 
  * Runs the Extract files stage for `ctx.commitSha` inside the transaction the
  * stage runner opened. Returns the number of rows written (tree entries +
  * blobs + content rows + symbols + functions + type references + call sites + routes + state machines and transitions + status assignments + imports + fingerprints +
- * todos + SQL statements + infrastructure nodes and links; fingerprint and TODO rows kept from an earlier run count too, so the
+ * todos + SQL statements + infrastructure nodes and links + OpenAPI files and operations; fingerprint and TODO rows kept from an earlier run count too, so the
  * figure is stable across re-runs).
  *
  * @param {{db: import('better-sqlite3').Database, repoPath: string, commitSha: string, runId?: number,
@@ -239,7 +251,8 @@ function parseBlob({ text, language, isBinary, isGenerated: isGen, quality }, { 
  * @param {{runGitSync?: typeof defaultRunGitSync, batchBytes?: number,
  *          grammars?: import('../parse/grammarLoader.js').GrammarRegistry,
  *          extractors?: Record<string, object>,
- *          importExtractors?: Record<string, (root: object) => Array<object>>}} [deps]
+ *          importExtractors?: Record<string, (root: object) => Array<object>>,
+ *          openApiMaxBytes?: number}} [deps]
  * @returns {number}
  */
 export function runExtractFiles(ctx, deps = {}) {
@@ -248,6 +261,7 @@ export function runExtractFiles(ctx, deps = {}) {
   const isExcluded = typeof ctx.isExcluded === 'function' ? ctx.isExcluded : () => false;
   const runGitSync = deps.runGitSync ?? defaultRunGitSync;
   const batchBytes = deps.batchBytes ?? DEFAULT_BATCH_BYTES;
+  const openApiMaxBytes = deps.openApiMaxBytes ?? OPENAPI_MAX_BYTES;
   const parseDeps = {
     grammars: deps.grammars ?? defaultGrammars(),
     extractors: deps.extractors ?? EXTRACTORS,
@@ -335,6 +349,15 @@ export function runExtractFiles(ctx, deps = {}) {
     insertInfraLink: db.prepare(`
       INSERT INTO raw_infra_link (node_id, kind, target, line, detail)
       VALUES (@nodeId, @kind, @target, @line, @detail)`),
+    // OpenAPI files and their operations are replaced wholesale per blob.
+    deleteOpenApiFile: db.prepare('DELETE FROM raw_openapi_file WHERE blob_sha = ?'),
+    deleteOpenApiOperations: db.prepare('DELETE FROM raw_openapi_operation WHERE blob_sha = ?'),
+    insertOpenApiFile: db.prepare(`
+      INSERT INTO raw_openapi_file (blob_sha, format, spec_version, status, base_paths, operation_count, remote_ref_count, error)
+      VALUES (@blobSha, @format, @specVersion, @status, @basePaths, @operationCount, @remoteRefs, @error)`),
+    insertOpenApiOperation: db.prepare(`
+      INSERT INTO raw_openapi_operation (blob_sha, method, path, operation_id, line)
+      VALUES (@blobSha, @method, @path, @operationId, @line)`),
     // Incremental extraction: a known blob's stored rows, counted as a fresh parse would write them.
     storedRows: db.prepare(`
       SELECT 1
@@ -352,7 +375,9 @@ export function runExtractFiles(ctx, deps = {}) {
         + (SELECT count(*) FROM raw_todo WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_sql_statement WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_infra_node WHERE blob_sha = @sha)
-        + (SELECT count(*) FROM raw_infra_link l JOIN raw_infra_node i ON i.id = l.node_id WHERE i.blob_sha = @sha) AS n
+        + (SELECT count(*) FROM raw_infra_link l JOIN raw_infra_node i ON i.id = l.node_id WHERE i.blob_sha = @sha)
+        + (SELECT count(*) FROM raw_openapi_file WHERE blob_sha = @sha)
+        + (SELECT count(*) FROM raw_openapi_operation WHERE blob_sha = @sha) AS n
       FROM raw_blob WHERE blob_sha = @sha`),
   };
 
@@ -431,6 +456,29 @@ export function runExtractFiles(ctx, deps = {}) {
       }
     });
     return n;
+  };
+
+  /** Replaces a blob's OpenAPI file and operation rows (none unless it is an OpenAPI / Swagger file) and returns the row count. */
+  const writeOpenApi = (blobSha, paths, text) => {
+    q.deleteOpenApiOperations.run(blobSha);
+    q.deleteOpenApiFile.run(blobSha);
+    if (text === null) return 0;
+    const spec = extractOpenApi({ text, paths, grammars: parseDeps.grammars, maxBytes: openApiMaxBytes });
+    if (!spec) return 0;
+    q.insertOpenApiFile.run({
+      blobSha,
+      format: spec.format,
+      specVersion: spec.specVersion,
+      status: spec.status,
+      basePaths: JSON.stringify(spec.basePaths),
+      operationCount: spec.operations.length,
+      remoteRefs: spec.remoteRefs,
+      error: spec.error,
+    });
+    for (const op of spec.operations) {
+      q.insertOpenApiOperation.run({ blobSha, method: op.method, path: op.path, operationId: op.operationId, line: op.line });
+    }
+    return 1 + spec.operations.length;
   };
 
   /** Replaces a blob's state machines and their transitions and returns the row count. */
@@ -642,6 +690,7 @@ export function runExtractFiles(ctx, deps = {}) {
       rows += writeImports(b.sha, parsed.imports ?? []);
       rows += writeSqlStatements(b.sha, language, text);
       rows += writeInfra(b.sha, b.paths, text);
+      rows += writeOpenApi(b.sha, b.paths, text);
       if (quality || parsed.status !== 'parsed') {
         rows += writeQuality(b.sha, parsed.fingerprints ?? [], parsed.todos ?? []);
       } else {

@@ -24,9 +24,11 @@
 //     raw_state_machine / raw_state_transition (STAPI-001).
 // 10 = guarded status assignments (TS/JS, Python, Java, C#) in
 //      raw_status_assignment (STAPI-002).
+// 11 = OpenAPI / Swagger files and operations in raw_openapi_file /
+//      raw_openapi_operation (STAPI-007).
 
 /** Version of what the extract stages write. Bump to force a full re-parse. */
-export const EXTRACT_VERSION = 10;
+export const EXTRACT_VERSION = 11;
 
 /** schema_meta key holding the version the database was last analysed with. */
 export const EXTRACT_VERSION_KEY = 'extract_version';

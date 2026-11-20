@@ -277,6 +277,44 @@ CREATE TABLE raw_status_assignment (
 );
 CREATE INDEX ix_raw_status_assignment_blob ON raw_status_assignment(blob_sha);
 
+-- OpenAPI / Swagger files a blob holds (STAPI-007, epic 20 FR-142, NFR-040;
+-- rules in src/worker/parse/openapi.js). A candidate is a .yml / .yaml blob
+-- with `openapi:` or `swagger:` as a root key (read with the vendored
+-- tree-sitter-yaml grammar), or a .json blob whose root object has an
+-- "openapi" or "swagger" key (read with JSON.parse). One row per candidate.
+-- A file over OPENAPI_MAX_BYTES (2 MiB), or a YAML file over
+-- OPENAPI_MAX_YAML_LINES (32767, the YAML grammar's row limit), is not
+-- parsed: status too_large, counted, no operations. A file that fails to
+-- parse is status unparsed with the error. Local `#/...` $refs are
+-- resolved; any other $ref (a URL or
+-- another file) is skipped and counted in remote_ref_count. base_paths holds
+-- the path prefixes routes are matched under: the path part of each
+-- servers[].url (OpenAPI 3; host dropped, {variables} from their defaults)
+-- or basePath (Swagger 2); '' = no prefix.
+CREATE TABLE raw_openapi_file (
+    blob_sha        TEXT PRIMARY KEY REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,
+    format          TEXT NOT NULL,          -- openapi | swagger (the root key)
+    spec_version    TEXT,                   -- value of the root key (`3.0.3`, `2.0`); NULL when too_large or unparsed
+    status          TEXT NOT NULL,          -- parsed | too_large | unparsed
+    base_paths      TEXT NOT NULL,          -- JSON array of path prefixes (`["/v1"]`, `[""]`); `[]` unless parsed
+    operation_count INTEGER NOT NULL,       -- raw_openapi_operation rows of the blob
+    remote_ref_count INTEGER NOT NULL,      -- $refs not starting with `#`, skipped
+    error           TEXT                    -- unparsed: the parse error; too_large: which limit; NULL when parsed
+);
+
+-- Operations an OpenAPI / Swagger file declares (STAPI-007, FR-142): one row
+-- per method (get, put, post, delete, options, head, patch, trace) under
+-- `paths`, including path items and operations reached through a local $ref.
+CREATE TABLE raw_openapi_operation (
+    id              INTEGER PRIMARY KEY,
+    blob_sha        TEXT NOT NULL REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,
+    method          TEXT NOT NULL,          -- GET | PUT | POST | DELETE | OPTIONS | HEAD | PATCH | TRACE
+    path            TEXT NOT NULL,          -- key under `paths` as written, without the base path (`/orders/{id}`)
+    operation_id    TEXT,                   -- the operation's operationId; NULL = none written
+    line            INTEGER NOT NULL        -- line of the method key (in the $ref target when referenced)
+);
+CREATE INDEX ix_raw_openapi_operation_blob ON raw_openapi_operation(blob_sha);
+
 -- Raw complexity inputs per function/method symbol, counted from the AST so the
 -- transform stage never re-parses. The per-language node lists are documented
 -- in src/worker/parse/languages/.
@@ -930,6 +968,34 @@ CREATE TABLE metric_state_transition (
     line            INTEGER NOT NULL,
     PRIMARY KEY (commit_sha, machine_id, transition_id)
 );
+
+-- Detected routes compared with the commit's OpenAPI operations (STAPI-007,
+-- epic 20 FR-142; rules in src/worker/transform/routeDocs.js). A route and
+-- an operation match when the method is equal (an ALL route takes any
+-- method) and the normalised paths are equal: parameters written as {id},
+-- :id or <id> (types and constraints ignored) are one, case, doubled and
+-- trailing slashes are ignored, and the operation path is tried under each
+-- of its file's base paths (servers / basePath) and then bare, for routes
+-- whose prefix is mounted in another file. One row per raw_route of the
+-- commit: documented (with the first matching operation by spec file and
+-- line) or undocumented; plus one declared_not_found row per operation no
+-- route matches, its path shown under the file's first base path. Rows are
+-- written only when the commit has at least one parsed OpenAPI file. Files
+-- under generated or vendored paths are left out on both sides.
+CREATE TABLE metric_route_doc (
+    id              INTEGER PRIMARY KEY,
+    commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
+    status          TEXT NOT NULL,          -- documented | undocumented | declared_not_found
+    method          TEXT NOT NULL,          -- the route's method; declared_not_found: the operation's
+    path            TEXT NOT NULL,          -- the route's path as detected; declared_not_found: base path + operation path
+    route_id        INTEGER REFERENCES raw_route(id) ON DELETE CASCADE,  -- NULL = declared_not_found
+    route_file      TEXT,                   -- file of route_id
+    openapi_operation_id INTEGER REFERENCES raw_openapi_operation(id) ON DELETE CASCADE,  -- NULL = undocumented
+    openapi_file    TEXT                    -- file of openapi_operation_id
+);
+CREATE INDEX ix_metric_route_doc_commit ON metric_route_doc(commit_sha, status);
+CREATE INDEX ix_metric_route_doc_route ON metric_route_doc(route_id);
+CREATE INDEX ix_metric_route_doc_operation ON metric_route_doc(openapi_operation_id);
 
 CREATE TABLE metric_dependency (
     commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,

@@ -274,6 +274,46 @@ describe('Schema.ddl', () => {
     expect(fksOf('metric_state_transition')).toEqual(['raw_snapshot']);
   });
 
+  it('has raw_openapi_file / raw_openapi_operation keyed by blob and metric_route_doc keyed by commit (STAPI-007)', () => {
+    const colsOf = (t) => db.prepare(`PRAGMA table_info(${t})`).all();
+    const fksOf = (t) => db.prepare(`PRAGMA foreign_key_list(${t})`).all().map((f) => f.table).sort();
+    expect(colsOf('raw_openapi_file').map((c) => c.name)).toEqual([
+      'blob_sha',
+      'format',
+      'spec_version',
+      'status',
+      'base_paths',
+      'operation_count',
+      'remote_ref_count',
+      'error',
+    ]);
+    const ops = colsOf('raw_openapi_operation');
+    expect(ops.map((c) => c.name)).toEqual(['id', 'blob_sha', 'method', 'path', 'operation_id', 'line']);
+    const o = Object.fromEntries(ops.map((c) => [c.name, c]));
+    expect(o.operation_id.notnull).toBe(0);
+    for (const n of ['blob_sha', 'method', 'path', 'line']) expect(o[n].notnull, n).toBe(1);
+    const docs = colsOf('metric_route_doc');
+    expect(docs.map((c) => c.name)).toEqual([
+      'id',
+      'commit_sha',
+      'status',
+      'method',
+      'path',
+      'route_id',
+      'route_file',
+      'openapi_operation_id',
+      'openapi_file',
+    ]);
+    const d = Object.fromEntries(docs.map((c) => [c.name, c]));
+    expect(d.route_id.notnull).toBe(0);
+    expect(d.openapi_operation_id.notnull).toBe(0);
+    expect(fksOf('raw_openapi_file')).toEqual(['raw_blob']);
+    expect(fksOf('raw_openapi_operation')).toEqual(['raw_blob']);
+    expect(fksOf('metric_route_doc')).toEqual(['raw_openapi_operation', 'raw_route', 'raw_snapshot']);
+    const statusLine = ddl.split('\n').find((l) => /^\s+status\s/.test(l) && l.includes('declared_not_found'));
+    expect(statusLine).toMatch(/documented \| undocumented \| declared_not_found/);
+  });
+
   it('stores AI-assisted diagrams in ai_diagram and ai_diagram_citation, shaped like ai_citation (AIDIAG-002)', () => {
     const colsOf = (t) => db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
     const fksOf = (t) => db.prepare(`PRAGMA foreign_key_list(${t})`).all().map((f) => f.table).sort();
