@@ -22,6 +22,7 @@ import { TREND_START_NOTE, complexityDeltaCell } from '../lib/trendModel.js';
 import { callGraphScope } from '../lib/callGraphEntryModel.js';
 import OmButton from '../components/ds/OmButton.vue';
 import OmBadge from '../components/ds/OmBadge.vue';
+import MetricTip from '../components/ds/MetricTip.vue';
 
 const DASH = '—';
 const NOT_MEASURED = 'Not measured';
@@ -104,17 +105,21 @@ const cx = computed(() => {
     sha: R?.commitSha ? R.commitSha.slice(0, 7) : '',
     loading: loading.value,
     has: !!R && (R.stats?.functions ?? 0) > 0,
+    // HELP-004: the glossary's CC bands are the default 10 / 20 preset; with
+    // another preset the tooltips show no band and say which thresholds apply.
+    bandOk: preset.value === DEFAULT_PRESET,
+    ccNote: preset.value === DEFAULT_PRESET ? '' : 'This screen colours at your ' + W + ' / ' + C + ' thresholds.',
   };
   if (!base.has) return base;
 
   const st = R.stats;
   const stats = [
-    { k: 'Functions', v: fmtN(st.functions), sub: fmtN(st.files) + (st.files === 1 ? ' file' : ' files'), fg: 'var(--om-text-muted)' },
-    { k: 'Median CC', v: fmtN(st.medianCc), sub: 'cyclomatic', fg: 'var(--om-text-muted)' },
-    { k: 'P90 CC', v: fmtN(st.p90Cc), sub: 'cyclomatic', fg: 'var(--om-text-muted)' },
-    { k: 'Over ' + W, v: fmtN(st.overWarn), sub: 'warning', fg: 'var(--om-warning)' },
-    { k: 'Over ' + C, v: fmtN(st.overCritical), sub: 'critical', fg: 'var(--om-danger)' },
-    { k: 'Avg MI', v: DASH, sub: NOT_MEASURED, fg: 'var(--om-text-muted)', tip: NOT_MEASURED },
+    { k: 'Functions', metric: 'function_count', value: st.functions, v: fmtN(st.functions), sub: fmtN(st.files) + (st.files === 1 ? ' file' : ' files'), fg: 'var(--om-text-muted)' },
+    { k: 'Median CC', metric: 'median_cc', value: st.medianCc, v: fmtN(st.medianCc), sub: 'cyclomatic', fg: 'var(--om-text-muted)' },
+    { k: 'P90 CC', metric: 'p90_cc', value: st.p90Cc, v: fmtN(st.p90Cc), sub: 'cyclomatic', fg: 'var(--om-text-muted)' },
+    { k: 'Over ' + W, metric: 'functions_over_threshold', value: st.overWarn, v: fmtN(st.overWarn), sub: 'warning', fg: 'var(--om-warning)' },
+    { k: 'Over ' + C, metric: 'functions_over_threshold', value: st.overCritical, v: fmtN(st.overCritical), sub: 'critical', fg: 'var(--om-danger)' },
+    { k: 'Avg MI', metric: null, v: DASH, sub: NOT_MEASURED, fg: 'var(--om-text-muted)', tip: NOT_MEASURED },
   ];
 
   const maxBucket = Math.max(1, ...R.histogram.map((b) => b.functions));
@@ -140,6 +145,7 @@ const cx = computed(() => {
   const maxAvg = Math.max(1, ...R.modules.map((m) => m.avgCc));
   const mods = R.modules.map((m) => ({
     m: m.modulePath || '.',
+    value: m.avgCc,
     avg: m.avgCc.toFixed(1),
     w: (m.avgCc / maxAvg) * 100 + '%',
     bg: fcol(m.avgCc > W ? 'critical' : m.avgCc > W / 2 ? 'warning' : 'info'),
@@ -218,10 +224,11 @@ const cx = computed(() => {
       tip: (sel.qualifiedName || sel.name) + ' · ' + sel.kind,
       open: () => store.openFileAt(sel.path, sel.startLine, sel.endLine),
       m: [
-        ['Cyclomatic', sel.cyclomatic], ['Cognitive', sel.cognitive], ['Max nesting', sel.maxNesting], ['Parameters', sel.params],
-        ['Return points', null], ['Lines', sel.lines], ['Maintainability', null], ['Coverage', null],
+        ['Cyclomatic', sel.cyclomatic, 'cyclomatic_complexity'], ['Cognitive', sel.cognitive, 'cognitive_complexity'],
+        ['Max nesting', sel.maxNesting, 'max_nesting'], ['Parameters', sel.params, 'param_count'],
+        ['Return points', null], ['Lines', sel.lines, 'function_length'], ['Maintainability', null], ['Coverage', null],
         ['Halstead volume', null], ['Difficulty', null], ['Effort', null], ['Est. bugs', null],
-      ].map(([k, v]) => (v == null ? { k, v: DASH, tip: NOT_MEASURED } : { k, v: fmtN(v), tip: null })),
+      ].map(([k, v, metric]) => (v == null ? { k, v: DASH, tip: NOT_MEASURED, metric: null, value: null } : { k, v: fmtN(v), tip: null, metric: metric ?? null, value: v })),
     },
   };
 });
@@ -253,14 +260,15 @@ const GRID = 'minmax(0,1.2fr) minmax(0,1.2fr) 110px 40px 40px 46px 34px 40px 50p
   <div v-else style="flex:1;overflow:auto;padding:16px 20px;display:flex;flex-direction:column;gap:14px">
     <div style="flex-shrink:0;background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:12px 16px;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px">
       <div v-for="s in cx.stats" :key="s.k" :data-stat="s.k" :title="s.tip || null" style="display:flex;flex-direction:column;gap:1px;border-left:1px solid var(--om-border);padding-left:14px;min-width:0">
-        <span style="font-size:.6rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);white-space:nowrap">{{ s.k }}</span>
+        <MetricTip v-if="s.metric" :metric="s.metric" :value="s.value" style="font-size:.6rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);white-space:nowrap">{{ s.k }}</MetricTip>
+        <span v-else style="font-size:.6rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);white-space:nowrap">{{ s.k }}</span>
         <span style="font-family:var(--font-mono);font-size:1.1rem;color:var(--om-text-strong)">{{ s.v }}</span>
         <span :style="{ fontSize: '.62rem', color: s.fg, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }">{{ s.sub }}</span>
       </div>
     </div>
     <div style="flex-shrink:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr) minmax(0,1fr);gap:14px">
       <div style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:12px 16px 14px;display:flex;flex-direction:column;gap:10px;min-width:0">
-        <span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Distribution · Functions by CC</span>
+        <MetricTip data-cx-panel-title metric="cyclomatic_complexity" :note="cx.ccNote" style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Distribution · Functions by CC</MetricTip>
         <div style="height:130px;display:flex;align-items:flex-end;gap:5px;border-bottom:1px solid var(--om-border)">
           <div v-for="b in cx.hist" :key="b.l" :data-hist-bar="b.l" style="flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px"><span style="font-family:var(--font-mono);font-size:.58rem;color:var(--om-text-value)">{{ b.n }}</span><div :style="{ width: '100%', height: b.h, background: b.bg, borderRadius: '2px 2px 0 0' }"></div></div>
         </div>
@@ -283,11 +291,11 @@ const GRID = 'minmax(0,1.2fr) minmax(0,1.2fr) 110px 40px 40px 46px 34px 40px 50p
         <div v-else style="font-size:.8rem;line-height:1.5;color:var(--om-text-muted)">No function has cyclomatic complexity above {{ cx.tail.threshold }}.</div>
       </div>
       <div style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:12px 16px 14px;display:flex;flex-direction:column;gap:7px;min-width:0">
-        <span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Average CC by Module</span>
-        <div v-for="m in cx.mods" :key="m.m" :data-module="m.m" :title="m.tip" style="display:grid;grid-template-columns:78px minmax(0,1fr) 28px 62px;gap:8px;align-items:center;font-size:.68rem">
-          <span style="font-family:var(--font-mono);color:var(--om-text-value);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ m.m }}</span>
+        <MetricTip data-cx-panel-title metric="module_avg_cc" :note="cx.ccNote" style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Average CC by Module</MetricTip>
+        <div v-for="m in cx.mods" :key="m.m" :data-module="m.m" style="display:grid;grid-template-columns:78px minmax(0,1fr) 28px 62px;gap:8px;align-items:center;font-size:.68rem">
+          <span :title="m.m + ' · ' + m.tip" style="font-family:var(--font-mono);color:var(--om-text-value);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ m.m }}</span>
           <div style="height:6px;border-radius:3px;background:var(--om-inset);overflow:hidden"><div :style="{ height: '100%', width: m.w, background: m.bg }"></div></div>
-          <span style="font-family:var(--font-mono);text-align:right;color:var(--om-text-strong)">{{ m.avg }}</span>
+          <MetricTip metric="module_avg_cc" :value="cx.bandOk ? m.value : null" :note="cx.ccNote" style="font-family:var(--font-mono);text-align:right;color:var(--om-text-strong)">{{ m.avg }}</MetricTip>
           <span style="font-size:.58rem;color:var(--om-danger);white-space:nowrap">{{ m.over }}</span>
         </div>
       </div>
@@ -297,7 +305,7 @@ const GRID = 'minmax(0,1.2fr) minmax(0,1.2fr) 110px 40px 40px 46px 34px 40px 50p
         <span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);margin-right:auto">Most Complex Functions</span>
         <button v-for="f in cx.filters" :key="f.k" :data-filter="f.k" :disabled="!f.enabled" :title="f.tip" @click="f.pick" :style="{ display: 'flex', alignItems: 'center', gap: '6px', fontFamily: 'inherit', fontSize: '.7rem', fontWeight: 500, padding: '3px 10px', borderRadius: '999px', cursor: f.enabled ? 'pointer' : 'not-allowed', opacity: f.enabled ? 1 : 0.6, background: f.bg, color: f.fg, border: '1px solid ' + f.bd }"><span v-if="f.k === 'rising'" class="mdi mdi-trending-up"></span>{{ f.l }}<span style="font-family:var(--font-mono);font-size:.62rem;opacity:.75">{{ f.n }}</span></button>
       </div>
-      <div data-cx-head :style="{ display: 'grid', gridTemplateColumns: GRID }" style="gap:10px;padding:6px 16px;border-top:1px solid var(--om-border);font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)"><span>Function</span><span>File</span><span>Cyclomatic</span><span style="text-align:right" title="Cognitive complexity">Cog</span><span style="text-align:right" title="Max nesting depth">Nest</span><span style="text-align:right" title="Parameter count">Params</span><span style="text-align:right" title="Return points · Not measured">Ret</span><span style="text-align:right" title="Maintainability index · Not measured">MI</span><span style="text-align:right" title="Cyclomatic change since the previous snapshot">Δ</span><span style="text-align:right" title="Test coverage · Not measured">Cov</span><span>Severity</span><span></span></div>
+      <div data-cx-head :style="{ display: 'grid', gridTemplateColumns: GRID }" style="gap:10px;padding:6px 16px;border-top:1px solid var(--om-border);font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)"><span>Function</span><span>File</span><MetricTip metric="cyclomatic_complexity" :note="cx.ccNote">Cyclomatic</MetricTip><MetricTip metric="cognitive_complexity" style="text-align:right">Cog</MetricTip><MetricTip metric="max_nesting" style="text-align:right">Nest</MetricTip><MetricTip metric="param_count" style="text-align:right">Params</MetricTip><span style="text-align:right" title="Return points · Not measured">Ret</span><span style="text-align:right" title="Maintainability index · Not measured">MI</span><MetricTip metric="trend_delta" note="Cyclomatic change since the previous snapshot." style="text-align:right">Δ</MetricTip><span style="text-align:right" title="Test coverage · Not measured">Cov</span><MetricTip metric="cyclomatic_complexity" :note="'Severity is the cyclomatic band at the ' + cx.warn + ' / ' + cx.crit + ' thresholds.'">Severity</MetricTip><span></span></div>
       <div v-for="r in cx.rows" :key="r.key" data-cx-row :data-selected="String(r.selected)" @click="r.pick" v-hover="'background:var(--om-card-raised)'" :style="{ display: 'grid', gridTemplateColumns: GRID, gap: '10px', padding: '7px 16px', borderTop: '1px solid var(--om-border)', alignItems: 'center', fontFamily: 'var(--font-mono)', fontSize: '.72rem', cursor: 'pointer', background: r.selected ? 'var(--om-mint-tint)' : 'transparent' }">
         <span data-col="fn" :title="(r.qualifiedName || r.name) + ' · ' + r.kind" style="color:var(--om-text-strong);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ r.name }}()</span>
         <div data-col="file" :title="r.path" style="min-width:0;display:flex;flex-direction:column"><span style="color:var(--om-text-value);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ r.file }}</span><span style="font-size:.6rem;color:var(--om-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ r.dir }} · {{ r.range }}</span></div>
@@ -321,11 +329,11 @@ const GRID = 'minmax(0,1.2fr) minmax(0,1.2fr) 110px 40px 40px 46px 34px 40px 50p
           <OmButton data-open-file variant="secondary" icon="file-eye-outline" @click="cx.sel.open">Open File</OmButton>
         </div>
         <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 8px">
-          <div v-for="m in cx.sel.m" :key="m.k" :data-metric="m.k" :title="m.tip" style="display:flex;flex-direction:column;gap:1px;min-width:0"><span style="font-size:.56rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ m.k }}</span><span :style="{ fontFamily: 'var(--font-mono)', fontSize: '.9rem', color: m.tip ? 'var(--om-text-muted)' : 'var(--om-text-strong)' }">{{ m.v }}</span></div>
+          <div v-for="m in cx.sel.m" :key="m.k" :data-metric="m.k" :title="m.tip" style="display:flex;flex-direction:column;gap:1px;min-width:0"><MetricTip v-if="m.metric" :metric="m.metric" :value="m.metric === 'cyclomatic_complexity' && !cx.bandOk ? null : m.value" :note="m.metric === 'cyclomatic_complexity' ? cx.ccNote : ''" style="font-size:.56rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ m.k }}</MetricTip><span v-else style="font-size:.56rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ m.k }}</span><span :style="{ fontFamily: 'var(--font-mono)', fontSize: '.9rem', color: m.tip ? 'var(--om-text-muted)' : 'var(--om-text-strong)' }">{{ m.v }}</span></div>
         </div>
       </div>
       <div style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:12px 16px 14px;display:flex;flex-direction:column;gap:8px;min-width:0">
-        <div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Over {{ cx.crit }} · 12 Months</span><span title="Not measured" style="font-family:var(--font-mono);font-size:.7rem;color:var(--om-text-muted)">—</span></div>
+        <div style="display:flex;justify-content:space-between;align-items:baseline"><MetricTip data-cx-panel-title metric="functions_over_threshold" style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Over {{ cx.crit }} · 12 Months</MetricTip><span title="Not measured" style="font-family:var(--font-mono);font-size:.7rem;color:var(--om-text-muted)">—</span></div>
         <div style="flex:1;min-height:54px;display:flex;align-items:center;justify-content:center;font-size:.72rem;color:var(--om-text-muted);text-align:center">Not measured · trends start from the first analysed snapshot; earlier history is not back-filled.</div>
       </div>
       <div data-ai-candidates style="border:1px dashed var(--ai-line);background:var(--ai-bg);border-radius:8px;padding:12px 16px 14px;display:flex;flex-direction:column;gap:8px;min-width:0">

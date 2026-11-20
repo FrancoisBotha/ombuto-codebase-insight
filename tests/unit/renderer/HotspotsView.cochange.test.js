@@ -9,6 +9,7 @@ import { createPinia } from 'pinia';
 import HotspotsView from '../../../src/renderer/views/HotspotsView.vue';
 import { useInsightStore } from '../../../src/renderer/stores/insightStore.js';
 import * as data from '../../../src/renderer/data/insightData.js';
+import { tipFor } from './metricTipAssertions.js';
 
 const SHA = 'c0ffee'.padEnd(40, '0');
 const PATHS = ['src/core/engine.js', 'src/ui/panel.js'];
@@ -117,6 +118,25 @@ describe('Hotspots Changes Together With', () => {
     await flushPromises();
     expect(panel(wrapper).findAll('[data-test="hs-cochange-row"]')).toHaveLength(0);
     expect(panel(wrapper).text()).toContain('History unavailable');
+    wrapper.unmount();
+  });
+
+  // HELP-004 (FR-148): each coupling score is a cochange_confidence MetricTip
+  // with its value; using the tooltip does not open the row's file.
+  it('wraps each coupling score in a cochange_confidence MetricTip (HELP-004)', async () => {
+    bridge();
+    const { wrapper, store } = mountView({ sel: 'src/core/engine.js' });
+    await flushPromises();
+    const scores = panel(wrapper).findAll('[data-test="hs-cochange-score"]');
+    expect(scores.map((s) => s.text())).toEqual(['0.71', '0.44']);
+    for (const s of scores) {
+      expect(s.attributes('title')).toBeUndefined();
+      const t = tipFor(wrapper, s);
+      expect(t.props('metric')).toBe('cochange_confidence');
+      expect(t.props('value')).toBe(s.text());
+    }
+    await tipFor(wrapper, scores[0]).find('.om-metric-tip__more').trigger('click');
+    expect(store.state.screen).not.toBe('file');
     wrapper.unmount();
   });
 });

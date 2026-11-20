@@ -238,11 +238,11 @@
     "id": "function_length",
     "name": "Function length",
     "short": "Lines from a function's first line to its last. Long functions are harder to read and test.",
-    "long": "Each function or method body's line span as parsed. Size & Inventory lists the largest functions and the median and P90 length.",
+    "long": "Each function or method body's line span as parsed. Size & Inventory lists the largest functions and the median and P90 length; Complexity shows it as the selected function's Lines.",
     "computedFrom": ["src/main/queries/symbolQueries.js", "raw_function.line_count"],
     "direction": "higher_worse",
     "thresholds": [],
-    "screens": ["inventory"]
+    "screens": ["inventory", "complexity"]
   },
   {
     "id": "contributors",

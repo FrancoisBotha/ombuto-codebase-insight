@@ -14,6 +14,7 @@ import { createPinia } from 'pinia';
 import ComplexityView from '../../../src/renderer/views/ComplexityView.vue';
 import { useInsightStore } from '../../../src/renderer/stores/insightStore.js';
 import * as data from '../../../src/renderer/data/insightData.js';
+import { labelIds, tipFor, expectScreenTips } from './metricTipAssertions.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const SHA = 'abc1234'.padEnd(40, '0');
@@ -339,5 +340,73 @@ describe('insightData complexity seam', () => {
     for (const f of walk(path.join(ROOT, 'src'))) {
       expect(fs.readFileSync(f, 'utf8'), f).not.toMatch(/mock\/screens\/complexity/);
     }
+  });
+});
+
+// HELP-004 (FR-148): every metric label, column header and detail metric on
+// Complexity carries a MetricTip with its glossary id. Metrics the schema
+// doesn't carry (Avg MI, Ret, MI, Cov, Halstead …) have no glossary entry and
+// keep their "Not measured" title: they are the nulls below. A new metric
+// without a MetricTip shows up as an unexpected null and fails.
+describe('ComplexityView metric tooltips (HELP-004)', () => {
+  afterEach(() => {
+    delete window.insight;
+  });
+
+  it('labels the stat strip, distribution and module averages', async () => {
+    bridge();
+    const { wrapper } = mountView();
+    await flushPromises();
+    expect(labelIds(wrapper, '[data-stat]'))
+      .toEqual(['function_count', 'median_cc', 'p90_cc', 'functions_over_threshold', 'functions_over_threshold', null]);
+    expect(stat(wrapper, 'Avg MI').attributes('title')).toBe('Not measured');
+    expect(labelIds(wrapper, '[data-module]')).toEqual(['module_avg_cc', 'module_avg_cc', 'module_avg_cc']);
+    // The module average carries its value, so the tooltip names its band.
+    const orders = tipFor(wrapper, wrapper.find('[data-module="src/orders"]'));
+    expect(Number(orders.props('value'))).toBe(38);
+    expect(orders.find('.om-metric-tip__band').text()).toContain('Critical');
+    expect(labelIds(wrapper, '[data-cx-panel-title]')).toEqual(['cyclomatic_complexity', 'module_avg_cc', 'functions_over_threshold']);
+    wrapper.unmount();
+  });
+
+  it('labels every measured column header of Most Complex Functions', async () => {
+    bridge();
+    const { wrapper } = mountView();
+    await flushPromises();
+    expect(labelIds(wrapper, '[data-cx-head] > *')).toEqual([
+      null, null, 'cyclomatic_complexity', 'cognitive_complexity', 'max_nesting', 'param_count',
+      null, null, 'trend_delta', null, 'cyclomatic_complexity', null,
+    ]);
+    for (const s of wrapper.findAll('[data-cx-head] > *')) {
+      if (tipFor(wrapper, s)) expect(s.attributes('title'), s.text()).toBeUndefined();
+    }
+    wrapper.unmount();
+  });
+
+  it('labels the selected function\'s measured metrics with their current values', async () => {
+    bridge();
+    const { wrapper } = mountView();
+    await flushPromises();
+    expect(labelIds(wrapper, '[data-cx-detail] [data-metric]')).toEqual([
+      'cyclomatic_complexity', 'cognitive_complexity', 'max_nesting', 'param_count', null, 'function_length',
+      null, null, null, null, null, null,
+    ]);
+    const cc = tipFor(wrapper, wrapper.find('[data-cx-detail] [data-metric="Cyclomatic"]'));
+    expect(Number(cc.props('value'))).toBe(38);
+    expect(cc.find('.om-metric-tip__band').text()).toContain('Critical');
+    const nest = tipFor(wrapper, wrapper.find('[data-cx-detail] [data-metric="Max nesting"]'));
+    expect(nest.find('.om-metric-tip__band').text()).toContain('Deep');
+    wrapper.unmount();
+  });
+
+  it('shows exactly the Complexity glossary metrics, each listed for the complexity screen', async () => {
+    bridge();
+    const { wrapper } = mountView();
+    await flushPromises();
+    expectScreenTips(wrapper, 'complexity', [
+      'function_count', 'median_cc', 'p90_cc', 'functions_over_threshold', 'cyclomatic_complexity', 'cognitive_complexity',
+      'max_nesting', 'param_count', 'trend_delta', 'module_avg_cc', 'function_length',
+    ]);
+    wrapper.unmount();
   });
 });

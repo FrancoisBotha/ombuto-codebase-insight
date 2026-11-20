@@ -10,6 +10,7 @@ import { createPinia } from 'pinia';
 import InventoryView from '../../../src/renderer/views/InventoryView.vue';
 import { useInsightStore } from '../../../src/renderer/stores/insightStore.js';
 import { fetchInventorySymbols } from '../../../src/renderer/data/insightData.js';
+import { labelIds, tips, expectScreenTips } from './metricTipAssertions.js';
 
 const INVENTORY = {
   commitSha: 'a'.repeat(40),
@@ -60,7 +61,8 @@ function mountView() {
 function cellAfter(wrapper, label, root = wrapper) {
   const lbl = root.findAll('span').find((s) => s.text() === label);
   expect(lbl, `label ${label}`).toBeTruthy();
-  return lbl.element.nextElementSibling;
+  // HELP-004: labels sit in a MetricTip; the value follows the tooltip root.
+  return (lbl.element.closest('.om-tooltip-root') ?? lbl.element).nextElementSibling;
 }
 
 /** The value cell of a Language Units entry (labels repeat the stat strip's). */
@@ -204,6 +206,64 @@ describe('InventoryView.vue — symbol, line and language-unit cards (FNCPX-007)
     expect(cellAfter(wrapper, 'Blank lines').textContent).toBe('—');
     expect(wrapper.text()).not.toContain('buildReport');
     expect(wrapper.text()).not.toContain('Not analysed yet');
+    wrapper.unmount();
+  });
+});
+
+// HELP-004 (FR-148): every metric label and column header on Size & Inventory
+// carries a MetricTip with its glossary id. A new stat cell, column or unit
+// without one shows up as null below and fails.
+describe('InventoryView metric tooltips (HELP-004)', () => {
+  const FULL = {
+    ...INVENTORY,
+    sizeDistribution: {
+      files: 10, lines: 2110, median: 80, p90: 500, max: 900, mean: 211,
+      histogram: [{ label: '<50', min: 0, max: 50, files: 4, lines: 100 }, { label: '800+', min: 800, max: null, files: 1, lines: 900 }],
+      concentration: { topFiles: 1, topShare: 0.43, filesForHalf: 2 },
+    },
+    largestFiles: [{ path: 'tests/app.test.js', language: 'javascript', lines: 900, bytes: 9000 }],
+    folders: [{ folder: 'tests', files: 1, lines: 900, bytes: 9000 }],
+  };
+
+  afterEach(() => {
+    delete window.insight;
+  });
+
+  it('labels the count strip, language columns, legend, units and size stats', async () => {
+    install(FULL);
+    const { wrapper } = mountView();
+    await flushPromises();
+    expect(labelIds(wrapper, '[data-test="inv-count"]')).toEqual([
+      'file_count', 'total_lines', 'comment_lines', 'blank_lines', 'symbol_counts', 'symbol_counts', 'symbol_counts', 'symbol_counts',
+    ]);
+    expect(labelIds(wrapper, '[data-test="inv-lang-head"] > *')).toEqual([null, null, 'file_count', 'total_lines', 'comment_share']);
+    expect(labelIds(wrapper, '[data-test="inv-legend"] > *')).toEqual(['lines_of_code', 'comment_lines', 'blank_lines']);
+    expect(labelIds(wrapper, '[data-test="units"] > *').every((id) => id === 'symbol_counts')).toBe(true);
+    expect(labelIds(wrapper, '[data-test="inv-dist-stat"]'))
+      .toEqual(['file_size_distribution', 'file_size_distribution', 'file_size_distribution', 'function_length']);
+    const files = tips(wrapper).find((c) => c.props('metric') === 'file_count');
+    expect(files.props('value')).toBe(12);
+    wrapper.unmount();
+  });
+
+  it('labels the panel headers that name a metric', async () => {
+    install(FULL);
+    const { wrapper } = mountView();
+    await flushPromises();
+    expect(labelIds(wrapper, '[data-test="inv-panel-title"]')).toEqual([
+      'total_lines', 'symbol_counts', 'file_size_distribution', 'size_concentration', 'total_lines', 'function_length', 'total_lines',
+    ]);
+    wrapper.unmount();
+  });
+
+  it('shows exactly the Size & Inventory glossary metrics, each listed for the inventory screen', async () => {
+    install(FULL);
+    const { wrapper } = mountView();
+    await flushPromises();
+    expectScreenTips(wrapper, 'inventory', [
+      'file_count', 'total_lines', 'comment_lines', 'blank_lines', 'symbol_counts', 'comment_share', 'lines_of_code',
+      'file_size_distribution', 'size_concentration', 'function_length',
+    ]);
     wrapper.unmount();
   });
 });

@@ -140,9 +140,10 @@
 .om-tooltip-root{display:inline}
 .om-tooltip-anchor{display:inline;border-radius:2px;cursor:help}
 .om-tooltip-anchor:focus-visible{outline:2px solid var(--om-border-hover);outline-offset:1px}
-.om-tooltip{display:block;z-index:1000;box-sizing:border-box;width:max-content;max-width:320px;padding:.45rem .6rem;background:var(--om-card-raised);color:var(--om-text);border:1px solid var(--om-border);border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.3);font-size:.72rem;line-height:1.45;font-weight:400;text-transform:none;letter-spacing:normal;white-space:normal;text-align:left;cursor:auto}
+.om-tooltip{display:block;z-index:1000;font-family:var(--font-sans);box-sizing:border-box;width:max-content;max-width:min(320px,var(--om-tooltip-room,320px));padding:.45rem .6rem;background:var(--om-card-raised);color:var(--om-text);border:1px solid var(--om-border);border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.3);font-size:.72rem;line-height:1.45;font-weight:400;text-transform:none;letter-spacing:normal;white-space:normal;text-align:left;cursor:auto}
 .om-metric-tip{display:flex;flex-direction:column;gap:.25rem}
 .om-metric-tip__name{font-weight:700;color:var(--om-text-strong)}
+.om-metric-tip__note{color:var(--om-text-value);font-size:.7rem}
 .om-metric-tip__computed{color:var(--om-text-muted);font-size:.68rem;word-break:break-word}
 .om-metric-tip__band{display:inline-flex;align-items:center;gap:.35rem;flex-wrap:wrap}
 .om-metric-tip__more{align-self:flex-start;padding:0;border:0;background:none;color:var(--om-blue);font:inherit;font-weight:600;cursor:pointer}

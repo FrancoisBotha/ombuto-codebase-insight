@@ -49,6 +49,7 @@ import {
 } from '../lib/overviewModel.js';
 import OmButton from '../components/ds/OmButton.vue';
 import OmBadge from '../components/ds/OmBadge.vue';
+import MetricTip from '../components/ds/MetricTip.vue';
 
 const TOP_LIMIT = 6;
 const TREEMAP_LIMIT = 200;
@@ -131,12 +132,16 @@ const openSubscore = (s) => {
   if (s.repoSettings) store.openRepoSettings();
   else if (s.link) store.go(s.link.id, s.link.extra);
 };
-const subscoreTitle = (s) =>
-  s.repoSettings ? 'Single-owner files are not counted as risks for this repo. Open Repository Settings' : s.link ? `Open ${s.label}` : null;
+// Navigation hint on the "Off for this repo" link. HELP-004: the sub-score row
+// itself has no native title; its label carries the MetricTip, and "Open …"
+// sits on the arrow icon.
+const OWNERSHIP_OFF_TIP = 'Single-owner files are not counted as risks for this repo. Open Repository Settings';
 const score = computed(() => {
   const v = ovData.value?.healthScore;
   return typeof v === 'number' ? String(Math.round(v)) : '—';
 });
+// The tooltips' current value: the rounded score the screen shows (HELP-004).
+const scoreValue = computed(() => (typeof ovData.value?.healthScore === 'number' ? Math.round(ovData.value.healthScore) : null));
 const badge = computed(() => ovData.value?.tone ?? { tone: 'neutral', label: null });
 const tooltip = computed(() => scoreTooltip(ovData.value));
 
@@ -234,33 +239,33 @@ const headLabel = computed(() => {
         </div>
       </div>
       <div v-for="s in summary" :key="s.k" data-test="ov-cell" style="display:flex;flex-direction:column;gap:1px;border-left:1px solid var(--om-border);padding-left:14px">
-        <span style="font-size:.6rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">{{ s.k }}</span>
+        <MetricTip :metric="s.metric" :value="s.value"><span style="font-size:.6rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">{{ s.k }}</span></MetricTip>
         <span :style="s.na ? { fontSize: '.78rem', color: 'var(--om-text-placeholder)' } : { fontFamily: 'var(--font-mono)', fontSize: '1rem', color: 'var(--om-text-strong)' }">{{ s.v }}</span>
-        <span style="font-size:.62rem;color:var(--om-text-muted);white-space:nowrap">{{ s.sub }}</span>
+        <span data-test="ov-cell-sub" style="font-size:.62rem;color:var(--om-text-muted);white-space:nowrap"><MetricTip v-if="s.subMetric" :metric="s.subMetric">{{ s.sub }}</MetricTip><template v-else>{{ s.sub }}</template></span>
       </div>
     </div>
 
     <div style="display:grid;grid-template-columns:minmax(260px,300px) minmax(0,1.25fr) minmax(0,1fr);gap:14px">
       <div data-test="ov-health" style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:16px;display:flex;flex-direction:column;gap:14px">
-        <div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Health Score</span><span class="mdi mdi-function-variant" style="color:var(--om-text-muted)" :title="`Computed from ${analysedCount} deterministic signals`"></span></div>
+        <div style="display:flex;justify-content:space-between;align-items:center"><MetricTip metric="health_score" :value="scoreValue" :note="tooltip"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Health Score</span></MetricTip><span class="mdi mdi-function-variant" style="color:var(--om-text-muted)" :title="`Computed from ${analysedCount} deterministic signals`"></span></div>
         <div style="display:flex;align-items:flex-end;gap:10px">
-          <span data-test="ov-score" :title="tooltip" style="font-size:3.4rem;font-weight:300;line-height:.9;color:var(--om-text-strong);font-family:var(--font-mono);cursor:help">{{ score }}</span>
+          <MetricTip metric="health_score" :value="scoreValue" :note="tooltip" style="font-size:3.4rem;font-weight:300;line-height:.9;color:var(--om-text-strong);font-family:var(--font-mono)"><span data-test="ov-score">{{ score }}</span></MetricTip>
           <div style="display:flex;flex-direction:column;gap:4px;padding-bottom:2px">
             <OmBadge v-if="badge.label" kind="flag" :tone="badge.tone">{{ badge.label }}</OmBadge>
-            <span v-if="ovData?.provisional !== false" :title="tooltip" style="font-size:.68rem;color:var(--om-text-muted);cursor:help">Provisional</span>
-            <span v-if="trend.health" style="display:flex;align-items:center;gap:4px"><span data-test="ov-score-trend" :data-tone="trend.health.tone" title="Versus the previous snapshot" :style="{ fontFamily: 'var(--font-mono)', fontSize: '.68rem', fontWeight: 500, color: trend.health.fg, whiteSpace: 'nowrap' }">{{ trend.health.text }}</span><span v-if="trend.ownershipMarker" data-test="ov-score-trend-marker" class="mdi mdi-account-switch-outline" :title="trend.ownershipMarker.tip" style="font-size:.72rem;color:var(--om-tone-blue-fg);cursor:help"></span></span>
+            <MetricTip v-if="ovData?.provisional !== false" metric="health_score" :value="scoreValue" :note="tooltip"><span data-test="ov-provisional" style="font-size:.68rem;color:var(--om-text-muted);cursor:help">Provisional</span></MetricTip>
+            <MetricTip v-if="trend.health" metric="trend_delta"><span style="display:flex;align-items:center;gap:4px"><span data-test="ov-score-trend" :data-tone="trend.health.tone" :style="{ fontFamily: 'var(--font-mono)', fontSize: '.68rem', fontWeight: 500, color: trend.health.fg, whiteSpace: 'nowrap' }">{{ trend.health.text }}</span><span v-if="trend.ownershipMarker" data-test="ov-score-trend-marker" class="mdi mdi-account-switch-outline" :title="trend.ownershipMarker.tip" style="font-size:.72rem;color:var(--om-tone-blue-fg);cursor:help"></span></span></MetricTip>
           </div>
         </div>
         <div style="display:flex;flex-direction:column;gap:9px">
-          <div v-for="s in subscores" :key="s.key" data-test="ov-subscore" :data-link="s.link ? s.link.id : s.repoSettings ? 'repo-settings' : null" @click="openSubscore(s)" :title="subscoreTitle(s)" :style="{ display: 'flex', flexDirection: 'column', gap: '3px', cursor: s.link || s.repoSettings ? 'pointer' : 'default' }">
-            <div style="display:flex;justify-content:space-between;font-size:.72rem"><span style="color:var(--om-text-label)">{{ s.label }}<span v-if="s.link" class="mdi mdi-arrow-right" style="margin-left:4px;color:var(--om-text-muted)"></span></span><a v-if="s.off" data-test="ov-subscore-off-link" @click.stop="openSubscore(s)" style="display:flex;align-items:center;gap:4px;cursor:pointer;color:var(--om-text-muted)">{{ s.v }}<span class="mdi mdi-cog-outline"></span></a><span v-else style="display:flex;align-items:baseline;gap:8px"><span v-if="trend.subscores[s.key]" data-test="ov-subscore-trend" :data-tone="trend.subscores[s.key].tone" title="Versus the previous snapshot" :style="{ fontFamily: 'var(--font-mono)', fontSize: '.62rem', color: trend.subscores[s.key].fg, whiteSpace: 'nowrap' }">{{ trend.subscores[s.key].text }}</span><span :style="s.analysed ? { fontFamily: 'var(--font-mono)', color: s.fg } : { color: 'var(--om-text-placeholder)' }">{{ s.v }}</span></span></div>
+          <div v-for="s in subscores" :key="s.key" data-test="ov-subscore" :data-link="s.link ? s.link.id : s.repoSettings ? 'repo-settings' : null" @click="openSubscore(s)" :style="{ display: 'flex', flexDirection: 'column', gap: '3px', cursor: s.link || s.repoSettings ? 'pointer' : 'default' }">
+            <div style="display:flex;justify-content:space-between;font-size:.72rem"><span style="color:var(--om-text-label)"><MetricTip :metric="s.metric" :value="s.value">{{ s.label }}</MetricTip><span v-if="s.link" class="mdi mdi-arrow-right" :title="`Open ${s.label}`" style="margin-left:4px;color:var(--om-text-muted)"></span></span><a v-if="s.off" data-test="ov-subscore-off-link" @click.stop="openSubscore(s)" :title="OWNERSHIP_OFF_TIP" style="display:flex;align-items:center;gap:4px;cursor:pointer;color:var(--om-text-muted)">{{ s.v }}<span class="mdi mdi-cog-outline"></span></a><span v-else style="display:flex;align-items:baseline;gap:8px"><MetricTip v-if="trend.subscores[s.key]" metric="trend_delta"><span data-test="ov-subscore-trend" :data-tone="trend.subscores[s.key].tone" :style="{ fontFamily: 'var(--font-mono)', fontSize: '.62rem', color: trend.subscores[s.key].fg, whiteSpace: 'nowrap' }">{{ trend.subscores[s.key].text }}</span></MetricTip><span data-test="ov-subscore-value" :style="s.analysed ? { fontFamily: 'var(--font-mono)', color: s.fg } : { color: 'var(--om-text-placeholder)' }">{{ s.v }}</span></span></div>
             <div style="height:4px;border-radius:2px;background:var(--om-inset);overflow:hidden"><div :style="{ height: '100%', width: s.w, background: s.fg }"></div></div>
           </div>
         </div>
       </div>
 
       <div data-test="ov-hotspots" style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;display:flex;flex-direction:column;min-width:0">
-        <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px 8px"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Top Hotspots</span><a @click="goHotspots" style="font-size:.7rem;cursor:pointer">Open treemap →</a></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px 8px"><MetricTip metric="churn_x_complexity"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Top Hotspots</span></MetricTip><a @click="goHotspots" style="font-size:.7rem;cursor:pointer">Open treemap →</a></div>
         <div v-for="h in topHot" :key="h.key" data-test="ov-hotspot" @click="h.open" v-hover="'background:var(--om-card-raised)'" :title="h.path" style="display:flex;flex-direction:column;gap:2px;padding:8px 16px;border-top:1px solid var(--om-border);cursor:pointer;min-width:0">
           <div style="display:flex;align-items:baseline;gap:8px;min-width:0"><span style="font-family:var(--font-mono);font-size:.75rem;color:var(--om-text-strong);white-space:nowrap">{{ h.name }}</span><span style="font-family:var(--font-mono);font-size:.62rem;color:var(--om-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ h.dir }}</span></div>
           <span style="font-size:.68rem;color:var(--om-text-value);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ h.reason }}</span>
@@ -269,7 +274,7 @@ const headLabel = computed(() => {
       </div>
 
       <div data-test="ov-risks" style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;display:flex;flex-direction:column;min-width:0">
-        <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px 8px"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Key Risks</span><span style="font-size:.68rem;color:var(--om-text-muted)">{{ riskSummary }}</span></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px 8px"><MetricTip metric="key_risk_severity"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Key Risks</span></MetricTip><span style="font-size:.68rem;color:var(--om-text-muted)">{{ riskSummary }}</span></div>
         <div v-for="r in risks" :key="r.key" data-test="ov-risk" @click="r.go" v-hover="'background:var(--om-card-raised)'" style="display:flex;gap:10px;padding:9px 16px;border-top:1px solid var(--om-border);cursor:pointer;align-items:flex-start">
           <span :class="'mdi ' + r.icon" :style="{ color: r.fg, fontSize: '.95rem', marginTop: '1px' }"></span>
           <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
@@ -309,7 +314,7 @@ const headLabel = computed(() => {
 
     <div style="display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px">
       <div style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:12px 16px 16px;display:flex;flex-direction:column;gap:10px;min-width:0">
-        <div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Hotspot Map · Churn × Complexity</span><div style="display:flex;align-items:center;gap:3px;font-size:.62rem;color:var(--om-text-muted)"><span>low</span><span v-for="(c, i) in tmSmall.legend" :key="i" :style="{ width: '14px', height: '8px', borderRadius: '2px', background: c }"></span><span>high</span></div></div>
+        <div style="display:flex;justify-content:space-between;align-items:center"><MetricTip metric="churn_x_complexity" style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Hotspot Map · Churn × Complexity</MetricTip><div style="display:flex;align-items:center;gap:3px;font-size:.62rem;color:var(--om-text-muted)"><span>low</span><span v-for="(c, i) in tmSmall.legend" :key="i" :style="{ width: '14px', height: '8px', borderRadius: '2px', background: c }"></span><span>high</span></div></div>
         <div data-test="ov-treemap" @click="goHotspots" style="position:relative;height:230px;border-radius:4px;overflow:hidden;cursor:pointer;background:var(--om-inset)">
           <div v-for="c in tmSmall.cells" :key="c.key" data-test="ov-tile" @click="c.pick" :style="{ position: 'absolute', left: c.l, top: c.t, width: c.w, height: c.h, background: c.bg, border: '1px solid var(--om-card)', boxSizing: 'border-box', padding: '3px 5px', overflow: 'hidden', color: c.fg, fontFamily: 'var(--font-mono)', fontSize: '.6rem', whiteSpace: 'nowrap' }" :title="c.tip">{{ c.name }}</div>
           <div v-if="!tmSmall.cells.length" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:.75rem;color:var(--om-text-muted)">No hotspots to map.</div>

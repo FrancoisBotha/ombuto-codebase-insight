@@ -8,6 +8,7 @@ import { mount, flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import OverviewView from '../../../src/renderer/views/OverviewView.vue';
 import { useInsightStore } from '../../../src/renderer/stores/insightStore.js';
+import { tipFor, tipIds } from './metricTipAssertions.js';
 
 const SHA = 'c0ffee1'.padEnd(40, '0');
 const OCT10 = Date.UTC(2025, 9, 10, 12) / 1000;
@@ -143,6 +144,28 @@ describe('OverviewView trends (TREND-006)', () => {
     expect(card.findAll('[data-test="ov-new-risk"]')).toHaveLength(0);
     expect(t(wrapper, 'score-trend').exists()).toBe(false);
     expect(wrapper.findAll('[data-test="ov-subscore-trend"]')).toHaveLength(0);
+    wrapper.unmount();
+  });
+});
+
+// HELP-004 (FR-148): the "since <date>" deltas explain themselves with the
+// glossary's trend_delta entry instead of a native title.
+describe('OverviewView trend tooltips (HELP-004)', () => {
+  afterEach(() => {
+    delete window.insight;
+  });
+
+  it('wraps the health score and sub-score deltas in trend_delta MetricTips', async () => {
+    bridge();
+    const { wrapper } = mountView();
+    await flushPromises();
+    const deltas = [t(wrapper, 'score-trend'), ...wrapper.findAll('[data-test="ov-subscore-trend"]')];
+    expect(deltas.length).toBeGreaterThan(1);
+    for (const d of deltas) {
+      expect(d.attributes('title')).toBeUndefined();
+      expect(tipFor(wrapper, d)?.props('metric')).toBe('trend_delta');
+    }
+    expect(tipIds(wrapper)).toContain('trend_delta');
     wrapper.unmount();
   });
 });

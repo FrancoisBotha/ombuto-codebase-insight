@@ -51,12 +51,18 @@ import { EXPLAIN_REQUEST, createHotspotExplainer, explainBlock, isExplainShortcu
 import OmButton from '../components/ds/OmButton.vue';
 import OmBadge from '../components/ds/OmBadge.vue';
 import HistoryUnavailable from '../components/HistoryUnavailable.vue';
+import MetricTip from '../components/ds/MetricTip.vue';
 
 const NO_HISTORY = HISTORY_UNAVAILABLE;
 const DASH = '—';
 const RANK_LIMIT = 10;
 /** The one metric that needs no git history: the fallback ranking. */
 const COMPLEXITY = HOTSPOT_VIEW_METRICS.find((x) => x.id === 'cx');
+/** Inspector cell label → glossary metric id (HELP-004). */
+const CELL_METRICS = Object.freeze({
+  Churn: 'churn', Complexity: 'complexity', Lines: 'lines_of_code', 'Code age': 'code_age', Authors: 'author_count',
+  'Top owner': 'top_owner_share', 'Fix commits': 'bug_fixes', 'Bus factor': 'bus_factor', 'Fix ratio': 'fix_ratio',
+});
 
 const store = useInsightStore();
 const S = store.state;
@@ -228,7 +234,11 @@ const hs = computed(() => {
     const on = !disabled && x.id === m.id;
     return {
       id: x.id, label: x.label, disabled,
-      title: x.disabled ? x.note : needsHistory ? `${x.label}: ${NO_HISTORY}` : x.label,
+      // The glossary tooltip explains the metric (HELP-004); a disabled tab
+      // also keeps a native title with the reason.
+      metric: x.key,
+      note: x.disabled ? x.note : needsHistory ? NO_HISTORY : '',
+      title: x.disabled ? x.note : needsHistory ? `${x.label}: ${NO_HISTORY}` : null,
       bg: on ? 'var(--om-card-raised)' : 'transparent',
       fg: on ? 'var(--om-mint)' : 'var(--om-text-muted)',
       pick: () => { if (!disabled) store.setState({ metric: x.id }); },
@@ -236,7 +246,7 @@ const hs = computed(() => {
   });
 
   const base = {
-    metricTabs, metricLabel: m.label, lo: m.lo, hi: m.hi,
+    metricTabs, metricLabel: m.label, metricKey: m.key, lo: m.lo, hi: m.hi,
     loading: loading.value && !R, has: files.value.length > 0, history,
     issue: issue.value,
   };
@@ -274,7 +284,10 @@ const hs = computed(() => {
       v: T ? hv(T.fixRatio, (r) => Math.round(r * 100) + '%') : hasHist ? DASH : NO_HISTORY,
       u: 'heuristic · of all changes', tip: fixTip,
     },
-  ].map((c) => ({ ...c, small: c.small || c.v === NO_HISTORY }));
+  ].map((c) => {
+    const small = c.small || c.v === NO_HISTORY;
+    return { ...c, small, metric: CELL_METRICS[c.k] ?? null, value: small ? null : c.v };
+  });
 
   // Top Authors: bars when blamed; "History unavailable" without history; "—"
   // when the file was not blamed or its ownership is unknown.
@@ -331,10 +344,10 @@ const hs = computed(() => {
   <div style="display:flex;align-items:center;gap:12px;padding:10px 20px;border-bottom:1px solid var(--om-border);flex-shrink:0;flex-wrap:wrap">
     <div style="display:flex;flex-direction:column;gap:2px;margin-right:auto">
       <div style="font-size:1.05rem;font-weight:600;color:var(--om-text-strong)">Hotspots &amp; History</div>
-      <div data-test="hs-subtitle" style="font-family:var(--font-mono);font-size:.7rem;color:var(--om-text-muted)">Area = lines of code · colour = {{ hs.metricLabel }} · {{ periodText }}</div>
+      <div data-test="hs-subtitle" style="font-family:var(--font-mono);font-size:.7rem;color:var(--om-text-muted)">Area = <MetricTip data-test="hs-tip" metric="lines_of_code">lines of code</MetricTip> · colour = <MetricTip data-test="hs-tip" :metric="hs.metricKey">{{ hs.metricLabel }}</MetricTip> · {{ periodText }}</div>
     </div>
     <div style="display:flex;gap:2px;padding:2px;border-radius:6px;background:var(--om-inset);border:1px solid var(--om-border)">
-      <button v-for="m in hs.metricTabs" :key="m.id" data-test="hs-metric" :data-metric="m.id" :disabled="m.disabled" :title="m.title" @click="m.pick" :style="{ border: 'none', fontFamily: 'inherit', fontSize: '.74rem', fontWeight: 500, padding: '5px 10px', borderRadius: '4px', cursor: m.disabled ? 'not-allowed' : 'pointer', opacity: m.disabled ? 0.45 : 1, background: m.bg, color: m.fg, whiteSpace: 'nowrap' }">{{ m.label }}</button>
+      <MetricTip v-for="m in hs.metricTabs" :key="m.id" :metric="m.metric" :note="m.note" placement="bottom"><button data-test="hs-metric" :data-metric="m.id" :disabled="m.disabled" :title="m.title" @click="m.pick" :style="{ border: 'none', fontFamily: 'inherit', fontSize: '.74rem', fontWeight: 500, padding: '5px 10px', borderRadius: '4px', cursor: m.disabled ? 'not-allowed' : 'pointer', opacity: m.disabled ? 0.45 : 1, background: m.bg, color: m.fg, whiteSpace: 'nowrap' }">{{ m.label }}</button></MetricTip>
     </div>
     <select data-period-select class="om-select om-select--md" aria-label="Period" :value="activePeriod" :disabled="!!hs.issue" :title="hs.issue ? NO_HISTORY : 'Count churn and fix commits from this date (inside the analysed history window)'" @change="pickPeriod">
       <option v-for="o in periods" :key="o.value" :value="o.value" :disabled="o.disabled" :title="o.title">{{ o.label }}</option>
@@ -363,7 +376,7 @@ const hs = computed(() => {
         <span style="margin-left:auto">Click a tile to inspect</span>
       </div>
       <div style="flex-shrink:0;max-height:190px;overflow:auto;border:1px solid var(--om-border);border-radius:6px;background:var(--om-surface)">
-        <div style="padding:6px 10px;font-size:.62rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);border-bottom:1px solid var(--om-border)">Top Files · {{ hs.metricLabel }}</div>
+        <div style="padding:6px 10px;font-size:.62rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);border-bottom:1px solid var(--om-border)"><MetricTip data-test="hs-panel-title" :metric="hs.metricKey" placement="bottom">Top Files · {{ hs.metricLabel }}</MetricTip></div>
         <div v-for="r in hs.ranked" :key="r.key" data-test="hs-rank" :data-path="r.path" @click="r.pick" v-hover="'background:var(--om-card-raised)'" :style="{ display: 'grid', gridTemplateColumns: '28px minmax(0,1fr) auto', gap: '8px', alignItems: 'center', padding: '4px 10px', fontSize: '.72rem', cursor: 'pointer', background: r.on ? 'var(--om-card-raised)' : 'transparent' }">
           <span style="font-family:var(--font-mono);color:var(--om-text-muted);text-align:right">{{ r.rank }}</span>
           <span style="font-family:var(--font-mono);color:var(--om-text-value);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ r.path }}</span>
@@ -386,14 +399,14 @@ const hs = computed(() => {
         </div>
       </div>
       <div style="padding:12px 16px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 8px;border-bottom:1px solid var(--om-border)">
-        <div v-for="m in hs.cells" :key="m.k" data-test="hs-cell" :data-key="m.k" :title="m.tip || (m.small ? m.k + ': ' + m.v : undefined)" style="display:flex;flex-direction:column;gap:1px;min-width:0">
-          <span style="font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);white-space:nowrap">{{ m.k }}<span v-if="m.tip" class="mdi mdi-information-outline" style="margin-left:3px"></span></span>
-          <span :style="{ fontFamily: 'var(--font-mono)', fontSize: m.small ? '.68rem' : '.95rem', color: m.small ? 'var(--om-text-muted)' : 'var(--om-text-strong)' }">{{ m.v }}</span>
+        <div v-for="m in hs.cells" :key="m.k" data-test="hs-cell" :data-key="m.k" style="display:flex;flex-direction:column;gap:1px;min-width:0">
+          <MetricTip :metric="m.metric" :value="m.value" :note="m.tip || ''" style="font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);white-space:nowrap">{{ m.k }}<span v-if="m.tip" class="mdi mdi-information-outline" style="margin-left:3px"></span></MetricTip>
+          <span :title="m.small ? m.k + ': ' + m.v : undefined" :style="{ fontFamily: 'var(--font-mono)', fontSize: m.small ? '.68rem' : '.95rem', color: m.small ? 'var(--om-text-muted)' : 'var(--om-text-strong)' }">{{ m.v }}</span>
           <span style="font-size:.6rem;color:var(--om-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ m.u }}</span>
         </div>
       </div>
       <div data-test="hs-timeline" data-timeline style="padding:12px 16px;border-bottom:1px solid var(--om-border);display:flex;flex-direction:column;gap:8px">
-        <span style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Change Timeline · 26 Weeks</span>
+        <MetricTip data-test="hs-panel-title" metric="change_timeline" style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Change Timeline · 26 Weeks</MetricTip>
         <template v-if="hs.timeline">
           <div style="height:46px;display:flex;align-items:flex-end;gap:2px">
             <div v-for="(w, i) in hs.timeline" :key="i" data-test="hs-week" data-week :title="w.tip" :style="{ flex: 1, height: w.h, minHeight: '2px', background: w.bg, borderRadius: '1px' }"></div>
@@ -404,7 +417,7 @@ const hs = computed(() => {
         <span v-else style="font-size:.72rem;color:var(--om-text-muted)">Loading…</span>
       </div>
       <div data-test="hs-authors" style="padding:12px 16px;border-bottom:1px solid var(--om-border);display:flex;flex-direction:column;gap:7px">
-        <span style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Top Authors</span>
+        <MetricTip data-test="hs-panel-title" metric="author_count" style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Top Authors</MetricTip>
         <div v-for="a in hs.authors" :key="a.key" data-test="hs-author" :title="a.tip" style="display:grid;grid-template-columns:90px minmax(0,1fr) 34px;gap:8px;align-items:center;font-size:.72rem">
           <span style="font-family:var(--font-mono);color:var(--om-text-value);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ a.name }}</span>
           <div style="height:4px;border-radius:2px;background:var(--om-inset);overflow:hidden"><div data-test="hs-author-bar" :style="{ height: '100%', width: a.w, background: 'var(--om-blue)' }"></div></div>
@@ -415,14 +428,14 @@ const hs = computed(() => {
       </div>
       <div data-test="hs-cochange" style="padding:12px 16px;border-bottom:1px solid var(--om-border);display:flex;flex-direction:column;gap:6px">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
-          <span style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Changes Together With</span>
+          <MetricTip data-test="hs-panel-title" metric="cochange_confidence" style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Changes Together With</MetricTip>
           <button v-if="hs.cochange.length" data-test="hs-cochange-diagram" title="Open this file's co-change graph as a diagram (Diagrams → Co-change graph)" @click="openCochangeDiagram" v-hover="'color:var(--om-text-strong)'" style="display:flex;align-items:center;gap:4px;border:none;background:none;padding:0;font-family:inherit;font-size:.66rem;color:var(--om-blue);cursor:pointer"><span class="mdi mdi-graph-outline"></span>Open as diagram</button>
         </div>
         <div v-for="c in hs.cochange" :key="c.key" data-test="hs-cochange-row" :data-path="c.path" @click="c.pick" :title="c.tip" v-hover="'color:var(--om-text-strong)'" style="display:flex;align-items:center;gap:8px;font-size:.72rem;cursor:pointer;padding:2px 0">
           <span style="font-family:var(--font-mono);color:var(--om-text-value);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ c.name }}</span>
           <span style="font-family:var(--font-mono);font-size:.62rem;color:var(--om-text-muted);max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ c.dir }}</span>
           <span v-if="c.hidden" data-test="hs-no-import" title="These files change together but neither imports the other — hidden coupling" style="font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.04em;padding:0 5px;border-radius:999px;background:var(--om-tone-yellow-bg);color:var(--om-tone-yellow-fg);white-space:nowrap">No import</span>
-          <span style="font-family:var(--font-mono);color:var(--om-teal)" title="Coupling score: share of this file's commits that also changed the other file">{{ c.score }}</span>
+          <MetricTip metric="cochange_confidence" :value="c.score"><span data-test="hs-cochange-score" style="font-family:var(--font-mono);color:var(--om-teal)">{{ c.score }}</span></MetricTip>
         </div>
         <HistoryUnavailable v-if="hs.cochangeIssue" compact :title="hs.cochangeIssue.title" :reason="hs.cochangeIssue.reason" />
         <span v-else-if="hs.cochangeNote" data-test="hs-cochange-note" style="font-size:.72rem;color:var(--om-text-muted)">{{ hs.cochangeNote }}</span>

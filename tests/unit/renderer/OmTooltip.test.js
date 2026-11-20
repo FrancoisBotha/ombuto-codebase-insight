@@ -181,4 +181,20 @@ describe('OmTooltip.vue', () => {
     expect(top).toBeGreaterThanOrEqual(anchor.bottom);
     expect(top + 90).toBeLessThanOrEqual(600);
   });
+
+  // HELP-004 (found in the running app): an inline max-width of the whole
+  // window overrode the stylesheet's 320 px cap, so a tooltip measured and
+  // placed at 320 px then grew to one long line and ran off the window. The
+  // room left in the window is passed as a CSS variable the stylesheet caps.
+  it('keeps the stylesheet width cap once placed (window room goes in --om-tooltip-room)', async () => {
+    wrapper = mountTip();
+    const target = wrapper.find('[aria-describedby]').element;
+    const tip = tipEl(wrapper).element;
+    target.getBoundingClientRect = () => rect(400, 300, 24, 18);
+    tip.getBoundingClientRect = () => rect(0, 0, 260, 90);
+    await wrapper.find('[aria-describedby]').trigger('focusin');
+    await flushPromises();
+    expect(tip.style.maxWidth).toBe('');
+    expect(tip.style.getPropertyValue('--om-tooltip-room')).toBe(`${window.innerWidth - 16}px`);
+  });
 });

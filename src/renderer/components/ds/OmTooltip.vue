@@ -53,7 +53,10 @@ const tipStyle = computed(() => {
   if (p) {
     style.left = `${p.left}px`;
     style.top = `${p.top}px`;
-    style.maxWidth = `${p.maxWidth}px`;
+    // The room left in the window; the stylesheet caps it (.om-tooltip
+    // max-width: min(320px, room)). An inline max-width would override that cap
+    // and let a tooltip placed at 320 px grow past the window edge (HELP-004).
+    style['--om-tooltip-room'] = `${p.maxWidth}px`;
     if (p.maxHeight !== undefined) {
       style.maxHeight = `${p.maxHeight}px`;
       style.overflowY = 'auto';

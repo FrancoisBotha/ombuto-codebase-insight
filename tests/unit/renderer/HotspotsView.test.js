@@ -21,6 +21,7 @@ import {
   buildHotspotTreemap,
   formatCodeAge,
 } from '../../../src/renderer/lib/hotspotTreemap.js';
+import { labelIds, tipFor, expectScreenTips } from './metricTipAssertions.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const SHA = 'f00dbee'.padEnd(40, '0');
@@ -214,7 +215,8 @@ describe('HotspotsView on real data', () => {
     const { wrapper } = mountView();
     await flushPromises();
     for (const k of ['Fix commits', 'Fix ratio']) {
-      const tip = cell(wrapper, k).attributes('title');
+      // HELP-004: the keyword list moved from the native title into the cell's MetricTip.
+      const tip = tipFor(wrapper, cell(wrapper, k)).find('.om-metric-tip__note').text();
       expect(tip).toMatch(/heuristic/i);
       for (const word of KEYWORDS) expect(tip).toContain(word);
     }
@@ -282,6 +284,66 @@ describe('HotspotsView on real data', () => {
     expect(tiles(wrapper)).toHaveLength(0);
     expect(wrapper.find('[data-test="hs-empty"]').exists()).toBe(true);
     expect(wrapper.text()).not.toMatch(/invoice\.ts|billing/);
+    wrapper.unmount();
+  });
+});
+
+// HELP-004 (FR-148): the metric switcher, the inspector cells and the panel
+// headers on Hotspots carry MetricTips with their glossary ids (the hotspot
+// metric keys are glossary ids). A new cell or metric without one shows up as
+// null below and fails.
+describe('HotspotsView metric tooltips (HELP-004)', () => {
+  it('labels every metric tab with its glossary id', async () => {
+    bridge();
+    const { wrapper } = mountView();
+    await flushPromises();
+    expect(labelIds(wrapper, '[data-test="hs-metric"]')).toEqual(HOTSPOT_VIEW_METRICS.map((m) => m.key));
+    for (const b of wrapper.findAll('[data-test="hs-metric"]')) {
+      if (b.attributes('disabled') === undefined) expect(b.attributes('title')).toBeUndefined();
+    }
+    wrapper.unmount();
+  });
+
+  it('labels every inspector cell with its glossary id and current value', async () => {
+    bridge();
+    const { wrapper } = mountView();
+    await flushPromises();
+    expect(labelIds(wrapper, '[data-test="hs-cell"]')).toEqual([
+      'churn', 'complexity', 'lines_of_code', 'code_age', 'author_count', 'top_owner_share', 'bug_fixes', 'bus_factor', 'fix_ratio',
+    ]);
+    const churn = tipFor(wrapper, cell(wrapper, 'Churn'));
+    expect(churn.props('value')).toBe('30');
+    // Fix commits / Fix ratio keep the keyword list, now in the tooltip.
+    for (const k of ['Fix commits', 'Fix ratio']) {
+      expect(cell(wrapper, k).attributes('title')).toBeUndefined();
+      const note = tipFor(wrapper, cell(wrapper, k)).find('.om-metric-tip__note').text();
+      expect(note).toMatch(/heuristic/i);
+      for (const word of KEYWORDS) expect(note).toContain(word);
+    }
+    wrapper.unmount();
+  });
+
+  it('labels the subtitle, ranked list and inspector panel headers', async () => {
+    bridge();
+    const { wrapper, store } = mountView();
+    await flushPromises();
+    expect(labelIds(wrapper, '[data-test="hs-subtitle"] [data-test="hs-tip"]')).toEqual(['lines_of_code', 'churn_x_complexity']);
+    expect(labelIds(wrapper, '[data-test="hs-panel-title"]'))
+      .toEqual(['churn_x_complexity', 'change_timeline', 'author_count', 'cochange_confidence']);
+    store.setState({ metric: 'churn' });
+    await flushPromises();
+    expect(labelIds(wrapper, '[data-test="hs-panel-title"]')[0]).toBe('churn');
+    wrapper.unmount();
+  });
+
+  it('shows exactly the Hotspots glossary metrics, each listed for the hotspots screen', async () => {
+    bridge();
+    const { wrapper } = mountView();
+    await flushPromises();
+    expectScreenTips(wrapper, 'hotspots', [
+      'churn_x_complexity', 'churn', 'complexity', 'code_age', 'ownership', 'bug_fixes',
+      'lines_of_code', 'author_count', 'top_owner_share', 'bus_factor', 'fix_ratio', 'change_timeline', 'cochange_confidence',
+    ]);
     wrapper.unmount();
   });
 });

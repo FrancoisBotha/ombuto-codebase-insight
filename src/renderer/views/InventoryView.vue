@@ -12,6 +12,7 @@ import { computed, onMounted, ref } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { fetchInventory, fetchInventorySymbols, getExclusions } from '@/data/insightData.js';
 import { languageLabel, languageColor } from '../lib/codeLanguage.js';
+import MetricTip from '../components/ds/MetricTip.vue';
 
 const NOT_MEASURED = 'Not measured';
 const LARGEST_LIMIT = 6;
@@ -87,9 +88,11 @@ const counts = computed(() => {
   const l = sym.value?.lines;
   const y = sym.value?.symbols;
   return [
-    ['Files', t ? n(t.files) : '—'], ['Lines', t ? n(t.lines) : '—'], ['Comment lines', n(l?.comment)], ['Blank lines', n(l?.blank)],
-    ['Functions', n(y?.functions)], ['Classes', n(y?.classes)], ['Methods', n(y?.methods)], ['Types', n(y?.types)],
-  ].map(([k, v]) => ({ k, v }));
+    ['Files', t ? n(t.files) : '—', 'file_count', t?.files], ['Lines', t ? n(t.lines) : '—', 'total_lines', t?.lines],
+    ['Comment lines', n(l?.comment), 'comment_lines', l?.comment], ['Blank lines', n(l?.blank), 'blank_lines', l?.blank],
+    ['Functions', n(y?.functions), 'symbol_counts', y?.functions], ['Classes', n(y?.classes), 'symbol_counts', y?.classes],
+    ['Methods', n(y?.methods), 'symbol_counts', y?.methods], ['Types', n(y?.types), 'symbol_counts', y?.types],
+  ].map(([k, v, metric, value]) => ({ k, v, metric, value: typeof value === 'number' ? value : null }));
 });
 
 const langs = computed(() => {
@@ -183,13 +186,13 @@ const folders = computed(() => {
   <div style="display:flex;align-items:center;gap:12px;padding:10px 20px;border-bottom:1px solid var(--om-border);flex-shrink:0;flex-wrap:wrap"><div style="display:flex;flex-direction:column;gap:2px;margin-right:auto"><div style="font-size:1.05rem;font-weight:600;color:var(--om-text-strong)">Size &amp; Inventory</div><div style="font-family:var(--font-mono);font-size:.7rem;color:var(--om-text-muted)">{{ header }}<template v-if="exclusionNote"> · <span data-test="inv-exclusions">{{ exclusionNote }} · <a data-test="inv-exclusions-link" href="#" @click.prevent="openRepoSettings" title="Edit the exclusions in Repository Settings" style="font-family:var(--font-sans);color:var(--om-blue);text-decoration:none;cursor:pointer">Repository Settings</a></span></template></div></div></div>
   <div style="flex:1;overflow:auto;padding:16px 20px;display:flex;flex-direction:column;gap:14px">
     <div style="flex-shrink:0;background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:12px 16px;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:14px">
-      <div v-for="c in counts" :key="c.k" style="display:flex;flex-direction:column;gap:1px;border-left:1px solid var(--om-border);padding-left:12px;min-width:0"><span style="font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ c.k }}</span><span style="font-family:var(--font-mono);font-size:1rem;color:var(--om-text-strong);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ c.v }}</span></div>
+      <div v-for="c in counts" :key="c.k" data-test="inv-count" style="display:flex;flex-direction:column;gap:1px;border-left:1px solid var(--om-border);padding-left:12px;min-width:0"><MetricTip :metric="c.metric" :value="c.value" style="font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ c.k }}</MetricTip><span style="font-family:var(--font-mono);font-size:1rem;color:var(--om-text-strong);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ c.v }}</span></div>
     </div>
     <div style="flex-shrink:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px">
       <div style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:12px 16px 14px;display:flex;flex-direction:column;gap:9px;min-width:0">
-        <div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Lines by Language</span>
-          <div style="display:flex;gap:10px;font-size:.62rem;color:var(--om-text-muted)"><span style="display:flex;align-items:center;gap:4px"><span style="width:8px;height:8px;border-radius:2px;background:var(--om-blue)"></span>Code</span><span style="display:flex;align-items:center;gap:4px"><span style="width:8px;height:8px;border-radius:2px;background:var(--om-mint-deep)"></span>Comments</span><span style="display:flex;align-items:center;gap:4px"><span style="width:8px;height:8px;border-radius:2px;background:var(--om-gray-500)"></span>Blank</span></div></div>
-        <div style="display:grid;grid-template-columns:80px minmax(0,1fr) 54px 60px 46px;gap:10px;font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)"><span>Language</span><span></span><span style="text-align:right">Files</span><span style="text-align:right">Lines</span><span style="text-align:right">Cmt %</span></div>
+        <div style="display:flex;justify-content:space-between;align-items:center"><MetricTip data-test="inv-panel-title" metric="total_lines" style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Lines by Language</MetricTip>
+          <div data-test="inv-legend" style="display:flex;gap:10px;font-size:.62rem;color:var(--om-text-muted)"><span style="display:flex;align-items:center;gap:4px"><span style="width:8px;height:8px;border-radius:2px;background:var(--om-blue)"></span><MetricTip metric="lines_of_code">Code</MetricTip></span><span style="display:flex;align-items:center;gap:4px"><span style="width:8px;height:8px;border-radius:2px;background:var(--om-mint-deep)"></span><MetricTip metric="comment_lines">Comments</MetricTip></span><span style="display:flex;align-items:center;gap:4px"><span style="width:8px;height:8px;border-radius:2px;background:var(--om-gray-500)"></span><MetricTip metric="blank_lines">Blank</MetricTip></span></div></div>
+        <div data-test="inv-lang-head" style="display:grid;grid-template-columns:80px minmax(0,1fr) 54px 60px 46px;gap:10px;font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)"><span>Language</span><span></span><MetricTip metric="file_count" style="text-align:right">Files</MetricTip><MetricTip metric="total_lines" style="text-align:right">Lines</MetricTip><MetricTip metric="comment_share" style="text-align:right">Cmt %</MetricTip></div>
         <div v-for="l in langs" :key="l.id" style="display:grid;grid-template-columns:80px minmax(0,1fr) 54px 60px 46px;gap:10px;align-items:center;font-size:.72rem">
           <span style="display:flex;align-items:center;gap:6px;color:var(--om-text-strong);min-width:0"><span :style="{ width: '6px', height: '6px', borderRadius: '2px', background: l.col, flexShrink: 0 }"></span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ l.l }}</span></span>
           <div style="display:flex;height:8px;border-radius:2px;overflow:hidden;background:var(--om-inset)"><span :style="{ width: l.cw, background: 'var(--om-blue)' }"></span><span :style="{ width: l.mw, background: 'var(--om-mint-deep)' }"></span><span :style="{ width: l.bw, background: 'var(--om-gray-500)' }"></span></div>
@@ -204,9 +207,9 @@ const folders = computed(() => {
           <button v-for="t in inv.ltabs" :key="t.k" @click="t.pick" :style="{ display: 'flex', alignItems: 'center', gap: '5px', border: 'none', background: 'transparent', fontFamily: 'inherit', fontSize: '.72rem', fontWeight: 500, padding: '7px 8px 6px', cursor: 'pointer', color: t.fg, borderBottom: '2px solid ' + t.bd, marginBottom: '-1px', whiteSpace: 'nowrap' }">{{ t.l }}<span :style="{ width: '5px', height: '5px', borderRadius: '50%', background: t.dot }"></span></button>
         </div>
         <div style="padding:12px 16px;display:flex;flex-direction:column;gap:10px">
-          <div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Language Units · {{ inv.ulabel }}</span><span v-if="inv.note" style="font-size:.64rem;color:var(--om-text-muted)">{{ inv.note }}</span></div>
+          <div style="display:flex;justify-content:space-between;align-items:center"><MetricTip data-test="inv-panel-title" metric="symbol_counts" style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Language Units · {{ inv.ulabel }}</MetricTip><span v-if="inv.note" style="font-size:.64rem;color:var(--om-text-muted)">{{ inv.note }}</span></div>
           <div data-test="units" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 12px">
-            <div v-for="u in inv.units" :key="u.k" style="display:flex;flex-direction:column;gap:1px;min-width:0"><span style="font-size:.6rem;color:var(--om-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ u.k }}</span><span :title="u.tip || undefined" :style="{ fontFamily: 'var(--font-mono)', fontSize: '.95rem', color: u.fg, cursor: u.tip ? 'help' : 'default' }">{{ u.v }}</span></div>
+            <div v-for="u in inv.units" :key="u.k" style="display:flex;flex-direction:column;gap:1px;min-width:0"><MetricTip metric="symbol_counts" :value="u.tip ? null : u.v" style="font-size:.6rem;color:var(--om-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ u.k }}</MetricTip><span :title="u.tip || undefined" :style="{ fontFamily: 'var(--font-mono)', fontSize: '.95rem', color: u.fg, cursor: u.tip ? 'help' : 'default' }">{{ u.v }}</span></div>
           </div>
           <span style="font-size:.62rem;color:var(--om-text-muted)">Counted from symbol kinds in the syntax tree; hover a dash for units that aren't measured. Dots mark languages found in this repo.</span>
         </div>
@@ -214,24 +217,24 @@ const folders = computed(() => {
     </div>
     <div style="flex-shrink:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);gap:14px">
       <div style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:12px 16px 14px;display:flex;flex-direction:column;gap:10px;min-width:0">
-        <span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">File Size Distribution</span>
+        <MetricTip data-test="inv-panel-title" metric="file_size_distribution" style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">File Size Distribution</MetricTip>
         <div style="display:flex;gap:16px">
-          <div style="display:flex;flex-direction:column"><span style="font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Median</span><span style="font-family:var(--font-mono);font-size:1.05rem;color:var(--om-text-strong)">{{ dist.median }}</span></div>
-          <div style="display:flex;flex-direction:column"><span style="font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">P90</span><span style="font-family:var(--font-mono);font-size:1.05rem;color:var(--om-text-strong)">{{ dist.p90 }}</span></div>
-          <div style="display:flex;flex-direction:column"><span style="font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Max</span><span style="font-family:var(--font-mono);font-size:1.05rem;color:var(--om-warning)">{{ dist.max }}</span></div>
-          <div style="display:flex;flex-direction:column;margin-left:auto;text-align:right"><span style="font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Fn median / P90</span><span :title="NOT_MEASURED" style="font-family:var(--font-mono);font-size:1.05rem;color:var(--om-text-muted);cursor:help">—</span></div>
+          <div data-test="inv-dist-stat" style="display:flex;flex-direction:column"><MetricTip metric="file_size_distribution" :value="dist.median" style="font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Median</MetricTip><span style="font-family:var(--font-mono);font-size:1.05rem;color:var(--om-text-strong)">{{ dist.median }}</span></div>
+          <div data-test="inv-dist-stat" style="display:flex;flex-direction:column"><MetricTip metric="file_size_distribution" :value="dist.p90" style="font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">P90</MetricTip><span style="font-family:var(--font-mono);font-size:1.05rem;color:var(--om-text-strong)">{{ dist.p90 }}</span></div>
+          <div data-test="inv-dist-stat" style="display:flex;flex-direction:column"><MetricTip metric="file_size_distribution" :value="dist.max" style="font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Max</MetricTip><span style="font-family:var(--font-mono);font-size:1.05rem;color:var(--om-warning)">{{ dist.max }}</span></div>
+          <div data-test="inv-dist-stat" style="display:flex;flex-direction:column;margin-left:auto;text-align:right"><MetricTip metric="function_length" style="font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Fn median / P90</MetricTip><span :title="NOT_MEASURED" style="font-family:var(--font-mono);font-size:1.05rem;color:var(--om-text-muted);cursor:help">—</span></div>
         </div>
         <div style="height:80px;display:flex;align-items:flex-end;gap:5px;border-bottom:1px solid var(--om-border)">
           <div v-for="b in dist.fhist" :key="b.l" style="flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:2px"><span style="font-family:var(--font-mono);font-size:.56rem;color:var(--om-text-value)">{{ b.n }}</span><div :style="{ width: '100%', height: b.h, minHeight: '2px', background: b.bg, borderRadius: '2px 2px 0 0' }"></div></div>
         </div>
         <div style="display:flex;gap:5px"><span v-for="b in dist.fhist" :key="b.l" style="flex:1;text-align:center;font-family:var(--font-mono);font-size:.56rem;color:var(--om-text-muted)">{{ b.l }}</span></div>
-        <span style="font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);margin-top:4px">Where size concentrates</span>
+        <MetricTip data-test="inv-panel-title" metric="size_concentration" :value="dist.has ? dist.topPct : null" style="font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);margin-top:4px">Where size concentrates</MetricTip>
         <div style="display:flex;height:14px;border-radius:3px;overflow:hidden;gap:1px"><span title="Largest 10% of files" :style="{ width: dist.topW, background: 'var(--om-danger)' }"></span><span title="Remaining 90%" style="flex:1;background:var(--om-gray-500)"></span></div>
         <span v-if="dist.has" style="font-size:.7rem;color:var(--om-text);line-height:1.45">The largest <b style="font-weight:600">10% of files</b> ({{ dist.topFiles }}) hold <span style="font-family:var(--font-mono);color:var(--om-text-strong)">{{ dist.topPct }}</span> of the lines; the {{ dist.half }} largest alone hold half.</span>
         <span v-else style="font-size:.7rem;color:var(--om-text-muted);line-height:1.45">No source files extracted yet.</span>
       </div>
       <div style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:12px 16px 14px;display:flex;flex-direction:column;gap:7px;min-width:0">
-        <span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Largest Files</span>
+        <MetricTip data-test="inv-panel-title" metric="total_lines" style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Largest Files</MetricTip>
         <div v-for="f in bigFiles" :key="f.p" @click="f.open" :title="f.p" style="display:flex;flex-direction:column;gap:3px;cursor:pointer">
           <div style="display:flex;justify-content:space-between;gap:8px;font-family:var(--font-mono);font-size:.7rem"><span style="color:var(--om-text-value);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ f.p }}</span><span style="color:var(--om-text-strong)">{{ f.n }}</span></div>
           <div style="height:4px;border-radius:2px;background:var(--om-inset);overflow:hidden"><div :style="{ height: '100%', width: f.w, background: 'var(--om-blue)' }"></div></div>
@@ -239,7 +242,7 @@ const folders = computed(() => {
         <div v-if="bigFiles.length === 0" style="padding:12px 0;font-size:.74rem;color:var(--om-text-muted);text-align:center">No source files extracted yet.</div>
       </div>
       <div style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:12px 16px 14px;display:flex;flex-direction:column;gap:7px;min-width:0">
-        <span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Largest Functions · Lines</span>
+        <MetricTip data-test="inv-panel-title" metric="function_length" style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Largest Functions · Lines</MetricTip>
         <div v-for="f in bigFns" :key="f.id" @click="f.open" :title="f.tip" style="display:flex;flex-direction:column;gap:3px;cursor:pointer">
           <div style="display:flex;justify-content:space-between;gap:8px;font-family:var(--font-mono);font-size:.7rem"><span style="color:var(--om-text-value);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ f.name }}</span><span style="color:var(--om-text-strong)">{{ f.n }}</span></div>
           <div style="height:4px;border-radius:2px;background:var(--om-inset);overflow:hidden"><div :style="{ height: '100%', width: f.w, background: 'var(--om-mint-deep)' }"></div></div>
@@ -248,7 +251,7 @@ const folders = computed(() => {
       </div>
     </div>
     <div style="flex-shrink:0;background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;overflow:hidden">
-      <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px 8px"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Lines by Folder</span><span style="font-size:.62rem;color:var(--om-text-muted)">total lines per folder</span></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px 8px"><MetricTip data-test="inv-panel-title" metric="total_lines" style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Lines by Folder</MetricTip><span style="font-size:.62rem;color:var(--om-text-muted)">total lines per folder</span></div>
       <div v-for="f in folders" :key="f.p" style="display:grid;grid-template-columns:150px minmax(0,1fr) 54px 70px;gap:12px;align-items:center;padding:5px 16px;border-top:1px solid var(--om-white-04);font-size:.72rem">
         <span style="font-family:var(--font-mono);color:var(--om-text-value);overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="f.p">{{ f.p }}</span>
         <div style="display:flex;height:8px;border-radius:2px;overflow:hidden;background:var(--om-inset)"><span :style="{ width: f.cw, background: 'var(--om-blue)' }"></span></div>

@@ -9,7 +9,8 @@ const warned = new Set();
 // (src/shared/help/metrics.json, read through glossary.js so the tooltip,
 // the help panel and the help chatbot never disagree).
 //
-// Layout (epic 21 §6): name (bold), short text, a muted "Computed from …"
+// Layout (epic 21 §6): name (bold), short text, an optional screen `note`
+// (HELP-004: e.g. the health score's weights_version), a muted "Computed from …"
 // line, the band of the current `value` when the glossary colours the
 // metric, and "More in help ›". The link emits `open-help` (metric id) and
 // sends the window-wide OPEN_HELP_EVENT (lib/helpEvents.js) that the help
@@ -28,6 +29,11 @@ const props = defineProps({
   /** The value shown next to the anchor, for the band line. */
   value: { type: [Number, String], default: null },
   placement: { type: String, default: 'top' },
+  /**
+   * Screen-specific context shown as a muted line under the glossary text
+   * (HELP-004), e.g. the health score's provisional / weights_version line.
+   */
+  note: { type: String, default: '' },
 });
 const emit = defineEmits(['open-help']);
 
@@ -75,9 +81,11 @@ function openHelp() {
   <OmTooltip v-if="entry" :placement="placement">
     <slot>{{ entry.name }}</slot>
     <template #content>
-      <span class="om-metric-tip">
+      <!-- click.stop: tips sit inside clickable rows; using the tooltip must not trigger the row. -->
+      <span class="om-metric-tip" @click.stop>
         <strong class="om-metric-tip__name">{{ entry.name }}</strong>
         <span class="om-metric-tip__short">{{ entry.short }}</span>
+        <span v-if="note" class="om-metric-tip__note">{{ note }}</span>
         <span v-if="computedFrom" class="om-metric-tip__computed">Computed from {{ computedFrom }}</span>
         <span v-if="band" class="om-metric-tip__band">Current value {{ props.value }}: <span :class="['om-badge', 'om-badge--flag', 'om-tone-' + (band.tone || 'neutral')]">{{ band.label }}</span></span>
         <button type="button" class="om-metric-tip__more" @click="openHelp">More in help ›</button>

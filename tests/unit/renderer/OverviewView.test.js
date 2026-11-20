@@ -16,6 +16,7 @@ import { useInsightStore } from '../../../src/renderer/stores/insightStore.js';
 import { useRepoStore } from '../../../src/renderer/stores/repoStore.js';
 import { WORKER_MSG } from '../../../src/shared/ipcChannels.js';
 import * as data from '../../../src/renderer/data/insightData.js';
+import { labelIds, tips, tipFor, tipText, expectScreenTips } from './metricTipAssertions.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const SHA = 'c0ffee1'.padEnd(40, '0');
@@ -144,7 +145,9 @@ describe('OverviewView', () => {
     expect(h.find('[data-test="ov-score"]').text()).toBe('66');
     expect(h.find('.om-badge').text()).toBe('FAIR');
     expect(h.find('.om-badge').classes()).toContain('om-tone-yellow');
-    const tip = h.find('[data-test="ov-score"]').attributes('title');
+    // HELP-004: the provisional / weights_version line moved from the native
+    // title into the score's MetricTip.
+    const tip = tipText(wrapper, h.find('[data-test="ov-score"]'));
     expect(tip).toMatch(/provisional/i);
     expect(tip).toContain('provisional-1');
     const rows = h.findAll('[data-test="ov-subscore"]');
@@ -284,7 +287,8 @@ describe('OverviewView', () => {
     await flushPromises();
     const sec = panel(wrapper, 'health').findAll('[data-test="ov-subscore"]').find((r) => r.text().includes('Secrets'));
     expect(sec.text()).toContain('Not analysed');
-    expect(sec.text()).not.toContain('100');
+    // The value cell, not the row: the row also holds the glossary tooltip (HELP-004).
+    expect(sec.find('[data-test="ov-subscore-value"]').text()).toBe('Not analysed');
     wrapper.unmount();
   });
 
@@ -458,5 +462,92 @@ describe('OverviewView', () => {
     await expect(data.fetchOverview()).resolves.toBeNull();
     await expect(data.fetchRisks()).resolves.toBeNull();
     await expect(data.fetchTopHotspots()).resolves.toBeNull();
+  });
+});
+
+// HELP-004 (FR-148): every metric label, sub-score and score on Overview
+// carries a MetricTip with its glossary id and, where shown, the value. A new
+// summary cell or sub-score without one shows up as null below and fails.
+describe('OverviewView metric tooltips (HELP-004)', () => {
+  const REAL_SUBSCORES = [
+    ['complexity', 'Complexity', 81, 'green'], ['churn_concentration', 'Churn concentration', 62, 'yellow'],
+    ['ownership', 'Ownership / bus factor', 40, 'red'], ['structure', 'Structure', 100, 'green'],
+    ['quality', 'Quality', 70, 'green'], ['dependencies', 'Dependencies', 90, 'green'], ['secrets', 'Secrets', null, 'neutral'],
+  ].map(([key, label, score, tone]) => ({ key, label, status: score === null ? 'not_analysed' : 'analysed', score, weight: 1, tone, detail: null }));
+
+  function realBridge() {
+    bridge();
+    const base = window.insight.overview.summary;
+    window.insight.overview.summary = vi.fn(async () => {
+      const o = await base();
+      o.summary.cycles = 2;
+      o.summary.coverage = { testFiles: 41, sourceFiles: 100, untestedFiles: 37, testToSourceRatio: 0.41 };
+      o.subscores = REAL_SUBSCORES.map((s) => ({ ...s }));
+      return o;
+    });
+  }
+
+  afterEach(() => {
+    delete window.insight;
+  });
+
+  it('labels every summary cell with its glossary metric', async () => {
+    realBridge();
+    const { wrapper } = mountView();
+    await flushPromises();
+    expect(labelIds(wrapper, '[data-test="ov-cell"]'))
+      .toEqual(['lines_of_code', 'contributors', 'repo_age', 'commit_count', 'test_to_source_ratio', 'import_cycles']);
+    // The sub-lines that are metrics of their own: the file count and the untested files.
+    expect(labelIds(wrapper, '[data-test="ov-cell-sub"]')).toEqual(['file_count', null, null, null, 'untested_files', null]);
+    const lines = tips(wrapper).find((c) => c.props('metric') === 'lines_of_code');
+    expect(lines.props('value')).toBe(12345);
+    wrapper.unmount();
+  });
+
+  it('labels every sub-score with subscore_<key> and its current score', async () => {
+    realBridge();
+    const { wrapper } = mountView();
+    await flushPromises();
+    expect(labelIds(wrapper, '[data-test="ov-subscore"]')).toEqual(REAL_SUBSCORES.map((s) => `subscore_${s.key}`));
+    const own = tips(wrapper).find((c) => c.props('metric') === 'subscore_ownership');
+    expect(own.props('value')).toBe(40);
+    // The band of the current value (Poor below 55).
+    expect(own.find('.om-metric-tip__band').text()).toContain('Poor');
+    // No native title on the sub-score labels any more.
+    for (const row of wrapper.findAll('[data-test="ov-subscore"]')) expect(row.attributes('title')).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it('puts the health score in a MetricTip that keeps the provisional / weights_version line', async () => {
+    realBridge();
+    const { wrapper } = mountView();
+    await flushPromises();
+    const score = wrapper.find('[data-test="ov-score"]');
+    expect(score.attributes('title')).toBeUndefined();
+    const t = tipFor(wrapper, score);
+    expect(t.props('metric')).toBe('health_score');
+    expect(t.props('value')).toBe(66);
+    const note = t.find('.om-metric-tip__note');
+    expect(note.exists()).toBe(true);
+    expect(note.text()).toMatch(/provisional/i);
+    expect(note.text()).toContain('weights_version provisional-1');
+    expect(t.find('.om-metric-tip__band').text()).toContain('FAIR');
+    // The Provisional label explains itself the same way.
+    const prov = wrapper.find('[data-test="ov-provisional"]');
+    expect(prov.attributes('title')).toBeUndefined();
+    expect(tipText(wrapper, prov)).toContain('weights_version provisional-1');
+    wrapper.unmount();
+  });
+
+  it('shows exactly the Overview glossary metrics, each listed for the overview screen', async () => {
+    realBridge();
+    const { wrapper } = mountView();
+    await flushPromises();
+    expectScreenTips(wrapper, 'overview', [
+      'health_score', ...REAL_SUBSCORES.map((s) => `subscore_${s.key}`),
+      'lines_of_code', 'file_count', 'contributors', 'repo_age', 'commit_count', 'test_to_source_ratio', 'untested_files', 'import_cycles',
+      'churn_x_complexity', 'key_risk_severity',
+    ]);
+    wrapper.unmount();
   });
 });

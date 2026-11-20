@@ -12,6 +12,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import OverviewView from '../../../src/renderer/views/OverviewView.vue';
 import { useInsightStore } from '../../../src/renderer/stores/insightStore.js';
 import { useRepoStore } from '../../../src/renderer/stores/repoStore.js';
+import { tipFor } from './metricTipAssertions.js';
 
 const SHA = 'c0ffee1'.padEnd(40, '0');
 const OCT10 = Date.UTC(2025, 9, 10, 12) / 1000;
@@ -78,6 +79,11 @@ function mountView() {
 }
 
 const t = (w, name) => w.find(`[data-test="ov-${name}"]`);
+const scoreNote = (w) => {
+  const tip = tipFor(w, t(w, 'score'));
+  expect(tip?.props('metric')).toBe('health_score');
+  return tip.props('note');
+};
 const ownershipRow = (w) => w.findAll('[data-test="ov-subscore"]').find((r) => r.text().includes('Ownership / bus factor'));
 
 describe('Overview when single-owner risks are off (OVHS-007)', () => {
@@ -124,7 +130,8 @@ describe('Overview when single-owner risks are off (OVHS-007)', () => {
     bridge();
     const { wrapper } = mountView();
     await flushPromises();
-    const tip = t(wrapper, 'score').attributes('title');
+    // HELP-004: the score tooltip is a MetricTip; the provisional line is its note.
+    const tip = scoreNote(wrapper);
     expect(tip).toMatch(/Ownership \/ bus factor/);
     expect(tip).toMatch(/not counted/i);
     wrapper.unmount();
@@ -140,7 +147,7 @@ describe('Overview when single-owner risks are off (OVHS-007)', () => {
     expect(row.find('[data-test="ov-subscore-off-link"]').exists()).toBe(false);
     expect(t(wrapper, 'risks').text()).toContain('Single owner for src/b.js');
     expect(t(wrapper, 'risks').text()).toContain('1 critical · 1 warning · 0 info');
-    expect(t(wrapper, 'score').attributes('title')).not.toMatch(/not counted/i);
+    expect(scoreNote(wrapper)).not.toMatch(/not counted/i);
     wrapper.unmount();
   });
 

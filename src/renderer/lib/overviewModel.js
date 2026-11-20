@@ -52,6 +52,8 @@ export function languageSegments(languages) {
  * commit's import-cycle count (epic 6 FR-041) when the summary carries it and
  * the structure signal was analysed (`structureAnalysed` false = Transform
  * wrote no module graph, so 0 would be misleading).
+ * Each cell names its glossary id (`metric`, `value` for the tooltip) and,
+ * where the sub-line is a metric of its own, `subMetric` (HELP-004).
  * @param {object} summary
  * @param {{structureAnalysed?: boolean}} [options]
  */
@@ -65,19 +67,19 @@ export function summaryCells(summary, { structureAnalysed } = {}) {
   const age = formatRepoAge(s.ageDays);
   const since = monthYear(s.firstCommitAt);
   return [
-    { k: 'Lines', v: isNum(s.loc) ? num(s.loc) : DASH, sub: isNum(s.files) ? `${num(s.files)} files` : '' },
-    { k: 'Contributors', ...(history ? { v: num(s.contributors ?? 0), sub: `${num(s.activeContributors ?? 0)} active · 90d` } : noHistory) },
-    { k: 'Age', ...(history && age ? { v: age, sub: since ? `since ${since}` : '' } : noHistory) },
-    { k: 'Commits', ...(history ? { v: num(s.commits), sub: 'reachable from HEAD' } : noHistory) },
-    { k: 'Coverage', ...coverageCell(s.coverage) },
-    { k: 'Cycles', ...cycles },
+    { k: 'Lines', metric: 'lines_of_code', value: isNum(s.loc) ? s.loc : null, v: isNum(s.loc) ? num(s.loc) : DASH, sub: isNum(s.files) ? `${num(s.files)} files` : '', subMetric: isNum(s.files) ? 'file_count' : null },
+    { k: 'Contributors', metric: 'contributors', value: history ? s.contributors ?? 0 : null, ...(history ? { v: num(s.contributors ?? 0), sub: `${num(s.activeContributors ?? 0)} active · 90d` } : noHistory) },
+    { k: 'Age', metric: 'repo_age', value: null, ...(history && age ? { v: age, sub: since ? `since ${since}` : '' } : noHistory) },
+    { k: 'Commits', metric: 'commit_count', value: history ? s.commits : null, ...(history ? { v: num(s.commits), sub: 'reachable from HEAD' } : noHistory) },
+    { k: 'Coverage', metric: 'test_to_source_ratio', value: null, ...coverageCell(s.coverage) },
+    { k: 'Cycles', metric: 'import_cycles', value: cycles.na ? null : s.cycles, ...cycles },
   ];
 }
 
 function coverageCell(c) {
   if (!c || !isNum(c.testToSourceRatio) || !isNum(c.untestedFiles) || !(c.sourceFiles > 0)) return { v: NOT_ANALYSED, sub: '', na: true };
   const n = c.untestedFiles;
-  return { v: c.testToSourceRatio.toFixed(2), sub: `test:source · ${num(n)} untested ${n === 1 ? 'file' : 'files'}` };
+  return { value: c.testToSourceRatio, v: c.testToSourceRatio.toFixed(2), subMetric: 'untested_files', sub: `test:source · ${num(n)} untested ${n === 1 ? 'file' : 'files'}` };
 }
 
 /** OVHS-007 (FR-150): the ownership sub-score row when single-owner risks are not counted. */
@@ -109,7 +111,8 @@ const SUBSCORE_LINKS = Object.freeze({
 });
 
 /**
- * Sub-score bars: { key, label, analysed, v, w, fg, link }; not-analysed rows
+ * Sub-score bars: { key, label, metric, value, analysed, v, w, fg, link }
+ * (`metric` the glossary id subscore_<key>, HELP-004); not-analysed rows
  * say so (a dependency sub-score with every package not_checked is not
  * written, so it shows Not analysed, never 100; likewise the secret
  * sub-score when the secret scan was off). `link` is null for bars that
@@ -136,6 +139,8 @@ export function subscoreRows(subscores, { ownershipOff = false } = {}) {
     return {
       key: s.key,
       label: s.label ?? s.key,
+      metric: `subscore_${s.key}`,
+      value: analysed ? s.score : null,
       analysed,
       v: analysed ? String(Math.round(s.score)) : NOT_ANALYSED,
       w: analysed ? `${Math.max(0, Math.min(100, s.score))}%` : '0%',

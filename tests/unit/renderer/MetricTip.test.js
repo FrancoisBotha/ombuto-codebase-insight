@@ -96,6 +96,35 @@ describe('MetricTip.vue', () => {
     expect(String(warn.mock.calls[0][0])).toContain('no_such_metric_xyz');
   });
 
+  // HELP-004: screen-specific context (the health score's provisional /
+  // weights_version line, the fix-commit keywords) rides along as a note.
+  it('shows a screen-specific note line when given one, and none otherwise', () => {
+    wrapper = mountMetric({ metric: 'health_score', value: 85, note: 'weights_version provisional-1' });
+    const note = tip(wrapper).find('.om-metric-tip__note');
+    expect(note.exists()).toBe(true);
+    expect(note.text()).toBe('weights_version provisional-1');
+    wrapper.unmount();
+    wrapper = mountMetric({ metric: 'health_score', value: 85 });
+    expect(tip(wrapper).find('.om-metric-tip__note').exists()).toBe(false);
+  });
+
+  // HELP-004: tips sit inside clickable rows (sub-score bars, co-change rows);
+  // using the tooltip must not trigger the row.
+  it('does not let clicks inside the tooltip reach the surrounding row', async () => {
+    const onRow = vi.fn();
+    const Host = {
+      components: { MetricTip },
+      setup: () => ({ onRow }),
+      template: '<div class="row" @click="onRow"><MetricTip metric="health_score"><span class="anchor">85</span></MetricTip></div>',
+    };
+    wrapper = mount(Host, { attachTo: document.body });
+    await wrapper.find('.om-metric-tip__more').trigger('click');
+    await wrapper.find('.om-metric-tip__short').trigger('click');
+    expect(onRow).not.toHaveBeenCalled();
+    await wrapper.find('.anchor').trigger('click');
+    expect(onRow).toHaveBeenCalledTimes(1);
+  });
+
   it('never throws for a missing or non-string metric id', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     expect(() => { wrapper = mountMetric({ metric: undefined }); }).not.toThrow();
