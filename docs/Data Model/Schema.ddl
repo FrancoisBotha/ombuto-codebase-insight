@@ -213,6 +213,46 @@ CREATE TABLE raw_route (
 CREATE INDEX ix_raw_route_blob ON raw_route(blob_sha);
 CREATE INDEX ix_raw_route_handler ON raw_route(handler_symbol_id);
 
+-- State machines a blob declares (STAPI-001, epic 20 FR-136), read from
+-- literal definitions only: XState createMachine / setup(...).createMachine /
+-- Machine (TS, JS, TSX; Machine only when the file imports xstate) and Python
+-- `transitions` Machine(...) and its extension classes (only when the file
+-- imports transitions). name is the XState `id` or the transitions `name=`;
+-- otherwise the model class (`self.machine = Machine(model=self, ...)`), the
+-- variable the machine is assigned to, or `machine@L<line>`. Parts built
+-- from non-literal values (variables, spreads, calls, computed keys) are
+-- skipped; a machine whose whole config is not a literal is not recorded.
+-- Rules in src/worker/parse/stateMachines/.
+CREATE TABLE raw_state_machine (
+    id              INTEGER PRIMARY KEY,
+    blob_sha        TEXT NOT NULL REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,
+    kind            TEXT NOT NULL,          -- xstate | transitions
+    name            TEXT NOT NULL,          -- machine id / name (see above)
+    initial_state   TEXT,                   -- NULL = not declared or not a literal
+    state_names     TEXT NOT NULL,          -- JSON array in source order; nested XState states as dotted paths (`red.walk`)
+    line            INTEGER NOT NULL        -- line of the createMachine / Machine call
+);
+CREATE INDEX ix_raw_state_machine_blob ON raw_state_machine(blob_sha);
+
+-- One row per event, source and target of a declared machine. XState: each
+-- `on` entry (string target, { target }, or an array of guarded
+-- alternatives, one row each); targets resolved to dotted paths (sibling,
+-- `.child`, `#id`); a root-level `on` has source '*'. transitions: each
+-- [trigger, source, dest] list or { trigger, source, dest } dict / dict(...);
+-- a list of sources gives one row per source, source '*' is kept as '*',
+-- dest '=' becomes the source.
+CREATE TABLE raw_state_transition (
+    id              INTEGER PRIMARY KEY,
+    machine_id      INTEGER NOT NULL REFERENCES raw_state_machine(id) ON DELETE CASCADE,
+    blob_sha        TEXT NOT NULL REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,
+    event           TEXT NOT NULL,          -- XState event type / transitions trigger
+    source_state    TEXT NOT NULL,          -- dotted state path, or '*' = any state
+    target_state    TEXT,                   -- dotted state path; NULL = targetless (XState) or internal (dest None)
+    line            INTEGER NOT NULL        -- line of the event key or of the list / dict entry
+);
+CREATE INDEX ix_raw_state_transition_machine ON raw_state_transition(machine_id);
+CREATE INDEX ix_raw_state_transition_blob ON raw_state_transition(blob_sha);
+
 -- Raw complexity inputs per function/method symbol, counted from the AST so the
 -- transform stage never re-parses. The per-language node lists are documented
 -- in src/worker/parse/languages/.

@@ -183,6 +183,24 @@ describe('Schema.ddl', () => {
     expect(fks).toEqual(['raw_blob', 'raw_symbol']);
   });
 
+  it('has raw_state_machine and raw_state_transition keyed by blob, referencing only raw_* (STAPI-001)', () => {
+    const colsOf = (t) => db.prepare(`PRAGMA table_info(${t})`).all();
+    const fksOf = (t) => db.prepare(`PRAGMA foreign_key_list(${t})`).all().map((f) => f.table).sort();
+    const machine = colsOf('raw_state_machine');
+    expect(machine.map((c) => c.name)).toEqual(['id', 'blob_sha', 'kind', 'name', 'initial_state', 'state_names', 'line']);
+    const m = Object.fromEntries(machine.map((c) => [c.name, c]));
+    expect(m.initial_state.notnull).toBe(0);
+    for (const c of ['blob_sha', 'kind', 'name', 'state_names', 'line']) expect(m[c].notnull, c).toBe(1);
+    expect(fksOf('raw_state_machine')).toEqual(['raw_blob']);
+
+    const transition = colsOf('raw_state_transition');
+    expect(transition.map((c) => c.name)).toEqual(['id', 'machine_id', 'blob_sha', 'event', 'source_state', 'target_state', 'line']);
+    const t = Object.fromEntries(transition.map((c) => [c.name, c]));
+    expect(t.target_state.notnull).toBe(0);
+    for (const c of ['machine_id', 'blob_sha', 'event', 'source_state', 'line']) expect(t[c].notnull, c).toBe(1);
+    expect(fksOf('raw_state_transition')).toEqual(['raw_blob', 'raw_state_machine']);
+  });
+
   it('stores AI-assisted diagrams in ai_diagram and ai_diagram_citation, shaped like ai_citation (AIDIAG-002)', () => {
     const colsOf = (t) => db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
     const fksOf = (t) => db.prepare(`PRAGMA foreign_key_list(${t})`).all().map((f) => f.table).sort();

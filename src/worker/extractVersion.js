@@ -20,9 +20,11 @@
 //     so it was reused rather than bumped again).
 // 7 = HTTP routes for Express, Fastify and NestJS in raw_route (CALLG-004).
 // 8 = HTTP routes for Spring, ASP.NET Core, FastAPI and Flask (CALLG-005).
+// 9 = declared state machines (XState, Python transitions) in
+//     raw_state_machine / raw_state_transition (STAPI-001).
 
 /** Version of what the extract stages write. Bump to force a full re-parse. */
-export const EXTRACT_VERSION = 8;
+export const EXTRACT_VERSION = 9;
 
 /** schema_meta key holding the version the database was last analysed with. */
 export const EXTRACT_VERSION_KEY = 'extract_version';

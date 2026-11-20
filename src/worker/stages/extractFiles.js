@@ -20,7 +20,11 @@
 //      blob declares to raw_route (Express, Fastify and NestJS in TS/JS/TSX,
 //      CALLG-004; Spring, ASP.NET Core, FastAPI and Flask, CALLG-005;
 //      method, full path with same-file prefixes, handler symbol or handler
-//      source text, line; src/worker/parse/routes/) (CALLG-004, FR-130).
+//      source text, line; src/worker/parse/routes/) (CALLG-004, FR-130),
+//      and the state machines it declares to raw_state_machine and
+//      raw_state_transition (XState in TS/JS/TSX, Python transitions; kind,
+//      name, initial state, dotted state names, event / source / target /
+//      line; src/worker/parse/stateMachines/) (STAPI-001, FR-136).
 //      parse_status becomes `parsed`,
 //      `skipped` (binary, generated, or no extractor for the language) or
 //      `error` (grammar unavailable, syntax error, or the extractor threw)
@@ -55,7 +59,7 @@
 // Incremental extraction (epic 14 FR-087, TREND-001): a blob whose sha is
 // already in raw_blob is neither read with cat-file nor parsed again. Its
 // content is immutable, so its raw_blob, raw_blob_content, raw_symbol,
-// raw_function, raw_type_ref, raw_call, raw_route, raw_import, raw_fingerprint, raw_todo, raw_sql_statement,
+// raw_function, raw_type_ref, raw_call, raw_route, raw_state_machine, raw_state_transition, raw_import, raw_fingerprint, raw_todo, raw_sql_statement,
 // raw_infra_node and raw_infra_link rows still hold; the
 // new commit reuses them through its raw_tree_entry rows, and they count
 // towards rows_written exactly as a fresh parse would, so the figure matches a
@@ -209,7 +213,7 @@ export function planBatches(blobs, budgetBytes = DEFAULT_BATCH_BYTES) {
  * @returns {{status: 'parsed'|'skipped'|'error', error: string|null, symbols: Array<object>, imports: Array<object>}}
  */
 function parseBlob({ text, language, isBinary, isGenerated: isGen, quality }, { grammars, extractors, importExtractors }) {
-  const empty = { symbols: [], imports: [], fingerprints: [], todos: [], routes: [] };
+  const empty = { symbols: [], imports: [], fingerprints: [], todos: [], routes: [], stateMachines: [] };
   if (isBinary || isGen || !language) return { status: 'skipped', error: null, ...empty };
   try {
     return parseSource({ language, text, grammars, extractors, importExtractors, quality });
@@ -222,7 +226,7 @@ function parseBlob({ text, language, isBinary, isGenerated: isGen, quality }, { 
 /**
  * Runs the Extract files stage for `ctx.commitSha` inside the transaction the
  * stage runner opened. Returns the number of rows written (tree entries +
- * blobs + content rows + symbols + functions + type references + call sites + routes + imports + fingerprints +
+ * blobs + content rows + symbols + functions + type references + call sites + routes + state machines and transitions + imports + fingerprints +
  * todos + SQL statements + infrastructure nodes and links; fingerprint and TODO rows kept from an earlier run count too, so the
  * figure is stable across re-runs).
  *
@@ -286,6 +290,14 @@ export function runExtractFiles(ctx, deps = {}) {
     insertRoute: db.prepare(`
       INSERT INTO raw_route (blob_sha, framework, method, path, handler_symbol_id, handler_text, line)
       VALUES (@blobSha, @framework, @method, @path, @handlerSymbolId, @handlerText, @line)`),
+    // State machines are replaced wholesale per blob (raw_state_transition cascades).
+    deleteStateMachines: db.prepare('DELETE FROM raw_state_machine WHERE blob_sha = ?'),
+    insertStateMachine: db.prepare(`
+      INSERT INTO raw_state_machine (blob_sha, kind, name, initial_state, state_names, line)
+      VALUES (@blobSha, @kind, @name, @initialState, @stateNames, @line)`),
+    insertStateTransition: db.prepare(`
+      INSERT INTO raw_state_transition (machine_id, blob_sha, event, source_state, target_state, line)
+      VALUES (@machineId, @blobSha, @event, @source, @target, @line)`),
     insertFunction: db.prepare(`
       INSERT INTO raw_function (symbol_id, blob_sha, param_count, line_count, decision_points, max_nesting, nesting_weight, cognitive)
       VALUES (@symbolId, @blobSha, @paramCount, @lineCount, @decisionPoints, @maxNesting, @nestingWeight, @cognitive)`),
@@ -324,6 +336,8 @@ export function runExtractFiles(ctx, deps = {}) {
         + (SELECT count(*) FROM raw_type_ref WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_call WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_route WHERE blob_sha = @sha)
+        + (SELECT count(*) FROM raw_state_machine WHERE blob_sha = @sha)
+        + (SELECT count(*) FROM raw_state_transition WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_import WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_fingerprint WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_todo WHERE blob_sha = @sha)
@@ -407,6 +421,28 @@ export function runExtractFiles(ctx, deps = {}) {
         n++;
       }
     });
+    return n;
+  };
+
+  /** Replaces a blob's state machines and their transitions and returns the row count. */
+  const writeStateMachines = (blobSha, machines) => {
+    q.deleteStateMachines.run(blobSha);
+    let n = 0;
+    for (const m of machines) {
+      const machineId = q.insertStateMachine.run({
+        blobSha,
+        kind: m.kind,
+        name: m.name,
+        initialState: m.initialState ?? null,
+        stateNames: JSON.stringify(m.states ?? []),
+        line: m.line,
+      }).lastInsertRowid;
+      n++;
+      for (const t of m.transitions ?? []) {
+        q.insertStateTransition.run({ machineId, blobSha, event: t.event, source: t.source, target: t.target ?? null, line: t.line });
+        n++;
+      }
+    }
     return n;
   };
 
@@ -575,6 +611,7 @@ export function runExtractFiles(ctx, deps = {}) {
         rows++;
       }
       rows += writeSymbols(b.sha, parsed.symbols, parsed.routes ?? []);
+      rows += writeStateMachines(b.sha, parsed.stateMachines ?? []);
       rows += writeImports(b.sha, parsed.imports ?? []);
       rows += writeSqlStatements(b.sha, language, text);
       rows += writeInfra(b.sha, b.paths, text);
