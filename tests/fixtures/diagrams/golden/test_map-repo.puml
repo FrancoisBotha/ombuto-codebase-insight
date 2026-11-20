@@ -1,0 +1,21 @@
+@startuml
+title Test map
+' note: 4 of 7 source files have a test <U+0028>57<U+0025><U+0029>
+' note: 2 not analysed <U+0028>generated or vendored<U+0029>
+' note: <U+0022>Has a test<U+0022> means a test file maps to it by name or import, not line coverage
+' note: 3 test-only modules not shown
+left to right direction
+skinparam componentBackgroundColor<<tested>> #dcfce7
+skinparam componentBorderColor<<tested>> #166534
+skinparam componentBackgroundColor<<partial>> #fff3cd
+skinparam componentBorderColor<<partial>> #856404
+skinparam componentBackgroundColor<<untested>> #fde8ea
+skinparam componentBorderColor<<untested>> #7f1d1d
+skinparam componentBackgroundColor<<not analysed>> #e1e4e8
+skinparam componentBorderColor<<not analysed>> #44546f
+component "lib/vendor, not analysed" as N1 <<not analysed>>
+component "src/auth, 1 of 1 tested" as N2 <<tested>>
+component "src/billing, 1 of 2 tested" as N3 <<partial>>
+component "src/orders, 2 of 3 tested" as N4 <<partial>>
+component "src/util, 0 of 1 tested" as N5 <<untested>>
+@enduml

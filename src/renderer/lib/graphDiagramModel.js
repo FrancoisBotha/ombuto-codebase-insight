@@ -15,6 +15,10 @@
 //                         exact / import, dashed for typed receiver, dotted
 //                         for name only (callDiagramViewModel.js
 //                         CALL_EDGE_DASH), each carrying its call site
+//   test map              (STAPI-005, epic 20 FR-139) files and modules in the
+//                         Code Quality missing-tests tones by status
+//                         (testMapViewModel.js), test links solid for an
+//                         import, dotted for a name match, labelled
 // nodeTarget(node) says what clicking a node opens: a module, a file, a
 // package or a function (null for a group or an external package).
 //
@@ -22,6 +26,7 @@
 // ever rendered by Vue text interpolation and attribute binding. Pure, no I/O.
 import { clip, orthogonalPath } from './boxDiagramModel.js';
 import { CALL_EDGE_DASH, RESOLUTION_LABELS } from './callDiagramViewModel.js';
+import { testMapNodeStyle } from './testMapViewModel.js';
 
 /** Characters of a node label that fit (monospace, the widest elkjs node). */
 export const NODE_LABEL_CHARS = 34;
@@ -103,6 +108,8 @@ function nodeStyle(type, n) {
       if (a.isDev) facts.push('dev only');
       if (Number(a.advisoryCount) > 0) facts.push(s(Number(a.advisoryCount), 'advisory', 'advisories'));
     }
+  } else if (type === 'test_map') {
+    return { badges, ...testMapNodeStyle(n) };
   } else if (type === 'call_graph') {
     if (a.external === true || n?.kind === 'external') {
       tone = 'external';
@@ -149,6 +156,9 @@ function edgeStyle(type, e, focusIds) {
   }
   if (type === 'package_tree') {
     return { ...base, dash: e.kind === 'transitive' ? '4 3' : '' };
+  }
+  if (type === 'test_map') {
+    return { ...base, dash: a.byImport === true ? CALL_EDGE_DASH.solid : CALL_EDGE_DASH.dotted, label: typeof e.label === 'string' ? oneLine(e.label, 24) : '' };
   }
   if (type === 'call_graph') {
     const resolution = typeof a.resolution === 'string' ? a.resolution : e.kind === 'external' ? 'external' : 'name_only';
@@ -236,8 +246,8 @@ export function buildGraphView(model, layout) {
       w: f.width,
       h: f.height,
       tone: st.tone,
-      stroke: STROKE[st.tone] ?? STROKE.default,
-      fill: FILL[st.tone] ?? FILL.default,
+      stroke: st.stroke ?? STROKE[st.tone] ?? STROKE.default,
+      fill: st.fill ?? FILL[st.tone] ?? FILL.default,
       dash: st.dash,
       badges: st.badges,
       isDirect: type === 'package_tree' && n.kind === 'package' ? n.attrs?.isDirect === true : null,
@@ -259,6 +269,8 @@ export function buildGraphView(model, layout) {
       if (Number.isFinite(Number(a.coCommits))) facts.push(`${s(Number(a.coCommits), 'commit')} together`);
       if (st.label) facts.push(`confidence ${st.label}`);
       if (st.noImport) facts.push('no import between them');
+    } else if (type === 'test_map') {
+      facts[0] = `test ${st.label || 'link'}`;
     } else if (type === 'call_graph') {
       facts[0] = RESOLUTION_LABELS[st.resolution] ?? st.resolution;
       if (Number.isFinite(Number(e.weight)) && e.weight !== null) facts.push(s(Number(e.weight), 'call'));

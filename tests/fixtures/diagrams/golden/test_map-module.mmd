@@ -1,0 +1,24 @@
+---
+title: "Test map of src/orders"
+---
+flowchart LR
+  %% note: 2 of 3 source files have a test #40;67#37;#41;
+  %% note: 1 not analysed #40;generated or vendored#41;
+  %% note: #34;Has a test#34; means a test file maps to it by name or import, not line coverage
+  %% note: 1 non-code file not shown
+  n1["src/orders/bundle.min.js"]
+  n2["src/orders/legacy.js"]
+  n3(["src/orders/orders.test.js"])
+  n4["src/orders/repo.js"]
+  n5["src/orders/service.js"]
+  n6(["tests/orders/service.test.js"])
+  n6 -->|"imports"| n4
+  n6 -->|"by name, imports"| n5
+  classDef tested fill:#dcfce7,stroke:#166534
+  class n4,n5 tested
+  classDef untested fill:#fde8ea,stroke:#7f1d1d
+  class n2 untested
+  classDef notanalysed fill:#e1e4e8,stroke:#44546f,stroke-dasharray:4 2
+  class n1 notanalysed
+  classDef test fill:#e6f0ff,stroke:#3451a3
+  class n3,n6 test

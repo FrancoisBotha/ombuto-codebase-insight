@@ -74,6 +74,7 @@ export const TYPE_STAGES = Object.freeze({
   cochange: ['extract_history', 'transform'],
   package_tree: ['deps_secrets'],
   git_graph: ['extract_history'],
+  test_map: ['transform'], // STAPI-005: metric_file.has_test and metric_import_edge
 });
 
 /**

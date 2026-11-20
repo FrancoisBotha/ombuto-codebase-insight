@@ -143,31 +143,41 @@ export function testSubjectOf(testPath) {
 }
 
 /**
- * has_test for every file: 1 or 0 for source files (isSourceFile), NULL for
- * every other file (test, non-code, generated or vendored). See the rules in
- * this module's header.
+ * Every test-to-source link under the rules in this module's header: which
+ * test file maps to which source file by naming convention (byName) and / or
+ * by importing it (byImport). Only non-generated test files link, and only to
+ * source files (isSourceFile). Sorted by test path, then source path. The
+ * test map diagram (epic 20 FR-139) draws these; has_test is 1 exactly for
+ * the source files some link reaches (mapTestsToSources).
  *
  * @param {{files: Array<{path: string, language: string|null, isGenerated?: boolean|number}>,
  *          importEdges?: Array<{fromPath: string, toPath: string}>}} input
- * @returns {Map<string, 0|1|null>}
+ * @returns {Array<{testPath: string, sourcePath: string, byName: boolean, byImport: boolean}>}
  */
-export function mapTestsToSources({ files, importEdges = [] }) {
-  const result = new Map();
+export function testSourceLinks({ files, importEdges = [] }) {
+  const sources = new Set();
   const sourcesByStem = new Map(); // `${family}\0${stem}` -> [{ path, dirs }]
   const tests = [];
   for (const f of files) {
     if (isSourceFile(f)) {
-      result.set(f.path, 0);
+      sources.add(f.path);
       const segments = segmentsOf(f.path);
       const key = `${familyOf(f.language)}\0${baseStem(segments.at(-1)).toLowerCase()}`;
       let list = sourcesByStem.get(key);
       if (!list) sourcesByStem.set(key, (list = []));
       list.push({ path: f.path, dirs: new Set(segments.slice(0, -1).map((d) => d.toLowerCase())) });
-    } else {
-      result.set(f.path, null);
-      if (!f.isGenerated && !isGeneratedPath(f.path) && isTestPath(f.path)) tests.push(f);
+    } else if (!f.isGenerated && !isGeneratedPath(f.path) && isTestPath(f.path)) {
+      tests.push(f);
     }
   }
+
+  const links = new Map(); // `${test}\0${source}` -> link
+  const link = (testPath, sourcePath) => {
+    const key = `${testPath}\0${sourcePath}`;
+    let l = links.get(key);
+    if (!l) links.set(key, (l = { testPath, sourcePath, byName: false, byImport: false }));
+    return l;
+  };
 
   // 1. Naming convention.
   for (const t of tests) {
@@ -176,13 +186,31 @@ export function mapTestsToSources({ files, importEdges = [] }) {
     if (!candidates) continue;
     const scored = candidates.map((c) => ({ path: c.path, score: dirs.filter((d) => c.dirs.has(d)).length }));
     const best = Math.max(...scored.map((s) => s.score));
-    for (const s of scored) if (s.score === best) result.set(s.path, 1);
+    for (const s of scored) if (s.score === best) link(t.path, s.path).byName = true;
   }
 
   // 2. Imported by a test file.
   const testPaths = new Set(tests.map((t) => t.path));
   for (const e of importEdges) {
-    if (testPaths.has(e.fromPath) && result.get(e.toPath) === 0) result.set(e.toPath, 1);
+    if (testPaths.has(e.fromPath) && sources.has(e.toPath)) link(e.fromPath, e.toPath).byImport = true;
   }
+
+  const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  return [...links.values()].sort((a, b) => cmp(a.testPath, b.testPath) || cmp(a.sourcePath, b.sourcePath));
+}
+
+/**
+ * has_test for every file: 1 or 0 for source files (isSourceFile), NULL for
+ * every other file (test, non-code, generated or vendored). See the rules in
+ * this module's header; 1 means some testSourceLinks link reaches the file.
+ *
+ * @param {{files: Array<{path: string, language: string|null, isGenerated?: boolean|number}>,
+ *          importEdges?: Array<{fromPath: string, toPath: string}>}} input
+ * @returns {Map<string, 0|1|null>}
+ */
+export function mapTestsToSources({ files, importEdges = [] }) {
+  const result = new Map();
+  for (const f of files) result.set(f.path, isSourceFile(f) ? 0 : null);
+  for (const l of testSourceLinks({ files, importEdges })) result.set(l.sourcePath, 1);
   return result;
 }

@@ -1,0 +1,21 @@
+---
+title: "Test map"
+---
+flowchart LR
+  %% note: 4 of 7 source files have a test #40;57#37;#41;
+  %% note: 2 not analysed #40;generated or vendored#41;
+  %% note: #34;Has a test#34; means a test file maps to it by name or import, not line coverage
+  %% note: 3 test-only modules not shown
+  n1["lib/vendor, not analysed"]
+  n2["src/auth, 1 of 1 tested"]
+  n3["src/billing, 1 of 2 tested"]
+  n4["src/orders, 2 of 3 tested"]
+  n5["src/util, 0 of 1 tested"]
+  classDef tested fill:#dcfce7,stroke:#166534
+  class n2 tested
+  classDef partial fill:#fff3cd,stroke:#856404
+  class n3,n4 partial
+  classDef untested fill:#fde8ea,stroke:#7f1d1d
+  class n5 untested
+  classDef notanalysed fill:#e1e4e8,stroke:#44546f,stroke-dasharray:4 2
+  class n1 notanalysed

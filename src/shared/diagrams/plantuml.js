@@ -11,6 +11,10 @@
 //   infra, module_graph,      component diagram: one component per box or
 //   import_neighbourhood,     node (volumes as database), edges styled like
 //   cochange, package_tree    the Mermaid flowchart.
+//   test_map                  component diagram (STAPI-005): one component per
+//                             file or module with a <<status>> stereotype
+//                             coloured in the missing-tests tones, test links
+//                             solid (imports) or dotted (by name).
 //   git_graph                 none: PlantUML has no git graph diagram, so
 //                             the caller reports PLANTUML_GIT_REASON.
 //   request_flow              sequence diagram (CALLG-006): participants,
@@ -34,6 +38,9 @@ import {
   noteLabels,
   cleanText,
   graphEdgeStyle,
+  testMapNodeText,
+  TEST_MAP_CLASSES,
+  TEST_MAP_COLOURS,
 } from './diagramText.js';
 import { SEQUENCE_TYPES, isSequenceDiagram, readSequence, sequenceSegments, messageNumber } from './sequenceModel.js';
 
@@ -130,19 +137,34 @@ function classDiagram(model, o) {
 const PLANTUML_ARROWS = { solid: '-->', dotted: '..>', line: '--', 'dotted-line': '..', cycle: '-[#c0392b]->' };
 
 function componentText(model, el) {
+  if (model.type === 'test_map') return testMapNodeText(el);
   if (model.type !== 'package_tree' || el.kind !== 'package') return el.label;
   const version = cleanText(el.attrs?.version);
   return `${cleanText(el.label) || UNNAMED}${version !== '' ? ` ${version}` : ''}${el.attrs?.isDev === true ? ' dev' : ''}`;
 }
 
+/** Test map stereotype per status: 'not analysed' reads better than the class name. */
+const testMapStereotype = (status) => (status === 'not_analysed' ? 'not analysed' : status);
+
 function componentDiagram(model, o) {
   const lines = header(model, o, [o.direction === 'TB' ? 'top to bottom direction' : 'left to right direction']);
   const isInfra = model.type === 'infra';
+  const isTestMap = model.type === 'test_map';
   const elements = uniqueById(sortById(isInfra ? model.boxes : model.nodes));
   const ids = idMap(elements, 'N');
+  if (isTestMap) {
+    const present = new Set(elements.map((el) => el.attrs?.status));
+    for (const [status] of TEST_MAP_CLASSES) {
+      if (!present.has(status)) continue;
+      const c = TEST_MAP_COLOURS[status];
+      const st = testMapStereotype(status);
+      lines.push(`skinparam componentBackgroundColor<<${st}>> ${c.fill}`, `skinparam componentBorderColor<<${st}>> ${c.stroke}`);
+    }
+  }
   for (const el of elements) {
     const keyword = isInfra && el.kind === 'volume' ? 'database' : 'component';
-    lines.push(`${keyword} "${label(componentText(model, el))}" as ${ids.get(el.id)}${isInfra ? stereotype(el.stereotype) : ''}`);
+    const st = isInfra ? stereotype(el.stereotype) : isTestMap ? stereotype(testMapStereotype(el.attrs?.status)) : '';
+    lines.push(`${keyword} "${label(componentText(model, el))}" as ${ids.get(el.id)}${st}`);
   }
   for (const e of edgesBetween(model.edges, ids)) {
     const { style, text } = graphEdgeStyle(model.type, e);

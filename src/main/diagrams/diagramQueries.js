@@ -26,6 +26,12 @@
 // callGroups (call_graph, request_flow) and routes (every detected route:
 // method, path, framework, file, line, scope); getDiagram takes 'call_graph'
 // and 'request_flow' with a function or route scope.
+//
+// Epic 20 test map (STAPI-005, ./builders/testMap.js): the list also carries
+// testGroups ([{ type: 'test_map', label, kind 'graph', stage 'transform',
+// scopes, available, reason, diagrams }]: the repo card, then one card per
+// module with source files, counts { tested, analysable }); getDiagram takes
+// 'test_map' with a repo (default), module or folder scope.
 import {
   DIAGRAM_TYPES,
   DIAGRAM_KIND,
@@ -45,6 +51,8 @@ import { packageTreeBuilder } from './builders/packageTree.js';
 import { gitGraphBuilder } from './builders/gitGraph.js';
 import { isCallDiagramType, CALL_DIAGRAM_TYPES } from '../../shared/diagrams/callDiagramModel.js';
 import { emptyCallGroups, normaliseCallScope, unavailableCallDiagram, listCallDiagrams, getCallDiagram } from './callDiagrams.js';
+import { testMapBuilder } from './builders/testMap.js';
+import { TEST_DIAGRAM_TYPES, isTestDiagramType } from '../../shared/diagrams/testMapModel.js';
 
 const BUILDERS = Object.freeze({
   erd: erdBuilder,
@@ -55,6 +63,7 @@ const BUILDERS = Object.freeze({
   cochange: cochangeBuilder,
   package_tree: packageTreeBuilder,
   git_graph: gitGraphBuilder,
+  test_map: testMapBuilder,
 });
 
 /** Reason shown when there is no open repo or no insight.db yet. */
@@ -73,9 +82,27 @@ function group(type, available, reason, diagrams) {
   };
 }
 
+/** testGroups with every test type unavailable for `reason`. */
+const emptyTestGroups = (reason) => TEST_DIAGRAM_TYPES.map((t) => group(t, false, reason, []));
+
+/** testGroups for diagrams:list (STAPI-005). */
+function listTestGroups(db, commitSha) {
+  return TEST_DIAGRAM_TYPES.map((type) => {
+    const reason = typeReason(db, commitSha, type);
+    if (reason) return group(type, false, reason, []);
+    return group(type, true, null, BUILDERS[type].cards(createDiagramContext(db, commitSha)));
+  });
+}
+
 /** The list with every type unavailable for `reason` (main's fallback without a database). */
 export function emptyDiagramList(commitSha, reason = NO_DATA_REASON) {
-  return { commitSha, groups: DIAGRAM_TYPES.map((t) => group(t, false, reason, [])), callGroups: emptyCallGroups(reason), routes: [] };
+  return {
+    commitSha,
+    groups: DIAGRAM_TYPES.map((t) => group(t, false, reason, [])),
+    callGroups: emptyCallGroups(reason),
+    routes: [],
+    testGroups: emptyTestGroups(reason),
+  };
 }
 
 /** An unavailable model (main's fallback without a database); validates type and scope like getDiagram. */
@@ -86,7 +113,7 @@ export function unavailableDiagram(commitSha, type, scope, reason = NO_DATA_REAS
 }
 
 export function requireType(type) {
-  if (typeof type !== 'string' || !(DIAGRAM_TYPES.includes(type) || CALL_DIAGRAM_TYPES.includes(type))) {
+  if (typeof type !== 'string' || !(DIAGRAM_TYPES.includes(type) || CALL_DIAGRAM_TYPES.includes(type) || isTestDiagramType(type))) {
     throw new TypeError(`diagrams: unknown diagram type ${JSON.stringify(type)}`);
   }
 }
@@ -148,13 +175,13 @@ export function listDiagrams(db, commitSha) {
     ctx ??= createDiagramContext(db, commitSha);
     return group(type, true, null, BUILDERS[type].cards(ctx));
   });
-  return { commitSha, groups, ...listCallDiagrams(db, commitSha) };
+  return { commitSha, groups, ...listCallDiagrams(db, commitSha), testGroups: listTestGroups(db, commitSha) };
 }
 
 /**
  * @param {import('better-sqlite3').Database} db
  * @param {string} commitSha
- * @param {string} type        one of DIAGRAM_TYPES or CALL_DIAGRAM_TYPES
+ * @param {string} type        one of DIAGRAM_TYPES, CALL_DIAGRAM_TYPES or TEST_DIAGRAM_TYPES
  * @param {object|null} [scope]
  * @param {{limit?: number, hops?: number, commits?: number}|null} [options]
  */

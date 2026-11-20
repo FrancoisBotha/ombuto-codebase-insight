@@ -150,6 +150,39 @@ export function foreignKeyLabel(edge) {
 /** Edge kinds drawn dotted in infrastructure diagrams (a resource used, not a call). */
 export const INFRA_DOTTED = new Set(['volume', 'network', 'config']);
 
+/**
+ * Test map node text (STAPI-005): a module of the repo view with its tested
+ * share ('src/orders, 2 of 3 tested'), else the file path.
+ */
+export function testMapNodeText(n) {
+  const a = n?.attrs ?? {};
+  if (n?.kind !== 'module') return n?.label;
+  const name = cleanText(n.label) || UNNAMED;
+  return Number(a.analysable) > 0 ? `${name}, ${Number(a.tested) || 0} of ${Number(a.analysable)} tested` : `${name}, not analysed`;
+}
+
+/** Test map status and its Mermaid class name, in declaration order. */
+export const TEST_MAP_CLASSES = Object.freeze([
+  ['tested', 'tested'],
+  ['partial', 'partial'],
+  ['untested', 'untested'],
+  ['not_analysed', 'notanalysed'],
+  ['test', 'test'],
+]);
+
+/**
+ * Light-theme tone colours for the exported test map: the Code Quality
+ * missing-tests tones in src/renderer/assets/ds/colors.css (green, yellow,
+ * red, neutral), test files in blue.
+ */
+export const TEST_MAP_COLOURS = Object.freeze({
+  tested: Object.freeze({ fill: '#dcfce7', stroke: '#166534' }),
+  partial: Object.freeze({ fill: '#fff3cd', stroke: '#856404' }),
+  untested: Object.freeze({ fill: '#fde8ea', stroke: '#7f1d1d' }),
+  not_analysed: Object.freeze({ fill: '#e1e4e8', stroke: '#44546f' }),
+  test: Object.freeze({ fill: '#e6f0ff', stroke: '#3451a3' }),
+});
+
 /** Arrow and label text for a flowchart / component edge, Mermaid and PlantUML. */
 export function graphEdgeStyle(type, e) {
   const attrs = e.attrs ?? {};
@@ -159,6 +192,8 @@ export function graphEdgeStyle(type, e) {
     return { style: attrs.noImport === true ? 'dotted-line' : 'line', text: `${conf}${attrs.noImport === true ? `${conf !== '' ? ' ' : ''}no import` : ''}` };
   }
   if (type === 'package_tree') return { style: e.kind === 'transitive' ? 'dotted' : 'solid', text: '' };
+  // Test map (STAPI-005): solid when the test imports the file, dotted when it maps by name only.
+  if (type === 'test_map') return { style: attrs.byImport === true ? 'solid' : 'dotted', text: typeof e.label === 'string' ? e.label : '' };
   const weight = typeof e.weight === 'number' && e.weight > 1 ? formatNumber(e.weight) : '';
   return { style: attrs.inCycle === true ? 'cycle' : 'solid', text: weight };
 }

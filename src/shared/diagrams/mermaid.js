@@ -11,6 +11,10 @@
 //   import_neighbourhood,     graph node, edges styled by kind (dotted for
 //   cochange, package_tree    resources and transitive packages, thick for
 //                             cycle imports, undirected for co-change).
+//   test_map                  flowchart (STAPI-005): source files and modules
+//                             as boxes, test files as stadiums, test links
+//                             solid (imports) or dotted (by name), one
+//                             classDef per status in the missing-tests tones.
 //   git_graph                 gitGraph: commits oldest first, one branch per
 //                             lane (main, lane2, ...), merges as merge.
 //   request_flow              sequenceDiagram (CALLG-006): participants,
@@ -38,6 +42,9 @@ import {
   planLanes,
   cleanText,
   graphEdgeStyle,
+  testMapNodeText,
+  TEST_MAP_CLASSES,
+  TEST_MAP_COLOURS,
 } from './diagramText.js';
 import { SEQUENCE_TYPES, isSequenceDiagram, readSequence, sequenceSegments, messageNumber } from './sequenceModel.js';
 
@@ -134,8 +141,9 @@ function infraNode(b) {
   return { shape: b.kind === 'volume' ? SHAPES.cylinder : SHAPES.box, text: st !== '' ? `${cleanText(b.label) || UNNAMED} (${st})` : b.label };
 }
 
-function graphNode(n) {
+function graphNode(n, type) {
   const attrs = n.attrs ?? {};
+  if (type === 'test_map') return { shape: n.kind === 'test' ? SHAPES.stadium : SHAPES.box, text: testMapNodeText(n) };
   if (n.kind === 'lockfile' || attrs.isFocus === true) return { shape: SHAPES.stadium, text: n.label };
   if (n.kind === 'group') return { shape: SHAPES.subroutine, text: n.label };
   if (n.kind === 'package') {
@@ -154,12 +162,14 @@ function flowchart(model, o) {
   const ids = idMap(elements, 'n');
   const cycle = [];
   const dev = [];
+  const statuses = new Map();
   for (const el of elements) {
     const id = ids.get(el.id);
-    const { shape, text } = isInfra ? infraNode(el) : graphNode(el);
+    const { shape, text } = isInfra ? infraNode(el) : graphNode(el, model.type);
     lines.push(`  ${id}${shape[0]}"${label(text)}"${shape[1]}`);
     if (model.type === 'module_graph' && el.attrs?.inCycle === true) cycle.push(id);
     if (model.type === 'package_tree' && el.attrs?.isDev === true) dev.push(id);
+    if (model.type === 'test_map') statuses.set(el.attrs?.status, [...(statuses.get(el.attrs?.status) ?? []), id]);
   }
   for (const e of edgesBetween(model.edges, ids)) {
     const { style, text } = graphEdgeStyle(model.type, e);
@@ -168,6 +178,12 @@ function flowchart(model, o) {
   }
   if (cycle.length > 0) lines.push('  classDef cycle stroke:#c0392b,stroke-width:2px', `  class ${cycle.join(',')} cycle`);
   if (dev.length > 0) lines.push('  classDef dev stroke-dasharray:4 2', `  class ${dev.join(',')} dev`);
+  for (const [status, cls] of TEST_MAP_CLASSES) {
+    const members = statuses.get(status);
+    if (!members) continue;
+    const c = TEST_MAP_COLOURS[status];
+    lines.push(`  classDef ${cls} fill:${c.fill},stroke:${c.stroke}${status === 'not_analysed' ? ',stroke-dasharray:4 2' : ''}`, `  class ${members.join(',')} ${cls}`);
+  }
   return lines;
 }
 

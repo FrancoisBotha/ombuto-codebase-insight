@@ -18,6 +18,19 @@ const ratio = (v) => (isNum(v) ? v.toFixed(2) : DASH);
 /** TODO rows at least this old (in days) get the amber highlight (epic 7 §6: 2 years). */
 export const TODO_AMBER_DAYS = 730;
 
+/**
+ * The missing-tests tones (OmBadge / --om-tone-<tone>-bg / -fg) per test
+ * status: a source file with a test, one without, one Transform could not
+ * judge (generated, vendored), and a module with only some files tested.
+ * Reused by the test map diagram (STAPI-005, epic 20 §6).
+ */
+export const MISSING_TESTS_TONES = Object.freeze({
+  tested: 'green',
+  untested: 'red',
+  not_analysed: 'neutral',
+  partial: 'yellow',
+});
+
 const AMBER = 'var(--om-warning)';
 const VALUE = 'var(--om-text-value)';
 

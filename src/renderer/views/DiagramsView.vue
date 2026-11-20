@@ -75,6 +75,14 @@
 // Request flows group lists the detected routes (method pill in the
 // Dependencies tone colours, path, framework), and "+ Generate diagram"
 // offers both. Both export like any Epic 17 diagram.
+//
+// Test map (STAPI-005, epic 20 FR-139; src/renderer/lib/testMapViewModel.js):
+// drawn by the graph renderer with files (module / folder scope) or modules
+// (repo view, with the tested share) in the Code Quality missing-tests tones,
+// a legend in the same tones and the note that "has a test" is not line
+// coverage. Clicking a file opens it in Files; clicking a module of the repo
+// view opens that module's test map. The gallery's Test map group lists the
+// repo view and one card per module. Exports like any Epic 17 diagram.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
@@ -104,6 +112,7 @@ import { aiGalleryGroup, aiResultToModel, aiRunKey, aiTypeStatus, AI_KIND_LABELS
 import { buildSequenceView } from '../lib/sequenceDiagramModel.js';
 import { CALL_DIAGRAM_LABELS, callGraphDepth, isCallDiagramType } from '../../shared/diagrams/callDiagramModel.js';
 import { requestFlowGroup, callFooterNotes, CALL_EDGE_LEGEND, CALL_DEPTH_CHOICES } from '../lib/callDiagramViewModel.js';
+import { testMapGroup, testMapLegend, TEST_MAP_NOTE } from '../lib/testMapViewModel.js';
 
 const store = useInsightStore();
 const S = store.state;
@@ -153,10 +162,9 @@ onBeforeUnmount(() => privacy.stop());
 
 // The Request flows group (CALLG-008): after the computed types, only when main reports call groups.
 const routeGroup = computed(() => requestFlowGroup(list.value, selectedKey.value));
-const computedGroups = computed(() => {
-  const g = galleryGroups(list.value, selectedKey.value);
-  return routeGroup.value ? [...g, routeGroup.value] : g;
-});
+// The Test map group (STAPI-005): after Request flows, only when main reports test groups.
+const testGroup = computed(() => testMapGroup(list.value, selectedKey.value));
+const computedGroups = computed(() => [...galleryGroups(list.value, selectedKey.value), routeGroup.value, testGroup.value].filter(Boolean));
 // The AI-assisted group (AIDIAG-006): last, only when main reports AI types.
 const aiGroup = computed(() => aiGalleryGroup(list.value, ai.recent, S.diagram));
 const groups = computed(() => (aiGroup.value ? [...computedGroups.value, aiGroup.value] : computedGroups.value));
@@ -164,10 +172,14 @@ const allCards = computed(() => groups.value.flatMap((g) => g.cards));
 const selectedAiCard = computed(() => (aiGroup.value?.cards ?? []).find((c) => c.key === S.diagram) ?? null);
 const selectedCard = computed(() => allCards.value.find((c) => c.key === S.diagram) ?? openedCard.value ?? firstCard(computedGroups.value));
 const selectedKey = computed(() => {
-  const cards = [...galleryGroups(list.value, null).flatMap((g) => g.cards), ...(requestFlowGroup(list.value, null)?.cards ?? [])];
+  const cards = [
+    ...galleryGroups(list.value, null).flatMap((g) => g.cards),
+    ...(requestFlowGroup(list.value, null)?.cards ?? []),
+    ...(testMapGroup(list.value, null)?.cards ?? []),
+  ];
   return (cards.find((c) => c.key === S.diagram) ?? openedCard.value ?? cards[0])?.key ?? null;
 });
-const isEmpty = computed(() => !listLoading.value && !openedCard.value && !hasAnyDiagram(list.value) && !(routeGroup.value?.cards.length) && !(aiGroup.value?.cards.length));
+const isEmpty = computed(() => !listLoading.value && !openedCard.value && !hasAnyDiagram(list.value) && !(routeGroup.value?.cards.length) && !(testGroup.value?.cards.length) && !(aiGroup.value?.cards.length));
 const emptyItems = computed(() => emptyStateItems(list.value));
 const pick = (c) => store.setState({ diagram: c.key, exportOpen: false });
 
@@ -297,6 +309,9 @@ const isSequence = computed(() => model.value?.kind === 'sequence');
 const isCallGraph = computed(() => model.value?.type === 'call_graph');
 const depthChoices = computed(() => CALL_DEPTH_CHOICES.map((d) => ({ d, on: callDepth.value === d, pick: () => { callDepth.value = d; } })));
 const callLegend = CALL_EDGE_LEGEND;
+const isTestMap = computed(() => model.value?.type === 'test_map' && model.value.available !== false);
+const testLegend = computed(() => (isTestMap.value ? testMapLegend(model.value) : []));
+const testNote = TEST_MAP_NOTE;
 const isHops = computed(() => model.value?.type === 'import_neighbourhood');
 const hopChoices = computed(() => [1, 2].map((h) => ({ h, label: h === 1 ? '1 hop' : '2 hops', on: hops.value === h, pick: () => { hops.value = h; } })));
 const countChoices = gitCountChoices();
@@ -440,7 +455,9 @@ function openNode(id) {
   }
   const t = nodeTarget((model.value?.nodes ?? []).find((n) => n.id === id));
   if (!t) return;
-  if (t.kind === 'module') store.openModule(t.path);
+  // A module of the test map's repo view opens that module's test map (STAPI-005).
+  if (t.kind === 'module' && model.value?.type === 'test_map') store.openDiagram('test_map', { kind: 'module', path: t.path });
+  else if (t.kind === 'module') store.openModule(t.path);
   else if (t.kind === 'file') store.openFileAt(t.path);
   else if (t.kind === 'package') store.openPackage(t.path);
   else if (t.kind === 'function') store.openFileAt(t.path, t.line, t.line);
@@ -866,6 +883,14 @@ const narrowScope = () => openGenerate(model.value ? { type: model.value.type, s
                 <span v-if="callExternal" data-test="dg-call-legend-item" data-style="external" style="display:flex;align-items:center;gap:5px">
                   <svg width="14" height="10" aria-hidden="true"><rect x="1" y="1" width="12" height="8" rx="2" stroke-dasharray="3 2" style="fill:var(--om-inset);stroke:var(--om-gray-500)" /></svg>External package
                 </span>
+              </div>
+              <div v-if="isTestMap && graphView" data-test="dg-test-legend" style="position:absolute;left:12px;bottom:12px;max-width:calc(100% - 200px);display:flex;flex-direction:column;gap:5px;padding:6px 10px;border-radius:6px;background:var(--om-card);border:1px solid var(--om-border);font-size:.66rem;color:var(--om-text-muted)" @mousedown.stop>
+                <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+                  <span v-for="l in testLegend" :key="l.status" data-test="dg-test-legend-item" :data-status="l.status" style="display:flex;align-items:center;gap:5px">
+                    <span data-test="dg-test-swatch" :style="{ width: '12px', height: '9px', borderRadius: '2px', background: l.swatch.fill, border: '1px solid ' + l.swatch.stroke }"></span>{{ l.label }}
+                  </span>
+                </div>
+                <span data-test="dg-test-note" style="display:flex;align-items:center;gap:4px"><span class="mdi mdi-information-outline"></span>{{ testNote }}</span>
               </div>
               <div style="position:absolute;right:12px;bottom:12px;display:flex;align-items:center;gap:2px;padding:2px;border-radius:6px;background:var(--om-card);border:1px solid var(--om-border)" @mousedown.stop>
                 <button class="om-ghost-icon" data-test="dg-zoom-out" title="Zoom out" @click="zout"><span class="mdi mdi-minus"></span></button>

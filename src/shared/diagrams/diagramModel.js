@@ -99,7 +99,10 @@ export const DIAGRAM_TYPES = Object.freeze([
 /**
  * Which renderer draws each type. Also has call_graph (CALLG-007): an Epic 19
  * graph model built by src/main/diagrams/builders/callGraph.js, listed under
- * diagrams:list callGroups rather than in DIAGRAM_TYPES (callDiagramModel.js).
+ * diagrams:list callGroups rather than in DIAGRAM_TYPES (callDiagramModel.js);
+ * and test_map (STAPI-005): an Epic 20 graph model built by
+ * src/main/diagrams/builders/testMap.js, listed under diagrams:list
+ * testGroups (testMapModel.js).
  */
 export const DIAGRAM_KIND = Object.freeze({
   erd: 'box',
@@ -111,6 +114,7 @@ export const DIAGRAM_KIND = Object.freeze({
   package_tree: 'graph',
   git_graph: 'git',
   call_graph: 'graph',
+  test_map: 'graph',
 });
 
 /** Gallery labels per type. */
@@ -124,6 +128,7 @@ export const DIAGRAM_LABELS = Object.freeze({
   package_tree: 'Package tree',
   git_graph: 'Git graph',
   call_graph: 'Call graph',
+  test_map: 'Test map',
 });
 
 export const SCOPE_KINDS = Object.freeze(['repo', 'module', 'folder', 'file', 'lockfile', 'range']);
@@ -138,6 +143,7 @@ export const TYPE_SCOPES = Object.freeze({
   cochange: Object.freeze(['file', 'module']),
   package_tree: Object.freeze(['lockfile']),
   git_graph: Object.freeze(['range']),
+  test_map: Object.freeze(['repo', 'module', 'folder']), // STAPI-005, testMapModel.js TEST_MAP_SCOPES
 });
 
 /** Types whose scope must be given (no repo-wide default). */
