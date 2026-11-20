@@ -135,3 +135,16 @@
 
 /* Marketing */
 .om-eyebrow{display:inline-flex;align-items:center;background:var(--om-mkt-accent);color:var(--om-mkt-on-accent);font-family:var(--font-mono-display);font-weight:500;font-size:20px;letter-spacing:.18em;text-transform:uppercase;padding:6px 20px;border-radius:999px;line-height:1.3}
+
+/* Tooltip (OmTooltip, MetricTip — epic 21 HELP-003) */
+.om-tooltip-root{display:inline}
+.om-tooltip-anchor{display:inline;border-radius:2px;cursor:help}
+.om-tooltip-anchor:focus-visible{outline:2px solid var(--om-border-hover);outline-offset:1px}
+.om-tooltip{display:block;z-index:1000;box-sizing:border-box;width:max-content;max-width:320px;padding:.45rem .6rem;background:var(--om-card-raised);color:var(--om-text);border:1px solid var(--om-border);border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.3);font-size:.72rem;line-height:1.45;font-weight:400;text-transform:none;letter-spacing:normal;white-space:normal;text-align:left;cursor:auto}
+.om-metric-tip{display:flex;flex-direction:column;gap:.25rem}
+.om-metric-tip__name{font-weight:700;color:var(--om-text-strong)}
+.om-metric-tip__computed{color:var(--om-text-muted);font-size:.68rem;word-break:break-word}
+.om-metric-tip__band{display:inline-flex;align-items:center;gap:.35rem;flex-wrap:wrap}
+.om-metric-tip__more{align-self:flex-start;padding:0;border:0;background:none;color:var(--om-blue);font:inherit;font-weight:600;cursor:pointer}
+.om-metric-tip__more:hover{text-decoration:underline}
+.om-metric-tip__more:focus-visible{outline:2px solid var(--om-border-hover);outline-offset:1px}
