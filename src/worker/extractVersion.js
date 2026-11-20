@@ -22,9 +22,11 @@
 // 8 = HTTP routes for Spring, ASP.NET Core, FastAPI and Flask (CALLG-005).
 // 9 = declared state machines (XState, Python transitions) in
 //     raw_state_machine / raw_state_transition (STAPI-001).
+// 10 = guarded status assignments (TS/JS, Python, Java, C#) in
+//      raw_status_assignment (STAPI-002).
 
 /** Version of what the extract stages write. Bump to force a full re-parse. */
-export const EXTRACT_VERSION = 9;
+export const EXTRACT_VERSION = 10;
 
 /** schema_meta key holding the version the database was last analysed with. */
 export const EXTRACT_VERSION_KEY = 'extract_version';

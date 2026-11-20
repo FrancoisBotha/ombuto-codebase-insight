@@ -253,6 +253,30 @@ CREATE TABLE raw_state_transition (
 CREATE INDEX ix_raw_state_transition_machine ON raw_state_transition(machine_id);
 CREATE INDEX ix_raw_state_transition_blob ON raw_state_transition(blob_sha);
 
+-- Guarded status assignments a blob makes (STAPI-002, epic 20 FR-137), for
+-- the inferred state machines the transform builds per enum and field. One
+-- row per assignment of an enum member (`Status.PAID`, qualifier starting
+-- with a capital) or a string literal to a field, when the assignment sits
+-- under a guard on the same field (same receiver, `this` / `self` / none
+-- treated alike): an if / elif test (==, ===, is, equals, ||, in,
+-- [..].includes, EnumSet.of(..).contains, C# `is A or B`), a switch / match
+-- case on the field (fall-through labels included; default / `_` skipped),
+-- or an arm of a Java / C# switch expression on the field that is assigned
+-- back to it. Java getStatus() / setStatus(x) count as the field `status`.
+-- Assignments with no guard on the same field are not recorded. TS, JS,
+-- TSX, Python, Java and C#. Rules in src/worker/parse/statusAssignments/.
+CREATE TABLE raw_status_assignment (
+    id              INTEGER PRIMARY KEY,
+    blob_sha        TEXT NOT NULL REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,
+    enum_name       TEXT,                   -- qualifier of the assigned member (`OrderStatus`); NULL = string literal values
+    field_name      TEXT NOT NULL,          -- field or property as written (`status`, `Status`)
+    guard_values    TEXT NOT NULL,          -- JSON array of the guard's member names / strings, in source order
+    assigned_value  TEXT NOT NULL,          -- member name (`PAID`) or string value
+    function_name   TEXT,                   -- enclosing function / method; NULL = top level or anonymous
+    line            INTEGER NOT NULL        -- line of the assignment (of the arm for a switch expression)
+);
+CREATE INDEX ix_raw_status_assignment_blob ON raw_status_assignment(blob_sha);
+
 -- Raw complexity inputs per function/method symbol, counted from the AST so the
 -- transform stage never re-parses. The per-language node lists are documented
 -- in src/worker/parse/languages/.
