@@ -6,7 +6,7 @@
 // release). It follows the current screen and has two tabs:
 //   - About this screen: the bundled help (src/shared/help/screens/<id>.md)
 //     plus "Metrics on this screen" from the glossary. Needs no AI provider.
-//   - Ask about this screen: the help chatbot's slot (a later epic 21 ticket).
+//   - Ask about this screen: the help chatbot (HELP-009, ./HelpChat.vue).
 // MetricTip "More in help" (helpStore.openAt) lands here on About, scrolled to
 // the metric. Styled like the Architecture / Diagrams inspector panels.
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
@@ -15,6 +15,7 @@ import { useHelpStore } from '../../stores/helpStore.js';
 import { screenHelp } from '../../lib/helpPanelModel.js';
 import { HELP_PANEL_MAX_WIDTH, HELP_PANEL_MIN_WIDTH } from '../../../shared/help/helpPanel.js';
 import AskMarkdown from '../AskMarkdown.vue';
+import HelpChat from './HelpChat.vue';
 
 const store = useInsightStore();
 const help = useHelpStore();
@@ -138,10 +139,7 @@ const eyebrow = 'margin:0 0 6px;font-size:.6rem;font-weight:600;text-transform:u
           <AskMarkdown v-else :text="s.body" />
         </section>
       </div>
-      <div v-else data-help-ask style="padding:14px 16px;display:flex;flex-direction:column;gap:8px;font-size:.78rem;line-height:1.55;color:var(--om-text)">
-        <span style="font-weight:600;color:var(--om-text-strong)">Ask about this screen</span>
-        <span style="color:var(--om-text-muted)">Questions about {{ content.title }} will be answered here from this screen's help, the metric glossary and what the screen shows. The About tab works without any AI provider.</span>
-      </div>
+      <HelpChat v-else :title="content.title" />
     </div>
   </aside>
 </template>

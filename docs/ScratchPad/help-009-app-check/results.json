@@ -1,0 +1,92 @@
+{
+  "screen": "hotspots",
+  "privacyBefore": {
+    "mode": "local_embedded",
+    "label": "Local · Embedded",
+    "remote": false,
+    "provider": "embedded",
+    "model": "Qwen2.5-Coder 3B Instruct (Q4_K_M)",
+    "readiness": "model_missing"
+  },
+  "startersNoProvider": [
+    "Why does the treemap use only Complexity?",
+    "Why are some periods greyed out?",
+    "Is the ranking reason written by AI?",
+    "What does a high Churn × Complexity score mean?",
+    "Why does the screen say there are no analysed files?"
+  ],
+  "noProvider": "No AI provider is set up\nAsking about Hotspots needs an AI provider. Choose one in Settings → LLM Provider: a local model keeps everything on this machine. The About tab works without one.\nOpen Settings → LLM Provider",
+  "aboutTitle": "Hotspots",
+  "setProvider": {
+    "ok": true,
+    "settings": {
+      "activeProvider": "ollama",
+      "badge": "Local · Ollama",
+      "ollama": {
+        "endpoint": "http://127.0.0.1:11434",
+        "model": "gpt-oss:20b",
+        "remote": false
+      },
+      "cpuOnly": false,
+      "openRouter": {
+        "model": "",
+        "routing": {
+          "sort": "",
+          "allowFallbacks": true,
+          "dataCollection": "deny"
+        },
+        "allowedProviders": []
+      },
+      "direct": {
+        "provider": "anthropic",
+        "model": "",
+        "models": {
+          "anthropic": "",
+          "openai": ""
+        },
+        "askBeforeEachRequest": false
+      },
+      "keys": {
+        "openrouter": false,
+        "anthropic": false,
+        "openai": false
+      }
+    }
+  },
+  "privacyAfter": {
+    "mode": "local_ollama",
+    "label": "Local · Ollama",
+    "remote": false,
+    "provider": "ollama",
+    "model": "gpt-oss:20b",
+    "readiness": "ready"
+  },
+  "starters": [
+    "Why does the treemap use only Complexity?",
+    "Why are some periods greyed out?",
+    "Is the ranking reason written by AI?",
+    "What does a high Churn × Complexity score mean?",
+    "Why does the screen say there are no analysed files?"
+  ],
+  "titleBadge": "Local · Ollama",
+  "streamingSample": {
+    "status": "streaming",
+    "text": "Because it has",
+    "cancel": true
+  },
+  "answer": {
+    "status": "done",
+    "eyebrow": "AI ANSWER\n· Local · Ollama · gpt-oss:20b",
+    "text": "Because it has the highest churn × complexity score in the repository, which is the default ranking metric for Hotspots. The file’s score is 9 210, the largest among all files.",
+    "sources": [
+      "this screen's help",
+      "screen data",
+      "glossary: Churn × Complexity (hotspot score)"
+    ],
+    "sent": false
+  },
+  "cancelled": "cancelled",
+  "handoff": "This looks like a question about the code itself. Ask the Codebase can answer it from the code, with citations.\nAsk the Codebase instead",
+  "askPrefilled": "where is the import function defined in the code?",
+  "turnsOnReturn": 3
+}
