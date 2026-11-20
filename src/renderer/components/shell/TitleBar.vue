@@ -1,13 +1,15 @@
 <script setup>
 // Title bar (prototype lines 28–56).
-import { computed, onBeforeUnmount, onMounted } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../../stores/insightStore.js';
 import { useRepoStore } from '../../stores/repoStore.js';
 import { usePrivacyStore } from '../../stores/privacyStore.js';
 import { useHelpStore } from '../../stores/helpStore.js';
 import { shortSha } from '../../lib/indexingModel.js';
-import { privacyBadge, privacyModeFromState } from '../../lib/privacyModel.js';
+import { privacyModeFromState } from '../../lib/privacyModel.js';
+import { providerIndicator } from '../../lib/providerIndicatorModel.js';
 import { fetchProviderSettings } from '../../data/insightData.js';
+import OmTooltip from '../ds/OmTooltip.vue';
 import logoUrl from '../../assets/logo.svg';
 
 const store = useInsightStore();
@@ -18,21 +20,38 @@ const repoName = computed(() => repoStore.repo?.name || '');
 const branch = computed(() => repoStore.repo?.branch || shortSha(repoStore.repo?.headSha) || '');
 const titlebarBg = computed(() => S.tbColor || 'var(--om-titlebar)');
 // FR-067: the local badge follows the active local provider saved in main.
-fetchProviderSettings().then((settings) => {
-  if (settings?.activeProvider) store.setState({ localProvider: settings.activeProvider });
-});
-// FR-075 (GUARD-007): the badge shows main's privacy mode at all times —
-// Local · Embedded, Local · Ollama, OpenRouter, Direct API or Remote · Ollama —
-// and follows PRIVACY_MODE_EVENT when the provider changes. Until main has
-// answered it is derived from the store. An active local CLI (epic 13) shows
-// "Local CLI · <name>" and, while bypass is on, a yellow "Guard bypassed" chip.
+// HELP-011: the settings also give the indicator's tooltip the Ollama endpoint
+// and OpenRouter's routing / data collection. They are re-read when the mode
+// changes and when the tooltip is about to open, so the details follow Settings.
+const providerSettings = ref(null);
+let settingsRead = 0;
+function loadProviderSettings() {
+  const ticket = ++settingsRead;
+  return fetchProviderSettings().then((settings) => {
+    if (ticket !== settingsRead || !settings) return;
+    providerSettings.value = settings;
+    if (settings.activeProvider) store.setState({ localProvider: settings.activeProvider });
+  });
+}
+loadProviderSettings();
+// FR-075 (GUARD-007) and FR-149 (HELP-011): the provider indicator shows main's
+// privacy mode at all times as method · provider · model with a readiness dot,
+// and follows PRIVACY_MODE_EVENT when the provider, model or readiness changes.
+// Until main has answered it is derived from the store. An active local CLI
+// (epic 13) shows "Local CLI · <name>" and, while bypass is on, a yellow
+// "Guard bypassed" chip. Display only: it has no click action.
 const privacy = usePrivacyStore();
 onMounted(() => privacy.start());
 onBeforeUnmount(() => privacy.stop());
-const badge = computed(() => privacyBadge(privacyModeFromState({ llm: S.llm, localProvider: S.localProvider, privacyMode: privacy.mode })));
-const llmBadge = computed(() =>
-  !privacy.mode && S.llm === 'cli' ? 'Local CLI · ' + { claude: 'Claude Code', codex: 'Codex' }[S.cli || 'claude'] : badge.value.label,
-);
+watch(() => privacy.mode, () => loadProviderSettings());
+const activeMode = computed(() => {
+  if (!privacy.mode && S.llm === 'cli') {
+    const name = { claude: 'Claude Code', codex: 'Codex' }[S.cli || 'claude'];
+    return { mode: 'local_cli', label: 'Local CLI · ' + name, remote: true, provider: null, model: name };
+  }
+  return privacyModeFromState({ llm: S.llm, localProvider: S.localProvider, privacyMode: privacy.mode });
+});
+const indicator = computed(() => providerIndicator(activeMode.value, { settings: providerSettings.value }));
 const openPalette = () => store.setState({ pal: true, q: '', pi: 0 });
 // FR-144: the "?" button toggles the help panel and is highlighted while it is open.
 const help = useHelpStore();
@@ -62,11 +81,20 @@ const win = (action) => window.insight?.window?.[action]?.();
       </div>
     </div>
     <button type="button" data-help-toggle class="app-no-drag" :data-active="String(help.open)" :aria-pressed="String(help.open)" aria-label="Help" title="Help (F1)" @click="help.toggle()" v-hover="help.open ? '' : 'background:rgba(255,255,255,.13)'" :style="{ width: '22px', height: '22px', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0, borderRadius: '4px', cursor: 'pointer', fontFamily: 'inherit', fontSize: '.9rem', lineHeight: 1, color: help.open ? '#fff' : 'rgba(255,255,255,.75)', background: help.open ? 'rgba(255,255,255,.22)' : 'transparent', border: '1px solid ' + (help.open ? 'rgba(255,255,255,.35)' : 'transparent') }"><span class="mdi mdi-help-circle-outline"></span></button>
-    <div :data-privacy-mode="badge.mode" :data-remote="String(badge.remote)" :data-guard-state="badge.state" style="display:flex;align-items:center;gap:6px;font-size:.68rem;color:rgba(255,255,255,.65);white-space:nowrap" :title="badge.title">
-      <span :class="'mdi mdi-' + badge.icon" :style="{ color: badge.color, fontSize: '.85rem' }"></span>
-      <span data-privacy-badge>{{ llmBadge }}</span>
-      <span v-if="badge.bypassed" data-guard-bypassed style="padding:0 6px;border-radius:3px;line-height:1.6;font-weight:600;background:var(--om-tone-yellow-bg);color:var(--om-tone-yellow-fg);border:1px solid var(--om-tone-yellow-border)">{{ badge.stateLabel }}</span>
-    </div>
+    <OmTooltip class="app-no-drag" data-provider-indicator-anchor placement="bottom" @mouseenter="loadProviderSettings" @focusin="loadProviderSettings">
+      <span data-provider-indicator :data-privacy-mode="indicator.mode" :data-remote="String(indicator.remote)" :data-guard-state="indicator.guard.state" :data-readiness="indicator.readiness" :aria-label="'AI provider: ' + indicator.label + ' (' + indicator.readinessLabel + ')'" style="display:inline-flex;align-items:center;gap:6px;max-width:340px;font-size:.72rem;font-weight:500;color:#fff;white-space:nowrap;padding:1px 6px;border-radius:4px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);line-height:1.5">
+        <span data-readiness-dot aria-hidden="true" :style="{ width: '8px', height: '8px', flexShrink: 0, borderRadius: '50%', background: indicator.dotColor, boxShadow: '0 0 0 1px rgba(0,0,0,.35)' }"></span>
+        <span :class="'mdi mdi-' + indicator.icon" aria-hidden="true" :style="{ color: indicator.iconColor, fontSize: '.85rem' }"></span>
+        <span data-provider-label style="min-width:0;overflow:hidden;text-overflow:ellipsis"><span data-privacy-badge>{{ indicator.prefix }}</span><template v-if="indicator.modelText"><span aria-hidden="true">{{ ' · ' }}</span><span data-provider-model :data-truncated="String(indicator.truncated)">{{ indicator.modelText }}</span></template></span>
+        <span v-if="indicator.bypassed" data-guard-bypassed style="padding:0 6px;border-radius:3px;line-height:1.6;font-weight:600;background:var(--om-tone-yellow-bg);color:var(--om-tone-yellow-fg);border:1px solid var(--om-tone-yellow-border)">{{ indicator.guard.label }}</span>
+      </span>
+      <template #content>
+        <span data-provider-indicator-tip style="display:block">
+          <strong style="display:block;margin-bottom:.3rem;overflow-wrap:anywhere">{{ indicator.label }}</strong>
+          <span v-for="d in indicator.details" :key="d.key" :data-detail="d.key" style="display:block;margin-top:.15rem;overflow-wrap:anywhere"><span style="color:var(--om-text-muted)">{{ d.label }}:</span> {{ d.value }}</span>
+        </span>
+      </template>
+    </OmTooltip>
     <div class="app-no-drag" style="display:flex">
       <div class="om-win-btn" @click="win('minimize')"><span class="mdi mdi-window-minimize"></span></div>
       <div class="om-win-btn" @click="win('toggleMaximize')"><span class="mdi mdi-window-maximize"></span></div>

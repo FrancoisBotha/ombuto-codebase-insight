@@ -54,7 +54,8 @@ describe('Title bar privacy badge modes (GUARD-007)', () => {
   it.each(Object.values(MODES))('shows $label for $mode', async (m) => {
     makeBridge(m);
     await mountTitleBar();
-    expect(badge().text()).toBe(m.label);
+    // HELP-011: the Direct API badge also names its provider ("Direct API · Anthropic").
+    expect(badge().text()).toBe(m.mode === 'direct' ? 'Direct API · Anthropic' : m.label);
     expect(wrapper.find('[data-privacy-mode]').attributes('data-privacy-mode')).toBe(m.mode);
     expect(wrapper.find('[data-privacy-mode]').attributes('data-remote')).toBe(String(m.remote));
   });
