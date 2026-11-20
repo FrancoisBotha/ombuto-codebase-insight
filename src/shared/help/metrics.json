@@ -1,0 +1,888 @@
+[
+  {
+    "id": "health_score",
+    "name": "Health score",
+    "short": "Overall code health from 0 to 100: the weighted mean of the sub-scores that were analysed. Higher is healthier.",
+    "long": "The health score combines the seven sub-scores (complexity, churn concentration, ownership / bus factor, structure, quality, dependencies and secrets) into one number from 0 to 100. Each sub-score is 0..100 with higher healthier. The formula is PROVISIONAL: its id is weights_version provisional-5, and all seven sub-scores have equal weights (1). A sub-score with no inputs is \"Not analysed\": it is left out and the weights of the sub-scores that remain are renormalised to sum to 1, so a missing signal never counts as perfect. The badge reads GOOD from 80, FAIR from 60 and POOR below 60. Open the sub-scores to see which signal pulls the score down.",
+    "computedFrom": ["src/shared/report/healthScore.js", "src/worker/stages/loadReporting.js", "report_snapshot.health_score", "report_snapshot.weights_version"],
+    "formula": "sum(sub-score × weight) / sum(weight) over the analysed sub-scores; weights_version provisional-5, equal weights",
+    "direction": "higher_better",
+    "thresholds": [
+      { "min": 0, "label": "POOR", "tone": "red" },
+      { "min": 60, "label": "FAIR", "tone": "yellow" },
+      { "min": 80, "label": "GOOD", "tone": "green" }
+    ],
+    "screens": ["overview", "welcome", "report"]
+  },
+  {
+    "id": "subscore_complexity",
+    "name": "Complexity",
+    "short": "Health sub-score (0–100) from how many functions sit in each complexity band. Low and moderate count fully, high counts half, very high nothing.",
+    "long": "Every function's cyclomatic complexity puts it in a band (low 1–5, moderate 6–10, high 11–20, very high 21+). Low and moderate functions earn full credit, high functions half credit and very high functions none. The sub-score is the average credit times 100. It is Not analysed when the commit has no functions. Bars are green from 70, amber from 55 and red below.",
+    "computedFrom": ["src/shared/report/healthScore.js", "metric_function.band", "report_subscore.score"],
+    "formula": "100 × (low + moderate + 0.5 × high + 0 × very_high) / functions",
+    "direction": "higher_better",
+    "thresholds": [
+      { "min": 0, "label": "Poor", "tone": "red" },
+      { "min": 55, "label": "Fair", "tone": "yellow" },
+      { "min": 70, "label": "Good", "tone": "green" }
+    ],
+    "screens": ["overview", "report"]
+  },
+  {
+    "id": "subscore_churn_concentration",
+    "name": "Churn concentration",
+    "short": "Health sub-score (0–100): how much of all change lands in the busiest 10% of files. An even spread scores 100; all churn in those files scores 0.",
+    "long": "Takes the commits touching each file (churn) and measures the share held by the busiest 10% of files (at least one file). If that share is no more than an even spread would give them, the score is 100; if they hold all the churn, it is 0; in between it falls linearly. Concentrated churn means a few files absorb most of the change, which is where bugs and merge conflicts collect. Not analysed without git history.",
+    "computedFrom": ["src/shared/report/healthScore.js", "metric_file.churn_commits", "report_subscore.score"],
+    "formula": "100 × (1 − (top_share − even_share) / (1 − even_share)), top = busiest 10% of files",
+    "direction": "higher_better",
+    "thresholds": [
+      { "min": 0, "label": "Poor", "tone": "red" },
+      { "min": 55, "label": "Fair", "tone": "yellow" },
+      { "min": 70, "label": "Good", "tone": "green" }
+    ],
+    "screens": ["overview", "report"]
+  },
+  {
+    "id": "subscore_ownership",
+    "name": "Ownership / bus factor",
+    "short": "Health sub-score (0–100): each file's bus factor against a target of 3, weighted by lines of code. Low means knowledge sits with too few people.",
+    "long": "For every blamed file, the bus factor (the fewest authors owning at least half its lines) is capped at a target of 3 and divided by 3, so a file with bus factor 1 earns a third of the credit and 3 or more earns full credit. Files are weighted by lines of code (a file with 0 loc counts as 1 line). Not analysed when no file could be blamed.",
+    "computedFrom": ["src/shared/report/healthScore.js", "metric_file.bus_factor", "report_subscore.score"],
+    "formula": "100 × Σ(loc × min(bus_factor, 3) / 3) / Σ loc",
+    "direction": "higher_better",
+    "thresholds": [
+      { "min": 0, "label": "Poor", "tone": "red" },
+      { "min": 55, "label": "Fair", "tone": "yellow" },
+      { "min": 70, "label": "Good", "tone": "green" }
+    ],
+    "screens": ["overview", "report"]
+  },
+  {
+    "id": "subscore_structure",
+    "name": "Structure",
+    "short": "Health sub-score (0–100): the share of the code, by lines, that sits outside import cycles between modules. No cycles is 100.",
+    "long": "Modules are folders (see Fan-in). Modules that import each other in a loop form an import cycle and cannot be changed or tested in isolation. The sub-score is 100 times the share of lines of code in modules that are in no cycle, so no cycles scores 100 and every module in a cycle scores 0. Not analysed when there are no modules.",
+    "computedFrom": ["src/shared/report/healthScore.js", "metric_module.cycle_id", "metric_module.loc", "report_subscore.score"],
+    "formula": "100 × (1 − loc in cycles / total loc)",
+    "direction": "higher_better",
+    "thresholds": [
+      { "min": 0, "label": "Poor", "tone": "red" },
+      { "min": 55, "label": "Fair", "tone": "yellow" },
+      { "min": 70, "label": "Good", "tone": "green" }
+    ],
+    "screens": ["overview", "report"]
+  },
+  {
+    "id": "subscore_quality",
+    "name": "Quality",
+    "short": "Health sub-score (0–100): weighted mix of duplication, dead code, smells, TODOs and undocumented exports, and test coverage of source files.",
+    "long": "Five parts, each 100 with no findings and falling to 0 at a limit: duplication 25% (0 at 0.2 redundant duplicated lines per source line), dead code 15% (0 at 0.5 findings per source file), smells 15% (0 at 2 smell points per source file; error 3, warning 1, info 0.25 points), docs & TODOs 15% (0 at 3 TODOs plus undocumented exports per source file) and tests 30% (the share of source files a test maps to). Not analysed without source files.",
+    "computedFrom": ["src/shared/report/healthScore.js", "report_subscore.score"],
+    "formula": "0.25 × duplication + 0.15 × dead_code + 0.15 × smells + 0.15 × docs_todo + 0.3 × tests",
+    "direction": "higher_better",
+    "thresholds": [
+      { "min": 0, "label": "Poor", "tone": "red" },
+      { "min": 55, "label": "Fair", "tone": "yellow" },
+      { "min": 70, "label": "Good", "tone": "green" }
+    ],
+    "screens": ["overview", "report", "quality"]
+  },
+  {
+    "id": "subscore_dependencies",
+    "name": "Dependencies",
+    "short": "Health sub-score (0–100): mean credit of checked package versions, lowered by advisories, deprecation, licence flags and being a major version behind.",
+    "long": "Each checked package version starts at full credit and is multiplied down: by its worst advisory (critical 0, high 0.25, moderate 0.6, low 0.85), by 0.5 when deprecated, by its licence flag (copyleft 0.75, unknown or none 0.9) and by 0.9 when at least one major version behind. Direct dependencies weigh twice as much as transitive ones. Not analysed when no package could be checked (no lockfiles, or registry lookups off or offline), so an unchecked repo never shows a perfect score.",
+    "computedFrom": ["src/shared/report/healthScore.js", "metric_dependency.check_status", "report_subscore.score"],
+    "formula": "100 × Σ(weight × credit) / Σ weight; direct weight 2, transitive 1",
+    "direction": "higher_better",
+    "thresholds": [
+      { "min": 0, "label": "Poor", "tone": "red" },
+      { "min": 55, "label": "Fair", "tone": "yellow" },
+      { "min": 70, "label": "Good", "tone": "green" }
+    ],
+    "screens": ["overview", "report", "deps"]
+  },
+  {
+    "id": "subscore_secrets",
+    "name": "Secrets",
+    "short": "Health sub-score (0–100): 100 with no committed secrets; each provider key halves it and each high-entropy hit takes it down 15%.",
+    "long": "Counts the secrets the scan finds in the analysed commit. Starting at 100, each provider-specific key (an AWS key, a GitHub token, ...) multiplies the score by 0.5 and each generic high-entropy hit by 0.85. Not analysed when the secret scan was off for the run, so an unscanned repo never shows a perfect score.",
+    "computedFrom": ["src/shared/report/healthScore.js", "metric_secret_finding", "report_subscore.score"],
+    "formula": "100 × 0.5^provider_findings × 0.85^entropy_findings",
+    "direction": "higher_better",
+    "thresholds": [
+      { "min": 0, "label": "Poor", "tone": "red" },
+      { "min": 55, "label": "Fair", "tone": "yellow" },
+      { "min": 70, "label": "Good", "tone": "green" }
+    ],
+    "screens": ["overview", "report", "deps"]
+  },
+  {
+    "id": "trend_delta",
+    "name": "Change since last snapshot",
+    "short": "How a value moved since the previous analysed snapshot. Green means better, red worse; trends start from the first analysed snapshot.",
+    "long": "Compares the current analysis with the most recently analysed other commit that has a report. Shown as \"▲/▼ n since <date>\" on the health score and sub-scores, as the Δ column on Complexity and as the change status on Welcome. The arrow is green when the move is an improvement (a higher score, a lower complexity) and red when it is worse. Earlier history is not back-filled: re-analyse after new commits to see what moved.",
+    "computedFrom": ["src/main/queries/trendQueries.js", "src/renderer/lib/trendModel.js", "report_snapshot", "report_subscore"],
+    "formula": "current value − previous snapshot's value",
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["overview", "complexity", "welcome"]
+  },
+  {
+    "id": "key_risk_severity",
+    "name": "Key risk severity",
+    "short": "How serious a Key Risk is: critical, warning (high or medium) or info (low). Risks are ranked by severity, then score.",
+    "long": "The report stage turns the analysis into a ranked list of risks: very complex files, siloed ownership, import cycles, hidden coupling, large duplication, untested hotspots, vulnerable or deprecated dependencies and committed secrets. Each has a severity of low, medium, high or critical; the screen shows critical as CRITICAL, high and medium as WARNING and low as INFO. Every risk text is computed, never AI.",
+    "computedFrom": ["src/worker/report/providers.js", "src/shared/report/scoreTone.js", "report_risk.severity"],
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["overview", "report"]
+  },
+  {
+    "id": "lines_of_code",
+    "name": "Lines of code (LOC)",
+    "short": "Lines that hold code: every line minus blank lines and comment-only lines.",
+    "long": "Counted per file from its text with a line-level comment heuristic for the file's language (for example // and /* */ for C-like languages, # for Python), not a full parse, so comment markers inside strings can be miscounted. Overview and Architecture show totals across files or modules; Hotspots and Files show the file's own LOC.",
+    "computedFrom": ["src/worker/transform/fileMetrics.js", "metric_file.loc", "metric_module.loc", "report_snapshot.loc"],
+    "formula": "lines − blank lines − comment-only lines",
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["overview", "inventory", "architecture", "hotspots", "file"]
+  },
+  {
+    "id": "total_lines",
+    "name": "Lines",
+    "short": "Every line in the repository's source files, including blank and comment lines.",
+    "long": "The physical line count of each tracked text file at the analysed commit. Size & Inventory breakdowns (languages, folders, size distribution, largest files) count source files only: binary and generated files are left out so a minified bundle does not dwarf the real code.",
+    "computedFrom": ["src/main/queries/inventoryQueries.js", "raw_blob.line_count"],
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["inventory", "file"]
+  },
+  {
+    "id": "file_count",
+    "name": "Files",
+    "short": "Files tracked by git at the analysed commit, after your analysis exclusions.",
+    "long": "Every path in the commit's tree that was not excluded. The Size & Inventory header also says how many are binary or generated; those count here but not in the language and size breakdowns.",
+    "computedFrom": ["src/main/queries/inventoryQueries.js", "raw_tree_entry", "report_snapshot.file_count"],
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["overview", "inventory"]
+  },
+  {
+    "id": "comment_lines",
+    "name": "Comment lines",
+    "short": "Lines that hold only a comment (no code), across all text files.",
+    "long": "The remainder after code lines (LOC) and blank lines are taken from a file's lines. Cmt % in Lines by Language is comment lines over all lines of that language.",
+    "computedFrom": ["src/main/queries/symbolQueries.js", "metric_file.loc", "raw_blob_content"],
+    "formula": "lines − LOC − blank lines",
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["inventory"]
+  },
+  {
+    "id": "comment_share",
+    "name": "Comment share (Cmt %)",
+    "short": "Share of a language's lines that are comment-only lines.",
+    "long": "Comment lines divided by all lines (code, comment and blank) of the files in that language, as a whole percent. Very low can mean undocumented code; very high can mean commented-out code.",
+    "computedFrom": ["src/main/queries/symbolQueries.js"],
+    "formula": "comment lines / (code + comment + blank lines)",
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["inventory"]
+  },
+  {
+    "id": "blank_lines",
+    "name": "Blank lines",
+    "short": "Lines that are empty or hold only whitespace.",
+    "long": "Counted from each text file's stored content.",
+    "computedFrom": ["src/main/queries/symbolQueries.js", "raw_blob_content"],
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["inventory"]
+  },
+  {
+    "id": "symbol_counts",
+    "name": "Functions, classes, methods and types",
+    "short": "Declarations the parser found, counted by kind across the analysed commit.",
+    "long": "Counts of raw_symbol rows grouped by kind: functions, classes, methods and types (interfaces, structs, enums, type aliases and similar). The per-language cards map the same kinds to each language's own words (Traits, Structs, Exports, ...). Units the parser does not detect show a dash.",
+    "computedFrom": ["src/main/queries/symbolQueries.js", "raw_symbol"],
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["inventory"]
+  },
+  {
+    "id": "file_size_distribution",
+    "name": "Lines per file",
+    "short": "How large source files are: median, P90 (9 in 10 files are this size or smaller) and the largest, in lines.",
+    "long": "The File Size Distribution histogram buckets source files by line count (<50, 50–100, 100–200, 200–400, 400–800, 800+). Where size concentrates shows the share of all lines held by the largest 10% of files and the fewest files that hold half of all lines.",
+    "computedFrom": ["src/main/queries/inventoryQueries.js", "raw_blob.line_count"],
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["inventory"]
+  },
+  {
+    "id": "size_concentration",
+    "name": "Size concentration",
+    "short": "Share of all source lines held by the largest 10% of files. High means a few very large files.",
+    "long": "Source files are sorted by line count; the largest 10% (at least one file) are summed and divided by all source lines. Also shown: the fewest files that together hold half of all lines.",
+    "computedFrom": ["src/main/queries/inventoryQueries.js", "raw_blob.line_count"],
+    "formula": "lines in the largest 10% of files / all source lines",
+    "direction": "higher_worse",
+    "thresholds": [],
+    "screens": ["inventory"]
+  },
+  {
+    "id": "function_length",
+    "name": "Function length",
+    "short": "Lines from a function's first line to its last. Long functions are harder to read and test.",
+    "long": "Each function or method body's line span as parsed. Size & Inventory lists the largest functions and the median and P90 length.",
+    "computedFrom": ["src/main/queries/symbolQueries.js", "raw_function.line_count"],
+    "direction": "higher_worse",
+    "thresholds": [],
+    "screens": ["inventory"]
+  },
+  {
+    "id": "contributors",
+    "name": "Contributors",
+    "short": "Distinct authors in the history reachable from the analysed commit; \"active\" counts those with commits in the last 90 days.",
+    "long": "Authors are counted as git records them: the same name and email is one author, with no alias guessing. The 90-day window ends at the analysed commit's time, not today.",
+    "computedFrom": ["src/main/queries/reportQueries.js", "report_snapshot.author_count", "report_snapshot.active_author_count"],
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["overview"]
+  },
+  {
+    "id": "repo_age",
+    "name": "Age",
+    "short": "Time from the oldest commit reachable from the analysed commit to that commit.",
+    "long": "Measured to the analysed commit's time, so an old checkout shows its own age. Needs git history.",
+    "computedFrom": ["src/main/queries/reportQueries.js", "raw_commit"],
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["overview"]
+  },
+  {
+    "id": "commit_count",
+    "name": "Commits",
+    "short": "Commits reachable from the analysed commit (side branches never merged in do not count).",
+    "long": "Counted over the history the analysis read. A shallow clone shows only the commits it has.",
+    "computedFrom": ["src/main/queries/reportQueries.js", "report_snapshot.commit_count"],
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["overview"]
+  },
+  {
+    "id": "test_to_source_ratio",
+    "name": "Coverage (test : source files)",
+    "short": "Test files per source file. A file count, not line coverage.",
+    "long": "Test files are found by path conventions (test folders, *.test.*, *_test.*, ...). Source files are the files that can have a test. The ratio is test files divided by source files; a high ratio does not prove every source file is tested, so see Untested files too.",
+    "computedFrom": ["src/main/queries/qualityQueries.js", "src/worker/transform/testMapping.js", "report_snapshot.test_file_count", "report_snapshot.source_file_count"],
+    "formula": "test files / source files",
+    "direction": "higher_better",
+    "thresholds": [],
+    "screens": ["overview", "quality"]
+  },
+  {
+    "id": "untested_files",
+    "name": "Untested files",
+    "short": "Source files that no test maps to, by name or by import.",
+    "long": "A test maps to a source file when its name matches (foo.test.js for foo.js and similar per-language rules) or when it imports the file. Test files, non-code, generated and vendored files are not source files and never count as untested.",
+    "computedFrom": ["src/worker/transform/testMapping.js", "metric_file.has_test", "report_snapshot.untested_file_count"],
+    "direction": "higher_worse",
+    "thresholds": [],
+    "screens": ["overview", "quality"]
+  },
+  {
+    "id": "test_file_count",
+    "name": "Test files",
+    "short": "Files recognised as tests by their path (test folders, *.test.*, *_test.* and similar).",
+    "long": "Detected from path conventions per language, not by running anything.",
+    "computedFrom": ["src/worker/transform/fileMetrics.js", "metric_file.is_test"],
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["quality"]
+  },
+  {
+    "id": "source_file_count",
+    "name": "Source files",
+    "short": "Files that can have a test: code files that are not tests, generated or vendored.",
+    "long": "The denominator for the test ratio and untested files.",
+    "computedFrom": ["src/worker/transform/testMapping.js", "metric_file.has_test"],
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["quality"]
+  },
+  {
+    "id": "import_cycles",
+    "name": "Import cycles",
+    "short": "Groups of modules that import each other in a loop. They cannot be changed, built or tested in isolation.",
+    "long": "Found as strongly connected components of the module graph: only components of more than one module count. In the Architecture graph, cycle edges and modules are marked. The structure sub-score drops with the lines of code inside cycles.",
+    "computedFrom": ["src/worker/transform/modules.js", "metric_cycle", "metric_module.cycle_id"],
+    "direction": "higher_worse",
+    "thresholds": [],
+    "screens": ["overview", "architecture", "file"]
+  },
+  {
+    "id": "fan_in",
+    "name": "Fan-in",
+    "short": "How many other modules import this module. High fan-in means many dependants: changes ripple out.",
+    "long": "A module is a folder: the first 2 folders of a file's path (shallower files belong to their own folder, root files to '.'). File imports are rolled up into module edges; fan-in counts the distinct other modules with an edge into this one.",
+    "computedFrom": ["src/worker/transform/modules.js", "metric_module.fan_in"],
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["architecture"]
+  },
+  {
+    "id": "fan_out",
+    "name": "Fan-out",
+    "short": "How many other modules this module imports. High fan-out means many dependencies that can break it.",
+    "long": "Counts the distinct other modules this module has an import edge to (imports inside the module do not count).",
+    "computedFrom": ["src/worker/transform/modules.js", "metric_module.fan_out"],
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["architecture"]
+  },
+  {
+    "id": "instability",
+    "name": "Instability",
+    "short": "Fan-out over fan-in plus fan-out, 0 to 1. Near 0 = stable (depended on), near 1 = unstable (depends on others).",
+    "long": "Robert Martin's instability metric. Stable modules are hard to change because others rely on them, so they should be abstract; unstable modules are easy to change. Shown as a dash when the module has no edges either way.",
+    "computedFrom": ["src/worker/transform/modules.js", "metric_module.instability"],
+    "formula": "fan_out / (fan_in + fan_out)",
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["architecture"]
+  },
+  {
+    "id": "module_bus_factor",
+    "name": "Module bus factor",
+    "short": "The fewest authors who own at least half of a module's blamed lines, summed across its files.",
+    "long": "Lines owned per author are added up over the module's files, then the bus factor is taken as for a file. A dash means none of the module's files could be blamed.",
+    "computedFrom": ["src/worker/transform/modules.js", "metric_module.bus_factor"],
+    "direction": "higher_better",
+    "thresholds": [],
+    "screens": ["architecture"]
+  },
+  {
+    "id": "import_count",
+    "name": "Imports",
+    "short": "Import statements from one file or module to another.",
+    "long": "Each resolved import is one edge between files; module edges sum the imports between their files. Imports to packages outside the repository are not counted.",
+    "computedFrom": ["src/worker/transform/importEdges.js", "metric_import_edge", "metric_module_edge.import_count"],
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["architecture", "file", "diagrams"]
+  },
+  {
+    "id": "cyclomatic_complexity",
+    "name": "Cyclomatic complexity (CC)",
+    "short": "McCabe complexity: 1 plus one per decision point (if, loop, case, catch, && / ||). Roughly the number of paths to test.",
+    "long": "Computed per function at parse time from the language's decision-point nodes. The stored band is fixed: low 1–5, moderate 6–10, high 11–20, very high 21 and above. The screen colours values with the warn / critical thresholds (default 10 / 20, or 15 / 30): above warn is a warning, above critical is critical.",
+    "computedFrom": ["src/worker/transform/complexityBands.js", "src/worker/parse/extractSymbols.js", "metric_function.cyclomatic", "metric_function.band"],
+    "formula": "decision_points + 1",
+    "direction": "higher_worse",
+    "thresholds": [
+      { "min": 1, "label": "OK", "tone": "blue", "color": "var(--om-blue)" },
+      { "min": 10, "minExclusive": true, "label": "Warning (above 10)", "tone": "yellow", "color": "var(--om-warning)" },
+      { "min": 20, "minExclusive": true, "label": "Critical (above 20)", "tone": "red", "color": "var(--om-danger)" }
+    ],
+    "screens": ["complexity", "file"]
+  },
+  {
+    "id": "cognitive_complexity",
+    "name": "Cognitive complexity",
+    "short": "How hard a function is to read: +1 per branch or loop, plus extra for each level of nesting it sits in (SonarSource rules).",
+    "long": "Follows the SonarSource specification: structural statements (if, loops, switch, catch) add 1 plus their nesting level, else-if and else add 1, each run of a different boolean operator adds 1 and recursion adds 1. Unlike cyclomatic complexity it punishes deep nesting.",
+    "computedFrom": ["src/worker/parse/extractSymbols.js", "metric_function.cognitive"],
+    "direction": "higher_worse",
+    "thresholds": [],
+    "screens": ["complexity"]
+  },
+  {
+    "id": "max_nesting",
+    "name": "Max nesting depth",
+    "short": "The deepest level of nested blocks in the function. 5 or more is highlighted.",
+    "long": "Counts how many control-flow blocks are open at the deepest point of the function body. Deep nesting is a common reason for high cognitive complexity.",
+    "computedFrom": ["src/worker/parse/extractSymbols.js", "raw_function.max_nesting"],
+    "direction": "higher_worse",
+    "thresholds": [
+      { "min": 0, "label": "OK", "tone": "neutral" },
+      { "min": 5, "label": "Deep", "tone": "yellow", "color": "var(--om-warning)" }
+    ],
+    "screens": ["complexity"]
+  },
+  {
+    "id": "param_count",
+    "name": "Parameter count",
+    "short": "How many parameters the function declares. 5 or more is highlighted.",
+    "long": "Many parameters often mean a function does too much or needs a parameter object.",
+    "computedFrom": ["src/worker/parse/extractSymbols.js", "raw_function.param_count"],
+    "direction": "higher_worse",
+    "thresholds": [
+      { "min": 0, "label": "OK", "tone": "neutral" },
+      { "min": 5, "label": "Many", "tone": "yellow", "color": "var(--om-warning)" }
+    ],
+    "screens": ["complexity"]
+  },
+  {
+    "id": "function_count",
+    "name": "Functions",
+    "short": "Functions and methods with a body that were analysed for complexity.",
+    "long": "On Complexity, the count across the commit with the number of files holding them; on Files, the functions in the open file.",
+    "computedFrom": ["src/main/queries/complexityQueries.js", "metric_function", "metric_file.function_count"],
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["complexity", "file"]
+  },
+  {
+    "id": "median_cc",
+    "name": "Median CC",
+    "short": "The middle cyclomatic complexity: half the functions are at or below it.",
+    "long": "Taken over every analysed function of the commit.",
+    "computedFrom": ["src/main/queries/complexityQueries.js", "metric_function.cyclomatic"],
+    "direction": "higher_worse",
+    "thresholds": [],
+    "screens": ["complexity"]
+  },
+  {
+    "id": "p90_cc",
+    "name": "P90 CC",
+    "short": "90th-percentile cyclomatic complexity: 9 in 10 functions are at or below it.",
+    "long": "Shows how complex the upper end of the code is without being dominated by a single outlier.",
+    "computedFrom": ["src/main/queries/complexityQueries.js", "metric_function.cyclomatic"],
+    "direction": "higher_worse",
+    "thresholds": [],
+    "screens": ["complexity"]
+  },
+  {
+    "id": "functions_over_threshold",
+    "name": "Functions over warn / critical",
+    "short": "Functions whose cyclomatic complexity is above the warn or the critical threshold you picked (default 10 / 20).",
+    "long": "Changing the thresholds toggle (10 / 20 or 15 / 30) recounts these and re-colours the screen; the stored complexity band does not change.",
+    "computedFrom": ["src/main/queries/complexityQueries.js", "metric_function.cyclomatic"],
+    "formula": "count(cyclomatic > threshold)",
+    "direction": "higher_worse",
+    "thresholds": [],
+    "screens": ["complexity"]
+  },
+  {
+    "id": "module_avg_cc",
+    "name": "Average CC by module",
+    "short": "Mean cyclomatic complexity of a module's functions. Amber above half the warn threshold, red above warn.",
+    "long": "Modules are folders, as on Architecture. With the default thresholds the bar is amber above 5 and red above 10.",
+    "computedFrom": ["src/main/queries/complexityQueries.js", "metric_function.cyclomatic", "metric_file.module_path"],
+    "formula": "avg(cyclomatic) over the module's functions",
+    "direction": "higher_worse",
+    "thresholds": [
+      { "min": 0, "label": "OK", "tone": "blue", "color": "var(--om-blue)" },
+      { "min": 5, "minExclusive": true, "label": "Warning (above 5)", "tone": "yellow", "color": "var(--om-warning)" },
+      { "min": 10, "minExclusive": true, "label": "Critical (above 10)", "tone": "red", "color": "var(--om-danger)" }
+    ],
+    "screens": ["complexity"]
+  },
+  {
+    "id": "complexity",
+    "name": "Complexity",
+    "short": "A file's total cyclomatic complexity: the sum over all its functions.",
+    "long": "Large files with many branching functions score high. Files also show the average per function. Used with churn for the hotspot score.",
+    "computedFrom": ["src/worker/stages/transform.js", "metric_file.complexity_sum"],
+    "formula": "Σ cyclomatic over the file's functions",
+    "direction": "higher_worse",
+    "thresholds": [],
+    "screens": ["hotspots", "file"]
+  },
+  {
+    "id": "complexity_max",
+    "name": "Max CC",
+    "short": "The cyclomatic complexity of the file's most complex function, coloured by the warn / critical thresholds.",
+    "long": "0 when the file has no functions. Above warn (default 10) it is a warning; above critical (default 20) it is critical.",
+    "computedFrom": ["src/worker/stages/transform.js", "metric_file.complexity_max"],
+    "direction": "higher_worse",
+    "thresholds": [
+      { "min": 0, "label": "OK", "tone": "neutral" },
+      { "min": 10, "minExclusive": true, "label": "Warning (above 10)", "tone": "yellow", "color": "var(--om-warning)" },
+      { "min": 20, "minExclusive": true, "label": "Critical (above 20)", "tone": "red", "color": "var(--om-danger)" }
+    ],
+    "screens": ["file"]
+  },
+  {
+    "id": "line_heat",
+    "name": "Complexity per line",
+    "short": "Gutter heat: each line takes the cyclomatic complexity of the innermost function it is in, warmer for more complex.",
+    "long": "Warn sits at the middle of the colour ramp and critical near the top; twice critical saturates. Lines outside any function have no heat.",
+    "computedFrom": ["src/renderer/lib/complexityHeat.js", "metric_function.cyclomatic"],
+    "direction": "higher_worse",
+    "thresholds": [],
+    "screens": ["file"]
+  },
+  {
+    "id": "churn_x_complexity",
+    "name": "Churn × Complexity (hotspot score)",
+    "short": "Commits touching the file times its total cyclomatic complexity. Complex code that changes often is where bugs concentrate.",
+    "long": "The default Hotspots ranking and the Overview Top Hotspots. Churn counts commits in the history window, following renames; complexity is the sum over the file's functions. Files without known churn rank last. The reason line (\"Changed in 42 commits, complexity 310, 1 owner\") is computed, never AI.",
+    "computedFrom": ["src/shared/history/hotspotMetrics.js", "report_hotspot.score", "metric_file.churn_commits", "metric_file.complexity_sum"],
+    "formula": "churn_commits × complexity_sum",
+    "direction": "higher_worse",
+    "thresholds": [],
+    "screens": ["hotspots", "overview", "report"]
+  },
+  {
+    "id": "churn",
+    "name": "Churn",
+    "short": "Commits that changed the file in the history window, following renames. Merge commits do not count.",
+    "long": "Walks history newest first and credits each commit's changed files to the file's current path, following renames back. With a period selected, only commits since its start count. Churn lines (lines added plus deleted) are kept alongside.",
+    "computedFrom": ["src/worker/transform/churn.js", "metric_file.churn_commits", "metric_file.churn_lines"],
+    "direction": "higher_worse",
+    "thresholds": [],
+    "screens": ["hotspots"]
+  },
+  {
+    "id": "code_age",
+    "name": "Code age",
+    "short": "Days since the file last changed, measured at the analysed commit's time.",
+    "long": "Old code that nobody touches is often stable but may be poorly understood; new code is still settling.",
+    "computedFrom": ["src/main/queries/historyQueries.js", "metric_file.last_commit_at"],
+    "formula": "(HEAD committed_at − last_commit_at) / 1 day",
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["hotspots"]
+  },
+  {
+    "id": "ownership",
+    "name": "Ownership",
+    "short": "How siloed the file's knowledge is, 0 to 1: the top owner's share of lines divided by the bus factor. Higher means more siloed.",
+    "long": "From git blame at the analysed commit. 1 means one author wrote every line; any file with bus factor 1 scores 0.5 to 1, and spreading ownership over more authors lowers it. Empty for files that were not blamed (binary, generated, empty or blame failed).",
+    "computedFrom": ["src/shared/history/hotspotMetrics.js", "metric_file.top_owner_share", "metric_file.bus_factor"],
+    "formula": "top_owner_share / bus_factor",
+    "direction": "higher_worse",
+    "thresholds": [],
+    "screens": ["hotspots"]
+  },
+  {
+    "id": "bug_fixes",
+    "name": "Fix commits",
+    "short": "Commits touching the file whose subject looks like a bug fix (fix, bug, hotfix, revert, regression, ...). A heuristic.",
+    "long": "A commit counts as a fix when its subject line contains one of the keywords fix, fixes, fixed, fixing, bug, bugs, bugfix, hotfix, revert, reverts, reverted, regression or defect as a whole word, case-insensitively. Evaluated when shown; nothing is stored.",
+    "computedFrom": ["src/shared/history/hotspotMetrics.js", "raw_commit.subject"],
+    "direction": "higher_worse",
+    "thresholds": [],
+    "screens": ["hotspots"]
+  },
+  {
+    "id": "fix_ratio",
+    "name": "Fix ratio",
+    "short": "Share of the file's changes that were fix commits. A heuristic.",
+    "long": "Fix commits divided by all commits touching the file in the window. A high ratio suggests the file breaks often.",
+    "computedFrom": ["src/main/queries/historyQueries.js", "src/shared/history/hotspotMetrics.js"],
+    "formula": "fix commits / churn commits",
+    "direction": "higher_worse",
+    "thresholds": [],
+    "screens": ["hotspots"]
+  },
+  {
+    "id": "author_count",
+    "name": "Authors",
+    "short": "Authors who own at least one line of the file at the analysed commit, from git blame.",
+    "long": "Authors are git's name and email pairs as-is (no alias merging).",
+    "computedFrom": ["src/worker/transform/ownership.js", "metric_file.author_count"],
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["hotspots"]
+  },
+  {
+    "id": "top_owner_share",
+    "name": "Top owner",
+    "short": "The author who owns the most lines of the file, and their share of its lines.",
+    "long": "From git blame at the analysed commit: each line is credited to the author of the commit that last wrote it.",
+    "computedFrom": ["src/worker/transform/ownership.js", "metric_file.top_owner_share", "metric_ownership"],
+    "direction": "higher_worse",
+    "thresholds": [],
+    "screens": ["hotspots"]
+  },
+  {
+    "id": "bus_factor",
+    "name": "Bus factor",
+    "short": "The fewest authors who together own at least 50% of the file's lines. 1 means one person holds most of the knowledge.",
+    "long": "Authors are taken largest owner first until their lines reach at least half of the file's blamed lines (50%). A bus factor of 1 is flagged \"at risk\". Lines owned come from git blame at the analysed commit and are not limited to the history window.",
+    "computedFrom": ["src/worker/transform/ownership.js", "metric_file.bus_factor"],
+    "formula": "min k such that the k largest owners hold ≥ 50% of lines",
+    "direction": "higher_better",
+    "thresholds": [],
+    "screens": ["hotspots", "overview"]
+  },
+  {
+    "id": "cochange_confidence",
+    "name": "Coupling score (co-change confidence)",
+    "short": "How often two files change together: shared commits over the commits of the less-changed file. 1 = always together.",
+    "long": "Over the history window, commits touching more than 50 files are skipped (mass renames and reformats say nothing about coupling) and merges are not counted. Pairs are kept only with at least 2 shared commits and a confidence of at least 0.3. NO IMPORT marks a pair with no import edge either way: hidden coupling.",
+    "computedFrom": ["src/worker/transform/cochange.js", "metric_cochange.confidence", "metric_cochange.has_import_edge"],
+    "formula": "co_commits / min(commits touching a, commits touching b)",
+    "direction": "higher_worse",
+    "thresholds": [],
+    "screens": ["hotspots", "file"]
+  },
+  {
+    "id": "cochange_support",
+    "name": "Co-change support",
+    "short": "Share of all commits in the window that changed both files.",
+    "long": "Low support with high confidence means a rare but reliable pairing.",
+    "computedFrom": ["src/worker/transform/cochange.js", "metric_cochange.support", "metric_cochange.co_commits"],
+    "formula": "co_commits / commits in window",
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["hotspots"]
+  },
+  {
+    "id": "change_timeline",
+    "name": "Change timeline",
+    "short": "Commits touching the file per week over the last 26 weeks.",
+    "long": "Weeks end at the analysed commit's time. Bars are scaled to the busiest week.",
+    "computedFrom": ["src/main/queries/historyQueries.js", "raw_commit_file"],
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["hotspots"]
+  },
+  {
+    "id": "blame_age",
+    "name": "Blame age",
+    "short": "How long ago each line was last written, from git blame: under a week, under 2 months, under a year, or a year or more.",
+    "long": "Each line takes the date of the commit that last changed it. Lines with no blame (the file could not be blamed) are not coloured.",
+    "computedFrom": ["src/renderer/lib/ownershipModel.js", "raw_blame_range"],
+    "direction": "neutral",
+    "thresholds": [
+      { "min": 0, "label": "under a week", "tone": "mint", "color": "var(--om-mint)" },
+      { "min": 7, "label": "under 2 months", "tone": "mint-deep", "color": "var(--om-mint-deep)" },
+      { "min": 60, "label": "under a year", "tone": "gray", "color": "var(--om-gray-500)" },
+      { "min": 365, "label": "a year or more", "tone": "dark-gray", "color": "var(--om-gray-700)" }
+    ],
+    "screens": ["file"]
+  },
+  {
+    "id": "duplicated_lines",
+    "name": "Duplicated lines",
+    "short": "Share of source lines that sit in a copy-pasted block (a clone group), and how many clone groups there are.",
+    "long": "Code is fingerprinted up to formatting, comments, identifier names and literal values, so renamed copies match too. Matching regions are merged and grouped; groups shorter than 6 lines or with fewer than two copies are dropped. Duplicated lines are the union of instance lines per file, over the lines of programming-language files. Generated and vendored files never take part.",
+    "computedFrom": ["src/worker/transform/duplication.js", "src/main/queries/qualityQueries.js", "metric_duplication_cluster", "metric_duplication_instance"],
+    "formula": "duplicated lines / lines of source files",
+    "direction": "higher_worse",
+    "thresholds": [],
+    "screens": ["quality"]
+  },
+  {
+    "id": "clone_similarity",
+    "name": "Clone similarity",
+    "short": "How much of the spelling two copies share: 100% is an exact copy, lower is a renamed (near) copy.",
+    "long": "The Dice coefficient over the tokens of each instance and the group's first instance, as a whole percent; a group shows its lowest. Tokens is the longest instance's token count.",
+    "computedFrom": ["src/main/queries/qualityQueries.js"],
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["quality"]
+  },
+  {
+    "id": "dead_code",
+    "name": "Dead code",
+    "short": "Likely unused code: exports no import names, source files nothing imports, and private functions never referenced.",
+    "long": "Found from resolved imports plus text heuristics, so it is always \"likely\". Exports reached by dynamic imports, re-exports or whole-module imports are flagged as possible dynamic use. Test files, entry points, config files, package entry files, generated files and .d.ts files are not reported.",
+    "computedFrom": ["src/worker/transform/deadCode.js", "metric_dead_code"],
+    "direction": "higher_worse",
+    "thresholds": [],
+    "screens": ["quality"]
+  },
+  {
+    "id": "smells",
+    "name": "Type safety (smells)",
+    "short": "Language smell findings such as any, non-null assertions, ignored errors and bare excepts, by severity (error, warning, info).",
+    "long": "Each rule is a text heuristic per language run on the code with comments and strings blanked, so a smell mentioned in a comment is not reported. Generated and vendored files produce none. In the quality sub-score an error counts 3 points, a warning 1 and info 0.25.",
+    "computedFrom": ["src/worker/transform/smells.js", "metric_smell.severity"],
+    "direction": "higher_worse",
+    "thresholds": [],
+    "screens": ["quality"]
+  },
+  {
+    "id": "todo_count",
+    "name": "TODO / FIXME / HACK",
+    "short": "TODO, FIXME, HACK and XXX comments in the code.",
+    "long": "Found in comments when the file is parsed; generated and vendored files are not scanned.",
+    "computedFrom": ["src/worker/parse/todos.js", "raw_todo", "metric_file.todo_count"],
+    "direction": "higher_worse",
+    "thresholds": [],
+    "screens": ["quality"]
+  },
+  {
+    "id": "todo_age",
+    "name": "TODO age",
+    "short": "How long ago the TODO's line was last written, from git blame. Unknown when the file was not blamed.",
+    "long": "The date of the commit that last wrote the line (as git blame reports it). A TODO in a file without blame has no age, never \"new\".",
+    "computedFrom": ["src/main/queries/todoAge.js", "raw_blame_range"],
+    "direction": "higher_worse",
+    "thresholds": [],
+    "screens": ["quality"]
+  },
+  {
+    "id": "undocumented_exports",
+    "name": "Undocumented exports",
+    "short": "Exported functions, classes and types without a doc comment.",
+    "long": "Counts exported symbols the parser found with no doc comment attached.",
+    "computedFrom": ["src/worker/stages/transform.js", "metric_file.undocumented_exports"],
+    "direction": "higher_worse",
+    "thresholds": [],
+    "screens": ["quality"]
+  },
+  {
+    "id": "package_count",
+    "name": "Packages",
+    "short": "Package versions listed in the repository's lockfiles, direct and transitive.",
+    "long": "Read from supported lockfiles (npm, yarn, pnpm, Poetry, pip requirements, Cargo, Go, Maven, Gradle, NuGet). The same version listed by several lockfiles is one package.",
+    "computedFrom": ["src/worker/deps/dependencyMetrics.js", "metric_dependency"],
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["deps"]
+  },
+  {
+    "id": "advisories",
+    "name": "Vulnerabilities",
+    "short": "Known security advisories for the package version, from OSV, with the worst severity: critical, high, moderate or low.",
+    "long": "Looked up online when lookups are on, and cached for a day. Critical counts are shown in red, high and moderate together as warnings. Not checked means the lookup did not run.",
+    "computedFrom": ["src/worker/deps/advisoryLookups.js", "metric_dependency.advisory_count", "metric_dependency.max_severity", "metric_dependency_advisory"],
+    "direction": "higher_worse",
+    "thresholds": [],
+    "screens": ["deps"]
+  },
+  {
+    "id": "major_behind",
+    "name": "Major behind",
+    "short": "How many major versions the installed version is behind the latest release.",
+    "long": "From the package registry when lookups are on. A package can also be minor or patch behind, deprecated or up to date (the Status column).",
+    "computedFrom": ["src/worker/deps/versions.js", "metric_dependency.major_behind"],
+    "direction": "higher_worse",
+    "thresholds": [],
+    "screens": ["deps"]
+  },
+  {
+    "id": "license_flag",
+    "name": "License",
+    "short": "The package's licence and its flag: ok (permissive), copyleft, unknown or none.",
+    "long": "Licence issues are copyleft, unknown or missing licences. They lower the dependency sub-score (copyleft 0.75, unknown or none 0.9).",
+    "computedFrom": ["src/worker/deps/licenses.js", "metric_dependency.license_flag"],
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["deps"]
+  },
+  {
+    "id": "deprecated_packages",
+    "name": "Deprecated",
+    "short": "Package versions the registry marks as deprecated.",
+    "long": "A deprecated version halves its credit in the dependency sub-score.",
+    "computedFrom": ["src/worker/deps/registryLookups.js", "metric_dependency.is_deprecated"],
+    "direction": "higher_worse",
+    "thresholds": [],
+    "screens": ["deps"]
+  },
+  {
+    "id": "used_in",
+    "name": "Used in",
+    "short": "Source files that import the package.",
+    "long": "Matched from the repository's import statements by package name per ecosystem. A dash means imports were not analysed yet.",
+    "computedFrom": ["src/main/queries/dependencyQueries.js", "raw_import"],
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["deps"]
+  },
+  {
+    "id": "secret_findings",
+    "name": "Secrets",
+    "short": "Possible committed secrets: provider keys (critical) and high-entropy strings (warning). Only a masked preview is shown.",
+    "long": "The scan runs provider-specific patterns and a keyword-anchored generic rule for strings with high Shannon entropy (at least 3.5 bits per character). Lockfiles, generated, vendored, minified and binary files are skipped. First seen is the commit git blame names for the line.",
+    "computedFrom": ["src/worker/secrets/scanSecrets.js", "src/shared/secretRules.js", "metric_secret_finding"],
+    "direction": "higher_worse",
+    "thresholds": [],
+    "screens": ["deps", "file"]
+  },
+  {
+    "id": "commits_window",
+    "name": "Commits · 90d",
+    "short": "Commits in the 90 days up to the analysed commit, with the change against the 90 days before.",
+    "long": "Counts commits reachable from the analysed commit and committed in the last 90 days before its time (not today's date).",
+    "computedFrom": ["src/main/queries/commitHistoryQueries.js", "raw_commit.committed_at"],
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["history"]
+  },
+  {
+    "id": "active_authors",
+    "name": "Active authors",
+    "short": "Distinct authors with commits in the 90-day window, of all authors in the history.",
+    "long": "Authors are git's name and email pairs.",
+    "computedFrom": ["src/main/queries/commitHistoryQueries.js", "raw_author"],
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["history"]
+  },
+  {
+    "id": "merged_prs",
+    "name": "Merged PRs (estimate)",
+    "short": "An estimate of merged pull requests: merge commits plus commits whose subject names a PR.",
+    "long": "Git does not record pull requests, so squash and rebase merges are only counted when their subject mentions the PR (for example \"(#123)\").",
+    "computedFrom": ["src/main/queries/commitHistoryQueries.js", "src/shared/history/commitNotes.js"],
+    "formula": "merge commits + PR-subject commits",
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["history"]
+  },
+  {
+    "id": "reverts",
+    "name": "Reverts",
+    "short": "Commits in the 90-day window that revert an earlier commit.",
+    "long": "Detected from the commit subject. Any reverts are highlighted.",
+    "computedFrom": ["src/shared/history/commitNotes.js", "src/main/queries/commitHistoryQueries.js"],
+    "direction": "higher_worse",
+    "thresholds": [
+      { "min": 0, "label": "None", "tone": "neutral" },
+      { "min": 1, "label": "Reverts", "tone": "yellow" }
+    ],
+    "screens": ["history"]
+  },
+  {
+    "id": "avg_commit_size",
+    "name": "Avg size",
+    "short": "Mean lines added and deleted per non-merge commit in the 90-day window.",
+    "long": "Large average commits are harder to review.",
+    "computedFrom": ["src/main/queries/commitHistoryQueries.js", "raw_commit_file"],
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["history"]
+  },
+  {
+    "id": "off_hours_share",
+    "name": "Off-hours",
+    "short": "Share of commits authored after 22:00, before 06:00 or at weekends, in your local time zone.",
+    "long": "Uses the author date (when the work was done), not the commit date, read in your local time zone. Off-hours work 22:00–06:00 or at weekends can be a sign of pressure.",
+    "computedFrom": ["src/shared/history/commitNotes.js", "raw_commit"],
+    "direction": "higher_worse",
+    "thresholds": [],
+    "screens": ["history"]
+  },
+  {
+    "id": "commit_activity",
+    "name": "Activity heatmap",
+    "short": "Commits per day over 26 weeks, shaded from none to the busiest day.",
+    "long": "Each day is one of five levels relative to the busiest day in the grid.",
+    "computedFrom": ["src/main/queries/commitHistoryQueries.js", "src/renderer/lib/commitHistoryModel.js"],
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["history"]
+  },
+  {
+    "id": "diagram_counts",
+    "name": "Diagram counts",
+    "short": "What a diagram card holds: its elements (tables, types, modules, files, ...) and the edges between them.",
+    "long": "Counted when the diagram is built from the analysis, so they say how big the diagram will be before you open it.",
+    "computedFrom": ["src/main/diagrams/diagramQueries.js", "src/renderer/lib/diagramGalleryModel.js"],
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["diagrams"]
+  }
+]
