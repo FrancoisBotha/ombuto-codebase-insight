@@ -1,9 +1,9 @@
 # Epic 12: AI Explanations & Summaries
 
-Status: NEW
+Status: DONE
 Owner: human
 Created: 2026-11-15
-Last Updated: 2026-11-19
+Last Updated: 2026-11-21
 Depends On: epic_04_OWNERSHIP_AND_HISTORY, epic_06_MODULE_STRUCTURE, epic_11_REMOTE_AI_WITH_GUARD
 
 ---

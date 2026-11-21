@@ -1,9 +1,9 @@
 # Epic 14: Fast Re-analysis & Trends
 
-Status: NEW
+Status: DONE
 Owner: human
 Created: 2026-11-15
-Last Updated: 2026-11-19
+Last Updated: 2026-11-21
 Depends On: epic_04_OWNERSHIP_AND_HISTORY, epic_05_OVERVIEW_AND_HEALTH_SCORE
 
 ---

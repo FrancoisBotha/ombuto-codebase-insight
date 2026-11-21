@@ -1,9 +1,9 @@
 # Epic 11: Remote AI with Outbound Guard
 
-Status: NEW
+Status: DONE
 Owner: human
 Created: 2026-11-15
-Last Updated: 2026-11-15
+Last Updated: 2026-11-21
 Depends On: epic_09_SECRETS_SCAN, epic_10_ASK_LOCAL_AI
 
 ---

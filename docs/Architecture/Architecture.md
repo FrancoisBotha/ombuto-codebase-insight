@@ -106,7 +106,7 @@ hosts the **AI service**, which retrieves snippets from the database (FTS5 over
 file content + symbol index — never the repo directly), passes them through the
 outbound guard when the provider is remote, sends them, validates that every
 citation points to real lines in `raw_*`, and writes the result to `ai_*`.
-Each AI flow (Ask, explanations, summaries) is a LangGraph.js graph of fixed
+Each AI flow (Ask, explanations, summaries, diagrams, screen help) is a LangGraph.js graph of fixed
 nodes (retrieve → guard → generate → validate → store).
 
 **AI orchestration rules** (decided 2026-11-19, apply to every AI epic):

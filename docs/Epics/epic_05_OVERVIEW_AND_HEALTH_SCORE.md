@@ -1,9 +1,9 @@
 # Epic 5: Overview & Health Score
 
-Status: DONE
+Status: BUILDING
 Owner: human
 Created: 2026-11-15
-Last Updated: 2026-11-18
+Last Updated: 2026-11-21 (single-owner risk toggle added)
 Depends On: epic_03_HOTSPOTS, epic_04_OWNERSHIP_AND_HISTORY
 
 ---
@@ -152,3 +152,26 @@ Suggested tickets (complexity: medium, about 6 tickets):
 4. Overview screen on real data, including the loading state (front end).
 5. Landing on Overview, sidebar pill and Welcome score chips (front end).
 6. Closeout: end-to-end check and code map regeneration.
+
+## 14. Change: per-repo toggle for single-owner risks (2026-11-21)
+Single-owner (bus factor 1) risks are noise for a solo developer: every
+file has one owner. Each repo gets a setting, **Count single-owner files
+as risks**, in Repository Settings next to Ignored paths (FR-150).
+
+- **Default (automatic):** off when the analysed history has only one
+  author, on otherwise. Turning the switch on or off overrides this for
+  that repo.
+- **When off:** no `ownership` rows are written to `report_risk`, and the
+  "Ownership / bus factor" subscore is left out of the health score. The
+  remaining weights rescale, as they already do when the secret scan is
+  off. Overview shows that subscore as "Off for this repo" with a link to
+  the setting.
+- **Unchanged:** bus factor, owners and the Hotspots ownership metric are
+  still computed and shown as information.
+- **Per snapshot:** each snapshot records whether ownership risks were
+  counted (`report_snapshot.ownership_risks`), so trend charts can mark
+  the point where the score's basis changed.
+- **Applying a change:** changing the setting offers "Re-analyse now".
+  The incremental re-analysis only recomputes reporting.
+
+Tickets: OVHS-006 (back end), OVHS-007 (front end).

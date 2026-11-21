@@ -1,9 +1,9 @@
 # Epic 9: Secrets Scan
 
-Status: NEW
+Status: DONE
 Owner: human
 Created: 2026-11-15
-Last Updated: 2026-11-15
+Last Updated: 2026-11-21
 Depends On: epic_05_OVERVIEW_AND_HEALTH_SCORE
 
 ---

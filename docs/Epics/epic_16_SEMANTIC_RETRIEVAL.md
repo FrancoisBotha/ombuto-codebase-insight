@@ -1,9 +1,9 @@
 # Epic 16: Semantic Retrieval (Embedded Embeddings)
 
-Status: NEW
+Status: BUILDING
 Owner: human
 Created: 2026-11-19
-Last Updated: 2026-11-19 (retrieval mode toggle added)
+Last Updated: 2026-11-21
 Depends On: epic_10_ASK_LOCAL_AI
 
 ---

@@ -1,9 +1,9 @@
 # Epic 20: State Machine, Test Map & API Surface Diagrams
 
-Status: NEW
+Status: DONE
 Owner: human
 Created: 2026-11-19
-Last Updated: 2026-11-19
+Last Updated: 2026-11-21
 Depends On: epic_17_COMPUTED_DIAGRAMS, epic_19_CALL_GRAPH_AND_REQUEST_FLOW, epic_07_CODE_QUALITY
 
 ---

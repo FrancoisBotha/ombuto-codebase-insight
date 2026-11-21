@@ -1,9 +1,9 @@
 # Epic 18: AI-Assisted Diagrams
 
-Status: NEW
+Status: BUILDING
 Owner: human
 Created: 2026-11-19
-Last Updated: 2026-11-19
+Last Updated: 2026-11-21
 Depends On: epic_17_COMPUTED_DIAGRAMS, epic_10_ASK_LOCAL_AI, epic_11_REMOTE_AI_WITH_GUARD, epic_12_AI_EXPLANATIONS
 
 ---

@@ -1,9 +1,9 @@
 # Epic 17: Computed Diagrams
 
-Status: NEW
+Status: BUILDING
 Owner: human
 Created: 2026-11-18
-Last Updated: 2026-11-19
+Last Updated: 2026-11-21
 Depends On: epic_02_FUNCTION_COMPLEXITY, epic_06_MODULE_STRUCTURE
 
 ---

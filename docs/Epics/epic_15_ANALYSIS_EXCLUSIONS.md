@@ -1,9 +1,9 @@
 # Epic 15: Analysis Exclusions
 
-Status: BUILDING
+Status: DONE
 Owner: human
 Created: 2026-11-18
-Last Updated: 2026-11-18
+Last Updated: 2026-11-21
 Depends On: epic_01_OPEN_AND_INVENTORY, epic_03_HOTSPOTS, epic_04_OWNERSHIP_AND_HISTORY
 
 ---
