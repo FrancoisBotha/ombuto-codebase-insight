@@ -1149,7 +1149,7 @@ export async function fetchDiagram(type, scope = null, options = null) {
   const api = bridge()?.diagrams;
   if (typeof api?.get !== 'function') return null;
   try {
-    return (await api.get(type, scope, options)) ?? null;
+    return (await api.get(type, ipcPlain(scope), ipcPlain(options))) ?? null;
   } catch {
     return null;
   }
@@ -1179,13 +1179,13 @@ export async function exportDiagram(request) {
 // resolve to { ok: false, code, message } (cancel: false) instead of throwing.
 
 /** Starts an AI diagram run: (kind, scope?, options?: { question }). */
-export const generateAiDiagram = (kind, scope = null, options = null) => aiCall('diagrams', 'generateAi', [kind, scope ?? null, options ?? null], failure);
+export const generateAiDiagram = (kind, scope = null, options = null) => aiCall('diagrams', 'generateAi', [kind, ipcPlain(scope ?? null), ipcPlain(options ?? null)], failure);
 
 /** Cancel. True when the run was going; a cancelled run stores nothing. */
 export const cancelAiDiagram = (requestId) => aiCall('diagrams', 'cancelAi', [requestId], false);
 
 /** The latest stored AI diagram for (kind, scope, options) with provider, model, dropped, citations, guard and outOfDate. */
-export const fetchAiDiagram = (kind, scope = null, options = null) => aiCall('diagrams', 'getAi', [kind, scope ?? null, options ?? null], failure);
+export const fetchAiDiagram = (kind, scope = null, options = null) => aiCall('diagrams', 'getAi', [kind, ipcPlain(scope ?? null), ipcPlain(options ?? null)], failure);
 
 /** Subscribe to AI diagram events for this window; returns an unsubscribe function. */
 export const onAiDiagramEvent = (callback) => bridge()?.diagrams?.onAiEvent?.(callback) ?? (() => {});
