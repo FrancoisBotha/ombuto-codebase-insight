@@ -185,6 +185,8 @@ describe('deps_secrets stage: lockfile extraction', () => {
       'nuget-lock',
       'gradle',
       'maven',
+      // RUBY-008
+      'gemfile-lock',
     ]);
     expect(defaultLockfileRegistry.formatForPath('a/b/Cargo.lock').format).toBe('cargo');
     expect(defaultLockfileRegistry.formatForPath('requirements-prod.txt').format).toBe('requirements');

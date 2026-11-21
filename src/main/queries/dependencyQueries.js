@@ -51,7 +51,9 @@ const FILTER_FLAG = Object.freeze({
  * Heuristics: PyPI distributions are matched by their normalised name
  * ("python-dateutil" → "python_dateutil"; a distribution whose module name
  * differs is not found); Maven 'group:artifact' is matched by its group id as a
- * Java package prefix.
+ * Java package prefix; a gem is matched by its name and by its name with `-`
+ * as `/` ("net-http" → require "net/http"); a gem whose require path differs
+ * (concurrent-ruby → "concurrent") is not found.
  */
 export const USAGE_RULES = Object.freeze({
   npm: { languages: ['javascript', 'typescript', 'tsx'], names: (p) => [p], separator: '/', lower: false },
@@ -60,7 +62,24 @@ export const USAGE_RULES = Object.freeze({
   go: { languages: ['go'], names: (p) => [p], separator: '/', lower: false },
   nuget: { languages: ['c_sharp'], names: (p) => [p], separator: '.', lower: true },
   maven: { languages: ['java'], names: (p) => [p.split(':')[0]].filter(Boolean), separator: '.', lower: false },
+  rubygems: { languages: ['ruby'], names: (p) => [...new Set([p, p.replace(/-/g, '/')])], separator: '/', lower: false },
 });
+
+/** Display name of each raw_lockfile.ecosystem id, as its registry spells it. */
+export const ECOSYSTEM_LABELS = Object.freeze({
+  npm: 'npm',
+  pypi: 'PyPI',
+  crates: 'crates.io',
+  go: 'Go',
+  nuget: 'NuGet',
+  maven: 'Maven',
+  rubygems: 'RubyGems',
+});
+
+/** The display label of an ecosystem id; an unknown id is shown as it is. */
+export function ecosystemLabel(ecosystem) {
+  return Object.prototype.hasOwnProperty.call(ECOSYSTEM_LABELS, ecosystem) ? ECOSYSTEM_LABELS[ecosystem] : String(ecosystem ?? '');
+}
 
 function clampLimit(limit, fallback) {
   const n = Number(limit);

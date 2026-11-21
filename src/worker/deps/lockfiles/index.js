@@ -2,8 +2,8 @@
 //
 // Each format is `{ format, ecosystem, match, manifest, parse }`:
 //   format     raw_lockfile.format (package-lock | yarn | pnpm | poetry | requirements | cargo |
-//              go.sum | nuget-lock | gradle | maven)
-//   ecosystem  raw_lockfile.ecosystem (npm | pypi | crates | go | nuget | maven)
+//              go.sum | nuget-lock | gradle | maven | gemfile-lock)
+//   ecosystem  raw_lockfile.ecosystem (npm | pypi | crates | go | nuget | maven | rubygems)
 //   match      (fileName) => boolean, the lockfile's base name
 //   manifest   sibling manifest file name read for direct/dev flags, or null
 //   parse      (text, { path, manifestText }) => [{ package, version, isDirect, isDev }]
@@ -13,7 +13,7 @@
 //
 // The deps_secrets stage only talks to a registry, so a new format is added by
 // appending to LOCKFILE_FORMATS without touching the stage. DEPHL-002 added
-// go.sum, nuget-lock, gradle and maven this way.
+// go.sum, nuget-lock, gradle and maven this way; RUBY-008 added gemfile-lock.
 //
 // Follow-ups (formats or cases left incomplete by DEPHL-002):
 //   - gradle: only the single-file gradle.lockfile (Gradle 6.0+) is read. The
@@ -30,6 +30,10 @@
 //     them needs the parent/BOM poms or Maven's resolver.
 //   - nuget-lock: only packages.lock.json is matched, not a custom
 //     NuGetLockFilePath (packages.<project>.lock.json).
+//   - gemfile-lock (RUBY-008): no gem is dev, because Gemfile.lock does not
+//     record Gemfile groups. Reading `group :development, :test` blocks (and a
+//     gemspec's add_development_dependency) from the sibling Gemfile would set
+//     isDev. gems.locked (the gems.rb variant) is not matched.
 import { parsePackageLock } from './packageLock.js';
 import { parseYarnLock } from './yarnLock.js';
 import { parsePnpmLock } from './pnpmLock.js';
@@ -40,6 +44,7 @@ import { parseGoSum } from './goSum.js';
 import { parseNugetLock } from './nugetLock.js';
 import { parseGradleLock } from './gradleLock.js';
 import { parseMavenPom } from './mavenPom.js';
+import { parseGemfileLock } from './gemfileLock.js';
 
 const exactName = (name) => (fileName) => fileName === name;
 
@@ -79,6 +84,14 @@ export const LOCKFILE_FORMATS = Object.freeze([
     parse: parseGradleLock,
   }),
   Object.freeze({ format: 'maven', ecosystem: 'maven', match: exactName('pom.xml'), manifest: null, parse: parseMavenPom }),
+  // RUBY-008
+  Object.freeze({
+    format: 'gemfile-lock',
+    ecosystem: 'rubygems',
+    match: exactName('Gemfile.lock'),
+    manifest: null,
+    parse: parseGemfileLock,
+  }),
 ]);
 
 function validate(def) {

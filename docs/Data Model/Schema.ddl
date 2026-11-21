@@ -553,8 +553,8 @@ CREATE INDEX ix_raw_blame_range_commit ON raw_blame_range(commit_sha);
 
 CREATE TABLE raw_lockfile (
     blob_sha        TEXT PRIMARY KEY REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,
-    ecosystem       TEXT NOT NULL,          -- npm | pypi | maven | nuget | go | crates
-    format          TEXT NOT NULL           -- package-lock | yarn | pnpm | poetry | requirements | go.sum | cargo | nuget-lock | gradle | maven
+    ecosystem       TEXT NOT NULL,          -- npm | pypi | maven | nuget | go | crates | rubygems
+    format          TEXT NOT NULL           -- package-lock | yarn | pnpm | poetry | requirements | go.sum | cargo | nuget-lock | gradle | maven | gemfile-lock
 );
 
 CREATE TABLE raw_lockfile_entry (
@@ -568,7 +568,7 @@ CREATE TABLE raw_lockfile_entry (
 
 -- Registry lookups (only package names and versions leave the machine).
 CREATE TABLE raw_package (
-    ecosystem       TEXT NOT NULL,
+    ecosystem       TEXT NOT NULL,          -- npm | pypi | maven | nuget | go | crates | rubygems
     package         TEXT NOT NULL,
     latest_version  TEXT,
     fetched_at      INTEGER NOT NULL,
@@ -576,7 +576,7 @@ CREATE TABLE raw_package (
 );
 
 CREATE TABLE raw_package_version (
-    ecosystem       TEXT NOT NULL,
+    ecosystem       TEXT NOT NULL,          -- npm | pypi | maven | nuget | go | crates | rubygems
     package         TEXT NOT NULL,
     version         TEXT NOT NULL,
     license         TEXT,                   -- SPDX expression as published
@@ -590,7 +590,7 @@ CREATE TABLE raw_package_version (
 -- OSV.dev advisories.
 CREATE TABLE raw_advisory (
     id              TEXT PRIMARY KEY,       -- OSV id, e.g. GHSA-xxxx-xxxx-xxxx
-    ecosystem       TEXT NOT NULL,
+    ecosystem       TEXT NOT NULL,          -- npm | pypi | maven | nuget | go | crates | rubygems
     package         TEXT NOT NULL,
     summary         TEXT,
     severity        TEXT,                   -- low | moderate | high | critical
@@ -607,7 +607,7 @@ CREATE INDEX ix_raw_advisory_package ON raw_advisory(ecosystem, package);
 -- exact version ([] = none). fetched_at drives the freshness window in
 -- src/worker/deps/advisoryLookups.js: re-runs skip versions fetched within it.
 CREATE TABLE raw_advisory_query (
-    ecosystem       TEXT NOT NULL,          -- npm | pypi | maven | nuget | go | crates
+    ecosystem       TEXT NOT NULL,          -- npm | pypi | maven | nuget | go | crates | rubygems
     package         TEXT NOT NULL,
     version         TEXT NOT NULL,
     advisory_ids    TEXT NOT NULL,          -- JSON array of raw_advisory ids
@@ -1173,7 +1173,7 @@ CREATE TABLE metric_flow_input (
 CREATE TABLE metric_dependency (
     commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
     lockfile_path   TEXT NOT NULL,
-    ecosystem       TEXT NOT NULL,
+    ecosystem       TEXT NOT NULL,          -- npm | pypi | maven | nuget | go | crates | rubygems
     package         TEXT NOT NULL,
     version         TEXT NOT NULL,
     is_direct       INTEGER NOT NULL,
@@ -1192,7 +1192,7 @@ CREATE TABLE metric_dependency (
 
 CREATE TABLE metric_dependency_advisory (
     commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
-    ecosystem       TEXT NOT NULL,
+    ecosystem       TEXT NOT NULL,          -- npm | pypi | maven | nuget | go | crates | rubygems
     package         TEXT NOT NULL,
     version         TEXT NOT NULL,
     advisory_id     TEXT NOT NULL REFERENCES raw_advisory(id),
