@@ -439,6 +439,61 @@ export async function saveReportSettings(patch) {
   }
 }
 
+/**
+ * FR-153 (SHARE-004): "Export → HTML / PDF / Markdown". `{ format: 'html'|'pdf'|'md',
+ * sections?, includeNames? }`, sent as a plain copy; main builds the report,
+ * asks where to save it and writes it. Resolves to { ok: true, path },
+ * { ok: false, canceled: true } or { ok: false, error }.
+ */
+export async function exportReport(request) {
+  const api = bridge()?.report;
+  if (typeof api?.export !== 'function') return { ok: false, error: NO_BRIDGE };
+  try {
+    return (await api.export(ipcPlain(request))) ?? { ok: false, error: 'No response from the application.' };
+  } catch (err) {
+    return { ok: false, error: `Could not export the report: ${err?.message ?? err}` };
+  }
+}
+
+// The report's AI narrative (epic 22 SHARE-006, FR-154): its state for a
+// section choice, generate / regenerate, cancel and the run's events.
+
+/** The narrative's state for `{ sections, includeNames }`: { ok: true, state, code, reason, narrative, requestId } or { ok: false, code, message }. */
+export async function fetchReportNarrative(options = null) {
+  const api = bridge()?.report?.narrative;
+  if (typeof api?.get !== 'function') return { ok: false, code: 'no_bridge', message: NO_BRIDGE };
+  try {
+    return (await api.get(options === null || options === undefined ? null : ipcPlain(options))) ?? { ok: false, code: 'no_response', message: 'No response from the application.' };
+  } catch (err) {
+    return { ok: false, code: 'ipc-error', message: `Could not read the AI narrative: ${err?.message ?? err}` };
+  }
+}
+
+/** Generate (or with `regenerate: true` Regenerate): { ok: true, requestId } | { ok: true, reused: true, narrative } | { ok: false, code, message }. */
+export async function generateReportNarrative(options) {
+  const api = bridge()?.report?.narrative;
+  if (typeof api?.generate !== 'function') return { ok: false, code: 'no_bridge', message: NO_BRIDGE };
+  try {
+    return (await api.generate(ipcPlain(options))) ?? { ok: false, code: 'no_response', message: 'No response from the application.' };
+  } catch (err) {
+    return { ok: false, code: 'ipc-error', message: `Could not start the AI narrative: ${err?.message ?? err}` };
+  }
+}
+
+/** Cancels a running narrative generation; resolves to a boolean. */
+export async function cancelReportNarrative(requestId) {
+  const api = bridge()?.report?.narrative;
+  if (typeof api?.cancel !== 'function') return false;
+  try {
+    return (await api.cancel(requestId)) === true;
+  } catch {
+    return false;
+  }
+}
+
+/** Subscribes to the narrative run events for this window; returns an unsubscribe function. */
+export const onReportNarrativeEvent = (callback) => bridge()?.report?.narrative?.onEvent?.(callback) ?? (() => {});
+
 // README badges (epic 22 SHARE-005, FR-155): rendered in main from the open
 // snapshot. Only saveReportBadges writes, to the folder picked in main's
 // dialog; requests go over as plain copies (ipcPlain).
@@ -481,7 +536,6 @@ export async function saveReportBadges(request) {
 export * from '../mock/harborApi.js';
 export * from '../mock/screens/architecture.js';
 export * from '../mock/screens/diagrams.js';
-export * from '../mock/screens/report.js';
 export * from '../mock/screens/settings.js';
 
 // --- Size & Inventory and Files: read-only IPC (FR-007, FR-008) ----------------

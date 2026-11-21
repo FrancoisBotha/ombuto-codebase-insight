@@ -83,7 +83,7 @@ src/renderer/
 | Ask the Codebase (`is.ask`) | `views/AskView.vue`, `stores/askStore.js`, `components/AskMarkdown.vue` (real data since ASK-009) |
 | Diagrams (`is.diagrams`) | `views/DiagramsView.vue` |
 | Files (`is.file`) | `views/FileView.vue` (on `files:tree` / `files:content` IPC since OPINV-007; its mock was deleted), `lib/codeLanguage.js` (CodeMirror mode by `raw_blob.language`) |
-| Share Report (`is.report`) | `views/ReportView.vue`, `mock/screens/report.js` |
+| Share Report (`is.report`) | `views/ReportView.vue` (real data since SHARE-007) |
 | Settings (`is.settings`) + OpenRouter model dialog (`st.or.dlg`) | `views/SettingsView.vue` (dialog teleported to `#om-root`), `mock/screens/settings.js` |
 | Constants `AUTHORS`…`COMMITS` (sample data) | `mock/harborApi.js` (verbatim, `export` added) |
 | `METRICS`, `NAV`, `SEV`, `VSEV`, `STAT` | `lib/constants.js` (verbatim) |

@@ -21,7 +21,6 @@ import InventoryView from '../../../src/renderer/views/InventoryView.vue';
 import FileView from '../../../src/renderer/views/FileView.vue';
 
 const BANNER = '.om-prototype-banner';
-const TEXT = 'Prototype — this screen shows sample data, not your repository';
 
 function mountView(component) {
   return mount(component, {
@@ -33,29 +32,16 @@ function mountView(component) {
   });
 }
 
-const WITH_BANNER = [
-  ['Report', ReportView],
-];
-
 const WITHOUT_BANNER = [
   ['Diagrams (CDIAG-009)', DiagramsView], ['Ask (ASK-009)', AskView], ['Architecture · Module Graph', ArchitectureView], ['Welcome', WelcomeView], ['Indexing', IndexingView], ['Inventory', InventoryView], ['File', FileView],
   ['Complexity', ComplexityView], ['Hotspots', HotspotsView], ['History', HistoryView],
   ['Overview', OverviewView], ['Quality', QualityView], ['Deps', DepsView],
+  ['Report (SHARE-007)', ReportView],
 ];
 
 describe('Prototype banner placement', () => {
   afterEach(() => {
     delete window.insight;
-  });
-
-  describe.each(WITH_BANNER)('%s view', (_name, component) => {
-    it('shows exactly one prototype banner with the notice text', () => {
-      const wrapper = mountView(component);
-      const banners = wrapper.findAll(BANNER);
-      expect(banners).toHaveLength(1);
-      expect(banners[0].text()).toBe(TEXT);
-      wrapper.unmount();
-    });
   });
 
   describe.each(WITHOUT_BANNER)('%s view', (_name, component) => {
@@ -77,8 +63,8 @@ describe('Prototype banner placement', () => {
 
   // Epic 14 (TREND-007): the Analysis card lost its banner, so Settings has
   // none on any LLM Provider tab. Epic 17 (CDIAG-009) removed it from
-  // Diagrams, and epic 18 (AIDIAG-007) from Architecture C4. Only Share Report
-  // keeps the Prototype banner.
+  // Diagrams, epic 18 (AIDIAG-007) from Architecture C4, and epic 22
+  // (SHARE-007) from Share Report: no screen keeps the Prototype banner.
   it.each(['embedded', 'ollama', 'openrouter', 'cloud', 'cli'])('Settings shows no Prototype banner on the %s tab (TREND-007)', async (ptab) => {
     const pinia = createPinia();
     useInsightStore(pinia).setState({ ptab });
