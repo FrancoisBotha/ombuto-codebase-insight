@@ -23,9 +23,14 @@
 // first, with "Show 100 more" and "Show all N" centred under its last row;
 // they go when nothing more remains. A tab's lists start capped again whenever
 // its data is replaced.
-import { computed, onMounted, reactive, ref, watch } from 'vue';
+// Kept results (CQPERF-003, FR-158): the last stats and tab rows live in the
+// quality store keyed by repo + head SHA + finishing run, so a revisit with the
+// same key draws at once and fetches nothing; with a new key the kept figures
+// stay up with a right-aligned "Updating…" note until they are replaced.
+import { computed, onMounted, reactive, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
+import { useQualityStore, qualityKey } from '../stores/qualityStore.js';
 import {
   fetchQualityStats, fetchDuplication, fetchDeadCode, fetchSmells, fetchDocsTodos, fetchUntestedFiles,
 } from '../data/insightData.js';
@@ -49,86 +54,107 @@ const TAB_FETCH = {
 };
 const TAB_KEYS = Object.keys(TAB_FETCH);
 
-const stats = ref(null);
-const loaded = ref(false);
-/** Per tab: { gen, status: 'loading' | 'loaded' | 'error', data }. gen is the load() it belongs to. */
-const tabData = reactive(Object.fromEntries(TAB_KEYS.map((k) => [k, { gen: 0, status: 'loading', data: null }])));
-const inflight = {};
+// Kept results (CQPERF-003): every answer goes into the quality store under the
+// key it was fetched for (repo id + head SHA + finishing run id). A slot whose
+// key matches the current one is fresh and is never fetched again; a slot of
+// an older key of the same repo stays on screen, with "Updating…" in the
+// header, until its fresh answer replaces it. Answers for a key that is no
+// longer current are discarded (the store refuses them, and so does `seq`).
+const kept = useQualityStore();
+const key = computed(() => qualityKey(repo));
+const stats = computed(() => kept.stats?.data ?? null);
+const loaded = computed(() => kept.stats !== null);
+/** Per tab: { key, status: 'loading' | 'loaded' | 'error', data } as kept, or a loading slot. */
+const tabData = computed(() =>
+  Object.fromEntries(TAB_KEYS.map((k) => [k, kept.tabs[k] ?? { key: null, status: 'loading', data: null }])),
+);
 let seq = 0;
-let dataRepo;
 
-/** Issue tab `k`'s query for load `s` unless it is already issued for it. */
-function loadTab(k, s) {
-  if (s !== seq) return Promise.resolve();
-  if (tabData[k].gen === s) return inflight[k] ?? Promise.resolve();
+/** Issue tab `k`'s query for key `K` unless it is fresh, failed (without `retry`) or in flight. */
+function loadTab(k, K, retry = false) {
+  if (K !== key.value) return Promise.resolve();
+  const slot = kept.tabs[k];
+  if (slot?.key === K && (slot.status === 'loaded' || (slot.status === 'error' && !retry))) return Promise.resolve();
+  const id = `${K}|${k}`;
+  if (kept.inflight.has(id)) return kept.inflight.get(id);
   // Keep the previous rows of the same repository on screen until the new ones arrive.
-  tabData[k] = { gen: s, status: 'loading', data: tabData[k].data };
-  inflight[k] = (async () => {
+  if (!slot?.data) kept.putTab(K, k, { status: 'loading', data: null });
+  const p = (async () => {
     let data = null;
     try {
       data = await TAB_FETCH[k]();
     } catch {
       data = null;
     }
-    if (s !== seq || tabData[k].gen !== s) return;
-    tabData[k] = data ? { gen: s, status: 'loaded', data } : { gen: s, status: 'error', data: null };
+    kept.inflight.delete(id);
+    if (K !== key.value) return;
+    kept.putTab(K, k, data ? { status: 'loaded', data } : { status: 'error', data: null });
   })();
-  return inflight[k];
+  kept.inflight.set(id, p);
+  return p;
 }
 
 async function load() {
   const s = ++seq;
-  const repoId = repo.repo?.repoId ?? null;
-  if (repoId !== dataRepo) {
-    // A different repository never shows the previous one's rows.
-    dataRepo = repoId;
-    for (const k of TAB_KEYS) tabData[k] = { gen: 0, status: 'loading', data: null };
+  const K = key.value;
+  // A different repository never shows the previous one's figures.
+  kept.begin(K, repo.repo?.repoId ?? null);
+  if (kept.stats?.key !== K) {
+    const id = `${K}|stats`;
+    if (!kept.inflight.has(id)) {
+      kept.inflight.set(id, fetchQualityStats().then((st) => {
+        kept.inflight.delete(id);
+        if (K === key.value) kept.putStats(K, st);
+      }));
+    }
+    await kept.inflight.get(id);
+    if (s !== seq || K !== key.value) return;
   }
-  const st = await fetchQualityStats();
-  if (s !== seq) return;
-  stats.value = st;
-  loaded.value = true;
-  if (st?.available !== true) return;
+  if (stats.value?.available !== true) return;
   // The active tab first, then the rest one at a time in the background.
-  await loadTab(QT.value, s);
+  await loadTab(QT.value, K);
   for (const k of TAB_KEYS) {
-    if (s !== seq) return;
-    await loadTab(k, s);
+    if (s !== seq || K !== key.value) return;
+    await loadTab(k, K);
   }
 }
 
 onMounted(load);
-// Re-read when another repository opens or a run finishes.
-watch(() => [repo.repo?.repoId, repo.run?.status], () => load());
+// Re-read whenever the numbers could change: another repository, a new head,
+// a run finishing (a re-analysis, the exclusions rebuild).
+watch(key, () => load());
 
 const state = computed(() => ({
   loading: !loaded.value,
   unavailable: loaded.value && stats.value?.available !== true,
   loaded: loaded.value && stats.value?.available === true,
 }));
+/** Kept figures of an older key are on screen while the fresh ones load. */
+const updating = computed(() => {
+  if (!loaded.value) return false;
+  if (kept.stats.key !== key.value) return true;
+  return state.value.loaded && kept.staleTabs(key.value).length > 0;
+});
 
 // --- view-model ----------------------------------------------------------------
 
 const QT = computed(() => S.qtab || 'dup');
 // Switching to a tab that has not been requested yet requests it now.
 watch(QT, (k) => {
-  if (state.value.loaded && TAB_FETCH[k]) loadTab(k, seq);
+  if (state.value.loaded && TAB_FETCH[k]) loadTab(k, key.value);
 });
 /** 'loading' | 'loaded' | 'error' as drawn for the active tab. */
 const tabView = computed(() => {
-  const t = tabData[QT.value];
+  const t = tabData.value[QT.value];
   if (!t) return 'loaded';
   if (t.data) return 'loaded';
   return t.status === 'error' ? 'error' : 'loading';
 });
-const retryTab = () => {
-  const k = QT.value;
-  tabData[k] = { ...tabData[k], gen: 0 };
-  loadTab(k, seq);
-};
-const res = computed(() => ({
-  dup: tabData.dup.data, dead: tabData.dead.data, smells: tabData.types.data, docs: tabData.docs.data, untested: tabData.tests.data,
-}));
+const retryTab = () => loadTab(QT.value, key.value, true);
+const res = computed(() => {
+  const t = tabData.value;
+  return { dup: t.dup.data, dead: t.dead.data, smells: t.types.data, docs: t.docs.data, untested: t.tests.data };
+});
 const tabs = computed(() =>
   qualityTabs(stats.value, QT.value).map((t) => ({
     ...t,
@@ -205,7 +231,7 @@ const CLONE_COLS = [
 </script>
 
 <template>
-  <div style="display:flex;align-items:center;gap:12px;padding:10px 20px;border-bottom:1px solid var(--om-border);flex-shrink:0;flex-wrap:wrap"><div style="display:flex;flex-direction:column;gap:2px;margin-right:auto"><div style="font-size:1.05rem;font-weight:600;color:var(--om-text-strong)">Code Quality</div><div style="font-family:var(--font-mono);font-size:.7rem;color:var(--om-text-muted)">Duplication · dead code · type safety · documentation · tests</div></div></div>
+  <div style="display:flex;align-items:center;gap:12px;padding:10px 20px;border-bottom:1px solid var(--om-border);flex-shrink:0;flex-wrap:wrap"><div style="display:flex;flex-direction:column;gap:2px;margin-right:auto"><div style="font-size:1.05rem;font-weight:600;color:var(--om-text-strong)">Code Quality</div><div style="font-family:var(--font-mono);font-size:.7rem;color:var(--om-text-muted)">Duplication · dead code · type safety · documentation · tests</div></div><div v-if="updating" data-test="q-updating" role="status" style="margin-left:auto;display:flex;align-items:center;gap:6px;font-size:.7rem;color:var(--om-text-muted)"><span class="mdi mdi-loading mdi-spin" aria-hidden="true" style="color:var(--om-teal)"></span>Updating…</div></div>
 
   <div v-if="state.loading" data-test="q-loading" aria-busy="true" role="status" style="flex:1;overflow:hidden;padding:16px 20px;display:flex;flex-direction:column;gap:14px">
     <div style="display:flex;align-items:center;gap:8px;font-size:.75rem;color:var(--om-text-muted)"><span class="mdi mdi-loading mdi-spin" aria-hidden="true" style="color:var(--om-teal)"></span>Loading code quality…</div>

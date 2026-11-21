@@ -11,6 +11,7 @@ import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
 import { WORKER_MSG } from '../../shared/ipcChannels.js';
 import { useInsightStore } from './insightStore.js';
+import { useQualityStore } from './qualityStore.js';
 import {
   checkGit, listRecents, removeRecent, openRepoDialog, openRepoPath, openDroppedFolder,
   refreshRepo, reanalyseRepo, getRepoInfo, getRunStatus, onRunEvent, getHealthScore, getChangeSummary,
@@ -193,6 +194,8 @@ export const useRepoStore = defineStore('repo', () => {
       info.value = null;
       score.value = null;
       insight.setState(Object.fromEntries(REPO_KEYED_STATE.map((k) => [k, undefined])));
+      // Kept Code Quality results (CQPERF-003) belong to the previous repo.
+      useQualityStore().clear();
     }
     repo.value = result.repo;
     run.value = result.status === 'ready' ? runFromStatus(result.run) : emptyRun();
@@ -281,6 +284,7 @@ export const useRepoStore = defineStore('repo', () => {
         info.value = null;
         score.value = null;
         run.value = emptyRun();
+        useQualityStore().clear();
         // Epic 23 FR-157: the open repo closed, so its history goes with it.
         insight.clearHistory();
       }
