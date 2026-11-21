@@ -19,20 +19,29 @@
 //   cli/java.js        picocli
 //   cli/csharp.js      System.CommandLine
 //   cli/common.js      the entry shape and handler resolution they share
-// Later tickets add further families here (jobs and messages: epic 27 FLOW-008).
 //
-// Each tree rule is `({ root, symbols, paths, imports }) => entries` and runs on the
-// tree the symbol extractor already parsed (no extra parse), with the blob's
-// symbols (extractFromTree output), paths (rules that go by file name use
-// them; like raw_blob.language they are the paths the blob had when first
-// parsed) and imports (src/worker/parse/imports/; the CLI rules only run in a
-// file that imports their library). An entry point is
+// Scheduled jobs (kind job) and message consumers (kind message) (FLOW-008,
+// FR-171), in FAMILY_RULES:
+//   spring.js         Java: Spring @Scheduled, @KafkaListener, @RabbitListener, @JmsListener
+//   celery.js         Python: Celery @app.task / @shared_task
+//   nestjs.js         TS/JS: NestJS @Cron, @Interval, @MessagePattern, @EventPattern
+//   bullmq.js         TS/JS: BullMQ new Worker(queue, processor)
+//   hostedService.js  C#: BackgroundService.ExecuteAsync, IHostedService.StartAsync
+//
+// Each tree rule is `({ root, symbols, paths, imports }) => entries` and runs
+// on the tree the symbol extractor already parsed (no extra parse), with the
+// blob's symbols (extractFromTree output), paths (rules that go by file name
+// use them; like raw_blob.language they are the paths the blob had when first
+// parsed) and imports (src/worker/parse/imports/; the CLI and framework rules
+// only run in a file that imports their library). An entry point is
 //   { kind, rule, label, handlerSymbolIndex, handlerText, line, syntheticCaller? }
-// with `kind` `main`, `cli_command`, or `ipc` / `event` for ipcEvents.js,
-// `handlerSymbolIndex` an index into
-// `symbols` or null, and `handlerText` the handler's qualified name,
-// MODULE_HANDLER (`<module>`), for package.json the entry file, or for a CLI
-// handler that does not resolve in the file the reference as written.
+// with `kind` `main` for the mains, `cli_command` for the FLOW-006 families,
+// `ipc` / `event` for ipcEvents.js, or `job` / `message` for the FLOW-008
+// families, `handlerSymbolIndex` an index into `symbols` or null, and
+// `handlerText` the handler's qualified name, MODULE_HANDLER (`<module>`),
+// for package.json the entry file, for a CLI handler that does not resolve
+// in the file the reference as written, or for a BullMQ processor with no
+// symbol its source text.
 //
 // TOP-LEVEL CODE (epic 27 risk "Top-level code"). Module-level calls have no
 // caller in raw_call (src/worker/parse/extractSymbols.js, CALLERS). Each rule
@@ -59,6 +68,11 @@ import { detectClapCommands } from './cli/rust.js';
 import { detectPicocliCommands } from './cli/java.js';
 import { detectSystemCommandLineCommands } from './cli/csharp.js';
 import { detectIpcEventEntryPoints } from './ipcEvents.js';
+import { detectSpringJobs } from './spring.js';
+import { detectCeleryTasks } from './celery.js';
+import { detectNestJobs } from './nestjs.js';
+import { detectBullMqWorkers } from './bullmq.js';
+import { detectHostedServices } from './hostedService.js';
 
 export { MODULE_HANDLER, ENTRY_KINDS } from './common.js';
 export { extractPackageJsonEntryPoints } from './packageJson.js';
@@ -88,23 +102,40 @@ export const CLI_COMMAND_RULES = Object.freeze({
   c_sharp: [detectSystemCommandLineCommands],
 });
 
+const JS_FAMILIES = Object.freeze([detectNestJobs, detectBullMqWorkers]);
+
+/** Further entry point family rules by language (FLOW-008 jobs and messages), run after the main rule. */
+export const FAMILY_RULES = Object.freeze({
+  java: Object.freeze([detectSpringJobs]),
+  python: Object.freeze([detectCeleryTasks]),
+  javascript: JS_FAMILIES,
+  typescript: JS_FAMILIES,
+  tsx: JS_FAMILIES,
+  c_sharp: Object.freeze([detectHostedServices]),
+});
+
 /**
  * Entry points declared in a parsed blob, in source order (by line). Never
- * throws: a rule that fails yields no entry points for the blob (the other
- * rules still run), so the blob's symbols are still written.
+ * throws: a rule that fails yields no entry points for the blob from that
+ * rule, so the blob's symbols and the other rules' entry points are still
+ * written.
  *
- * @param {{ language: string, root: object, symbols?: Array<object>, paths?: string[], imports?: Array<{specifier: string}> }} args
+ * @param {{ language: string, root: object, symbols?: Array<object>, paths?: string[], imports?: Array<object> }} args
  * @returns {Array<{kind: string, rule: string, label: string, handlerSymbolIndex: number|null, handlerText: string, line: number,
  *                  syntheticCaller?: {name: string, node: object, spanNode?: object}}>}
  */
 export function extractEntryPoints({ language, root, symbols = [], paths = [], imports = [] }) {
-  const rules = [ENTRY_POINT_RULES[language], ...(CLI_COMMAND_RULES[language] ?? [])].filter(Boolean);
+  const rules = [
+    ENTRY_POINT_RULES[language],
+    ...(CLI_COMMAND_RULES[language] ?? []),
+    ...(FAMILY_RULES[language] ?? []),
+  ].filter(Boolean);
   const found = [];
   for (const rule of rules) {
     try {
       found.push(...rule({ root, symbols, paths, imports }));
     } catch {
-      // A failing rule contributes nothing.
+      // This rule yields nothing for the blob.
     }
   }
   return found.sort((a, b) => a.line - b.line);

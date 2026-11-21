@@ -31,7 +31,9 @@
 //      function, line; src/worker/parse/statusAssignments/) (STAPI-002, FR-137),
 //      and its program-main entry points to raw_entry_point (Go, Rust, Java,
 //      C#, Python; kind, rule, label, handler symbol or NULL, handler text,
-//      line; src/worker/parse/entryPoints/) (FLOW-001, FR-167). The Python
+//      line; src/worker/parse/entryPoints/) (FLOW-001, FR-167), and its
+//      scheduled jobs and message consumers (Spring, Celery, NestJS, BullMQ,
+//      .NET hosted services; kind job / message) (FLOW-008, FR-171). The Python
 //      __main__ block and __main__.py get a synthetic `__main__` symbol that
 //      owns their calls in raw_call. A package.json blob (outside
 //      node_modules, not generated or vendored) gets one raw_entry_point row

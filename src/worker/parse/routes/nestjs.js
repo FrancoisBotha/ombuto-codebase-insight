@@ -30,7 +30,7 @@ const METHOD_DECORATORS = new Map([
 const CLASS_TYPES = new Set(['class_declaration', 'abstract_class_declaration', 'class']);
 
 /** A decorator as { name, args }: `@Get(':id')` → { name: 'Get', args: [string] }, `@Get` → { name: 'Get', args: [] }. */
-function decoratorCall(decorator) {
+export function decoratorCall(decorator) {
   const expr = namedChildren(decorator)[0];
   if (!expr) return null;
   if (expr.type === 'identifier') return { name: expr.text, args: [] };

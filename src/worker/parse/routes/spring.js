@@ -60,7 +60,7 @@ function annotationOf(node) {
 }
 
 /** Annotations in a declaration's modifiers. */
-function annotations(decl) {
+export function annotations(decl) {
   const mods = decl.namedChildren.find((c) => c.type === 'modifiers');
   return mods ? mods.namedChildren.map(annotationOf).filter(Boolean) : [];
 }
@@ -73,7 +73,7 @@ function javaString(node) {
 }
 
 /** A string literal as [s], a `{...}` array of string literals as its strings; null otherwise. */
-function javaStrings(node) {
+export function javaStrings(node) {
   const one = javaString(node);
   if (one !== null) return [one];
   if (node?.type !== 'element_value_array_initializer') return null;

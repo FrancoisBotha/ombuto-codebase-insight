@@ -6,7 +6,7 @@
 /** handler_text of an entry point whose handler is the blob's own top-level code with no caller symbol. */
 export const MODULE_HANDLER = '<module>';
 
-/** Entry point kinds (raw_entry_point.kind, epic 27 §3). FLOW-001 produces `main`, FLOW-007 `ipc` and `event`. */
+/** Entry point kinds (raw_entry_point.kind, epic 27 §3). FLOW-001 produces `main`, FLOW-007 `ipc` and `event`, FLOW-008 `job` and `message`. */
 export const ENTRY_KINDS = Object.freeze(['main', 'http_route', 'cli_command', 'job', 'message', 'ipc', 'event', 'public_api', 'test', 'user']);
 
 /** A `main` entry point. */
@@ -14,6 +14,19 @@ export function mainEntry({ rule, label, handlerSymbolIndex = null, handlerText,
   const entry = { kind: 'main', rule, label, handlerSymbolIndex, handlerText, line };
   if (syntheticCaller) entry.syntheticCaller = syntheticCaller;
   return entry;
+}
+
+/** A `job` or `message` entry point (FLOW-008). The handler is a declared symbol, so it never has a synthetic caller. */
+export function familyEntry({ kind, rule, label, handlerSymbolIndex = null, handlerText, line }) {
+  return { kind, rule, label, handlerSymbolIndex, handlerText, line };
+}
+
+/** Longest label kept (a long pattern or queue expression is cut and ends in `…`). */
+export const MAX_LABEL_LENGTH = 120;
+
+/** `text` capped at MAX_LABEL_LENGTH. */
+export function capLabel(text) {
+  return text.length > MAX_LABEL_LENGTH ? `${text.slice(0, MAX_LABEL_LENGTH - 1)}…` : text;
 }
 
 /** Index of the first symbol matching `pred`, or null. */

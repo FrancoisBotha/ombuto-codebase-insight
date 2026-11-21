@@ -406,8 +406,9 @@ function attachSyntheticCallers(entryPoints, symbols, spec) {
  * the state machines it declares (STAPI-001, FR-136;
  * src/worker/parse/stateMachines/) and its guarded status assignments
  * (STAPI-002, FR-137; src/worker/parse/statusAssignments/), and its
- * program-main entry points (FLOW-001, FR-167; src/worker/parse/entryPoints/),
- * with handlerSymbolIndex pointing into `symbols`. Rules that go by file
+ * program-main, scheduled job and message consumer entry points (FLOW-001,
+ * FR-167; FLOW-008, FR-171; src/worker/parse/entryPoints/), with
+ * handlerSymbolIndex pointing into `symbols`. Rules that go by file
  * name read `paths` (the blob's paths). An entry point whose handler is
  * top-level code may come with a synthetic `__main__` caller symbol,
  * appended after the declared symbols (see attachSyntheticCallers).

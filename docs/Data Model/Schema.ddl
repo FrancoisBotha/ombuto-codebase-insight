@@ -225,7 +225,12 @@ CREATE INDEX ix_raw_route_handler ON raw_route(handler_symbol_id);
 -- src/bin/*.rs, Java public static void main(String[]), C# static Main and
 -- top-level statements, the Python if __name__ == "__main__" block and
 -- __main__.py, and the files a package.json names in main, bin and exports
--- (and its Electron main entry). package.json rows sit on the package.json
+-- (and its Electron main entry). FLOW-008 adds scheduled jobs (kind job:
+-- Spring @Scheduled, Celery @app.task / @shared_task, NestJS @Cron /
+-- @Interval, .NET BackgroundService.ExecuteAsync / IHostedService.StartAsync)
+-- and message consumers (kind message: Spring @KafkaListener /
+-- @RabbitListener / @JmsListener, NestJS @MessagePattern / @EventPattern,
+-- BullMQ new Worker labelled with the queue name). package.json rows sit on the package.json
 -- blob, with handler_text the entry file's path relative to the
 -- package.json folder, resolved by Transform. Top-level code: the Python
 -- __main__ block and __main__.py have a synthetic `__main__` function
@@ -238,17 +243,19 @@ CREATE INDEX ix_raw_route_handler ON raw_route(handler_symbol_id);
 -- derive subcommands matched to their match-arm dispatch, picocli and
 -- System.CommandLine SetHandler. An inline CLI handler (lambda, closure)
 -- points at the function holding it, which owns its calls; a handler that
--- does not resolve in the file keeps its reference in handler_text. Rules
+-- does not resolve in the file keeps its reference in handler_text. A
+-- BullMQ worker whose processor is inline or a separate file also has a
+-- NULL handler. Rules
 -- per language in src/worker/parse/entryPoints/.
 CREATE TABLE raw_entry_point (
     id              INTEGER PRIMARY KEY,
     blob_sha        TEXT NOT NULL REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,
     kind            TEXT NOT NULL,          -- main | http_route | cli_command | job | message | ipc | event | public_api | test | user
-    rule            TEXT NOT NULL,          -- go_main | rust_main | java_main | csharp_main | csharp_top_level | python_main_block | python_main_module | package_main | package_bin | package_exports | electron_main | commander | yargs | click | typer | argparse | cobra | clap | picocli | system_commandline
-    label           TEXT NOT NULL,          -- shown in the UI (`func main`, `App.main`, `bin tool`, `Electron main`, a CLI command name)
+    rule            TEXT NOT NULL,          -- go_main | rust_main | java_main | csharp_main | csharp_top_level | python_main_block | python_main_module | package_main | package_bin | package_exports | electron_main | commander | yargs | click | typer | argparse | cobra | clap | picocli | system_commandline | spring_scheduled | spring_kafka_listener | spring_rabbit_listener | spring_jms_listener | celery_task | nestjs_cron | nestjs_interval | nestjs_message_pattern | nestjs_event_pattern | bullmq_worker | dotnet_background_service | dotnet_hosted_service
+    label           TEXT NOT NULL,          -- shown in the UI (`func main`, `App.main`, `bin tool`, `Electron main`, a CLI command name, `kafka: orders`, a BullMQ queue name)
     handler_symbol_id INTEGER REFERENCES raw_symbol(id) ON DELETE SET NULL,  -- NULL = top-level code with no caller symbol (import-level fallback)
     handler_text    TEXT NOT NULL,          -- handler's qualified name, `<module>` for the blob's own top level, the package.json entry file, or an unresolved CLI handler as written
-    line            INTEGER NOT NULL        -- line of the declaration, the first top-level statement, the package.json entry or the CLI command / handler registration
+    line            INTEGER NOT NULL        -- line of the declaration, the first top-level statement, the package.json entry, the CLI command / handler registration, or the job / listener annotation or decorator
 );
 CREATE INDEX ix_raw_entry_point_blob ON raw_entry_point(blob_sha);
 CREATE INDEX ix_raw_entry_point_handler ON raw_entry_point(handler_symbol_id);
