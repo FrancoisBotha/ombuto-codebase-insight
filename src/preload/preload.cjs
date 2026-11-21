@@ -171,6 +171,8 @@ const IPC = {
   CODEMAP_STATUS: 'codemap:status',
   CODEMAP_EVENT: 'codemap:event',
   SHELL_OPEN_EXTERNAL: 'shell:openExternal',
+  CODEMAP_LATEST: 'codemap:latest',
+  CODEMAP_STALE: 'codemap:stale',
 };
 
 /**
@@ -853,6 +855,9 @@ const api = {
     cancel: () => ipcRenderer.invoke(IPC.CODEMAP_CANCEL),
     status: () => ipcRenderer.invoke(IPC.CODEMAP_STATUS),
     onEvent: (callback) => subscribe(IPC.CODEMAP_EVENT, callback),
+    // CMAP-003: the latest stored map (and a newer failed run) and its staleness.
+    latest: () => ipcRenderer.invoke(IPC.CODEMAP_LATEST),
+    stale: () => ipcRenderer.invoke(IPC.CODEMAP_STALE),
   },
   help: {
     context: (descriptor) => ipcRenderer.invoke(IPC.HELP_CONTEXT, descriptor),

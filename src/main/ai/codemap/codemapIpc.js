@@ -21,8 +21,12 @@
 // - progress: elapsed time, and for Claude Code the files read and the last
 //   tool actions, pushed as { type: 'progress', run } and kept here, so
 //   CODEMAP_STATUS answers the same after a renderer reload.
-// - the raw output of a finished run goes to validateOutput (CMAP-003's
-//   validator and store), with the run's context.
+// - the raw output of a finished run goes to validateOutput with the run's
+//   context; by default it is validated and stored in ai_code_map
+//   (./codemapStore.js, CMAP-003) on a writable connection.
+// - latest (CMAP-003): the latest ok map plus the latest failed run when it is
+//   newer. stale: the changed, added and removed modules of the latest map's
+//   lock against the analysed commit's fingerprints.
 // Every handler answers { ok: false, code, message } instead of throwing.
 import crypto from 'node:crypto';
 import path from 'node:path';
@@ -41,6 +45,7 @@ import { buildComputedContext } from './computedContext.js';
 import { latestCodeMap, changedFiles, selectAffectedFlows } from './updateContext.js';
 import { computeFingerprints, staleModules } from './fingerprints.js';
 import { startCodemapRun } from './codemapRun.js';
+import { storeCodemapRun, getLatestCodeMaps } from './codemapStore.js';
 
 /** guard_log.request_kind of a code map run. */
 export const CODEMAP_REQUEST_KIND = 'codemap';
@@ -83,7 +88,7 @@ export async function readWorktreeState(repoPath, { runGit = defaultRunGit } = {
  * @param {(repoId: string) => string[]} [deps.getExclusions]  the repo's Epic 15 exclusions
  * @param {(repoPath: string) => Promise<{headSha: string|null, dirty: boolean}>} [deps.gitState]
  * @param {(event: {type: string, run: object}) => void} [deps.emit]  CODEMAP_EVENT to every window
- * @param {(output: object) => Promise<object>|object} [deps.validateOutput]  CMAP-003's validator and store
+ * @param {(output: object) => Promise<object>|object} [deps.validateOutput]  defaults to storeCodemapRun on writeDb
  * @param {object} [deps.run]  extra startCodemapRun options (spawn, findCli, platform, ...; tests stub spawn)
  * @param {{getKey: Function}} [deps.keyStore]  its values are kept out of the CLI's env
  * @param {() => number} [deps.now]  clock, unix milliseconds
@@ -98,7 +103,7 @@ export function createCodemapHandlers({
   getExclusions = () => [],
   gitState = (repoPath) => readWorktreeState(repoPath),
   emit = () => {},
-  validateOutput = null,
+  validateOutput: validateOutputDep = null,
   run: runOptions = {},
   keyStore = null,
   now = () => Date.now(),
@@ -107,6 +112,10 @@ export function createCodemapHandlers({
   if (!providerSettings || typeof providerSettings.getCodemapTimeoutMs !== 'function') {
     throw new TypeError('createCodemapHandlers needs the provider settings store');
   }
+
+  const validateOutput =
+    validateOutputDep ??
+    ((output) => writeDb({ repoId: output.repoId, path: output.repoPath, headSha: output.commitSha }, (db) => storeCodemapRun(db, output, { now })));
 
   /** repoId → the run's entry (state, progress, handle). */
   const runs = new Map();
@@ -214,15 +223,13 @@ export function createCodemapHandlers({
     send('progress', entry);
     let result;
     try {
-      result = validateOutput
-        ? await validateOutput({
-            ...context,
-            rawOutput: outcome.text,
-            model: entry.model,
-            startedAt: entry.startedAt,
-            durationMs: outcome.durationMs,
-          })
-        : { ok: true, validated: false };
+      result = await validateOutput({
+        ...context,
+        rawOutput: outcome.text,
+        model: entry.model,
+        startedAt: entry.startedAt,
+        durationMs: outcome.durationMs,
+      });
     } catch (err) {
       result = { ok: false, code: 'validation_failed', message: messageOf(err) };
     }
@@ -431,6 +438,46 @@ export function createCodemapHandlers({
       const entry = repo ? runs.get(repo.repoId) : null;
       if (!entry || entry.state === 'starting') return { ok: true, running: Boolean(entry), run: null };
       return { ok: true, running: ACTIVE.has(entry.state), run: view(entry) };
+    },
+
+    /**
+     * CODEMAP_LATEST → { ok: true, map, failed }: the latest ok map (null when none) and the latest failed
+     * run when it is newer (else null) | { ok: false, code ('no_repo'|'read_failed'), message }.
+     */
+    latest() {
+      const repo = currentRepo();
+      if (!repo) return fail('no_repo', 'No repository is open.');
+      try {
+        const res = readDb((db) => getLatestCodeMaps(db));
+        return { ok: true, map: res?.map ?? null, failed: res?.failed ?? null };
+      } catch (err) {
+        return fail('read_failed', `The code map could not be read: ${messageOf(err)}`);
+      }
+    },
+
+    /**
+     * CODEMAP_STALE → { ok: true, hasMap, mapId, mapCommit, currentCommit, isStale, stale: { changed, added,
+     * removed } | null }: the latest map's lock against the analysed commit's module fingerprints
+     * | { ok: false, code ('no_repo'|'read_failed'), message }.
+     */
+    stale() {
+      const repo = currentRepo();
+      if (!repo) return fail('no_repo', 'No repository is open.');
+      const excluded = excludedFor(repo);
+      try {
+        const res = readDb((db) => {
+          const latest = latestCodeMap(db);
+          if (!latest?.lock?.fingerprints) return { hasMap: Boolean(latest), mapId: latest?.id ?? null, mapCommit: latest?.commitSha ?? null, stale: null };
+          const stale = staleModules(latest.lock, computeFingerprints(db, repo.headSha, { scope: latest.lock.scope ?? '', excluded }));
+          return { hasMap: true, mapId: latest.id, mapCommit: latest.lock.commit ?? latest.commitSha, stale };
+        });
+        const base = res ?? { hasMap: false, mapId: null, mapCommit: null, stale: null };
+        const s = base.stale;
+        const isStale = Boolean(s && (s.changed.length > 0 || s.added.length > 0 || s.removed.length > 0));
+        return { ok: true, ...base, currentCommit: repo.headSha, isStale };
+      } catch (err) {
+        return fail('read_failed', `The code map could not be read: ${messageOf(err)}`);
+      }
     },
 
     /** Resolves once no run is going (tests, shutdown). */

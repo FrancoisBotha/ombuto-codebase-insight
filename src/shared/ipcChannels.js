@@ -572,6 +572,17 @@
 //                     timeoutMs, stale, affectedFlows, omittedEntryPoints, code?, error?, result? } | null
 //   CODEMAP_EVENT     main → every window: { type ('started'|'progress'|'done'|'failed'|'cancelled'|'timeout'),
 //                     run } (the CODEMAP_STATUS run shape); progress every second and on each tool action
+// CMAP-003 (src/main/ai/codemap/codemapStore.js, codemapValidate.js): a finished run is validated and stored in
+// ai_code_map (run.result: { ok: true, id, status: 'ok', droppedCount, htmlStored } | { ok: false, id, status:
+// 'failed', code ('parse_failed'|'schema_failed'), message }).
+//   CODEMAP_LATEST    → { ok: true, map, failed }: map is the latest ok row, failed the latest failed run when it is
+//                     newer (else null). A row: { id, commitSha, mode, provider, model, createdAt (unix s),
+//                     durationMs, worktreeDirty, status, map (validated map JSON with its computed object, i.e.
+//                     window.CODEMAP), html (null when missing or over 2 MB), lock, validation, droppedCount,
+//                     rawOutput (failed runs only), guardLogId } | { ok: false, code ('no_repo'|'read_failed'), message }
+//   CODEMAP_STALE     → { ok: true, hasMap, mapId, mapCommit, currentCommit, isStale, stale: { changed, added,
+//                     removed } | null }: the latest map's lock against the analysed commit's module fingerprints
+//                     | { ok: false, code ('no_repo'|'read_failed'), message }
 //
 // Epic 23 channel (NAV-002):
 //   NAV_COMMAND_EVENT main → the window: 'back' | 'forward' when the BrowserWindow emits the app-command
@@ -748,6 +759,8 @@ export const IPC = Object.freeze({
   CODEMAP_STATUS: 'codemap:status',
   CODEMAP_EVENT: 'codemap:event',
   SHELL_OPEN_EXTERNAL: 'shell:openExternal',
+  CODEMAP_LATEST: 'codemap:latest',
+  CODEMAP_STALE: 'codemap:stale',
 });
 
 // Messages between main and the pipeline worker (utilityProcess).

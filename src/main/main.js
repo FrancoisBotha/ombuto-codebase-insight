@@ -938,6 +938,9 @@ ipcMain.handle(IPC.CODEMAP_PREFLIGHT, () => codemapHandlers?.preflight() ?? CODE
 ipcMain.handle(IPC.CODEMAP_START, (_e, request) => codemapHandlers?.start(request) ?? CODEMAP_NOT_READY);
 ipcMain.handle(IPC.CODEMAP_CANCEL, () => codemapHandlers?.cancel() ?? CODEMAP_NOT_READY);
 ipcMain.handle(IPC.CODEMAP_STATUS, () => codemapHandlers?.status() ?? { ok: true, running: false, run: null });
+// CMAP-003: the latest stored map (plus a newer failed run) and the stale modules against the analysed commit.
+ipcMain.handle(IPC.CODEMAP_LATEST, () => codemapHandlers?.latest() ?? CODEMAP_NOT_READY);
+ipcMain.handle(IPC.CODEMAP_STALE, () => codemapHandlers?.stale() ?? CODEMAP_NOT_READY);
 
 // --- AI explanations and module summaries (epic 12 AIEXP-003) --------------------
 // Logic in src/main/ai/explanationIpc.js. Generation passes the requesting
@@ -1057,7 +1060,8 @@ async function createAiServices(userDataPath) {
   });
   // Code map runs (epic 26 CMAP-002). The run is logged on a short-lived
   // writable connection (the readonly session one must exist first); the
-  // raw output goes to the validator and store, which CMAP-003 provides.
+  // raw output is validated and stored in ai_code_map on that same kind of
+  // connection (CMAP-003, the handlers' default validateOutput).
   codemapHandlers = createCodemapHandlers({
     currentRepo: () => opener?.current() ?? null,
     readDb: (fn) => query((db) => fn(db)),

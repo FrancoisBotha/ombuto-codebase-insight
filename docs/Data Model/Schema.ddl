@@ -1300,14 +1300,14 @@ CREATE TABLE ai_code_map (
     mode            TEXT NOT NULL CHECK (mode IN ('full', 'update')),
     provider        TEXT NOT NULL,
     model           TEXT NOT NULL,
-    created_at      INTEGER NOT NULL,
+    created_at      INTEGER NOT NULL,       -- unix seconds
     duration_ms     INTEGER NOT NULL,
     worktree_dirty  INTEGER NOT NULL CHECK (worktree_dirty IN (0, 1)),
     status          TEXT NOT NULL CHECK (status IN ('ok', 'failed')),
-    map_json        TEXT NOT NULL,
-    map_html        TEXT,
-    lock_json       TEXT NOT NULL,
-    validation_json TEXT NOT NULL,
+    map_json        TEXT NOT NULL,          -- validated map plus its computed object (window.CODEMAP); '{}' for failed runs
+    map_html        TEXT,                   -- NULL when missing or over 2 MB
+    lock_json       TEXT NOT NULL,          -- app-computed module fingerprints
+    validation_json TEXT NOT NULL,          -- drops, marks and checks with reasons; the parse or schema error of a failed run
     dropped_count   INTEGER NOT NULL DEFAULT 0,
     raw_output      TEXT,                   -- retained for failed runs
     guard_log_id    INTEGER REFERENCES guard_log(id)
