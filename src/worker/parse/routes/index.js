@@ -8,7 +8,16 @@
 //                  and minimal APIs (MapGet / MapPost / ..., MapGroup prefixes)
 //   fastapi.js     FastAPI: @app.get / @router.get, APIRouter and include_router prefixes
 //   flask.js       Flask: @app.route / @bp.route, Blueprint and register_blueprint prefixes
-//   python.js      helpers shared by the FastAPI and Flask rules
+//   python.js      helpers shared by the FastAPI, Flask and Django rules
+// and (FLOW-009, epic 27 FR-171) for Go, Rust, Python and TS/JS:
+//   nethttp.js  Go net/http: HandleFunc / Handle, Go 1.22 "METHOD /path" patterns
+//   gin.js      gin: r.GET / POST / ... / Any / Handle, Group prefixes
+//   go.js       helpers shared by the net/http and gin rules
+//   axum.js     axum: Router::new().route(path, get(h).post(h2)), nest() / merge() prefixes
+//   django.js   Django URLconf: urlpatterns path() / re_path(), include() of lists,
+//               class-based views by their HTTP method handlers
+//   koa.js      Koa (@koa/router, koa-router): router.get(...), prefix option,
+//               prefix() and nested routers mounted with use()
 // Each rule is `({ root, imports, symbols }) => routes` and runs on the tree
 // the symbol extractor already parsed (no extra parse), with the blob's
 // imports (src/worker/parse/imports/) and symbols (extractFromTree output).
@@ -21,7 +30,8 @@
 //
 // Rules only see one file: a router, plugin or controller prefix applied
 // from another file (Express `app.use('/api', require('./users'))`, Fastify
-// `register(import('./items'), { prefix })`, NestJS `setGlobalPrefix`) is not
+// `register(import('./items'), { prefix })`, NestJS `setGlobalPrefix`,
+// Django `include("app.urls")`, an axum router nested from another module) is not
 // applied, and a handler imported from another file keeps its name in
 // handlerText with no symbol.
 import { detectExpressRoutes } from './express.js';
@@ -31,6 +41,11 @@ import { detectSpringRoutes } from './spring.js';
 import { detectAspNetCoreRoutes } from './aspnetcore.js';
 import { detectFastApiRoutes } from './fastapi.js';
 import { detectFlaskRoutes } from './flask.js';
+import { detectNetHttpRoutes } from './nethttp.js';
+import { detectGinRoutes } from './gin.js';
+import { detectAxumRoutes } from './axum.js';
+import { detectDjangoRoutes } from './django.js';
+import { detectKoaRoutes } from './koa.js';
 
 export { joinRoutePaths, MAX_HANDLER_TEXT_LENGTH } from './common.js';
 
@@ -39,20 +54,27 @@ export const ROUTE_RULES = Object.freeze({
   express: detectExpressRoutes,
   fastify: detectFastifyRoutes,
   nestjs: detectNestRoutes,
+  koa: detectKoaRoutes,
   spring: detectSpringRoutes,
   aspnetcore: detectAspNetCoreRoutes,
   fastapi: detectFastApiRoutes,
   flask: detectFlaskRoutes,
+  django: detectDjangoRoutes,
+  nethttp: detectNetHttpRoutes,
+  gin: detectGinRoutes,
+  axum: detectAxumRoutes,
 });
 
 /** Frameworks whose rules run for each language (raw_blob.language / grammar id). */
 export const ROUTE_FRAMEWORKS_BY_LANGUAGE = Object.freeze({
-  javascript: ['express', 'fastify', 'nestjs'],
-  typescript: ['express', 'fastify', 'nestjs'],
-  tsx: ['express', 'fastify', 'nestjs'],
+  javascript: ['express', 'fastify', 'nestjs', 'koa'],
+  typescript: ['express', 'fastify', 'nestjs', 'koa'],
+  tsx: ['express', 'fastify', 'nestjs', 'koa'],
   java: ['spring'],
   c_sharp: ['aspnetcore'],
-  python: ['fastapi', 'flask'],
+  python: ['fastapi', 'flask', 'django'],
+  go: ['nethttp', 'gin'],
+  rust: ['axum'],
 });
 
 /**

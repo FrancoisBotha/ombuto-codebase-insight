@@ -34,9 +34,11 @@
 //      System.CommandLine (FLOW-006).
 // 14 = IPC (Electron ipcMain.handle / on) and worker message handler entry
 //      points in raw_entry_point for TS / JS / TSX (FLOW-007).
+// 15 = HTTP routes for Go net/http and gin, Rust axum, Django URLconf and
+//      Koa in raw_route (FLOW-009).
 
 /** Version of what the extract stages write. Bump to force a full re-parse. */
-export const EXTRACT_VERSION = 14;
+export const EXTRACT_VERSION = 15;
 
 /** schema_meta key holding the version the database was last analysed with. */
 export const EXTRACT_VERSION_KEY = 'extract_version';

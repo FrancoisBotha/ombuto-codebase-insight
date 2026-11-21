@@ -18,7 +18,8 @@
 //      and Rust, CALLG-002; module-level calls are skipped, see
 //      src/worker/parse/extractSymbols.js) (FR-128), and the HTTP routes the
 //      blob declares to raw_route (Express, Fastify and NestJS in TS/JS/TSX,
-//      CALLG-004; Spring, ASP.NET Core, FastAPI and Flask, CALLG-005;
+//      CALLG-004; Spring, ASP.NET Core, FastAPI and Flask, CALLG-005; Go
+//      net/http and gin, Rust axum, Django URLconf and Koa, FLOW-009;
 //      method, full path with same-file prefixes, handler symbol or handler
 //      source text, line; src/worker/parse/routes/) (CALLG-004, FR-130),
 //      and the state machines it declares to raw_state_machine and

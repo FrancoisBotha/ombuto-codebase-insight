@@ -198,12 +198,18 @@ CREATE INDEX ix_raw_call_callee ON raw_call(callee_name);
 -- from another file keeps the path relative to it. handler_symbol_id is the
 -- handler when it is a named function or method declared in the same blob;
 -- otherwise it is NULL and handler_text (always set) holds the handler's
--- source text: an inline function, or a name to resolve later. Rules per
--- framework in src/worker/parse/routes/.
+-- source text: an inline function, or a name to resolve later. FLOW-009
+-- adds Go net/http (HandleFunc / Handle, Go 1.22 "METHOD /path" patterns)
+-- and gin (Group prefixes), Rust axum (route() chains, nest() prefixes),
+-- Django URLconf (path() / re_path(), include() of lists in the same file;
+-- class-based views as one row per HTTP method handler, or ALL with handler
+-- text Cls.dispatch when the class is elsewhere) and Koa (@koa/router /
+-- koa-router, prefix option and nested routers). Rules per framework in
+-- src/worker/parse/routes/.
 CREATE TABLE raw_route (
     id              INTEGER PRIMARY KEY,
     blob_sha        TEXT NOT NULL REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,
-    framework       TEXT NOT NULL,          -- express | fastify | nestjs | spring | aspnetcore | fastapi | flask
+    framework       TEXT NOT NULL,          -- express | fastify | nestjs | koa | spring | aspnetcore | fastapi | flask | django | nethttp | gin | axum
     method          TEXT NOT NULL,          -- GET | POST | PUT | DELETE | PATCH | OPTIONS | HEAD | ALL
     path            TEXT NOT NULL,          -- full path with prefixes applied, leading slash, no trailing slash (`/api/users/:id`)
     handler_symbol_id INTEGER REFERENCES raw_symbol(id) ON DELETE SET NULL,  -- NULL = inline or not declared in this blob

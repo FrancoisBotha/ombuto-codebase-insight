@@ -56,7 +56,7 @@ describe('route rules layout (CALLG-005)', () => {
     for (const fw of ['spring', 'aspnetcore', 'fastapi', 'flask']) expect(typeof ROUTE_RULES[fw]).toBe('function');
     expect(ROUTE_FRAMEWORKS_BY_LANGUAGE.java).toEqual(['spring']);
     expect(ROUTE_FRAMEWORKS_BY_LANGUAGE.c_sharp).toEqual(['aspnetcore']);
-    expect(ROUTE_FRAMEWORKS_BY_LANGUAGE.python).toEqual(['fastapi', 'flask']);
+    expect(ROUTE_FRAMEWORKS_BY_LANGUAGE.python.slice(0, 2)).toEqual(['fastapi', 'flask']); // FLOW-009 adds django
   });
 });
 
