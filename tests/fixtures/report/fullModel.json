@@ -1,0 +1,890 @@
+{
+ "version": 1,
+ "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+ "shortSha": "aaaaaaa",
+ "available": true,
+ "reason": null,
+ "repo": {
+  "name": "fixture-repo",
+  "branch": "main"
+ },
+ "analysedAt": 1724560100,
+ "generatedAt": 1724560100,
+ "options": {
+  "sections": [
+   "summary",
+   "health",
+   "trend",
+   "hotspots",
+   "risks",
+   "quality",
+   "deps",
+   "secrets",
+   "architecture",
+   "narrative"
+  ],
+  "includeNames": false
+ },
+ "contributors": {
+  "hidden": true,
+  "count": 2
+ },
+ "availability": [
+  {
+   "key": "summary",
+   "label": "Summary",
+   "available": true,
+   "reason": null,
+   "selected": true
+  },
+  {
+   "key": "health",
+   "label": "Health breakdown",
+   "available": true,
+   "reason": null,
+   "selected": true
+  },
+  {
+   "key": "trend",
+   "label": "Trend",
+   "available": true,
+   "reason": null,
+   "selected": true
+  },
+  {
+   "key": "hotspots",
+   "label": "Top hotspots",
+   "available": true,
+   "reason": null,
+   "selected": true
+  },
+  {
+   "key": "risks",
+   "label": "Key risks",
+   "available": true,
+   "reason": null,
+   "selected": true
+  },
+  {
+   "key": "quality",
+   "label": "Code quality",
+   "available": true,
+   "reason": null,
+   "selected": true
+  },
+  {
+   "key": "deps",
+   "label": "Dependency health",
+   "available": true,
+   "reason": null,
+   "selected": true
+  },
+  {
+   "key": "secrets",
+   "label": "Secrets",
+   "available": true,
+   "reason": null,
+   "selected": true
+  },
+  {
+   "key": "architecture",
+   "label": "Architecture",
+   "available": true,
+   "reason": null,
+   "selected": true
+  },
+  {
+   "key": "narrative",
+   "label": "AI narrative",
+   "available": false,
+   "reason": "The AI narrative is not generated yet.",
+   "selected": true
+  }
+ ],
+ "sections": {
+  "summary": {
+   "key": "summary",
+   "label": "Summary",
+   "available": true,
+   "reason": null,
+   "repoName": "fixture-repo",
+   "branch": "main",
+   "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "shortSha": "aaaaaaa",
+   "analysedAt": 1724560100,
+   "committedAt": 1724560000,
+   "generatedAt": 1724560100,
+   "files": 5,
+   "loc": 26,
+   "languages": [
+    {
+     "language": "javascript",
+     "loc": 24,
+     "share": 1
+    }
+   ],
+   "contributors": 2,
+   "activeContributors": 2,
+   "commits": 4,
+   "ageDays": 300,
+   "testedFiles": {
+    "sourceFiles": 3,
+    "tested": 1,
+    "untested": 2,
+    "share": 0.3333333333333333,
+    "testFiles": 1
+   },
+   "cycles": 0
+  },
+  "health": {
+   "key": "health",
+   "label": "Health breakdown",
+   "available": true,
+   "reason": null,
+   "score": 61.2,
+   "tone": "yellow",
+   "toneLabel": "FAIR",
+   "weightsVersion": "provisional-5",
+   "provisional": true,
+   "subscores": [
+    {
+     "key": "complexity",
+     "label": "Complexity",
+     "status": "analysed",
+     "score": 75,
+     "weight": 0.14285714285714285,
+     "tone": "green",
+     "reason": null
+    },
+    {
+     "key": "churn_concentration",
+     "label": "Churn concentration",
+     "status": "analysed",
+     "score": 69.4,
+     "weight": 0.14285714285714285,
+     "tone": "yellow",
+     "reason": null
+    },
+    {
+     "key": "ownership",
+     "label": "Ownership / bus factor",
+     "status": "analysed",
+     "score": 33.3,
+     "weight": 0.14285714285714285,
+     "tone": "red",
+     "reason": null
+    },
+    {
+     "key": "structure",
+     "label": "Structure",
+     "status": "analysed",
+     "score": 100,
+     "weight": 0.14285714285714285,
+     "tone": "green",
+     "reason": null
+    },
+    {
+     "key": "quality",
+     "label": "Quality",
+     "status": "analysed",
+     "score": 65,
+     "weight": 0.14285714285714285,
+     "tone": "yellow",
+     "reason": null
+    },
+    {
+     "key": "dependencies",
+     "label": "Dependencies",
+     "status": "analysed",
+     "score": 35.8,
+     "weight": 0.14285714285714285,
+     "tone": "red",
+     "reason": null
+    },
+    {
+     "key": "secrets",
+     "label": "Secrets",
+     "status": "analysed",
+     "score": 50,
+     "weight": 0.14285714285714285,
+     "tone": "red",
+     "reason": null
+    }
+   ],
+   "ownershipRisks": {
+    "counted": true,
+    "reason": "Counted automatically: 2 authors in the analysed history."
+   }
+  },
+  "trend": {
+   "key": "trend",
+   "label": "Trend",
+   "available": true,
+   "reason": null,
+   "previous": {
+    "commitSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "shortSha": "bbbbbbb",
+    "branch": "main",
+    "committedAt": 1721968000,
+    "analysedAt": 1721968100,
+    "healthScore": 60
+   },
+   "health": {
+    "current": 61.2,
+    "previous": 60,
+    "delta": 1.2,
+    "direction": "up"
+   },
+   "subscores": [
+    {
+     "key": "complexity",
+     "label": "Complexity",
+     "current": 75,
+     "previous": 50,
+     "delta": 25,
+     "direction": "up"
+    },
+    {
+     "key": "churn_concentration",
+     "label": "Churn concentration",
+     "current": 69.4,
+     "previous": null,
+     "delta": null,
+     "direction": null
+    },
+    {
+     "key": "ownership",
+     "label": "Ownership / bus factor",
+     "current": 33.3,
+     "previous": null,
+     "delta": null,
+     "direction": null
+    },
+    {
+     "key": "structure",
+     "label": "Structure",
+     "current": 100,
+     "previous": null,
+     "delta": null,
+     "direction": null
+    },
+    {
+     "key": "quality",
+     "label": "Quality",
+     "current": 65,
+     "previous": null,
+     "delta": null,
+     "direction": null
+    },
+    {
+     "key": "dependencies",
+     "label": "Dependencies",
+     "current": 35.8,
+     "previous": null,
+     "delta": null,
+     "direction": null
+    },
+    {
+     "key": "secrets",
+     "label": "Secrets",
+     "current": 50,
+     "previous": null,
+     "delta": null,
+     "direction": null
+    }
+   ],
+   "ownershipRisks": {
+    "current": true,
+    "previous": true,
+    "changed": false
+   },
+   "newRisks": [
+    {
+     "rank": 1,
+     "category": "secret",
+     "severity": "critical",
+     "level": "critical",
+     "targetKind": "secret",
+     "title": "Committed AWS access key ID in config/app.env",
+     "detail": "Rotate it and remove it from the repository.",
+     "targetRef": "config/app.env"
+    },
+    {
+     "rank": 2,
+     "category": "dependency",
+     "severity": "critical",
+     "level": "critical",
+     "targetKind": "package",
+     "title": "Vulnerable dependency: vitest@1.0.0",
+     "detail": "1 known advisory (worst critical) for this npm direct dev dependency in package-lock.json.",
+     "targetRef": "vitest@1.0.0"
+    },
+    {
+     "rank": 3,
+     "category": "complexity",
+     "severity": "high",
+     "level": "warning",
+     "targetKind": "file",
+     "title": "Complex code in src/app.js",
+     "detail": "Most complex function has cyclomatic complexity 31 (very high); total complexity 31 across 1 function.",
+     "targetRef": "src/app.js"
+    },
+    {
+     "rank": 4,
+     "category": "quality",
+     "severity": "high",
+     "level": "warning",
+     "targetKind": "file",
+     "title": "Untested hotspot: src/util.js",
+     "detail": "Ranked #2 of 3 hotspots (2 commits, total complexity 6), but no test file maps to it by name or imports it.",
+     "targetRef": "src/util.js"
+    },
+    {
+     "rank": 5,
+     "category": "dependency",
+     "severity": "high",
+     "level": "warning",
+     "targetKind": "package",
+     "title": "Vulnerable dependency: lodash@4.17.20",
+     "detail": "2 known advisories (worst high) for this npm direct dependency in package-lock.json. Latest version is 4.17.21.",
+     "targetRef": "lodash@4.17.20"
+    },
+    {
+     "rank": 6,
+     "category": "ownership",
+     "severity": "medium",
+     "level": "warning",
+     "targetKind": "file",
+     "title": "Single owner for src/app.js",
+     "detail": "Contributor A wrote 100% of the current lines (bus factor 1, 1 author); 18 lines of code.",
+     "targetRef": "src/app.js"
+    },
+    {
+     "rank": 7,
+     "category": "dependency",
+     "severity": "medium",
+     "level": "warning",
+     "targetKind": "package",
+     "title": "Copyleft licence: gpl-lib@3.1.0",
+     "detail": "gpl-lib 3.1.0 is licensed GPL-3.0 (copyleft: obligations may apply when you distribute it); it is a transitive dependency in package-lock.json.",
+     "targetRef": "gpl-lib@3.1.0"
+    },
+    {
+     "rank": 8,
+     "category": "ownership",
+     "severity": "medium",
+     "level": "warning",
+     "targetKind": "file",
+     "title": "Single owner for config/app.env",
+     "detail": "Contributor A wrote 100% of the current lines (bus factor 1, 1 author); 2 lines of code.",
+     "targetRef": "config/app.env"
+    },
+    {
+     "rank": 9,
+     "category": "structure",
+     "severity": "medium",
+     "level": "warning",
+     "targetKind": "file",
+     "title": "Hidden coupling: src/app.js and src/util.js",
+     "detail": "Changed together in 2 commits (confidence 100%, 50% of commits), but neither file imports the other.",
+     "targetRef": "src/app.js"
+    },
+    {
+     "rank": 10,
+     "category": "ownership",
+     "severity": "medium",
+     "level": "warning",
+     "targetKind": "file",
+     "title": "Single owner for src/util.js",
+     "detail": "Contributor B wrote 100% of the current lines (bus factor 1, 1 author); 2 lines of code.",
+     "targetRef": "src/util.js"
+    }
+   ],
+   "resolvedRisks": [
+    {
+     "rank": 1,
+     "category": "quality",
+     "severity": "medium",
+     "level": "warning",
+     "targetKind": "file",
+     "title": "Old resolved risk in src/gone.js",
+     "detail": "Gone now.",
+     "targetRef": "src/gone.js"
+    }
+   ],
+   "counts": {
+    "new": {
+     "critical": 2,
+     "warning": 8,
+     "info": 0,
+     "total": 10
+    },
+    "resolved": {
+     "critical": 0,
+     "warning": 1,
+     "info": 0,
+     "total": 1
+    }
+   }
+  },
+  "hotspots": {
+   "key": "hotspots",
+   "label": "Top hotspots",
+   "available": true,
+   "reason": null,
+   "total": 3,
+   "hotspots": [
+    {
+     "rank": 1,
+     "path": "src/app.js",
+     "modulePath": "src",
+     "language": "javascript",
+     "loc": 18,
+     "score": 124,
+     "churnCommits": 4,
+     "complexitySum": 31,
+     "busFactor": 1,
+     "topOwner": "Contributor A",
+     "reason": "Changed in 4 commits, complexity 31, 1 owner"
+    },
+    {
+     "rank": 2,
+     "path": "src/util.js",
+     "modulePath": "src",
+     "language": "javascript",
+     "loc": 2,
+     "score": 12,
+     "churnCommits": 2,
+     "complexitySum": 6,
+     "busFactor": 1,
+     "topOwner": "Contributor B",
+     "reason": "Changed in 2 commits, complexity 6, 1 owner"
+    },
+    {
+     "rank": 3,
+     "path": "config/app.env",
+     "modulePath": "config",
+     "language": null,
+     "loc": 2,
+     "score": 0,
+     "churnCommits": 1,
+     "complexitySum": 0,
+     "busFactor": 1,
+     "topOwner": "Contributor A",
+     "reason": "Changed in 1 commit, complexity 0, 1 owner"
+    }
+   ]
+  },
+  "risks": {
+   "key": "risks",
+   "label": "Key risks",
+   "available": true,
+   "reason": null,
+   "total": 10,
+   "counts": {
+    "critical": 2,
+    "warning": 8,
+    "info": 0,
+    "total": 10
+   },
+   "risks": [
+    {
+     "rank": 1,
+     "category": "secret",
+     "severity": "critical",
+     "level": "critical",
+     "targetKind": "secret",
+     "title": "Committed AWS access key ID in config/app.env",
+     "detail": "Rotate it and remove it from the repository.",
+     "targetRef": "config/app.env"
+    },
+    {
+     "rank": 2,
+     "category": "dependency",
+     "severity": "critical",
+     "level": "critical",
+     "targetKind": "package",
+     "title": "Vulnerable dependency: vitest@1.0.0",
+     "detail": "1 known advisory (worst critical) for this npm direct dev dependency in package-lock.json.",
+     "targetRef": "vitest@1.0.0"
+    },
+    {
+     "rank": 3,
+     "category": "complexity",
+     "severity": "high",
+     "level": "warning",
+     "targetKind": "file",
+     "title": "Complex code in src/app.js",
+     "detail": "Most complex function has cyclomatic complexity 31 (very high); total complexity 31 across 1 function.",
+     "targetRef": "src/app.js"
+    },
+    {
+     "rank": 4,
+     "category": "quality",
+     "severity": "high",
+     "level": "warning",
+     "targetKind": "file",
+     "title": "Untested hotspot: src/util.js",
+     "detail": "Ranked #2 of 3 hotspots (2 commits, total complexity 6), but no test file maps to it by name or imports it.",
+     "targetRef": "src/util.js"
+    },
+    {
+     "rank": 5,
+     "category": "dependency",
+     "severity": "high",
+     "level": "warning",
+     "targetKind": "package",
+     "title": "Vulnerable dependency: lodash@4.17.20",
+     "detail": "2 known advisories (worst high) for this npm direct dependency in package-lock.json. Latest version is 4.17.21.",
+     "targetRef": "lodash@4.17.20"
+    },
+    {
+     "rank": 6,
+     "category": "ownership",
+     "severity": "medium",
+     "level": "warning",
+     "targetKind": "file",
+     "title": "Single owner for src/app.js",
+     "detail": "Contributor A wrote 100% of the current lines (bus factor 1, 1 author); 18 lines of code.",
+     "targetRef": "src/app.js"
+    },
+    {
+     "rank": 7,
+     "category": "dependency",
+     "severity": "medium",
+     "level": "warning",
+     "targetKind": "package",
+     "title": "Copyleft licence: gpl-lib@3.1.0",
+     "detail": "gpl-lib 3.1.0 is licensed GPL-3.0 (copyleft: obligations may apply when you distribute it); it is a transitive dependency in package-lock.json.",
+     "targetRef": "gpl-lib@3.1.0"
+    },
+    {
+     "rank": 8,
+     "category": "ownership",
+     "severity": "medium",
+     "level": "warning",
+     "targetKind": "file",
+     "title": "Single owner for config/app.env",
+     "detail": "Contributor A wrote 100% of the current lines (bus factor 1, 1 author); 2 lines of code.",
+     "targetRef": "config/app.env"
+    },
+    {
+     "rank": 9,
+     "category": "structure",
+     "severity": "medium",
+     "level": "warning",
+     "targetKind": "file",
+     "title": "Hidden coupling: src/app.js and src/util.js",
+     "detail": "Changed together in 2 commits (confidence 100%, 50% of commits), but neither file imports the other.",
+     "targetRef": "src/app.js"
+    },
+    {
+     "rank": 10,
+     "category": "ownership",
+     "severity": "medium",
+     "level": "warning",
+     "targetKind": "file",
+     "title": "Single owner for src/util.js",
+     "detail": "Contributor B wrote 100% of the current lines (bus factor 1, 1 author); 2 lines of code.",
+     "targetRef": "src/util.js"
+    }
+   ]
+  },
+  "quality": {
+   "key": "quality",
+   "label": "Code quality",
+   "available": true,
+   "reason": null,
+   "smells": {
+    "count": 0,
+    "bySeverity": {
+     "info": 0,
+     "warning": 0,
+     "error": 0
+    }
+   },
+   "duplication": {
+    "clusters": 0,
+    "instances": 0,
+    "duplicatedLines": 0,
+    "totalLines": 26,
+    "share": 0
+   },
+   "deadCode": {
+    "count": 3,
+    "unreferencedExports": 0,
+    "unimportedFiles": 0,
+    "unusedPrivates": 3,
+    "possibleDynamicUse": 0
+   },
+   "todos": {
+    "count": 1,
+    "oldestDays": 200,
+    "unknownAge": 0,
+    "byAge": {
+     "under30": 0,
+     "from30to180": 0,
+     "from180to365": 1,
+     "over365": 0
+    }
+   },
+   "undocumentedExports": 0,
+   "tests": {
+    "untestedFiles": 2,
+    "sourceFiles": 3,
+    "testFiles": 1
+   }
+  },
+  "deps": {
+   "key": "deps",
+   "label": "Dependency health",
+   "available": true,
+   "reason": null,
+   "packages": {
+    "total": 4,
+    "direct": 2,
+    "transitive": 2,
+    "dev": 1
+   },
+   "vulnerabilities": {
+    "packages": 2,
+    "critical": 1,
+    "high": 1,
+    "moderate": 0,
+    "low": 0
+   },
+   "vulnerable": [
+    {
+     "ecosystem": "npm",
+     "package": "vitest",
+     "version": "1.0.0",
+     "isDirect": true,
+     "maxSeverity": "critical",
+     "advisoryCount": 1
+    },
+    {
+     "ecosystem": "npm",
+     "package": "lodash",
+     "version": "4.17.20",
+     "isDirect": true,
+     "maxSeverity": "high",
+     "advisoryCount": 2
+    }
+   ],
+   "outdated": {
+    "count": 2,
+    "majorBehind": 1,
+    "deprecated": 0,
+    "notChecked": 0,
+    "packages": [
+     {
+      "ecosystem": "npm",
+      "package": "left-pad",
+      "version": "1.0.0",
+      "latestVersion": "2.0.0",
+      "majorBehind": 1
+     },
+     {
+      "ecosystem": "npm",
+      "package": "lodash",
+      "version": "4.17.20",
+      "latestVersion": "4.17.21",
+      "majorBehind": 0
+     }
+    ]
+   },
+   "licenseFlags": [
+    {
+     "ecosystem": "npm",
+     "package": "gpl-lib",
+     "version": "3.1.0",
+     "license": "GPL-3.0",
+     "flag": "copyleft"
+    }
+   ]
+  },
+  "secrets": {
+   "key": "secrets",
+   "label": "Secrets",
+   "available": true,
+   "reason": null,
+   "total": 1,
+   "bySeverity": {
+    "critical": 1,
+    "warning": 0
+   },
+   "byRule": [
+    {
+     "ruleId": "aws-access-key-id",
+     "ruleLabel": "AWS access key ID",
+     "severity": "critical",
+     "count": 1
+    }
+   ],
+   "pathCount": 1,
+   "paths": [
+    {
+     "path": "config/app.env",
+     "count": 1
+    }
+   ]
+  },
+  "architecture": {
+   "key": "architecture",
+   "label": "Architecture",
+   "available": true,
+   "reason": null,
+   "diagram": {
+    "type": "module_graph",
+    "kind": "graph",
+    "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "title": "Module graph",
+    "scope": {
+     "kind": "repo",
+     "path": null
+    },
+    "source": "Module structure",
+    "available": true,
+    "reason": null,
+    "boxes": [],
+    "nodes": [
+     {
+      "id": "module:config",
+      "label": "config",
+      "kind": "module",
+      "source": null,
+      "ref": {
+       "kind": "module",
+       "path": "config"
+      },
+      "size": 2,
+      "attrs": {
+       "fileCount": 1,
+       "loc": 2,
+       "fanIn": 0,
+       "fanOut": 0,
+       "instability": null,
+       "cycleId": null,
+       "inCycle": false
+      }
+     },
+     {
+      "id": "module:src",
+      "label": "src",
+      "kind": "module",
+      "source": null,
+      "ref": {
+       "kind": "module",
+       "path": "src"
+      },
+      "size": 20,
+      "attrs": {
+       "fileCount": 2,
+       "loc": 20,
+       "fanIn": 2,
+       "fanOut": 0,
+       "instability": 0,
+       "cycleId": null,
+       "inCycle": false
+      }
+     },
+     {
+      "id": "module:src/api",
+      "label": "src/api",
+      "kind": "module",
+      "source": null,
+      "ref": {
+       "kind": "module",
+       "path": "src/api"
+      },
+      "size": 2,
+      "attrs": {
+       "fileCount": 1,
+       "loc": 2,
+       "fanIn": 0,
+       "fanOut": 1,
+       "instability": 1,
+       "cycleId": null,
+       "inCycle": false
+      }
+     },
+     {
+      "id": "module:tests",
+      "label": "tests",
+      "kind": "module",
+      "source": null,
+      "ref": {
+       "kind": "module",
+       "path": "tests"
+      },
+      "size": 2,
+      "attrs": {
+       "fileCount": 1,
+       "loc": 2,
+       "fanIn": 0,
+       "fanOut": 1,
+       "instability": 1,
+       "cycleId": null,
+       "inCycle": false
+      }
+     }
+    ],
+    "edges": [
+     {
+      "id": "imports:module:src/api->module:src",
+      "from": "module:src/api",
+      "to": "module:src",
+      "kind": "imports",
+      "label": null,
+      "fromRow": null,
+      "toRow": null,
+      "weight": 1,
+      "source": null,
+      "attrs": {
+       "inCycle": false
+      }
+     },
+     {
+      "id": "imports:module:tests->module:src",
+      "from": "module:tests",
+      "to": "module:src",
+      "kind": "imports",
+      "label": null,
+      "fromRow": null,
+      "toRow": null,
+      "weight": 1,
+      "source": null,
+      "attrs": {
+       "inCycle": false
+      }
+     }
+    ],
+    "commits": [],
+    "completeness": {
+     "shown": 4,
+     "total": 4,
+     "limit": 20,
+     "truncated": false,
+     "edgesShown": 2,
+     "edgesTotal": 2,
+     "notes": []
+    }
+   },
+   "shownModules": 4,
+   "totalModules": 4,
+   "limit": 20,
+   "truncated": false,
+   "note": null
+  },
+  "narrative": {
+   "key": "narrative",
+   "label": "AI narrative",
+   "available": false,
+   "reason": "The AI narrative is not generated yet.",
+   "aiWritten": true,
+   "text": null,
+   "provider": null,
+   "model": null
+  }
+ }
+}

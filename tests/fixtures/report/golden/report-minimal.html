@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<meta name="color-scheme" content="light">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fixture-repo health report · 21 November 2026</title>
+<style>
+:root { color-scheme: light; }
+@page { size: A4; margin: 14mm 12mm; }
+* { box-sizing: border-box; }
+html { background: #ffffff; }
+body { margin: 0; background: #ffffff; color: #2c3e50; font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; font-size: 13px; line-height: 1.45; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.report { width: 100%; max-width: 210mm; margin: 0 auto; padding: 14mm 14mm 10mm; }
+.mono, .score, .cell-value, td.num { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
+header.report-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; border-bottom: 1px solid #e1e4e8; padding-bottom: 16px; }
+.kicker { display: block; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .5px; color: #6b778c; }
+h1 { margin: 4px 0; font-size: 22px; font-weight: 600; color: #172b4d; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; word-break: break-word; }
+.head-meta { font-size: 11px; color: #6b778c; }
+.head-score { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.head-score .score { font-size: 34px; font-weight: 300; line-height: 1; color: #172b4d; }
+section { break-inside: avoid; page-break-inside: avoid; margin-top: 22px; }
+h2 { margin: 0 0 8px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .5px; color: #44546f; break-after: avoid; page-break-after: avoid; }
+h3 { margin: 12px 0 4px; font-size: 11px; font-weight: 600; color: #44546f; break-after: avoid; page-break-after: avoid; }
+p { margin: 4px 0; }
+.line { font-size: 12px; }
+.note { font-size: 11px; color: #6b778c; }
+.muted { color: #6b778c; }
+.notice { margin-top: 22px; font-size: 13px; color: #44546f; }
+.cells { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 14px; margin-bottom: 8px; }
+.cell { display: flex; flex-direction: column; }
+.cell-label { font-size: 10px; font-weight: 600; text-transform: uppercase; color: #6b778c; }
+.cell-value { font-size: 16px; color: #172b4d; }
+.cell-sub { font-size: 10px; color: #6b778c; }
+table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+thead { display: table-header-group; }
+tr, .cell, .score-line { break-inside: avoid; page-break-inside: avoid; }
+th { text-align: left; font-weight: 600; color: #44546f; font-size: 10.5px; padding: 4px 6px 4px 0; border-bottom: 1px solid #e1e4e8; }
+td { padding: 5px 6px 5px 0; border-top: 1px solid #eef1f4; vertical-align: top; word-break: break-word; }
+th.num, td.num { text-align: right; white-space: nowrap; }
+table.facts th { width: 36%; border-bottom: none; border-top: 1px solid #eef1f4; font-size: 11.5px; }
+.sub { display: block; font-size: 10.5px; color: #6b778c; }
+.bar { display: block; width: 100%; height: 6px; }
+.bar-cell { width: 34%; vertical-align: middle; }
+.score-line { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+.score-line .score { font-size: 24px; color: #172b4d; }
+.score-line .bar { flex: 1; height: 8px; }
+.pill { display: inline-block; font-size: 9.5px; font-weight: 600; padding: 1px 7px; border-radius: 999px; white-space: nowrap; font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+.tone-green { background: #dcfce7; color: #166534; }
+.tone-yellow { background: #fff3cd; color: #856404; }
+.tone-red { background: #fde8ea; color: #7f1d1d; }
+.tone-neutral { background: #e1e4e8; color: #44546f; }
+.level-critical { background: #fde8ea; color: #7f1d1d; }
+.level-warning { background: #fff3cd; color: #856404; }
+.level-info { background: #e6f0ff; color: #3451a3; }
+section.section-narrative { border: 1px dashed rgba(67, 56, 202, .35); background: #f8f8fd; border-radius: 6px; padding: 12px 14px; }
+section.section-narrative h2 { color: #4338ca; }
+.ai-mark { margin-left: 8px; font-size: 10px; font-weight: 600; letter-spacing: .04em; color: #4338ca; text-transform: none; }
+.diagram-box { margin-top: 6px; border: 1px solid #e1e4e8; border-radius: 4px; overflow: hidden; }
+svg.diagram { display: block; max-width: 100%; height: auto; }
+footer { margin-top: 26px; padding-top: 12px; border-top: 1px solid #e1e4e8; font-size: 10px; color: #6b778c; break-inside: avoid; page-break-inside: avoid; }
+@media print {
+  .report { max-width: none; padding: 0; }
+  section { margin-top: 16px; }
+}
+</style>
+</head>
+<body>
+<main class="report">
+<header class="report-head">
+<div><span class="kicker">Codebase Health Report</span><h1>fixture-repo</h1><span class="head-meta mono">main @ aaaaaaa · analysed 25 August 2024</span></div><div class="head-score"><span class="score">61.2</span><span class="pill tone-yellow">FAIR</span></div>
+</header>
+<section data-section="summary" class="section-summary">
+<h2>Summary</h2>
+<div class="cells"><div class="cell"><span class="cell-label">Files</span><span class="cell-value">5</span></div><div class="cell"><span class="cell-label">Lines of code</span><span class="cell-value">26</span></div><div class="cell"><span class="cell-label">Contributors</span><span class="cell-value">1</span><span class="cell-sub">1 active</span></div><div class="cell"><span class="cell-label">Commits</span><span class="cell-value">4</span></div><div class="cell"><span class="cell-label">Tested files</span><span class="cell-value">33%</span><span class="cell-sub">1 of 3 source files</span></div><div class="cell"><span class="cell-label">Import cycles</span><span class="cell-value">0</span></div></div>
+<p class="line muted">Branch <span class="mono">main</span> · commit <span class="mono">aaaaaaa</span> · analysed 25 August 2024 · history of 300 days</p>
+<p class="note">Tested files: the share of source files with a mapped test (by name or import), not line coverage.</p>
+</section>
+<section data-section="health" class="section-health">
+<h2>Health breakdown</h2>
+<div class="score-line"><span class="score">61.2</span><span class="pill tone-yellow">FAIR</span><svg data-bar="score" class="bar" xmlns="http://www.w3.org/2000/svg" width="100" height="8" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y="0" width="100" height="8" rx="4" fill="#eef1f4"/><rect data-fill="" x="0" y="0" width="61.2" height="8" rx="4" fill="#f39c12"/></svg></div>
+<p class="line muted">Formula <span class="mono">provisional-5</span> · provisional: the weights are not final yet</p>
+<table class="subscores"><thead><tr><th>Signal</th><th class="bar-cell">Score</th><th class="num"></th><th class="num">Weight</th></tr></thead><tbody>
+<tr data-subscore="complexity"><td>Complexity</td><td class="bar-cell"><svg data-bar="complexity" class="bar" xmlns="http://www.w3.org/2000/svg" width="100" height="6" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y="0" width="100" height="6" rx="3" fill="#eef1f4"/><rect data-fill="" x="0" y="0" width="75" height="6" rx="3" fill="#2ecc71"/></svg></td><td class="num">75</td><td class="num">14%</td></tr>
+<tr data-subscore="churn_concentration"><td>Churn concentration</td><td class="bar-cell"><svg data-bar="churn_concentration" class="bar" xmlns="http://www.w3.org/2000/svg" width="100" height="6" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y="0" width="100" height="6" rx="3" fill="#eef1f4"/><rect data-fill="" x="0" y="0" width="69.4" height="6" rx="3" fill="#f39c12"/></svg></td><td class="num">69.4</td><td class="num">14%</td></tr>
+<tr data-subscore="ownership"><td>Ownership / bus factor</td><td class="bar-cell"><svg data-bar="ownership" class="bar" xmlns="http://www.w3.org/2000/svg" width="100" height="6" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y="0" width="100" height="6" rx="3" fill="#eef1f4"/><rect data-fill="" x="0" y="0" width="33.3" height="6" rx="3" fill="#e74c3c"/></svg></td><td class="num">33.3</td><td class="num">14%</td></tr>
+<tr data-subscore="structure"><td>Structure</td><td class="bar-cell"><svg data-bar="structure" class="bar" xmlns="http://www.w3.org/2000/svg" width="100" height="6" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y="0" width="100" height="6" rx="3" fill="#eef1f4"/><rect data-fill="" x="0" y="0" width="100" height="6" rx="3" fill="#2ecc71"/></svg></td><td class="num">100</td><td class="num">14%</td></tr>
+<tr data-subscore="quality"><td>Quality</td><td class="bar-cell"><svg data-bar="quality" class="bar" xmlns="http://www.w3.org/2000/svg" width="100" height="6" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y="0" width="100" height="6" rx="3" fill="#eef1f4"/><rect data-fill="" x="0" y="0" width="65" height="6" rx="3" fill="#f39c12"/></svg></td><td class="num">65</td><td class="num">14%</td></tr>
+<tr data-subscore="dependencies"><td>Dependencies</td><td class="bar-cell"><svg data-bar="dependencies" class="bar" xmlns="http://www.w3.org/2000/svg" width="100" height="6" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y="0" width="100" height="6" rx="3" fill="#eef1f4"/><rect data-fill="" x="0" y="0" width="35.8" height="6" rx="3" fill="#e74c3c"/></svg></td><td class="num">35.8</td><td class="num">14%</td></tr>
+<tr data-subscore="secrets"><td>Secrets</td><td class="bar-cell"><svg data-bar="secrets" class="bar" xmlns="http://www.w3.org/2000/svg" width="100" height="6" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y="0" width="100" height="6" rx="3" fill="#eef1f4"/><rect data-fill="" x="0" y="0" width="50" height="6" rx="3" fill="#e74c3c"/></svg></td><td class="num">50</td><td class="num">14%</td></tr>
+</tbody></table>
+</section>
+<footer>Generated locally by Ombuto Codebase Insight 0.1.0 on 21 November 2026. Includes: Summary, Health breakdown. Metrics and file paths only, no source code. Contributor names included.</footer>
+</main>
+</body>
+</html>

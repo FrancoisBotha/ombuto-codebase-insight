@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<meta name="color-scheme" content="light">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fixture-repo health report · 21 November 2026</title>
+<style>
+:root { color-scheme: light; }
+@page { size: A4; margin: 14mm 12mm; }
+* { box-sizing: border-box; }
+html { background: #ffffff; }
+body { margin: 0; background: #ffffff; color: #2c3e50; font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; font-size: 13px; line-height: 1.45; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.report { width: 100%; max-width: 210mm; margin: 0 auto; padding: 14mm 14mm 10mm; }
+.mono, .score, .cell-value, td.num { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
+header.report-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; border-bottom: 1px solid #e1e4e8; padding-bottom: 16px; }
+.kicker { display: block; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .5px; color: #6b778c; }
+h1 { margin: 4px 0; font-size: 22px; font-weight: 600; color: #172b4d; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; word-break: break-word; }
+.head-meta { font-size: 11px; color: #6b778c; }
+.head-score { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.head-score .score { font-size: 34px; font-weight: 300; line-height: 1; color: #172b4d; }
+section { break-inside: avoid; page-break-inside: avoid; margin-top: 22px; }
+h2 { margin: 0 0 8px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .5px; color: #44546f; break-after: avoid; page-break-after: avoid; }
+h3 { margin: 12px 0 4px; font-size: 11px; font-weight: 600; color: #44546f; break-after: avoid; page-break-after: avoid; }
+p { margin: 4px 0; }
+.line { font-size: 12px; }
+.note { font-size: 11px; color: #6b778c; }
+.muted { color: #6b778c; }
+.notice { margin-top: 22px; font-size: 13px; color: #44546f; }
+.cells { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 14px; margin-bottom: 8px; }
+.cell { display: flex; flex-direction: column; }
+.cell-label { font-size: 10px; font-weight: 600; text-transform: uppercase; color: #6b778c; }
+.cell-value { font-size: 16px; color: #172b4d; }
+.cell-sub { font-size: 10px; color: #6b778c; }
+table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+thead { display: table-header-group; }
+tr, .cell, .score-line { break-inside: avoid; page-break-inside: avoid; }
+th { text-align: left; font-weight: 600; color: #44546f; font-size: 10.5px; padding: 4px 6px 4px 0; border-bottom: 1px solid #e1e4e8; }
+td { padding: 5px 6px 5px 0; border-top: 1px solid #eef1f4; vertical-align: top; word-break: break-word; }
+th.num, td.num { text-align: right; white-space: nowrap; }
+table.facts th { width: 36%; border-bottom: none; border-top: 1px solid #eef1f4; font-size: 11.5px; }
+.sub { display: block; font-size: 10.5px; color: #6b778c; }
+.bar { display: block; width: 100%; height: 6px; }
+.bar-cell { width: 34%; vertical-align: middle; }
+.score-line { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+.score-line .score { font-size: 24px; color: #172b4d; }
+.score-line .bar { flex: 1; height: 8px; }
+.pill { display: inline-block; font-size: 9.5px; font-weight: 600; padding: 1px 7px; border-radius: 999px; white-space: nowrap; font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+.tone-green { background: #dcfce7; color: #166534; }
+.tone-yellow { background: #fff3cd; color: #856404; }
+.tone-red { background: #fde8ea; color: #7f1d1d; }
+.tone-neutral { background: #e1e4e8; color: #44546f; }
+.level-critical { background: #fde8ea; color: #7f1d1d; }
+.level-warning { background: #fff3cd; color: #856404; }
+.level-info { background: #e6f0ff; color: #3451a3; }
+section.section-narrative { border: 1px dashed rgba(67, 56, 202, .35); background: #f8f8fd; border-radius: 6px; padding: 12px 14px; }
+section.section-narrative h2 { color: #4338ca; }
+.ai-mark { margin-left: 8px; font-size: 10px; font-weight: 600; letter-spacing: .04em; color: #4338ca; text-transform: none; }
+.diagram-box { margin-top: 6px; border: 1px solid #e1e4e8; border-radius: 4px; overflow: hidden; }
+svg.diagram { display: block; max-width: 100%; height: auto; }
+footer { margin-top: 26px; padding-top: 12px; border-top: 1px solid #e1e4e8; font-size: 10px; color: #6b778c; break-inside: avoid; page-break-inside: avoid; }
+@media print {
+  .report { max-width: none; padding: 0; }
+  section { margin-top: 16px; }
+}
+</style>
+</head>
+<body>
+<main class="report">
+<header class="report-head">
+<div><span class="kicker">Codebase Health Report</span><h1>fixture-repo</h1><span class="head-meta mono">main @ aaaaaaa · analysed 25 August 2024</span></div><div class="head-score"><span class="score">61.2</span><span class="pill tone-yellow">FAIR</span></div>
+</header>
+<section data-section="summary" class="section-summary">
+<h2>Summary</h2>
+<div class="cells"><div class="cell"><span class="cell-label">Files</span><span class="cell-value">5</span></div><div class="cell"><span class="cell-label">Lines of code</span><span class="cell-value">26</span></div><div class="cell"><span class="cell-label">Contributors</span><span class="cell-value">2</span><span class="cell-sub">2 active</span></div><div class="cell"><span class="cell-label">Commits</span><span class="cell-value">4</span></div><div class="cell"><span class="cell-label">Tested files</span><span class="cell-value">33%</span><span class="cell-sub">1 of 3 source files</span></div><div class="cell"><span class="cell-label">Import cycles</span><span class="cell-value">0</span></div></div>
+<p class="line">Languages: javascript <span class="muted">100%</span></p>
+<p class="line muted">Branch <span class="mono">main</span> · commit <span class="mono">aaaaaaa</span> · analysed 25 August 2024 · history of 300 days</p>
+<p class="note">Tested files: the share of source files with a mapped test (by name or import), not line coverage.</p>
+</section>
+<section data-section="narrative" class="section-narrative">
+<h2>AI narrative <span class="ai-mark">✦ AI-written</span></h2>
+<p>fixture-repo is in fair shape with most risk in src/app.js. Two critical issues need attention: a committed AWS key and a vulnerable test dependency. Ownership is concentrated in one contributor.</p>
+<p class="note">Written by ollama · llama3.2:3b from the report metrics only, never from source code. Check it against the figures below.</p>
+</section>
+<section data-section="health" class="section-health">
+<h2>Health breakdown</h2>
+<div class="score-line"><span class="score">61.2</span><span class="pill tone-yellow">FAIR</span><svg data-bar="score" class="bar" xmlns="http://www.w3.org/2000/svg" width="100" height="8" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y="0" width="100" height="8" rx="4" fill="#eef1f4"/><rect data-fill="" x="0" y="0" width="61.2" height="8" rx="4" fill="#f39c12"/></svg></div>
+<p class="line muted">Formula <span class="mono">provisional-5</span> · provisional: the weights are not final yet</p>
+<table class="subscores"><thead><tr><th>Signal</th><th class="bar-cell">Score</th><th class="num"></th><th class="num">Weight</th></tr></thead><tbody>
+<tr data-subscore="complexity"><td>Complexity</td><td class="bar-cell"><svg data-bar="complexity" class="bar" xmlns="http://www.w3.org/2000/svg" width="100" height="6" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y="0" width="100" height="6" rx="3" fill="#eef1f4"/><rect data-fill="" x="0" y="0" width="75" height="6" rx="3" fill="#2ecc71"/></svg></td><td class="num">75</td><td class="num">14%</td></tr>
+<tr data-subscore="churn_concentration"><td>Churn concentration</td><td class="bar-cell"><svg data-bar="churn_concentration" class="bar" xmlns="http://www.w3.org/2000/svg" width="100" height="6" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y="0" width="100" height="6" rx="3" fill="#eef1f4"/><rect data-fill="" x="0" y="0" width="69.4" height="6" rx="3" fill="#f39c12"/></svg></td><td class="num">69.4</td><td class="num">14%</td></tr>
+<tr data-subscore="ownership"><td>Ownership / bus factor</td><td class="bar-cell"><svg data-bar="ownership" class="bar" xmlns="http://www.w3.org/2000/svg" width="100" height="6" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y="0" width="100" height="6" rx="3" fill="#eef1f4"/><rect data-fill="" x="0" y="0" width="33.3" height="6" rx="3" fill="#e74c3c"/></svg></td><td class="num">33.3</td><td class="num">14%</td></tr>
+<tr data-subscore="structure"><td>Structure</td><td class="bar-cell"><svg data-bar="structure" class="bar" xmlns="http://www.w3.org/2000/svg" width="100" height="6" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y="0" width="100" height="6" rx="3" fill="#eef1f4"/><rect data-fill="" x="0" y="0" width="100" height="6" rx="3" fill="#2ecc71"/></svg></td><td class="num">100</td><td class="num">14%</td></tr>
+<tr data-subscore="quality"><td>Quality</td><td class="bar-cell"><svg data-bar="quality" class="bar" xmlns="http://www.w3.org/2000/svg" width="100" height="6" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y="0" width="100" height="6" rx="3" fill="#eef1f4"/><rect data-fill="" x="0" y="0" width="65" height="6" rx="3" fill="#f39c12"/></svg></td><td class="num">65</td><td class="num">14%</td></tr>
+<tr data-subscore="dependencies"><td>Dependencies</td><td class="bar-cell"><svg data-bar="dependencies" class="bar" xmlns="http://www.w3.org/2000/svg" width="100" height="6" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y="0" width="100" height="6" rx="3" fill="#eef1f4"/><rect data-fill="" x="0" y="0" width="35.8" height="6" rx="3" fill="#e74c3c"/></svg></td><td class="num">35.8</td><td class="num">14%</td></tr>
+<tr data-subscore="secrets"><td>Secrets</td><td class="bar-cell"><svg data-bar="secrets" class="bar" xmlns="http://www.w3.org/2000/svg" width="100" height="6" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y="0" width="100" height="6" rx="3" fill="#eef1f4"/><rect data-fill="" x="0" y="0" width="50" height="6" rx="3" fill="#e74c3c"/></svg></td><td class="num">50</td><td class="num">14%</td></tr>
+</tbody></table>
+</section>
+<section data-section="trend" class="section-trend">
+<h2>Trend</h2>
+<p class="line">Health score <span class="mono">60</span> → <span class="mono">61.2</span> <strong>(+1.2)</strong> since the previous analysis (commit <span class="mono">bbbbbbb</span>, analysed 26 July 2024).</p>
+<table><thead><tr><th>Signal</th><th class="num">Before</th><th class="num">Now</th><th class="num">Change</th></tr></thead><tbody>
+<tr><td>Complexity</td><td class="num">50</td><td class="num">75</td><td class="num">+25</td></tr>
+</tbody></table>
+<p class="line">10 new risks (2 critical), 1 resolved risk.</p>
+<h3>New risks</h3>
+<table><thead><tr><th>Severity</th><th>Risk</th><th>Category</th><th>Target</th></tr></thead><tbody>
+<tr><td><span class="pill level-critical">CRITICAL</span></td><td>Committed AWS access key ID in config/app.env<span class="sub">Rotate it and remove it from the repository.</span></td><td>secret</td><td><span class="mono">config/app.env</span></td></tr>
+<tr><td><span class="pill level-critical">CRITICAL</span></td><td>Vulnerable dependency: vitest@1.0.0<span class="sub">1 known advisory (worst critical) for this npm direct dev dependency in package-lock.json.</span></td><td>dependency</td><td><span class="mono">vitest@1.0.0</span></td></tr>
+<tr><td><span class="pill level-warning">WARNING</span></td><td>Complex code in src/app.js<span class="sub">Most complex function has cyclomatic complexity 31 (very high); total complexity 31 across 1 function.</span></td><td>complexity</td><td><span class="mono">src/app.js</span></td></tr>
+<tr><td><span class="pill level-warning">WARNING</span></td><td>Untested hotspot: src/util.js<span class="sub">Ranked #2 of 3 hotspots (2 commits, total complexity 6), but no test file maps to it by name or imports it.</span></td><td>quality</td><td><span class="mono">src/util.js</span></td></tr>
+<tr><td><span class="pill level-warning">WARNING</span></td><td>Vulnerable dependency: lodash@4.17.20<span class="sub">2 known advisories (worst high) for this npm direct dependency in package-lock.json. Latest version is 4.17.21.</span></td><td>dependency</td><td><span class="mono">lodash@4.17.20</span></td></tr>
+<tr><td><span class="pill level-warning">WARNING</span></td><td>Single owner for src/app.js<span class="sub">Contributor A wrote 100% of the current lines (bus factor 1, 1 author); 18 lines of code.</span></td><td>ownership</td><td><span class="mono">src/app.js</span></td></tr>
+<tr><td><span class="pill level-warning">WARNING</span></td><td>Copyleft licence: gpl-lib@3.1.0<span class="sub">gpl-lib 3.1.0 is licensed GPL-3.0 (copyleft: obligations may apply when you distribute it); it is a transitive dependency in package-lock.json.</span></td><td>dependency</td><td><span class="mono">gpl-lib@3.1.0</span></td></tr>
+<tr><td><span class="pill level-warning">WARNING</span></td><td>Single owner for config/app.env<span class="sub">Contributor A wrote 100% of the current lines (bus factor 1, 1 author); 2 lines of code.</span></td><td>ownership</td><td><span class="mono">config/app.env</span></td></tr>
+<tr><td><span class="pill level-warning">WARNING</span></td><td>Hidden coupling: src/app.js and src/util.js<span class="sub">Changed together in 2 commits (confidence 100%, 50% of commits), but neither file imports the other.</span></td><td>structure</td><td><span class="mono">src/app.js</span></td></tr>
+<tr><td><span class="pill level-warning">WARNING</span></td><td>Single owner for src/util.js<span class="sub">Contributor B wrote 100% of the current lines (bus factor 1, 1 author); 2 lines of code.</span></td><td>ownership</td><td><span class="mono">src/util.js</span></td></tr>
+</tbody></table>
+<h3>Resolved risks</h3>
+<table><thead><tr><th>Severity</th><th>Risk</th><th>Category</th><th>Target</th></tr></thead><tbody>
+<tr><td><span class="pill level-warning">WARNING</span></td><td>Old resolved risk in src/gone.js<span class="sub">Gone now.</span></td><td>quality</td><td><span class="mono">src/gone.js</span></td></tr>
+</tbody></table>
+</section>
+<section data-section="hotspots" class="section-hotspots">
+<h2>Top hotspots</h2>
+<table><thead><tr><th class="num">#</th><th>Path</th><th class="num">Commits</th><th class="num">Complexity</th><th class="num">Bus factor</th><th>Top owner</th></tr></thead><tbody>
+<tr><td class="num">1</td><td><span class="mono">src/app.js</span><span class="sub">Changed in 4 commits, complexity 31, 1 owner</span></td><td class="num">4</td><td class="num">31</td><td class="num">1</td><td>Contributor A</td></tr>
+<tr><td class="num">2</td><td><span class="mono">src/util.js</span><span class="sub">Changed in 2 commits, complexity 6, 1 owner</span></td><td class="num">2</td><td class="num">6</td><td class="num">1</td><td>Contributor B</td></tr>
+<tr><td class="num">3</td><td><span class="mono">config/app.env</span><span class="sub">Changed in 1 commit, complexity 0, 1 owner</span></td><td class="num">1</td><td class="num">0</td><td class="num">1</td><td>Contributor A</td></tr>
+</tbody></table>
+</section>
+<section data-section="risks" class="section-risks">
+<h2>Key risks</h2>
+<p class="line"><span class="pill level-critical">CRITICAL</span> 2 <span class="pill level-warning">WARNING</span> 8 <span class="pill level-info">INFO</span> 0</p>
+<table><thead><tr><th>Severity</th><th>Risk</th><th>Category</th><th>Target</th></tr></thead><tbody>
+<tr><td><span class="pill level-critical">CRITICAL</span></td><td>Committed AWS access key ID in config/app.env<span class="sub">Rotate it and remove it from the repository.</span></td><td>secret</td><td><span class="mono">config/app.env</span></td></tr>
+<tr><td><span class="pill level-critical">CRITICAL</span></td><td>Vulnerable dependency: vitest@1.0.0<span class="sub">1 known advisory (worst critical) for this npm direct dev dependency in package-lock.json.</span></td><td>dependency</td><td><span class="mono">vitest@1.0.0</span></td></tr>
+<tr><td><span class="pill level-warning">WARNING</span></td><td>Complex code in src/app.js<span class="sub">Most complex function has cyclomatic complexity 31 (very high); total complexity 31 across 1 function.</span></td><td>complexity</td><td><span class="mono">src/app.js</span></td></tr>
+<tr><td><span class="pill level-warning">WARNING</span></td><td>Untested hotspot: src/util.js<span class="sub">Ranked #2 of 3 hotspots (2 commits, total complexity 6), but no test file maps to it by name or imports it.</span></td><td>quality</td><td><span class="mono">src/util.js</span></td></tr>
+<tr><td><span class="pill level-warning">WARNING</span></td><td>Vulnerable dependency: lodash@4.17.20<span class="sub">2 known advisories (worst high) for this npm direct dependency in package-lock.json. Latest version is 4.17.21.</span></td><td>dependency</td><td><span class="mono">lodash@4.17.20</span></td></tr>
+<tr><td><span class="pill level-warning">WARNING</span></td><td>Single owner for src/app.js<span class="sub">Contributor A wrote 100% of the current lines (bus factor 1, 1 author); 18 lines of code.</span></td><td>ownership</td><td><span class="mono">src/app.js</span></td></tr>
+<tr><td><span class="pill level-warning">WARNING</span></td><td>Copyleft licence: gpl-lib@3.1.0<span class="sub">gpl-lib 3.1.0 is licensed GPL-3.0 (copyleft: obligations may apply when you distribute it); it is a transitive dependency in package-lock.json.</span></td><td>dependency</td><td><span class="mono">gpl-lib@3.1.0</span></td></tr>
+<tr><td><span class="pill level-warning">WARNING</span></td><td>Single owner for config/app.env<span class="sub">Contributor A wrote 100% of the current lines (bus factor 1, 1 author); 2 lines of code.</span></td><td>ownership</td><td><span class="mono">config/app.env</span></td></tr>
+<tr><td><span class="pill level-warning">WARNING</span></td><td>Hidden coupling: src/app.js and src/util.js<span class="sub">Changed together in 2 commits (confidence 100%, 50% of commits), but neither file imports the other.</span></td><td>structure</td><td><span class="mono">src/app.js</span></td></tr>
+<tr><td><span class="pill level-warning">WARNING</span></td><td>Single owner for src/util.js<span class="sub">Contributor B wrote 100% of the current lines (bus factor 1, 1 author); 2 lines of code.</span></td><td>ownership</td><td><span class="mono">src/util.js</span></td></tr>
+</tbody></table>
+</section>
+<section data-section="quality" class="section-quality">
+<h2>Code quality</h2>
+<table class="facts"><tbody>
+<tr><th scope="row">Code smells</th><td>0</td></tr>
+<tr><th scope="row">Duplication</th><td>0% of lines (0 duplicated lines in 0 clusters)</td></tr>
+<tr><th scope="row">Dead code</th><td>3 (0 unreferenced exports, 0 unimported files, 3 unused privates)</td></tr>
+<tr><th scope="row">TODOs</th><td>1, oldest 200 days</td></tr>
+<tr><th scope="row">TODO age</th><td>under 30 days 0, 30–180 days 0, 180–365 days 1, over a year 0</td></tr>
+<tr><th scope="row">Undocumented exports</th><td>0</td></tr>
+<tr><th scope="row">Source files without a test</th><td>2 of 3</td></tr>
+</tbody></table>
+</section>
+<section data-section="deps" class="section-deps">
+<h2>Dependency health</h2>
+<table class="facts"><tbody>
+<tr><th scope="row">Packages</th><td>4 (2 direct, 2 transitive, 1 dev)</td></tr>
+<tr><th scope="row">Known vulnerabilities</th><td>2 packages (1 critical, 1 high, 0 moderate, 0 low)</td></tr>
+<tr><th scope="row">Outdated</th><td>2 packages (1 a major version behind, 0 deprecated, 0 not checked)</td></tr>
+<tr><th scope="row">Licence flags</th><td>1</td></tr>
+</tbody></table>
+<h3>Vulnerable packages</h3>
+<table><thead><tr><th>Package</th><th>Version</th><th>Worst</th><th class="num">Advisories</th><th>Dependency</th></tr></thead><tbody>
+<tr><td><span class="mono">vitest</span> <span class="muted">npm</span></td><td><span class="mono">1.0.0</span></td><td><span class="pill level-critical">CRITICAL</span></td><td class="num">1</td><td>direct</td></tr>
+<tr><td><span class="mono">lodash</span> <span class="muted">npm</span></td><td><span class="mono">4.17.20</span></td><td><span class="pill level-warning">HIGH</span></td><td class="num">2</td><td>direct</td></tr>
+</tbody></table>
+<h3>Outdated packages</h3>
+<table><thead><tr><th>Package</th><th>Version</th><th>Latest</th><th class="num">Majors behind</th></tr></thead><tbody>
+<tr><td><span class="mono">left-pad</span> <span class="muted">npm</span></td><td><span class="mono">1.0.0</span></td><td><span class="mono">2.0.0</span></td><td class="num">1</td></tr>
+<tr><td><span class="mono">lodash</span> <span class="muted">npm</span></td><td><span class="mono">4.17.20</span></td><td><span class="mono">4.17.21</span></td><td class="num">0</td></tr>
+</tbody></table>
+<h3>Licence flags</h3>
+<table><thead><tr><th>Package</th><th>Version</th><th>Licence</th><th>Flag</th></tr></thead><tbody>
+<tr><td><span class="mono">gpl-lib</span> <span class="muted">npm</span></td><td><span class="mono">3.1.0</span></td><td>GPL-3.0</td><td>copyleft</td></tr>
+</tbody></table>
+</section>
+<section data-section="secrets" class="section-secrets">
+<h2>Secrets</h2>
+<p class="line">1 finding in 1 file (1 critical, 0 warning).</p>
+<p class="note">Rules and file paths only: secret values, previews and line content are never included.</p>
+<h3>By rule</h3>
+<table><thead><tr><th>Rule</th><th>Severity</th><th class="num">Findings</th></tr></thead><tbody>
+<tr><td>AWS access key ID</td><td><span class="pill level-critical">CRITICAL</span></td><td class="num">1</td></tr>
+</tbody></table>
+<h3>Files</h3>
+<table><thead><tr><th>Path</th><th class="num">Findings</th></tr></thead><tbody>
+<tr><td><span class="mono">config/app.env</span></td><td class="num">1</td></tr>
+</tbody></table>
+</section>
+<section data-section="architecture" class="section-architecture">
+<h2>Architecture</h2>
+<p class="line">4 modules shown. Arrows point from the importing module to the imported one.</p>
+<div class="diagram-box"><svg data-diagram="module-graph" class="diagram" role="img" aria-label="Module graph" xmlns="http://www.w3.org/2000/svg" width="368" height="192" viewBox="0 0 368 192"><title>Module graph</title><defs><marker id="dg-m-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M1 1L9 5L1 9" fill="none" stroke="#6b778c" stroke-width="1.3"/></marker><marker id="dg-m-arrow-solid" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M1 1L9 5L1 9z" fill="#6b778c"/></marker><marker id="dg-m-triangle" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M1 1L11 6L1 11z" fill="#ffffff" stroke="#6b778c" stroke-width="1.3"/></marker><marker id="dg-m-one" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse"><circle cx="5" cy="5" r="3.5" fill="#6b778c"/></marker><marker id="dg-m-many" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse"><circle cx="5" cy="5" r="3.5" fill="#ffffff" stroke="#6b778c" stroke-width="1.3"/></marker><marker id="dg-g-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M1 1L9 5L1 9z" fill="#8993a4"/></marker><marker id="dg-g-arrow-cycle" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M1 1L9 5L1 9z" fill="#e74c3c"/></marker></defs><rect x="0" y="0" width="368" height="192" fill="#f4f5f7"/><g transform="translate(20 20)"><g><title>imports · 1 import</title><path d="M164 56V76H60V96" fill="none" stroke="#8993a4" stroke-width="1.3" marker-end="url(#dg-g-arrow)"/></g><g><title>imports · 1 import</title><path d="M268 56V76H60V96" fill="none" stroke="#8993a4" stroke-width="1.3" marker-end="url(#dg-g-arrow)"/></g><g><title>config · 2 LOC · 1 file</title><rect x="20" y="20" width="80" height="36" rx="6" fill="#ffffff" stroke="#4a90e2" stroke-width="1"/><text x="60" y="42" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &quot;Liberation Mono&quot;, monospace" font-size="11" fill="#172b4d">config</text></g><g><title>src · 20 LOC · 2 files</title><rect x="20" y="96" width="80" height="36" rx="6" fill="#ffffff" stroke="#4a90e2" stroke-width="1"/><text x="60" y="118" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &quot;Liberation Mono&quot;, monospace" font-size="11" fill="#172b4d">src</text></g><g><title>src/api · 2 LOC · 1 file</title><rect x="124" y="20" width="80" height="36" rx="6" fill="#ffffff" stroke="#4a90e2" stroke-width="1"/><text x="164" y="42" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &quot;Liberation Mono&quot;, monospace" font-size="11" fill="#172b4d">src/api</text></g><g><title>tests · 2 LOC · 1 file</title><rect x="228" y="20" width="80" height="36" rx="6" fill="#ffffff" stroke="#4a90e2" stroke-width="1"/><text x="268" y="42" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &quot;Liberation Mono&quot;, monospace" font-size="11" fill="#172b4d">tests</text></g></g></svg></div>
+</section>
+<footer>Generated locally by Ombuto Codebase Insight 0.1.0 on 21 November 2026. Includes: Summary, AI narrative, Health breakdown, Trend, Top hotspots, Key risks, Code quality, Dependency health, Secrets, Architecture. Metrics and file paths only, no source code. Contributor names hidden. The AI narrative is marked ✦ AI-written.</footer>
+</main>
+</body>
+</html>
