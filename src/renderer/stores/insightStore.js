@@ -28,7 +28,7 @@ const INITIAL = {
 const LATE_KEYS = [
   'cli', 'cxF', 'cxSel', 'cxTh', 'fsel', 'gMain', 'gsel', 'mdlg', 'mfilter', 'mq', 'msort',
   'orCleared', 'orDefault', 'orInput', 'orModels', 'orVals', 'ptab', 'qtab', 'tbColor', 'tg',
-  'topen', 'tq', 'unitLang',
+  'topen', 'tq', 'unitLang', 'stab',
   // Not from the prototype: the palette's Files group, filled from files:search (FR-008).
   'palFiles',
   // Not from the prototype: the function lines Files scrolls to and highlights (FR-017).
@@ -66,6 +66,16 @@ export const useInsightStore = defineStore('insight', () => {
   const state = reactive({ ...structuredClone(INITIAL), ...Object.fromEntries(LATE_KEYS.map((k) => [k, undefined])) });
   const props = reactive(readTweaks());
   const timers = {};
+  const navigationGuards = new Set();
+  function addNavigationGuard(guard) {
+    navigationGuards.add(guard);
+    return () => navigationGuards.delete(guard);
+  }
+  function mayNavigate(patch, force = false) {
+    const leaving = force || ('screen' in patch && patch.screen !== scr.value)
+      || ('stab' in patch && patch.stab !== state.stab);
+    return !leaving || [...navigationGuards].every(guard => guard());
+  }
 
   /** Current screen id (prototype: scr()). */
   const scr = computed(() => state.screen || props.startScreen || 'welcome');
@@ -77,7 +87,9 @@ export const useInsightStore = defineStore('insight', () => {
   /** Prototype setState: accepts a patch object or a function of state. */
   function setState(patch) {
     const p = typeof patch === 'function' ? patch(state) : patch;
+    if (p && !mayNavigate(p)) return false;
     if (p) Object.assign(state, p);
+    return true;
   }
 
   // Navigation history (epic 23 FR-156, FR-157): entries of { screen, loc }
@@ -115,7 +127,7 @@ export const useInsightStore = defineStore('insight', () => {
   function go(id, extra) {
     const cur = saveCurrent();
     // Welcome has no open repo, so Repository Settings closes with it.
-    setState({ screen: id, pal: false, exportOpen: false, ...(id === 'welcome' ? { rset: false } : {}), ...(extra || {}) });
+    if (!setState({ screen: id, pal: false, exportOpen: false, ...(id === 'welcome' ? { rset: false } : {}), ...(extra || {}) })) return;
     const next = entryFor(scr.value);
     // Going to Welcome leaves the repo: Back never crosses into it again.
     if (id === 'welcome') {
@@ -139,11 +151,12 @@ export const useInsightStore = defineStore('insight', () => {
   /** Restore entry `i`: its screen and location state, without adding an entry. */
   function restore(i) {
     if (i < 0 || i >= history.entries.length || i === history.index) return;
+    if (!mayNavigate({}, true)) return;
     saveCurrent();
     history.index = i;
     const e = history.entries[i];
     // One-shot keys are never replayed: a prefilled Ask question is dropped.
-    setState({ screen: e.screen, pal: false, exportOpen: false, askPrefill: null, ...pickLocation(e.screen, e.loc) });
+    Object.assign(state, { screen: e.screen, pal: false, exportOpen: false, askPrefill: null, ...pickLocation(e.screen, e.loc) });
     navKey.value++;
   }
 
@@ -255,7 +268,7 @@ export const useInsightStore = defineStore('insight', () => {
   }
 
   return {
-    state, props, scr, theme, viewState, setState, go,
+    state, props, scr, theme, viewState, setState, go, addNavigationGuard,
     history, navKey, canBack, canForward, backScreen, forwardScreen, back, forward, clearHistory,
 openFileAt, askAbout, openDiagram, openModule, openPackage, openCommit, openRepoSettings, closeRepoSettings, later, toast };
 });

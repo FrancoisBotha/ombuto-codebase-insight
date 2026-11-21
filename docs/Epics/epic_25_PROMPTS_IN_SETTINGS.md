@@ -1,6 +1,6 @@
 # Epic 25: Prompts in Settings (View & Edit)
 
-Status: TICKETS
+Status: IMPLEMENTED (verified in the running app on jefffinance, 2026-11-21)
 Owner: human
 Created: 2026-11-21
 Last Updated: 2026-11-21
@@ -158,15 +158,15 @@ and code, without breaking citations or the guard.
   (calls), `stores/navHistory.js` (`settings: ['ptab', 'stab']`).
 
 ## 9. Acceptance Criteria
-- [ ] The application builds and runs. Settings shows General and Prompts
+- [x] The application builds and runs. Settings shows General and Prompts
       tabs, and General is unchanged.
-- [ ] Every prompt listed in §3 is shown in full. The guard prompt can't
+- [x] Every prompt listed in §3 is shown in full. The guard prompt can't
       be edited.
-- [ ] Editing the Ask instructions changes the next Ask answer, and its
+- [x] Editing the Ask instructions changes the next Ask answer, and its
       citations still validate. Reset restores the default.
-- [ ] Locked parts are present in composed messages under any override
+- [x] Locked parts are present in composed messages under any override
       (NFR-048 tests).
-- [ ] `npx vitest run` passes.
+- [x] `npx vitest run` passes.
 
 ## 10. Risks & Unknowns
 - **Edited wording can make answers worse.** For example, a small local
@@ -189,3 +189,47 @@ and code, without breaking citations or the guard.
 ## 13. Implementation Notes
 Tickets: PROMPT-001 (registry, overrides store, IPC, flows migrated),
 PROMPT-002 (Settings tab bar, Prompts tab, help, closeout).
+
+
+### PROMPT-002 build-phase closeout (2026-11-21)
+
+Settings now has General / Prompts location state, a flow-grouped prompt list,
+CodeMirror instruction editors, locked text and placeholder markers. Per-prompt
+save, discard and reset use the PROMPT-001 IPC. Navigation (including Back and
+Forward) asks before discarding drafts. Main validation errors and changed-default
+notices appear inline. Settings help covers the new tab. FR-159, FR-160 and
+NFR-048 are implemented.
+
+Build-phase verification: the new component tests were run red before implementation,
+then passed. Existing Settings, navigation, data seam and help tests also passed.
+The renderer compile check (`npm run build`) passed. The prompt registry, snapshot
+and source-scan tests (NFR-048: locked parts are always composed from code) pass:
+66 tests across 6 files. The PROMPT-002 test phase ran the full `npx vitest run`,
+and it passed.
+
+### PROMPT-002 running-app verification (2026-11-21)
+
+This was run in the real Electron app on `C:/dev/build/jefffinance` (361 files,
+`788b35a`), with Ollama `gpt-oss:20b`. The driver, screenshots and full results
+are in `docs/ScratchPad/prompt-002-app-check/` (`README.md`, `results.json`).
+
+- Settings shows **General | Prompts**, with General selected by default. The
+  Prompts tab lists 19 prompts in eight flow groups (ask, explain, summary,
+  diagram, help, report, guard, cli). The Code Map prompts belong to Epic 26.
+  `guard.classifier` has no editor and no actions, and it is marked "View only".
+- In **Ask the Codebase**, the `instructions` part was replaced with "Answer in
+  exactly three Markdown bullet points and nothing else. Start the first bullet
+  with the word EDITED." Save was enabled only after the change. After saving,
+  the prompt showed "Customised".
+- The next Ask ("How does the app import bank transactions?") sent a system
+  message ending in the edited instructions, with the locked injection and
+  citation lines unchanged. The answer was three bullets, each starting with
+  "EDITED". All 3 of its citations were valid (`__init__.py:1–11`,
+  `qif_parser.py:1–21`, `test_import_wizard.py:1–13`).
+- **Reset to default** removed "Customised" and brought back the default
+  wording. The next Ask sent the default instructions, without the edit, and
+  got a prose answer with 3 valid citations.
+- **Processes:** this check started one Electron app, with main PID 32184 and
+  renderer PID 8068. `app.exit(0)` ended it, and both PIDs were confirmed gone.
+  No other process was stopped. Other `electron.exe` processes on the machine
+  were started earlier from other checkouts and were left alone.

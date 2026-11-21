@@ -39,9 +39,11 @@ import WhatWasSentSection from '../components/settings/WhatWasSentSection.vue';
 import SemanticSearchSection from '../components/settings/SemanticSearchSection.vue';
 import OmButton from '../components/ds/OmButton.vue';
 import OmBadge from '../components/ds/OmBadge.vue';
+import PromptsTab from '../components/settings/PromptsTab.vue';
 
 const store = useInsightStore();
 const S = store.state;
+const settingsTab = computed(() => S.stab === 'prompts' ? 'prompts' : 'general');
 
 // --- LLM Provider (epic 10 FR-061, FR-067, FR-098, FR-099; epic 11 FR-068, FR-069) ---
 // `S.llm === 'local'` means a local provider is active; which one
@@ -322,6 +324,11 @@ const knobStyle = (t) => ({ position: 'absolute', top: '2px', left: t.kl, width:
   <div style="flex:1;min-height:0;overflow:auto">
     <div style="max-width:820px;margin:0 auto;padding:24px 28px 48px;display:flex;flex-direction:column;gap:28px">
       <div style="font-size:1.25rem;font-weight:600;color:var(--om-text-strong)">Settings</div>
+      <div role="tablist" aria-label="Settings" style="display:flex;border-bottom:1px solid var(--om-border);gap:4px">
+        <button v-for="tab in ['general', 'prompts']" :id="'settings-tab-' + tab" :key="tab" role="tab" :aria-selected="settingsTab === tab" :aria-controls="'settings-panel-' + tab" @click="store.setState({ stab: tab })" :style="{ border: 'none', background: 'transparent', fontFamily: 'inherit', fontSize: '.8rem', fontWeight: 500, padding: '9px 14px 8px', cursor: 'pointer', color: settingsTab === tab ? 'var(--om-mint)' : 'var(--om-text-muted)', borderBottom: '2px solid ' + (settingsTab === tab ? 'var(--om-mint)' : 'transparent'), marginBottom: '-1px' }">{{ tab === 'general' ? 'General' : 'Prompts' }}</button>
+      </div>
+      <div v-if="settingsTab === 'prompts'" id="settings-panel-prompts" role="tabpanel" aria-labelledby="settings-tab-prompts"><PromptsTab /></div>
+      <div v-show="settingsTab === 'general'" id="settings-panel-general" role="tabpanel" aria-labelledby="settings-tab-general" style="display:flex;flex-direction:column;gap:28px">
       <div style="display:flex;flex-direction:column;gap:12px">
         <div style="display:flex;flex-direction:column;gap:2px"><span style="font-size:.95rem;font-weight:600;color:var(--om-text-strong)">LLM Provider</span><span style="font-size:.76rem;color:var(--om-text-muted)">Used for summaries, Q&amp;A, tours and explanations. Deterministic analysis never uses an LLM.</span></div>
         <div style="display:flex;align-items:flex-end;border-bottom:1px solid var(--om-border);gap:4px;flex-wrap:wrap">
@@ -421,6 +428,7 @@ const knobStyle = (t) => ({ position: 'absolute', top: '2px', left: t.kl, width:
           <div v-for="k in st.keys" :key="k.l" style="display:flex;justify-content:space-between;align-items:center;padding:8px 14px;border-bottom:1px solid var(--om-border);font-size:.78rem;color:var(--om-text)">{{ k.l }}<span style="font-family:var(--font-mono);font-size:.66rem;padding:1px 6px;border:1px solid var(--om-border);border-radius:3px;color:var(--om-text-label)">{{ k.k }}</span></div>
         </div>
         <span style="font-size:.66rem;color:var(--om-text-muted)">Shown with ⌘ on macOS and Ctrl on Windows and Linux.</span>
+      </div>
       </div>
     </div>
   </div>

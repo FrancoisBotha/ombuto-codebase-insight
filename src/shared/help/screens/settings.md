@@ -2,7 +2,7 @@
 
 ## What this screen shows
 
-Settings holds the app-wide options. They apply to every repository you open. From top to bottom the screen has these sections:
+Settings holds the app-wide options. They apply to every repository you open. The **General** tab has these sections:
 
 - **LLM Provider**: which AI model the app uses for summaries, Q&A, tours and explanations. Deterministic analysis never uses an LLM.
 - **Outbound Guard**: checks every request to a remote provider before it leaves your machine.
@@ -14,6 +14,18 @@ Settings holds the app-wide options. They apply to every repository you open. Fr
 Settings for a single repository, such as **Ignored Paths**, are not here. They are in **Repository Settings**, which opens when you click the repository name in the title bar.
 
 ## How to read it
+
+### Prompts
+
+The **Prompts** tab lists every AI prompt grouped by flow, with the screens that use it. Select a prompt to see all its parts in send order. Edit instruction wording in the editor. Grey parts with a lock stay fixed; hover over the lock to see why. The «name» markers describe content inserted at request time. In editable wording, keep the corresponding `{name}` tokens.
+
+**Save** stores changed instructions app-wide and marks the prompt **Customised**. **Discard changes** restores the last saved text. **Reset to default** removes that prompt's overrides and restores the shipped wording. Leaving with unsaved edits asks first. Validation errors appear beside the prompt. The LLM guard is **view only** because it is a security control.
+
+If an update changes a shipped default under your override, **The default changed since you edited this** appears. Use **View new default** to inspect the new wording or **Reset to default** to adopt it.
+
+Saved edits apply to the **next request**. Stored answers, explanations, summaries and diagrams are **not regenerated**.
+
+### General
 
 - Provider tabs: **Local · Embedded**, **Local · Ollama**, **OpenRouter**, **Direct API** and **Local CLI**. A green dot on a tab and **Active:** at the right show the provider in use. The open tab shows **ACTIVE** when it is the one in use.
 - **Sent per request** and **Never sent**: What the active provider receives with each request, where it goes, and what is never sent. They change when you switch provider.

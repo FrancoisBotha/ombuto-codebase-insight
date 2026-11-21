@@ -30,6 +30,17 @@ const bridge = () => (typeof window !== 'undefined' && window.insight) || null;
 
 const NO_BRIDGE = 'The application bridge is not available in this window.';
 
+// Prompts retain main's validation messages for inline display in Settings.
+async function promptCall(method, ...args) {
+  const fn = bridge()?.prompts?.[method];
+  if (!fn) throw new Error(NO_BRIDGE);
+  return fn(...args);
+}
+export const listPrompts = () => promptCall('list');
+export const getPrompt = (id) => promptCall('get', id);
+export const savePrompt = (payload) => promptCall('save', payload);
+export const resetPrompt = (id) => promptCall('reset', id);
+
 /** FR-002: is the system git CLI available? */
 export const checkGit = () =>
   bridge()?.git?.check() ?? Promise.resolve({ available: false, version: null, raw: null, message: NO_BRIDGE });

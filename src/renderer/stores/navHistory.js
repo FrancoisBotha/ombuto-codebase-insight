@@ -26,7 +26,7 @@ export const LOCATION_KEYS = Object.freeze({
   diagrams: ['diagram', 'dtab', 'dgOpen'],
   file: ['fsel', 'ftab', 'fhl'],
   report: [],
-  settings: ['ptab'],
+  settings: ['ptab', 'stab'],
 });
 
 /**
