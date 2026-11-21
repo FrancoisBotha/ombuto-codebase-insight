@@ -214,6 +214,50 @@ export function untestedRows(untested) {
   }));
 }
 
+// --- row caps (CQPERF-004, epic 24) ---------------------------------------------
+// Each list draws at most ROW_CAP rows at first, with "Show 100 more" and
+// "Show all N" beneath it. Measured before choosing the cap (happy-dom, three
+// locations per cluster): the full 500-cluster duplication list took about
+// 340 ms to render (313–401 ms over 5 runs); 100 clusters about 80 ms.
+
+/** Rows a list draws at first, and how many each "Show more" adds. */
+export const ROW_CAP = 100;
+
+/** The first `shown` rows (`Infinity` for all). */
+export function visibleRows(rows, shown) {
+  const list = rows ?? [];
+  return Number.isFinite(shown) ? list.slice(0, Math.max(0, shown)) : list;
+}
+
+/** Rows not yet drawn, never below zero. */
+export function remainingRows(rows, shown) {
+  const n = (rows ?? []).length;
+  return Number.isFinite(shown) ? Math.max(0, n - Math.max(0, shown)) : 0;
+}
+
+/** "Show 100 more", or "Show 37 more" when fewer remain. */
+export function showMoreLabel(remaining) {
+  return `Show ${num(Math.min(ROW_CAP, remaining))} more`;
+}
+
+/** "Show all N": N is the query total when it exceeds the returned rows, else the returned count. */
+export function showAllLabel(total, returned) {
+  const n = isNum(total) && total > returned ? total : returned;
+  return `Show all ${num(n)}`;
+}
+
+/** The capped view of one list: { visible, remaining, more, moreLabel, allLabel }. */
+export function rowCap(rows, shown, total) {
+  const remaining = remainingRows(rows, shown);
+  return {
+    visible: visibleRows(rows, shown),
+    remaining,
+    more: remaining > 0,
+    moreLabel: showMoreLabel(remaining),
+    allLabel: showAllLabel(total, (rows ?? []).length),
+  };
+}
+
 /** The Tests tab tiles: test:source ratio, test files, source files, untested files. */
 export function testTiles(stats) {
   const t = stats?.tests;

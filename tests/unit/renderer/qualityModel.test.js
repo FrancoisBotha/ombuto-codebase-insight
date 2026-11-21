@@ -12,6 +12,12 @@ import {
   undocumentedRows,
   untestedRows,
   testTiles,
+  ROW_CAP,
+  visibleRows,
+  remainingRows,
+  showMoreLabel,
+  showAllLabel,
+  rowCap,
 } from '../../../src/renderer/lib/qualityModel.js';
 
 const STATS = {
@@ -137,5 +143,58 @@ describe('qualityModel', () => {
     const tiles = testTiles(STATS);
     expect(tiles.map((t) => t.v)).toEqual(['0.50', '5', '10', '6']);
     expect(testTiles(null).every((t) => t.v === '—')).toBe(true);
+  });
+});
+
+// CQPERF-004 (epic 24): each list draws at most ROW_CAP rows at first, with
+// "Show 100 more" and "Show all N" beneath it.
+describe('qualityModel row caps (CQPERF-004)', () => {
+  const rows = (n) => Array.from({ length: n }, (_, i) => ({ key: i }));
+
+  it('caps lists at 100 rows', () => {
+    expect(ROW_CAP).toBe(100);
+  });
+
+  it('visibleRows slices to the shown count', () => {
+    expect(visibleRows(rows(250), 100)).toHaveLength(100);
+    expect(visibleRows(rows(250), 200).map((r) => r.key).slice(-1)).toEqual([199]);
+    expect(visibleRows(rows(40), 100)).toHaveLength(40);
+    expect(visibleRows(rows(250), Infinity)).toHaveLength(250);
+    expect(visibleRows(null, 100)).toEqual([]);
+  });
+
+  it('remainingRows counts the rows not yet drawn, never below zero', () => {
+    expect(remainingRows(rows(250), 100)).toBe(150);
+    expect(remainingRows(rows(250), 300)).toBe(0);
+    expect(remainingRows(rows(100), 100)).toBe(0);
+    expect(remainingRows(rows(250), Infinity)).toBe(0);
+    expect(remainingRows(undefined, 100)).toBe(0);
+  });
+
+  it('showMoreLabel names the next step, at most 100', () => {
+    expect(showMoreLabel(150)).toBe('Show 100 more');
+    expect(showMoreLabel(100)).toBe('Show 100 more');
+    expect(showMoreLabel(37)).toBe('Show 37 more');
+  });
+
+  it('showAllLabel uses the query total when it exceeds the returned rows, with thousands separators', () => {
+    expect(showAllLabel(1527, 500)).toBe(`Show all ${(1527).toLocaleString()}`);
+    expect(showAllLabel(1527, 500)).toBe('Show all 1,527');
+    expect(showAllLabel(250, 250)).toBe('Show all 250');
+    expect(showAllLabel(null, 2500)).toBe('Show all 2,500');
+    expect(showAllLabel(10, 250)).toBe('Show all 250');
+  });
+
+  it('rowCap bundles the visible slice, the remaining count and both labels', () => {
+    const c = rowCap(rows(1200), 100, 1527);
+    expect(c.visible).toHaveLength(100);
+    expect(c.remaining).toBe(1100);
+    expect(c.more).toBe(true);
+    expect(c.moreLabel).toBe('Show 100 more');
+    expect(c.allLabel).toBe('Show all 1,527');
+    const small = rowCap(rows(100), 100);
+    expect(small.visible).toHaveLength(100);
+    expect(small.more).toBe(false);
+    expect(rowCap(rows(150), 200).more).toBe(false);
   });
 });

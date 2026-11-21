@@ -468,3 +468,131 @@ describe('QualityView metric tooltips (HELP-005)', () => {
     wrapper.unmount();
   });
 });
+
+// CQPERF-004 (epic 24): every list draws at most 100 rows at first, with
+// "Show 100 more" and "Show all N" centred below the last row.
+describe('QualityView row caps (CQPERF-004)', () => {
+  afterEach(() => {
+    delete window.insight;
+  });
+
+  const many = (n, f) => Array.from({ length: n }, (_, i) => f(i));
+  const cluster = (i) => ({ clusterId: i + 1, lineCount: 10, instanceCount: 2, tokenCount: 80, similarity: 100, kind: 'exact', instances: [
+    { path: `src/a${i}.js`, startLine: 1, endLine: 10 }, { path: `src/b${i}.js`, startLine: 1, endLine: 10 },
+  ] });
+  const finding = (i) => ({ id: i + 1, path: `src/f${i}.js`, reason: 'unimported_file', symbolName: null, startLine: 1, endLine: 5, possibleDynamicUse: false });
+  const smell = (i) => ({ id: i + 1, path: `src/s${i}.ts`, line: 1, language: 'typescript', ruleId: 'ts/any', severity: 'warning', message: 'any' });
+  const todo = (i) => ({ path: `src/t${i}.js`, line: 1, tag: 'TODO', text: `todo ${i}`, authorName: 'a', ageDays: i });
+  const undoc = (i) => ({ path: `src/u${i}.js`, undocumentedExports: 1, startLine: 1, endLine: 2, symbols: [{ name: 'x' }] });
+  const file = (i) => ({ path: `src/p${String(i).padStart(4, '0')}.js`, churnCommits: 1, churnLines: 1, lines: 10 });
+
+  /** The bridge with each list `n` long; `total` is the query total where the query reports one. */
+  function bigBridge(n, total = n) {
+    bridge();
+    const q = window.insight.quality;
+    const e = { commitSha: SHA, available: true };
+    q.stats = vi.fn(async () => ({ ...STATS, docsTodos: { ...STATS.docsTodos, filesWithUndocumentedExports: total } }));
+    q.duplication = vi.fn(async () => ({ ...e, total, clusters: many(n, cluster) }));
+    q.deadCode = vi.fn(async () => ({ ...e, total, findings: many(n, finding) }));
+    q.smells = vi.fn(async () => ({ ...e, total, findings: many(n, smell), rules: [], languages: [] }));
+    q.docsTodos = vi.fn(async () => ({ ...e, todos: many(n, todo), tags: [{ tag: 'TODO', count: total }], undocumented: many(n, undoc) }));
+    q.untested = vi.fn(async () => ({ ...e, untestedFiles: total, sourceFiles: total, testFiles: 0, files: many(n, file) }));
+  }
+
+  const LISTS = [
+    ['dup', 'dup', 'q-clone'],
+    ['dead', 'dead', 'q-dead'],
+    ['types', 'smells', 'q-smell'],
+    ['docs', 'todos', 'q-todo'],
+    ['docs', 'undoc', 'q-undoc'],
+    ['tests', 'untested', 'q-untested'],
+  ];
+  const btn = (w, list, kind) => w.find(`[data-test="q-${kind}"][data-list="${list}"]`);
+
+  it('draws at most 100 rows of each list when it is longer', async () => {
+    bigBridge(250);
+    const { wrapper, store } = mountView();
+    await flushPromises();
+    for (const [tab, list, row] of LISTS) {
+      await pickTab(wrapper, store, tab);
+      expect(wrapper.findAll(`[data-test="${row}"]`), list).toHaveLength(100);
+      expect(btn(wrapper, list, 'more').text(), list).toBe('Show 100 more');
+      expect(btn(wrapper, list, 'all').text(), list).toBe('Show all 250');
+    }
+    wrapper.unmount();
+  });
+
+  it('"Show 100 more" adds the next 100 rows; the buttons go when nothing remains', async () => {
+    bigBridge(250);
+    const { wrapper, store } = mountView();
+    await flushPromises();
+    for (const [tab, list, row] of LISTS) {
+      await pickTab(wrapper, store, tab);
+      await btn(wrapper, list, 'more').trigger('click');
+      expect(wrapper.findAll(`[data-test="${row}"]`), list).toHaveLength(200);
+      expect(btn(wrapper, list, 'more').text(), list).toBe('Show 50 more');
+      await btn(wrapper, list, 'more').trigger('click');
+      expect(wrapper.findAll(`[data-test="${row}"]`), list).toHaveLength(250);
+      expect(btn(wrapper, list, 'more').exists(), list).toBe(false);
+      expect(btn(wrapper, list, 'all').exists(), list).toBe(false);
+    }
+    wrapper.unmount();
+  });
+
+  it('"Show all N" draws every row and removes the buttons', async () => {
+    bigBridge(250);
+    const { wrapper, store } = mountView();
+    await flushPromises();
+    for (const [tab, list, row] of LISTS) {
+      await pickTab(wrapper, store, tab);
+      await btn(wrapper, list, 'all').trigger('click');
+      expect(wrapper.findAll(`[data-test="${row}"]`), list).toHaveLength(250);
+      expect(btn(wrapper, list, 'more').exists(), list).toBe(false);
+      expect(btn(wrapper, list, 'all').exists(), list).toBe(false);
+    }
+    wrapper.unmount();
+  });
+
+  it('names the query total in "Show all" when it exceeds the returned rows', async () => {
+    bigBridge(500, 1527);
+    const { wrapper, store } = mountView();
+    await flushPromises();
+    for (const [tab, list] of LISTS) {
+      await pickTab(wrapper, store, tab);
+      expect(btn(wrapper, list, 'all').text(), list).toBe('Show all 1,527');
+    }
+    wrapper.unmount();
+  });
+
+  it('shows no buttons on lists of 100 rows or fewer', async () => {
+    for (const n of [100, 3]) {
+      bigBridge(n);
+      const { wrapper, store } = mountView();
+      await flushPromises();
+      for (const [tab, list, row] of LISTS) {
+        await pickTab(wrapper, store, tab);
+        expect(wrapper.findAll(`[data-test="${row}"]`), list).toHaveLength(n);
+        expect(wrapper.find('[data-test="q-rowcap"]').exists(), `${list} ${n}`).toBe(false);
+      }
+      wrapper.unmount();
+    }
+  });
+
+  it('centres the buttons below the last row in the muted link style of Test map', async () => {
+    bigBridge(250);
+    const { wrapper, store } = mountView();
+    await flushPromises();
+    await pickTab(wrapper, store, 'tests');
+    const bar = wrapper.find('[data-test="q-rowcap"][data-list="untested"]');
+    expect(bar.attributes('style')).toMatch(/justify-content:\s*center/);
+    const rows = wrapper.findAll('[data-test="q-untested"]');
+    // The bar follows the last row in the same card.
+    expect(rows[rows.length - 1].element.nextElementSibling).toBe(bar.element);
+    const style = btn(wrapper, 'untested', 'all').attributes('style');
+    expect(style).toMatch(/border:\s*none/);
+    expect(style).toMatch(/background:\s*transparent/);
+    expect(style).toMatch(/font-size:\s*0?\.68rem/);
+    expect(style).toContain('var(--om-text-muted)');
+    wrapper.unmount();
+  });
+});
