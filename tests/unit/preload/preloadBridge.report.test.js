@@ -60,6 +60,13 @@ describe('report bridge (SHARE-001)', () => {
     ]);
   });
 
+  it('routes report.export to report:export with plain options', async () => {
+    const request = { format: 'pdf', sections: ['summary'], includeNames: false };
+    expect(IPC.REPORT_EXPORT).toBe('report:export');
+    await expect(api.report.export(request)).resolves.toBe('result');
+    expect(invoke).toHaveBeenCalledWith(IPC.REPORT_EXPORT, request);
+  });
+
   it('routes report.settings and report.setSettings to the settings channels', async () => {
     await api.report.settings();
     await api.report.setSettings({ includeNames: true });

@@ -6,7 +6,7 @@
 //   src/main/pipeline/workerManager.js   fork, forward events, fail runs on crash
 //   src/main/queries/*.js                read-only SQL over insight.db
 // This file only wires them to Electron: dialog, windows, ipcMain, utilityProcess.
-import { app, BrowserWindow, clipboard, dialog, ipcMain, utilityProcess } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, session as electronSession, utilityProcess } from 'electron';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -25,6 +25,7 @@ import { createEntryPointsHandlers, readAppliedUserEntryPoints } from './setting
 import { openHelpPanelStore } from './settings/helpPanelStore.js';
 import { openReportSettingsStore } from './report/reportSettingsStore.js';
 import { createReportHandlers } from './report/reportIpc.js';
+import { createReportExportHandlers, createReportPdfPrinter } from './report/reportExportIpc.js';
 import { emptyReportModel } from './report/reportModel.js';
 import { createReportBadgeHandlers } from './report/reportBadgesIpc.js';
 import { HELP_PANEL_DEFAULTS } from '../shared/help/helpPanel.js';
@@ -837,6 +838,17 @@ ipcMain.handle(IPC.HELP_CANCEL, (e, requestId) => helpAskHandlers?.cancel(e.send
 // with electron-store. Before the store is open, the model is unavailable.
 
 ipcMain.handle(IPC.REPORT_MODEL, (_e, options) => (reportHandlers ? reportHandlers.model(options) : emptyReportModel(headSha())));
+
+const reportExports = createReportExportHandlers({
+  buildModel: (options) => reportHandlers ? reportHandlers.model(options) : emptyReportModel(headSha()),
+  showSaveDialog: (options, win) => win ? dialog.showSaveDialog(win, options) : dialog.showSaveDialog(options),
+  writeFile: (filePath, data) => fsp.writeFile(filePath, data),
+  printPdf: createReportPdfPrinter({ BrowserWindow, session: electronSession }),
+  defaultDir: () => app.getPath('downloads'),
+  appVersion: () => app.getVersion(),
+});
+
+ipcMain.handle(IPC.REPORT_EXPORT, (e, request) => reportExports.exportFile(request, BrowserWindow.fromWebContents(e.sender) ?? null));
 
 ipcMain.handle(IPC.REPORT_SETTINGS_GET, () => reportHandlers?.getSettings() ?? null);
 

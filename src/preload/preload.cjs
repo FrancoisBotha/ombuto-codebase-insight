@@ -147,6 +147,7 @@ const IPC = {
   HELP_CANCEL: 'help:cancel',
   HELP_EVENT: 'help:event',
   REPORT_MODEL: 'report:model',
+  REPORT_EXPORT: 'report:export',
   REPORT_SETTINGS_GET: 'report:settings:get',
   REPORT_SETTINGS_SET: 'report:settings:set',
   REPORT_BADGES: 'report:badges',
@@ -834,6 +835,7 @@ const api = {
   // Share Report (epic 22 SHARE-001): the report model for the open repo's
   // HEAD and its per-repo section choice / names option. Plain arguments.
   report: {
+    export: (request) => ipcRenderer.invoke(IPC.REPORT_EXPORT, request),
     model: (options) => ipcRenderer.invoke(IPC.REPORT_MODEL, options ?? null),
     settings: () => ipcRenderer.invoke(IPC.REPORT_SETTINGS_GET),
     setSettings: (patch) => ipcRenderer.invoke(IPC.REPORT_SETTINGS_SET, patch),

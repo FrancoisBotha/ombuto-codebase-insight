@@ -268,7 +268,7 @@ export function reportDiagramLayout(diagram) {
 }
 
 /** The architecture diagram as inline SVG markup, or null when there is nothing to draw. */
-function architectureSvg(section, layout) {
+export function architectureSvg(section, layout) {
   const diagram = section?.diagram;
   if (!diagram || diagram.available === false || list(diagram.nodes).length === 0) return null;
   const drawn = diagramSvg(diagram, { layout: layout ?? reportDiagramLayout(diagram), readVar: lightVar });

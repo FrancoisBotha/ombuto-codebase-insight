@@ -466,6 +466,12 @@
 //                     { ..., type: 'error', error: { code, message } }
 //   HELP_CANCEL       (requestId) → boolean; only the window that started the run can stop it (within 1 s)
 //
+// SHARE-004 report export (src/main/report/reportExportIpc.js):
+//   REPORT_EXPORT ({ format: 'html'|'md'|'pdf', sections?, includeNames? }) resolves
+//                 { ok: true, path } | { ok: false, canceled: true } | { ok: false, error }.
+//                 Builds the model in main, opens a Downloads save dialog, writes locally.
+//                 Markdown includes a same-base SVG when architecture is selected and available.
+//                 PDF prints the HTML in a sandboxed, scriptless, network-blocked hidden window.
 // Epic 22 Share Report (SHARE-001; see src/main/report/reportModel.js and reportIpc.js). Read-only over the
 // query modules for the open repo's HEAD; metrics, file paths and package / rule names only (FR-152,
 // NFR-044: never raw_blob_content, secret values or previews). Arguments are plain objects (ipcPlain):
@@ -671,6 +677,7 @@ export const IPC = Object.freeze({
   HELP_CANCEL: 'help:cancel',
   HELP_EVENT: 'help:event',
   REPORT_MODEL: 'report:model',
+  REPORT_EXPORT: 'report:export',
   REPORT_SETTINGS_GET: 'report:settings:get',
   REPORT_SETTINGS_SET: 'report:settings:set',
   REPORT_BADGES: 'report:badges',
