@@ -38,7 +38,10 @@
 // renders the document with components/MarkdownDocument.vue and hides the
 // line legends and the go-to-line hint; Raw is the code view with every line
 // feature. The choice is a Files location key and carries to the next
-// Markdown file; store.openFileAt on a Markdown file forces Raw.
+// Markdown file; store.openFileAt on a Markdown file forces Raw. Links in the
+// formatted document (MDPRV-005, lib/markdownLinks.js) open repo files in
+// Files, scroll to anchors, or open http(s) / mailto through
+// shell:openExternal after the in-app ExternalLinkDialog confirms.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
@@ -51,10 +54,12 @@ import HistoryUnavailable from '../components/HistoryUnavailable.vue';
 import ModuleSummaryBlock from '../components/ModuleSummaryBlock.vue';
 import FlowsPanel from '../components/FlowsPanel.vue';
 import MarkdownDocument from '../components/MarkdownDocument.vue';
+import ExternalLinkDialog from '../components/ExternalLinkDialog.vue';
 import {
   fetchFileTree, fetchFileContent, fetchFileMetrics, fetchFileHistory, fetchHistoryStatus, fetchBlameStrip, fetchFileDependencies, fetchFileSecretLines,
-  getExclusions, setExclusions, createPathMatcher,
+  getExclusions, setExclusions, createPathMatcher, openExternalLink,
 } from '../data/insightData.js';
+import { linkTarget, repoFileSet } from '../lib/markdownLinks.js';
 import { fileDependencyView } from '../lib/structureModel.js';
 import { historyUnavailable, monthBars, commitRows } from '../lib/historyModel.js';
 import { languageLabel, fileIcon } from '../lib/codeLanguage.js';
@@ -272,6 +277,62 @@ const md = computed(() => {
   };
 });
 
+// Markdown links in the formatted pane (epic 28 FR-172, MDPRV-005; the rules
+// are in lib/markdownLinks.js). Relative links open the repo file through
+// go('file', { fsel }); #L ranges go through store.openFileAt (Raw, lines
+// highlighted); links to paths outside the file list (or above the repo root)
+// are muted and inert; #anchors scroll the pane; http(s) / mailto links ask
+// in an in-app dialog before shell:openExternal. Anything else does nothing.
+const mdDoc = ref(null);
+const repoFiles = computed(() => repoFileSet(tree.value));
+const linkCtx = () => ({ from: S.fsel || '', files: repoFiles.value });
+const isMissingLink = (t) => linkTarget(t, linkCtx()).action === 'missing';
+/** URL awaiting confirmation in the external-link dialog, or null. */
+const externalUrl = ref(null);
+/** Heading anchor to scroll to once the linked Markdown file shows Formatted. */
+const pendingAnchor = ref(null);
+watch(() => S.fsel, (fp) => { externalUrl.value = null; if (pendingAnchor.value?.path !== fp) pendingAnchor.value = null; });
+watch(
+  () => [pendingAnchor.value, md.value.formatted, mdDoc.value],
+  () => {
+    const p = pendingAnchor.value;
+    if (!p || p.path !== S.fsel || !md.value.formatted || !mdDoc.value) return;
+    pendingAnchor.value = null;
+    mdDoc.value.scrollToAnchor(p.anchor);
+  },
+  { flush: 'post' },
+);
+
+function onMdLink(token, info) {
+  if (info?.missing) return;
+  const t = linkTarget(token, linkCtx());
+  if (t.action === 'anchor') {
+    mdDoc.value?.scrollToAnchor(t.anchor);
+  } else if (t.action === 'external') {
+    externalUrl.value = t.url;
+  } else if (t.action === 'open') {
+    if (t.start) {
+      store.openFileAt(t.path, t.start, t.end);
+      return;
+    }
+    if (t.path === S.fsel) {
+      if (t.anchor) mdDoc.value?.scrollToAnchor(t.anchor);
+      return;
+    }
+    if (t.anchor) pendingAnchor.value = { path: t.path, anchor: t.anchor };
+    store.go('file', { fsel: t.path, ftab: 'metrics', fhl: null });
+  }
+}
+
+async function confirmExternal() {
+  const url = externalUrl.value;
+  externalUrl.value = null;
+  if (!url) return;
+  const res = await openExternalLink(url);
+  if (!res?.ok) store.toast(res?.message || 'Could not open the link.');
+}
+const cancelExternal = () => { externalUrl.value = null; };
+
 // Metrics tab (prototype: fl.tiles, fl.fns). Six tiles: four from metric_file,
 // two the schema doesn't carry (MI, Halstead) shown as "—" / "Not measured".
 // The function table adds Ret and Cov the same way (epic 2 §3, out of scope).
@@ -459,7 +520,7 @@ const collapseAll = () => store.setState({ topen: Object.fromEntries(allDirs(tre
           </div>
           <div v-else-if="md.formatted" data-test="fl-md-pane" style="flex:1;min-height:0;overflow:auto;background:var(--om-inset)">
             <div style="max-width:80ch;margin:0 auto;padding:20px 28px 40px">
-              <MarkdownDocument data-test="fl-md-doc" :text="fl.code" />
+              <MarkdownDocument ref="mdDoc" data-test="fl-md-doc" :text="fl.code" :missing="isMissingLink" @link="onMdLink" />
             </div>
           </div>
           <div v-else style="flex:1;min-height:0;display:flex;flex-direction:column;font-family:var(--font-mono);font-size:.74rem;line-height:1.7">
@@ -558,5 +619,6 @@ const collapseAll = () => store.setState({ topen: Object.fromEntries(allDirs(tre
         </div>
       </div>
     </div>
+    <ExternalLinkDialog v-if="externalUrl" :url="externalUrl" @confirm="confirmExternal" @cancel="cancelExternal" />
   </div>
 </template>

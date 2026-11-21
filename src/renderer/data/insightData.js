@@ -571,6 +571,21 @@ export async function fetchFileTree() {
   return (await api.tree()) ?? null;
 }
 
+/**
+ * Opens an http, https or mailto URL in the system browser through the
+ * allow-listed shell:openExternal IPC (epic 28 FR-172, MDPRV-005). Main
+ * rejects anything else. Returns { ok: true, url } or { ok: false, code, message }.
+ */
+export async function openExternalLink(url) {
+  const api = bridge()?.shell;
+  if (!api?.openExternal) return { ok: false, code: 'unavailable', message: 'Opening links is not available.' };
+  try {
+    return (await api.openExternal(url)) ?? { ok: false, code: 'failed', message: 'Could not open the link.' };
+  } catch {
+    return { ok: false, code: 'failed', message: 'Could not open the link.' };
+  }
+}
+
 /** One tracked file with its content (null content for binary files), or null. */
 export async function fetchFileContent(filePath) {
   const api = bridge()?.files;
