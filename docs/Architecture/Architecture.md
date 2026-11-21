@@ -116,7 +116,9 @@ nodes (retrieve → guard → generate → validate → store).
   and returns text. The single exception is Epic 13's opt-in "Let the CLI
   read the repo directly (bypasses guardrails)": the external CLI then uses
   its own read-only tools, outside our graph, with the yellow "Guard
-  bypassed" badge and a `bypassed` entry in `guard_log`.
+  bypassed" badge and a `bypassed` entry in `guard_log`. Epic 26's Code Map
+  is the second exception: an explicit, per-run, user-confirmed CLI run with
+  read-only tools (see §4, "Code Map is agent-generated").
 - **No LangChain model wrappers.** LangGraph.js is used only to orchestrate
   the nodes. Providers (embedded, Ollama, OpenRouter, direct API, local CLI)
   are our own thin interface (`generate`, `describe`), not
@@ -219,6 +221,33 @@ access.
   never writes Mermaid or PlantUML. Considered letting the model write Mermaid
   directly; rejected because small local models often produce Mermaid that
   doesn't parse, and free text can't be checked against the code.
+- **Code Map is agent-generated, through a local CLI (decided 2026-11-21,
+  Epic 26).** The Code Map screen runs Ombuto Code's Code Map skill through
+  Claude Code or Gemini CLI. The CLI reads the repo itself with read-only
+  tools and returns the map JSON and an interactive HTML viewer. This is a
+  deliberate exception to three rules, accepted for a map that explains the
+  system to a human rather than only its structure:
+  - **Tools.** The model chooses which files to read.
+  - **Guard.** The outbound guard does not see what is read. The run is
+    logged in `guard_log` as `codemap` / `bypassed`.
+  - **HTML.** Model-written HTML and JS are displayed.
+
+  It is bounded as follows:
+  - Every run is confirmed after warnings (it reads the code, uses a lot of
+    context, takes long).
+  - The run template passes `validateBypassTemplate`, so no write, shell or
+    MCP tools are enabled.
+  - Main validates the JSON against `raw_*` and drops what it can't verify.
+  - The lock (fingerprints) is computed by the app.
+  - The HTML runs only in a sandboxed iframe (`allow-scripts` only, CSP
+    `default-src 'none'`, session-level request block). It reads the
+    validated data from an injected `window.CODEMAP`, and can only post a
+    checked `openFile` message.
+  - Output is stored in `ai_code_map`, never written into the repo.
+
+  Considered building the map from the computed skeleton with AI naming
+  flows (the Epic 18 pattern). Rejected by the product owner: it produces a
+  structural map, not an explanatory one.
 
 ## 5. Security & Data
 **Trust boundary** is the user's machine. The **analysed repo is untrusted
@@ -230,7 +259,9 @@ disabled, so repo config can't make git run commands.
 **Renderer hardening.** `contextIsolation`, `sandbox`, no `nodeIntegration`.
 Code is shown as text in CodeMirror. AI output is rendered as sanitised Markdown
 with no raw HTML, because repo content can steer the model (prompt injection).
-AI output is display-only and never executed.
+AI output is display-only and never executed. The single exception is the
+Code Map's model-written HTML viewer (Epic 26), which runs only inside a
+sandboxed, network-blocked iframe with no access to the app (§4).
 
 **What leaves the machine:**
 - Dependency lookups: package names and versions only (can be turned off).
