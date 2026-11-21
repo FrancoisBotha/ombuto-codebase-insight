@@ -1,0 +1,636 @@
+{
+  "repo": "C:/dev/build/jefffinance",
+  "electronMainPid": 1952,
+  "gitStatusBefore": " M src/jefffinance/import/qif_parser.py\n M src/jefffinance/ui/date_format.py\n M src/jefffinance/ui/dialogs/import_review_dialog.py\n M src/jefffinance/ui/widgets/progress_bar.py\n M tests/test_qif_parser.py\n",
+  "rendererPid": 12004,
+  "footer": "Analysed 34m ago · 788b35a",
+  "analysisSeconds": 6,
+  "screen": {
+    "prototypeBanner": false,
+    "exportButtons": [
+      "html",
+      "pdf",
+      "md"
+    ],
+    "sections": [
+      {
+        "key": "summary",
+        "checked": true,
+        "disabled": false,
+        "reason": null
+      },
+      {
+        "key": "health",
+        "checked": true,
+        "disabled": false,
+        "reason": null
+      },
+      {
+        "key": "trend",
+        "checked": false,
+        "disabled": true,
+        "reason": "No previous analysis to compare with."
+      },
+      {
+        "key": "hotspots",
+        "checked": true,
+        "disabled": false,
+        "reason": null
+      },
+      {
+        "key": "risks",
+        "checked": true,
+        "disabled": false,
+        "reason": null
+      },
+      {
+        "key": "quality",
+        "checked": true,
+        "disabled": false,
+        "reason": null
+      },
+      {
+        "key": "deps",
+        "checked": true,
+        "disabled": false,
+        "reason": null
+      },
+      {
+        "key": "secrets",
+        "checked": true,
+        "disabled": false,
+        "reason": null
+      },
+      {
+        "key": "architecture",
+        "checked": true,
+        "disabled": false,
+        "reason": null
+      },
+      {
+        "key": "narrative",
+        "checked": true,
+        "disabled": false,
+        "reason": null
+      }
+    ],
+    "narrativeState": "ready",
+    "narrativeText": "✦ AI NARRATIVE\nReady · ollama · gpt-oss:20b\nRegenerate",
+    "namesChecked": false
+  },
+  "settingsAtOpen": {
+    "sections": [
+      "summary",
+      "health",
+      "trend",
+      "hotspots",
+      "risks",
+      "quality",
+      "deps",
+      "secrets",
+      "architecture",
+      "narrative"
+    ],
+    "includeNames": false
+  },
+  "modelSummary": {
+    "key": "summary",
+    "label": "Summary",
+    "available": true,
+    "reason": null,
+    "repoName": "jefffinance",
+    "branch": "main",
+    "commitSha": "788b35a80f3c31eb2eafa72c1e9d2d3e3247c89b",
+    "shortSha": "788b35a",
+    "analysedAt": 1795297244,
+    "committedAt": 1777690217,
+    "generatedAt": 1795297244,
+    "files": 341,
+    "loc": 81881,
+    "languages": [
+      {
+        "language": "python",
+        "loc": 32215,
+        "share": 0.4110996260990519
+      },
+      {
+        "language": "javascript",
+        "loc": 18397,
+        "share": 0.2347664076158391
+      },
+      {
+        "language": "vue",
+        "loc": 10029,
+        "share": 0.12798131771371693
+      },
+      {
+        "language": "yaml",
+        "loc": 7179,
+        "share": 0.09161211285938517
+      },
+      {
+        "language": "json",
+        "loc": 5712,
+        "share": 0.07289154320278703
+      },
+      {
+        "language": "markdown",
+        "loc": 4004,
+        "share": 0.051095542539208554
+      },
+      {
+        "language": "css",
+        "loc": 263,
+        "share": 0.0033561757462067555
+      },
+      {
+        "language": "sql",
+        "loc": 174,
+        "share": 0.0022204356647907812
+      },
+      {
+        "language": "xml",
+        "loc": 101,
+        "share": 0.0012888735755394766
+      },
+      {
+        "language": "batch",
+        "loc": 99,
+        "share": 0.0012633513265188929
+      },
+      {
+        "language": "powershell",
+        "loc": 64,
+        "share": 0.0008167119686586782
+      },
+      {
+        "language": "html",
+        "loc": 48,
+        "share": 0.0006125339764940087
+      },
+      {
+        "language": "toml",
+        "loc": 29,
+        "share": 0.00037007261079846356
+      },
+      {
+        "language": "gitignore",
+        "loc": 21,
+        "share": 0.00026798361471612876
+      },
+      {
+        "language": "csv",
+        "loc": 15,
+        "share": 0.0001914168676543777
+      },
+      {
+        "language": "text",
+        "loc": 12,
+        "share": 0.00015313349412350216
+      },
+      {
+        "language": "dotenv",
+        "loc": 1,
+        "share": 0.000012761124510291848
+      }
+    ],
+    "contributors": 1,
+    "activeContributors": 1,
+    "commits": 222,
+    "ageDays": 70,
+    "testedFiles": {
+      "sourceFiles": 149,
+      "tested": 76,
+      "untested": 73,
+      "share": 0.5100671140939598,
+      "testFiles": 89
+    },
+    "cycles": 0
+  },
+  "modelAvailability": [
+    {
+      "key": "summary",
+      "label": "Summary",
+      "available": true,
+      "reason": null,
+      "selected": true
+    },
+    {
+      "key": "health",
+      "label": "Health breakdown",
+      "available": true,
+      "reason": null,
+      "selected": true
+    },
+    {
+      "key": "trend",
+      "label": "Trend",
+      "available": false,
+      "reason": "No previous analysis to compare with.",
+      "selected": true
+    },
+    {
+      "key": "hotspots",
+      "label": "Top hotspots",
+      "available": true,
+      "reason": null,
+      "selected": true
+    },
+    {
+      "key": "risks",
+      "label": "Key risks",
+      "available": true,
+      "reason": null,
+      "selected": true
+    },
+    {
+      "key": "quality",
+      "label": "Code quality",
+      "available": true,
+      "reason": null,
+      "selected": true
+    },
+    {
+      "key": "deps",
+      "label": "Dependency health",
+      "available": true,
+      "reason": null,
+      "selected": true
+    },
+    {
+      "key": "secrets",
+      "label": "Secrets",
+      "available": true,
+      "reason": null,
+      "selected": true
+    },
+    {
+      "key": "architecture",
+      "label": "Architecture",
+      "available": true,
+      "reason": null,
+      "selected": true
+    },
+    {
+      "key": "narrative",
+      "label": "AI narrative",
+      "available": true,
+      "reason": null,
+      "selected": true
+    }
+  ],
+  "timings": {
+    "reportModelMs": [
+      9,
+      6,
+      8,
+      8,
+      7
+    ],
+    "previewToggleMs": [
+      26,
+      29,
+      23,
+      35
+    ],
+    "toggledSection": "health",
+    "exportButtonMs": {
+      "html": 122,
+      "pdf": 367,
+      "md": 111
+    },
+    "exportIpcMs": {
+      "html": [
+        11,
+        8,
+        9
+      ],
+      "pdf": [
+        255,
+        247,
+        231
+      ],
+      "md": [
+        10,
+        10,
+        8
+      ]
+    }
+  },
+  "names": {
+    "defaultUnticked": true,
+    "hidden": {
+      "realNamesInPreview": [],
+      "contributorAliases": 11,
+      "footerSaysHidden": true
+    },
+    "shown": {
+      "realNamesInPreview": [
+        "Jeff 4k"
+      ],
+      "contributorAliases": 1,
+      "footerSaysHidden": false
+    },
+    "shownExport": {
+      "path": "C:\\Users\\Francois\\AppData\\Local\\Temp\\share009-jf\\exports\\names-shown.html",
+      "realNames": [
+        "Jeff 4k"
+      ]
+    }
+  },
+  "previewSections": [
+    "summary",
+    "narrative",
+    "health",
+    "hotspots",
+    "risks",
+    "quality",
+    "deps",
+    "secrets",
+    "architecture"
+  ],
+  "exports": {
+    "html": {
+      "toast": "Saved C:\\Users\\Francois\\AppData\\Local\\Temp\\share009-jf\\exports\\jefffinance-health-2026-11-21.html",
+      "defaultPath": "C:\\Users\\Francois\\Downloads\\jefffinance-health-2026-11-21.html",
+      "path": "C:\\Users\\Francois\\AppData\\Local\\Temp\\share009-jf\\exports\\jefffinance-health-2026-11-21.html",
+      "exists": true,
+      "bytes": 34598
+    },
+    "pdf": {
+      "toast": "Saved C:\\Users\\Francois\\AppData\\Local\\Temp\\share009-jf\\exports\\jefffinance-health-2026-11-21.pdf",
+      "defaultPath": "C:\\Users\\Francois\\Downloads\\jefffinance-health-2026-11-21.pdf",
+      "path": "C:\\Users\\Francois\\AppData\\Local\\Temp\\share009-jf\\exports\\jefffinance-health-2026-11-21.pdf",
+      "exists": true,
+      "bytes": 140152
+    },
+    "md": {
+      "toast": "Saved C:\\Users\\Francois\\AppData\\Local\\Temp\\share009-jf\\exports\\jefffinance-health-2026-11-21.md",
+      "defaultPath": "C:\\Users\\Francois\\Downloads\\jefffinance-health-2026-11-21.md",
+      "path": "C:\\Users\\Francois\\AppData\\Local\\Temp\\share009-jf\\exports\\jefffinance-health-2026-11-21.md",
+      "exists": true,
+      "bytes": 6799
+    }
+  },
+  "html": {
+    "bytes": 34598,
+    "hasScript": false,
+    "hasEventHandler": false,
+    "externalUrls": [],
+    "fontFamilies": [
+      "system-ui, -apple-system,",
+      "ui-monospace, SFMono-Regular, Menlo, Consolas,"
+    ],
+    "hasFontFace": false,
+    "sections": [
+      "summary",
+      "narrative",
+      "health",
+      "hotspots",
+      "risks",
+      "quality",
+      "deps",
+      "secrets",
+      "architecture"
+    ],
+    "matchesPreviewExceptFooter": true,
+    "footer": "Generated locally by Ombuto Codebase Insight 0.1.0 on 21 November 2026. Includes: Summary, AI narrative, Health breakdown, Top hotspots, Key risks, Code quality, Dependency health, Secrets, Architecture. Metrics and file paths only, no source code. Contributor names hidden. The AI narrative is marked ✦ AI-written."
+  },
+  "markdown": {
+    "headings": [
+      "Summary",
+      "AI narrative",
+      "Health breakdown",
+      "Top hotspots",
+      "Key risks",
+      "Code quality",
+      "Dependency health",
+      "Secrets",
+      "Architecture"
+    ],
+    "links": [
+      "jefffinance-health-2026-11-21.svg"
+    ],
+    "architectureSvg": {
+      "name": "jefffinance-health-2026-11-21.svg",
+      "bytes": 8604,
+      "hasScript": false
+    },
+    "hasExternalUrl": false
+  },
+  "offline": {
+    "html": {
+      "loaded": true,
+      "blockedRequests": [],
+      "title": "jefffinance health report · 21 November 2026"
+    },
+    "mdSvg": {
+      "loaded": true,
+      "blockedRequests": [],
+      "title": "Module graph"
+    },
+    "narrativeHtml": {
+      "loaded": true,
+      "blockedRequests": [],
+      "title": "jefffinance health report · 21 November 2026"
+    }
+  },
+  "badges": [
+    {
+      "id": "health",
+      "value": "79 / 100",
+      "style": "flat",
+      "markdown": "![health: 79 / 100](health.svg)"
+    },
+    {
+      "id": "hotspots",
+      "value": "4 critical",
+      "style": "flat",
+      "markdown": "![hotspots: 4 critical](hotspots.svg)"
+    },
+    {
+      "id": "cycles",
+      "value": "0",
+      "style": "flat",
+      "markdown": "![cycles: 0](cycles.svg)"
+    },
+    {
+      "id": "tested-files",
+      "value": "51%",
+      "style": "flat",
+      "markdown": "![tested files: 51%](tested-files.svg)"
+    }
+  ],
+  "badgeStyles": [
+    {
+      "style": "square",
+      "count": 4
+    },
+    {
+      "style": "large",
+      "count": 4
+    },
+    {
+      "style": "flat",
+      "count": 4
+    }
+  ],
+  "badgeCopy": {
+    "svgStartsWithSvg": true,
+    "svgHasExternalUrl": false,
+    "markdown": "![health: 79 / 100](health.svg)"
+  },
+  "badgeSave": {
+    "toast": "Saved 4 badges to C:\\Users\\Francois\\AppData\\Local\\Temp\\share009-jf\\badges",
+    "folder": "C:\\Users\\Francois\\AppData\\Local\\Temp\\share009-jf\\badges",
+    "files": [
+      "cycles.svg",
+      "health.svg",
+      "hotspots.svg",
+      "tested-files.svg"
+    ],
+    "markdownAfterSave": [
+      "![health: 79 / 100](health.svg)",
+      "![hotspots: 4 critical](hotspots.svg)",
+      "![cycles: 0](cycles.svg)",
+      "![tested files: 51%](tested-files.svg)"
+    ]
+  },
+  "setProvider": {
+    "ok": true,
+    "settings": {
+      "activeProvider": "ollama",
+      "badge": "Local · Ollama",
+      "ollama": {
+        "endpoint": "http://127.0.0.1:11434",
+        "model": "gpt-oss:20b",
+        "remote": false
+      },
+      "cpuOnly": false,
+      "openRouter": {
+        "model": "",
+        "routing": {
+          "sort": "",
+          "allowFallbacks": true,
+          "dataCollection": "deny"
+        },
+        "allowedProviders": []
+      },
+      "direct": {
+        "provider": "anthropic",
+        "model": "",
+        "models": {
+          "anthropic": "",
+          "openai": ""
+        },
+        "askBeforeEachRequest": false
+      },
+      "keys": {
+        "openrouter": false,
+        "anthropic": false,
+        "openai": false
+      }
+    }
+  },
+  "narrativeSections": [
+    "summary",
+    "health",
+    "hotspots"
+  ],
+  "narrative": {
+    "stateBefore": "not-generated",
+    "attempts": [
+      {
+        "attempt": 1,
+        "seconds": 156.8,
+        "state": "ready",
+        "toast": null,
+        "exchanges": [
+          {
+            "at": "2026-11-21T22:15:18.912Z",
+            "requestChars": 7300,
+            "numCtx": 4096,
+            "promptEvalCount": 1956,
+            "lastUserMessage": "\"busFactor\":1,\"topOwner\":\"Contributor A\",\"reason\":\"Changed in 20 commits, complexity 166, 1 owner\"},{\"rank\":6,\"path\":\".jeffcode/src/main.js\",\"modulePath\":\".jeffcode/src\",\"language\":\"javascript\",\"loc\":2258,\"score\":3168,\"churnCommits\":12,\"complexitySum\":264,\"busFactor\":1,\"topOwner\":\"Contributor A\",\"reason\":\"Changed in 12 commits, complexity 264, 1 owner\"},{\"rank\":7,\"path\":\"src/jefffinance/ui/pages/pdf_page.py\",\"modulePath\":\"src/jefffinance/ui/pages\",\"language\":\"python\",\"loc\":767,\"score\":2790,\"churnCommits\":18,\"complexitySum\":155,\"busFactor\":1,\"topOwner\":\"Contributor A\",\"reason\":\"Changed in 18 commits, complexity 155, 1 owner\"},{\"rank\":8,\"path\":\"src/jefffinance/ai/transaction_extractor.py\",\"modulePath\":\"src/jefffinance/ai\",\"language\":\"python\",\"loc\":581,\"score\":2304,\"churnCommits\":16,\"complexitySum\":144,\"busFactor\":1,\"topOwner\":\"Contributor A\",\"reason\":\"Changed in 16 commits, complexity 144, 1 owner\"},{\"rank\":9,\"path\":\"src/jefffinance/ui/pages/categories_page.py\",\"modulePath\":\"src/jefffinance/ui/pages\",\"language\":\"python\",\"loc\":785,\"score\":1836,\"churnCommits\":12,\"complexitySum\":153,\"busFactor\":1,\"topOwner\":\"Contributor A\",\"reason\":\"Changed in 12 commits, complexity 153, 1 owner\"},{\"rank\":10,\"path\":\"src/jefffinance/services/budget_service.py\",\"modulePath\":\"src/jefffinance/services\",\"language\":\"python\",\"loc\":371,\"score\":1504,\"churnCommits\":16,\"complexitySum\":94,\"busFactor\":1,\"topOwner\":\"Contributor A\",\"reason\":\"Changed in 16 commits, complexity 94, 1 owner\"}]}}}\n\nWrite the summary.",
+            "reply": "The jefffinance repository on the main branch (commit 788b35a) contains 341 files and 81 881 lines of code, with Python the dominant language (32 215 LOC, 41 % of the codebase). Its overall health score is 79.1 (FAIR), driven by strong structure (100) and dependencies (89.1), but tempered by a high churn concentration score of 53 and a low quality score of 34.5. About half of the source files (76 of 149) are tested (51 % test coverage) and the top hotspot is .jeffcode/src/src/main/scheduler.js, which has 1 425 LOC, 9 210 score, and 10 commits, all owned by Contributor A. The analysis was performed on 2026‑11‑21, highlighting that the repo is stable overall but the most frequently changed, high‑complexity files warrant careful attention."
+          },
+          {
+            "at": "2026-11-21T22:16:34.250Z",
+            "requestChars": 8302,
+            "numCtx": 4096,
+            "promptEvalCount": 2216,
+            "lastUserMessage": "Your summary used numbers that are not in the report data: 81, 881, 32, 215, 425, 210. Write the 3-5 sentences again using only file paths, package names and numbers from the report data above.",
+            "reply": "The jefffinance repository on main has 341 files and 81881 LOC, with Python contributing 32215 LOC (the largest slice). Its overall health score is 79.1 (FAIR) driven by perfect structure (100) and high dependencies (89.1) but limited by a churn concentration of 53 and a quality score of 34.5. Testing covers 51 % of source files: 76 of 149 source files are tested. The highest hotspot is .jeffcode/src/src/main/scheduler.js, 1425 LOC, 10 commits, and a complexity of 921, all owned by Contributor A."
+          }
+        ]
+      }
+    ],
+    "sawGenerating": true,
+    "stateAfter": "ready",
+    "row": "✦ AI NARRATIVE\nReady · ollama · gpt-oss:20b\nRegenerate",
+    "provider": "ollama",
+    "model": "gpt-oss:20b",
+    "chatRequestsForGenerate": 2,
+    "previewHasSection": true,
+    "previewMarkedAiWritten": true,
+    "text": "AI narrative ✦ AI-written The jefffinance repository on main has 341 files and 81881 LOC, with Python contributing 32215 LOC (the largest slice). Its overall health score is 79.1 (FAIR) driven by perfect structure (100) and high dependencies (89.1) but limited by a churn concentration of 53 and a quality score of 34.5. Testing covers 51 % of source files: 76 of 149 source files are tested. The highest hotspot is .jeffcode/src/src/main/scheduler.js, 1425 LOC, 10 commits, and a complexity of 921, all owned by Contributor A. Written by ollama · gpt-oss:20b from the report metrics only, never from source code. Check it against the figures below.",
+    "reuse": {
+      "generateReused": true,
+      "chatRequestsDuringReuse": 0,
+      "htmlHasNarrative": true,
+      "mdHasNarrative": true,
+      "sameTextInHtml": true,
+      "stateAfterReopen": "ready",
+      "exports": {
+        "html": "C:\\Users\\Francois\\AppData\\Local\\Temp\\share009-jf\\exports\\with-narrative.html",
+        "md": "C:\\Users\\Francois\\AppData\\Local\\Temp\\share009-jf\\exports\\with-narrative.md",
+        "pdf": "C:\\Users\\Francois\\AppData\\Local\\Temp\\share009-jf\\exports\\with-narrative.pdf"
+      }
+    }
+  },
+  "checks": {
+    "noPrototypeBanner": true,
+    "previewUnder1s": true,
+    "exportsUnder5s": true,
+    "defaultFileNames": true,
+    "allExportsWritten": true,
+    "htmlMatchesPreview": true,
+    "mdHeadingsMatchPreview": true,
+    "htmlSelfContained": true,
+    "htmlOpensOffline": true,
+    "namesHiddenByDefault": true,
+    "namesShownWhenTicked": true,
+    "badgesSaved": true,
+    "badgeCopyWorks": true,
+    "narrativeReady": true,
+    "narrativeReused": true
+  },
+  "gitStatusAfter": " M src/jefffinance/import/qif_parser.py\n M src/jefffinance/ui/date_format.py\n M src/jefffinance/ui/dialogs/import_review_dialog.py\n M src/jefffinance/ui/widgets/progress_bar.py\n M tests/test_qif_parser.py\n",
+  "repoUnchanged": true,
+  "appPids": [
+    {
+      "pid": 1952,
+      "type": "Browser"
+    },
+    {
+      "pid": 6812,
+      "type": "GPU"
+    },
+    {
+      "pid": 25924,
+      "type": "Utility"
+    },
+    {
+      "pid": 12004,
+      "type": "Tab"
+    },
+    {
+      "pid": 8188,
+      "type": "Tab"
+    },
+    {
+      "pid": 33432,
+      "type": "Tab"
+    }
+  ]
+}

@@ -1,0 +1,90 @@
+{
+  "pages": 9,
+  "pageSizePt": [
+    596,
+    843
+  ],
+  "externalLinks": 0,
+  "perPage": [
+    {
+      "page": 1,
+      "headings": [
+        "Summary",
+        "Health breakdown",
+        "Secrets",
+        "AI narrative"
+      ],
+      "externalLinks": [],
+      "firstLine": "CODEBASE HEALTH REPORT",
+      "lastLine": "14%"
+    },
+    {
+      "page": 2,
+      "headings": [
+        "Top hotspots"
+      ],
+      "externalLinks": [],
+      "firstLine": "TOP HOTSPOTS",
+      "lastLine": "Showing 10 of 4,826 hotspots."
+    },
+    {
+      "page": 3,
+      "headings": [
+        "Key risks"
+      ],
+      "externalLinks": [],
+      "firstLine": "KEY RISKS",
+      "lastLine": "ts"
+    },
+    {
+      "page": 4,
+      "headings": [
+        "Code quality"
+      ],
+      "externalLinks": [],
+      "firstLine": "CODE QUALITY",
+      "lastLine": "1,434 of 2,908"
+    },
+    {
+      "page": 5,
+      "headings": [
+        "Dependency health"
+      ],
+      "externalLinks": [],
+      "firstLine": "DEPENDENCY HEALTH",
+      "lastLine": "unknown"
+    },
+    {
+      "page": 6,
+      "headings": [],
+      "externalLinks": [],
+      "firstLine": "Package",
+      "lastLine": "copyleft"
+    },
+    {
+      "page": 7,
+      "headings": [
+        "Secrets"
+      ],
+      "externalLinks": [],
+      "firstLine": "SECRETS",
+      "lastLine": "1"
+    },
+    {
+      "page": 8,
+      "headings": [],
+      "externalLinks": [],
+      "firstLine": "Path",
+      "lastLine": "1"
+    },
+    {
+      "page": 9,
+      "headings": [
+        "Architecture"
+      ],
+      "externalLinks": [],
+      "firstLine": "ARCHITECTURE",
+      "lastLine": "written."
+    }
+  ]
+}

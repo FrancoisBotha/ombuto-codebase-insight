@@ -1,0 +1,658 @@
+{
+  "repo": "C:/dev/build/jefffinance",
+  "electronMainPid": 9964,
+  "gitStatusBefore": " M src/jefffinance/import/qif_parser.py\n M src/jefffinance/ui/date_format.py\n M src/jefffinance/ui/dialogs/import_review_dialog.py\n M src/jefffinance/ui/widgets/progress_bar.py\n M tests/test_qif_parser.py\n",
+  "rendererPid": 1252,
+  "footer": "Analysed 9m ago · 788b35a",
+  "analysisSeconds": 6,
+  "screen": {
+    "prototypeBanner": false,
+    "exportButtons": [
+      "html",
+      "pdf",
+      "md"
+    ],
+    "sections": [
+      {
+        "key": "summary",
+        "checked": true,
+        "disabled": false,
+        "reason": null
+      },
+      {
+        "key": "health",
+        "checked": true,
+        "disabled": false,
+        "reason": null
+      },
+      {
+        "key": "trend",
+        "checked": false,
+        "disabled": true,
+        "reason": "No previous analysis to compare with."
+      },
+      {
+        "key": "hotspots",
+        "checked": true,
+        "disabled": false,
+        "reason": null
+      },
+      {
+        "key": "risks",
+        "checked": true,
+        "disabled": false,
+        "reason": null
+      },
+      {
+        "key": "quality",
+        "checked": true,
+        "disabled": false,
+        "reason": null
+      },
+      {
+        "key": "deps",
+        "checked": true,
+        "disabled": false,
+        "reason": null
+      },
+      {
+        "key": "secrets",
+        "checked": true,
+        "disabled": false,
+        "reason": null
+      },
+      {
+        "key": "architecture",
+        "checked": true,
+        "disabled": false,
+        "reason": null
+      },
+      {
+        "key": "narrative",
+        "checked": true,
+        "disabled": false,
+        "reason": null
+      }
+    ],
+    "narrativeState": "not-generated",
+    "narrativeText": "✦ AI NARRATIVE\nNot generated yet. Written from the report data only, never code.\nGenerate",
+    "namesChecked": false
+  },
+  "settingsAtOpen": {
+    "sections": [
+      "summary",
+      "health",
+      "trend",
+      "hotspots",
+      "risks",
+      "quality",
+      "deps",
+      "secrets",
+      "architecture",
+      "narrative"
+    ],
+    "includeNames": false
+  },
+  "modelSummary": {
+    "key": "summary",
+    "label": "Summary",
+    "available": true,
+    "reason": null,
+    "repoName": "jefffinance",
+    "branch": "main",
+    "commitSha": "788b35a80f3c31eb2eafa72c1e9d2d3e3247c89b",
+    "shortSha": "788b35a",
+    "analysedAt": 1795297244,
+    "committedAt": 1777690217,
+    "generatedAt": 1795297244,
+    "files": 341,
+    "loc": 81881,
+    "languages": [
+      {
+        "language": "python",
+        "loc": 32215,
+        "share": 0.4110996260990519
+      },
+      {
+        "language": "javascript",
+        "loc": 18397,
+        "share": 0.2347664076158391
+      },
+      {
+        "language": "vue",
+        "loc": 10029,
+        "share": 0.12798131771371693
+      },
+      {
+        "language": "yaml",
+        "loc": 7179,
+        "share": 0.09161211285938517
+      },
+      {
+        "language": "json",
+        "loc": 5712,
+        "share": 0.07289154320278703
+      },
+      {
+        "language": "markdown",
+        "loc": 4004,
+        "share": 0.051095542539208554
+      },
+      {
+        "language": "css",
+        "loc": 263,
+        "share": 0.0033561757462067555
+      },
+      {
+        "language": "sql",
+        "loc": 174,
+        "share": 0.0022204356647907812
+      },
+      {
+        "language": "xml",
+        "loc": 101,
+        "share": 0.0012888735755394766
+      },
+      {
+        "language": "batch",
+        "loc": 99,
+        "share": 0.0012633513265188929
+      },
+      {
+        "language": "powershell",
+        "loc": 64,
+        "share": 0.0008167119686586782
+      },
+      {
+        "language": "html",
+        "loc": 48,
+        "share": 0.0006125339764940087
+      },
+      {
+        "language": "toml",
+        "loc": 29,
+        "share": 0.00037007261079846356
+      },
+      {
+        "language": "gitignore",
+        "loc": 21,
+        "share": 0.00026798361471612876
+      },
+      {
+        "language": "csv",
+        "loc": 15,
+        "share": 0.0001914168676543777
+      },
+      {
+        "language": "text",
+        "loc": 12,
+        "share": 0.00015313349412350216
+      },
+      {
+        "language": "dotenv",
+        "loc": 1,
+        "share": 0.000012761124510291848
+      }
+    ],
+    "contributors": 1,
+    "activeContributors": 1,
+    "commits": 222,
+    "ageDays": 70,
+    "testedFiles": {
+      "sourceFiles": 149,
+      "tested": 76,
+      "untested": 73,
+      "share": 0.5100671140939598,
+      "testFiles": 89
+    },
+    "cycles": 0
+  },
+  "modelAvailability": [
+    {
+      "key": "summary",
+      "label": "Summary",
+      "available": true,
+      "reason": null,
+      "selected": true
+    },
+    {
+      "key": "health",
+      "label": "Health breakdown",
+      "available": true,
+      "reason": null,
+      "selected": true
+    },
+    {
+      "key": "trend",
+      "label": "Trend",
+      "available": false,
+      "reason": "No previous analysis to compare with.",
+      "selected": true
+    },
+    {
+      "key": "hotspots",
+      "label": "Top hotspots",
+      "available": true,
+      "reason": null,
+      "selected": true
+    },
+    {
+      "key": "risks",
+      "label": "Key risks",
+      "available": true,
+      "reason": null,
+      "selected": true
+    },
+    {
+      "key": "quality",
+      "label": "Code quality",
+      "available": true,
+      "reason": null,
+      "selected": true
+    },
+    {
+      "key": "deps",
+      "label": "Dependency health",
+      "available": true,
+      "reason": null,
+      "selected": true
+    },
+    {
+      "key": "secrets",
+      "label": "Secrets",
+      "available": true,
+      "reason": null,
+      "selected": true
+    },
+    {
+      "key": "architecture",
+      "label": "Architecture",
+      "available": true,
+      "reason": null,
+      "selected": true
+    },
+    {
+      "key": "narrative",
+      "label": "AI narrative",
+      "available": false,
+      "reason": "The AI narrative is not generated yet.",
+      "selected": true
+    }
+  ],
+  "timings": {
+    "reportModelMs": [
+      6,
+      6,
+      6,
+      6,
+      7
+    ],
+    "previewToggleMs": [
+      26,
+      29,
+      28,
+      32
+    ],
+    "toggledSection": "health",
+    "exportButtonMs": {
+      "html": 122,
+      "pdf": 255,
+      "md": 110
+    },
+    "exportIpcMs": {
+      "html": [
+        10,
+        8,
+        9
+      ],
+      "pdf": [
+        211,
+        213,
+        250
+      ],
+      "md": [
+        8,
+        9,
+        9
+      ]
+    }
+  },
+  "names": {
+    "defaultUnticked": true,
+    "hidden": {
+      "realNamesInPreview": [],
+      "contributorAliases": 11,
+      "footerSaysHidden": true
+    },
+    "shown": {
+      "realNamesInPreview": [
+        "Jeff 4k"
+      ],
+      "contributorAliases": 1,
+      "footerSaysHidden": false
+    },
+    "shownExport": {
+      "path": "C:\\Users\\Francois\\AppData\\Local\\Temp\\share009-jf\\exports\\names-shown.html",
+      "realNames": [
+        "Jeff 4k"
+      ]
+    }
+  },
+  "previewSections": [
+    "summary",
+    "health",
+    "hotspots",
+    "risks",
+    "quality",
+    "deps",
+    "secrets",
+    "architecture"
+  ],
+  "exports": {
+    "html": {
+      "toast": "Saved C:\\Users\\Francois\\AppData\\Local\\Temp\\share009-jf\\exports\\jefffinance-health-2026-11-21.html",
+      "defaultPath": "C:\\Users\\Francois\\Downloads\\jefffinance-health-2026-11-21.html",
+      "path": "C:\\Users\\Francois\\AppData\\Local\\Temp\\share009-jf\\exports\\jefffinance-health-2026-11-21.html",
+      "exists": true,
+      "bytes": 34074
+    },
+    "pdf": {
+      "toast": "Saved C:\\Users\\Francois\\AppData\\Local\\Temp\\share009-jf\\exports\\jefffinance-health-2026-11-21.pdf",
+      "defaultPath": "C:\\Users\\Francois\\Downloads\\jefffinance-health-2026-11-21.pdf",
+      "path": "C:\\Users\\Francois\\AppData\\Local\\Temp\\share009-jf\\exports\\jefffinance-health-2026-11-21.pdf",
+      "exists": true,
+      "bytes": 101087
+    },
+    "md": {
+      "toast": "Saved C:\\Users\\Francois\\AppData\\Local\\Temp\\share009-jf\\exports\\jefffinance-health-2026-11-21.md",
+      "defaultPath": "C:\\Users\\Francois\\Downloads\\jefffinance-health-2026-11-21.md",
+      "path": "C:\\Users\\Francois\\AppData\\Local\\Temp\\share009-jf\\exports\\jefffinance-health-2026-11-21.md",
+      "exists": true,
+      "bytes": 6487
+    }
+  },
+  "html": {
+    "bytes": 34074,
+    "hasScript": false,
+    "hasEventHandler": false,
+    "externalUrls": [],
+    "fontFamilies": [
+      "system-ui, -apple-system,",
+      "ui-monospace, SFMono-Regular, Menlo, Consolas,"
+    ],
+    "hasFontFace": false,
+    "sections": [
+      "summary",
+      "health",
+      "hotspots",
+      "risks",
+      "quality",
+      "deps",
+      "secrets",
+      "architecture"
+    ],
+    "matchesPreviewExceptFooter": true,
+    "footer": "Generated locally by Ombuto Codebase Insight 0.1.0 on 21 November 2026. Includes: Summary, Health breakdown, Top hotspots, Key risks, Code quality, Dependency health, Secrets, Architecture. Metrics and file paths only, no source code. Contributor names hidden."
+  },
+  "markdown": {
+    "headings": [
+      "Summary",
+      "Health breakdown",
+      "Top hotspots",
+      "Key risks",
+      "Code quality",
+      "Dependency health",
+      "Secrets",
+      "Architecture"
+    ],
+    "links": [
+      "jefffinance-health-2026-11-21.svg"
+    ],
+    "architectureSvg": {
+      "name": "jefffinance-health-2026-11-21.svg",
+      "bytes": 8604,
+      "hasScript": false
+    },
+    "hasExternalUrl": false
+  },
+  "offline": {
+    "html": {
+      "loaded": true,
+      "blockedRequests": [],
+      "title": "jefffinance health report · 21 November 2026"
+    },
+    "mdSvg": {
+      "loaded": true,
+      "blockedRequests": [],
+      "title": "Module graph"
+    },
+    "narrativeHtml": {
+      "loaded": true,
+      "blockedRequests": [],
+      "title": "jefffinance health report · 21 November 2026"
+    }
+  },
+  "badges": [
+    {
+      "id": "health",
+      "value": "79 / 100",
+      "style": "flat",
+      "markdown": "![health: 79 / 100](health.svg)"
+    },
+    {
+      "id": "hotspots",
+      "value": "4 critical",
+      "style": "flat",
+      "markdown": "![hotspots: 4 critical](hotspots.svg)"
+    },
+    {
+      "id": "cycles",
+      "value": "0",
+      "style": "flat",
+      "markdown": "![cycles: 0](cycles.svg)"
+    },
+    {
+      "id": "tested-files",
+      "value": "51%",
+      "style": "flat",
+      "markdown": "![tested files: 51%](tested-files.svg)"
+    }
+  ],
+  "badgeStyles": [
+    {
+      "style": "square",
+      "count": 4
+    },
+    {
+      "style": "large",
+      "count": 4
+    },
+    {
+      "style": "flat",
+      "count": 4
+    }
+  ],
+  "badgeCopy": {
+    "svgStartsWithSvg": true,
+    "svgHasExternalUrl": false,
+    "markdown": "![health: 79 / 100](health.svg)"
+  },
+  "badgeSave": {
+    "toast": "Saved 4 badges to C:\\Users\\Francois\\AppData\\Local\\Temp\\share009-jf\\badges",
+    "folder": "C:\\Users\\Francois\\AppData\\Local\\Temp\\share009-jf\\badges",
+    "files": [
+      "cycles.svg",
+      "health.svg",
+      "hotspots.svg",
+      "tested-files.svg"
+    ],
+    "markdownAfterSave": [
+      "![health: 79 / 100](health.svg)",
+      "![hotspots: 4 critical](hotspots.svg)",
+      "![cycles: 0](cycles.svg)",
+      "![tested files: 51%](tested-files.svg)"
+    ]
+  },
+  "setProvider": {
+    "ok": true,
+    "settings": {
+      "activeProvider": "ollama",
+      "badge": "Local · Ollama",
+      "ollama": {
+        "endpoint": "http://127.0.0.1:11434",
+        "model": "gpt-oss:20b",
+        "remote": false
+      },
+      "cpuOnly": false,
+      "openRouter": {
+        "model": "",
+        "routing": {
+          "sort": "",
+          "allowFallbacks": true,
+          "dataCollection": "deny"
+        },
+        "allowedProviders": []
+      },
+      "direct": {
+        "provider": "anthropic",
+        "model": "",
+        "models": {
+          "anthropic": "",
+          "openai": ""
+        },
+        "askBeforeEachRequest": false
+      },
+      "keys": {
+        "openrouter": false,
+        "anthropic": false,
+        "openai": false
+      }
+    }
+  },
+  "narrative": {
+    "stateBefore": "not-generated",
+    "attempts": [
+      {
+        "attempt": 1,
+        "seconds": 167.3,
+        "state": "not-generated",
+        "toast": "AI narrative failed: The narrative named files or numbers that are not in the report. Try Regenerate, or choose another model.",
+        "exchanges": [
+          {
+            "at": "2026-11-21T21:50:58.099Z",
+            "lastUserMessage": "sion\":\"45.4.1\",\"majorBehind\":20},{\"ecosystem\":\"npm\",\"package\":\"whatwg-url\",\"version\":\"5.0.0\",\"latestVersion\":\"17.3.0\",\"majorBehind\":12},{\"ecosystem\":\"npm\",\"package\":\"commander\",\"version\":\"5.1.0\",\"latestVersion\":\"15.1.0\",\"majorBehind\":10},{\"ecosystem\":\"npm\",\"package\":\"dotenv\",\"version\":\"9.0.2\",\"latestVersion\":\"18.0.10\",\"majorBehind\":9},{\"ecosystem\":\"npm\",\"package\":\"@types/node\",\"version\":\"18.19.123\",\"latestVersion\":\"26.6.6\",\"majorBehind\":8},{\"ecosystem\":\"npm\",\"package\":\"minimatch\",\"version\":\"3.1.2\",\"latestVersion\":\"11.0.9\",\"majorBehind\":8},{\"ecosystem\":\"npm\",\"package\":\"glob\",\"version\":\"7.2.3\",\"latestVersion\":\"14.0.6\",\"majorBehind\":7},{\"ecosystem\":\"npm\",\"package\":\"node-addon-api\",\"version\":\"1.7.2\",\"latestVersion\":\"8.9.2\",\"majorBehind\":7},{\"ecosystem\":\"npm\",\"package\":\"slice-ansi\",\"version\":\"3.0.0\",\"latestVersion\":\"10.0.1\",\"majorBehind\":7}]},\"licenseFlags\":[{\"ecosystem\":\"npm\",\"package\":\"spawn-command\",\"version\":\"0.0.2\",\"license\":null,\"flag\":\"none\"}]},\"secrets\":{\"label\":\"Secrets\",\"total\":0,\"bySeverity\":{\"critical\":0,\"warning\":0},\"byRule\":[],\"pathCount\":0,\"paths\":[]},\"architecture\":{\"label\":\"Architecture\",\"modules\":[\".\",\".claude\",\".jeffcode\",\".jeffcode/codingagents\",\".jeffcode/features\",\".jeffcode/planning\",\".jeffcode/src\",\".jeffcode/templates\",\".vscode\",\"docs\",\"docs/architecture\",\"docs/design\",\"docs/licensing\",\"scripts\",\"src/assets\",\"src/jefffinance\",\"tests\",\"tests/fixtures\",\"text-classifier\"],\"shownModules\":19,\"totalModules\":19,\"truncated\":false,\"note\":null}}}\n\nWrite the summary.",
+            "reply": "**Project Health Overview – 2024‑08‑08**\n\n| Area | Findings | Actionable Take‑aways |\n|------|----------|-----------------------|\n| **Security** | 32 Vulnerabilities (27 High, 4 Moderate, 1 Low). <br> • 23 critical‑severity advisory items in 10 packages, 27 high‑severity items in 25 packages. <br> • No “critical” rating yet, but 27 High‑severity warrants immediate remediation. | • Prioritize `axios`, `electron`, `@xmldom/xmldom`, and `@vue/server-renderer` updates. <br> • Run `npm audit fix` and consider lockfile integrity checks. |\n| **Quality** | 2 warnings: <br> • “Unittest for renderer/utils/dropbox.js” (rank 3). <br> • “Untested hotspot: src/jefffinance/ui/pages/transactions_page.py” (rank 8). | • Add unit tests for the Dropbox helper module. <br> • Create or update tests for the transactions page, especially for functions with high complexity. |\n| **Duplication** | 27 923 duplicated lines (33 % of code). <br> • 439 clusters, 1 872 instances. <br> • Heavy duplication in test files (≈ 134 lines repeated 175 times). | • Extract common utilities (e.g., mock data, helper functions) into shared modules. <br> • Refactor test files to use shared fixtures. |\n| **Dead Code** | 497 unreferenced exports, 21 unimported files. | • Clean up unused modules and re‑export lists to keep the API surface minimal. |\n| **Documentation** | 318 undocumented exports. | • Add JSDoc or TypeScript typings for public APIs. |\n| **Testing** | 73 untested files (49 % of source). <br> • 89 test files cover 149 source files. | • Aim for > 80 % coverage; focus first on high‑risk modules identified above. |\n| **Dependencies** | 405 total packages, 32 with known vulnerabilities. <br> • 282 outdated packages (major lag in ~200). | • Upgrade major libraries (`electron`, `dotenv`, etc.). <br> • Consider using a tool like Renovate or Dependabot to automate updates. |\n| **Licensing** | One package (`spawn-command@0.0.2`) has an undefined license. | • Verify licensing for all third‑party code to avoid compliance issues. |\n\n**Top Priorities**\n\n1. **Security** – fix high‑severity vulnerabilities in `axios`, `electron`, and other core libraries.  \n2. **Test Coverage** – add tests for the Dropbox helper and the transactions page.  \n3. **Duplication** – refactor heavily duplicated test code into shared utilities.  \n4. **Dead Code & Documentation** – prune unused exports and add proper documentation.  \n\nAddressing these areas will significantly improve code safety, maintainability, and test reliability."
+          },
+          {
+            "at": "2026-11-21T21:51:57.423Z",
+            "lastUserMessage": "Your summary used numbers that are not in the report data: 2024, 923, 872, 49, 80, 200. Write the 3-5 sentences again using only file paths, package names and numbers from the report data above.",
+            "reply": "The project has 32 reported vulnerabilities, 27 of them high severity, 4 moderate and 1 low, indicating a significant security risk. Duplication is high, with 27,923 duplicated lines accounting for 33 % of the code, and 439 clusters spanning 1,872 instances. The main immediate risks are the high‑severity issues in packages such as axios, electron, @xmldom/xmldom and @vue/server-renderer, alongside 23 critical advisory items across 10 packages. To reduce risk quickly, prioritize patching those core dependencies, add unit tests for the Dropbox helper in `src/jefffinance/utils/dropbox.js` and the transactions page in `src/jefffinance/ui/pages/transactions_page.py`, and refactor the duplicated test code (134 lines repeated 175 times) while removing 497 unreferenced exports and 21 unimported files. Finally, consider updating the 282 outdated packages and verify licensing for the one package (`spawn-command@0.0.2`) with an undefined license."
+          }
+        ]
+      },
+      {
+        "attempt": 2,
+        "seconds": 228.1,
+        "state": "not-generated",
+        "toast": "AI narrative failed: The narrative named files or numbers that are not in the report. Try Regenerate, or choose another model.",
+        "exchanges": [
+          {
+            "at": "2026-11-21T21:53:47.587Z",
+            "lastUserMessage": "sion\":\"45.4.1\",\"majorBehind\":20},{\"ecosystem\":\"npm\",\"package\":\"whatwg-url\",\"version\":\"5.0.0\",\"latestVersion\":\"17.3.0\",\"majorBehind\":12},{\"ecosystem\":\"npm\",\"package\":\"commander\",\"version\":\"5.1.0\",\"latestVersion\":\"15.1.0\",\"majorBehind\":10},{\"ecosystem\":\"npm\",\"package\":\"dotenv\",\"version\":\"9.0.2\",\"latestVersion\":\"18.0.10\",\"majorBehind\":9},{\"ecosystem\":\"npm\",\"package\":\"@types/node\",\"version\":\"18.19.123\",\"latestVersion\":\"26.6.6\",\"majorBehind\":8},{\"ecosystem\":\"npm\",\"package\":\"minimatch\",\"version\":\"3.1.2\",\"latestVersion\":\"11.0.9\",\"majorBehind\":8},{\"ecosystem\":\"npm\",\"package\":\"glob\",\"version\":\"7.2.3\",\"latestVersion\":\"14.0.6\",\"majorBehind\":7},{\"ecosystem\":\"npm\",\"package\":\"node-addon-api\",\"version\":\"1.7.2\",\"latestVersion\":\"8.9.2\",\"majorBehind\":7},{\"ecosystem\":\"npm\",\"package\":\"slice-ansi\",\"version\":\"3.0.0\",\"latestVersion\":\"10.0.1\",\"majorBehind\":7}]},\"licenseFlags\":[{\"ecosystem\":\"npm\",\"package\":\"spawn-command\",\"version\":\"0.0.2\",\"license\":null,\"flag\":\"none\"}]},\"secrets\":{\"label\":\"Secrets\",\"total\":0,\"bySeverity\":{\"critical\":0,\"warning\":0},\"byRule\":[],\"pathCount\":0,\"paths\":[]},\"architecture\":{\"label\":\"Architecture\",\"modules\":[\".\",\".claude\",\".jeffcode\",\".jeffcode/codingagents\",\".jeffcode/features\",\".jeffcode/planning\",\".jeffcode/src\",\".jeffcode/templates\",\".vscode\",\"docs\",\"docs/architecture\",\"docs/design\",\"docs/licensing\",\"scripts\",\"src/assets\",\"src/jefffinance\",\"tests\",\"tests/fixtures\",\"text-classifier\"],\"shownModules\":19,\"totalModules\":19,\"truncated\":false,\"note\":null}}}\n\nWrite the summary.",
+            "reply": "**Project Health Snapshot**\n\n| Category | Metric | Value |\n|----------|--------|-------|\n| **Dependencies** | Total packages | 405 (24 direct, 381 transitive) |\n| | Vulnerable packages | 32 (27 high, 4 moderate, 1 low) |\n| | Out‑of‑date packages | 282 (202 major‑behind) |\n| | Directly vulnerable | electron, axios, @vue/server‑renderer, @xmldom/xmldom, etc. |\n| **Code Quality** | Smells (warnings) | 2 |\n| | Duplicated lines | 27 963 (≈34 % of code) |\n| | Dead code | 497 files; 465 unreferenced exports; 21 unimported files |\n| | TODOs | 1, >30 days old |\n| | Undocumented exports | 318 |\n| **Testing** | Source files | 149 |\n| | Test files | 89 |\n| | Untested files | 73 (≈49 %) |\n| | Untested hotspot | `transactions_page.py` (high complexity, no tests) |\n\n---\n\n### 1. Security\n\n- **32 vulnerable packages** – the majority are **high‑severity** (`electron`, `axios`, `@vue/server-renderer`, `@xmldom/xmldom`).  \n- **282 packages are out of date**, with 202 packages significantly behind their latest release.  \n- **Action priority**:  \n  1. **Upgrade the most critical dependencies** (Electron, Axios, Vue server renderer) to the latest patched versions.  \n  2. Run a full dependency audit and patch or remove all high‑severity vulnerabilities.  \n  3. Add a CI step to flag any new vulnerability automatically.\n\n### 2. Code Duplication & Maintainability\n\n- **27 963 duplicated lines** across 439 clusters – roughly a third of the code base.  \n- Several “Duplicated lines” warnings in the **top‑10 issue list** (e.g., `account_service.test.js`, `about_page.test.js`, etc.) show repeated test logic.  \n- **Recommendation**:  \n  - Identify shared logic (e.g., test helpers, DTOs, validation utilities) and move them into dedicated modules.  \n  - Refactor large functions with high cyclomatic complexity (e.g., `dropbox.js` – 78 complexity) into smaller, composable pieces.\n\n### 3. Dead Code & Unused Exports\n\n- **497 dead code items** – many unused imports, modules, and private functions.  \n- **465 unreferenced exports** hint at legacy API surface that is no longer in use.  \n- **Recommendation**: Perform a clean‑up pass: delete or refactor unused modules, and document any intentional public exports.\n\n### 4. Testing Coverage\n\n- **49 % of source files are untested** – a significant risk area for regressions.  \n- **`transactions_page.py`** is identified as a hotspot (complexity 236) but lacks tests.  \n- **Recommendation**:  \n  - Prioritize writing unit tests for high‑complexity modules.  \n  - Use coverage tools to target the remaining 73 files.  \n  - Introduce integration tests for critical paths that interact with external services (e.g., Dropbox integration).\n\n### 5. Overall Action Plan\n\n| Step | Target | Time‑frame |\n|------|--------|------------|\n| 1 | **Fix security vulnerabilities** – upgrade, patch, audit | 1–2 weeks |\n| 2 | **Reduce duplication** – refactor shared logic | 2–4 weeks |\n| 3 | **Clean dead code** – remove unused exports/modules | 1–2 weeks |\n| 4 | **Improve test coverage** – add tests for hotspots and missing files | 3–6 weeks |\n| 5 | **Add CI checks** – dependency health, duplication, coverage | Ongoing |\n\nAddressing these high‑impact areas will significantly improve the codebase’s reliability, maintainability, and security posture."
+          },
+          {
+            "at": "2026-11-21T21:55:33.910Z",
+            "lastUserMessage": "Your summary named files that are not in the report data: exports/modules, account_service.test.js, about_page.test.js. Your summary used numbers that are not in the report data: 963, 49. Write the 3-5 sentences again using only file paths, package names and numbers from the report data above.",
+            "reply": "The codebase contains 405 total packages, of which 32 are vulnerable (27 high, 4 moderate, 1 low) and 282 are out of date (202 major‑behind), while the test suite covers only 89 of 149 source files, leaving 73 (49 %) untested. Duplicated logic spans 27 963 lines across 439 clusters, with explicit warnings in account_service.js and about_page.js, and a high‑complexity hotspot, transactions_page.py, currently missing tests. The most pressing actions are to upgrade the four directly vulnerable packages—electron, axios, @vue/server-renderer, @xmldom/xmldom—patch all high‑severity issues, refactor the duplicated sections in account_service.js and about_page.js, and add unit tests for the transactions_page.py hotspot. Simultaneously, cleaning the 497 dead code files and the 465 unreferenced exports will reduce maintenance overhead and improve overall reliability."
+          }
+        ]
+      },
+      {
+        "attempt": 3,
+        "seconds": 88.3,
+        "state": "ready",
+        "toast": null,
+        "exchanges": [
+          {
+            "at": "2026-11-21T21:57:38.692Z",
+            "lastUserMessage": "sion\":\"45.4.1\",\"majorBehind\":20},{\"ecosystem\":\"npm\",\"package\":\"whatwg-url\",\"version\":\"5.0.0\",\"latestVersion\":\"17.3.0\",\"majorBehind\":12},{\"ecosystem\":\"npm\",\"package\":\"commander\",\"version\":\"5.1.0\",\"latestVersion\":\"15.1.0\",\"majorBehind\":10},{\"ecosystem\":\"npm\",\"package\":\"dotenv\",\"version\":\"9.0.2\",\"latestVersion\":\"18.0.10\",\"majorBehind\":9},{\"ecosystem\":\"npm\",\"package\":\"@types/node\",\"version\":\"18.19.123\",\"latestVersion\":\"26.6.6\",\"majorBehind\":8},{\"ecosystem\":\"npm\",\"package\":\"minimatch\",\"version\":\"3.1.2\",\"latestVersion\":\"11.0.9\",\"majorBehind\":8},{\"ecosystem\":\"npm\",\"package\":\"glob\",\"version\":\"7.2.3\",\"latestVersion\":\"14.0.6\",\"majorBehind\":7},{\"ecosystem\":\"npm\",\"package\":\"node-addon-api\",\"version\":\"1.7.2\",\"latestVersion\":\"8.9.2\",\"majorBehind\":7},{\"ecosystem\":\"npm\",\"package\":\"slice-ansi\",\"version\":\"3.0.0\",\"latestVersion\":\"10.0.1\",\"majorBehind\":7}]},\"licenseFlags\":[{\"ecosystem\":\"npm\",\"package\":\"spawn-command\",\"version\":\"0.0.2\",\"license\":null,\"flag\":\"none\"}]},\"secrets\":{\"label\":\"Secrets\",\"total\":0,\"bySeverity\":{\"critical\":0,\"warning\":0},\"byRule\":[],\"pathCount\":0,\"paths\":[]},\"architecture\":{\"label\":\"Architecture\",\"modules\":[\".\",\".claude\",\".jeffcode\",\".jeffcode/codingagents\",\".jeffcode/features\",\".jeffcode/planning\",\".jeffcode/src\",\".jeffcode/templates\",\".vscode\",\"docs\",\"docs/architecture\",\"docs/design\",\"docs/licensing\",\"scripts\",\"src/assets\",\"src/jefffinance\",\"tests\",\"tests/fixtures\",\"text-classifier\"],\"shownModules\":19,\"totalModules\":19,\"truncated\":false,\"note\":null}}}\n\nWrite the summary.",
+            "reply": "**What’s this repo about?**  \nIt’s a project that helps a person called Jeff keep track of his money. The code is written in Python and JavaScript, and the user can see his bank balances and budgets in a nice window made with Electron. There are also helper tools to generate a spreadsheet and a mock‑up of the UI.\n\n**How is it built?**  \n- **Python**: contains the logic for calculating balances, budgets, and generating reports.  \n- **JavaScript (Vue, Electron)**: powers the front‑end window and lets users click buttons to update their data.  \n- **Tests**: most of the Python functions have unit tests, but a few files have no tests at all.  \n- **Docs**: the README explains how to run it, and there are a few design notes that show how the project grew.\n\n**What’s missing or could be better?**  \n- Lots of copy‑and‑paste code – over 27,000 lines of the same code appear in many files. That makes bugs easy to miss because you might fix it in one place but not all.  \n- A few parts of the UI (like the transactions page) don’t have tests.  \n- There are some old or insecure npm packages that should be updated.  \n- Some parts of the code that are never used or imported could be removed.\n\n**Overall**  \nJeff’s Finance Manager is a working personal‑budget tool with both a web‑style front end and a back‑end script. It has good test coverage in many places, but you’d want to clean up the duplicate code and add tests for the remaining parts before shipping it to production."
+          },
+          {
+            "at": "2026-11-21T21:58:37.900Z",
+            "lastUserMessage": "Your summary used numbers that are not in the report data: 27,000. Write the 3-5 sentences again using only file paths, package names and numbers from the report data above.",
+            "reply": "I’m sorry, but I don’t have the report data in front of me. Could you paste the relevant parts of the report so I can write the summary using only the facts that are present?"
+          }
+        ]
+      }
+    ],
+    "sawGenerating": true,
+    "stateAfter": "ready",
+    "row": "✦ AI NARRATIVE\nReady · ollama · gpt-oss:20b\nRegenerate",
+    "provider": "ollama",
+    "model": "gpt-oss:20b",
+    "chatRequestsForGenerate": 6,
+    "previewHasSection": true,
+    "previewMarkedAiWritten": true,
+    "text": "AI narrative ✦ AI-written I’m sorry, but I don’t have the report data in front of me. Could you paste the relevant parts of the report so I can write the summary using only the facts that are present? Written by ollama · gpt-oss:20b from the report metrics only, never from source code. Check it against the figures below.",
+    "reuse": {
+      "generateReused": true,
+      "chatRequestsDuringReuse": 0,
+      "htmlHasNarrative": true,
+      "mdHasNarrative": true,
+      "sameTextInHtml": true,
+      "stateAfterReopen": "ready",
+      "exports": {
+        "html": "C:\\Users\\Francois\\AppData\\Local\\Temp\\share009-jf\\exports\\with-narrative.html",
+        "md": "C:\\Users\\Francois\\AppData\\Local\\Temp\\share009-jf\\exports\\with-narrative.md",
+        "pdf": "C:\\Users\\Francois\\AppData\\Local\\Temp\\share009-jf\\exports\\with-narrative.pdf"
+      }
+    }
+  },
+  "checks": {
+    "noPrototypeBanner": true,
+    "previewUnder1s": true,
+    "exportsUnder5s": true,
+    "defaultFileNames": true,
+    "allExportsWritten": true,
+    "htmlMatchesPreview": true,
+    "mdHeadingsMatchPreview": true,
+    "htmlSelfContained": true,
+    "htmlOpensOffline": true,
+    "namesHiddenByDefault": true,
+    "namesShownWhenTicked": true,
+    "badgesSaved": true,
+    "badgeCopyWorks": true,
+    "narrativeReady": true,
+    "narrativeReused": true
+  },
+  "gitStatusAfter": " M src/jefffinance/import/qif_parser.py\n M src/jefffinance/ui/date_format.py\n M src/jefffinance/ui/dialogs/import_review_dialog.py\n M src/jefffinance/ui/widgets/progress_bar.py\n M tests/test_qif_parser.py\n",
+  "repoUnchanged": true,
+  "appPids": [
+    {
+      "pid": 9964,
+      "type": "Browser"
+    },
+    {
+      "pid": 31500,
+      "type": "GPU"
+    },
+    {
+      "pid": 13228,
+      "type": "Utility"
+    },
+    {
+      "pid": 1252,
+      "type": "Tab"
+    },
+    {
+      "pid": 37096,
+      "type": "Tab"
+    },
+    {
+      "pid": 32284,
+      "type": "Tab"
+    }
+  ]
+}

@@ -401,8 +401,9 @@ describe('OverviewView', () => {
     await share.trigger('click');
     expect(store.state.screen).toBe('report');
     wrapper.unmount();
+    // Share Report is on real data since SHARE-007 (epic 22): no prototype banner.
     const report = mountView(ReportView).wrapper;
-    expect(report.findAll('.om-prototype-banner')).toHaveLength(1);
+    expect(report.findAll('.om-prototype-banner')).toHaveLength(0);
     report.unmount();
   });
 

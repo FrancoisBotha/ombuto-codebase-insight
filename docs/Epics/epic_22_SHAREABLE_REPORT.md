@@ -1,9 +1,9 @@
 # Epic 22: Shareable Health Report & README Badges
 
-Status: TICKETS
+Status: DONE (verified in the running app on jefffinance and LibreChat, SHARE-009, 2026-11-22; open AI narrative defects in §14)
 Owner: human
 Created: 2026-11-21
-Last Updated: 2026-11-21
+Last Updated: 2026-11-22
 Depends On: epic_05_OVERVIEW_AND_HEALTH_SCORE, epic_14_FAST_REANALYSIS_AND_TRENDS, epic_17_COMPUTED_DIAGRAMS
 
 ---
@@ -202,17 +202,64 @@ main risks.
   cancel plumbing.
 
 ## 9. Acceptance Criteria
-- [ ] The application builds and runs. Share Report shows jefffinance's
+- [x] The application builds and runs. Share Report shows jefffinance's
       real data with no prototype banner.
-- [ ] HTML, PDF and Markdown exports open correctly with the network off,
+      *Evidence (SHARE-009, §14):* `npm run build` succeeds. In the app,
+      jefffinance (`788b35a`) showed 341 files, 81,881 lines, score 79.1 and
+      8 selectable sections. Trend was disabled ("No previous analysis to
+      compare with."), and so was the AI narrative until a provider was
+      set. There was no prototype banner. LibreChat (`0003496`) showed
+      4,860 files and score 51.6.
+- [x] HTML, PDF and Markdown exports open correctly with the network off,
       and their sections match the preview.
-- [ ] Contributor names are hidden unless the checkbox is ticked. The
+      *Evidence (§14):* on both repos, each header button saved
+      `<repo>-health-<date>.<ext>` (default folder Downloads).
+      - The exported HTML equals the preview `srcdoc` apart from the
+        footer's timestamp, with the same 8 sections. The Markdown has the
+        same 8 `##` headings and links to a local `.svg`.
+      - With network emulation offline and every other request cancelled,
+        the HTML and the SVG loaded with **0** requests. The HTML has no
+        `<script>`, no `on*=`, no external URL and no `@font-face`.
+      - The PDFs are A4 with no links: 6 pages for jefffinance, 9 for
+        LibreChat. Their pagination was checked page by page.
+- [x] Contributor names are hidden unless the checkbox is ticked. The
       canary test (NFR-044) passes.
-- [ ] Badges show real values, copy as SVG and Markdown, and save to a
+      *Evidence (§14):* the box is unticked by default.
+      - The preview had no real author name: 11 "Contributor …" on
+        jefffinance and 21 on LibreChat.
+      - Ticked, "Jeff 4k" / "Danny Avila" appeared and the footer no longer
+        said names were hidden. Unticked, they were gone again.
+      - `tests/unit/main/report/reportCanary.test.js`: 4 passed.
+- [x] Badges show real values, copy as SVG and Markdown, and save to a
       chosen folder. Nothing is written into the repo.
-- [ ] With an embedded or Ollama provider the AI narrative generates, is
+      *Evidence (§14):*
+      - jefffinance: health 79 / 100, hotspots 4 critical, cycles 0,
+        tested files 51%. LibreChat: 52 / 100, 10 critical, 4, 51%.
+      - In all three styles, Copy SVG put an `<svg>` with no external URL
+        on the clipboard, and Copy Markdown put
+        `![health: 79 / 100](health.svg)`.
+      - Save badges… wrote 4 SVGs to a folder outside the repo.
+      - `git status --porcelain --untracked-files=all` was the same before
+        and after each run, on both repos.
+- [x] With an embedded or Ollama provider the AI narrative generates, is
       marked AI-written, and is reused on the next export.
-- [ ] `npx vitest run` passes, including `tests/unit/schema.test.js`.
+      *Evidence (§14):* Ollama `gpt-oss:20b` on jefffinance (Summary,
+      Health breakdown and Top hotspots) wrote a correct 4-sentence
+      narrative.
+      - It is marked "✦ AI-written", and the row read "Ready · ollama ·
+        gpt-oss:20b".
+      - Generating again without Regenerate returned `reused: true`. The
+        HTML, Markdown and PDF exports and the reopened screen used the
+        stored text, with **0** model requests.
+      - **Caveat:** with the full default section set the prompt overflows
+        Ollama's 4,096-token context. The stored "narrative" was then a
+        refusal; see defects N1–N3 in §14.
+- [x] `npx vitest run` passes, including `tests/unit/schema.test.js`.
+      *Evidence (§14):* every epic 22 test passes, including
+      `schema.test.js` and the canary test. SHARE-009 fixed the 2 full-suite
+      failures caused by this epic (stale Share Report help and a stale
+      Overview test). The full suite still has 43 failures in 10 files
+      outside this epic, listed in §14.
 
 ## 10. Risks & Unknowns
 - `printToPDF` pagination: long risk lists may split badly. Use CSS
@@ -244,3 +291,172 @@ main risks.
 Tickets: SHARE-001 to SHARE-009 (backlog). The report model comes first,
 then the renderers and badges, then export, the AI narrative, the
 screen and the closeout.
+
+## 14. Closeout (SHARE-009)
+SHARE-009 ran on 2026-11-22 on Windows 11, with Node 24.22.3, Electron 45.3.2
+and Ollama on `127.0.0.1:11434`. HEAD was `3bd4c30`. The driver, the PDF
+checker, screenshots, PDF page renders and full results are in
+`docs/ScratchPad/share-009-app-check/` (`README.md`, `*/results.json`).
+
+### The run in the app
+- **Launch:** `drive.mjs` loads `src/main/main.js` in Electron, with the
+  renderer built by `npm run build`.
+  - It uses a userData folder in `%TEMP%`, so the user's own settings
+    weren't touched.
+  - It answers the folder and save dialogs with folders in `%TEMP%`, and
+    records the default path the app proposed.
+  - It records every Ollama request. The UI is driven through the real
+    buttons.
+- **Repos:**
+  - **jefffinance** `788b35a`: 341 analysed files, 81,881 lines, 222
+    commits, 1 author. Analysed in 149 s.
+  - **LibreChat** `0003496`: 4,860 analysed files, 1,204,911 lines, 5,417
+    commits, 439 contributors. Analysed in 416 s.
+- **Export:** HTML, PDF and Markdown from the header buttons. Each repeated 3
+  more times through `report:export`.
+  - The default name was `<repo>-health-2026-11-21.<ext>` in Downloads.
+  - Exported HTML = preview `srcdoc` except the footer timestamp. Markdown
+    `##` headings = the preview's sections.
+- **Offline (NFR-045):** the exported HTML and the Markdown's architecture SVG
+  were loaded from `file://` in a window with
+  `session.enableNetworkEmulation({ offline: true })`, and every request
+  other than the file itself was cancelled and recorded. **0 requests** on
+  both repos.
+  - The HTML has no `<script>`, `on*=` handler, external `src`/`href`/CSS
+    URL or `@font-face`. Fonts are the `system-ui` and `ui-monospace`
+    stacks.
+  - The PDFs have no link annotations. pymupdf read and rendered them with
+    no network.
+- **PDF pagination (LibreChat, 9 A4 pages):**
+  - Each section starts at the top of a page. Summary, AI narrative and
+    Health breakdown share page 1.
+  - The long licence and secret-path tables continue on pages 6 and 8 with
+    the header row repeated, and no row is split.
+  - Architecture shows "20 modules shown of 58" with its note. The footer
+    is on page 9.
+  - jefffinance: 6 pages, the same layout.
+  - **Cosmetic:** in Key risks, the narrow Category column breaks
+    "complexity" mid-word.
+- **Names (FR-152):** "Include contributor names" is unticked by default.
+  - Unticked, the preview had no real author name (11 / 21 "Contributor …"
+    labels), and the footer said "Contributor names hidden."
+  - Ticked, "Jeff 4k" / "Danny Avila" appeared, in the preview and in an
+    HTML export, and the footer no longer said names were hidden.
+  - Canary test `tests/unit/main/report/reportCanary.test.js`: 4 passed.
+- **Badges (FR-155):**
+  - jefffinance: health 79 / 100, hotspots 4 critical, cycles 0, tested
+    files 51%. LibreChat: 52 / 100, 10 critical, 4, 51%.
+  - Flat, Square and Large each drew 4 badges.
+  - Copy SVG gave an `<svg>` with no external URL, and Copy Markdown
+    gave `![health: 79 / 100](health.svg)`.
+  - Save badges… wrote `health.svg`, `hotspots.svg`, `cycles.svg` and
+    `tested-files.svg` to a `%TEMP%` folder. The toast named the folder.
+- **Nothing written into the repos (NFR-001):**
+  `git status --porcelain --untracked-files=all` was the same before and
+  after every run. LibreChat was clean. jefffinance had 5 modified files
+  from before the check, still the same afterwards.
+- **AI narrative (FR-154), Ollama `gpt-oss:20b`:**
+  - **Summary, Health breakdown and Top hotspots, on jefffinance:**
+    - **Generation:** the prompt was 7.3 KB, `prompt_eval_count` 1,956. The
+      first reply was correct but rejected (defect N2). The retry was
+      stored after 156.8 s.
+    - **Stored text:** "The jefffinance repository on main has 341 files
+      and 81881 LOC … overall health score is 79.1 (FAIR) … 76 of 149
+      source files are tested. The highest hotspot is
+      .jeffcode/src/src/main/scheduler.js … complexity of 921, all owned
+      by Contributor A." Every figure is in the report. It is marked
+      "✦ AI-written", and the row read "Ready · ollama · gpt-oss:20b".
+    - **Reuse:** `generate` without `regenerate` returned `reused: true`.
+      Exports in all three formats contained the stored text, and
+      reopening the screen showed it ready. 0 Ollama requests.
+  - **The default section set, on both repos:** the prompt is ≈21 KB of
+    JSON, more than the 4,096-token `num_ctx`. Ollama truncated it
+    (`prompt_eval_count` 2,050), dropping the instructions.
+    - The model answered with tables and invented facts (LibreChat "built
+      with Astro", "test coverage 81%").
+    - Validation rejected the first two runs. The third run stored a
+      refusal, "I'm sorry, but I don't have the report data…", shown and
+      exported as "✦ AI-written". Reuse then worked as above.
+- **Processes:** each run started one Electron app, and `app.exit(0)` ended
+  it. Every PID it owned was confirmed gone by PID with `tasklist`. For
+  example, jefffinance had 9964, 31500, 13228, 1252, 37096 and 32284, and
+  LibreChat had 36112, 14280, 30892, 14420, 8772, 1620 and 36592; the rest
+  are in `results.json`. No process had to be killed. The 8 other
+  `electron.exe` processes that appeared during the check belong to the
+  `ombutocode` app and the MDPRV-004 worktree. They were left alone.
+
+### NFR-046 timings
+Tested-on sizes: jefffinance, 341 files and 81,881 lines (the NFR's
+reference size), and LibreChat, 4,860 files and 1,204,911 lines.
+
+| Measure | jefffinance | LibreChat | Target |
+|---|---|---|---|
+| `report:model` (5 runs) | 5–8 ms | 63–86 ms | — |
+| Preview: section toggle → new preview (4 runs) | 20–32 ms | 144–156 ms | < 1 s |
+| HTML export, click → "Saved" toast | 124 ms | 201 ms | < 5 s |
+| PDF export, click → toast | 250 ms | 455 ms | < 5 s |
+| Markdown export, click → toast | 110 ms | 204 ms | < 5 s |
+| `report:export` HTML / PDF / MD (3 runs each) | 7–11 / 201–216 / 8 ms | 67–92 / 278–302 / 73–78 ms | < 5 s |
+
+Both targets are met with a wide margin, even on LibreChat.
+
+### Docs
+- `src/shared/help/screens/report.md` still described the prototype: sample
+  data, buttons that only show a message, and badges in `.insight/badges/`.
+  It is rewritten for the real screen: sections and their reasons, export
+  and offline use, names, the narrative states and reuse, and badges saved
+  only to a chosen folder.
+- `tests/unit/renderer/OverviewView.test.js` expected Share Report to still
+  show the prototype banner. It now expects none, as §9 requires.
+
+### Full suite
+After those two fixes, `npx vitest run` gives 5,580 passed, 1 skipped and
+**43 failed in 10 files, all outside this epic**. They fail the same way
+when run alone, except the duplication timing test, which passes alone:
+- `QualityView.test.js` (28) and `QualityView.kept.test.js` (6): epic 24.
+- `prototypeBannerPlacement.test.js` ("Quality view") and
+  `stateTestApiEntryPoints.test.js` (Code Quality → Test map): both in the
+  Quality view.
+- `qualityQueries.duplication.test.js`: the NFR-047 timing, under load
+  only.
+- `aiBoundary.test.js`: `ai_code_map` named in `src/shared/db/insightDb.js`
+  (epic 26).
+- `askAgain.test.js`: `SCHEMA_VERSION` is 29, but the test expects 13.
+- `languageByExtension.test.js`: a vendored grammar has no extension
+  mapping.
+- `extractBlame.test.js`: a stage is `skipped` where the test expects
+  `done`.
+- `tests/integration/incrementalEquivalence.test.js` (2).
+
+### Defects found (not fixed here; to be filed)
+- **N1. The narrative prompt isn't sized to the provider's context.** The
+  prompt is the whole report model as JSON, ≈21 KB with the default
+  sections, which overflows Ollama's 4,096-token `num_ctx`. Ollama keeps
+  only the end, so the instructions are lost. The prompt should be fitted
+  to the context, as ASK-011 did for Ask (FR-154).
+- **N2. The validator rejects correct numbers with space separators.**
+  `NUMBER_RE` reads "27 923" or "81 881" (space or narrow no-break space as
+  the thousands separator) as two numbers, "27" and "923". It rejected
+  correct narratives on both repos.
+- **N3. The validator accepts a refusal.** A reply with no number and no
+  path passes, so "I'm sorry, but I don't have the report data…" was stored
+  and exported as an "✦ AI-written" narrative. It should also check the
+  3–5 sentence shape and reject refusals.
+- **N4 (cosmetic).** The Key risks Category column breaks "complexity"
+  mid-word at A4 width.
+- **Note:** dates in the file name and footer are UTC by design
+  (`formatReportDate`). Before 11:00 in AEDT, a report is therefore dated
+  the previous day.
+
+### Requirement statuses
+- **DONE:** FR-151, FR-152, FR-153, FR-155, NFR-044, NFR-045 and NFR-046.
+- **IMPLEMENTED:** FR-154. Everything it asks for works in the app:
+  written from report data only, marked AI-written, stored per commit and
+  section set, reusable, regenerable, and unavailable with a reason.
+  Defects N1–N3 mean that with the default sections and Ollama's 4,096-token
+  context it can store text that isn't a narrative. It moves to DONE when
+  those are fixed.
+
+### Code map
+There is no code map in this project (`docs/Code Map/` doesn't exist), so
+nothing was regenerated.

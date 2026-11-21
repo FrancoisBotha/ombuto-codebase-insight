@@ -1,0 +1,68 @@
+{
+  "pages": 6,
+  "pageSizePt": [
+    596,
+    843
+  ],
+  "externalLinks": 0,
+  "perPage": [
+    {
+      "page": 1,
+      "headings": [
+        "Summary",
+        "Health breakdown",
+        "Secrets",
+        "AI narrative"
+      ],
+      "externalLinks": [],
+      "firstLine": "CODEBASE HEALTH REPORT",
+      "lastLine": "17%"
+    },
+    {
+      "page": 2,
+      "headings": [
+        "Top hotspots"
+      ],
+      "externalLinks": [],
+      "firstLine": "TOP HOTSPOTS",
+      "lastLine": "Showing 10 of 337 hotspots."
+    },
+    {
+      "page": 3,
+      "headings": [
+        "Key risks"
+      ],
+      "externalLinks": [],
+      "firstLine": "KEY RISKS",
+      "lastLine": "_.py"
+    },
+    {
+      "page": 4,
+      "headings": [
+        "Code quality"
+      ],
+      "externalLinks": [],
+      "firstLine": "CODE QUALITY",
+      "lastLine": "73 of 149"
+    },
+    {
+      "page": 5,
+      "headings": [
+        "Dependency health",
+        "Secrets"
+      ],
+      "externalLinks": [],
+      "firstLine": "DEPENDENCY HEALTH",
+      "lastLine": "Rules and file paths only: secret values, previews and line content are never included."
+    },
+    {
+      "page": 6,
+      "headings": [
+        "Architecture"
+      ],
+      "externalLinks": [],
+      "firstLine": "ARCHITECTURE",
+      "lastLine": "written."
+    }
+  ]
+}

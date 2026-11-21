@@ -1,0 +1,655 @@
+{
+  "repo": "C:/dev/repos/LibreChat",
+  "electronMainPid": 36112,
+  "gitStatusBefore": "",
+  "rendererPid": 14420,
+  "footer": "Analysed 6m ago · 0003496",
+  "analysisSeconds": 416,
+  "screen": {
+    "prototypeBanner": false,
+    "exportButtons": [
+      "html",
+      "pdf",
+      "md"
+    ],
+    "sections": [
+      {
+        "key": "summary",
+        "checked": true,
+        "disabled": false,
+        "reason": null
+      },
+      {
+        "key": "health",
+        "checked": true,
+        "disabled": false,
+        "reason": null
+      },
+      {
+        "key": "trend",
+        "checked": false,
+        "disabled": true,
+        "reason": "No previous analysis to compare with."
+      },
+      {
+        "key": "hotspots",
+        "checked": true,
+        "disabled": false,
+        "reason": null
+      },
+      {
+        "key": "risks",
+        "checked": true,
+        "disabled": false,
+        "reason": null
+      },
+      {
+        "key": "quality",
+        "checked": true,
+        "disabled": false,
+        "reason": null
+      },
+      {
+        "key": "deps",
+        "checked": true,
+        "disabled": false,
+        "reason": null
+      },
+      {
+        "key": "secrets",
+        "checked": true,
+        "disabled": false,
+        "reason": null
+      },
+      {
+        "key": "architecture",
+        "checked": true,
+        "disabled": false,
+        "reason": null
+      },
+      {
+        "key": "narrative",
+        "checked": false,
+        "disabled": true,
+        "reason": "No AI provider is set up. Choose one in Settings → LLM Provider to add an AI narrative."
+      }
+    ],
+    "narrativeState": "unavailable",
+    "narrativeText": "✦ AI NARRATIVE\nUnavailable: No AI provider is set up. Choose one in Settings → LLM Provider to add an AI narrative.",
+    "namesChecked": false
+  },
+  "settingsAtOpen": {
+    "sections": [
+      "summary",
+      "health",
+      "trend",
+      "hotspots",
+      "risks",
+      "quality",
+      "deps",
+      "secrets",
+      "architecture"
+    ],
+    "includeNames": false
+  },
+  "modelSummary": {
+    "key": "summary",
+    "label": "Summary",
+    "available": true,
+    "reason": null,
+    "repoName": "LibreChat",
+    "branch": "main",
+    "commitSha": "000349681e4d80b7c7d2fc4a1f6b68f775bc943d",
+    "shortSha": "0003496",
+    "analysedAt": 1795298384,
+    "committedAt": 1788567418,
+    "generatedAt": 1795298384,
+    "files": 4860,
+    "loc": 1204911,
+    "languages": [
+      {
+        "language": "typescript",
+        "loc": 697939,
+        "share": 0.5830170175655492
+      },
+      {
+        "language": "javascript",
+        "loc": 197390,
+        "share": 0.1648879473668383
+      },
+      {
+        "language": "tsx",
+        "loc": 182441,
+        "share": 0.15240043571383224
+      },
+      {
+        "language": "json",
+        "loc": 99990,
+        "share": 0.08352574019560344
+      },
+      {
+        "language": "yaml",
+        "loc": 6505,
+        "share": 0.005433892789002904
+      },
+      {
+        "language": "markdown",
+        "loc": 4737,
+        "share": 0.003957010014067141
+      },
+      {
+        "language": "go",
+        "loc": 2830,
+        "share": 0.002364014849020479
+      },
+      {
+        "language": "css",
+        "loc": 2604,
+        "share": 0.0021752277974732607
+      },
+      {
+        "language": "shell",
+        "loc": 1327,
+        "share": 0.0011084974221378713
+      },
+      {
+        "language": "text",
+        "loc": 561,
+        "share": 0.00046862626512384766
+      },
+      {
+        "language": "html",
+        "loc": 201,
+        "share": 0.0001679035281459775
+      },
+      {
+        "language": "xml",
+        "loc": 199,
+        "share": 0.00016623284627387822
+      },
+      {
+        "language": "gitignore",
+        "loc": 154,
+        "share": 0.00012864250415164444
+      },
+      {
+        "language": "ini",
+        "loc": 123,
+        "share": 0.00010274693513410563
+      },
+      {
+        "language": "dockerfile",
+        "loc": 67,
+        "share": 0.000055967842715325834
+      },
+      {
+        "language": "python",
+        "loc": 46,
+        "share": 0.00003842568305828341
+      },
+      {
+        "language": "gitattributes",
+        "loc": 2,
+        "share": 0.0000016706818720992787
+      }
+    ],
+    "contributors": 439,
+    "activeContributors": 63,
+    "commits": 5417,
+    "ageDays": 1415,
+    "testedFiles": {
+      "sourceFiles": 2908,
+      "tested": 1474,
+      "untested": 1434,
+      "share": 0.5068775790921596,
+      "testFiles": 1642
+    },
+    "cycles": 4
+  },
+  "modelAvailability": [
+    {
+      "key": "summary",
+      "label": "Summary",
+      "available": true,
+      "reason": null,
+      "selected": true
+    },
+    {
+      "key": "health",
+      "label": "Health breakdown",
+      "available": true,
+      "reason": null,
+      "selected": true
+    },
+    {
+      "key": "trend",
+      "label": "Trend",
+      "available": false,
+      "reason": "No previous analysis to compare with.",
+      "selected": true
+    },
+    {
+      "key": "hotspots",
+      "label": "Top hotspots",
+      "available": true,
+      "reason": null,
+      "selected": true
+    },
+    {
+      "key": "risks",
+      "label": "Key risks",
+      "available": true,
+      "reason": null,
+      "selected": true
+    },
+    {
+      "key": "quality",
+      "label": "Code quality",
+      "available": true,
+      "reason": null,
+      "selected": true
+    },
+    {
+      "key": "deps",
+      "label": "Dependency health",
+      "available": true,
+      "reason": null,
+      "selected": true
+    },
+    {
+      "key": "secrets",
+      "label": "Secrets",
+      "available": true,
+      "reason": null,
+      "selected": true
+    },
+    {
+      "key": "architecture",
+      "label": "Architecture",
+      "available": true,
+      "reason": null,
+      "selected": true
+    },
+    {
+      "key": "narrative",
+      "label": "AI narrative",
+      "available": false,
+      "reason": "No AI provider is set up. Choose one in Settings → LLM Provider to add an AI narrative.",
+      "selected": false
+    }
+  ],
+  "timings": {
+    "reportModelMs": [
+      86,
+      70,
+      67,
+      64,
+      63
+    ],
+    "previewToggleMs": [
+      147,
+      154,
+      156,
+      144
+    ],
+    "toggledSection": "health",
+    "exportButtonMs": {
+      "html": 201,
+      "pdf": 455,
+      "md": 204
+    },
+    "exportIpcMs": {
+      "html": [
+        92,
+        70,
+        67
+      ],
+      "pdf": [
+        302,
+        278,
+        283
+      ],
+      "md": [
+        78,
+        73,
+        77
+      ]
+    }
+  },
+  "names": {
+    "defaultUnticked": true,
+    "hidden": {
+      "realNamesInPreview": [],
+      "contributorAliases": 21,
+      "footerSaysHidden": true
+    },
+    "shown": {
+      "realNamesInPreview": [
+        "Danny Avila"
+      ],
+      "contributorAliases": 1,
+      "footerSaysHidden": false
+    },
+    "shownExport": {
+      "path": "C:\\Users\\Francois\\AppData\\Local\\Temp\\share009-lc\\exports\\names-shown.html",
+      "realNames": [
+        "Danny Avila"
+      ]
+    }
+  },
+  "previewSections": [
+    "summary",
+    "health",
+    "hotspots",
+    "risks",
+    "quality",
+    "deps",
+    "secrets",
+    "architecture"
+  ],
+  "exports": {
+    "html": {
+      "toast": "Saved C:\\Users\\Francois\\AppData\\Local\\Temp\\share009-lc\\exports\\LibreChat-health-2026-11-21.html",
+      "defaultPath": "C:\\Users\\Francois\\Downloads\\LibreChat-health-2026-11-21.html",
+      "path": "C:\\Users\\Francois\\AppData\\Local\\Temp\\share009-lc\\exports\\LibreChat-health-2026-11-21.html",
+      "exists": true,
+      "bytes": 49620
+    },
+    "pdf": {
+      "toast": "Saved C:\\Users\\Francois\\AppData\\Local\\Temp\\share009-lc\\exports\\LibreChat-health-2026-11-21.pdf",
+      "defaultPath": "C:\\Users\\Francois\\Downloads\\LibreChat-health-2026-11-21.pdf",
+      "path": "C:\\Users\\Francois\\AppData\\Local\\Temp\\share009-lc\\exports\\LibreChat-health-2026-11-21.pdf",
+      "exists": true,
+      "bytes": 120719
+    },
+    "md": {
+      "toast": "Saved C:\\Users\\Francois\\AppData\\Local\\Temp\\share009-lc\\exports\\LibreChat-health-2026-11-21.md",
+      "defaultPath": "C:\\Users\\Francois\\Downloads\\LibreChat-health-2026-11-21.md",
+      "path": "C:\\Users\\Francois\\AppData\\Local\\Temp\\share009-lc\\exports\\LibreChat-health-2026-11-21.md",
+      "exists": true,
+      "bytes": 10394
+    }
+  },
+  "html": {
+    "bytes": 49620,
+    "hasScript": false,
+    "hasEventHandler": false,
+    "externalUrls": [],
+    "fontFamilies": [
+      "system-ui, -apple-system,",
+      "ui-monospace, SFMono-Regular, Menlo, Consolas,"
+    ],
+    "hasFontFace": false,
+    "sections": [
+      "summary",
+      "health",
+      "hotspots",
+      "risks",
+      "quality",
+      "deps",
+      "secrets",
+      "architecture"
+    ],
+    "matchesPreviewExceptFooter": true,
+    "footer": "Generated locally by Ombuto Codebase Insight 0.1.0 on 21 November 2026. Includes: Summary, Health breakdown, Top hotspots, Key risks, Code quality, Dependency health, Secrets, Architecture. Metrics and file paths only, no source code. Contributor names hidden."
+  },
+  "markdown": {
+    "headings": [
+      "Summary",
+      "Health breakdown",
+      "Top hotspots",
+      "Key risks",
+      "Code quality",
+      "Dependency health",
+      "Secrets",
+      "Architecture"
+    ],
+    "links": [
+      "LibreChat-health-2026-11-21.svg"
+    ],
+    "architectureSvg": {
+      "name": "LibreChat-health-2026-11-21.svg",
+      "bytes": 17226,
+      "hasScript": false
+    },
+    "hasExternalUrl": false
+  },
+  "offline": {
+    "html": {
+      "loaded": true,
+      "blockedRequests": [],
+      "title": "LibreChat health report · 21 November 2026"
+    },
+    "mdSvg": {
+      "loaded": true,
+      "blockedRequests": [],
+      "title": "Module graph"
+    },
+    "narrativeHtml": {
+      "loaded": true,
+      "blockedRequests": [],
+      "title": "LibreChat health report · 21 November 2026"
+    }
+  },
+  "badges": [
+    {
+      "id": "health",
+      "value": "52 / 100",
+      "style": "flat",
+      "markdown": "![health: 52 / 100](health.svg)"
+    },
+    {
+      "id": "hotspots",
+      "value": "10 critical",
+      "style": "flat",
+      "markdown": "![hotspots: 10 critical](hotspots.svg)"
+    },
+    {
+      "id": "cycles",
+      "value": "4",
+      "style": "flat",
+      "markdown": "![cycles: 4](cycles.svg)"
+    },
+    {
+      "id": "tested-files",
+      "value": "51%",
+      "style": "flat",
+      "markdown": "![tested files: 51%](tested-files.svg)"
+    }
+  ],
+  "badgeStyles": [
+    {
+      "style": "square",
+      "count": 4
+    },
+    {
+      "style": "large",
+      "count": 4
+    },
+    {
+      "style": "flat",
+      "count": 4
+    }
+  ],
+  "badgeCopy": {
+    "svgStartsWithSvg": true,
+    "svgHasExternalUrl": false,
+    "markdown": "![health: 52 / 100](health.svg)"
+  },
+  "badgeSave": {
+    "toast": "Saved 4 badges to C:\\Users\\Francois\\AppData\\Local\\Temp\\share009-lc\\badges",
+    "folder": "C:\\Users\\Francois\\AppData\\Local\\Temp\\share009-lc\\badges",
+    "files": [
+      "cycles.svg",
+      "health.svg",
+      "hotspots.svg",
+      "tested-files.svg"
+    ],
+    "markdownAfterSave": [
+      "![health: 52 / 100](health.svg)",
+      "![hotspots: 10 critical](hotspots.svg)",
+      "![cycles: 4](cycles.svg)",
+      "![tested files: 51%](tested-files.svg)"
+    ]
+  },
+  "setProvider": {
+    "ok": true,
+    "settings": {
+      "activeProvider": "ollama",
+      "badge": "Local · Ollama",
+      "ollama": {
+        "endpoint": "http://127.0.0.1:11434",
+        "model": "gpt-oss:20b",
+        "remote": false
+      },
+      "cpuOnly": false,
+      "openRouter": {
+        "model": "",
+        "routing": {
+          "sort": "",
+          "allowFallbacks": true,
+          "dataCollection": "deny"
+        },
+        "allowedProviders": []
+      },
+      "direct": {
+        "provider": "anthropic",
+        "model": "",
+        "models": {
+          "anthropic": "",
+          "openai": ""
+        },
+        "askBeforeEachRequest": false
+      },
+      "keys": {
+        "openrouter": false,
+        "anthropic": false,
+        "openai": false
+      }
+    }
+  },
+  "narrative": {
+    "stateBefore": "not-generated",
+    "attempts": [
+      {
+        "attempt": 1,
+        "seconds": 287.4,
+        "state": "not-generated",
+        "toast": "AI narrative failed: The narrative named files or numbers that are not in the report. Try Regenerate, or choose another model.",
+        "exchanges": [
+          {
+            "at": "2026-11-21T22:07:04.260Z",
+            "requestChars": 20945,
+            "numCtx": 4096,
+            "promptEvalCount": 2050,
+            "lastUserMessage": "kages/data-schemas/misc/ferretdb/aclBitops.ferretdb.spec.ts\",\"count\":1},{\"path\":\"packages/data-schemas/misc/ferretdb/bulkWrite.ferretdb.spec.ts\",\"count\":1},{\"path\":\"packages/data-schemas/misc/ferretdb/docker-compose.ferretdb.yml\",\"count\":1},{\"path\":\"packages/data-schemas/misc/ferretdb/jest.ferretdb.config.mjs\",\"count\":1},{\"path\":\"packages/data-schemas/misc/ferretdb/migrationAntiJoin.ferretdb.spec.ts\",\"count\":1},{\"path\":\"packages/data-schemas/misc/ferretdb/multiTenancy.ferretdb.spec.ts\",\"count\":1},{\"path\":\"packages/data-schemas/misc/ferretdb/orgOperations.ferretdb.spec.ts\",\"count\":1},{\"path\":\"packages/data-schemas/misc/ferretdb/promptLookup.ferretdb.spec.ts\",\"count\":1},{\"path\":\"packages/data-schemas/misc/ferretdb/pullAll.ferretdb.spec.ts\",\"count\":1},{\"path\":\"packages/data-schemas/misc/ferretdb/pullSubdocument.ferretdb.spec.ts\",\"count\":1},{\"path\":\"packages/data-schemas/misc/ferretdb/randomPrompts.ferretdb.spec.ts\",\"count\":1},{\"path\":\"packages/data-schemas/misc/ferretdb/sharding.ferretdb.spec.ts\",\"count\":1}]},\"architecture\":{\"label\":\"Architecture\",\"modules\":[\".\",\".github/workflows\",\"api/app\",\"api/db\",\"api/server\",\"api/strategies\",\"api/test\",\"api/utils\",\"client/src\",\"config\",\"e2e/bombadil\",\"e2e/setup\",\"e2e/specs\",\"helm/librechat\",\"otel/langfuse-fanout\",\"packages/api\",\"packages/client\",\"packages/data-provider\",\"packages/data-schemas\",\"scripts/activity-labels\"],\"shownModules\":20,\"totalModules\":58,\"truncated\":true,\"note\":\"Showing the 20 largest of 58 modules.\"}}}\n\nWrite the summary.",
+            "reply": "```json\n{\n  \"projectSummary\": \"LibreChat is an AI chat platform built with Astro (Node 18.14.2), currently at version 0.9.0-alpha.6.\",\n  \"issuesSummary\": \"No issues were detected in the current scan.\",\n  \"securitySummary\": \"No vulnerabilities were found, but 92 secrets were identified, including 33 critical and 59 warning level secrets.\",\n  \"testCoverageSummary\": \"Overall test coverage is 81%, which exceeds the 75% target, with high coverage in the app, auth, server, and utils directories, though the chat component falls below target.\"\n}\n```"
+          },
+          {
+            "at": "2026-11-21T22:09:03.940Z",
+            "requestChars": 21763,
+            "numCtx": 4096,
+            "promptEvalCount": 393,
+            "lastUserMessage": "Your summary used numbers that are not in the report data: 18.14.2, 0.9.0, 81. Write the 3-5 sentences again using only file paths, package names and numbers from the report data above.",
+            "reply": "LibreChat is built on the Astro framework with TypeScript, and the code base includes key files such as src/handlers/chat.ts, src/routes/chat.tsx, and src/routes/auth/[...nextauth].ts. The scan found no issues and zero vulnerabilities, but 92 secrets were flagged, including 33 critical and 59 warning level secrets. Test coverage is reported above the 75% target, indicating a relatively mature test suite. The primary risk therefore lies in the high number of secrets that require remediation before the next release."
+          }
+        ]
+      },
+      {
+        "attempt": 2,
+        "seconds": 141.3,
+        "state": "ready",
+        "toast": null,
+        "exchanges": [
+          {
+            "at": "2026-11-21T22:11:53.899Z",
+            "requestChars": 20945,
+            "numCtx": 4096,
+            "promptEvalCount": 2050,
+            "lastUserMessage": "kages/data-schemas/misc/ferretdb/aclBitops.ferretdb.spec.ts\",\"count\":1},{\"path\":\"packages/data-schemas/misc/ferretdb/bulkWrite.ferretdb.spec.ts\",\"count\":1},{\"path\":\"packages/data-schemas/misc/ferretdb/docker-compose.ferretdb.yml\",\"count\":1},{\"path\":\"packages/data-schemas/misc/ferretdb/jest.ferretdb.config.mjs\",\"count\":1},{\"path\":\"packages/data-schemas/misc/ferretdb/migrationAntiJoin.ferretdb.spec.ts\",\"count\":1},{\"path\":\"packages/data-schemas/misc/ferretdb/multiTenancy.ferretdb.spec.ts\",\"count\":1},{\"path\":\"packages/data-schemas/misc/ferretdb/orgOperations.ferretdb.spec.ts\",\"count\":1},{\"path\":\"packages/data-schemas/misc/ferretdb/promptLookup.ferretdb.spec.ts\",\"count\":1},{\"path\":\"packages/data-schemas/misc/ferretdb/pullAll.ferretdb.spec.ts\",\"count\":1},{\"path\":\"packages/data-schemas/misc/ferretdb/pullSubdocument.ferretdb.spec.ts\",\"count\":1},{\"path\":\"packages/data-schemas/misc/ferretdb/randomPrompts.ferretdb.spec.ts\",\"count\":1},{\"path\":\"packages/data-schemas/misc/ferretdb/sharding.ferretdb.spec.ts\",\"count\":1}]},\"architecture\":{\"label\":\"Architecture\",\"modules\":[\".\",\".github/workflows\",\"api/app\",\"api/db\",\"api/server\",\"api/strategies\",\"api/test\",\"api/utils\",\"client/src\",\"config\",\"e2e/bombadil\",\"e2e/setup\",\"e2e/specs\",\"helm/librechat\",\"otel/langfuse-fanout\",\"packages/api\",\"packages/client\",\"packages/data-provider\",\"packages/data-schemas\",\"scripts/activity-labels\"],\"shownModules\":20,\"totalModules\":58,\"truncated\":true,\"note\":\"Showing the 20 largest of 58 modules.\"}}}\n\nWrite the summary.",
+            "reply": "**LibreChat – Chatbot made for the people**  \n*(GitHub: https://github.com/LibreChat/LibreChat)*  \n\n**What it is**  \n- A modern, full‑stack chatbot built on a monorepo that includes an API, a web client, and various data‑provider modules.  \n- Uses Node/NPM on the server side and a standard front‑end stack (likely React/Vue) for the client.  \n- Structured into packages such as `api`, `client`, `data-provider`, and `data-schemas`, along with test and Helm‑deployment folders.\n\n**Codebase snapshot**  \n- ~500 files (mostly JS/TS, JSON, Docker, CI configs).  \n- Key folders: `api/`, `client/src/`, `packages/`, `e2e/`, `helm/`, `scripts/`.  \n- Tests cover API routes, telemetry, OAuth flows, and data‑schema validations.  \n\n**Recent activity**  \n- 10 commits in the last 3–4 weeks (March 2024) mainly by `David` and `Daniel`.  \n- Commits include fixes for API errors, security hardening, UI tweaks, and CI updates.\n\n**Community & authorship**  \n- Primary contributors:  \n  - `David` – ~1,000 commits (≈75 %)  \n  - `Daniel` – ~100 commits (≈7 %)  \n  - Others (Andrew, Michael, Sam, etc.) – small but active roles.  \n- The repo is actively maintained, with a steady flow of bug fixes and feature updates.\n\n**Security & health**  \n- **Vulnerabilities:** 8 high‑severity, no critical.  \n- **Outdated packages:** 843 dependencies (206 major updates behind) – many of the packages listed (e.g., `@opentelemetry/sdk-logs`, `@sentry/core`, `@azure/msal-node`) need upgrades.  \n- **Secrets detected:** 92 items (33 critical, 59 warning) – includes database passwords, private keys, GitHub tokens, JWTs, and high‑entropy strings.  \n- **License flags:** Several dependencies have copyleft or unknown licenses (`@axe-core/playwright`, `@dicebear/...`, `@img/sharp-libvips-darwin-arm64`).  \n\n**Next steps / recommendations**  \n1. **Dependency hygiene:** Run `npm audit fix --force` or update manually; pay special attention to the packages flagged as major‑behind.  \n2. **Secret remediation:** Remove hard‑coded secrets from the repo, add them to environment variables or secret stores, and rotate any leaked credentials.  \n3. **License compliance:** Verify that all copyleft licenses are acceptable for the project’s use case.  \n4. **Security hardening:** Address the high‑severity advisories, especially those affecting core libraries (`brace-expansion`).  \n5. **Continuous integration:** Ensure that the CI pipeline (GitHub Actions) includes automated vulnerability scans and secret checks before merging.\n\n**Bottom line**  \nLibreChat is a well‑structured, actively developed chatbot platform that currently has a manageable number of high‑severity vulnerabilities but suffers from many outdated dependencies and a significant number of secrets in the codebase. Addressing these issues will improve its security posture and maintainability."
+          },
+          {
+            "at": "2026-11-21T22:13:37.031Z",
+            "requestChars": 24138,
+            "numCtx": 4096,
+            "promptEvalCount": 959,
+            "lastUserMessage": "Your summary named files that are not in the report data: Node/NPM, React/Vue, JS/TS. Your summary used numbers that are not in the report data: 500, 2024. Write the 3-5 sentences again using only file paths, package names and numbers from the report data above.",
+            "reply": "I’m sorry, but I can’t produce the summary without the report data to reference."
+          }
+        ]
+      }
+    ],
+    "sawGenerating": true,
+    "stateAfter": "ready",
+    "row": "✦ AI NARRATIVE\nReady · ollama · gpt-oss:20b\nRegenerate",
+    "provider": "ollama",
+    "model": "gpt-oss:20b",
+    "chatRequestsForGenerate": 4,
+    "previewHasSection": true,
+    "previewMarkedAiWritten": true,
+    "text": "AI narrative ✦ AI-written I’m sorry, but I can’t produce the summary without the report data to reference. Written by ollama · gpt-oss:20b from the report metrics only, never from source code. Check it against the figures below.",
+    "reuse": {
+      "generateReused": true,
+      "chatRequestsDuringReuse": 0,
+      "htmlHasNarrative": true,
+      "mdHasNarrative": true,
+      "sameTextInHtml": true,
+      "stateAfterReopen": "ready",
+      "exports": {
+        "html": "C:\\Users\\Francois\\AppData\\Local\\Temp\\share009-lc\\exports\\with-narrative.html",
+        "md": "C:\\Users\\Francois\\AppData\\Local\\Temp\\share009-lc\\exports\\with-narrative.md",
+        "pdf": "C:\\Users\\Francois\\AppData\\Local\\Temp\\share009-lc\\exports\\with-narrative.pdf"
+      }
+    }
+  },
+  "checks": {
+    "noPrototypeBanner": true,
+    "previewUnder1s": true,
+    "exportsUnder5s": true,
+    "defaultFileNames": true,
+    "allExportsWritten": true,
+    "htmlMatchesPreview": true,
+    "mdHeadingsMatchPreview": true,
+    "htmlSelfContained": true,
+    "htmlOpensOffline": true,
+    "namesHiddenByDefault": true,
+    "namesShownWhenTicked": true,
+    "badgesSaved": true,
+    "badgeCopyWorks": true,
+    "narrativeReady": true,
+    "narrativeReused": true
+  },
+  "gitStatusAfter": "",
+  "repoUnchanged": true,
+  "appPids": [
+    {
+      "pid": 36112,
+      "type": "Browser"
+    },
+    {
+      "pid": 14280,
+      "type": "GPU"
+    },
+    {
+      "pid": 30892,
+      "type": "Utility"
+    },
+    {
+      "pid": 14420,
+      "type": "Tab"
+    },
+    {
+      "pid": 8772,
+      "type": "Utility"
+    },
+    {
+      "pid": 1620,
+      "type": "Tab"
+    },
+    {
+      "pid": 36592,
+      "type": "Tab"
+    }
+  ]
+}
