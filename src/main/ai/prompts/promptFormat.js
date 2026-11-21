@@ -103,6 +103,67 @@ export function renderGlossary(glossary) {
     .join('\n\n');
 }
 
+// --- Code map (epic 26 CMAP-002) ---------------------------------------------------
+
+const fmtInt = (n) => String(Number(n ?? 0));
+
+/**
+ * Code map: the computed context (FR-173), from computedContext.js. `ctx` is
+ * { commitSha, totalProd, entryPoints: [{entryId, kind, label, path, line,
+ * reachFiles}] (already in kind order), omittedEntryPoints, maxTokens,
+ * topFiles: [{path, reachProd, chokepointCount, approximate}], topLimit,
+ * chokepoints: [{path, entryPoints: [entryId], omitted}] }.
+ */
+export function renderCodemapComputedContext(ctx) {
+  const lines = [];
+  const entries = list(ctx?.entryPoints);
+  lines.push(`[computed by static analysis${ctx?.commitSha ? ` of commit ${String(ctx.commitSha).slice(0, 12)}` : ''}]`);
+  lines.push(`Production entry points (${fmtInt(entries.length + (ctx?.omittedEntryPoints ?? 0))}), by kind. Each line: entry_id | label | handler path:line | reach.`);
+  if (entries.length === 0 && !ctx?.omittedEntryPoints) lines.push('(none found)');
+  let kind = null;
+  for (const e of entries) {
+    if (e.kind !== kind) {
+      kind = e.kind;
+      lines.push(`${kind}:`);
+    }
+    lines.push(`- ${e.entryId} | ${e.label} | ${e.path}:${e.line} | reach ${fmtInt(e.reachFiles)} files`);
+  }
+  if (ctx?.omittedEntryPoints > 0) {
+    lines.push(
+      `(${fmtInt(ctx.omittedEntryPoints)} lower-reach production entry points left out to keep this context within ${Number(ctx.maxTokens ?? 0).toLocaleString('en-US')} estimated tokens.)`,
+    );
+  }
+  lines.push('');
+  const files = list(ctx?.topFiles);
+  lines.push(`Files with the highest flow reach (top ${fmtInt(ctx?.topLimit ?? files.length)}): how many production entry points reach the file, and for how many it is a chokepoint.`);
+  if (files.length === 0) lines.push('(none)');
+  for (const f of files) {
+    lines.push(`- ${f.path}: reach ${fmtInt(f.reachProd)} of ${fmtInt(ctx?.totalProd)} entry points, chokepoint for ${fmtInt(f.chokepointCount)}${f.approximate ? ' (approximate)' : ''}`);
+  }
+  lines.push('');
+  const chokes = list(ctx?.chokepoints);
+  lines.push('Chokepoint files: every path from the entry point to most of the files it reaches goes through the file. Each line lists the entry points it dominates.');
+  if (chokes.length === 0) lines.push('(none)');
+  for (const c of chokes) {
+    const ids = list(c.entryPoints).join(', ');
+    const more = c.omitted > 0 ? `${ids ? ', ' : ''}and ${fmtInt(c.omitted)} entry points left out above` : '';
+    lines.push(`- ${c.path}: dominates ${ids}${more}`);
+  }
+  return lines.join('\n');
+}
+
+/** Code map, update mode: one line per affected flow, or '(none)'. */
+export function renderCodemapAffectedFlows(flows) {
+  const lines = list(flows).map((f) => `- ${f.id} "${f.name ?? ''}" (entry point ${f.entryPoint}) reaches changed ${list(f.files).join(', ')}`);
+  return lines.length ? lines.join('\n') : '(none: no previous flow reaches a changed file)';
+}
+
+/** Code map: a module list, or '(none)'. */
+export function renderModuleList(modules) {
+  const l = list(modules);
+  return l.length ? l.join(', ') : '(none)';
+}
+
 /** LLM guard: the outgoing messages, each with its index and role. */
 export function renderGuardPayload(payload) {
   return list(payload)

@@ -551,6 +551,28 @@
 //                     that are not editable
 //   PROMPTS_RESET     (id, part?) → { ok: true, prompt } | { ok: false, code, message }: back to the shipped default
 //
+// Epic 26 code map run channels (CMAP-002, FR-161, FR-163, FR-166, FR-173; src/main/ai/codemap/codemapIpc.js).
+// A local CLI (Claude Code or Gemini CLI only) reads the open repo with read-only tools, from the repo root, with
+// the code map template for this run only (the "Let the CLI read the repo directly" setting is not changed). One
+// run per repo; each run is logged in "What was sent" as codemap / bypassed. Failures resolve to
+// { ok: false, code, message }, never a rejected invoke:
+//   CODEMAP_PREFLIGHT → { ok: true, repoId, repoName, clis: [{ id, displayName, version }], defaultProvider,
+//                     size: { files, loc }, commit: { analysed, head, differs, dirty }, mode ('full'|'update'),
+//                     stale: { changed, added, removed } | null, previousMapId, excluded, timeoutMs, running }
+//                     | { ok: false, code ('no_repo'|'no_analysis'), message }
+//   CODEMAP_START     ({ provider? ('cli:claude'|'cli:gemini'), mode? ('full'|'update') } | null) → { ok: true, runId,
+//                     provider, mode, startedAt, guardLogId } | { ok: false, code ('busy'|'unsupported_provider'|
+//                     'cli_not_installed'|'invalid_template'|'no_analysis'|'log_failed'|'bad_request'|'no_repo'),
+//                     message }. Without a previous map the run is a full generation
+//   CODEMAP_CANCEL    → { ok: true } | { ok: false, code: 'not_running' }: kills the CLI process tree
+//   CODEMAP_STATUS    → { ok: true, running, run }: the open repo's current or last run, kept in main so it
+//                     survives renderer reloads. run: { runId, repoId, provider, model, mode, state ('running'|
+//                     'validating'|'done'|'failed'|'cancelled'|'timeout'), startedAt, finishedAt?, elapsedMs,
+//                     filesRead, toolCalls, recentActions, streamed, commitSha, worktreeDirty, guardLogId,
+//                     timeoutMs, stale, affectedFlows, omittedEntryPoints, code?, error?, result? } | null
+//   CODEMAP_EVENT     main → every window: { type ('started'|'progress'|'done'|'failed'|'cancelled'|'timeout'),
+//                     run } (the CODEMAP_STATUS run shape); progress every second and on each tool action
+//
 // Epic 23 channel (NAV-002):
 //   NAV_COMMAND_EVENT main → the window: 'back' | 'forward' when the BrowserWindow emits the app-command
 //                     browser-backward / browser-forward (mouse side buttons on Windows). The renderer runs Back /
@@ -713,6 +735,11 @@ export const IPC = Object.freeze({
   PROMPTS_GET: 'prompts:get',
   PROMPTS_SAVE: 'prompts:save',
   PROMPTS_RESET: 'prompts:reset',
+  CODEMAP_PREFLIGHT: 'codemap:preflight',
+  CODEMAP_START: 'codemap:start',
+  CODEMAP_CANCEL: 'codemap:cancel',
+  CODEMAP_STATUS: 'codemap:status',
+  CODEMAP_EVENT: 'codemap:event',
 });
 
 // Messages between main and the pipeline worker (utilityProcess).

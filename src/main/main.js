@@ -81,6 +81,7 @@ import { createReportNarrativeHandlers } from './ai/reportNarrativeIpc.js';
 import { createGuardDecisionBroker } from './ai/guard/guardDecisions.js';
 import { createGuardHandlers } from './ai/guard/guardIpc.js';
 import { createCliHandlers } from './ai/cliIpc.js';
+import { createCodemapHandlers } from './ai/codemap/codemapIpc.js';
 import { detectClis } from './ai/providers/cli/cliDetect.js';
 import { createHelpHandlers } from './help/helpIpc.js';
 import { attachNavCommands } from './navCommands.js';
@@ -134,6 +135,8 @@ let aiDiagramHandlers = null;
 let helpAskHandlers = null;
 /** The Share Report's AI narrative (epic 22 SHARE-006). */
 let reportNarrativeHandlers = null;
+// The code map runs (epic 26 CMAP-002), created with the AI services.
+let codemapHandlers = null;
 /** HEAD-change check on window focus (epic 14 TREND-005, FR-091). */
 let headMonitor = null;
 
@@ -915,6 +918,18 @@ ipcMain.handle(IPC.LLM_GUARD_SETTINGS_GET, () => guardHandlers.getLlmGuardSettin
 ipcMain.handle(IPC.LLM_GUARD_SETTINGS_SET, (_e, patch) => guardHandlers.setLlmGuardSettings(patch));
 ipcMain.handle(IPC.LLM_GUARD_LATENCY_GET, () => guardHandlers.getLlmGuardLatency());
 
+// --- Code map runs (epic 26 CMAP-002) --------------------------------------------
+// Logic in src/main/ai/codemap/codemapIpc.js. A supported local CLI (Claude
+// Code or Gemini CLI) reads the open repo from its root with read-only tools,
+// with the code map template for this run only. One run per repo; progress
+// goes to every window on CODEMAP_EVENT and is kept in main for CODEMAP_STATUS.
+// Failures resolve to { ok: false, code, message }, never a rejected invoke.
+const CODEMAP_NOT_READY = { ok: false, code: 'not_ready', message: 'The AI services are not ready yet.' };
+ipcMain.handle(IPC.CODEMAP_PREFLIGHT, () => codemapHandlers?.preflight() ?? CODEMAP_NOT_READY);
+ipcMain.handle(IPC.CODEMAP_START, (_e, request) => codemapHandlers?.start(request) ?? CODEMAP_NOT_READY);
+ipcMain.handle(IPC.CODEMAP_CANCEL, () => codemapHandlers?.cancel() ?? CODEMAP_NOT_READY);
+ipcMain.handle(IPC.CODEMAP_STATUS, () => codemapHandlers?.status() ?? { ok: true, running: false, run: null });
+
 // --- AI explanations and module summaries (epic 12 AIEXP-003) --------------------
 // Logic in src/main/ai/explanationIpc.js. Generation passes the requesting
 // window (e.sender): a guard confirmation goes to that window. Failures resolve
@@ -1030,6 +1045,31 @@ async function createAiServices(userDataPath) {
     setProviderSettings: (patch) => aiHandlers.setProviderSettings(patch),
     privacyMode: () => aiHandlers.privacyMode(),
     notifyPrivacyMode: (mode) => broadcast(IPC.PRIVACY_MODE_EVENT, mode),
+  });
+  // Code map runs (epic 26 CMAP-002). The run is logged on a short-lived
+  // writable connection (the readonly session one must exist first); the
+  // raw output goes to the validator and store, which CMAP-003 provides.
+  codemapHandlers = createCodemapHandlers({
+    currentRepo: () => opener?.current() ?? null,
+    readDb: (fn) => query((db) => fn(db)),
+    writeDb: (repo, fn) => {
+      if (!sessionDb()) throw new Error('no analysis data yet');
+      const db = openInsightDb(repo.path);
+      try {
+        return fn(db);
+      } finally {
+        db.close();
+      }
+    },
+    detectClis: async () => {
+      const detected = await cliHandlers?.detect();
+      return detected?.ok === true ? detected.clis : [];
+    },
+    providerSettings,
+    guardSettings,
+    keyStore,
+    getExclusions: (repoId) => exclusions?.get(repoId) ?? [],
+    emit: (event) => broadcast(IPC.CODEMAP_EVENT, event),
   });
   // Module summaries for the pipeline's AI enrichment stage (epic 12
   // AIEXP-002): worker requests arrive through the worker manager; the
@@ -1234,6 +1274,7 @@ app.on('before-quit', () => {
   aiDiagramHandlers?.dispose();
   helpAskHandlers?.dispose();
   reportNarrativeHandlers?.dispose();
+  codemapHandlers?.dispose();
   inferenceClient?.dispose();
   closeSessionDb();
   workerManager?.dispose();

@@ -165,6 +165,11 @@ const IPC = {
   PROMPTS_GET: 'prompts:get',
   PROMPTS_SAVE: 'prompts:save',
   PROMPTS_RESET: 'prompts:reset',
+  CODEMAP_PREFLIGHT: 'codemap:preflight',
+  CODEMAP_START: 'codemap:start',
+  CODEMAP_CANCEL: 'codemap:cancel',
+  CODEMAP_STATUS: 'codemap:status',
+  CODEMAP_EVENT: 'codemap:event',
 };
 
 /**
@@ -834,6 +839,17 @@ const api = {
     get: (id) => ipcRenderer.invoke(IPC.PROMPTS_GET, id),
     save: (payload) => ipcRenderer.invoke(IPC.PROMPTS_SAVE, payload),
     reset: (id, part) => (part === undefined ? ipcRenderer.invoke(IPC.PROMPTS_RESET, id) : ipcRenderer.invoke(IPC.PROMPTS_RESET, id, part)),
+  },
+  // Code Map (epic 26 CMAP-002): preflight (CLIs, repo size, commit and dirty
+  // state, mode), start / cancel one run per repo, its status (kept in main,
+  // so it survives a reload) and the started / progress / done / failed /
+  // cancelled / timeout events.
+  codemap: {
+    preflight: () => ipcRenderer.invoke(IPC.CODEMAP_PREFLIGHT),
+    start: (request) => ipcRenderer.invoke(IPC.CODEMAP_START, request ?? null),
+    cancel: () => ipcRenderer.invoke(IPC.CODEMAP_CANCEL),
+    status: () => ipcRenderer.invoke(IPC.CODEMAP_STATUS),
+    onEvent: (callback) => subscribe(IPC.CODEMAP_EVENT, callback),
   },
   help: {
     context: (descriptor) => ipcRenderer.invoke(IPC.HELP_CONTEXT, descriptor),

@@ -17,7 +17,9 @@
 //   template per CLI that may enable read-only tools only
 //   (cliTemplates.validateBypassTemplate);
 // - the selected CLI (epic 13 LCLI-005): the one Settings → Local CLI shows,
-//   tests and activates ('cli:claude' by default).
+//   tests and activates ('cli:claude' by default);
+// - the code map run timeout (epic 26 CMAP-002, FR-163): 5 to 60 minutes,
+//   default 30, apart from the CLI run timeout.
 // Model ids live here, never in code: the remote models default to '' (none
 // chosen). API keys are NOT here: they live in the safeStorage key store
 // (apiKeyStore.js, NFR-020).
@@ -76,6 +78,11 @@ export const DEFAULT_CLI_BYPASS_GUARD = false;
 /** The CLI Settings → Local CLI selects first (LCLI-005). */
 export const DEFAULT_SELECTED_CLI = CLI_PROVIDER_IDS[0];
 
+/** The code map run timeout (FR-163): 5 to 60 minutes, default 30. */
+export const MIN_CODEMAP_TIMEOUT_MS = 5 * 60_000;
+export const MAX_CODEMAP_TIMEOUT_MS = 60 * 60_000;
+export const DEFAULT_CODEMAP_TIMEOUT_MS = 30 * 60_000;
+
 const ACTIVE_KEY = 'activeProvider';
 const ENDPOINT_KEY = 'ollamaEndpoint';
 const MODEL_KEY = 'ollamaModel';
@@ -91,6 +98,7 @@ const CLI_TIMEOUT_KEY = 'cliTimeoutMs';
 const CLI_BYPASS_KEY = 'cliBypassGuard';
 const CLI_BYPASS_TEMPLATES_KEY = 'cliBypassTemplates';
 const CLI_SELECTED_KEY = 'cliSelected';
+const CODEMAP_TIMEOUT_KEY = 'codemapTimeoutMs';
 
 const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const trimmedString = (value) => (typeof value === 'string' ? value.trim() : '');
@@ -119,6 +127,7 @@ function assertCliProvider(value) {
 }
 
 const validTimeout = (ms) => Number.isInteger(ms) && ms >= MIN_CLI_TIMEOUT_MS && ms <= MAX_CLI_TIMEOUT_MS;
+const validCodemapTimeout = (ms) => Number.isInteger(ms) && ms >= MIN_CODEMAP_TIMEOUT_MS && ms <= MAX_CODEMAP_TIMEOUT_MS;
 
 function assertDirectProvider(value) {
   if (!DIRECT_PROVIDERS.includes(value)) {
@@ -449,6 +458,21 @@ export function createProviderSettingsStore({ store } = {}) {
       return id;
     },
 
+    /** The code map run timeout in milliseconds; the default when unset or out of range. */
+    getCodemapTimeoutMs() {
+      const value = store.get(CODEMAP_TIMEOUT_KEY, DEFAULT_CODEMAP_TIMEOUT_MS);
+      return validCodemapTimeout(value) ? value : DEFAULT_CODEMAP_TIMEOUT_MS;
+    },
+
+    /** Stores an integer timeout within [MIN_CODEMAP_TIMEOUT_MS, MAX_CODEMAP_TIMEOUT_MS] and returns it; throws otherwise. */
+    setCodemapTimeoutMs(value) {
+      if (!validCodemapTimeout(value)) {
+        throw new TypeError(`The code map timeout must be a whole number of milliseconds from ${MIN_CODEMAP_TIMEOUT_MS} to ${MAX_CODEMAP_TIMEOUT_MS}`);
+      }
+      store.set(CODEMAP_TIMEOUT_KEY, value);
+      return value;
+    },
+
     /** { args, timeoutMs, bypass, bypassArgs } — the shape the CLI provider's getConfig expects. */
     getCliConfig(id) {
       return {
@@ -492,6 +516,7 @@ export async function openProviderSettingsStore({ cwd, name = 'provider-settings
       [CLI_BYPASS_KEY]: DEFAULT_CLI_BYPASS_GUARD,
       [CLI_BYPASS_TEMPLATES_KEY]: {},
       [CLI_SELECTED_KEY]: DEFAULT_SELECTED_CLI,
+      [CODEMAP_TIMEOUT_KEY]: DEFAULT_CODEMAP_TIMEOUT_MS,
     },
   });
   return createProviderSettingsStore({ store });
