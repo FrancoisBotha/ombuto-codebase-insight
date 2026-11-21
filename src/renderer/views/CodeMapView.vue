@@ -12,17 +12,30 @@
 //   lives in stores/codemapStore.js, so it survives navigating away and back.
 // - The stale banner with "Update map" (components/codemap/CodeMapStaleBanner.vue).
 // - A failed run shows its error and links to the Report tab.
-// Tabs: Map, Flows, Modules and Report (location key cmTab). The sandboxed
-// Map frame and the full tab contents are CMAP-005; here the tabs show the
-// validated JSON as plain text. Model text is never rendered as HTML.
-import { computed, onMounted, ref } from 'vue';
+// Tabs (location key cmTab), CMAP-005 (FR-165, NFR-049):
+// - Map: the model's HTML in a sandboxed frame fed with window.CODEMAP, and the
+//   openFile bridge (components/codemap/CodeMapMapTab.vue).
+// - Flows, Modules and Report: rendered by the app from the validated JSON,
+//   computed values tagged apart from the model's text
+//   (components/codemap/CodeMapFlowsTab.vue, CodeMapModulesTab.vue,
+//   CodeMapReportTab.vue).
+// Model text is never rendered as HTML outside the frame. Paths open the file
+// view: files at a line, folders expanded in the explorer. Only paths of the
+// analysed tree (files:tree) are links.
+import { computed, onMounted, provide, ref } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useCodemapStore } from '../stores/codemapStore.js';
 import OmButton from '../components/ds/OmButton.vue';
 import CodeMapWarningsDialog from '../components/codemap/CodeMapWarningsDialog.vue';
 import CodeMapProgress from '../components/codemap/CodeMapProgress.vue';
 import CodeMapStaleBanner from '../components/codemap/CodeMapStaleBanner.vue';
-import { isRunActive, failureOf, formatElapsed, formatGeneratedAt, shortSha } from '../lib/codemapModel.js';
+import CodeMapMapTab from '../components/codemap/CodeMapMapTab.vue';
+import CodeMapFlowsTab from '../components/codemap/CodeMapFlowsTab.vue';
+import CodeMapModulesTab from '../components/codemap/CodeMapModulesTab.vue';
+import CodeMapReportTab from '../components/codemap/CodeMapReportTab.vue';
+import { fetchFileTree } from '../data/insightData.js';
+import { treePathSets } from '../lib/codemapFrame.js';
+import { isRunActive, failureOf, formatGeneratedAt, shortSha } from '../lib/codemapModel.js';
 
 const store = useInsightStore();
 const S = store.state;
@@ -38,10 +51,30 @@ const tab = computed(() => (TABS.some((t) => t.id === S.cmTab) ? S.cmTab : 'map'
 const pickTab = (id) => store.setState({ cmTab: id });
 
 const loaded = ref(false);
+/** The analysed tree's files and folders: the only paths that open the file view or the bridge accepts. */
+const paths = ref({ files: new Set(), dirs: new Set() });
 onMounted(async () => {
-  await codemap.load();
+  const [, tree] = await Promise.all([codemap.load(), fetchFileTree().catch(() => null)]);
+  paths.value = treePathSets(tree);
   loaded.value = true;
 });
+
+/** Opens a path target ({ kind: 'file', path, line } | { kind: 'dir', path }) in the file view. */
+function openTarget(t) {
+  if (!t || typeof t.path !== 'string') return;
+  if (t.kind === 'file') {
+    if (!paths.value.files.has(t.path)) return;
+    store.openFileAt(t.path, t.line, t.line);
+  } else if (t.kind === 'dir' && paths.value.dirs.has(t.path)) {
+    const open = { ...(S.topen || {}) };
+    const parts = t.path.split('/');
+    for (let i = 1; i <= parts.length; i += 1) open[parts.slice(0, i).join('/')] = true;
+    store.go('file', { topen: open });
+  }
+}
+provide('codemapPaths', paths);
+provide('codemapOpen', openTarget);
+const openRequestFlow = (scope) => store.openDiagram('request_flow', scope);
 
 const pre = computed(() => codemap.preflight);
 const ready = computed(() => pre.value?.ok === true);
@@ -114,22 +147,7 @@ const pickCli = (e) => {
 };
 const openLocalCliSettings = () => store.go('settings', { stab: 'general', ptab: 'cli' });
 
-// --- tab contents (plain text from the validated JSON) -----------------------------
-const overview = computed(() => map.value?.map?.overview ?? null);
-const nodes = computed(() => (Array.isArray(map.value?.map?.nodes) ? map.value.map.nodes : []));
-const flows = computed(() => (Array.isArray(map.value?.map?.flows) ? map.value.map.flows : []));
-const report = computed(() => {
-  const src = failure.value?.source === 'stored' ? codemap.latest?.failed : map.value;
-  const r = run.value;
-  return {
-    provider: src?.provider ?? r?.provider ?? null,
-    model: src?.model ?? r?.model ?? null,
-    duration: src?.durationMs ?? r?.elapsedMs ?? null,
-    commit: shortSha(src?.commitSha ?? r?.commitSha ?? ''),
-    dirty: (src?.worktreeDirty ?? r?.worktreeDirty) === true,
-    dropped: map.value?.droppedCount ?? null,
-  };
-});
+const failedRow = computed(() => (failure.value?.source === 'stored' ? codemap.latest?.failed ?? null : null));
 </script>
 
 <template>
@@ -191,36 +209,10 @@ const report = computed(() => {
             :style="{ border: 'none', background: 'transparent', fontFamily: 'inherit', fontSize: '.8rem', fontWeight: 500, padding: '8px 14px 7px', cursor: 'pointer', color: tab === t.id ? 'var(--om-mint)' : 'var(--om-text-muted)', borderBottom: '2px solid ' + (tab === t.id ? 'var(--om-mint)' : 'transparent'), marginBottom: '-1px' }">{{ t.label }}</button>
         </div>
         <div :data-cm-tab-panel="tab" role="tabpanel" style="font-size:.78rem;color:var(--om-text);line-height:1.5">
-          <template v-if="tab === 'map'">
-            <p v-if="overview?.what_it_does" style="margin:0 0 8px">{{ overview.what_it_does }}</p>
-            <p v-if="map" style="margin:0;color:var(--om-text-muted)">{{ nodes.length }} modules · {{ flows.length }} flows</p>
-            <p v-else style="margin:0;color:var(--om-text-muted)">No map yet.</p>
-          </template>
-          <template v-else-if="tab === 'flows'">
-            <ol v-if="flows.length" style="margin:0;padding-left:18px"><li v-for="f in flows" :key="f.id">{{ f.name }}</li></ol>
-            <p v-else style="margin:0;color:var(--om-text-muted)">No flows.</p>
-          </template>
-          <template v-else-if="tab === 'modules'">
-            <ul v-if="nodes.length" style="margin:0;padding-left:18px"><li v-for="nd in nodes" :key="nd.id"><span style="font-family:var(--font-mono)">{{ nd.path }}</span><span v-if="nd.role"> · {{ nd.role }}</span></li></ul>
-            <p v-else style="margin:0;color:var(--om-text-muted)">No modules.</p>
-          </template>
-          <template v-else>
-            <dl style="display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0 0 10px">
-              <dt style="color:var(--om-text-muted)">Provider</dt><dd style="margin:0">{{ report.provider || '—' }}<template v-if="report.model"> · {{ report.model }}</template></dd>
-              <dt style="color:var(--om-text-muted)">Duration</dt><dd style="margin:0">{{ report.duration != null ? formatElapsed(report.duration) : '—' }}</dd>
-              <dt style="color:var(--om-text-muted)">Commit</dt><dd style="margin:0;font-family:var(--font-mono)">{{ report.commit || '—' }}</dd>
-              <dt style="color:var(--om-text-muted)">Working tree</dt><dd style="margin:0">{{ report.dirty ? 'Modified' : 'Clean' }}</dd>
-              <template v-if="report.dropped != null"><dt style="color:var(--om-text-muted)">Dropped by validation</dt><dd style="margin:0">{{ report.dropped }}</dd></template>
-            </dl>
-            <div v-if="failure" data-cm-report-error style="display:flex;flex-direction:column;gap:6px">
-              <span style="font-weight:600;color:var(--om-danger)">Error ({{ failure.code }})</span>
-              <span style="white-space:pre-wrap;word-break:break-word">{{ failure.message }}</span>
-              <template v-if="failure.rawOutput">
-                <span style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-label)">Raw output</span>
-                <pre style="margin:0;max-height:320px;overflow:auto;padding:8px 10px;border-radius:6px;border:1px solid var(--om-border);background:var(--om-surface);font-family:var(--font-mono);font-size:.7rem;white-space:pre-wrap;word-break:break-word">{{ failure.rawOutput }}</pre>
-              </template>
-            </div>
-          </template>
+          <CodeMapMapTab v-if="tab === 'map'" :row="map" />
+          <CodeMapFlowsTab v-else-if="tab === 'flows'" :row="map" @request-flow="openRequestFlow" />
+          <CodeMapModulesTab v-else-if="tab === 'modules'" :row="map" />
+          <CodeMapReportTab v-else :row="map" :failed="failedRow" :stale="staleInfo" :failure="failure" :run="run" />
         </div>
       </template>
     </div>

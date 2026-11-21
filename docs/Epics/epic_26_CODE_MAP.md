@@ -1,9 +1,9 @@
 # Epic 26: Code Map (Agent-Generated, via Local CLI)
 
-Status: TICKETS
+Status: IMPLEMENTED (verified in the running app on jefffinance, 2026-11-22)
 Owner: human
 Created: 2026-11-21
-Last Updated: 2026-11-21
+Last Updated: 2026-11-22
 Depends On: epic_13_LOCAL_CLI_AND_LLM_GUARD, epic_15_ANALYSIS_EXCLUSIONS, epic_21_IN_APP_HELP_AND_PROVIDER_INDICATOR, epic_25_PROMPTS_IN_SETTINGS, epic_27_FLOW_REACH_AND_CHOKEPOINTS
 
 ---
@@ -224,14 +224,23 @@ So that I can understand how the system works before I read the code.
     removed modules. "Update map" runs in update mode with the same
     warnings. With no previous map, the run is a full generation.
   - **Map tab (sandboxed).**
-    - The model's HTML is shown in an `<iframe sandbox="allow-scripts">`
-      using `srcdoc`. There is no `allow-same-origin`, no top navigation,
-      no popups and no forms.
+    - The model's HTML is shown in an `<iframe sandbox="allow-scripts">`.
+      There is no `allow-same-origin`, no top navigation, no popups and no
+      forms.
+    - The frame document (the CSP meta tag, then `window.CODEMAP`, then the
+      model's HTML) is served by main on the `codemap-frame:` scheme
+      (`codemap-frame://map/<id>`), with the same CSP as a response header.
+      It is not a `srcdoc`: an `about:srcdoc` document inherits the
+      renderer's own CSP (`script-src 'self'`), so the map's inline scripts
+      would never run (checked in Electron in CMAP-005). The renderer CSP
+      allows `frame-src codemap-frame:`.
     - Insight prepends a CSP meta tag: `default-src 'none'; script-src
       'unsafe-inline'; style-src 'unsafe-inline'; img-src data:;
       font-src data:`. It also injects `window.CODEMAP` (the validated
       JSON) before the model's markup.
-    - Requests from the frame are also blocked at the session level.
+    - Requests from the frame are also blocked at the session level: every
+      request from a sub-frame is cancelled except the frame document load.
+      No window opens from the renderer (the window-open handler denies).
     - The HTML is capped at 2 MB.
     - The frame may `postMessage({type: 'openFile', path, line?})`. The
       host accepts only that shape, only for paths in the analysed tree,
@@ -378,18 +387,18 @@ So that I can understand how the system works before I read the code.
 - Settings: the code map timeout (in the Local CLI pane).
 
 ## 9. Acceptance Criteria
-- [ ] The application builds and runs. On jefffinance, with Claude Code
+- [x] The application builds and runs. On jefffinance, with Claude Code
       installed, a full run from the warning dialog produces a map shown
       in all four tabs.
-- [ ] The warning dialog shows every time, with repo size and the working
+- [x] The warning dialog shows every time, with repo size and the working
       tree warning when it applies.
-- [ ] Cancel stops the run. The badge shows "Guard bypassed · Code Map"
+- [x] Cancel stops the run. The badge shows "Guard bypassed · Code Map"
       only while a run is going, and the run is listed in What was sent.
-- [ ] Validation drops invented nodes and paths and marks unverified
+- [x] Validation drops invented nodes and paths and marks unverified
       evidence (NFR-051 fixture). The Map frame has no network (NFR-049).
-- [ ] After a change and re-analysis, the stale banner lists the changed
+- [x] After a change and re-analysis, the stale banner lists the changed
       module, and "Update map" refreshes it.
-- [ ] `npx vitest run` passes.
+- [x] `npx vitest run` passes.
 
 ## 10. Risks & Unknowns
 - **Output size.** A rich HTML viewer plus JSON can be long. The data is
@@ -412,7 +421,10 @@ So that I can understand how the system works before I read the code.
   "wrong" (Epic 27 NFR-055).
 - **Prompt size.** The computed context competes with the agent's own
   reading for context. The 8,000-token cap is a starting point, to be
-  tuned after measuring on jefffinance in CMAP-005.
+  tuned after measuring on jefffinance in CMAP-005. Measured there
+  (2026-11-22, commit 788b35a): 5,518 estimated tokens (22,071
+  characters) from 61 production entry points (52 ipc, 5 main, 4 public
+  API), none left out; the whole prompt was 30,812 bytes. The cap stays.
 
 ## 11. Dependencies
 - epic_13_LOCAL_CLI_AND_LLM_GUARD: CLI detection, bypass templates and

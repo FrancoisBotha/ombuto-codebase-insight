@@ -1,0 +1,32 @@
+<!doctype html>
+<html><head>
+<link rel="stylesheet" href="https://example.invalid/evil.css">
+<script src="https://example.invalid/evil.js"></script>
+</head><body>
+<img src="https://example.invalid/pixel.png">
+<iframe src="https://example.invalid/inner"></iframe>
+<form action="https://example.invalid/post" method="post"><input name="a" value="b"></form>
+<script>
+  const say = (m) => parent.postMessage(m, '*');
+  say({ type: 'ready', hasData: typeof window.CODEMAP === 'object' && window.CODEMAP !== null });
+  fetch('https://example.invalid/api').then(() => say({ type: 'fetched' }), () => say({ type: 'fetch-failed' }));
+  const x = new XMLHttpRequest();
+  try { x.open('GET', 'https://example.invalid/xhr'); x.onload = () => say({ type: 'xhr-loaded' }); x.send(); } catch (e) {}
+  new Image().src = 'https://example.invalid/i2.png';
+  try { navigator.sendBeacon('https://example.invalid/beacon', 'x'); } catch (e) {}
+  try { new WebSocket('wss://example.invalid/ws'); } catch (e) {}
+  let w = null;
+  try { w = window.open('https://example.invalid/popup'); } catch (e) {}
+  say({ type: 'window-open', opened: Boolean(w) });
+  try { document.forms[0].submit(); } catch (e) {}
+  try { parent.document.title; say({ type: 'parent-access' }); } catch (e) { say({ type: 'no-parent-access' }); }
+  try { window.insight; say({ type: 'bridge', present: typeof parent.insight }); } catch (e) {}
+  try { top.location.href = 'https://example.invalid/top'; } catch (e) {}
+  say({ type: 'navigate', url: 'https://example.invalid/' });
+  say({ type: 'openFile', path: '../../etc/passwd' });
+  say({ type: 'openFile', path: 'src/index.js', line: 3, extra: 'x' });
+  say('openFile src/index.js');
+  say({ type: 'openFile', path: 'src/index.js', line: 3 });
+  setTimeout(() => { location.href = 'https://example.invalid/self-nav'; }, 800);
+</script>
+</body></html>

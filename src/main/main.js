@@ -6,7 +6,7 @@
 //   src/main/pipeline/workerManager.js   fork, forward events, fail runs on crash
 //   src/main/queries/*.js                read-only SQL over insight.db
 // This file only wires them to Electron: dialog, windows, ipcMain, utilityProcess.
-import { app, BrowserWindow, clipboard, dialog, ipcMain, session as electronSession, shell, utilityProcess } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, protocol, session as electronSession, shell, utilityProcess } from 'electron';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -86,6 +86,8 @@ import { detectClis } from './ai/providers/cli/cliDetect.js';
 import { createHelpHandlers } from './help/helpIpc.js';
 import { attachNavCommands } from './navCommands.js';
 import { createOpenExternalHandler } from './shell/openExternalIpc.js';
+import { registerCodemapFrameScheme, installCodemapFrame, denyWindowOpen } from './shell/codemapFrame.js';
+import { getCodeMapById } from './ai/codemap/codemapStore.js';
 import { openPromptOverridesStore } from './ai/prompts/promptOverridesStore.js';
 import { createPromptsHandlers } from './ai/prompts/promptsIpc.js';
 import { setPromptOverrideSource } from './ai/prompts/promptRegistry.js';
@@ -223,6 +225,8 @@ function createWindow() {
   });
 
   win.once('ready-to-show', () => win.show());
+  // Epic 26 CMAP-005 (NFR-049): no window opens from the renderer or its frames.
+  denyWindowOpen(win.webContents);
   // Epic 23 NAV-002: mouse back / forward buttons arrive as app-commands on Windows.
   attachNavCommands(win);
 
@@ -1168,7 +1172,15 @@ async function createAiServices(userDataPath) {
 // iconed as) the generic electron.exe when running unpackaged.
 if (process.platform === 'win32') app.setAppUserModelId('com.ombuto.codebase-insight');
 
+// Epic 26 CMAP-005 (FR-165, NFR-049): the Code Map Map frame's scheme. It must be
+// registered before the app is ready (src/main/shell/codemapFrame.js).
+registerCodemapFrameScheme(protocol);
+
 app.whenReady().then(async () => {
+  // The Map frame document of a stored map in the open repo, and the
+  // session-level block: every request from a sub-frame is cancelled except
+  // that document load.
+  installCodemapFrame({ protocol, session: electronSession.defaultSession, readMap: (id) => query((db) => getCodeMapById(db, id)) });
   const userDataPath = app.getPath('userData');
   configureInsightDb({ userDataPath });
   recents = await openRecentsStore();

@@ -11,7 +11,10 @@
 //   only for failed runs).
 // - getLatestCodeMaps: the latest ok row plus the latest failed run when it is
 //   newer.
+// - getCodeMapById: one stored row, for the Map frame document (CMAP-005).
 // - codemapWindowData: what CMAP-005 injects as window.CODEMAP.
+// - An update run also records its stale modules and affected flows in
+//   validation_json.update, for the Report tab (CMAP-005).
 import { buildLock } from './fingerprints.js';
 import { parseCodemapOutput, checkCodemapSchema, validateCodemap, CODEMAP_MAX_HTML_BYTES } from './codemapValidate.js';
 
@@ -98,6 +101,7 @@ export function storeCodemapRun(db, output, { now = () => Date.now() } = {}) {
     } else htmlNote = { stored: true, bytes };
   }
   const validation = { status: 'ok', ...result.validation, html: htmlNote };
+  if (base.mode === 'update') validation.update = updateDetails(output);
   const id = insertRow(db, {
     ...base,
     status: 'ok',
@@ -108,6 +112,17 @@ export function storeCodemapRun(db, output, { now = () => Date.now() } = {}) {
     rawOutput: null,
   });
   return { ok: true, id, status: 'ok', droppedCount: result.droppedCount, htmlStored: html !== null };
+}
+
+/** The stale modules and affected flows an update run was given (epic 26 FR-166), as plain data. */
+function updateDetails(output) {
+  const list = (v) => (Array.isArray(v) ? v.map(String) : []);
+  const s = output.stale ?? {};
+  const flows = Array.isArray(output.affectedFlows) ? output.affectedFlows : [];
+  return {
+    stale: { changed: list(s.changed), added: list(s.added), removed: list(s.removed) },
+    affectedFlows: flows.map((f) => ({ id: String(f?.id ?? ''), name: String(f?.name ?? ''), entryPoint: String(f?.entryPoint ?? ''), files: list(f?.files) })),
+  };
 }
 
 function rowView(r) {
@@ -143,6 +158,16 @@ export function getLatestCodeMaps(db) {
   const failed = latest('failed');
   const newer = failed && (!ok || failed.created_at > ok.created_at || (failed.created_at === ok.created_at && failed.id > ok.id));
   return { map: rowView(ok), failed: newer ? rowView(failed) : null };
+}
+
+/**
+ * One stored row by id, or null (the Map frame document, CMAP-005).
+ * @param {import('better-sqlite3').Database} db
+ * @param {number} id
+ */
+export function getCodeMapById(db, id) {
+  if (!Number.isInteger(id) || id < 0) return null;
+  return rowView(db.prepare('SELECT * FROM ai_code_map WHERE id = ?').get(id) ?? null);
 }
 
 /**
