@@ -7,6 +7,9 @@
 //   packageJson.js  TS/JS: the files package.json names in main, bin and
 //                   exports, and the Electron main entry (not a tree rule: it
 //                   reads the package.json text; Extract files calls it)
+//   ipcEvents.js    TS/JS/TSX: Electron ipcMain.handle / on (kind ipc, with
+//                   same-file register wrappers) and worker message handlers
+//                   (kind event) (FLOW-007, FR-171)
 // CLI commands (FLOW-006, FR-171; kind `cli_command`), one module per
 // language in cli/ (CLI_COMMAND_RULES):
 //   cli/javascript.js  commander and yargs (TS, JS, TSX)
@@ -16,8 +19,7 @@
 //   cli/java.js        picocli
 //   cli/csharp.js      System.CommandLine
 //   cli/common.js      the entry shape and handler resolution they share
-// Later tickets add further families here (IPC and events, jobs and
-// messages: epic 27 FLOW-007 and FLOW-008).
+// Later tickets add further families here (jobs and messages: epic 27 FLOW-008).
 //
 // Each tree rule is `({ root, symbols, paths, imports }) => entries` and runs on the
 // tree the symbol extractor already parsed (no extra parse), with the blob's
@@ -26,7 +28,8 @@
 // parsed) and imports (src/worker/parse/imports/; the CLI rules only run in a
 // file that imports their library). An entry point is
 //   { kind, rule, label, handlerSymbolIndex, handlerText, line, syntheticCaller? }
-// with `kind` `main` or `cli_command`, `handlerSymbolIndex` an index into
+// with `kind` `main`, `cli_command`, or `ipc` / `event` for ipcEvents.js,
+// `handlerSymbolIndex` an index into
 // `symbols` or null, and `handlerText` the handler's qualified name,
 // MODULE_HANDLER (`<module>`), for package.json the entry file, or for a CLI
 // handler that does not resolve in the file the reference as written.
@@ -41,8 +44,9 @@
 //     Used by the Python __main__ block and __main__.py (python.js).
 //   - import-level fallback: handlerSymbolIndex stays null (raw_entry_point
 //     handler_symbol_id NULL) and Transform walks the import graph from the
-//     entry file. Used by C# top-level statements (csharp.js) and package.json
-//     entry files (packageJson.js).
+//     entry file. Used by C# top-level statements (csharp.js), package.json
+//     entry files (packageJson.js) and inline IPC / event handlers registered
+//     at module level (ipcEvents.js).
 import { detectGoMain } from './go.js';
 import { detectRustMain } from './rust.js';
 import { detectJavaMain } from './java.js';
@@ -54,6 +58,7 @@ import { detectCobraCommands } from './cli/go.js';
 import { detectClapCommands } from './cli/rust.js';
 import { detectPicocliCommands } from './cli/java.js';
 import { detectSystemCommandLineCommands } from './cli/csharp.js';
+import { detectIpcEventEntryPoints } from './ipcEvents.js';
 
 export { MODULE_HANDLER, ENTRY_KINDS } from './common.js';
 export { extractPackageJsonEntryPoints } from './packageJson.js';
@@ -66,6 +71,9 @@ export const ENTRY_POINT_RULES = Object.freeze({
   java: detectJavaMain,
   c_sharp: detectCSharpMain,
   python: detectPythonMain,
+  javascript: detectIpcEventEntryPoints,
+  typescript: detectIpcEventEntryPoints,
+  tsx: detectIpcEventEntryPoints,
 });
 
 /** CLI command tree rules by language (FLOW-006). */

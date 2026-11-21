@@ -6,7 +6,7 @@
 /** handler_text of an entry point whose handler is the blob's own top-level code with no caller symbol. */
 export const MODULE_HANDLER = '<module>';
 
-/** Entry point kinds (raw_entry_point.kind, epic 27 §3). FLOW-001 only produces `main`. */
+/** Entry point kinds (raw_entry_point.kind, epic 27 §3). FLOW-001 produces `main`, FLOW-007 `ipc` and `event`. */
 export const ENTRY_KINDS = Object.freeze(['main', 'http_route', 'cli_command', 'job', 'message', 'ipc', 'event', 'public_api', 'test', 'user']);
 
 /** A `main` entry point. */
