@@ -17,7 +17,14 @@
 //     the error; a cancelled save dialog shows nothing.
 //   - The AI narrative row: not generated (Generate), generating (Cancel),
 //     ready (Regenerate, provider and model), unavailable (the reason).
-// README badges are SHARE-008.
+//   - README badges (FR-155, SHARE-008): report:badges for the open snapshot
+//     in the chosen style (Flat, Square, Large; remembered per repo in this
+//     machine's renderer storage, keyed by repoId). Per badge: Copy SVG and
+//     Copy Markdown (report:copy) with "Copied" feedback, and a checkbox that
+//     picks it for "Save badges..." (report:saveBadges: main asks for the
+//     folder and writes only there). After a save the badges are fetched again
+//     so the Markdown snippets point at the saved files. Nothing is written
+//     into the repo automatically.
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
@@ -25,9 +32,11 @@ import { useAppStore } from '../stores/appStore.js';
 import {
   fetchReportModel, getReportSettings, saveReportSettings, exportReport,
   fetchReportNarrative, generateReportNarrative, cancelReportNarrative, onReportNarrativeEvent,
+  fetchReportBadges, copyReportBadge, saveReportBadges,
 } from '../data/insightData.js';
 import { renderReportHtml } from '../../shared/report/reportHtml.js';
 import { REPORT_SECTION_KEYS, REPORT_SECTION_LABELS, normaliseReportSections } from '../../shared/report/reportSections.js';
+import { BADGE_IDS, BADGE_NOTE, BADGE_STYLES, DEFAULT_BADGE_STYLE } from '../../shared/report/badges.js';
 import OmButton from '../components/ds/OmButton.vue';
 
 const EMPTY_TEXT = 'Analyse a repository first.';
@@ -44,6 +53,35 @@ const STEP_LABELS = Object.freeze({
   validating: 'Checking the text…',
   storing: 'Saving…',
 });
+const BADGE_STYLE_LABELS = Object.freeze({ flat: 'Flat', square: 'Square', large: 'Large' });
+const COPY_FORMATS = Object.freeze([
+  { format: 'svg', label: 'Copy SVG' },
+  { format: 'markdown', label: 'Copy Markdown' },
+]);
+const COPIED_MS = 1800;
+const NOTHING_WRITTEN = 'Nothing is written into the repository automatically: badges are saved only to the folder you choose.';
+const BADGE_STYLE_KEY = 'insight.reportBadgeStyle';
+
+/** The repo's remembered badge style (default Flat). */
+function storedBadgeStyle(repoId) {
+  try {
+    const all = JSON.parse(globalThis.localStorage?.getItem(BADGE_STYLE_KEY) ?? '{}');
+    const s = all && typeof all === 'object' ? all[repoId] : null;
+    return BADGE_STYLES.includes(s) ? s : DEFAULT_BADGE_STYLE;
+  } catch {
+    return DEFAULT_BADGE_STYLE;
+  }
+}
+
+function rememberBadgeStyle(repoId, style) {
+  try {
+    const raw = JSON.parse(globalThis.localStorage?.getItem(BADGE_STYLE_KEY) ?? '{}');
+    const all = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+    globalThis.localStorage?.setItem(BADGE_STYLE_KEY, JSON.stringify({ ...all, [repoId]: style }));
+  } catch {
+    // Storage unavailable: the style still applies for this session.
+  }
+}
 
 const insight = useInsightStore();
 const repoStore = useRepoStore();
@@ -59,8 +97,19 @@ const narrative = ref(null);
 const run = ref(null);
 /** The format being exported, or null. */
 const exporting = ref(null);
+/** The badge style for the open repo. */
+const badgeStyle = ref(DEFAULT_BADGE_STYLE);
+/** report:badges' answer for the open snapshot and style, or null until loaded. */
+const badgeResult = ref(null);
+/** Badge ids picked for "Save badges...". */
+const badgePicks = ref([...BADGE_IDS]);
+/** `<id>:<format>` of the last copied badge while its feedback shows, or null. */
+const copied = ref(null);
+const savingBadges = ref(false);
 
 let seq = 0;
+let badgeSeq = 0;
+let copiedTimer = null;
 let unsubscribe = null;
 
 const hasRepo = computed(() => !!repoStore.repo);
@@ -122,12 +171,73 @@ async function load() {
     settings.value = null;
     model.value = null;
     narrative.value = null;
+    badgeSeq += 1;
+    badgeResult.value = null;
     return;
   }
+  badgeStyle.value = storedBadgeStyle(repoStore.repo.repoId);
+  const badgesLoaded = loadBadges();
   const s = await getReportSettings();
   if (my !== seq) return;
   settings.value = { sections: normaliseReportSections(s?.sections), includeNames: s?.includeNames === true };
-  await refresh();
+  await Promise.all([refresh(), badgesLoaded]);
+}
+
+// --- README badges (FR-155) ---------------------------------------------------------------
+
+const badges = computed(() => (badgeResult.value?.available === true ? badgeResult.value.badges ?? [] : []));
+const badgesReason = computed(() => (badgeResult.value && badgeResult.value.available !== true ? badgeResult.value.reason || 'The badges are unavailable.' : null));
+const badgeNote = computed(() => badgeResult.value?.note || BADGE_NOTE);
+const badgeCommit = computed(() => badgeResult.value?.shortSha ?? null);
+const pickedBadges = computed(() => BADGE_IDS.filter((id) => badgePicks.value.includes(id) && badges.value.some((b) => b.id === id)));
+const canSaveBadges = computed(() => pickedBadges.value.length > 0 && !savingBadges.value);
+const badgeSrc = (svg) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg ?? '')}`;
+
+async function loadBadges() {
+  const my = ++badgeSeq;
+  const result = await fetchReportBadges(badgeStyle.value);
+  if (my !== badgeSeq) return;
+  badgeResult.value = result;
+}
+
+function pickBadgeStyle(style) {
+  if (!BADGE_STYLES.includes(style) || !repoStore.repo) return;
+  badgeStyle.value = style;
+  rememberBadgeStyle(repoStore.repo.repoId, style);
+  return loadBadges();
+}
+
+function toggleBadgePick(id, on) {
+  const rest = badgePicks.value.filter((x) => x !== id);
+  badgePicks.value = on ? BADGE_IDS.filter((x) => x === id || rest.includes(x)) : rest;
+}
+
+async function copyBadge(id, format) {
+  const result = await copyReportBadge({ id, format, style: badgeStyle.value });
+  if (result?.ok !== true) {
+    insight.toast(result?.message ?? 'Could not copy the badge.');
+    return;
+  }
+  copied.value = `${id}:${format}`;
+  clearTimeout(copiedTimer);
+  copiedTimer = setTimeout(() => { copied.value = null; }, COPIED_MS);
+}
+
+async function saveBadges() {
+  if (!canSaveBadges.value) return;
+  savingBadges.value = true;
+  try {
+    const result = await saveReportBadges({ ids: [...pickedBadges.value], style: badgeStyle.value });
+    if (result?.ok === true) {
+      const n = result.files?.length ?? pickedBadges.value.length;
+      insight.toast(`Saved ${n} badge${n === 1 ? '' : 's'} to ${result.folder}`);
+      await loadBadges();
+    } else if (!result?.canceled) {
+      insight.toast(`Could not save the badges: ${result?.error ?? result?.message ?? 'unknown error'}`);
+    }
+  } finally {
+    savingBadges.value = false;
+  }
 }
 
 async function save(patch) {
@@ -200,6 +310,8 @@ onMounted(() => {
 });
 onUnmounted(() => {
   seq += 1;
+  badgeSeq += 1;
+  clearTimeout(copiedTimer);
   unsubscribe?.();
 });
 watch(() => [repoStore.repo?.repoId, repoStore.repo?.headSha, repoStore.run?.status], () => load());
@@ -258,6 +370,28 @@ watch(() => [repoStore.repo?.repoId, repoStore.repo?.headSha, repoStore.run?.sta
           Include contributor names
         </label>
         <span style="font-size:.66rem;color:var(--om-text-muted);line-height:1.5">Hidden by default: authors read "Contributor A", "Contributor B", … with the same mapping across the report.</span>
+      </div>
+      <div data-test="rp-badges" style="display:flex;flex-direction:column;gap:10px">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <span style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">README Badges</span>
+          <div role="group" aria-label="Badge style" style="display:flex;gap:2px;padding:2px;border-radius:6px;background:var(--om-inset);border:1px solid var(--om-border)">
+            <button v-for="s in BADGE_STYLES" :key="s" type="button" data-test="rp-badge-style" :data-style="s" :aria-pressed="badgeStyle === s ? 'true' : 'false'" :style="{ border: 'none', fontFamily: 'inherit', fontSize: '.68rem', fontWeight: 500, padding: '3px 8px', borderRadius: '4px', cursor: 'pointer', background: badgeStyle === s ? 'var(--om-card)' : 'transparent', color: badgeStyle === s ? 'var(--om-text-strong)' : 'var(--om-text-muted)' }" @click="pickBadgeStyle(s)">{{ BADGE_STYLE_LABELS[s] }}</button>
+          </div>
+        </div>
+        <span v-if="badgeResult === null" style="font-size:.74rem;color:var(--om-text-muted)">Building the badges…</span>
+        <span v-else-if="badgesReason" style="font-size:.74rem;color:var(--om-text-muted)">{{ badgesReason }}</span>
+        <div v-for="b in badges" :key="b.id" data-test="rp-badge" :data-id="b.id" :data-value="b.value" :data-style="b.style" style="display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:6px;background:var(--om-card);border:1px solid var(--om-border)">
+          <div style="display:flex;align-items:center;gap:8px">
+            <input type="checkbox" data-test="rp-badge-pick" :checked="badgePicks.includes(b.id)" :aria-label="`Include ${b.label} in Save badges`" title="Include in Save badges…" style="margin:0;accent-color:var(--om-mint)" @change="toggleBadgePick(b.id, $event.target.checked)" />
+            <img data-test="rp-badge-img" :src="badgeSrc(b.svg)" :alt="`${b.label}: ${b.value}`" style="display:block;max-width:100%" />
+          </div>
+          <code data-test="rp-badge-md" :title="b.markdown" style="min-width:0;font-family:var(--font-mono);font-size:.64rem;color:var(--om-text-muted);background:var(--om-inset);padding:4px 6px;border-radius:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ b.markdown }}</code>
+          <div style="display:flex;gap:6px">
+            <OmButton v-for="c in COPY_FORMATS" :key="c.format" data-test="rp-badge-copy" :data-format="c.format" variant="secondary" size="sm" :icon="copied === `${b.id}:${c.format}` ? 'check' : 'content-copy'" @click="copyBadge(b.id, c.format)">{{ copied === `${b.id}:${c.format}` ? 'Copied' : c.label }}</OmButton>
+          </div>
+        </div>
+        <OmButton data-test="rp-badges-save" variant="secondary" icon="folder-download-outline" style="align-self:flex-start" :disabled="!canSaveBadges" @click="saveBadges">Save badges…</OmButton>
+        <span data-test="rp-badges-note" style="font-size:.66rem;color:var(--om-text-muted);line-height:1.5">{{ badgeNote }}<template v-if="badgeCommit"> Analysed commit: <span style="font-family:var(--font-mono)">{{ badgeCommit }}</span>.</template> {{ NOTHING_WRITTEN }} Rendered locally as SVG, no external badge service.</span>
       </div>
     </div>
     <div style="flex:1;min-width:0;min-height:0;background:var(--om-inset);padding:20px;display:flex;justify-content:center">
