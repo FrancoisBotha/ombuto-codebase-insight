@@ -60,6 +60,7 @@
 import { WORKER_MSG } from '../shared/ipcChannels.js';
 import { createPathMatcher, normalisePatterns } from '../shared/files/pathExclusions.js';
 import { normaliseOwnershipRisksSetting } from '../shared/report/ownershipRisks.js';
+import { normaliseUserEntryPoints } from '../shared/files/userEntryPoints.js';
 import { rebuildIfExclusionsChanged, rebuildIfExtractVersionChanged } from './exclusionsRebuild.js';
 import { EXTRACT_UPGRADE_REASON, recordExtractVersion } from './extractVersion.js';
 import { applySnapshotRetention } from './snapshotRetention.js';
@@ -122,7 +123,8 @@ function validateStages(stages) {
  *          exclusions?: string[], onlineLookups?: boolean, secretScan?: boolean, ownershipRisks?: 'auto'|boolean,
  *          moduleSummaries?: boolean,
  *          historyMonths?: number|null, semanticSearch?: boolean,
- *          embeddingModel?: {id: string, dimensions: number}|null}} args.startRun
+ *          embeddingModel?: {id: string, dimensions: number}|null, userEntryPoints?: string[]}} args.startRun
+ *          userEntryPoints: the repo's user entry points (FLOW-002), file paths or path#symbol, default [];
  *          exclusions: path patterns to leave out (epic 15), default []; onlineLookups: the "Online dependency
  *          lookups" setting (epic 8 FR-054), default true; secretScan: the "Secret scan" setting (epic 9 FR-060),
  *          default true; ownershipRisks: the repo's "single-owner risks" setting (OVHS-006), default 'auto';
@@ -174,6 +176,10 @@ export function runPipeline({ db, stages, post = () => {}, startRun, requestAi =
   // downloaded embedding model main found at run start, else null.
   const semanticSearch = startRun.semanticSearch === true;
   const embeddingModel = embeddingModelOf(startRun.embeddingModel);
+  // User entry points (FLOW-002, FR-167): the repo's "Entry points" setting,
+  // normalised; Transform applies them. Not part of any rebuild key, so a
+  // changed list reuses every extracted blob and only Transform's rows change.
+  const userEntryPoints = Object.freeze(normaliseUserEntryPoints(startRun.userEntryPoints ?? []));
 
   const q = {
     upsertSnapshot: db.prepare(`
@@ -329,6 +335,7 @@ export function runPipeline({ db, stages, post = () => {}, startRun, requestAi =
         historyMonths,
         semanticSearch,
         embeddingModel,
+        userEntryPoints,
         requestAi: requestAiForRun,
         stage: { id: stage.id, label: stage.label },
         progress: ({ done = null, total = null, unit = null, message = null } = {}) =>

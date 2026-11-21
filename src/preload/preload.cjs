@@ -53,6 +53,8 @@ const IPC = {
   SETTINGS_EXCLUSIONS_SET: 'settings:exclusions:set',
   SETTINGS_OWNERSHIP_RISKS_GET: 'settings:ownership-risks:get',
   SETTINGS_OWNERSHIP_RISKS_SET: 'settings:ownership-risks:set',
+  SETTINGS_ENTRY_POINTS_GET: 'settings:entry-points:get',
+  SETTINGS_ENTRY_POINTS_SET: 'settings:entry-points:set',
   SETTINGS_HELP_PANEL_GET: 'settings:help-panel:get',
   SETTINGS_HELP_PANEL_SET: 'settings:help-panel:set',
   SETTINGS_ONLINE_LOOKUPS_GET: 'settings:online-lookups:get',
@@ -703,6 +705,9 @@ const api = {
     // Single-owner risks for the open repo (epic 5 FR-150): 'auto' | true | false; applies from the next run.
     ownershipRisks: () => ipcRenderer.invoke(IPC.SETTINGS_OWNERSHIP_RISKS_GET),
     setOwnershipRisks: (value) => ipcRenderer.invoke(IPC.SETTINGS_OWNERSHIP_RISKS_SET, value),
+    // User entry points for the open repo (epic 27 FR-167): file paths or path#symbol; applies from the next run.
+    entryPoints: () => ipcRenderer.invoke(IPC.SETTINGS_ENTRY_POINTS_GET),
+    setEntryPoints: (entries) => ipcRenderer.invoke(IPC.SETTINGS_ENTRY_POINTS_SET, entries),
     // The help panel's open state and width (epic 21 FR-144), app-wide.
     helpPanel: () => ipcRenderer.invoke(IPC.SETTINGS_HELP_PANEL_GET),
     setHelpPanel: (patch) => ipcRenderer.invoke(IPC.SETTINGS_HELP_PANEL_SET, patch),

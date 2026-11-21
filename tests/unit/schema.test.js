@@ -201,6 +201,51 @@ describe('Schema.ddl', () => {
     expect(indexed).toContain('blob_sha');
   });
 
+  it('has metric_entry_point keyed by commit and stable entry id, with its cap and user entry point tables (FLOW-002)', () => {
+    const cols = db.prepare('PRAGMA table_info(metric_entry_point)').all();
+    expect(cols.map((c) => c.name)).toEqual([
+      'commit_sha',
+      'entry_id',
+      'kind',
+      'rule',
+      'label',
+      'path',
+      'line',
+      'symbol_id',
+      'source',
+      'reach_files',
+    ]);
+    const byName = Object.fromEntries(cols.map((c) => [c.name, c]));
+    expect(byName.symbol_id.notnull).toBe(0);
+    for (const c of ['commit_sha', 'entry_id', 'kind', 'rule', 'label', 'path', 'line', 'source', 'reach_files']) {
+      expect(byName[c].notnull, c).toBe(1);
+    }
+    expect(cols.filter((c) => c.pk > 0).sort((a, b) => a.pk - b.pk).map((c) => c.name)).toEqual(['commit_sha', 'entry_id']);
+    const fks = db.prepare('PRAGMA foreign_key_list(metric_entry_point)').all();
+    expect(fks.map((f) => [f.table, f.from, f.on_delete]).sort()).toEqual([
+      ['raw_snapshot', 'commit_sha', 'CASCADE'],
+      ['raw_symbol', 'symbol_id', 'SET NULL'],
+    ]);
+    for (const t of ['metric_entry_point_cap', 'metric_entry_point_user']) {
+      const tfks = db.prepare(`PRAGMA foreign_key_list(${t})`).all();
+      expect(tfks.map((f) => [f.table, f.from, f.on_delete]), t).toEqual([['raw_snapshot', 'commit_sha', 'CASCADE']]);
+    }
+    expect(db.prepare('PRAGMA table_info(metric_entry_point_cap)').all().map((c) => c.name)).toEqual([
+      'commit_sha',
+      'source',
+      'cap_limit',
+      'candidates',
+      'kept',
+    ]);
+    expect(db.prepare('PRAGMA table_info(metric_entry_point_user)').all().map((c) => c.name)).toEqual([
+      'commit_sha',
+      'spec',
+      'position',
+      'status',
+      'entry_id',
+    ]);
+  });
+
   it('has raw_state_machine and raw_state_transition keyed by blob, referencing only raw_* (STAPI-001)', () => {
     const colsOf = (t) => db.prepare(`PRAGMA table_info(${t})`).all();
     const fksOf = (t) => db.prepare(`PRAGMA foreign_key_list(${t})`).all().map((f) => f.table).sort();

@@ -82,6 +82,8 @@ export function attachWorker(port, { stages = STAGES, openDb = openInsightDb, re
       historyMonths,
       semanticSearch,
       embeddingModel,
+      // FLOW-002: the repo's user entry points, optional (default []).
+      userEntryPoints,
     } = msg;
     let db = null;
     let pending = null;
@@ -109,6 +111,7 @@ export function attachWorker(port, { stages = STAGES, openDb = openInsightDb, re
           historyMonths,
           semanticSearch,
           embeddingModel,
+          userEntryPoints,
         },
       });
       if (out && typeof out.then === 'function') {

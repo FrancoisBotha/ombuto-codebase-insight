@@ -137,8 +137,13 @@ describe('raw_import and metric_import_edge through Extract files and Transform'
     // 9 resolved imports; `export * from './missing'` is the one unresolved relative import.
     expect(parseImportStats(stage.error)).toEqual({ resolved: 9, unresolved: 1 });
     const completed = events.find((e) => e.type === WORKER_MSG.STAGE_COMPLETED && e.stage === 'transform');
-    // stats.calls (CALLG-003) is there too: the fixture's functions make calls.
-    expect(completed.stats).toEqual({ imports: { resolved: 9, unresolved: 1 }, calls: expect.objectContaining({ files: expect.any(Number) }) });
+    // stats.calls (CALLG-003) is there too: the fixture's functions make calls;
+    // and stats.entryPoints (FLOW-002): its exported functions are public API.
+    expect(completed.stats).toEqual({
+      imports: { resolved: 9, unresolved: 1 },
+      calls: expect.objectContaining({ files: expect.any(Number) }),
+      entryPoints: expect.objectContaining({ total: expect.any(Number) }),
+    });
   });
 
   it('re-running extract + transform yields identical raw_import and metric_import_edge rows', () => {

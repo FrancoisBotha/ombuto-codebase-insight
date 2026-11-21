@@ -1025,6 +1025,75 @@ CREATE INDEX ix_metric_route_doc_commit ON metric_route_doc(commit_sha, status);
 CREATE INDEX ix_metric_route_doc_route ON metric_route_doc(route_id);
 CREATE INDEX ix_metric_route_doc_operation ON metric_route_doc(openapi_operation_id);
 
+-- Entry points of a commit (FLOW-002, epic 27 FR-167), every source in one
+-- table. Rules in src/worker/transform/entryPoints.js:
+--   raw_entry_point  program mains (kind main); package.json entries are
+--                    resolved to the entry file like Node would, and are
+--                    dropped when no commit file matches
+--   raw_route        HTTP routes (kind http_route, rule = framework, label
+--                    `METHOD /path`); a NULL handler is looked up by name in
+--                    the route's own file
+--   user             the repo's "Entry points" setting (kind user): a file
+--                    (its top-level code) or path#symbol (qualified name,
+--                    then a unique plain name). How each one resolved is in
+--                    metric_entry_point_user
+--   test             test functions in metric_file.is_test files that no
+--                    other function there calls (kind test); a JS / TS test
+--                    file, whose tests are anonymous callbacks, is one
+--                    file-level entry point
+--   public_api       exported (raw_symbol.is_exported = 1) functions and
+--                    methods with no incoming metric_call_edge from another
+--                    production function (tests and recursion are ignored)
+--                    that no main, route or user entry point reaches,
+--                    capped at PUBLIC_API_CAP (500): the largest by
+--                    reach_files are kept, the cap is in metric_entry_point_cap
+-- entry_id is stable across runs: kind:path#<symbol qualified name>, with
+-- `<module>` for top-level code, or kind:path:<line> when there is no symbol;
+-- HTTP routes add ` METHOD /path`. Excluded (Epic 15), generated and
+-- vendored files give no entry points. reach_files counts the distinct files
+-- reached (the entry file included): forward over metric_call_edge from the
+-- handler, or over metric_import_edge from the entry file when there is no
+-- handler symbol or the file has no outgoing call edge.
+CREATE TABLE metric_entry_point (
+    commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
+    entry_id        TEXT NOT NULL,          -- stable text id (see above)
+    kind            TEXT NOT NULL,          -- main | http_route | cli_command | job | message | ipc | event | public_api | test | user
+    rule            TEXT NOT NULL,          -- raw_entry_point.rule | the route framework | test_function | test_file | exported_no_caller | user_file | user_symbol
+    label           TEXT NOT NULL,          -- shown in the UI; for user entry points the entry as saved
+    path            TEXT NOT NULL,          -- file of the handler (the entry file for top-level code)
+    line            INTEGER NOT NULL,       -- declaration line; 1 for a file's top-level code
+    symbol_id       INTEGER REFERENCES raw_symbol(id) ON DELETE SET NULL,  -- handler; NULL = top-level code or an inline handler
+    source          TEXT NOT NULL,          -- raw_entry_point | raw_route | public_api | test | user
+    reach_files     INTEGER NOT NULL,       -- distinct files reached, the entry file included
+    PRIMARY KEY (commit_sha, entry_id)
+);
+CREATE INDEX ix_metric_entry_point_kind ON metric_entry_point(commit_sha, kind);
+
+-- Caps applied to an entry point source per commit (FLOW-002), for the UI's
+-- "500 of 1,234 shown" note. One public_api row per commit, written even
+-- when nothing was capped (kept = candidates).
+CREATE TABLE metric_entry_point_cap (
+    commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
+    source          TEXT NOT NULL,          -- public_api
+    cap_limit       INTEGER NOT NULL,       -- PUBLIC_API_CAP at the time
+    candidates      INTEGER NOT NULL,       -- entry points the rule found
+    kept            INTEGER NOT NULL,       -- rows written to metric_entry_point (min(candidates, cap_limit))
+    PRIMARY KEY (commit_sha, source)
+);
+
+-- How each user entry point (the repo's "Entry points" setting, applied by
+-- Transform from START_RUN.userEntryPoints) resolved in the commit
+-- (FLOW-002). Unknown paths and symbols are kept in the setting and
+-- reported here, never dropped silently.
+CREATE TABLE metric_entry_point_user (
+    commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
+    spec            TEXT NOT NULL,          -- `path` or `path#symbol`, as saved (normalised)
+    position        INTEGER NOT NULL,       -- 0-based order in the setting
+    status          TEXT NOT NULL,          -- resolved | unknown_path | unknown_symbol | ambiguous_symbol | excluded
+    entry_id        TEXT,                   -- metric_entry_point.entry_id when resolved; NULL otherwise
+    PRIMARY KEY (commit_sha, spec)
+);
+
 CREATE TABLE metric_dependency (
     commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
     lockfile_path   TEXT NOT NULL,

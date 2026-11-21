@@ -20,6 +20,8 @@ import { openExclusionsStore } from './settings/exclusionsStore.js';
 import { createExclusionsHandlers } from './settings/exclusionsIpc.js';
 import { openOwnershipRisksStore } from './settings/ownershipRisksStore.js';
 import { createOwnershipRisksHandlers } from './settings/ownershipRisksIpc.js';
+import { openEntryPointsStore } from './settings/entryPointsStore.js';
+import { createEntryPointsHandlers, readAppliedUserEntryPoints } from './settings/entryPointsIpc.js';
 import { openHelpPanelStore } from './settings/helpPanelStore.js';
 import { openReportSettingsStore } from './report/reportSettingsStore.js';
 import { createReportHandlers } from './report/reportIpc.js';
@@ -95,6 +97,9 @@ let exclusionsHandlers = null;
 /** Per-repo single-owner risks setting ('auto' | true | false) and its GET / SET handlers (epic 5 FR-150). */
 let ownershipRisks = null;
 let ownershipRisksHandlers = null;
+/** Per-repo user entry points (file or path#symbol) and their GET / SET handlers (epic 27 FR-167, FLOW-002). */
+let entryPoints = null;
+let entryPointsHandlers = null;
 let helpPanel = null;
 let promptsHandlers = null;
 /** Per-repo Share Report settings (sections, includeNames) and the report:* handlers (epic 22 SHARE-001). */
@@ -686,6 +691,15 @@ ipcMain.handle(IPC.SETTINGS_OWNERSHIP_RISKS_GET, () => ownershipRisksHandlers.ge
 
 ipcMain.handle(IPC.SETTINGS_OWNERSHIP_RISKS_SET, (_e, value) => ownershipRisksHandlers.set(value));
 
+// --- Settings: the open repo's user entry points (epic 27 FR-167, FLOW-002) ----
+// File paths or path#symbol, keyed by repoId. GET adds how the head commit's
+// Transform resolved each one; SET only saves. The list is read at each run
+// start and sent to the worker; changing it causes no rebuild.
+
+ipcMain.handle(IPC.SETTINGS_ENTRY_POINTS_GET, () => entryPointsHandlers.get());
+
+ipcMain.handle(IPC.SETTINGS_ENTRY_POINTS_SET, (_e, entries) => entryPointsHandlers.set(entries));
+
 // --- Settings: the help panel's open state and width (epic 21 FR-144, HELP-006) --
 // App-wide, persisted with electron-store; closed at 340 px by default. SET
 // clamps the width to 280–560 px and rejects bad values (the renderer gets the
@@ -1100,6 +1114,12 @@ app.whenReady().then(async () => {
     // The AI narrative's stored text or state (SHARE-006), once the AI services are up.
     narrative: (db, repo, choice) => reportNarrativeHandlers?.forModel(db, repo, choice) ?? null,
   });
+  entryPoints = await openEntryPointsStore();
+  entryPointsHandlers = createEntryPointsHandlers({
+    entryPoints,
+    currentRepo: () => opener?.current() ?? null,
+    readApplied: () => query((db, repo) => readAppliedUserEntryPoints(db, repo.headSha)),
+  });
   ownershipRisksHandlers = createOwnershipRisksHandlers({
     ownershipRisks,
     currentRepo: () => opener?.current() ?? null,
@@ -1141,6 +1161,8 @@ app.whenReady().then(async () => {
         secretScan: settings.getSecretScan(),
         // The repo's single-owner risks setting (OVHS-006); the report stage resolves 'auto'.
         ownershipRisks: ownershipRisks.get(msg.repoId),
+        // The repo's user entry points (FLOW-002); Transform applies them, no rebuild.
+        userEntryPoints: entryPoints.get(msg.repoId),
         moduleSummaries: settings.getModuleSummaries(),
         historyMonths: settings.getHistoryMonths(),
         semanticSearch: settings.getSemanticSearch(),

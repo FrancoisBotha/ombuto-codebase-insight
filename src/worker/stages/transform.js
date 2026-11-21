@@ -130,11 +130,25 @@
 //      vendored files are left out. File (parsed, too large, unparsed),
 //      remote $ref, operation and match counts go out as `stats.openapi`
 //      when the commit has any OpenAPI file (STAPI-007, FR-142, NFR-040).
+//   17. combines the commit's entry points (src/worker/transform/entryPoints.js,
+//      where the rules are documented) into metric_entry_point: program mains
+//      from raw_entry_point (package.json entries resolved to their files),
+//      HTTP routes from raw_route, the run's user entry points
+//      (ctx.userEntryPoints, the repo's "Entry points" setting), test
+//      functions in step 2's is_test files, and the public API fallback
+//      (exported functions and methods with no caller in the repo that no
+//      other entry point reaches, capped at PUBLIC_API_CAP, largest by reach
+//      kept). Writes metric_entry_point_cap (the public API cap) and
+//      metric_entry_point_user (how each user entry point resolved; unknown
+//      ones are kept as unresolved). Excluded (ctx.isExcluded), generated and
+//      vendored files give no entry points. User entry points are not part of
+//      any rebuild key, so changing them only changes these rows. Counts go
+//      out as `stats.entryPoints` (FLOW-002, FR-167).
 //
 // Reads raw_* only; never re-parses. Writes are idempotent: metric_file,
 // metric_ownership, metric_import_edge, metric_module, metric_module_edge,
 // metric_cycle, metric_cochange, metric_smell, metric_duplication_cluster,
-// metric_duplication_instance, metric_dead_code, metric_sql_*, metric_type_*, metric_infra_edge, metric_call_*, metric_state_* and metric_route_doc rows for the commit
+// metric_duplication_instance, metric_dead_code, metric_sql_*, metric_type_*, metric_infra_edge, metric_call_*, metric_state_*, metric_route_doc and metric_entry_point* rows for the commit
 // are replaced wholesale and
 // metric_function rows are upserted
 // by symbol id (Extract files replaces a blob's symbols, which cascades its old
@@ -158,6 +172,7 @@ import { loadInfraEdges } from '../transform/infraEdges.js';
 import { loadCallEdges } from '../transform/callEdges.js';
 import { MIN_INFERRED_TRANSITIONS, loadStateMachines } from '../transform/stateMachines.js';
 import { loadRouteDocs } from '../transform/routeDocs.js';
+import { loadEntryPoints } from '../transform/entryPoints.js';
 
 const NO_HISTORY = Object.freeze({ churnCommits: null, churnLines: null, firstCommitAt: null, lastCommitAt: null });
 const NO_OWNERSHIP = Object.freeze({ owners: [], authorCount: null, busFactor: null, topOwnerId: null, topOwnerShare: null });
@@ -170,7 +185,8 @@ const NO_OWNERSHIP = Object.freeze({ owners: [], authorCount: null, busFactor: n
  * metric_duplication_cluster + metric_duplication_instance + metric_dead_code +
  * metric_sql_table + metric_sql_column + metric_sql_relation + metric_type_edge +
  * metric_type_ref_count + metric_infra_edge + metric_call_edge + metric_call_external + metric_call_count +
- * metric_call_file + metric_state_machine + metric_state_transition + metric_route_doc), the import resolution, SQL schema,
+ * metric_call_file + metric_state_machine + metric_state_transition + metric_route_doc + metric_entry_point +
+ * metric_entry_point_cap + metric_entry_point_user), the import resolution, SQL schema, entry point,
  * type, infrastructure, call, state machine and OpenAPI stats, and a
  * warning note when some local-looking
  * imports did not resolve.
@@ -346,6 +362,18 @@ export function transformCommit(ctx) {
     insertRouteDoc: db.prepare(`
       INSERT INTO metric_route_doc (commit_sha, status, method, path, route_id, route_file, openapi_operation_id, openapi_file)
       VALUES (@commitSha, @status, @method, @path, @routeId, @routeFile, @operationId, @specFile)`),
+    deleteEntryPoints: db.prepare('DELETE FROM metric_entry_point WHERE commit_sha = ?'),
+    deleteEntryPointCaps: db.prepare('DELETE FROM metric_entry_point_cap WHERE commit_sha = ?'),
+    deleteEntryPointUsers: db.prepare('DELETE FROM metric_entry_point_user WHERE commit_sha = ?'),
+    insertEntryPoint: db.prepare(`
+      INSERT INTO metric_entry_point (commit_sha, entry_id, kind, rule, label, path, line, symbol_id, source, reach_files)
+      VALUES (@commitSha, @entryId, @kind, @rule, @label, @path, @line, @symbolId, @source, @reachFiles)`),
+    insertEntryPointCap: db.prepare(`
+      INSERT INTO metric_entry_point_cap (commit_sha, source, cap_limit, candidates, kept)
+      VALUES (@commitSha, @source, @capLimit, @candidates, @kept)`),
+    insertEntryPointUser: db.prepare(`
+      INSERT INTO metric_entry_point_user (commit_sha, spec, position, status, entry_id)
+      VALUES (@commitSha, @spec, @position, @status, @entryId)`),
   };
 
   let rows = 0;
@@ -732,7 +760,40 @@ export function transformCommit(ctx) {
     });
   }
 
+  // 17. metric_entry_point, metric_entry_point_cap and metric_entry_point_user, replaced wholesale.
+  progress({ done: total, total, unit: 'files', message: 'Combining entry points' });
+  const runExcluded = typeof ctx.isExcluded === 'function' ? ctx.isExcluded : () => false;
+  const entryPoints = loadEntryPoints(db, {
+    commitSha,
+    userEntryPoints: Array.isArray(ctx.userEntryPoints) ? ctx.userEntryPoints : [],
+    isExcludedPath: (p) => isGeneratedPath(p) || runExcluded(p),
+  });
+  q.deleteEntryPoints.run(commitSha);
+  q.deleteEntryPointCaps.run(commitSha);
+  q.deleteEntryPointUsers.run(commitSha);
+  for (const e of entryPoints.entries) {
+    q.insertEntryPoint.run({ commitSha, ...e });
+    rows++;
+  }
+  q.insertEntryPointCap.run({ commitSha, ...entryPoints.cap });
+  rows++;
+  for (const u of entryPoints.user) {
+    q.insertEntryPointUser.run({ commitSha, ...u });
+    rows++;
+  }
+  const ep = entryPoints.stats;
+  progress({
+    done: total,
+    total,
+    unit: 'files',
+    message:
+      `Found ${ep.total} entry points (${ep.bySource.raw_entry_point} mains, ${ep.bySource.raw_route} HTTP routes, ` +
+      `${ep.bySource.user} user, ${ep.bySource.test} tests, ${ep.bySource.public_api} public API` +
+      `${ep.publicApiCapped ? ` of ${ep.publicApiCandidates}, capped` : ''}; ${ep.unresolvedUser} user entry points unresolved)`,
+  });
+
   const result = { rowsWritten: rows, stats: { imports: stats } };
+  if (ep.total + entryPoints.user.length > 0) result.stats.entryPoints = ep;
   if (schema.stats.statements > 0) result.stats.sql = schema.stats;
   if (types.stats.refs > 0) result.stats.types = types.stats;
   if (infra.stats.files > 0) result.stats.infra = infra.stats;

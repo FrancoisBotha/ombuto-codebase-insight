@@ -93,6 +93,18 @@
 //   SETTINGS_OWNERSHIP_RISKS_SET (value: 'auto' | true | false) → saves it (applies from the next run):
 //                     { ok: true, setting } | { ok: false, message }
 //
+// Epic 27 user entry points (FLOW-002, FR-167; per repo, stored in main's
+// electron-store keyed by repoId; see src/main/settings/entryPointsIpc.js).
+// Each entry is a file path or path#symbol. Main reads the list at each run
+// start and passes it to the worker as START_RUN.userEntryPoints; Transform
+// applies it (no rebuild), keeping unknown paths and symbols as unresolved:
+//   SETTINGS_ENTRY_POINTS_GET → the open repo's { entries: [{ spec, status, resolved }],
+//                     pending (saved ≠ what the head commit applied) }, or null when no repo is
+//                     open. status: resolved | unknown_path | unknown_symbol | ambiguous_symbol |
+//                     excluded | pending (not applied yet; resolved null)
+//   SETTINGS_ENTRY_POINTS_SET (entries: string[]) → validates and saves the list (applies from
+//                     the next run): { ok: true, entries, pending } | { ok: false, message }
+//
 // Epic 8 online dependency lookups switch (app-wide, stored in main's
 // electron-store settings; see src/main/settings/settingsStore.js). Main reads
 // it at each run start and passes it to the worker as START_RUN.onlineLookups:
@@ -565,6 +577,8 @@ export const IPC = Object.freeze({
   SETTINGS_EXCLUSIONS_SET: 'settings:exclusions:set',
   SETTINGS_OWNERSHIP_RISKS_GET: 'settings:ownership-risks:get',
   SETTINGS_OWNERSHIP_RISKS_SET: 'settings:ownership-risks:set',
+  SETTINGS_ENTRY_POINTS_GET: 'settings:entry-points:get',
+  SETTINGS_ENTRY_POINTS_SET: 'settings:entry-points:set',
   SETTINGS_HELP_PANEL_GET: 'settings:help-panel:get',
   SETTINGS_HELP_PANEL_SET: 'settings:help-panel:set',
   SETTINGS_ONLINE_LOOKUPS_GET: 'settings:online-lookups:get',
@@ -679,7 +693,8 @@ export const IPC = Object.freeze({
 //                FR-054 setting, default true; secretScan: the FR-060 setting, default true;
 //                ownershipRisks: the repo's single-owner risks setting, FR-150, 'auto' | true | false,
 //                default 'auto';
-//                moduleSummaries: the "Module summaries (LLM)" setting, FR-079, default false)
+//                moduleSummaries: the "Module summaries (LLM)" setting, FR-079, default false;
+//                userEntryPoints?: the repo's user entry points, FLOW-002 FR-167, default [])
 //                AI_RESPONSE { requestId, ok: true, reused, provider, model, guardLogId }
 //                          | { requestId, ok: false, error }   (the answer to an AI_REQUEST)
 // worker → main: PONG and the run/stage progress events (see src/worker/stageRunner.js

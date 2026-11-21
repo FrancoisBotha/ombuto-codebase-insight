@@ -40,8 +40,9 @@ import Database from 'better-sqlite3';
  * 25: the Share Report's AI narrative storage (SHARE-006).
  * 26: raw_entry_point (FLOW-001).
  * 27: ai_code_map and codemap guard request kind (CMAP-001).
+ * 28: metric_entry_point, metric_entry_point_cap, metric_entry_point_user (FLOW-002).
  */
-export const SCHEMA_VERSION = 27;
+export const SCHEMA_VERSION = 28;
 
 export const DB_FILE_NAME = 'insight.db';
 export const REPOS_DIR_NAME = 'repos';
