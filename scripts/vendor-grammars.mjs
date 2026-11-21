@@ -40,6 +40,10 @@ const NPM_GRAMMARS = [
   { pkg: 'tree-sitter-c-sharp', version: '0.23.5', files: { c_sharp: 'tree-sitter-c_sharp.wasm' } },
   { pkg: 'tree-sitter-go', version: '0.25.0', files: { go: 'tree-sitter-go.wasm' } },
   { pkg: 'tree-sitter-rust', version: '0.24.0', files: { rust: 'tree-sitter-rust.wasm' } },
+  // Ruby (RUBY-001, FR-179). The npm .wasm (ABI 14) loads in web-tree-sitter
+  // 0.27, so no source build is needed; if a future version stops loading,
+  // build it from source the way vendorSql() does.
+  { pkg: 'tree-sitter-ruby', version: '0.23.1', files: { ruby: 'tree-sitter-ruby.wasm' } },
   // YAML for docker-compose and Kubernetes manifests (CDIAG-006, FR-111).
   { pkg: '@tree-sitter-grammars/tree-sitter-yaml', version: '0.7.1', files: { yaml: 'tree-sitter-yaml.wasm' } },
 ];
