@@ -22,7 +22,9 @@
 // a reason ("No previous analysis to compare with", "The secret scan is
 // off", "No dependencies found", ...) and no data, so the report never shows
 // an empty section. `availability` lists every section (selected or not) for
-// the section checklist. The narrative is a placeholder until SHARE-006.
+// the section checklist. The AI narrative's state and stored text come from
+// the AI service as options.narrative (SHARE-006); this module never reads an
+// ai_* table (NFR-018).
 import { getReportOverview, getReportRisks, getTopHotspots } from '../queries/reportQueries.js';
 import { getHealthTrend, getRiskChanges } from '../queries/trendQueries.js';
 import { getQualityStats } from '../queries/qualityQueries.js';
@@ -377,9 +379,40 @@ function architectureSection(ctx) {
   });
 }
 
-function narrativeSection(_ctx, reason = NARRATIVE_REASON) {
-  // Filled by SHARE-006 (stored per commit and section set in ai_report_narrative).
-  return { ...unavailable('narrative', reason), aiWritten: true, text: null, provider: null, model: null };
+/**
+ * The AI narrative (FR-154, SHARE-006). Its text comes from the AI service
+ * (stored per commit and section set), passed in as options.narrative:
+ * `{ state: 'ready', narrative: { text, provider, model, createdAt, guardLogId } }`
+ * makes it available, marked AI-written; any other state (`not-generated`,
+ * `generating`, `unavailable`) leaves it unavailable with its reason, e.g. no
+ * AI provider set up. Without options.narrative it is not generated yet.
+ */
+function narrativeSection(ctx, reason = NARRATIVE_REASON) {
+  const input = ctx?.narrative ?? null;
+  const n = input?.state === 'ready' ? input.narrative : null;
+  if (n && typeof n.text === 'string' && n.text !== '') {
+    return {
+      ...section('narrative', true, null),
+      state: 'ready',
+      code: null,
+      aiWritten: true,
+      text: n.text,
+      provider: n.provider ?? null,
+      model: n.model ?? null,
+      createdAt: n.createdAt ?? null,
+      guarded: Number.isInteger(n.guardLogId),
+    };
+  }
+  const why = input && typeof input.reason === 'string' && input.reason !== '' ? input.reason : reason;
+  return {
+    ...unavailable('narrative', why),
+    state: input?.state ?? 'not-generated',
+    code: input?.code ?? null,
+    aiWritten: true,
+    text: null,
+    provider: null,
+    model: null,
+  };
 }
 
 const BUILDERS = Object.freeze({
@@ -464,6 +497,8 @@ export function emptyReportModel(commitSha, reason = NO_REPO_REASON, options = {
  * @param {number} [options.hotspotLimit]
  * @param {number} [options.riskLimit]
  * @param {number} [options.packageLimit]
+ * @param {{state: string, code?: string|null, reason?: string|null, narrative?: object|null}|null} [options.narrative]
+ *        the AI narrative for this commit and section choice (SHARE-006)
  */
 export function buildReportModel(db, commitSha, options = {}) {
   const selected = normaliseReportSections(options.sections, REPORT_SECTION_KEYS);
@@ -489,6 +524,7 @@ export function buildReportModel(db, commitSha, options = {}) {
     riskLimit: positiveInt(options.riskLimit, DEFAULT_REPORT_RISKS),
     packageLimit: positiveInt(options.packageLimit, DEFAULT_REPORT_PACKAGES),
     secretPathLimit: DEFAULT_SECRET_PATHS,
+    narrative: options.narrative ?? null,
   };
 
   const built = {};

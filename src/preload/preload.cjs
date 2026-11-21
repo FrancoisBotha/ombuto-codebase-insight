@@ -150,6 +150,10 @@ const IPC = {
   REPORT_BADGES: 'report:badges',
   REPORT_COPY: 'report:copy',
   REPORT_SAVE_BADGES: 'report:saveBadges',
+  REPORT_NARRATIVE_GET: 'report:narrative:get',
+  REPORT_NARRATIVE_GENERATE: 'report:narrative:generate',
+  REPORT_NARRATIVE_CANCEL: 'report:narrative:cancel',
+  REPORT_NARRATIVE_EVENT: 'report:narrative:event',
   NAV_COMMAND_EVENT: 'nav:command',
 };
 
@@ -814,6 +818,15 @@ const api = {
     badges: (options) => ipcRenderer.invoke(IPC.REPORT_BADGES, options ?? null),
     copy: (request) => ipcRenderer.invoke(IPC.REPORT_COPY, request),
     saveBadges: (request) => ipcRenderer.invoke(IPC.REPORT_SAVE_BADGES, request),
+    // The AI narrative (SHARE-006): its state for a section choice, generate
+    // (a stored one is reused unless regenerate), cancel, and the
+    // node / token / retry / done / cancelled / error events.
+    narrative: {
+      get: (options) => ipcRenderer.invoke(IPC.REPORT_NARRATIVE_GET, options ?? null),
+      generate: (options) => ipcRenderer.invoke(IPC.REPORT_NARRATIVE_GENERATE, options ?? null),
+      cancel: (requestId) => ipcRenderer.invoke(IPC.REPORT_NARRATIVE_CANCEL, requestId),
+      onEvent: (callback) => subscribe(IPC.REPORT_NARRATIVE_EVENT, callback),
+    },
   },
   // Back / Forward (epic 23 NAV-002): main forwards the window's app-command
   // browser-backward / browser-forward as 'back' / 'forward'.

@@ -10,9 +10,15 @@
 // the checklist's current state); missing parts take the stored values.
 // Without a repo or database the model is unavailable with "Analyse a
 // repository first.", never an error. Malformed options throw a TypeError.
+//
+// The AI narrative section (SHARE-006) comes from the injected
+// narrative(db, repo, { sections, includeNames }) (the AI service's
+// reportNarrativeHandlers.forModel): the stored text for this commit and
+// section choice, or why there is none. Without it the narrative is not
+// generated yet.
 import { buildReportModel, emptyReportModel, NO_REPO_REASON } from './reportModel.js';
 import { validateReportSettingsPatch } from './reportSettingsStore.js';
-import { normaliseReportSettings } from '../../shared/report/reportSections.js';
+import { normaliseReportSettings, normaliseReportSections, REPORT_SECTION_KEYS } from '../../shared/report/reportSections.js';
 
 const NO_REPO = 'No repository is open.';
 
@@ -23,8 +29,9 @@ const NO_REPO = 'No repository is open.';
  * @param {ReturnType<import('./reportSettingsStore.js').createReportSettingsStore>} deps.reportSettings
  * @param {(repoId: string) => ('auto'|boolean)} [deps.ownershipRisksSetting]
  * @param {() => boolean} [deps.secretScan]
+ * @param {(db: import('better-sqlite3').Database, repo: object, settings: {sections: string[], includeNames: boolean}) => object|null} [deps.narrative]
  */
-export function createReportHandlers({ query, currentRepo, reportSettings, ownershipRisksSetting = () => 'auto', secretScan = () => true } = {}) {
+export function createReportHandlers({ query, currentRepo, reportSettings, ownershipRisksSetting = () => 'auto', secretScan = () => true, narrative = null } = {}) {
   if (typeof query !== 'function') throw new TypeError('createReportHandlers needs query(fn)');
   if (typeof currentRepo !== 'function') throw new TypeError('createReportHandlers needs currentRepo()');
   if (!reportSettings || typeof reportSettings.get !== 'function' || typeof reportSettings.set !== 'function') {
@@ -41,8 +48,17 @@ export function createReportHandlers({ query, currentRepo, reportSettings, owner
       const stored = settingsFor(repo);
       const sections = options?.sections ?? stored.sections;
       const includeNames = options?.includeNames ?? stored.includeNames;
+      const narrativeFor = (db, open) => {
+        if (typeof narrative !== 'function') return null;
+        try {
+          return narrative(db, open, { sections: normaliseReportSections(sections, REPORT_SECTION_KEYS), includeNames: includeNames === true }) ?? null;
+        } catch {
+          return null;
+        }
+      };
       const model = query((db, open) =>
         buildReportModel(db, open.headSha, {
+          narrative: narrativeFor(db, open),
           sections,
           includeNames,
           repoName: open.name ?? null,

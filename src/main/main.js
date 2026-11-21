@@ -73,6 +73,7 @@ import { createEmbedRequestHandler } from './ai/embedRequests.js';
 import { createExplanationHandlers } from './ai/explanationIpc.js';
 import { createAiDiagramHandlers, unavailableAiTypes } from './ai/aiDiagramIpc.js';
 import { createHelpAskHandlers } from './ai/helpAskIpc.js';
+import { createReportNarrativeHandlers } from './ai/reportNarrativeIpc.js';
 import { createGuardDecisionBroker } from './ai/guard/guardDecisions.js';
 import { createGuardHandlers } from './ai/guard/guardIpc.js';
 import { createCliHandlers } from './ai/cliIpc.js';
@@ -120,6 +121,8 @@ let explanationHandlers = null;
 /** AI-assisted diagrams: generate with streamed progress, cancel, get and the AI types' availability (epic 18 AIDIAG-005). */
 let aiDiagramHandlers = null;
 let helpAskHandlers = null;
+/** The Share Report's AI narrative (epic 22 SHARE-006). */
+let reportNarrativeHandlers = null;
 /** HEAD-change check on window focus (epic 14 TREND-005, FR-091). */
 let headMonitor = null;
 
@@ -824,6 +827,16 @@ ipcMain.handle(IPC.REPORT_COPY, (_e, request) => reportBadges.copy(request));
 
 ipcMain.handle(IPC.REPORT_SAVE_BADGES, (e, request) => reportBadges.saveBadges(request, BrowserWindow.fromWebContents(e.sender) ?? null));
 
+// --- Share Report: the AI narrative (epic 22 SHARE-006, FR-154) -------------------
+// Logic in src/main/ai/reportNarrativeIpc.js (graph in src/main/ai/reportNarrativeGraph.js).
+// Written from the report model only, request kind 'summary' (remote through the
+// guard), stored per commit and section set; the report model reuses it. Events go
+// to the requesting window only, and only that window can cancel.
+const NARRATIVE_NOT_READY = { ok: false, code: 'no-provider', message: 'The AI services are not ready yet.' };
+ipcMain.handle(IPC.REPORT_NARRATIVE_GET, (_e, options) => reportNarrativeHandlers?.get(options) ?? NARRATIVE_NOT_READY);
+ipcMain.handle(IPC.REPORT_NARRATIVE_GENERATE, (e, options) => reportNarrativeHandlers?.generate(e.sender, options) ?? NARRATIVE_NOT_READY);
+ipcMain.handle(IPC.REPORT_NARRATIVE_CANCEL, (e, requestId) => reportNarrativeHandlers?.cancel(e.sender, requestId) ?? false);
+
 // --- Local CLI providers and the local-LLM guard tier (epic 13 LCLI-005) ---------
 // Logic in src/main/ai/cliIpc.js and src/main/ai/guard/guardIpc.js. A CLI is
 // activated with PROVIDER_SETTINGS_SET above; the test run has guardrails on.
@@ -1019,6 +1032,20 @@ async function createAiServices(userDataPath) {
     screenContext: (descriptor) => helpHandlers.context(descriptor),
     confirmSend: (request, context) => guardDecisions.confirm(request, context),
   });
+  // The Share Report's AI narrative (epic 22 SHARE-006). Stored when generated, so
+  // runs get a short-lived writable connection; the readonly session one must exist
+  // first. The report model reads the stored narrative through forModel.
+  reportNarrativeHandlers = createReportNarrativeHandlers({
+    currentRepo: () => opener?.current() ?? null,
+    openDb: (repo) => {
+      if (!sessionDb()) throw new Error('no analysis data yet');
+      return openInsightDb(repo.path);
+    },
+    buildModel: (options) => reportHandlers.model(options),
+    resolveProvider: (opts) => aiHandlers.resolveProvider(opts),
+    providerStatus: () => aiHandlers.providerStatus(),
+    confirmSend: (request, context) => guardDecisions.confirm(request, context),
+  });
 }
 
 // --- lifecycle -------------------------------------------------------------------
@@ -1047,6 +1074,8 @@ app.whenReady().then(async () => {
     reportSettings,
     ownershipRisksSetting: (repoId) => ownershipRisks?.get(repoId) ?? 'auto',
     secretScan: () => settings?.getSecretScan() !== false,
+    // The AI narrative's stored text or state (SHARE-006), once the AI services are up.
+    narrative: (db, repo, choice) => reportNarrativeHandlers?.forModel(db, repo, choice) ?? null,
   });
   ownershipRisksHandlers = createOwnershipRisksHandlers({
     ownershipRisks,
@@ -1132,6 +1161,7 @@ app.on('before-quit', () => {
   aiHandlers?.dispose();
   aiDiagramHandlers?.dispose();
   helpAskHandlers?.dispose();
+  reportNarrativeHandlers?.dispose();
   inferenceClient?.dispose();
   closeSessionDb();
   workerManager?.dispose();

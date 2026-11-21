@@ -37,8 +37,9 @@ import Database from 'better-sqlite3';
  * 22: metric_state_machine, metric_state_transition (STAPI-003).
  * 23: raw_openapi_file, raw_openapi_operation, metric_route_doc (STAPI-007).
  * 24: report_snapshot.ownership_risks (OVHS-006).
+ * 25: the Share Report's AI narrative storage (SHARE-006).
  */
-export const SCHEMA_VERSION = 24;
+export const SCHEMA_VERSION = 25;
 
 export const DB_FILE_NAME = 'insight.db';
 export const REPOS_DIR_NAME = 'repos';

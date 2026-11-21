@@ -1205,3 +1205,18 @@ CREATE TABLE ai_diagram_citation (
     is_valid        INTEGER NOT NULL,
     PRIMARY KEY (diagram_id, ordinal)
 );
+
+-- The Share Report's AI narrative (epic 22 SHARE-006, FR-154): 3-5 sentences
+-- written from the serialised report model only (never code or secret
+-- values). One row per analysed commit and section set, so exporting again
+-- reuses it; Regenerate replaces the row.
+CREATE TABLE ai_report_narrative (
+    commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
+    sections_key    TEXT NOT NULL,          -- SHA-256 of the selected sections (the narrative itself left out) and the include-names option
+    provider        TEXT NOT NULL,
+    model           TEXT NOT NULL,
+    text            TEXT NOT NULL,          -- the validated narrative (plain text)
+    guard_log_id    INTEGER REFERENCES guard_log(id),  -- the request that produced it; NULL for local providers
+    created_at      INTEGER NOT NULL,
+    PRIMARY KEY (commit_sha, sections_key)
+);

@@ -468,6 +468,26 @@
 //   REPORT_SETTINGS_GET → the open repo's { sections, includeNames } (electron-store keyed by repoId; every
 //                     section but the narrative, names hidden, when unset), or null with no repo open
 //   REPORT_SETTINGS_SET ({ sections?, includeNames? }) → { ok: true, settings } | { ok: false, message }
+//   AI narrative (SHARE-006, FR-154): 3-5 sentences written from the serialised report model only (never code
+//   or secret values), request kind 'summary' (remote providers through the outbound guard), stored per commit
+//   and section set (the selected sections and includeNames) in the AI service. REPORT_MODEL's narrative section
+//   carries it: { available, state ('ready'|'generating'|'not-generated'|'unavailable'), code, reason, aiWritten:
+//   true, text, provider, model, createdAt, guarded }, so the preview and every export reuse the stored text.
+//   REPORT_NARRATIVE_GET ({ sections?, includeNames? } | null) → { ok: true, commitSha, sectionsKey, state, code
+//                     ('no-provider'|'not-generated'|'no_report'|null), reason, narrative: { text, provider, model,
+//                     createdAt, guardLogId, guarded } | null, requestId (of a running generation) | null } |
+//                     { ok: false, code, message }. Never makes an AI request
+//   REPORT_NARRATIVE_GENERATE ({ sections?, includeNames?, regenerate? }) → { ok: true, reused: true, sectionsKey,
+//                     narrative } (stored for this choice; no request unless regenerate) | { ok: true, requestId,
+//                     sectionsKey } | { ok: false, code ('bad_request'|'no_repo'|'no_report'|'no-provider'|'busy'),
+//                     message }. A done run replaces the stored narrative (Regenerate)
+//   REPORT_NARRATIVE_EVENT main → requesting window: { requestId, sectionsKey, type: 'node', node, step
+//                     ('reading_report'|'checking'|'loading'|'generating'|'validating'|'storing'), attempt } |
+//                     { ..., type: 'token', token, attempt } | { ..., type: 'retry', attempt, reason } (the narrative
+//                     named files or numbers not in the report; asked once more) and finally one of { ..., type:
+//                     'done', narrative, attempts } | { ..., type: 'cancelled' } | { ..., type: 'error', error:
+//                     { code ('no-provider'|'guard_required'|'narrative_invalid'|...), message } }
+//   REPORT_NARRATIVE_CANCEL (requestId) → boolean; only the window that started the run can stop it
 //
 // README badges (SHARE-005, FR-155; src/main/report/reportBadgesIpc.js, src/shared/report/badges.js): health,
 // critical hotspots, cycles and tested files (the share of source files with a mapped test, never "coverage"),
@@ -628,6 +648,10 @@ export const IPC = Object.freeze({
   REPORT_BADGES: 'report:badges',
   REPORT_COPY: 'report:copy',
   REPORT_SAVE_BADGES: 'report:saveBadges',
+  REPORT_NARRATIVE_GET: 'report:narrative:get',
+  REPORT_NARRATIVE_GENERATE: 'report:narrative:generate',
+  REPORT_NARRATIVE_CANCEL: 'report:narrative:cancel',
+  REPORT_NARRATIVE_EVENT: 'report:narrative:event',
   NAV_COMMAND_EVENT: 'nav:command',
 });
 
