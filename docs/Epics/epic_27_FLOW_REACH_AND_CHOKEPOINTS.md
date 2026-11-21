@@ -162,8 +162,6 @@ So that I can judge the impact of a change and test the right paths.
     paths are invisible, and the help says that reach is a lower bound.
   - A dedicated "Impact" screen. Possible follow-up: a key risk on Overview
     for "central and untested" files.
-  - Feeding reach into the Code Map (Epic 26). A follow-up can pass it to
-    the code map run as context.
 
 ## 4. Functional Requirements
 1. FR-167: Analysis detects entry points in every supported language:
@@ -279,6 +277,10 @@ adds them.
   calls under a synthetic module-level caller, or fall back to imports.
 
 ## 11. Dependencies
+- Used by epic_26_CODE_MAP: the Code Map prompt, its validation and its
+  computed columns read the entry points and `metric_flow_*` tables, so
+  this epic ships first.
+
 - epic_19: call extraction and resolution (`metric_call_edge`),
   `raw_route` and request flow diagrams.
 - epic_06: the import graph. epic_20: the test map (`has_test`).

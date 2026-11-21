@@ -4,7 +4,7 @@ Status: TICKETS
 Owner: human
 Created: 2026-11-21
 Last Updated: 2026-11-21
-Depends On: epic_13_LOCAL_CLI_AND_LLM_GUARD, epic_15_ANALYSIS_EXCLUSIONS, epic_21_IN_APP_HELP_AND_PROVIDER_INDICATOR, epic_25_PROMPTS_IN_SETTINGS
+Depends On: epic_13_LOCAL_CLI_AND_LLM_GUARD, epic_15_ANALYSIS_EXCLUSIONS, epic_21_IN_APP_HELP_AND_PROVIDER_INDICATOR, epic_25_PROMPTS_IN_SETTINGS, epic_27_FLOW_REACH_AND_CHOKEPOINTS
 
 ---
 
@@ -23,7 +23,15 @@ between them with evidence, and the 3 to 5 most important flows.
 This epic adds a top-level **Code Map** screen that runs the same skill
 through a local CLI agent (Claude Code or Gemini CLI). The CLI reads the
 repo directly with read-only tools. Insight checks the result against its
-own analysis and shows it in the app. The aim is human understanding: a
+own analysis and shows it in the app.
+
+The agent is not left to discover flows on its own. Epic 27's computed
+entry points, flow reach and chokepoints are **required** input:
+- the prompt gives the agent the real entry points and the files most
+  flows pass through, so it reads less and picks flows grounded in the
+  call graph;
+- validation checks each flow it returns against the call graph;
+- the screens show the computed numbers next to the agent's explanations. The aim is human understanding: a
 map someone new to the code can learn the system from, not just a
 dependency graph.
 
@@ -129,7 +137,23 @@ So that I can understand how the system works before I read the code.
         requests.
       - Context filled in at request time: repo name, analysed commit,
         working tree state and the excluded paths. In update mode, also
-        the previous map JSON and the changed, new and removed modules.
+        the previous map JSON, the changed, new and removed modules, and
+        the **affected flows**: previous flows whose entry point reaches a
+        changed file (blast radius from `metric_flow_entry_file`). The
+        agent is told to revisit only those.
+      - **Computed context** (Epic 27), also filled in at request time and
+        labelled as computed facts from static analysis:
+        - the production entry points, by kind, with label, path:line and
+          reach size;
+        - the 30 files with the highest flow reach, with their reach and
+          chokepoint counts;
+        - every chokepoint file and the entry points it dominates.
+
+        It is capped at 8,000 tokens (estimated). Above that, the
+        lowest-reach entry points are left out and the prompt says how
+        many. The agent is told to choose its 3 to 5 flows from these
+        entry points, to start each flow at one, and to use the reach and
+        chokepoint figures to pick which modules matter.
   - **JSON schema.** This is the skill's schema, extended for
     understanding:
     - Top level: `generated_at`, `generated_from_commit`, `scope`,
@@ -140,7 +164,8 @@ So that I can understand how the system works before I read the code.
     - Edge: `from`, `to`, `type` and `evidence`. The type is one of
       imports, calls, reads, writes, publishes or subscribes. `evidence`
       is `unknown` when there is no source evidence.
-    - Flow: `id`, `name`, `trigger`, `narrative`, `steps` (a list of
+    - Flow: `id`, `name`, `entry_point` (the `entry_id` from the computed
+      context it starts at), `trigger`, `narrative`, `steps` (a list of
       `{node, does}`) and `outcome`.
   - **Validation in main** (against the analysed commit's `raw_*`). It
     follows the skill's own checks:
@@ -153,11 +178,41 @@ So that I can understand how the system works before I read the code.
     - An evidence symbol not found in `raw_symbol`, or in that file's
       content, is marked `unverified`. An edge with no verified evidence
       is shown as `unknown`.
+    - **Edges against the graphs** (Epics 6, 19). A `calls` edge is
+      `graph-verified` when `metric_call_edge` has a call from a file under
+      the `from` node to a file under the `to` node; an `imports` edge is
+      checked the same way against `metric_import_edge`. It is marked
+      `weak` when only name-only calls support it, and `not in graph`
+      otherwise. Other edge types (reads, writes, publishes, subscribes)
+      keep the evidence check only.
+    - **Flows against the call graph** (Epic 27).
+      - A flow whose `entry_point` matches a known entry point is
+        `anchored`. A flow with a missing or unknown `entry_point` is
+        `unanchored`; it is kept and shown, but flagged.
+      - For each pair of consecutive steps, the step move is `strong` when
+        a strong-edge call path exists from a file under the first node to
+        a file under the second, `weak` when only a path through name-only
+        edges exists, and `unverified` when there is none. The first step
+        is also checked from the entry point's handler.
+      - A node is a set of files (its `path` is a file or a folder).
+        "Reaches" means some file in the first node reaches some file in
+        the second.
+    - **Coverage.** The report lists the production entry points among
+      the 10 with the highest reach that no flow starts from, so a reader
+      can see what the map leaves out.
+    - **Computed facts per node.** Each node gets its computed flow reach
+      (the union of its files' entry points), its chokepoint count and its
+      tested share, from `metric_flow_file` and `metric_file`. These are
+      stored next to the model's text and labelled as computed.
     - Model text (role, summary, narrative, labels) is plain text. It is
       never rendered as HTML outside the sandbox.
 
     The validated JSON is what every tab shows, and it is what Insight
-    injects into the HTML, so the Map and the other tabs always agree.
+    injects into the HTML, so the Map and the other tabs always agree. The
+    injected `window.CODEMAP` also carries a `computed` object: per-node
+    reach, chokepoints and tested share, per-edge graph status, and
+    per-flow anchor and step statuses. The HTML contract tells the model
+    the viewer may show it.
   - **The lock is computed by Insight, not the model.** For each
     top-level module of the scanned scope, the fingerprint is the SHA-256
     of `path NUL blob_sha LF`, sorted by path, over its tracked files at
@@ -184,15 +239,23 @@ So that I can understand how the system works before I read the code.
     - If the HTML is missing, too large or fails to load, the Map tab says
       so and points to the other tabs.
   - **Built-in tabs, rendered by Insight from the validated JSON.**
-    - **Flows:** each flow's name, trigger, narrative, the numbered steps
-      (module and what it does) and the outcome.
+    - **Flows:** each flow's name, its entry point (kind and label,
+      opening the handler; HTTP routes also link to their request flow
+      diagram) or an "unanchored" flag, the trigger and narrative, the
+      numbered steps (module, what it does, and the step move status:
+      strong, weak or unverified) and the outcome.
     - **Modules:** the overview and "start here" list, then a table of
-      nodes with type, role, summary, entrypoints, tests and evidence.
-      Paths open the file view.
+      nodes with type, role, summary, entrypoints, tests and evidence, plus
+      **computed** columns: flow reach, chokepoints and tested share. The
+      computed columns carry a "computed" header tag; the model's columns
+      carry an "AI" tag. Paths open the file view.
     - **Report:**
       - the provider, model, duration, commit and working tree state;
-      - stale modules;
+      - stale modules and, for an update run, the affected flows;
       - what validation dropped or marked unverified, with reasons;
+      - unanchored flows, unverified step moves, and edges that are `weak`
+        or `not in graph`;
+      - the coverage list: high-reach entry points no flow covers;
       - remaining unknowns;
       - the raw output, for a failed run.
   - **Logging.** Each run writes a `guard_log` row: `request_kind`
@@ -230,15 +293,26 @@ So that I can understand how the system works before I read the code.
    stored. Nodes with unknown or excluded paths, and edges or flow steps
    to unknown nodes, are dropped and counted. Evidence not found in the
    code is marked unverified, and edges without verified evidence are
-   shown as unknown. The lock (per-module fingerprints) is computed by the
-   app.
+   shown as unknown. Calls and imports edges are checked against the call
+   and import graphs. Each flow is checked against the computed entry
+   points (anchored or unanchored), and each step move against the call
+   graph (strong, weak or unverified). High-reach entry points no flow
+   covers are listed. The lock (per-module fingerprints) is computed by
+   the app.
 5. FR-165: The Map tab shows the model's interactive HTML in a sandbox
-   with no network and no access to the app, fed with the validated data.
-   Flows, Modules and Report tabs show the same data rendered by the app.
-   File paths open the file view.
+   with no network and no access to the app, fed with the validated data
+   and the computed facts. Flows, Modules and Report tabs show the same
+   data rendered by the app. Computed values (flow reach, chokepoints,
+   tested share, graph and step statuses) are labelled as computed and
+   kept apart from the model's text. File paths open the file view.
 6. FR-166: When modules changed since the latest map, a banner lists them
    and "Update map" refreshes the map from the changed modules only, with
-   the same warnings.
+   the same warnings. The prompt names the flows whose entry points reach
+   a changed file, and the agent revisits only those.
+7. FR-173: The code map prompt includes computed context from the
+   analysis: production entry points by kind, the files with the highest
+   flow reach, and the chokepoints, capped at 8,000 tokens. Each flow the
+   agent returns names the entry point it starts at.
 
 ## 5. Non-Functional Requirements
 - NFR-049: The Map frame can't make network requests or reach the app. A
@@ -251,9 +325,11 @@ So that I can understand how the system works before I read the code.
   code map template for any supported CLI would allow more than the
   read-only tools.
 - NFR-051: No relationship is shown as verified unless its evidence was
-  found in the analysed commit. A fixture test with invented paths,
-  symbols and node ids checks they are dropped or marked unverified or
-  unknown.
+  found in the analysed commit, and no calls or imports edge or step move
+  is shown as graph-verified unless the call or import graph has the path.
+  A fixture test with invented paths, symbols, node ids, entry points,
+  edges and step moves checks they are dropped or marked unverified,
+  unknown, unanchored or not in graph.
 - NFR-052: The app stays responsive during a run: output is streamed and
   parsed in main without blocking IPC, and cancel stops the CLI process
   tree within 5 seconds.
@@ -330,6 +406,13 @@ So that I can understand how the system works before I read the code.
 - **Working tree vs analysed commit.** The CLI reads the working tree, so
   maps from a dirty tree can have paths validation drops. The dialog
   recommends re-analysing first.
+- **Static graphs miss paths.** A flow through dependency injection or an
+  event bus can be correct yet show `unverified` step moves. The Flows tab
+  and help say that unverified means "not found in the static graph", not
+  "wrong" (Epic 27 NFR-055).
+- **Prompt size.** The computed context competes with the agent's own
+  reading for context. The 8,000-token cap is a starting point, to be
+  tuned after measuring on jefffinance in CMAP-005.
 
 ## 11. Dependencies
 - epic_13_LOCAL_CLI_AND_LLM_GUARD: CLI detection, bypass templates and
@@ -338,6 +421,11 @@ So that I can understand how the system works before I read the code.
 - epic_21: help panel and privacy badge states.
 - epic_25_PROMPTS_IN_SETTINGS: the prompt registry, so the Code Map
   instructions are visible and editable in Settings → Prompts.
+- epic_27_FLOW_REACH_AND_CHOKEPOINTS (required): entry points,
+  `metric_flow_file` and `metric_flow_entry_file` for the computed
+  context, flow and step validation, blast radius in update mode, and the
+  computed columns. Its queries (FLOW-004) must be done before CMAP-002.
+- epic_06 and epic_19: the import and call graphs used for edge checks.
 
 ## 12. References
 - prd: docs/Product Requirements Document/PRD.md
@@ -347,8 +435,15 @@ So that I can understand how the system works before I read the code.
 - epic: epic_26_CODE_MAP.md
 
 ## 13. Implementation Notes
-Tickets: CMAP-001 (schema, fingerprints, lock and staleness), CMAP-002
-(prompt, CLI run, progress, cancel, logging, IPC), CMAP-003 (output
-parsing, validation, storage), CMAP-004 (screen, warnings dialog,
-progress, stale banner, badge), CMAP-005 (sandboxed Map tab, Flows,
-Modules and Report tabs, help, closeout).
+Tickets:
+- CMAP-001: schema, fingerprints, lock and staleness.
+- CMAP-002: the prompt, including the computed context and affected flows,
+  plus the CLI run, progress, cancel, logging and IPC.
+- CMAP-003: output parsing, validation (including graph, flow and coverage
+  checks, and computed facts per node) and storage.
+- CMAP-004: the screen, warnings dialog, progress, stale banner and badge.
+- CMAP-005: the sandboxed Map tab, the Flows, Modules and Report tabs with
+  computed columns, help and the closeout.
+
+The Epic 27 tickets are implemented first. CMAP-002 and CMAP-003 depend
+on FLOW-004.
