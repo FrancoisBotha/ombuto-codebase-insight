@@ -26,9 +26,12 @@
 //      raw_status_assignment (STAPI-002).
 // 11 = OpenAPI / Swagger files and operations in raw_openapi_file /
 //      raw_openapi_operation (STAPI-007).
+// 12 = program-main entry points in raw_entry_point, and the synthetic
+//      `__main__` caller symbol of Python __main__ blocks and __main__.py
+//      (FLOW-001).
 
 /** Version of what the extract stages write. Bump to force a full re-parse. */
-export const EXTRACT_VERSION = 11;
+export const EXTRACT_VERSION = 12;
 
 /** schema_meta key holding the version the database was last analysed with. */
 export const EXTRACT_VERSION_KEY = 'extract_version';

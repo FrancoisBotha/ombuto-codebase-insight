@@ -183,6 +183,24 @@ describe('Schema.ddl', () => {
     expect(fks).toEqual(['raw_blob', 'raw_symbol']);
   });
 
+  it('has raw_entry_point keyed by blob with a nullable handler symbol (FLOW-001)', () => {
+    const cols = db.prepare('PRAGMA table_info(raw_entry_point)').all();
+    expect(cols.map((c) => c.name)).toEqual(['id', 'blob_sha', 'kind', 'rule', 'label', 'handler_symbol_id', 'handler_text', 'line']);
+    const byName = Object.fromEntries(cols.map((c) => [c.name, c]));
+    expect(byName.handler_symbol_id.notnull).toBe(0);
+    for (const c of ['blob_sha', 'kind', 'rule', 'label', 'handler_text', 'line']) expect(byName[c].notnull, c).toBe(1);
+    const fks = db.prepare('PRAGMA foreign_key_list(raw_entry_point)').all();
+    expect(fks.map((f) => [f.table, f.from, f.on_delete]).sort()).toEqual([
+      ['raw_blob', 'blob_sha', 'CASCADE'],
+      ['raw_symbol', 'handler_symbol_id', 'SET NULL'],
+    ]);
+    const indexed = db
+      .prepare('PRAGMA index_list(raw_entry_point)')
+      .all()
+      .flatMap((ix) => db.prepare(`PRAGMA index_info(${ix.name})`).all().map((c) => c.name));
+    expect(indexed).toContain('blob_sha');
+  });
+
   it('has raw_state_machine and raw_state_transition keyed by blob, referencing only raw_* (STAPI-001)', () => {
     const colsOf = (t) => db.prepare(`PRAGMA table_info(${t})`).all();
     const fksOf = (t) => db.prepare(`PRAGMA foreign_key_list(${t})`).all().map((f) => f.table).sort();

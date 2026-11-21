@@ -28,6 +28,12 @@
 // calls, and recording it against a synthetic symbol would add raw_symbol
 // rows that every symbol consumer would have to filter out. Route
 // registrations at top level are covered by raw_route instead (epic 19).
+// The one exception is top-level code that is a program's entry point and
+// whose entry point rule asks for a synthetic caller (FLOW-001: the Python
+// `if __name__ == "__main__":` block and __main__.py, see
+// src/worker/parse/entryPoints/): parseSource appends one `function` symbol
+// (`__main__`) for it, after the walk, owning the calls in that code
+// outside function and class bodies (callsUnder below).
 //
 // Metrics cover everything inside the function, including nested functions
 // and callbacks (which also get their own symbol when they are named).
@@ -81,6 +87,7 @@ import { todosFromComments } from './todos.js';
 import { extractRoutes } from './routes/index.js';
 import { extractStateMachines } from './stateMachines/index.js';
 import { extractStatusAssignments } from './statusAssignments/index.js';
+import { extractEntryPoints } from './entryPoints/index.js';
 
 const FUNCTION_KINDS = new Set(['function', 'method']);
 /** Symbol kinds that can own references added by spec.ownerRefs. */
@@ -313,6 +320,82 @@ export function extractFromTree(root, spec) {
   return symbols;
 }
 
+/** True when a declaration's body has a caller or scope of its own (callerScope gives it something other than the outer caller). */
+function ownsItsCalls(decl) {
+  if ((decl.fnNode || decl.ownsCalls) && (FUNCTION_KINDS.has(decl.kind) || decl.kind === 'property')) return true;
+  return SCOPE_KINDS.has(decl.kind);
+}
+
+/**
+ * The call sites under `node` that no symbol owns: those outside every
+ * function, method, property and type body (lambdas and callbacks count, as
+ * for any caller), in source order, as { calleeName, receiver, kind, line }.
+ * Mirrors the CALLERS rules of extractFromTree for code with no caller.
+ *
+ * @param {import('web-tree-sitter').Node} node
+ * @param {object} spec
+ */
+export function callsUnder(node, spec) {
+  if (!spec.callSite) return [];
+  const calls = [];
+  const visit = (n) => {
+    for (const child of n.namedChildren) {
+      const call = spec.callSite(child);
+      if (call && call.calleeName) {
+        calls.push({
+          calleeName: call.calleeName,
+          receiver: receiverText(call.receiver),
+          kind: call.kind,
+          line: call.nameNode.startPosition.row + 1,
+          column: call.nameNode.startPosition.column,
+        });
+      }
+      const decl = spec.declaration(child, null, null);
+      if (decl && decl.name && ownsItsCalls(decl)) continue;
+      visit(child);
+    }
+  };
+  visit(node);
+  calls.sort((a, b) => a.line - b.line || a.column - b.column);
+  return calls.map(({ column, ...c }) => c);
+}
+
+/** Last line of a node; a node ending at column 0 (a module ending in a newline) ends on the line before. */
+function lastLineOf(node) {
+  const { row, column } = node.endPosition;
+  return column === 0 && row > node.startPosition.row ? row : row + 1;
+}
+
+/**
+ * Appends the synthetic caller symbols entry point rules asked for
+ * (FLOW-001; see src/worker/parse/entryPoints/index.js, TOP-LEVEL CODE) and
+ * points each such entry point's handlerSymbolIndex at its symbol. Returns
+ * the entry points without their `syntheticCaller`.
+ */
+function attachSyntheticCallers(entryPoints, symbols, spec) {
+  return entryPoints.map(({ syntheticCaller, ...entry }) => {
+    if (!syntheticCaller) return entry;
+    const { name, node, spanNode = node } = syntheticCaller;
+    const index =
+      symbols.push({
+        kind: 'function',
+        name,
+        qualifiedName: name,
+        parentIndex: null,
+        isExported: false,
+        hasDoc: false,
+        startLine: spanNode.startPosition.row + 1,
+        endLine: lastLineOf(spanNode),
+        visibility: null,
+        typeText: null,
+        typeRefs: [],
+        calls: callsUnder(node, spec),
+        metrics: null,
+      }) - 1;
+    return { ...entry, handlerSymbolIndex: index };
+  });
+}
+
 /**
  * Parses one blob's text and extracts its symbols, (for languages with an
  * import extractor, src/worker/parse/imports/) its imports, and its
@@ -322,7 +405,12 @@ export function extractFromTree(root, spec) {
  * src/worker/parse/routes/), with handlerSymbolIndex pointing into `symbols`,
  * the state machines it declares (STAPI-001, FR-136;
  * src/worker/parse/stateMachines/) and its guarded status assignments
- * (STAPI-002, FR-137; src/worker/parse/statusAssignments/).
+ * (STAPI-002, FR-137; src/worker/parse/statusAssignments/), and its
+ * program-main entry points (FLOW-001, FR-167; src/worker/parse/entryPoints/),
+ * with handlerSymbolIndex pointing into `symbols`. Rules that go by file
+ * name read `paths` (the blob's paths). An entry point whose handler is
+ * top-level code may come with a synthetic `__main__` caller symbol,
+ * appended after the declared symbols (see attachSyntheticCallers).
  * Extract files uses this; extractSource below is the symbols-only view.
  * Pass `quality: false` to skip fingerprints and TODOs (Extract files does
  * for a blob it already fingerprinted in an earlier run); both come back empty.
@@ -330,6 +418,7 @@ export function extractFromTree(root, spec) {
  * @param {object} args
  * @param {string|null} args.language   raw_blob.language
  * @param {string} args.text
+ * @param {string[]} [args.paths]   the blob's paths (for rules that go by file name)
  * @param {import('./grammarLoader.js').GrammarRegistry} [args.grammars]
  * @param {Record<string, object>} [args.extractors]
  * @param {Record<string, (root: import('web-tree-sitter').Node) => Array<object>>} [args.importExtractors]
@@ -342,17 +431,19 @@ export function extractFromTree(root, spec) {
  *            stateMachines: Array<{kind: string, name: string, initialState: string|null, states: string[], line: number,
  *                                  transitions: Array<{event: string, source: string, target: string|null, line: number}>}>,
  *            statusAssignments: Array<{enumName: string|null, field: string, guardValues: string[], assignedValue: string,
- *                                      functionName: string|null, line: number}>}}
+ *                                      functionName: string|null, line: number}>,
+ *            entryPoints: Array<{kind: string, rule: string, label: string, handlerSymbolIndex: number|null, handlerText: string, line: number}>}}
  */
 export function parseSource({
   language,
   text,
+  paths = [],
   grammars = defaultGrammars(),
   extractors = EXTRACTORS,
   importExtractors = IMPORT_EXTRACTORS,
   quality = true,
 }) {
-  const empty = { symbols: [], imports: [], fingerprints: [], todos: [], routes: [], stateMachines: [], statusAssignments: [] };
+  const empty = { symbols: [], imports: [], fingerprints: [], todos: [], routes: [], stateMachines: [], statusAssignments: [], entryPoints: [] };
   const spec = language ? extractors[language] : null;
   if (!spec) return { status: 'skipped', error: null, ...empty };
   const { error } = grammars.get(language);
@@ -374,6 +465,8 @@ export function parseSource({
     const routes = extractRoutes({ language, root, imports, symbols });
     const stateMachines = extractStateMachines({ language, root, imports });
     const statusAssignments = extractStatusAssignments({ language, root });
+    // After routes, so the synthetic caller symbols it may append come last and no route index moves.
+    const entryPoints = attachSyntheticCallers(extractEntryPoints({ language, root, symbols, paths }), symbols, spec);
     let fingerprints = [];
     let todos = [];
     if (quality) {
@@ -381,7 +474,7 @@ export function parseSource({
       fingerprints = fingerprintTokens(scan.tokens);
       todos = todosFromComments(scan.comments);
     }
-    return { status: 'parsed', error: null, symbols, imports, fingerprints, todos, routes, stateMachines, statusAssignments };
+    return { status: 'parsed', error: null, symbols, imports, fingerprints, todos, routes, stateMachines, statusAssignments, entryPoints };
   } catch (err) {
     return { status: 'error', error: errorMessage(err), ...empty };
   } finally {

@@ -213,6 +213,34 @@ CREATE TABLE raw_route (
 CREATE INDEX ix_raw_route_blob ON raw_route(blob_sha);
 CREATE INDEX ix_raw_route_handler ON raw_route(handler_symbol_id);
 
+-- Entry points a blob declares other than HTTP routes (FLOW-001, epic 27
+-- FR-167; HTTP routes stay in raw_route). FLOW-001 records program mains
+-- (kind main): Go func main in package main, Rust fn main in src/main.rs and
+-- src/bin/*.rs, Java public static void main(String[]), C# static Main and
+-- top-level statements, the Python if __name__ == "__main__" block and
+-- __main__.py, and the files a package.json names in main, bin and exports
+-- (and its Electron main entry). package.json rows sit on the package.json
+-- blob, with handler_text the entry file's path relative to the
+-- package.json folder, resolved by Transform. Top-level code: the Python
+-- __main__ block and __main__.py have a synthetic `__main__` function
+-- symbol (raw_symbol, no raw_function row) that owns their calls in
+-- raw_call. A NULL handler_symbol_id marks top-level code with no caller
+-- symbol (C# top-level statements, package.json entry files): reach falls
+-- back to the import graph from the entry file. Rules per language in
+-- src/worker/parse/entryPoints/.
+CREATE TABLE raw_entry_point (
+    id              INTEGER PRIMARY KEY,
+    blob_sha        TEXT NOT NULL REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,
+    kind            TEXT NOT NULL,          -- main | http_route | cli_command | job | message | ipc | event | public_api | test | user
+    rule            TEXT NOT NULL,          -- go_main | rust_main | java_main | csharp_main | csharp_top_level | python_main_block | python_main_module | package_main | package_bin | package_exports | electron_main
+    label           TEXT NOT NULL,          -- shown in the UI (`func main`, `App.main`, `bin tool`, `Electron main`)
+    handler_symbol_id INTEGER REFERENCES raw_symbol(id) ON DELETE SET NULL,  -- NULL = top-level code with no caller symbol (import-level fallback)
+    handler_text    TEXT NOT NULL,          -- handler's qualified name, `<module>` for the blob's own top level, or the package.json entry file
+    line            INTEGER NOT NULL        -- line of the declaration, the first top-level statement or the package.json entry
+);
+CREATE INDEX ix_raw_entry_point_blob ON raw_entry_point(blob_sha);
+CREATE INDEX ix_raw_entry_point_handler ON raw_entry_point(handler_symbol_id);
+
 -- State machines a blob declares (STAPI-001, epic 20 FR-136), read from
 -- literal definitions only: XState createMachine / setup(...).createMachine /
 -- Machine (TS, JS, TSX; Machine only when the file imports xstate) and Python

@@ -27,7 +27,14 @@
 //      line; src/worker/parse/stateMachines/) (STAPI-001, FR-136),
 //      and its guarded status assignments to raw_status_assignment (TS/JS,
 //      Python, Java, C#; enum, field, guard values as JSON, assigned value,
-//      function, line; src/worker/parse/statusAssignments/) (STAPI-002, FR-137).
+//      function, line; src/worker/parse/statusAssignments/) (STAPI-002, FR-137),
+//      and its program-main entry points to raw_entry_point (Go, Rust, Java,
+//      C#, Python; kind, rule, label, handler symbol or NULL, handler text,
+//      line; src/worker/parse/entryPoints/) (FLOW-001, FR-167). The Python
+//      __main__ block and __main__.py get a synthetic `__main__` symbol that
+//      owns their calls in raw_call. A package.json blob (outside
+//      node_modules, not generated or vendored) gets one raw_entry_point row
+//      per file its main, bin and exports name (and the Electron main entry).
 //      parse_status becomes `parsed`,
 //      `skipped` (binary, generated, or no extractor for the language) or
 //      `error` (grammar unavailable, syntax error, or the extractor threw)
@@ -73,7 +80,7 @@
 // Incremental extraction (epic 14 FR-087, TREND-001): a blob whose sha is
 // already in raw_blob is neither read with cat-file nor parsed again. Its
 // content is immutable, so its raw_blob, raw_blob_content, raw_symbol,
-// raw_function, raw_type_ref, raw_call, raw_route, raw_state_machine, raw_state_transition, raw_status_assignment, raw_import, raw_fingerprint, raw_todo, raw_sql_statement,
+// raw_function, raw_type_ref, raw_call, raw_route, raw_entry_point, raw_state_machine, raw_state_transition, raw_status_assignment, raw_import, raw_fingerprint, raw_todo, raw_sql_statement,
 // raw_infra_node, raw_infra_link, raw_openapi_file and raw_openapi_operation rows still hold; the
 // new commit reuses them through its raw_tree_entry rows, and they count
 // towards rows_written exactly as a fresh parse would, so the figure matches a
@@ -111,6 +118,7 @@ import { IMPORT_EXTRACTORS } from '../parse/imports/index.js';
 import { extractSqlDdl } from '../parse/sqlDdl.js';
 import { extractInfra } from '../parse/infra.js';
 import { OPENAPI_MAX_BYTES, extractOpenApi } from '../parse/openapi.js';
+import { extractPackageJsonEntryPoints } from '../parse/entryPoints/index.js';
 
 /** Summed blob size per `cat-file --batch` call. Bounds memory on large repos. */
 export const DEFAULT_BATCH_BYTES = 32 * 1024 * 1024;
@@ -227,11 +235,11 @@ export function planBatches(blobs, budgetBytes = DEFAULT_BATCH_BYTES) {
  *
  * @returns {{status: 'parsed'|'skipped'|'error', error: string|null, symbols: Array<object>, imports: Array<object>}}
  */
-function parseBlob({ text, language, isBinary, isGenerated: isGen, quality }, { grammars, extractors, importExtractors }) {
-  const empty = { symbols: [], imports: [], fingerprints: [], todos: [], routes: [], stateMachines: [], statusAssignments: [] };
+function parseBlob({ text, language, paths, isBinary, isGenerated: isGen, quality }, { grammars, extractors, importExtractors }) {
+  const empty = { symbols: [], imports: [], fingerprints: [], todos: [], routes: [], stateMachines: [], statusAssignments: [], entryPoints: [] };
   if (isBinary || isGen || !language) return { status: 'skipped', error: null, ...empty };
   try {
-    return parseSource({ language, text, grammars, extractors, importExtractors, quality });
+    return parseSource({ language, text, paths, grammars, extractors, importExtractors, quality });
   } catch (err) {
     // parseSource catches its own errors; this guards against a broken injected dependency.
     return { status: 'error', error: err instanceof Error ? err.message : String(err), ...empty };
@@ -241,7 +249,7 @@ function parseBlob({ text, language, isBinary, isGenerated: isGen, quality }, { 
 /**
  * Runs the Extract files stage for `ctx.commitSha` inside the transaction the
  * stage runner opened. Returns the number of rows written (tree entries +
- * blobs + content rows + symbols + functions + type references + call sites + routes + state machines and transitions + status assignments + imports + fingerprints +
+ * blobs + content rows + symbols + functions + type references + call sites + routes + entry points + state machines and transitions + status assignments + imports + fingerprints +
  * todos + SQL statements + infrastructure nodes and links + OpenAPI files and operations; fingerprint and TODO rows kept from an earlier run count too, so the
  * figure is stable across re-runs).
  *
@@ -307,6 +315,11 @@ export function runExtractFiles(ctx, deps = {}) {
     insertRoute: db.prepare(`
       INSERT INTO raw_route (blob_sha, framework, method, path, handler_symbol_id, handler_text, line)
       VALUES (@blobSha, @framework, @method, @path, @handlerSymbolId, @handlerText, @line)`),
+    // Entry points go with the blob's symbols too (their handler symbol is replaced with them).
+    deleteEntryPoints: db.prepare('DELETE FROM raw_entry_point WHERE blob_sha = ?'),
+    insertEntryPoint: db.prepare(`
+      INSERT INTO raw_entry_point (blob_sha, kind, rule, label, handler_symbol_id, handler_text, line)
+      VALUES (@blobSha, @kind, @rule, @label, @handlerSymbolId, @handlerText, @line)`),
     // State machines are replaced wholesale per blob (raw_state_transition cascades).
     deleteStateMachines: db.prepare('DELETE FROM raw_state_machine WHERE blob_sha = ?'),
     insertStateMachine: db.prepare(`
@@ -367,6 +380,7 @@ export function runExtractFiles(ctx, deps = {}) {
         + (SELECT count(*) FROM raw_type_ref WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_call WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_route WHERE blob_sha = @sha)
+        + (SELECT count(*) FROM raw_entry_point WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_state_machine WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_state_transition WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_status_assignment WHERE blob_sha = @sha)
@@ -537,10 +551,11 @@ export function runExtractFiles(ctx, deps = {}) {
 
   /**
    * Writes a blob's symbols (parents before children), their type references
-   * and call sites, and the blob's routes (whose handler symbol index points
-   * into `symbols`), and returns the row count.
+   * and call sites, and the blob's routes and entry points (whose handler
+   * symbol index points into `symbols`), and returns the row count.
    */
-  const writeSymbols = (blobSha, symbols, routes = []) => {
+  const writeSymbols = (blobSha, symbols, routes = [], entryPoints = []) => {
+    q.deleteEntryPoints.run(blobSha);
     q.deleteRoutes.run(blobSha);
     q.deleteCalls.run(blobSha);
     q.deleteTypeRefs.run(blobSha);
@@ -588,6 +603,18 @@ export function runExtractFiles(ctx, deps = {}) {
         handlerSymbolId: r.handlerSymbolIndex === null || r.handlerSymbolIndex === undefined ? null : ids[r.handlerSymbolIndex] ?? null,
         handlerText: r.handlerText,
         line: r.line,
+      });
+      n++;
+    }
+    for (const e of entryPoints) {
+      q.insertEntryPoint.run({
+        blobSha,
+        kind: e.kind,
+        rule: e.rule,
+        label: e.label,
+        handlerSymbolId: e.handlerSymbolIndex === null || e.handlerSymbolIndex === undefined ? null : ids[e.handlerSymbolIndex] ?? null,
+        handlerText: e.handlerText,
+        line: e.line,
       });
       n++;
     }
@@ -665,7 +692,7 @@ export function runExtractFiles(ctx, deps = {}) {
       const text = isBinary ? null : content.toString('utf8');
       const keptFingerprints = q.countFingerprints.get(b.sha).n;
       const quality = keptFingerprints === 0;
-      const parsed = parseBlob({ text, language, isBinary, isGenerated: isGen, quality }, parseDeps);
+      const parsed = parseBlob({ text, language, paths: b.paths, isBinary, isGenerated: isGen, quality }, parseDeps);
 
       q.upsertBlob.run({
         sha: b.sha,
@@ -684,7 +711,10 @@ export function runExtractFiles(ctx, deps = {}) {
         q.insertContent.run(b.sha, text);
         rows++;
       }
-      rows += writeSymbols(b.sha, parsed.symbols, parsed.routes ?? []);
+      // A package.json names its entry files (rows on the package.json blob); a vendored one names none.
+      const packageEntries = isGen ? [] : extractPackageJsonEntryPoints({ text, paths: b.paths });
+      const entryPoints = [...(parsed.entryPoints ?? []), ...packageEntries];
+      rows += writeSymbols(b.sha, parsed.symbols, parsed.routes ?? [], entryPoints);
       rows += writeStateMachines(b.sha, parsed.stateMachines ?? []);
       rows += writeStatusAssignments(b.sha, parsed.statusAssignments ?? []);
       rows += writeImports(b.sha, parsed.imports ?? []);
