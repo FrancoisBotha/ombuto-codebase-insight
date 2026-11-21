@@ -11,6 +11,7 @@ The screen has three parts: the **Explorer** tree on the left, the read-only cod
 - **Explorer.** The folder tree of the analysed files, with the file count at the bottom. Binary and generated files are shown in a muted colour.
 - **Header.** The file's folder and name, then its lines, language and size. A **CYCLE** badge means the file's module is part of an import cycle.
 - *Code pane gutters.* **Complexity per line** colours each line by the complexity of the function it is in, warmer for more complex. The warning and critical levels follow the thresholds chosen on the Complexity screen. **Blame age** colours each line by when it was last changed, from new to old. If a file has secret findings, a **Secret** marker appears on each finding line.
+- *Markdown files.* A **Formatted** / **Raw** switch sits in the code pane's legend bar. Markdown files open in **Formatted**, which shows the document with headings, lists, tables, code blocks and links. **Raw** shows the source with line numbers. Complexity heat, blame age, secret markers and go to line (⌘G) work only in **Raw**, so **Formatted** hides their legends. Your last choice carries to the next Markdown file you open, and Back and Forward restore it. Opening a file at a line, for example from a TODO or a secret finding, always shows **Raw** so the lines can be highlighted. Formatted Markdown loads nothing: images show as a placeholder with their alt text and source, and raw HTML shows as plain text.
 - **Metrics tab.** The **LOC**, **Functions**, **Complexity** and **Max CC** tiles, then one row per function with **Function**, **Lines**, **Cyclomatic** and **Cog** (cognitive complexity). **MI**, **Halstead**, **Ret** and **Cov** are not measured yet and show "—".
 - **History tab.** **Commits per Month** bars, then the commits that touched the file with hash, author, date and lines changed. A commit made under an older name shows that name.
 - **Dependencies tab.** **Imports** lists the repository files this file imports. **Imported By** lists the files that import it. A **CYCLE** badge marks entries whose module is in an import cycle.
@@ -20,6 +21,9 @@ The screen has three parts: the **Explorer** tree on the left, the read-only cod
 ## What to do next
 
 - Type in **Filter files** to find a file by path, or click **Collapse all** to fold the tree.
+- Click **Formatted** or **Raw** to switch how a Markdown file shows.
+- In a formatted Markdown file, click a relative link such as `docs/setup.md` to open that file in Files. A line link such as `src/index.js#L10` or `#L10-L20` opens the file at those lines, in **Raw**. Click an anchor link such as `#installation` to scroll to that heading. A link muted with "Not in this commit" points to a file that isn't in the repository.
+- Click a web or email link to see its full address, then click **Open link** to open it in your browser or mail app, or **Cancel**.
 - Click a function row on the **Metrics** tab to jump to and highlight its lines.
 - Click a line inside a function, then click **Call graph** to open that function's call graph in Diagrams.
 - Click **Ask About File** to open Ask the Codebase with a question about this file, or press ⌘J.
