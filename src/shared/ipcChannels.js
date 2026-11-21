@@ -148,6 +148,24 @@
 //   SECRET_FILE_LINES (path: string) → { path, lines: [{ line, ruleId, ruleLabel, severity, tone,
 //                     maskedPreview }] } for the Files gutter (FR-059)
 //
+// Epic 27 flow reach channels (read-only, over metric_entry_point /
+// metric_flow_entry_file / metric_flow_file / metric_entry_point_cap /
+// metric_entry_point_user; see src/main/queries/flowQueries.js). Tests are
+// counted apart from production entry points; weak (name-only) reach and
+// import-level (approximate) reach are reported separately (NFR-055). Null
+// without a repo or insight.db; zero counts / empty lists before Transform has
+// run, never an error:
+//   FLOW_REACH        (path: string) → { commitSha, path, reachProd, reachProdWeak, reachTest,
+//                     chokepointCount, byKind, approximate, totalProd, totalTest, groups: [{ kind,
+//                     entryPoints: [{ entryId, kind, rule, label, path, line, symbolId, chokepoint,
+//                     level, strong, dominatedFiles }] }], tests: [same shape] } (FR-168 / FR-169)
+//   FLOW_REACH_LIST   → { commitSha, totalProd, totalTest, files: [{ path, reachProd, reachProdWeak,
+//                     reachTest, totalProd, chokepointCount, byKind, approximate }] } for Hotspots
+//   FLOW_ENTRY_POINTS → { commitSha, counts: { total, prod, test, byKind }, entryPoints: [{ entryId,
+//                     kind, rule, source, label, path, line, symbolId, reachFiles, level }],
+//                     publicApiCap: { limit, candidates, kept, capped } | null,
+//                     unresolvedUser: [{ spec, position, status }] } (FR-167)
+//
 // Epic 7 Code Quality channels (read-only, over metric_file /
 // metric_duplication_* / metric_dead_code / metric_smell and raw_todo with blame;
 // see src/main/queries/qualityQueries.js). Every finding has path, startLine and
@@ -603,6 +621,9 @@ export const IPC = Object.freeze({
   DEPENDENCY_USED_IN: 'dependencies:used-in',
   SECRET_LIST: 'secrets:list',
   SECRET_FILE_LINES: 'secrets:file-lines',
+  FLOW_REACH: 'flow:reach',
+  FLOW_REACH_LIST: 'flow:reach-list',
+  FLOW_ENTRY_POINTS: 'flow:entry-points',
   MODELS_LIST: 'models:list',
   MODEL_DOWNLOAD: 'models:download',
   MODEL_DOWNLOAD_EVENT: 'models:download-event',

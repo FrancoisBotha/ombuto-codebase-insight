@@ -257,6 +257,28 @@ describe('preload bridge', () => {
     expect(main).toContain('ipcMain.handle(IPC.SECRET_FILE_LINES');
   });
 
+  it('routes the epic 27 flow reach queries to their channels (FLOW-004)', async () => {
+    for (const fn of ['reach', 'list', 'entryPoints']) expect(typeof api.flow[fn]).toBe('function');
+    await api.flow.reach('src/users.js');
+    await api.flow.list();
+    await api.flow.entryPoints();
+    expect(invoke.mock.calls).toEqual([
+      [IPC.FLOW_REACH, 'src/users.js'],
+      [IPC.FLOW_REACH_LIST],
+      [IPC.FLOW_ENTRY_POINTS],
+    ]);
+    expect(IPC.FLOW_REACH).toBe('flow:reach');
+    expect(IPC.FLOW_REACH_LIST).toBe('flow:reach-list');
+    expect(IPC.FLOW_ENTRY_POINTS).toBe('flow:entry-points');
+  });
+
+  it('registers main handlers for the epic 27 flow reach channels (FLOW-004)', () => {
+    const main = fs.readFileSync(MAIN, 'utf8');
+    expect(main).toContain('ipcMain.handle(IPC.FLOW_REACH,');
+    expect(main).toContain('ipcMain.handle(IPC.FLOW_REACH_LIST');
+    expect(main).toContain('ipcMain.handle(IPC.FLOW_ENTRY_POINTS');
+  });
+
   it('routes the Complexity thresholds setting to main (FR-014)', async () => {
     expect(typeof api.settings.thresholds).toBe('function');
     expect(typeof api.settings.setThresholds).toBe('function');

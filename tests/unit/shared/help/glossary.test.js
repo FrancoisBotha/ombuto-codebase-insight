@@ -39,6 +39,8 @@ import { BLAME_AGE_BUCKETS } from '../../../../src/renderer/lib/ownershipModel.j
 import { OFF_HOURS_START_HOUR, OFF_HOURS_END_HOUR } from '../../../../src/shared/history/commitNotes.js';
 import { STATS_WINDOW_DAYS } from '../../../../src/main/queries/commitHistoryQueries.js';
 import { MODULE_DEPTH } from '../../../../src/worker/transform/modules.js';
+import { CHOKEPOINT_SHARE } from '../../../../src/worker/transform/flowReach.js';
+import { PUBLIC_API_CAP } from '../../../../src/worker/transform/entryPoints.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const schema = parseSchemaTables(fs.readFileSync(path.join(ROOT, 'docs/Data Model/Schema.ddl'), 'utf8'));
@@ -278,6 +280,36 @@ describe('the glossary matches the code that computes each metric', () => {
     const off = text(entry('off_hours_share'));
     expect(off).toContain(`${String(OFF_HOURS_START_HOUR).padStart(2, '0')}:00`);
     expect(off).toContain(`${String(OFF_HOURS_END_HOUR).padStart(2, '0')}:00`);
+  });
+
+  it('flow reach (epic 27, NFR-041 / NFR-055): flow reach, chokepoint, entry point and approximate reach', () => {
+    const reach = entry('flow_reach');
+    expect(reach.computedFrom).toContain('metric_flow_file.reach_prod');
+    expect(reach.screens).toEqual(expect.arrayContaining(['hotspots', 'file']));
+    // NFR-055: reach is a lower bound, weak reach is separate, hidden paths named.
+    expect(text(reach)).toMatch(/lower bound/i);
+    expect(text(reach)).toMatch(/name-only/i);
+    expect(text(reach)).toMatch(/dependency injection/i);
+    expect(text(reach)).toMatch(/test/i);
+
+    const choke = entry('chokepoint');
+    expect(text(choke)).toContain(`${CHOKEPOINT_SHARE * 100}%`);
+    expect(text(choke)).toMatch(/dominat/i);
+    expect(choke.computedFrom).toContain('src/worker/transform/flowReach.js');
+
+    const ep = entry('entry_point');
+    for (const k of ['HTTP route', 'main', 'CLI', 'public API', 'test']) expect(text(ep), k).toMatch(new RegExp(k, 'i'));
+    expect(text(ep)).toContain(String(PUBLIC_API_CAP));
+    expect(ep.computedFrom).toContain('metric_entry_point');
+
+    const approx = entry('approximate_reach');
+    expect(text(approx)).toMatch(/import/i);
+    expect(text(approx)).toMatch(/lower bound/i);
+    expect(approx.computedFrom).toContain('metric_flow_file.approximate');
+
+    for (const id of ['flow_reach', 'chokepoint', 'entry_point', 'approximate_reach']) {
+      expect(entry(id).computedFrom).toContain('src/main/queries/flowQueries.js');
+    }
   });
 
   it('modules: instability formula and module depth', () => {

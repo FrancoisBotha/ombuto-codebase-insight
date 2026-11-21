@@ -1159,6 +1159,39 @@ export const fetchSecretFindings = (options) =>
 export const fetchFileSecretLines = (filePath) =>
   typeof filePath === 'string' && filePath !== '' ? secretsCall('fileLines', filePath) : Promise.resolve(null);
 
+// --- Flow reach: read-only IPC (epic 27 FR-167 to FR-169) ----------------------
+// The file view's Flows panel, the Hotspots Flow reach column and the entry
+// point list. Tests are counted apart from production entry points; weak and
+// import-level reach are reported separately (NFR-055). Each call resolves to
+// null when the bridge is absent or the query fails; before Transform has run,
+// main answers zero counts and empty lists.
+
+async function flowCall(name, ...args) {
+  const fn = bridge()?.flow?.[name];
+  if (typeof fn !== 'function') return null;
+  try {
+    return (await fn(...args)) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * FR-168 / FR-169: one file's flow reach (counts, by-kind breakdown,
+ * approximate flag) and the entry points reaching it, grouped by kind with
+ * chokepoint marks, level and strong; tests separately. Null also for an
+ * empty path.
+ * @param {string} filePath
+ */
+export const fetchFlowReach = (filePath) =>
+  typeof filePath === 'string' && filePath !== '' ? flowCall('reach', filePath) : Promise.resolve(null);
+
+/** FR-170: per-file flow reach aggregates for Hotspots, with the production entry point total, or null. */
+export const fetchFlowReachList = () => flowCall('list');
+
+/** FR-167: every entry point with its reach size, the public API cap state and unresolved user entry points, or null. */
+export const fetchEntryPoints = () => flowCall('entryPoints');
+
 // --- Architecture Module Graph: read-only IPC (epic 6 FR-037) ------------------
 
 /**

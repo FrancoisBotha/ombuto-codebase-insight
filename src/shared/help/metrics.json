@@ -894,5 +894,47 @@
     "direction": "neutral",
     "thresholds": [],
     "screens": ["diagrams"]
+  },
+  {
+    "id": "flow_reach",
+    "name": "Flow reach",
+    "short": "How many production entry points reach this file through the call graph. A lower bound: some paths are invisible.",
+    "long": "For each entry point (HTTP route, CLI command, main, job, message, IPC or event handler, public API, user entry point) Insight walks forward over the call graph from its handler and counts the files it reaches. The headline number uses strong edges only (exact, import or typed-receiver calls); the count with name-only edges, which match a call by its name alone, is shown separately. Tests are counted apart: they say whether a file is exercised, not what depends on it. Reach is a lower bound: dynamic dispatch, dependency injection, reflection and event buses can hide paths the graph cannot see.",
+    "computedFrom": ["src/worker/transform/flowReach.js", "src/main/queries/flowQueries.js", "metric_flow_file.reach_prod", "metric_flow_file.reach_prod_weak", "metric_flow_file.reach_test", "metric_flow_entry_file"],
+    "formula": "production entry points whose strong reach includes the file",
+    "direction": "higher_worse",
+    "thresholds": [],
+    "screens": ["hotspots", "file"]
+  },
+  {
+    "id": "chokepoint",
+    "name": "Chokepoint",
+    "short": "A file that every path from an entry point to at least half of its reached files must pass through. Break it and those flows break.",
+    "long": "For each entry point, its strongly reached code is collapsed to files and a dominator tree is built from the entry file (Cooper–Harvey–Kennedy). A file is a chokepoint of that entry point when it is not the entry file and dominates at least 50% of the entry point's other reached files. The count is how many production entry points the file is a chokepoint for. Like reach it is a lower bound on the graph Insight can see.",
+    "computedFrom": ["src/worker/transform/flowReach.js", "src/main/queries/flowQueries.js", "metric_flow_file.chokepoint_count", "metric_flow_entry_file.dominated_files"],
+    "formula": "dominated_files >= 0.5 × the entry point's other strongly reached files",
+    "direction": "higher_worse",
+    "thresholds": [],
+    "screens": ["hotspots", "file"]
+  },
+  {
+    "id": "entry_point",
+    "name": "Entry point",
+    "short": "Where a flow starts: an HTTP route, CLI command, main, job, message or IPC/event handler, public API, test or one you added.",
+    "long": "Entry points are found by rules per language and framework: program mains, HTTP routes, CLI commands, scheduled jobs and message consumers, IPC and event handlers. Exported functions with no caller in the repo that nothing else reaches are public API entry points, capped at 500 per repo (the largest by reach are kept, and the cap is shown). Test functions are test entry points and are counted separately. You can add your own (a file or path#symbol) in Repository Settings. Entry points reached only through dependency injection or reflection may be missed.",
+    "computedFrom": ["src/worker/transform/entryPoints.js", "src/main/queries/flowQueries.js", "metric_entry_point", "metric_entry_point_cap", "metric_entry_point_user"],
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["hotspots", "file"]
+  },
+  {
+    "id": "approximate_reach",
+    "name": "Approximate reach",
+    "short": "Some of this file's reach comes from the import graph or from name-only calls, so it is less certain than call-graph reach.",
+    "long": "When an entry point's file has no outgoing call edges (a language without call extraction, or top-level-only code), Insight walks the import graph from the entry file instead and marks that reach import-level. A file is approximate when any entry point reaches it import-level or only through weak (name-only) edges. Weak reach is always reported separately and never added to the headline count. All reach is a lower bound: dynamic dispatch, dependency injection and event buses can hide paths.",
+    "computedFrom": ["src/worker/transform/flowReach.js", "src/main/queries/flowQueries.js", "metric_flow_file.approximate", "metric_flow_entry_file.level", "metric_flow_entry_file.strong"],
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["hotspots", "file"]
   }
 ]

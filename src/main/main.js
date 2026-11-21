@@ -56,6 +56,7 @@ import {
 import { getQualityStats, getDuplication, getDeadCode, getSmells, getDocsTodos, getUntestedFiles } from './queries/qualityQueries.js';
 import { getDependencySummary, getDependencies, getDependencyAdvisories, getDependencyUsage } from './queries/dependencyQueries.js';
 import { getSecretFindings, getFileSecretLines } from './queries/secretQueries.js';
+import { getFlowReach, listFlowReach, getEntryPoints } from './queries/flowQueries.js';
 import { createDiagramHandlers } from './diagrams/diagramIpc.js';
 import { createDiagramExportHandlers } from './diagrams/diagramExportIpc.js';
 import { createModelDownloader } from './models/modelDownloader.js';
@@ -583,6 +584,20 @@ ipcMain.handle(IPC.SECRET_FILE_LINES, (_e, filePath) => {
   requireString(filePath, 'path');
   return query((db, repo) => getFileSecretLines(db, repo.headSha, filePath));
 });
+
+// --- Flow reach: Flows panel, Hotspots column, entry points (epic 27 FR-167 to FR-169) ---
+// Read-only over metric_entry_point* / metric_flow_* for the analysed commit.
+// Null without a repo or insight.db; zero counts / empty lists before
+// Transform has run.
+
+ipcMain.handle(IPC.FLOW_REACH, (_e, filePath) => {
+  requireString(filePath, 'path');
+  return query((db, repo) => getFlowReach(db, repo.headSha, filePath));
+});
+
+ipcMain.handle(IPC.FLOW_REACH_LIST, () => query((db, repo) => listFlowReach(db, repo.headSha)));
+
+ipcMain.handle(IPC.FLOW_ENTRY_POINTS, () => query((db, repo) => getEntryPoints(db, repo.headSha)));
 
 /**
  * Runs `fn(db, headSha)` for the open repo (no repoId, or its id: at its HEAD)

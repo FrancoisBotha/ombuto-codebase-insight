@@ -73,6 +73,9 @@ const IPC = {
   DEPENDENCY_USED_IN: 'dependencies:used-in',
   SECRET_LIST: 'secrets:list',
   SECRET_FILE_LINES: 'secrets:file-lines',
+  FLOW_REACH: 'flow:reach',
+  FLOW_REACH_LIST: 'flow:reach-list',
+  FLOW_ENTRY_POINTS: 'flow:entry-points',
   MODELS_LIST: 'models:list',
   MODEL_DOWNLOAD: 'models:download',
   MODEL_DOWNLOAD_EVENT: 'models:download-event',
@@ -669,6 +672,12 @@ const api = {
   secrets: {
     list: (options) => (options === undefined ? ipcRenderer.invoke(IPC.SECRET_LIST) : ipcRenderer.invoke(IPC.SECRET_LIST, options)),
     fileLines: (filePath) => ipcRenderer.invoke(IPC.SECRET_FILE_LINES, filePath),
+  },
+  // Flow reach (epic 27 FR-168 / FR-169): read-only; plain objects.
+  flow: {
+    reach: (filePath) => ipcRenderer.invoke(IPC.FLOW_REACH, filePath),
+    list: () => ipcRenderer.invoke(IPC.FLOW_REACH_LIST),
+    entryPoints: () => ipcRenderer.invoke(IPC.FLOW_ENTRY_POINTS),
   },
   complexity: {
     summary: (options) => (options === undefined ? ipcRenderer.invoke(IPC.COMPLEXITY) : ipcRenderer.invoke(IPC.COMPLEXITY, options)),
