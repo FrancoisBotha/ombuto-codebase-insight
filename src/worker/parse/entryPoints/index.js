@@ -7,18 +7,29 @@
 //   packageJson.js  TS/JS: the files package.json names in main, bin and
 //                   exports, and the Electron main entry (not a tree rule: it
 //                   reads the package.json text; Extract files calls it)
-// Later tickets add further families here (CLI commands, IPC and events, jobs
-// and messages: epic 27 FLOW-006 to FLOW-008).
+// CLI commands (FLOW-006, FR-171; kind `cli_command`), one module per
+// language in cli/ (CLI_COMMAND_RULES):
+//   cli/javascript.js  commander and yargs (TS, JS, TSX)
+//   cli/python.js      click, typer and argparse sub-parsers
+//   cli/go.js          cobra
+//   cli/rust.js        clap derive subcommands, matched to their dispatch
+//   cli/java.js        picocli
+//   cli/csharp.js      System.CommandLine
+//   cli/common.js      the entry shape and handler resolution they share
+// Later tickets add further families here (IPC and events, jobs and
+// messages: epic 27 FLOW-007 and FLOW-008).
 //
-// Each tree rule is `({ root, symbols, paths }) => entries` and runs on the
+// Each tree rule is `({ root, symbols, paths, imports }) => entries` and runs on the
 // tree the symbol extractor already parsed (no extra parse), with the blob's
-// symbols (extractFromTree output) and paths (rules that go by file name use
+// symbols (extractFromTree output), paths (rules that go by file name use
 // them; like raw_blob.language they are the paths the blob had when first
-// parsed). An entry point is
+// parsed) and imports (src/worker/parse/imports/; the CLI rules only run in a
+// file that imports their library). An entry point is
 //   { kind, rule, label, handlerSymbolIndex, handlerText, line, syntheticCaller? }
-// with `kind` `main` for every rule here, `handlerSymbolIndex` an index into
+// with `kind` `main` or `cli_command`, `handlerSymbolIndex` an index into
 // `symbols` or null, and `handlerText` the handler's qualified name,
-// MODULE_HANDLER (`<module>`) or, for package.json, the entry file.
+// MODULE_HANDLER (`<module>`), for package.json the entry file, or for a CLI
+// handler that does not resolve in the file the reference as written.
 //
 // TOP-LEVEL CODE (epic 27 risk "Top-level code"). Module-level calls have no
 // caller in raw_call (src/worker/parse/extractSymbols.js, CALLERS). Each rule
@@ -37,12 +48,18 @@ import { detectRustMain } from './rust.js';
 import { detectJavaMain } from './java.js';
 import { detectCSharpMain } from './csharp.js';
 import { detectPythonMain } from './python.js';
+import { detectJsCliCommands } from './cli/javascript.js';
+import { detectPythonCliCommands } from './cli/python.js';
+import { detectCobraCommands } from './cli/go.js';
+import { detectClapCommands } from './cli/rust.js';
+import { detectPicocliCommands } from './cli/java.js';
+import { detectSystemCommandLineCommands } from './cli/csharp.js';
 
 export { MODULE_HANDLER, ENTRY_KINDS } from './common.js';
 export { extractPackageJsonEntryPoints } from './packageJson.js';
 export { PYTHON_MAIN_SYMBOL } from './python.js';
 
-/** Tree rules by language (raw_blob.language / grammar id). */
+/** Program-main tree rules by language (raw_blob.language / grammar id). */
 export const ENTRY_POINT_RULES = Object.freeze({
   go: detectGoMain,
   rust: detectRustMain,
@@ -51,23 +68,36 @@ export const ENTRY_POINT_RULES = Object.freeze({
   python: detectPythonMain,
 });
 
+/** CLI command tree rules by language (FLOW-006). */
+export const CLI_COMMAND_RULES = Object.freeze({
+  javascript: [detectJsCliCommands],
+  typescript: [detectJsCliCommands],
+  tsx: [detectJsCliCommands],
+  python: [detectPythonCliCommands],
+  go: [detectCobraCommands],
+  rust: [detectClapCommands],
+  java: [detectPicocliCommands],
+  c_sharp: [detectSystemCommandLineCommands],
+});
+
 /**
  * Entry points declared in a parsed blob, in source order (by line). Never
- * throws: a rule that fails yields no entry points for the blob, so the
- * blob's symbols are still written.
+ * throws: a rule that fails yields no entry points for the blob (the other
+ * rules still run), so the blob's symbols are still written.
  *
- * @param {{ language: string, root: object, symbols?: Array<object>, paths?: string[] }} args
+ * @param {{ language: string, root: object, symbols?: Array<object>, paths?: string[], imports?: Array<{specifier: string}> }} args
  * @returns {Array<{kind: string, rule: string, label: string, handlerSymbolIndex: number|null, handlerText: string, line: number,
  *                  syntheticCaller?: {name: string, node: object, spanNode?: object}}>}
  */
-export function extractEntryPoints({ language, root, symbols = [], paths = [] }) {
-  const rule = ENTRY_POINT_RULES[language];
-  if (!rule) return [];
-  let found;
-  try {
-    found = rule({ root, symbols, paths });
-  } catch {
-    found = [];
+export function extractEntryPoints({ language, root, symbols = [], paths = [], imports = [] }) {
+  const rules = [ENTRY_POINT_RULES[language], ...(CLI_COMMAND_RULES[language] ?? [])].filter(Boolean);
+  const found = [];
+  for (const rule of rules) {
+    try {
+      found.push(...rule({ root, symbols, paths, imports }));
+    } catch {
+      // A failing rule contributes nothing.
+    }
   }
-  return [...found].sort((a, b) => a.line - b.line);
+  return found.sort((a, b) => a.line - b.line);
 }

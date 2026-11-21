@@ -466,7 +466,7 @@ export function parseSource({
     const stateMachines = extractStateMachines({ language, root, imports });
     const statusAssignments = extractStatusAssignments({ language, root });
     // After routes, so the synthetic caller symbols it may append come last and no route index moves.
-    const entryPoints = attachSyntheticCallers(extractEntryPoints({ language, root, symbols, paths }), symbols, spec);
+    const entryPoints = attachSyntheticCallers(extractEntryPoints({ language, root, symbols, paths, imports }), symbols, spec);
     let fingerprints = [];
     let todos = [];
     if (quality) {

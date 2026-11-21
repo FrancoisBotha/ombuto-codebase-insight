@@ -226,17 +226,23 @@ CREATE INDEX ix_raw_route_handler ON raw_route(handler_symbol_id);
 -- symbol (raw_symbol, no raw_function row) that owns their calls in
 -- raw_call. A NULL handler_symbol_id marks top-level code with no caller
 -- symbol (C# top-level statements, package.json entry files): reach falls
--- back to the import graph from the entry file. Rules per language in
--- src/worker/parse/entryPoints/.
+-- back to the import graph from the entry file. FLOW-006 adds CLI commands
+-- (kind cli_command, label the command name): commander and yargs, click,
+-- typer and argparse sub-parsers with set_defaults(func=...), cobra, clap
+-- derive subcommands matched to their match-arm dispatch, picocli and
+-- System.CommandLine SetHandler. An inline CLI handler (lambda, closure)
+-- points at the function holding it, which owns its calls; a handler that
+-- does not resolve in the file keeps its reference in handler_text. Rules
+-- per language in src/worker/parse/entryPoints/.
 CREATE TABLE raw_entry_point (
     id              INTEGER PRIMARY KEY,
     blob_sha        TEXT NOT NULL REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,
     kind            TEXT NOT NULL,          -- main | http_route | cli_command | job | message | ipc | event | public_api | test | user
-    rule            TEXT NOT NULL,          -- go_main | rust_main | java_main | csharp_main | csharp_top_level | python_main_block | python_main_module | package_main | package_bin | package_exports | electron_main
-    label           TEXT NOT NULL,          -- shown in the UI (`func main`, `App.main`, `bin tool`, `Electron main`)
+    rule            TEXT NOT NULL,          -- go_main | rust_main | java_main | csharp_main | csharp_top_level | python_main_block | python_main_module | package_main | package_bin | package_exports | electron_main | commander | yargs | click | typer | argparse | cobra | clap | picocli | system_commandline
+    label           TEXT NOT NULL,          -- shown in the UI (`func main`, `App.main`, `bin tool`, `Electron main`, a CLI command name)
     handler_symbol_id INTEGER REFERENCES raw_symbol(id) ON DELETE SET NULL,  -- NULL = top-level code with no caller symbol (import-level fallback)
-    handler_text    TEXT NOT NULL,          -- handler's qualified name, `<module>` for the blob's own top level, or the package.json entry file
-    line            INTEGER NOT NULL        -- line of the declaration, the first top-level statement or the package.json entry
+    handler_text    TEXT NOT NULL,          -- handler's qualified name, `<module>` for the blob's own top level, the package.json entry file, or an unresolved CLI handler as written
+    line            INTEGER NOT NULL        -- line of the declaration, the first top-level statement, the package.json entry or the CLI command / handler registration
 );
 CREATE INDEX ix_raw_entry_point_blob ON raw_entry_point(blob_sha);
 CREATE INDEX ix_raw_entry_point_handler ON raw_entry_point(handler_symbol_id);
