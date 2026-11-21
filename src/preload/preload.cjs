@@ -155,6 +155,10 @@ const IPC = {
   REPORT_NARRATIVE_CANCEL: 'report:narrative:cancel',
   REPORT_NARRATIVE_EVENT: 'report:narrative:event',
   NAV_COMMAND_EVENT: 'nav:command',
+  PROMPTS_LIST: 'prompts:list',
+  PROMPTS_GET: 'prompts:get',
+  PROMPTS_SAVE: 'prompts:save',
+  PROMPTS_RESET: 'prompts:reset',
 };
 
 /**
@@ -431,6 +435,13 @@ const IPC = {
  *   cancel: (requestId: string) => Promise<boolean>,
  *   onEvent: (callback: (event: object) => void) => () => void,
  * }} help  In-app help (epic 21 HELP-007, HELP-008): the bounded screen summary (sends nothing) and the help chatbot
+ * @property {{
+ *   list: () => Promise<Array<{ id: string, title: string, flow: string, usedBy: string[], description: string,
+ *     viewOnly: boolean, customised: boolean, defaultChanged: boolean }>>,
+ *   get: (id: string) => Promise<object|null>,
+ *   save: (payload: { id: string, parts: Record<string, string> }) => Promise<{ ok: true, prompt: object } | { ok: false, code: string, message: string }>,
+ *   reset: (id: string, part?: string) => Promise<{ ok: true, prompt: object } | { ok: false, code: string, message: string }>,
+ * }} prompts  Prompts (epic 25 FR-159, FR-160): every AI prompt in full; the shapes are documented in src/main/ai/prompts/promptsIpc.js
  * @property {{ onCommand: (callback: (dir: 'back'|'forward') => void) => () => void }} nav
  *           Back / Forward app-commands (mouse side buttons) forwarded by main (epic 23 NAV-002)
  * @property {{
@@ -801,6 +812,14 @@ const api = {
   // The help chatbot (HELP-008): ask resolves with a request id (or a handoff
   // to Ask the Codebase, or { ok: false, code: 'no-provider' }); node / token /
   // retry / done / cancelled / error events follow on onEvent.
+  // Prompts (epic 25 PROMPT-001): every AI prompt in full; edits of the
+  // editable parts are app-wide and apply to the next request.
+  prompts: {
+    list: () => ipcRenderer.invoke(IPC.PROMPTS_LIST),
+    get: (id) => ipcRenderer.invoke(IPC.PROMPTS_GET, id),
+    save: (payload) => ipcRenderer.invoke(IPC.PROMPTS_SAVE, payload),
+    reset: (id, part) => (part === undefined ? ipcRenderer.invoke(IPC.PROMPTS_RESET, id) : ipcRenderer.invoke(IPC.PROMPTS_RESET, id, part)),
+  },
   help: {
     context: (descriptor) => ipcRenderer.invoke(IPC.HELP_CONTEXT, descriptor),
     ask: (request) => ipcRenderer.invoke(IPC.HELP_ASK, request),

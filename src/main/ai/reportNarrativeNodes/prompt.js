@@ -3,7 +3,9 @@
 // code, no file content and no secret values (the report model holds none,
 // NFR-044). The AI narrative section itself, unavailable sections and the
 // architecture diagram's drawing are left out; the architecture section keeps
-// its module names and counts.
+// its module names and counts. The wording lives in the prompt registry
+// ('report.narrative', 'report.retry'; ../prompts/promptRegistry.js).
+import { composePrompt } from '../prompts/promptRegistry.js';
 
 const SKIP_KEYS = new Set(['key', 'available', 'reason']);
 
@@ -69,29 +71,15 @@ export function promptModel(model) {
 
 /** The system message: the rules. */
 export function buildSystemPrompt() {
-  return [
-    'You write the short summary at the top of a codebase health report.',
-    'Write 3-5 sentences of plain prose for a lead or a new teammate: the overall health, the main risks and what to look at first.',
-    'Use only the facts in the report data below. Do not use any other knowledge and do not guess about the code.',
-    'Mention only file paths, package names and numbers that appear in the report data. Do not invent or compute new numbers. Do not mention dates other than the analysis date.',
-    'No headings, no lists, no markdown, no code. Refer to people only as they appear in the data.',
-  ].join(' ');
+  return composePrompt('report.narrative', { data: null })[0].content;
 }
 
 /** The messages for one narrative: the rules, then the report data. */
 export function buildNarrativeMessages(data) {
-  return [
-    { role: 'system', content: buildSystemPrompt() },
-    { role: 'user', content: `Report data (JSON):\n${JSON.stringify(data)}\n\nWrite the summary.` },
-  ];
+  return composePrompt('report.narrative', { data });
 }
 
 /** The correction sent with the one retry. */
 export function buildRetryMessage({ unknownFiles = [], unknownNumbers = [], empty = false }) {
-  const parts = [];
-  if (empty) parts.push('Your summary was empty.');
-  if (unknownFiles.length > 0) parts.push(`Your summary named files that are not in the report data: ${unknownFiles.join(', ')}.`);
-  if (unknownNumbers.length > 0) parts.push(`Your summary used numbers that are not in the report data: ${unknownNumbers.join(', ')}.`);
-  parts.push('Write the 3-5 sentences again using only file paths, package names and numbers from the report data above.');
-  return parts.join(' ');
+  return composePrompt('report.retry', { unknownFiles, unknownNumbers, empty })[0].content;
 }

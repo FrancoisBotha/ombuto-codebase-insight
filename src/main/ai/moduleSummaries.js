@@ -21,6 +21,9 @@
 //
 // Every function answers `{ ok: false, ... }` instead of throwing. Summaries
 // are AI output: nothing here touches raw_*, metric_* or report_* values.
+// The prompt's wording lives in the prompt registry ('summary.system',
+// ./prompts/promptRegistry.js); this module only lists the facts.
+import { composePrompt } from './prompts/promptRegistry.js';
 
 /** guard_log.request_kind for module summaries. */
 export const MODULE_SUMMARY_REQUEST_KIND = 'summary';
@@ -39,13 +42,6 @@ const PROMPT_EDGE_LIMIT = 15;
 
 /** Rough characters per token for the estimate. */
 const CHARS_PER_TOKEN = 4;
-
-const SYSTEM_PROMPT = [
-  'You summarise one module (folder) of a software repository for a developer who is new to it.',
-  'Use only the facts given. Do not invent behaviour, names or numbers that are not in them.',
-  'Write Markdown: one short paragraph (2 to 4 sentences) on what the module appears to contain and how it relates to',
-  'other modules, then at most three bullet points on notable facts (size, complexity, tests, ownership, cycles).',
-].join(' ');
 
 const messageOf = (err) => (err instanceof Error ? err.message || String(err) : String(err));
 const fail = (code, message) => ({ ok: false, code, message, error: message });
@@ -106,10 +102,7 @@ export function buildModuleSummaryPrompt({ module, files, dependsOn, usedBy }) {
     lines.push(`- ${f.path} | ${f.language ?? 'unknown'} | ${f.loc} | ${f.function_count} | ${f.complexity_max}${f.is_test ? ' | test' : ''}`);
   }
   if (files.length > PROMPT_FILE_LIMIT) lines.push(`- and ${files.length - PROMPT_FILE_LIMIT} more files`);
-  return [
-    { role: 'system', content: SYSTEM_PROMPT },
-    { role: 'user', content: lines.join('\n') },
-  ];
+  return composePrompt('summary.system', { facts: lines.join('\n') });
 }
 
 /** The stored summary for a commit and module, or null. */

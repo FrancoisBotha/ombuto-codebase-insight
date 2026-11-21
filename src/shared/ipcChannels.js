@@ -501,6 +501,20 @@
 //   REPORT_SAVE_BADGES ({ ids, style }) → { ok: true, folder, insideRepo, files: [{ id, path, markdown }] } |
 //                     { ok: false, canceled, error?, message? }: asks for a folder, writes <id>.svg there
 //
+// Epic 25 prompts (PROMPT-001, FR-159, FR-160; src/main/ai/prompts/promptRegistry.js and promptsIpc.js). Every
+// prompt the app sends to a model, as ordered editable / locked / placeholder parts. Edits are app-wide
+// (electron-store key promptOverrides) and apply to the next request; locked and placeholder parts always come
+// from code. The LLM guard prompt is view only:
+//   PROMPTS_LIST      → [{ id, title, flow, usedBy, description, viewOnly, customised, defaultChanged }]
+//   PROMPTS_GET       (id) → the list fields plus messages (the composed preview, placeholders as «label»
+//                     markers) and parts [{ key, kind, role, text, default?, customised?, defaultChanged?,
+//                     savedAt?, reason?, label?, description?, note? }], or null for an unknown id. defaultChanged:
+//                     the stored defaultSha256 differs from the current shipped default
+//   PROMPTS_SAVE      ({ id, parts: { [key]: text } }) → { ok: true, prompt } | { ok: false, code, message }; rejects
+//                     empty text, text over 20,000 characters (40,000 for codemap.*), unknown ids / parts and parts
+//                     that are not editable
+//   PROMPTS_RESET     (id, part?) → { ok: true, prompt } | { ok: false, code, message }: back to the shipped default
+//
 // Epic 23 channel (NAV-002):
 //   NAV_COMMAND_EVENT main → the window: 'back' | 'forward' when the BrowserWindow emits the app-command
 //                     browser-backward / browser-forward (mouse side buttons on Windows). The renderer runs Back /
@@ -653,6 +667,10 @@ export const IPC = Object.freeze({
   REPORT_NARRATIVE_CANCEL: 'report:narrative:cancel',
   REPORT_NARRATIVE_EVENT: 'report:narrative:event',
   NAV_COMMAND_EVENT: 'nav:command',
+  PROMPTS_LIST: 'prompts:list',
+  PROMPTS_GET: 'prompts:get',
+  PROMPTS_SAVE: 'prompts:save',
+  PROMPTS_RESET: 'prompts:reset',
 });
 
 // Messages between main and the pipeline worker (utilityProcess).

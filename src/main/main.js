@@ -80,6 +80,9 @@ import { createCliHandlers } from './ai/cliIpc.js';
 import { detectClis } from './ai/providers/cli/cliDetect.js';
 import { createHelpHandlers } from './help/helpIpc.js';
 import { attachNavCommands } from './navCommands.js';
+import { openPromptOverridesStore } from './ai/prompts/promptOverridesStore.js';
+import { createPromptsHandlers } from './ai/prompts/promptsIpc.js';
+import { setPromptOverrideSource } from './ai/prompts/promptRegistry.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const devServerUrl = process.env.VITE_DEV_SERVER_URL;
@@ -93,6 +96,7 @@ let exclusionsHandlers = null;
 let ownershipRisks = null;
 let ownershipRisksHandlers = null;
 let helpPanel = null;
+let promptsHandlers = null;
 /** Per-repo Share Report settings (sections, includeNames) and the report:* handlers (epic 22 SHARE-001). */
 let reportSettings = null;
 let reportHandlers = null;
@@ -689,6 +693,22 @@ ipcMain.handle(IPC.SETTINGS_OWNERSHIP_RISKS_SET, (_e, value) => ownershipRisksHa
 
 ipcMain.handle(IPC.SETTINGS_HELP_PANEL_GET, () => helpPanel?.get() ?? { ...HELP_PANEL_DEFAULTS });
 
+// --- Prompts (epic 25 PROMPT-001, FR-159, FR-160) --------------------------------
+// Every AI prompt from the registry, with the user's edits of its editable
+// parts (app-wide, electron-store key promptOverrides). Main validates saves;
+// saved edits apply to the next request of every flow (composePrompt reads
+// them through setPromptOverrideSource).
+
+const promptsNotReady = () => ({ ok: false, code: 'not_ready', message: 'Settings are not ready yet.' });
+
+ipcMain.handle(IPC.PROMPTS_LIST, () => promptsHandlers?.list() ?? []);
+
+ipcMain.handle(IPC.PROMPTS_GET, (_e, id) => promptsHandlers?.get(id) ?? null);
+
+ipcMain.handle(IPC.PROMPTS_SAVE, (_e, payload) => promptsHandlers?.save(payload) ?? promptsNotReady());
+
+ipcMain.handle(IPC.PROMPTS_RESET, (_e, id, part) => promptsHandlers?.reset(id, part) ?? promptsNotReady());
+
 ipcMain.handle(IPC.SETTINGS_HELP_PANEL_SET, (_e, patch) => {
   if (!helpPanel) throw new Error('Settings are not ready yet.');
   return helpPanel.set(patch);
@@ -1067,6 +1087,9 @@ app.whenReady().then(async () => {
   });
   ownershipRisks = await openOwnershipRisksStore();
   helpPanel = await openHelpPanelStore();
+  const promptOverrides = await openPromptOverridesStore();
+  setPromptOverrideSource(() => promptOverrides.getAll());
+  promptsHandlers = createPromptsHandlers({ overrides: promptOverrides });
   reportSettings = await openReportSettingsStore();
   reportHandlers = createReportHandlers({
     query,

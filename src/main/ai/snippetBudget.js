@@ -18,7 +18,7 @@
 // Every count here is in the estimated tokens retrieval.js packs snippets by
 // (chars / 4), and throughput is measured in the same unit, so the ratio holds.
 import { estimateTokens } from './retrieval.js';
-import { SYSTEM_PROMPT } from './askNodes/buildPrompt.js';
+import { askSystemPrompt } from './askNodes/buildPrompt.js';
 import { OLLAMA_CONTEXT_SIZE } from './providers/ollamaProvider.js';
 import { PROVIDER_IDS } from './providers/provider.js';
 
@@ -71,7 +71,7 @@ export function estimatePromptTokens(messages) {
 
 /** Prompt tokens that are not snippets: the system prompt, the question and the framing. */
 export function promptOverheadTokens(question) {
-  return estimateTokens(SYSTEM_PROMPT) + estimateTokens(String(question ?? '')) + PROMPT_FRAMING_TOKENS;
+  return estimateTokens(askSystemPrompt()) + estimateTokens(String(question ?? '')) + PROMPT_FRAMING_TOKENS;
 }
 
 /**

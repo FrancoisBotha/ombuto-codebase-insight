@@ -58,6 +58,7 @@ import { DIRECT_ACTIVE_PROVIDER } from '../../settings/providerSettingsStore.js'
 import { runGuard as defaultRunGuard, DECISIONS, GUARD_ACTIONS, redactText } from './guard.js';
 import { runLlmGuard, LlmGuardFailure, LLM_GUARD_FAILURES, DEFAULT_LLM_GUARD_TIMEOUT_MS } from './llmGuard.js';
 import { insertGuardLog, setGuardLogAction } from './guardLog.js';
+import { composePrompt } from '../prompts/promptRegistry.js';
 
 /** guard_log.action values written here. */
 export const GUARD_LOG_ACTIONS = Object.freeze({
@@ -81,7 +82,7 @@ export const GUARD_ERROR_CODES = Object.freeze({
 });
 
 /** The trivial prompt the Settings → Local CLI "Test" sends (LCLI-005): no code, no question, no repo data. */
-export const CLI_TEST_PROMPT = 'Reply with the single word OK.';
+export const CLI_TEST_PROMPT = composePrompt('cli.connectionTest')[0].content;
 
 /** The longest a CLI test run may take, whatever the configured run timeout. */
 export const CLI_TEST_TIMEOUT_MS = 60_000;
@@ -494,7 +495,7 @@ export function createGuardedSend({
         },
       });
       const started = clock();
-      const stream = client.generate({ messages: [{ role: 'user', content: CLI_TEST_PROMPT }], stream: false, signal, expectBypass: false });
+      const stream = client.generate({ messages: composePrompt('cli.connectionTest'), stream: false, signal, expectBypass: false });
       for await (const _token of stream) {
         // the whole answer arrives at the end
       }

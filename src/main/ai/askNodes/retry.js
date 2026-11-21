@@ -1,9 +1,9 @@
 // Ask graph node 5: retry, run at most once when no citation is valid. Adds
 // the first answer and a correction message to the conversation and sends
-// the graph back to generate.
-import { CITATION_FORMAT, formatCitation } from '../citations.js';
+// the graph back to generate. The correction's wording lives in the prompt
+// registry ('ask.retry', ../prompts/promptRegistry.js).
+import { composePrompt } from '../prompts/promptRegistry.js';
 import { emitStep } from './context.js';
-import { snippetHeader } from './buildPrompt.js';
 
 /** Most generations per question: the first answer plus one retry. */
 export const MAX_ATTEMPTS = 2;
@@ -16,25 +16,13 @@ export function shouldRetry(state) {
 
 /** The correction message for an answer whose citations were all invalid (or missing). */
 export function buildCorrectionMessage({ citations = [], snippets = [] }) {
-  const lines = [];
-  if (citations.length) {
-    lines.push(`None of your citations point at real lines: ${citations.map(formatCitation).join(', ')}.`);
-  } else {
-    lines.push('Your answer had no citations.');
-  }
-  lines.push(`Answer again, citing only lines from these snippets, in the format ${CITATION_FORMAT}:`);
-  snippets.forEach((s, i) => lines.push(`- ${snippetHeader(i + 1, s)}`));
-  return lines.join('\n');
+  return composePrompt('ask.retry', { citations, snippets })[0].content;
 }
 
 export async function retryNode(state, config) {
   emitStep(config, 'retry', state);
   return {
     attempt: (state.attempt ?? 1) + 1,
-    messages: [
-      ...state.messages,
-      { role: 'assistant', content: state.answer ?? '' },
-      { role: 'user', content: buildCorrectionMessage(state) },
-    ],
+    messages: [...state.messages, { role: 'assistant', content: state.answer ?? '' }, ...composePrompt('ask.retry', state)],
   };
 }
