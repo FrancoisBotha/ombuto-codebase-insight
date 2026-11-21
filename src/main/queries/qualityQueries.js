@@ -90,9 +90,34 @@ export function tokenSimilarity(a, b) {
   return Math.floor((200 * shared) / (a.length + b.length));
 }
 
-/** Lines start..end (1-based, inclusive) of a text. */
-function sliceLines(text, start, end) {
-  return text.split('\n').slice(start - 1, end).join('\n');
+/**
+ * Offsets at which each line of a text starts: line n (1-based) starts at
+ * starts[n - 1]. A text with k newlines has k + 1 lines (the last may be
+ * empty), matching text.split('\n').
+ *
+ * @param {string} text
+ * @returns {number[]}
+ */
+function lineStarts(text) {
+  const starts = [0];
+  for (let i = text.indexOf('\n'); i !== -1; i = text.indexOf('\n', i + 1)) starts.push(i + 1);
+  return starts;
+}
+
+/**
+ * Lines start..end (1-based, inclusive) of a text, given its lineStarts;
+ * the same string as text.split('\n').slice(start - 1, end).join('\n').
+ */
+function sliceLinesAt(text, starts, start, end) {
+  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 1 || end < 1) {
+    // Not a real line range; keep the old split semantics exactly.
+    return text.split('\n').slice(start - 1, end).join('\n');
+  }
+  const n = starts.length;
+  if (start > n || end < start) return '';
+  const from = starts[start - 1];
+  const to = end >= n ? text.length : starts[end] - 1;
+  return text.slice(from, to);
 }
 
 // --- stat strip --------------------------------------------------------------------------
@@ -253,18 +278,36 @@ export function getDuplication(db, commitSha, options = {}) {
     )
     .all(commitSha, limit);
   const instancesOf = db.prepare(
-    `SELECT i.path, i.start_line, i.end_line, b.language, c.content
+    `SELECT i.path, i.start_line, i.end_line, e.blob_sha, b.language
      FROM metric_duplication_instance i
      LEFT JOIN raw_tree_entry e ON e.commit_sha = i.commit_sha AND e.path = i.path
      LEFT JOIN raw_blob b ON b.blob_sha = e.blob_sha
-     LEFT JOIN raw_blob_content c ON c.blob_sha = e.blob_sha
      WHERE i.commit_sha = ? AND i.cluster_id = ?
      ORDER BY i.path, i.start_line`,
   );
+  const contentOf = db.prepare('SELECT content FROM raw_blob_content WHERE blob_sha = ?');
+
+  // Per-call blob cache: each distinct blob's text and line starts, read once
+  // and dropped when this call returns (many instances share a few files).
+  const blobs = new Map();
+  const blobText = (blobSha) => {
+    if (blobSha == null) return null;
+    let entry = blobs.get(blobSha);
+    if (entry === undefined) {
+      const content = contentOf.get(blobSha)?.content ?? null;
+      entry = content == null ? null : { content, starts: lineStarts(content) };
+      blobs.set(blobSha, entry);
+    }
+    return entry;
+  };
+  const tokensOf = (r) => {
+    const blob = blobText(r.blob_sha);
+    return blob == null ? [] : codeTokens(sliceLinesAt(blob.content, blob.starts, r.start_line, r.end_line), r.language);
+  };
 
   const clusters = clusterRows.map((cl) => {
     const rows = instancesOf.all(commitSha, cl.cluster_id);
-    const tokens = rows.map((r) => (r.content == null ? [] : codeTokens(sliceLines(r.content, r.start_line, r.end_line), r.language)));
+    const tokens = rows.map(tokensOf);
     const instances = rows.map((r, k) => ({
       path: r.path,
       startLine: r.start_line,
