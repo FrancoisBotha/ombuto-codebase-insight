@@ -1,9 +1,9 @@
 # Epic 27: Flow Reach & Chokepoints (Entry Points in Any Language)
 
-Status: TICKETS
+Status: IMPLEMENTED (verified in the running app on jefffinance and ost-reactive-old, 2026-11-22)
 Owner: human
 Created: 2026-11-21
-Last Updated: 2026-11-21
+Last Updated: 2026-11-22
 Depends On: epic_03_HOTSPOTS, epic_06_MODULE_STRUCTURE, epic_15_ANALYSIS_EXCLUSIONS, epic_19_CALL_GRAPH_AND_REQUEST_FLOW, epic_20_STATE_TEST_AND_API_DIAGRAMS, epic_21_IN_APP_HELP_AND_PROVIDER_INDICATOR
 
 ---

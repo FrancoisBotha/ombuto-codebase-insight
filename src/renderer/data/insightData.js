@@ -762,6 +762,44 @@ export async function saveOwnershipRisks(value) {
   }
 }
 
+// --- Repository Settings: user entry points (epic 27 FR-167, FLOW-005) --------
+
+// The shared entry rules (file path or path#symbol), for inline validation.
+// Main validates again on save through the entry points store.
+export { normaliseUserEntryPoint } from '../../shared/files/userEntryPoints.js';
+
+/**
+ * The open repo's user entry points: { entries: [{ spec, status, resolved }],
+ * pending }, or null with no repo open, no bridge or an IPC error. status is
+ * resolved | unknown_path | unknown_symbol | ambiguous_symbol | excluded |
+ * pending (not applied by the head commit yet).
+ */
+export async function getUserEntryPoints() {
+  const api = bridge()?.settings;
+  if (typeof api?.entryPoints !== 'function') return null;
+  try {
+    return (await api.entryPoints()) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Validates and saves the open repo's user entry points in main. Resolves to
+ * { ok: true, entries, pending } or { ok: false, message }. Does not start a
+ * run: the list applies from the next analysis (re-analyse with refreshRepo()).
+ * @param {string[]} entries
+ */
+export async function saveUserEntryPoints(entries) {
+  const api = bridge()?.settings;
+  if (typeof api?.setEntryPoints !== 'function') return { ok: false, message: NO_BRIDGE };
+  try {
+    return (await api.setEntryPoints(entries)) ?? { ok: false, message: 'No response from the application.' };
+  } catch (err) {
+    return { ok: false, message: `Could not save the entry points: ${err?.message ?? err}` };
+  }
+}
+
 // --- Help panel: open state and width (epic 21 FR-144, HELP-006) --------------
 
 /**

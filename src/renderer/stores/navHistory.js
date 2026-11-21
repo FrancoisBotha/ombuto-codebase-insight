@@ -20,7 +20,7 @@ export const LOCATION_KEYS = Object.freeze({
   complexity: ['cxSel', 'cxF'],
   quality: ['qtab'],
   deps: ['depTab', 'depQ', 'depFilter', 'sortKey', 'sortDir'],
-  hotspots: ['sel', 'metric', 'explain'],
+  hotspots: ['sel', 'metric', 'explain', 'hsSort', 'hsChoke'],
   history: ['gsel', 'gfocus'],
   ask: [],
   diagrams: ['diagram', 'dtab', 'dgOpen'],

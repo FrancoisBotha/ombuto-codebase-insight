@@ -49,6 +49,9 @@ const LATE_KEYS = [
   // commit the git graph opened in Commit History, kept selected there even
   // when it is not on the list's first page.
   'dgOpen', 'gfocus',
+  // Not from the prototype: the Hotspots Top Files sort ('metric' or 'flow')
+  // and its "Chokepoints only" filter (epic 27 FR-170).
+  'hsSort', 'hsChoke',
 ];
 
 // The prototype's dev-only "Tweaks" props. In dev builds they can be set with

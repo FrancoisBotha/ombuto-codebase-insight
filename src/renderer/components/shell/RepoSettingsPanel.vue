@@ -11,6 +11,9 @@
 // status (authors in the analysed history). Once overridden, "Reset to
 // automatic" stores 'auto' again. A change applies after re-analysis: like an
 // exclusion change it raises a "Re-analyse now" toast and notice.
+// Entry points (epic 27 FR-167, FLOW-005): the user entry points list, a file
+// or path#symbol per entry, with unresolved entries flagged; a change offers
+// "Re-analyse now" the same way (components/settings/EntryPointsSection.vue).
 import { computed, ref, watch } from 'vue';
 import { useInsightStore } from '../../stores/insightStore.js';
 import { useRepoStore } from '../../stores/repoStore.js';
@@ -19,6 +22,7 @@ import {
 } from '../../data/insightData.js';
 import { OWNERSHIP_RISKS_AUTO, ownershipRisksStatus, resolveOwnershipRisks } from '../../../shared/report/ownershipRisks.js';
 import OmButton from '../ds/OmButton.vue';
+import EntryPointsSection from '../settings/EntryPointsSection.vue';
 
 const store = useInsightStore();
 const repoStore = useRepoStore();
@@ -235,6 +239,7 @@ const reanalyse = () => {
             </div>
           </div>
         </div>
+        <EntryPointsSection @reanalyse="reanalyse" />
       </div>
     </div>
   </div>

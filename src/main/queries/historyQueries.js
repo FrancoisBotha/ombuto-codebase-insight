@@ -211,7 +211,7 @@ function countFixes(list, info) {
 
 const FILE_ROWS = `
   SELECT m.path, m.module_path, m.language, m.loc, m.function_count, m.complexity_sum, m.complexity_max,
-         m.churn_commits, m.churn_lines, m.first_commit_at, m.last_commit_at, m.is_test,
+         m.churn_commits, m.churn_lines, m.first_commit_at, m.last_commit_at, m.is_test, m.has_test,
          m.author_count, m.bus_factor, m.top_owner_share, o.name AS top_owner_name,
          b.line_count, b.is_generated
   FROM metric_file m
@@ -317,6 +317,8 @@ export function getHotspots(db, commitSha, options = {}) {
       topOwnerShare,
       isTest: r.is_test === 1,
       isGenerated: r.is_generated === 1,
+      // metric_file.has_test (null = not analysed): the Hotspots untested mark (epic 27 FR-170).
+      hasTest: r.has_test === null || r.has_test === undefined ? null : r.has_test === 1,
       reason: storedRow?.reason ?? null,
     };
     file.metrics = {

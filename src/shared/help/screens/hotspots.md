@@ -12,6 +12,7 @@ The screen has three parts: a treemap of every analysed file, a **Top Files** li
 - *Metric tabs.* **Churn × Complexity** (the default), **Churn**, **Complexity**, **Code Age**, **Ownership** and **Bug Fixes** each recolour the treemap and re-rank the list.
 - **Period.** The period select (**All history**, **Last 2 years**, **Last 12 months**, **Last 6 months**, **Last 3 months**) counts churn and fix commits from that date only. Periods older than the analysed history window are disabled.
 - **Top Files.** The ten highest-ranked files for the current metric, with their value.
+- **Flow reach.** Once flow reach is analysed, Top Files has a **Flow reach** column: how many production entry points (HTTP routes, CLI commands, mains, jobs, handlers, public API, your own) reach the file through the call graph, out of all of them, with a small bar. Hover it for the breakdown by kind and the count including name-only (weak) calls. A branch icon marks a chokepoint: a file that most of an entry point's code must pass through. A test-tube icon marks a file no test maps to.
 - *Inspector header.* The file name, its rank, its path and a ranking reason. The reason is computed from the metrics, not written by AI.
 - *Metric cells.* **Churn**, **Complexity**, **Lines**, **Code age**, **Authors**, **Top owner**, **Fix commits**, **Bus factor** and **Fix ratio**. Fix commits and Fix ratio are a heuristic based on commit subjects. Hover the cell to see the keywords.
 - **Change Timeline · 26 Weeks.** One bar per week, showing how many commits touched the file.
@@ -21,6 +22,7 @@ The screen has three parts: a treemap of every analysed file, a **Top Files** li
 ## What to do next
 
 - Click a tile or a **Top Files** row to inspect that file.
+- Click the **Flow reach** column header to rank files by how many flows run through them, or the metric header to go back. Click **Chokepoints only** to list just the chokepoint files. Back and Forward keep the sort and the filter.
 - Click **Open File** to read the code and its function metrics in Files.
 - Click **Ask** to open Ask the Codebase with a question about this file.
 - Click **Explain This Hotspot**, or press ⌘E / Ctrl+E, to get an AI explanation of why the file is risky. It sends the metrics and code snippets to the active AI provider. Click **Regenerate** to replace a stored explanation.
@@ -44,6 +46,10 @@ No. The reason line under the file path is computed from the metrics. AI text on
 ### What does a high Churn × Complexity score mean?
 
 The file is both complex and changed often. Bugs tend to concentrate in code like this, so it is a good place to start refactoring or adding tests.
+
+### Is Flow reach exact?
+
+No, it is a lower bound. Insight only sees calls it can resolve from the code. Dynamic dispatch, dependency injection, reflection and event buses can hide paths. Name-only calls are counted apart and never added to the headline number. A file reached through imports rather than calls is marked approximate. Shared utilities such as loggers are reached by almost everything, so use churn, the untested mark and **Chokepoints only** to tell "central" from "risky".
 
 ### Why does the screen say there are no analysed files?
 

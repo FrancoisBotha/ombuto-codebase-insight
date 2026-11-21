@@ -2,7 +2,7 @@
 
 ## What this screen shows
 
-Files lets you read any file in the open repository as it was at the analysed commit (HEAD). Next to the code, it shows the file's metrics, its change history, its imports and importers, and an AI summary of its module.
+Files lets you read any file in the open repository as it was at the analysed commit (HEAD). Next to the code, it shows the file's metrics, its change history, its imports and importers, the flows that reach it, and an AI summary of its module.
 
 The screen has three parts: the **Explorer** tree on the left, the read-only code pane in the middle and a tabbed side panel on the right.
 
@@ -14,6 +14,7 @@ The screen has three parts: the **Explorer** tree on the left, the read-only cod
 - **Metrics tab.** The **LOC**, **Functions**, **Complexity** and **Max CC** tiles, then one row per function with **Function**, **Lines**, **Cyclomatic** and **Cog** (cognitive complexity). **MI**, **Halstead**, **Ret** and **Cov** are not measured yet and show "—".
 - **History tab.** **Commits per Month** bars, then the commits that touched the file with hash, author, date and lines changed. A commit made under an older name shows that name.
 - **Dependencies tab.** **Imports** lists the repository files this file imports. **Imported By** lists the files that import it. A **CYCLE** badge marks entries whose module is in an import cycle.
+- **Flows tab.** "Reached by N of M entry points", then the entry points that reach the file, grouped by kind: **HTTP routes**, **CLI commands**, **Mains**, **Jobs and messages**, **IPC and events**, **Public API** and **User**. Each row shows the label and the handler's path and line. A branch icon marks an entry point this file is a chokepoint for. **Tests** that reach the file are listed last, collapsed. A muted "approximate" note means part of the reach comes from imports or name-only calls.
 - **Summary tab.** The AI summary of the file's module, labelled with the provider, model, commit and date.
 
 ## What to do next
@@ -23,6 +24,8 @@ The screen has three parts: the **Explorer** tree on the left, the read-only cod
 - Click a line inside a function, then click **Call graph** to open that function's call graph in Diagrams.
 - Click **Ask About File** to open Ask the Codebase with a question about this file, or press ⌘J.
 - On the **Dependencies** tab, click an entry to open that file, or click **Open as diagram** to see its import neighbourhood in Diagrams.
+- On the **Flows** tab, click an entry point to open its handler at its line. For an HTTP route, click the request flow icon to open its request flow diagram in Diagrams. Click **Tests** to expand the tests.
+- To add entry points Insight does not detect, open **Repository Settings** and add a file or path#symbol under **Entry points**, then click **Re-analyse now**.
 - On the **Summary** tab, click **Generate** to write a module summary with the active AI provider, or **Regenerate** to replace one.
 - Hover or click a **Secret** marker to see the rule and a masked preview of the finding.
 - Hover a folder and click the **Exclude from analysis** icon, or right-click the folder, to leave it out of future analyses. Then click **Re-analyse now** in the message that appears.
@@ -44,6 +47,10 @@ The repository's git history could not be read, for example because it is a shal
 ### Why can't I see a file's code?
 
 Binary files can't be viewed. A file that is not tracked at HEAD, or whose content was not stored, has no code to show either.
+
+### Why is a file reached by fewer flows than I expect?
+
+Flow reach is a lower bound. Insight follows the calls and imports it can resolve. Dynamic dispatch, dependency injection, reflection and event buses can hide paths. An entry point Insight does not detect can be added in **Repository Settings** under **Entry points**.
 
 ### Does the code pane hide secrets?
 

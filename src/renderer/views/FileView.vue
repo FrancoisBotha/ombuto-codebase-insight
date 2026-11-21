@@ -30,6 +30,9 @@
 // toast "Re-analyse now" (the ⌘R refresh flow). File rows have no such action.
 // The header's Call graph opens Diagrams on the call graph of the function at
 // the code pane's cursor (CALLG-009, epic 19 FR-135); disabled outside one.
+// The Flows tab (epic 27 FR-170, FLOW-005) lists the entry points that reach
+// the file, by kind, with chokepoint marks and the tests apart
+// (components/FlowsPanel.vue).
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
@@ -40,6 +43,7 @@ import CodeView from '../components/CodeView.vue';
 import { tabs } from '../lib/viewHelpers.js';
 import HistoryUnavailable from '../components/HistoryUnavailable.vue';
 import ModuleSummaryBlock from '../components/ModuleSummaryBlock.vue';
+import FlowsPanel from '../components/FlowsPanel.vue';
 import {
   fetchFileTree, fetchFileContent, fetchFileMetrics, fetchFileHistory, fetchHistoryStatus, fetchBlameStrip, fetchFileDependencies, fetchFileSecretLines,
   getExclusions, setExclusions, createPathMatcher,
@@ -236,10 +240,11 @@ const fl = computed(() => {
         : state === 'loading' ? 'Loading…'
           : state === 'binary' ? fname + ' is a binary file and is not viewable (' + fmtBytes(F.bytes) + ').'
             : fname + ' is not tracked at HEAD, or its content was not stored.',
-    tabs: tabs([['metrics', 'Metrics'], ['history', 'History'], ['deps', 'Dependencies'], ['summary', 'Summary']], ftab, 'ftab', store.setState),
+    tabs: tabs([['metrics', 'Metrics'], ['history', 'History'], ['deps', 'Dependencies'], ['flows', 'Flows'], ['summary', 'Summary']], ftab, 'ftab', store.setState),
     isMetrics: ftab === 'metrics',
     isHistory: ftab === 'history',
     isDeps: ftab === 'deps',
+    isFlows: ftab === 'flows',
     isSummary: ftab === 'summary',
     panelHint: PANEL_HINTS[ftab] || PANEL_HINTS.metrics,
   };
@@ -507,6 +512,7 @@ const collapseAll = () => store.setState({ topen: Object.fromEntries(allDirs(tre
                 <span v-if="!fd.importers.length" style="font-size:.7rem;color:var(--om-text-muted)">No importers: no other file in this repository imports this one.</span>
               </div>
             </div>
+            <FlowsPanel v-else-if="fl.isFlows && S.fsel" :path="S.fsel" />
             <div v-else-if="fl.isSummary && S.fsel" data-test="fl-summary" style="display:flex;flex-direction:column;gap:8px">
               <span v-if="fileModule" style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Module · <span style="font-family:var(--font-mono);text-transform:none;letter-spacing:0">{{ fileModule }}</span></span>
               <ModuleSummaryBlock :module-path="loading ? null : fileModule" />

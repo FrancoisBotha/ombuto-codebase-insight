@@ -34,12 +34,20 @@
 // history window (history:status historySince): periods older than
 // raw_snapshot.history_since are disabled, and a chosen period re-ranks with
 // churn and fix commits counted from its start (lib/historyWindowModel.js).
+// Flow reach (epic 27 FR-170, FLOW-005): when flow:reach-list answers, Top
+// Files gains a sortable "Flow reach" column (production entry points reached
+// through strong call edges, of the total, with a small bar), a breakdown
+// tooltip by kind with the name-only (weak) count, a chokepoint mark, an
+// untested mark (has_test = 0) and a "Chokepoints only" filter
+// (lib/flowReachModel.js). The sort (S.hsSort) and the filter (S.hsChoke) are
+// location state, so Back / Forward restore them.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import {
   fetchHotspots, fetchFileTimeline, fetchFileOwnership, fetchHistoryStatus, fetchCochange,
-  fetchExplanation, generateExplanation, regenerateExplanation,
+  fetchExplanation, generateExplanation, regenerateExplanation, fetchFlowReachList,
 } from '../data/insightData.js';
+import { flowReachCell, rankHotspotRows } from '../lib/flowReachModel.js';
 import { cochangeRows } from '../lib/structureModel.js';
 import {
   HOTSPOT_VIEW_METRICS, buildHotspotTreemap, formatCodeAge, formatMetricValue, resolveHotspotMetric,
@@ -198,6 +206,18 @@ watch(selPath, (p) => { explainer.select(p); loadTimeline(p); loadOwnership(p); 
 watch(() => S.explain, takeRequest);
 onMounted(() => window.addEventListener('keydown', onKey));
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
+// Flow reach for the Top Files column (null: not available, no column).
+const flow = ref(null);
+onMounted(async () => {
+  const r = await fetchFlowReachList().catch(() => null);
+  flow.value = r && Array.isArray(r.files) ? r : null;
+});
+const flowByPath = computed(() => new Map((flow.value?.files ?? []).map((f) => [f.path, f])));
+const flowSort = computed(() => (flow.value && S.hsSort === 'flow' ? 'flow' : 'metric'));
+const chokeOnly = computed(() => !!flow.value && S.hsChoke === true);
+const sortBy = (key) => store.setState({ hsSort: key });
+const toggleChoke = () => store.setState({ hsChoke: !chokeOnly.value });
+
 onMounted(async () => {
   // Read the history status first so a history-less repo is queried by
   // complexity straight away rather than ranked by a null metric.
@@ -253,10 +273,20 @@ const hs = computed(() => {
   if (!base.has) return base;
 
   const tm = buildHotspotTreemap({ files: files.value, metric: m, sel: selPath.value, theme: store.theme, W: 1000, H: 620, onPick: select });
-  const ranked = files.value.slice(0, RANK_LIMIT).map((f) => ({
-    key: f.path, rank: f.rank, path: f.path, val: formatMetricValue(m, f), on: f.path === selPath.value,
+  const F = flow.value;
+  const rows = rankHotspotRows(files.value, flowByPath.value, { sort: flowSort.value, chokepoints: chokeOnly.value });
+  const ranked = rows.slice(0, RANK_LIMIT).map((f, i) => ({
+    key: f.path, rank: i + 1, path: f.path, val: formatMetricValue(m, f), on: f.path === selPath.value,
+    flow: F ? flowReachCell(flowByPath.value.get(f.path) ?? null, { hasTest: f.hasTest ?? null, totalProd: F.totalProd }) : null,
     pick: () => select(f.path),
   }));
+  const flowCols = F ? {
+    sort: flowSort.value,
+    chokeOnly: chokeOnly.value,
+    note: chokeOnly.value
+      ? (rows.length ? `${num(rows.length)} chokepoint ${rows.length === 1 ? 'file' : 'files'}` : 'No chokepoint files')
+      : '',
+  } : null;
 
   const sf = files.value.find((f) => f.path === selPath.value);
   const T = tl.value && tl.value.path === selPath.value ? tl.value : null;
@@ -316,7 +346,8 @@ const hs = computed(() => {
 
   return {
     ...base,
-    tm, ranked,
+    tm, ranked, flowCols,
+    rankCols: F ? '28px minmax(0,1fr) auto 118px' : '28px minmax(0,1fr) auto',
     cochange,
     cochangeIssue: off ? issue.value : null,
     cochangeNote,
@@ -376,12 +407,33 @@ const hs = computed(() => {
         <span style="margin-left:auto">Click a tile to inspect</span>
       </div>
       <div style="flex-shrink:0;max-height:190px;overflow:auto;border:1px solid var(--om-border);border-radius:6px;background:var(--om-surface)">
-        <div style="padding:6px 10px;font-size:.62rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);border-bottom:1px solid var(--om-border)"><MetricTip data-test="hs-panel-title" :metric="hs.metricKey" placement="bottom">Top Files · {{ hs.metricLabel }}</MetricTip></div>
-        <div v-for="r in hs.ranked" :key="r.key" data-test="hs-rank" :data-path="r.path" @click="r.pick" v-hover="'background:var(--om-card-raised)'" :style="{ display: 'grid', gridTemplateColumns: '28px minmax(0,1fr) auto', gap: '8px', alignItems: 'center', padding: '4px 10px', fontSize: '.72rem', cursor: 'pointer', background: r.on ? 'var(--om-card-raised)' : 'transparent' }">
+        <div style="display:flex;align-items:center;gap:10px;padding:6px 10px;font-size:.62rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);border-bottom:1px solid var(--om-border)">
+          <MetricTip data-test="hs-panel-title" :metric="hs.metricKey" placement="bottom">Top Files · {{ hs.metricLabel }}</MetricTip>
+          <template v-if="hs.flowCols">
+            <span v-if="hs.flowCols.note" data-test="hs-choke-note" style="margin-left:auto;font-weight:400;text-transform:none;letter-spacing:0">{{ hs.flowCols.note }}</span>
+            <button data-test="hs-choke-filter" type="button" :aria-pressed="String(hs.flowCols.chokeOnly)" title="Show only files that are a chokepoint for at least one entry point" @click="toggleChoke" :style="{ marginLeft: hs.flowCols.note ? '0' : 'auto', display: 'flex', alignItems: 'center', gap: '4px', border: '1px solid ' + (hs.flowCols.chokeOnly ? 'var(--om-mint)' : 'var(--om-border)'), borderRadius: '999px', background: hs.flowCols.chokeOnly ? 'var(--om-mint-tint)' : 'transparent', color: hs.flowCols.chokeOnly ? 'var(--om-mint)' : 'var(--om-text-muted)', padding: '1px 8px', fontFamily: 'inherit', fontSize: '.62rem', fontWeight: 500, textTransform: 'none', letterSpacing: 0, cursor: 'pointer' }"><span class="mdi mdi-source-branch-sync"></span>Chokepoints only</button>
+          </template>
+        </div>
+        <div v-if="hs.flowCols" data-test="hs-rank-head" :style="{ display: 'grid', gridTemplateColumns: hs.rankCols, gap: '8px', alignItems: 'center', padding: '3px 10px', fontSize: '.58rem', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.5px', color: 'var(--om-text-muted)', borderBottom: '1px solid var(--om-border)' }">
+          <span style="text-align:right">#</span>
+          <span>File</span>
+          <button data-test="hs-metric-head" type="button" :aria-sort="hs.flowCols.sort === 'metric' ? 'descending' : 'none'" :title="'Sort by ' + hs.metricLabel" @click="sortBy('metric')" :style="{ border: 'none', background: 'none', padding: 0, font: 'inherit', textTransform: 'inherit', letterSpacing: 'inherit', cursor: 'pointer', color: hs.flowCols.sort === 'metric' ? 'var(--om-text-strong)' : 'inherit' }">{{ hs.metricLabel }}<span v-if="hs.flowCols.sort === 'metric'" class="mdi mdi-arrow-down"></span></button>
+          <button data-test="hs-flow-head" type="button" :aria-sort="hs.flowCols.sort === 'flow' ? 'descending' : 'none'" title="Sort by Flow reach" @click="sortBy('flow')" :style="{ border: 'none', background: 'none', padding: 0, font: 'inherit', textTransform: 'inherit', letterSpacing: 'inherit', textAlign: 'left', cursor: 'pointer', color: hs.flowCols.sort === 'flow' ? 'var(--om-text-strong)' : 'inherit' }"><MetricTip metric="flow_reach" placement="bottom">Flow reach</MetricTip><span v-if="hs.flowCols.sort === 'flow'" class="mdi mdi-arrow-down"></span></button>
+        </div>
+        <div v-for="r in hs.ranked" :key="r.key" data-test="hs-rank" :data-path="r.path" @click="r.pick" v-hover="'background:var(--om-card-raised)'" :style="{ display: 'grid', gridTemplateColumns: hs.rankCols, gap: '8px', alignItems: 'center', padding: '4px 10px', fontSize: '.72rem', cursor: 'pointer', background: r.on ? 'var(--om-card-raised)' : 'transparent' }">
           <span style="font-family:var(--font-mono);color:var(--om-text-muted);text-align:right">{{ r.rank }}</span>
           <span style="font-family:var(--font-mono);color:var(--om-text-value);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ r.path }}</span>
           <span style="font-family:var(--font-mono);color:var(--om-text-strong)">{{ r.val }}</span>
+          <span v-if="r.flow" data-test="hs-flow" :data-value="r.flow.value" style="display:flex;align-items:center;gap:5px;min-width:0">
+            <MetricTip metric="flow_reach" :note="r.flow.tip" placement="top" style="display:flex;align-items:center;gap:5px;min-width:0">
+              <span style="font-family:var(--font-mono);color:var(--om-text-strong);white-space:nowrap">{{ r.flow.text }}</span>
+              <span style="width:28px;height:4px;border-radius:2px;background:var(--om-inset);overflow:hidden;flex-shrink:0"><span data-test="hs-flow-bar" :style="{ display: 'block', height: '100%', width: r.flow.bar, background: 'var(--om-teal)' }"></span></span>
+            </MetricTip>
+            <MetricTip v-if="r.flow.chokepoint" metric="chokepoint" :note="r.flow.chokepointTip" placement="top"><span data-test="hs-chokepoint" class="mdi mdi-source-branch-sync" style="color:var(--om-warning)"></span></MetricTip>
+            <span v-if="r.flow.untested" data-test="hs-untested" class="mdi mdi-test-tube-off" :title="r.flow.untestedTip" style="color:var(--om-danger)"></span>
+          </span>
         </div>
+        <div v-if="hs.flowCols && hs.flowCols.chokeOnly && !hs.ranked.length" data-test="hs-choke-empty" style="padding:8px 10px;font-size:.72rem;color:var(--om-text-muted)">No file is a chokepoint for any entry point.</div>
       </div>
     </div>
     <div style="width:340px;flex-shrink:0;border-left:1px solid var(--om-border);background:var(--om-surface);overflow:auto;display:flex;flex-direction:column">
