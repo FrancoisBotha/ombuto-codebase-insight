@@ -226,6 +226,183 @@ describe('QualityView (real data)', () => {
   });
 });
 
+// CQPERF-002 (epic 24 FR-158): stats first, then each tab separately (active
+// tab first, the rest in the background), with skeletons in each tab's layout.
+describe('QualityView staged loading (CQPERF-002)', () => {
+  afterEach(() => {
+    delete window.insight;
+  });
+
+  const TAB_FN = { dup: 'duplication', dead: 'deadCode', types: 'smells', docs: 'docsTodos', tests: 'untested' };
+
+  /** The bridge with every query held until released, and the order the calls arrive in. */
+  function heldBridge() {
+    bridge();
+    const q = window.insight.quality;
+    const order = [];
+    const held = {};
+    for (const name of Object.keys(q)) {
+      const real = q[name];
+      q[name] = vi.fn((...args) => {
+        order.push(name);
+        return new Promise((resolve, reject) => {
+          held[name] = { resolve: async () => { resolve(await real(...args)); await flushPromises(); }, reject: async (e) => { reject(e); await flushPromises(); } };
+        });
+      });
+    }
+    return { q, order, held };
+  }
+
+  it('shows a layout-shaped placeholder labelled "Loading code quality…" before stats arrive', async () => {
+    const { q } = heldBridge();
+    const { wrapper } = mountView();
+    await flushPromises();
+    const ph = wrapper.find('[data-test="q-loading"]');
+    expect(ph.exists()).toBe(true);
+    expect(ph.attributes('aria-busy')).toBe('true');
+    expect(ph.text()).toContain('Loading code quality…');
+    expect(ph.findAll('[data-test="q-skel-stat"]')).toHaveLength(6);
+    expect(ph.findAll('[data-test="q-skel-pill"]').length).toBe(5);
+    expect(ph.findAll('[data-test="q-skel-row"]').length).toBeGreaterThan(0);
+    // Only the stats query has gone out.
+    expect(q.stats).toHaveBeenCalledTimes(1);
+    for (const n of Object.values(TAB_FN)) expect(q[n]).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it('draws the stat strip and pills from stats before any tab data has arrived', async () => {
+    const { held } = heldBridge();
+    const { wrapper } = mountView();
+    await flushPromises();
+    await held.stats.resolve();
+    expect(wrapper.find('[data-test="q-loading"]').exists()).toBe(false);
+    expect(wrapper.find('[data-test="q-stats"]').text()).toContain('4.0%');
+    expect(wrapper.findAll('[data-test="q-pill"]').map((p) => p.text())).toEqual(['1', '2', '1', '3', '3']);
+    wrapper.unmount();
+  });
+
+  it('shows the active tab skeleton until its data arrives, then its rows', async () => {
+    const { held } = heldBridge();
+    const { wrapper } = mountView();
+    await flushPromises();
+    await held.stats.resolve();
+    const sk = wrapper.find('[data-test="q-tab-loading"]');
+    expect(sk.exists()).toBe(true);
+    expect(sk.attributes('data-tab')).toBe('dup');
+    expect(sk.attributes('aria-busy')).toBe('true');
+    expect(sk.findAll('[data-test="q-skel-row"]').length).toBeGreaterThan(0);
+    expect(wrapper.find('[data-test="q-clone"]').exists()).toBe(false);
+    expect(wrapper.find('[data-test="q-empty"]').exists()).toBe(false);
+    await held.duplication.resolve();
+    expect(wrapper.find('[data-test="q-tab-loading"]').exists()).toBe(false);
+    expect(wrapper.findAll('[data-test="q-clone"]')).toHaveLength(1);
+    wrapper.unmount();
+  });
+
+  it('requests the active tab first, then the others in the background', async () => {
+    const { order, held } = heldBridge();
+    const { wrapper, store } = mountView();
+    store.setState({ qtab: 'types' });
+    await flushPromises();
+    await held.stats.resolve();
+    expect(order).toEqual(['stats', 'smells']);
+    await held.smells.resolve();
+    // The others follow, in the background.
+    for (let i = 0; i < 4; i++) {
+      const last = order[order.length - 1];
+      await held[last].resolve();
+    }
+    expect(order.slice(0, 2)).toEqual(['stats', 'smells']);
+    expect([...order.slice(2)].sort()).toEqual(['deadCode', 'docsTodos', 'duplication', 'untested']);
+    wrapper.unmount();
+  });
+
+  it('loads the qtab restored by Back first', async () => {
+    const { order, held } = heldBridge();
+    const pinia = createPinia();
+    const store = useInsightStore(pinia);
+    store.go('quality');
+    store.go('quality', { qtab: 'tests' });
+    store.go('files');
+    store.back();
+    expect(store.state.qtab).toBe('tests');
+    const wrapper = mount(QualityView, { global: { plugins: [pinia], directives: { hover: {} }, stubs: { Teleport: true } } });
+    await flushPromises();
+    await held.stats.resolve();
+    expect(order).toEqual(['stats', 'untested']);
+    expect(wrapper.find('[data-test="q-tab-loading"]').attributes('data-tab')).toBe('tests');
+    wrapper.unmount();
+  });
+
+  it('switching to a tab not loaded yet shows its skeleton, then its rows', async () => {
+    const { order, held } = heldBridge();
+    const { wrapper, store } = mountView();
+    await flushPromises();
+    await held.stats.resolve();
+    await held.duplication.resolve();
+    await pickTab(wrapper, store, 'docs');
+    await flushPromises();
+    expect(order).toContain('docsTodos');
+    const sk = wrapper.find('[data-test="q-tab-loading"]');
+    expect(sk.attributes('data-tab')).toBe('docs');
+    expect(sk.findAll('[data-test="q-skel-panel"]')).toHaveLength(2);
+    await held.docsTodos.resolve();
+    expect(wrapper.find('[data-test="q-tab-loading"]').exists()).toBe(false);
+    expect(wrapper.findAll('[data-test="q-todo"]')).toHaveLength(2);
+    wrapper.unmount();
+  });
+
+  it('draws skeletons in each tab layout (finding rows, Tests tiles and list)', async () => {
+    const h = heldBridge();
+    const m = mountView();
+    await flushPromises();
+    await h.held.stats.resolve();
+    for (const tab of ['dead', 'types']) {
+      await pickTab(m.wrapper, m.store, tab);
+      const sk = m.wrapper.find('[data-test="q-tab-loading"]');
+      expect(sk.attributes('data-tab'), tab).toBe(tab);
+      expect(sk.findAll('[data-test="q-skel-row"]').length, tab).toBeGreaterThan(0);
+    }
+    await pickTab(m.wrapper, m.store, 'tests');
+    const sk = m.wrapper.find('[data-test="q-tab-loading"]');
+    expect(sk.findAll('[data-test="q-skel-tile"]')).toHaveLength(4);
+    expect(sk.findAll('[data-test="q-skel-row"]').length).toBeGreaterThan(0);
+    m.wrapper.unmount();
+  });
+
+  it('an error in one tab does not block the others', async () => {
+    const { held } = heldBridge();
+    const { wrapper, store } = mountView();
+    await flushPromises();
+    await held.stats.resolve();
+    await held.duplication.reject(new Error('boom'));
+    expect(wrapper.find('[data-test="q-tab-error"]').exists()).toBe(true);
+    expect(wrapper.find('[data-test="q-tab-loading"]').exists()).toBe(false);
+    await held.deadCode.resolve();
+    await pickTab(wrapper, store, 'dead');
+    expect(wrapper.findAll('[data-test="q-dead"]')).toHaveLength(2);
+    wrapper.unmount();
+  });
+
+  it('runs no tab queries when the commit has not been analysed', async () => {
+    bridge();
+    window.insight.quality.stats = vi.fn(async () => ({ commitSha: SHA, available: false }));
+    const { wrapper } = mountView();
+    await flushPromises();
+    expect(wrapper.find('[data-test="q-unavailable"]').exists()).toBe(true);
+    for (const n of Object.values(TAB_FN)) expect(window.insight.quality[n]).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it('pulses skeletons with var(--om-inset) on var(--om-card), not under reduced motion', () => {
+    const src = fs.readFileSync(path.join(ROOT, 'src/renderer/views/QualityView.vue'), 'utf8');
+    const style = src.slice(src.indexOf('<style'));
+    expect(style).toMatch(/\.q-skel\s*\{[^}]*var\(--om-inset\)/);
+    expect(style).toMatch(/@keyframes/);
+    expect(style).toMatch(/@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[^}]*\.q-skel[^{]*\{[^}]*animation:\s*none/);
+  });
+});
+
 // HELP-005 (FR-148): every metric label, column header and score on Code
 // Quality carries a MetricTip with its glossary id. A new stat cell, column or
 // tile without one shows up as null below and fails.

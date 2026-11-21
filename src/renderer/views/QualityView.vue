@@ -9,10 +9,17 @@
 // years or more are amber; untested files are listed by churn.
 // States: loading (first fetch), unavailable (no repository / not analysed),
 // loaded with a per-tab empty state when a tab has no findings.
+// Staged loading (CQPERF-002, epic 24 FR-158): quality:stats goes first and
+// draws the stat strip and the tab pills (their counts come from stats). Then
+// each tab loads on its own, the active tab (qtab, restored by Back / Forward)
+// first and the others one after another in the background. A tab still
+// loading shows skeleton rows in its own layout; a tab whose query failed
+// shows an error with Retry and never blocks the others. Before stats arrive
+// the placeholder is a skeleton of the screen's layout.
 // The Tests tab's "Test map" link (STAPI-009, epic 20 FR-143) opens the test
 // map diagram for the current scope; this screen lists the whole repository,
 // so that is the repository view (src/renderer/lib/stateTestApiModel.js).
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
 import {
@@ -31,25 +38,64 @@ const S = store.state;
 
 // --- data ----------------------------------------------------------------------
 
-const res = ref(null);
+/** Tab key → its quality:* query. Order is the background loading order. */
+const TAB_FETCH = {
+  dup: fetchDuplication, dead: fetchDeadCode, types: fetchSmells, docs: fetchDocsTodos, tests: fetchUntestedFiles,
+};
+const TAB_KEYS = Object.keys(TAB_FETCH);
+
+const stats = ref(null);
 const loaded = ref(false);
+/** Per tab: { gen, status: 'loading' | 'loaded' | 'error', data }. gen is the load() it belongs to. */
+const tabData = reactive(Object.fromEntries(TAB_KEYS.map((k) => [k, { gen: 0, status: 'loading', data: null }])));
+const inflight = {};
 let seq = 0;
+let dataRepo;
+
+/** Issue tab `k`'s query for load `s` unless it is already issued for it. */
+function loadTab(k, s) {
+  if (s !== seq) return Promise.resolve();
+  if (tabData[k].gen === s) return inflight[k] ?? Promise.resolve();
+  // Keep the previous rows of the same repository on screen until the new ones arrive.
+  tabData[k] = { gen: s, status: 'loading', data: tabData[k].data };
+  inflight[k] = (async () => {
+    let data = null;
+    try {
+      data = await TAB_FETCH[k]();
+    } catch {
+      data = null;
+    }
+    if (s !== seq || tabData[k].gen !== s) return;
+    tabData[k] = data ? { gen: s, status: 'loaded', data } : { gen: s, status: 'error', data: null };
+  })();
+  return inflight[k];
+}
 
 async function load() {
   const s = ++seq;
-  const [stats, dup, dead, smells, docs, untested] = await Promise.all([
-    fetchQualityStats(), fetchDuplication(), fetchDeadCode(), fetchSmells(), fetchDocsTodos(), fetchUntestedFiles(),
-  ]);
+  const repoId = repo.repo?.repoId ?? null;
+  if (repoId !== dataRepo) {
+    // A different repository never shows the previous one's rows.
+    dataRepo = repoId;
+    for (const k of TAB_KEYS) tabData[k] = { gen: 0, status: 'loading', data: null };
+  }
+  const st = await fetchQualityStats();
   if (s !== seq) return;
-  res.value = { stats, dup, dead, smells, docs, untested };
+  stats.value = st;
   loaded.value = true;
+  if (st?.available !== true) return;
+  // The active tab first, then the rest one at a time in the background.
+  await loadTab(QT.value, s);
+  for (const k of TAB_KEYS) {
+    if (s !== seq) return;
+    await loadTab(k, s);
+  }
 }
 
 onMounted(load);
 // Re-read when another repository opens or a run finishes.
 watch(() => [repo.repo?.repoId, repo.run?.status], () => load());
 
-const stats = computed(() => res.value?.stats ?? null);
 const state = computed(() => ({
   loading: !loaded.value,
   unavailable: loaded.value && stats.value?.available !== true,
@@ -59,6 +105,25 @@ const state = computed(() => ({
 // --- view-model ----------------------------------------------------------------
 
 const QT = computed(() => S.qtab || 'dup');
+// Switching to a tab that has not been requested yet requests it now.
+watch(QT, (k) => {
+  if (state.value.loaded && TAB_FETCH[k]) loadTab(k, seq);
+});
+/** 'loading' | 'loaded' | 'error' as drawn for the active tab. */
+const tabView = computed(() => {
+  const t = tabData[QT.value];
+  if (!t) return 'loaded';
+  if (t.data) return 'loaded';
+  return t.status === 'error' ? 'error' : 'loading';
+});
+const retryTab = () => {
+  const k = QT.value;
+  tabData[k] = { ...tabData[k], gen: 0 };
+  loadTab(k, seq);
+};
+const res = computed(() => ({
+  dup: tabData.dup.data, dead: tabData.dead.data, smells: tabData.types.data, docs: tabData.docs.data, untested: tabData.tests.data,
+}));
 const tabs = computed(() =>
   qualityTabs(stats.value, QT.value).map((t) => ({
     ...t,
@@ -67,6 +132,7 @@ const tabs = computed(() =>
     pick: () => store.setState({ qtab: t.k }),
   })),
 );
+const activeLabel = computed(() => tabs.value.find((t) => t.k === QT.value)?.l ?? 'this tab');
 const cells = computed(() => qualityStatCells(stats.value));
 const clones = computed(() => cloneRows(res.value?.dup));
 const dead = computed(() => deadCodeRows(res.value?.dead));
@@ -113,11 +179,18 @@ const CLONE_COLS = [
 <template>
   <div style="display:flex;align-items:center;gap:12px;padding:10px 20px;border-bottom:1px solid var(--om-border);flex-shrink:0;flex-wrap:wrap"><div style="display:flex;flex-direction:column;gap:2px;margin-right:auto"><div style="font-size:1.05rem;font-weight:600;color:var(--om-text-strong)">Code Quality</div><div style="font-family:var(--font-mono);font-size:.7rem;color:var(--om-text-muted)">Duplication · dead code · type safety · documentation · tests</div></div></div>
 
-  <div v-if="state.loading" data-test="q-loading" style="flex:1;overflow:hidden;padding:16px 20px;display:flex;flex-direction:column;gap:14px">
-    <div style="display:flex;align-items:center;gap:8px;font-size:.75rem;color:var(--om-text-muted)"><span class="mdi mdi-loading mdi-spin" style="color:var(--om-teal)"></span>Loading code quality…</div>
-    <div style="height:62px;border-radius:8px;background:var(--om-card);border:1px solid var(--om-border)"></div>
-    <div style="height:34px;border-bottom:1px solid var(--om-border)"></div>
-    <div style="height:260px;border-radius:8px;background:var(--om-card);border:1px solid var(--om-border)"></div>
+  <div v-if="state.loading" data-test="q-loading" aria-busy="true" role="status" style="flex:1;overflow:hidden;padding:16px 20px;display:flex;flex-direction:column;gap:14px">
+    <div style="display:flex;align-items:center;gap:8px;font-size:.75rem;color:var(--om-text-muted)"><span class="mdi mdi-loading mdi-spin" aria-hidden="true" style="color:var(--om-teal)"></span>Loading code quality…</div>
+    <div aria-hidden="true" style="flex-shrink:0;background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:12px 16px;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px">
+      <div v-for="n in 6" :key="n" data-test="q-skel-stat" style="display:flex;flex-direction:column;gap:5px;border-left:1px solid var(--om-border);padding-left:12px;min-width:0"><span class="q-skel" style="width:70%;height:8px"></span><span class="q-skel" style="width:45%;height:16px"></span><span class="q-skel" style="width:85%;height:7px"></span></div>
+    </div>
+    <div aria-hidden="true" style="flex-shrink:0;display:flex;border-bottom:1px solid var(--om-border);gap:4px">
+      <div v-for="n in 5" :key="n" style="display:flex;align-items:center;gap:7px;padding:10px 12px 9px"><span class="q-skel" :style="{ width: 52 + (n % 3) * 14 + 'px', height: '10px' }"></span><span data-test="q-skel-pill" class="q-skel" style="width:20px;height:12px;border-radius:999px"></span></div>
+    </div>
+    <div aria-hidden="true" style="flex-shrink:0;background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;overflow:hidden">
+      <div style="padding:12px 16px 10px"><span class="q-skel" style="width:180px;height:9px"></span></div>
+      <div v-for="n in 6" :key="n" data-test="q-skel-row" style="display:grid;grid-template-columns:64px minmax(0,2fr) 50px 50px 56px 50px;gap:12px;padding:10px 16px;border-top:1px solid var(--om-border);align-items:center"><span class="q-skel" style="width:44px;height:14px;border-radius:999px"></span><span class="q-skel" :style="{ width: 40 + (n % 4) * 12 + '%', height: '10px' }"></span><span v-for="c in 4" :key="c" class="q-skel" style="justify-self:end;width:28px;height:10px"></span></div>
+    </div>
   </div>
 
   <div v-else-if="state.unavailable" data-test="q-unavailable" style="flex:1;display:flex;align-items:center;justify-content:center;padding:40px">
@@ -143,8 +216,47 @@ const CLONE_COLS = [
       <button v-for="t in tabs" :key="t.k" data-test="q-tab" :data-tab="t.k" @click="t.pick" :style="{ display: 'flex', alignItems: 'center', gap: '7px', border: 'none', background: 'transparent', fontFamily: 'inherit', fontSize: '.8rem', fontWeight: 500, padding: '8px 12px 7px', cursor: 'pointer', color: t.fg, borderBottom: '2px solid ' + t.bd, marginBottom: '-1px', whiteSpace: 'nowrap' }">{{ t.l }}<span data-test="q-pill" style="font-family:var(--font-mono);font-size:.64rem;padding:0 6px;border-radius:999px;background:var(--om-tone-neutral-bg);color:var(--om-tone-neutral-fg)">{{ t.n }}</span></button>
     </div>
 
+    <!-- A tab still loading: skeleton rows in its own layout -->
+    <div v-if="tabView === 'loading'" data-test="q-tab-loading" :data-tab="QT" aria-busy="true" role="status" :aria-label="`Loading ${activeLabel}…`" style="flex-shrink:0;display:flex;flex-direction:column;gap:14px">
+      <div v-if="QT === 'dup'" aria-hidden="true" style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;overflow:hidden">
+        <div style="display:flex;justify-content:space-between;padding:12px 16px 10px"><span class="q-skel" style="width:190px;height:9px"></span><span class="q-skel" style="width:90px;height:8px"></span></div>
+        <div v-for="n in 6" :key="n" data-test="q-skel-row" style="display:grid;grid-template-columns:64px minmax(0,2fr) 50px 50px 56px 50px;gap:12px;padding:10px 16px;border-top:1px solid var(--om-border);align-items:center"><span class="q-skel" style="width:44px;height:14px;border-radius:999px"></span><span style="display:flex;gap:14px;min-width:0"><span class="q-skel" style="width:38%;height:22px"></span><span class="q-skel" style="width:32%;height:22px"></span></span><span v-for="c in 4" :key="c" class="q-skel" style="justify-self:end;width:28px;height:10px"></span></div>
+      </div>
+      <div v-else-if="QT === 'dead' || QT === 'types'" aria-hidden="true" style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;overflow:hidden">
+        <div style="display:flex;justify-content:space-between;padding:12px 16px 10px"><span class="q-skel" style="width:200px;height:9px"></span><span class="q-skel" style="width:140px;height:8px"></span></div>
+        <div v-for="n in 7" :key="n" data-test="q-skel-row" style="display:flex;align-items:center;gap:12px;padding:9px 16px;border-top:1px solid var(--om-border)"><span v-if="QT === 'types'" class="q-skel" style="width:56px;height:14px;border-radius:999px"></span><span class="q-skel" style="width:130px;height:10px"></span><span class="q-skel" :style="{ flex: 1, maxWidth: 30 + (n % 4) * 10 + '%', height: '10px' }"></span><span class="q-skel" style="margin-left:auto;width:90px;height:8px"></span></div>
+      </div>
+      <div v-else-if="QT === 'docs'" aria-hidden="true" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:14px">
+        <div data-test="q-skel-panel" style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;overflow:hidden;align-self:start">
+          <div style="padding:12px 16px 10px"><span class="q-skel" style="width:150px;height:9px"></span></div>
+          <div v-for="n in 5" :key="n" data-test="q-skel-row" style="display:flex;flex-direction:column;gap:5px;padding:9px 16px;border-top:1px solid var(--om-border)"><span class="q-skel" :style="{ width: 50 + (n % 3) * 12 + '%', height: '10px' }"></span><span class="q-skel" style="width:35%;height:7px"></span></div>
+        </div>
+        <div data-test="q-skel-panel" style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;overflow:hidden">
+          <div style="padding:12px 16px 10px"><span class="q-skel" style="width:200px;height:9px"></span></div>
+          <div v-for="n in 6" :key="n" data-test="q-skel-row" style="display:grid;grid-template-columns:64px minmax(0,1fr) 90px 60px;gap:12px;padding:9px 16px;border-top:1px solid var(--om-border);align-items:center"><span class="q-skel" style="width:44px;height:14px;border-radius:999px"></span><span style="display:flex;flex-direction:column;gap:5px"><span class="q-skel" :style="{ width: 45 + (n % 4) * 10 + '%', height: '10px' }"></span><span class="q-skel" style="width:30%;height:7px"></span></span><span class="q-skel" style="width:60px;height:8px"></span><span class="q-skel" style="justify-self:end;width:36px;height:10px"></span></div>
+        </div>
+      </div>
+      <template v-else-if="QT === 'tests'">
+        <div aria-hidden="true" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">
+          <div v-for="n in 4" :key="n" data-test="q-skel-tile" style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:10px 14px;display:flex;flex-direction:column;gap:5px"><span class="q-skel" style="width:65%;height:8px"></span><span class="q-skel" style="width:40%;height:18px"></span><span class="q-skel" style="width:80%;height:7px"></span></div>
+        </div>
+        <div aria-hidden="true" style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;overflow:hidden">
+          <div style="display:flex;justify-content:space-between;padding:12px 16px 10px"><span class="q-skel" style="width:220px;height:9px"></span><span class="q-skel" style="width:160px;height:8px"></span></div>
+          <div v-for="n in 6" :key="n" data-test="q-skel-row" style="display:flex;align-items:center;gap:10px;padding:9px 16px;border-top:1px solid var(--om-border)"><span class="q-skel" :style="{ width: 35 + (n % 4) * 10 + '%', height: '10px' }"></span><span class="q-skel" style="margin-left:auto;width:70px;height:8px"></span></div>
+        </div>
+      </template>
+    </div>
+
+    <!-- A tab whose query failed; the other tabs are unaffected -->
+    <div v-else-if="tabView === 'error'" data-test="q-tab-error" :data-tab="QT" role="alert" style="flex-shrink:0;background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:14px 16px;display:flex;align-items:center;gap:10px;font-size:.75rem;color:var(--om-text-muted)">
+      <span class="mdi mdi-alert-circle-outline" aria-hidden="true" style="color:var(--om-warning)"></span>
+      <span style="margin-right:auto">Couldn’t load {{ activeLabel }}.</span>
+      <button data-test="q-tab-retry" type="button" @click="retryTab" style="border:1px solid var(--om-border);background:var(--om-card);color:var(--om-text-strong);font-family:inherit;font-size:.72rem;padding:4px 12px;border-radius:6px;cursor:pointer">Retry</button>
+    </div>
+
+    <template v-else>
     <!-- Duplication -->
-    <div v-if="QT === 'dup'" style="flex-shrink:0;background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;overflow:hidden">
+    <div v-if="QT === 'dup'"style="flex-shrink:0;background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;overflow:hidden">
       <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px 8px"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)" data-test="q-section"><MetricTip metric="duplicated_lines">Clone Groups · token-based</MetricTip></span><span style="font-size:.64rem;color:var(--om-text-muted)">{{ dupSummary }}</span></div>
       <template v-if="clones.length">
         <div style="display:grid;grid-template-columns:64px minmax(0,2fr) 50px 50px 56px 50px;gap:12px;padding:6px 16px;border-top:1px solid var(--om-border);font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)"><span v-for="h in CLONE_COLS" :key="h.l" data-test="q-col" :style="h.right ? 'text-align:right' : undefined"><MetricTip v-if="h.metric" :metric="h.metric">{{ h.l }}</MetricTip><template v-else>{{ h.l }}</template></span></div>
@@ -227,5 +339,23 @@ const CLONE_COLS = [
         <div v-if="!untested.length" data-test="q-empty" style="padding:14px 16px;border-top:1px solid var(--om-border);font-size:.75rem;color:var(--om-text-muted)">Every source file has a test.</div>
       </div>
     </template>
+    </template>
   </div>
 </template>
+
+<style scoped>
+/* Skeleton blocks (CQPERF-002): inset bars on the card, with a gentle pulse. */
+.q-skel {
+  display: block;
+  background: var(--om-inset);
+  border-radius: 4px;
+  animation: q-skel-pulse 1.6s ease-in-out infinite;
+}
+@keyframes q-skel-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .55; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .q-skel { animation: none; }
+}
+</style>
