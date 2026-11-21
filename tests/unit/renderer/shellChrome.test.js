@@ -24,6 +24,7 @@ function makeBridge() {
       openDialog: vi.fn(async () => ({ ok: true, status: 'ready', repo: REPO, run: { runId: 1, status: 'done' } })),
       openPath: vi.fn(), openDropped: vi.fn(), pathForFile: vi.fn(),
       refresh: vi.fn(async () => ({ ok: true, status: 'indexing', repo: REPO, run: null })),
+      reanalyse: vi.fn(async () => ({ ok: true, incremental: true, repo: REPO })),
       info: vi.fn(async () => ({ ...REPO, analysedAt: NOW_S - 2 * 3600, fileCount: 612, lastRun: { runId: 1, status: 'done' } })),
     },
     recents: { list: vi.fn(async () => []), remove: vi.fn() },
@@ -106,7 +107,7 @@ describe('shell chrome', () => {
     w.unmount();
   });
 
-  it('sidebar refresh and Ctrl/Cmd+R re-run a full analysis', async () => {
+  it('sidebar refresh and Ctrl/Cmd+R re-analyse incrementally (FR-090)', async () => {
     const w = mountApp();
     await flushPromises();
     await useRepoStore().setOpened({ ok: true, status: 'ready', repo: REPO, run: { runId: 1, status: 'done' } });
@@ -114,13 +115,14 @@ describe('shell chrome', () => {
     await flushPromises();
     await w.find('[title="Re-analyse  ⌘R"]').trigger('click');
     await flushPromises();
-    expect(window.insight.repo.refresh).toHaveBeenCalledTimes(1);
+    expect(window.insight.repo.reanalyse).toHaveBeenCalledTimes(1);
+    expect(window.insight.repo.refresh).not.toHaveBeenCalled();
     expect(useInsightStore().scr).toBe('indexing');
 
     useInsightStore().go('inventory');
     key('r');
     await flushPromises();
-    expect(window.insight.repo.refresh).toHaveBeenCalledTimes(2);
+    expect(window.insight.repo.reanalyse).toHaveBeenCalledTimes(2);
     expect(useInsightStore().scr).toBe('indexing');
     w.unmount();
   });

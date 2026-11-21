@@ -84,7 +84,7 @@ const msgs = computed(() =>
       streaming: m.status === 'streaming',
       stopped: m.status === 'cancelled',
       foot: m.status === 'done' ? groundingFooter(m) : '',
-      // FR-074: remote answers link to their guard_log entry; local answers have none.
+      // FR-074: remote answers link to their guard log entry; local answers have none.
       sentLogId: answerGuardLogId(m),
     };
   }),

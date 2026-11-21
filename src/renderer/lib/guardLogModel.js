@@ -17,7 +17,7 @@ const PROVIDER_LABELS = Object.freeze({
 
 const KIND_LABELS = Object.freeze({ ask: 'Ask', explain: 'Explain', summary: 'Summary' });
 
-// guard_log.action (docs/Data Model/Schema.ddl).
+// the guard log action column (docs/Data Model/Schema.ddl).
 const ACTIONS = Object.freeze({
   sent: { label: 'Sent', tone: 'green' },
   redacted: { label: 'Redacted', tone: 'blue' },
@@ -78,14 +78,14 @@ export function formatBytes(n) {
 
 const pad = (n) => String(n).padStart(2, '0');
 
-/** guard_log.created_at (unix seconds) as local "YYYY-MM-DD HH:MM". */
+/** A guard log created_at (unix seconds) as local "YYYY-MM-DD HH:MM". */
 export function formatLogTime(seconds) {
   if (!Number.isFinite(seconds)) return DASH;
   const d = new Date(seconds * 1000);
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-/** { label, tone, title? } of a guard_log action; tone is an OmBadge tone, title (when set) explains it. */
+/** { label, tone, title? } of a guard log action; tone is an OmBadge tone, title (when set) explains it. */
 export const actionInfo = (action) => ACTIONS[action] ?? { label: String(action ?? DASH), tone: 'neutral' };
 
 /** Finding counts per tier: { total, text: "2 secret · 1 PII" | "None", items }. */
@@ -99,7 +99,7 @@ export function findingCounts(byTier) {
 
 const newestFirst = (a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0) || (b.id ?? 0) - (a.id ?? 0);
 
-/** Table rows for a guard_log page, newest first. */
+/** Table rows for a guard log page, newest first. */
 export function guardLogRows(page, selectedId = null) {
   const entries = Array.isArray(page?.entries) ? [...page.entries].sort(newestFirst) : [];
   return entries.map((e) => {
@@ -158,7 +158,7 @@ export function guardLogDetail(entry) {
   };
 }
 
-/** The guard_log id behind a finished Ask answer: a positive id for remote answers, null for local ones. */
+/** The guard log id behind a finished Ask answer: a positive id for remote answers, null for local ones. */
 export function answerGuardLogId(message) {
   if (message?.kind !== 'ai' || message.status !== 'done') return null;
   const id = message.guardLogId;

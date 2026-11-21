@@ -162,7 +162,7 @@ export const useAskStore = defineStore('ask', () => {
   }
 
   /**
-   * FR-074 (GUARD-008): a fresh answer's guard_log entry, for its "What was
+   * FR-074 (GUARD-008): a fresh answer's guard log entry, for its "What was
    * sent" link. Remote answers have one; local answers resolve to null.
    */
   async function linkGuardLog(answer) {

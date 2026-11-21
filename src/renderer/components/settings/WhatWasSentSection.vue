@@ -1,6 +1,6 @@
 <script setup>
 // Settings → "What was sent" (epic 11 FR-074, GUARD-008): every remote AI
-// request in guard_log, newest first, in a table; selecting a row opens its
+// request in the guard log, newest first, in a table; selecting a row opens its
 // detail card (payload hash, findings with rule and action, and the exact
 // sent text when "Keep full sent text" was on). The Ask screen's "What was
 // sent" link opens an entry by setting `guardLogSel` when it navigates here.
