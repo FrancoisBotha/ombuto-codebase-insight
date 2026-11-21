@@ -529,7 +529,8 @@ export function renderedSectionKeys(model, opts = {}) {
   return plan(model, opts).map((p) => p.key);
 }
 
-function footerFor(model, keys, { appVersion, generatedAt } = {}) {
+/** Shared footer for the section keys actually rendered by an export. */
+export function footerFor(model, keys, { appVersion, generatedAt } = {}) {
   const version = nonEmpty(appVersion) ? appVersion.trim() : 'unknown';
   const when = formatReportDate(generatedAt ?? new Date());
   const included = keys.length ? keys.map((k) => REPORT_SECTION_LABELS[k]).join(', ') : 'no sections';
