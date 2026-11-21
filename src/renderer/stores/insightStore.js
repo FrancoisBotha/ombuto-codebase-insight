@@ -6,6 +6,7 @@ import { reactive, computed, ref } from 'vue';
 import { fileQuestion } from '../lib/askModel.js';
 import { cardKey as diagramKey } from '../lib/diagramGalleryModel.js';
 import { pickLocation, sameEntry, HISTORY_LIMIT } from './navHistory.js';
+import { languageForPath } from '../../shared/files/languageByExtension.js';
 
 export { LOCATION_KEYS, TRANSIENT_KEYS, HISTORY_LIMIT } from './navHistory.js';
 
@@ -52,6 +53,10 @@ const LATE_KEYS = [
   // Not from the prototype: the Hotspots Top Files sort ('metric' or 'flow')
   // and its "Chokepoints only" filter (epic 27 FR-170).
   'hsSort', 'hsChoke',
+  // Not from the prototype: the Files code pane view of a Markdown file,
+  // 'formatted' or 'raw' (epic 28 FR-172). Unset means Formatted. Session
+  // only: the last choice carries to the next Markdown file opened.
+  'fview',
 ];
 
 // The prototype's dev-only "Tweaks" props. In dev builds they can be set with
@@ -191,7 +196,9 @@ export const useInsightStore = defineStore('insight', () => {
    * startLine..endLine (a function's range). Shared by the Complexity table
    * and detail, Inventory's Largest Functions and the Files Metrics tab.
    * Without a start line it just opens the file. Each call gets a fresh key
-   * so re-opening the same lines scrolls again.
+   * so re-opening the same lines scrolls again. Opening a Markdown file at
+   * lines shows it Raw (epic 28 FR-172), so the highlight, finding panel and
+   * scroll target apply; other files leave the Markdown choice alone.
    */
   let fhlSeq = 0;
   function openFileAt(path, startLine, endLine) {
@@ -200,7 +207,8 @@ export const useInsightStore = defineStore('insight', () => {
     const fhl = Number.isFinite(a) && a >= 1
       ? { path, startLine: a, endLine: Number.isFinite(b) && b >= a ? b : a, key: ++fhlSeq }
       : null;
-    go('file', { fsel: path, sel: path, ftab: 'metrics', fhl });
+    const raw = fhl && languageForPath(path) === 'markdown' ? { fview: 'raw' } : {};
+    go('file', { fsel: path, sel: path, ftab: 'metrics', fhl, ...raw });
   }
 
   /**

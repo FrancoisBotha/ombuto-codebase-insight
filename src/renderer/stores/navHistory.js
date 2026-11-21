@@ -25,7 +25,7 @@ export const LOCATION_KEYS = Object.freeze({
   ask: [],
   diagrams: ['diagram', 'dtab', 'dgOpen'],
   codemap: ['cmTab', 'cmNode', 'cmFlow'],
-  file: ['fsel', 'ftab', 'fhl'],
+  file: ['fsel', 'ftab', 'fhl', 'fview'],
   report: [],
   settings: ['ptab', 'stab'],
 });

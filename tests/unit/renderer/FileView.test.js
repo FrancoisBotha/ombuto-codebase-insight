@@ -111,7 +111,8 @@ describe('FileView.vue', () => {
 
   it('switches content when a file is picked in the tree', async () => {
     bridge();
-    const { wrapper, store } = mountView({ fsel: 'src/app.js' });
+    // Raw: Markdown opens Formatted by default (epic 28, FileView.markdown.test.js).
+    const { wrapper, store } = mountView({ fsel: 'src/app.js', fview: 'raw' });
     await flushPromises();
     const row = wrapper.findAll('div').find((d) => d.attributes('title') === 'README.md');
     expect(row).toBeTruthy();

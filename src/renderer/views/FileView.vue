@@ -33,6 +33,12 @@
 // The Flows tab (epic 27 FR-170, FLOW-005) lists the entry points that reach
 // the file, by kind, with chokepoint marks and the tests apart
 // (components/FlowsPanel.vue).
+// Markdown files (epic 28 FR-172) get a Formatted / Raw switch in the code
+// pane's legend bar. Formatted (the default, S.fview unset or 'formatted')
+// renders the document with components/MarkdownDocument.vue and hides the
+// line legends and the go-to-line hint; Raw is the code view with every line
+// feature. The choice is a Files location key and carries to the next
+// Markdown file; store.openFileAt on a Markdown file forces Raw.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
@@ -44,6 +50,7 @@ import { tabs } from '../lib/viewHelpers.js';
 import HistoryUnavailable from '../components/HistoryUnavailable.vue';
 import ModuleSummaryBlock from '../components/ModuleSummaryBlock.vue';
 import FlowsPanel from '../components/FlowsPanel.vue';
+import MarkdownDocument from '../components/MarkdownDocument.vue';
 import {
   fetchFileTree, fetchFileContent, fetchFileMetrics, fetchFileHistory, fetchHistoryStatus, fetchBlameStrip, fetchFileDependencies, fetchFileSecretLines,
   getExclusions, setExclusions, createPathMatcher,
@@ -250,6 +257,21 @@ const fl = computed(() => {
   };
 });
 
+// Formatted / Raw switch (epic 28 FR-172): only for a Markdown file whose
+// content is shown (not binary, not too large to store).
+const FVIEW_TIPS = { formatted: 'Show formatted (rendered) Markdown', raw: 'Show the raw source with line numbers' };
+const FVIEW_ICONS = { formatted: 'mdi-text-box-outline', raw: 'mdi-code-tags' };
+const md = computed(() => {
+  const show = fl.value.state === 'code' && fl.value.lang === 'markdown';
+  const cur = S.fview === 'raw' ? 'raw' : 'formatted';
+  return {
+    show,
+    formatted: show && cur === 'formatted',
+    modes: tabs([['formatted', 'Formatted'], ['raw', 'Raw']], cur, 'fview', store.setState)
+      .map((m) => ({ ...m, on: m.id === cur, tip: FVIEW_TIPS[m.id], icon: FVIEW_ICONS[m.id] })),
+  };
+});
+
 // Metrics tab (prototype: fl.tiles, fl.fns). Six tiles: four from metric_file,
 // two the schema doesn't carry (MI, Halstead) shown as "—" / "Not measured".
 // The function table adds Ret and Cov the same way (epic 2 §3, out of scope).
@@ -421,14 +443,24 @@ const collapseAll = () => store.setState({ topen: Object.fromEntries(allDirs(tre
       </div>
       <div style="flex:1;min-height:0;display:flex">
         <div style="flex:1;min-width:0;display:flex;flex-direction:column;min-height:0;background:var(--om-inset)">
-          <div style="display:flex;align-items:center;gap:16px;padding:6px 14px;border-bottom:1px solid var(--om-border);font-size:.64rem;color:var(--om-text-muted)">
-            <span style="display:flex;align-items:center;gap:5px"><span style="width:12px;height:6px;border-radius:1px;background:#b8553c"></span>Complexity per line</span>
+          <div data-test="fl-legend-bar" style="display:flex;align-items:center;gap:16px;padding:6px 14px;border-bottom:1px solid var(--om-border);font-size:.64rem;color:var(--om-text-muted)">
+            <template v-if="!md.formatted">
+            <span data-test="heat-legend" style="display:flex;align-items:center;gap:5px"><span style="width:12px;height:6px;border-radius:1px;background:#b8553c"></span>Complexity per line</span>
             <span data-test="blame-legend" style="display:flex;align-items:center;gap:5px">Blame age <span v-for="b in blameLegend.swatches" :key="b.color" data-test="blame-swatch" :title="b.tip" :style="{ width: '6px', height: '10px', background: b.color }"></span> new → old<template v-if="blameLegend.note"> · <span :title="blameLegend.note === '—' ? 'No blame for this file (binary, generated, empty, or blame failed)' : undefined">{{ blameLegend.note }}</span></template></span>
             <span v-if="secrets" data-test="secret-legend" style="display:flex;align-items:center;gap:5px">Secret <span v-for="t in secretLegend" :key="t.label" :title="t.label" :style="{ display: 'flex', alignItems: 'center', gap: '2px', color: t.fg }"><span :class="'mdi ' + t.icon"></span></span></span>
-            <span style="margin-left:auto;font-family:var(--font-mono)">⌘G go to line · ⌘F find</span>
+            </template>
+            <div v-if="md.show" data-test="fl-fview" role="group" aria-label="Markdown view" style="margin-left:auto;flex-shrink:0;display:flex;gap:2px;padding:1px;border-radius:5px;background:var(--om-inset);border:1px solid var(--om-border)">
+              <button v-for="m in md.modes" :key="m.id" :data-test="'fl-fview-' + m.id" :aria-pressed="String(m.on)" :title="m.tip" @click="m.pick" :style="{ display: 'flex', alignItems: 'center', gap: '4px', border: 'none', fontFamily: 'inherit', fontSize: '.64rem', fontWeight: 500, padding: '2px 8px', borderRadius: '4px', cursor: 'pointer', background: m.bg, color: m.fg, whiteSpace: 'nowrap' }"><span :class="'mdi ' + m.icon"></span>{{ m.label }}</button>
+            </div>
+            <span v-if="!md.formatted" :style="{ marginLeft: md.show ? '0' : 'auto', fontFamily: 'var(--font-mono)', whiteSpace: md.show ? 'nowrap' : undefined }">⌘G go to line · ⌘F find</span>
           </div>
           <div v-if="fl.state !== 'code'" style="flex:1;min-height:0;overflow:auto;padding:6px 0;font-family:var(--font-mono);font-size:.74rem;line-height:1.7">
             <div style="padding:40px 24px;font-family:var(--font-sans);font-size:.8rem;color:var(--om-text-muted);text-align:center">{{ fl.paneNote }}</div>
+          </div>
+          <div v-else-if="md.formatted" data-test="fl-md-pane" style="flex:1;min-height:0;overflow:auto;background:var(--om-inset)">
+            <div style="max-width:80ch;margin:0 auto;padding:20px 28px 40px">
+              <MarkdownDocument data-test="fl-md-doc" :text="fl.code" />
+            </div>
           </div>
           <div v-else style="flex:1;min-height:0;display:flex;flex-direction:column;font-family:var(--font-mono);font-size:.74rem;line-height:1.7">
             <div style="flex:1;min-height:0;position:relative">
