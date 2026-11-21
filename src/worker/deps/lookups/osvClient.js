@@ -39,6 +39,7 @@ export const OSV_ECOSYSTEMS = Object.freeze({
   nuget: 'NuGet',
   go: 'Go',
   crates: 'crates.io',
+  rubygems: 'RubyGems',
 });
 
 // ---------------------------------------------------------------------------

@@ -89,7 +89,7 @@ const PACKAGES = [
 
 describe('OSV.dev batch advisory client', () => {
   it('maps the stage ecosystems to OSV ecosystem names', () => {
-    expect(OSV_ECOSYSTEMS).toMatchObject({ npm: 'npm', pypi: 'PyPI', maven: 'Maven', nuget: 'NuGet', go: 'Go', crates: 'crates.io' });
+    expect(OSV_ECOSYSTEMS).toMatchObject({ npm: 'npm', pypi: 'PyPI', maven: 'Maven', nuget: 'NuGet', go: 'Go', crates: 'crates.io', rubygems: 'RubyGems' });
   });
 
   it('NFR-013: every outbound request URL and payload carries only ecosystem, package name and version', async () => {

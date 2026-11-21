@@ -28,8 +28,8 @@ async function lookup(ecosystem, options = {}) {
 }
 
 describe('registry clients', () => {
-  it('covers all six ecosystems with a named registry each', () => {
-    expect(Object.keys(REGISTRIES).sort()).toEqual(['crates', 'go', 'maven', 'npm', 'nuget', 'pypi']);
+  it('covers all seven ecosystems with a named registry each (rubygems: rubygemsLookups.test.js)', () => {
+    expect(Object.keys(REGISTRIES).sort()).toEqual(['crates', 'go', 'maven', 'npm', 'nuget', 'pypi', 'rubygems']);
     for (const r of Object.values(REGISTRIES)) expect(typeof r.name).toBe('string');
   });
 
@@ -243,6 +243,6 @@ describe('registry clients', () => {
 
   it('crates.io gets its own one-request-a-second rate limit; the others share the helper default', () => {
     expect(REGISTRIES.crates.minIntervalMs).toBe(1_000);
-    for (const id of ['npm', 'pypi', 'maven', 'nuget', 'go']) expect(REGISTRIES[id].minIntervalMs).toBeUndefined();
+    for (const id of ['npm', 'pypi', 'maven', 'nuget', 'go', 'rubygems']) expect(REGISTRIES[id].minIntervalMs).toBeUndefined();
   });
 });

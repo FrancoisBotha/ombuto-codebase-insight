@@ -2,7 +2,7 @@
 // epic 8 FR-051, NFR-013, NFR-014).
 //
 // One client per ecosystem: npm, PyPI, Maven Central, NuGet, the Go module
-// proxy and crates.io (see the sibling modules). Each registry gets its own
+// proxy, crates.io and rubygems.org (see the sibling modules). Each registry gets its own
 // DEPHL-004 HTTP helper (rate limit, timeout, generic User-Agent), and the
 // registries run side by side, so one slow or broken registry never holds up
 // or fails the others.
@@ -25,6 +25,7 @@ import * as mavenCentral from './mavenCentral.js';
 import * as nuget from './nuget.js';
 import * as goProxy from './goProxy.js';
 import * as cratesIo from './cratesIo.js';
+import * as rubygems from './rubygems.js';
 
 /**
  * raw_lockfile.ecosystem → registry. `minIntervalMs` overrides the HTTP
@@ -38,6 +39,7 @@ export const REGISTRIES = Object.freeze({
   go: Object.freeze({ id: 'go', name: 'Go module proxy', lookup: goProxy.lookup }),
   // crates.io's crawler policy: at most one request a second.
   crates: Object.freeze({ id: 'crates', name: 'crates.io', lookup: cratesIo.lookup, minIntervalMs: 1_000 }),
+  rubygems: Object.freeze({ id: 'rubygems', name: 'rubygems.org', lookup: rubygems.lookup }),
 });
 
 /** Time one registry may spend per run before the rest wait for the next run. */
