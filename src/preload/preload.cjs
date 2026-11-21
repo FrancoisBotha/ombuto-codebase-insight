@@ -147,6 +147,9 @@ const IPC = {
   REPORT_MODEL: 'report:model',
   REPORT_SETTINGS_GET: 'report:settings:get',
   REPORT_SETTINGS_SET: 'report:settings:set',
+  REPORT_BADGES: 'report:badges',
+  REPORT_COPY: 'report:copy',
+  REPORT_SAVE_BADGES: 'report:saveBadges',
   NAV_COMMAND_EVENT: 'nav:command',
 };
 
@@ -806,6 +809,11 @@ const api = {
     model: (options) => ipcRenderer.invoke(IPC.REPORT_MODEL, options ?? null),
     settings: () => ipcRenderer.invoke(IPC.REPORT_SETTINGS_GET),
     setSettings: (patch) => ipcRenderer.invoke(IPC.REPORT_SETTINGS_SET, patch),
+    // README badges (SHARE-005): the badges for the open snapshot, Copy SVG /
+    // Copy Markdown, and "Save badges..." (main shows the folder dialog).
+    badges: (options) => ipcRenderer.invoke(IPC.REPORT_BADGES, options ?? null),
+    copy: (request) => ipcRenderer.invoke(IPC.REPORT_COPY, request),
+    saveBadges: (request) => ipcRenderer.invoke(IPC.REPORT_SAVE_BADGES, request),
   },
   // Back / Forward (epic 23 NAV-002): main forwards the window's app-command
   // browser-backward / browser-forward as 'back' / 'forward'.

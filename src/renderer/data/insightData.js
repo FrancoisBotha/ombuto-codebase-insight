@@ -428,6 +428,44 @@ export async function saveReportSettings(patch) {
   }
 }
 
+// README badges (epic 22 SHARE-005, FR-155): rendered in main from the open
+// snapshot. Only saveReportBadges writes, to the folder picked in main's
+// dialog; requests go over as plain copies (ipcPlain).
+
+/** FR-155: the badges for the open snapshot in `style`; unavailable without a bridge or on an IPC error. */
+export async function fetchReportBadges(style = null) {
+  const empty = (reason) => ({ available: false, reason, commitSha: null, shortSha: null, style: style ?? 'flat', styles: [], folder: null, note: '', badges: [] });
+  const api = bridge()?.report;
+  if (typeof api?.badges !== 'function') return empty(NO_REPORT_REASON);
+  try {
+    return (await api.badges(style ? { style } : null)) ?? empty(NO_REPORT_REASON);
+  } catch (err) {
+    return empty(`Could not build the badges: ${err?.message ?? err}`);
+  }
+}
+
+/** Copy SVG / Copy Markdown: `{ id, format: 'svg'|'markdown', style? }`. Resolves to { ok, format } or { ok: false, message }. */
+export async function copyReportBadge(request) {
+  const api = bridge()?.report;
+  if (typeof api?.copy !== 'function') return { ok: false, message: NO_BRIDGE };
+  try {
+    return (await api.copy(ipcPlain(request))) ?? { ok: false, message: 'No response from the application.' };
+  } catch (err) {
+    return { ok: false, message: `Could not copy the badge: ${err?.message ?? err}` };
+  }
+}
+
+/** "Save badges...": `{ ids, style }`; main asks for the folder. Resolves to { ok: true, folder, files } or { ok: false, canceled, ... }. */
+export async function saveReportBadges(request) {
+  const api = bridge()?.report;
+  if (typeof api?.saveBadges !== 'function') return { ok: false, canceled: false, message: NO_BRIDGE };
+  try {
+    return (await api.saveBadges(ipcPlain(request))) ?? { ok: false, canceled: false, message: 'No response from the application.' };
+  } catch (err) {
+    return { ok: false, canceled: false, message: `Could not save the badges: ${err?.message ?? err}` };
+  }
+}
+
 // --- Screens still on sample data ---------------------------------------------
 export * from '../mock/harborApi.js';
 export * from '../mock/screens/architecture.js';

@@ -469,6 +469,18 @@
 //                     section but the narrative, names hidden, when unset), or null with no repo open
 //   REPORT_SETTINGS_SET ({ sections?, includeNames? }) → { ok: true, settings } | { ok: false, message }
 //
+// README badges (SHARE-005, FR-155; src/main/report/reportBadgesIpc.js, src/shared/report/badges.js): health,
+// critical hotspots, cycles and tested files (the share of source files with a mapped test, never "coverage"),
+// rendered locally as SVG. The app never writes into the repo by itself (NFR-001): only REPORT_SAVE_BADGES
+// writes, and only to the folder picked in its dialog. Snippet paths are relative to the repo root when that
+// folder is inside the repo, otherwise just the file name.
+//   REPORT_BADGES     ({ style? ('flat'|'square'|'large') } | null) → { available, reason, commitSha, shortSha, style,
+//                     styles, folder, note, badges: [{ id, label, value, tone, colour, style, fileName, svg, markdown }] }
+//   REPORT_COPY       ({ id, format ('svg'|'markdown'), style? } | { format, text }) → { ok: true, format } |
+//                     { ok: false, message }: Copy SVG / Copy Markdown through Electron's clipboard
+//   REPORT_SAVE_BADGES ({ ids, style }) → { ok: true, folder, insideRepo, files: [{ id, path, markdown }] } |
+//                     { ok: false, canceled, error?, message? }: asks for a folder, writes <id>.svg there
+//
 // Epic 23 channel (NAV-002):
 //   NAV_COMMAND_EVENT main → the window: 'back' | 'forward' when the BrowserWindow emits the app-command
 //                     browser-backward / browser-forward (mouse side buttons on Windows). The renderer runs Back /
@@ -613,6 +625,9 @@ export const IPC = Object.freeze({
   REPORT_MODEL: 'report:model',
   REPORT_SETTINGS_GET: 'report:settings:get',
   REPORT_SETTINGS_SET: 'report:settings:set',
+  REPORT_BADGES: 'report:badges',
+  REPORT_COPY: 'report:copy',
+  REPORT_SAVE_BADGES: 'report:saveBadges',
   NAV_COMMAND_EVENT: 'nav:command',
 });
 

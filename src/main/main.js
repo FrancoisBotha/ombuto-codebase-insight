@@ -24,6 +24,7 @@ import { openHelpPanelStore } from './settings/helpPanelStore.js';
 import { openReportSettingsStore } from './report/reportSettingsStore.js';
 import { createReportHandlers } from './report/reportIpc.js';
 import { emptyReportModel } from './report/reportModel.js';
+import { createReportBadgeHandlers } from './report/reportBadgesIpc.js';
 import { HELP_PANEL_DEFAULTS } from '../shared/help/helpPanel.js';
 import { createRepoOpener } from './repo/openRepo.js';
 import { createGuardedOpen } from './repo/openGuard.js';
@@ -803,6 +804,25 @@ ipcMain.handle(IPC.REPORT_MODEL, (_e, options) => (reportHandlers ? reportHandle
 ipcMain.handle(IPC.REPORT_SETTINGS_GET, () => reportHandlers?.getSettings() ?? null);
 
 ipcMain.handle(IPC.REPORT_SETTINGS_SET, (_e, patch) => reportHandlers?.setSettings(patch) ?? { ok: false, message: 'Settings are not ready yet.' });
+
+// README badges (epic 22 SHARE-005, FR-155): rendered locally as SVG from the
+// open snapshot. The app never writes into the repo by itself (NFR-001): only
+// "Save badges..." writes, to the folder the user picks in the dialog. Copy
+// SVG / Copy Markdown go through Electron's clipboard. No network.
+const reportBadges = createReportBadgeHandlers({
+  query,
+  currentRepo: () => opener?.current() ?? null,
+  showOpenDialog: (options, win) => (win ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options)),
+  writeFile: (filePath, data) => fsp.writeFile(filePath, data),
+  writeClipboard: (text) => clipboard.writeText(text),
+  defaultDir: () => app.getPath('downloads'),
+});
+
+ipcMain.handle(IPC.REPORT_BADGES, (_e, options) => reportBadges.badges(options));
+
+ipcMain.handle(IPC.REPORT_COPY, (_e, request) => reportBadges.copy(request));
+
+ipcMain.handle(IPC.REPORT_SAVE_BADGES, (e, request) => reportBadges.saveBadges(request, BrowserWindow.fromWebContents(e.sender) ?? null));
 
 // --- Local CLI providers and the local-LLM guard tier (epic 13 LCLI-005) ---------
 // Logic in src/main/ai/cliIpc.js and src/main/ai/guard/guardIpc.js. A CLI is
