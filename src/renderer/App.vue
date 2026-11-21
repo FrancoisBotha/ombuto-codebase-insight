@@ -35,6 +35,7 @@ import HotspotsView from './views/HotspotsView.vue';
 import HistoryView from './views/HistoryView.vue';
 import AskView from './views/AskView.vue';
 import DiagramsView from './views/DiagramsView.vue';
+import CodeMapView from './views/CodeMapView.vue';
 import FileView from './views/FileView.vue';
 import ReportView from './views/ReportView.vue';
 import SettingsView from './views/SettingsView.vue';
@@ -50,7 +51,7 @@ const onOpenHelp = (e) => help.openAt(e?.detail?.metricId);
 const VIEWS = {
   welcome: WelcomeView, indexing: IndexingView, overview: OverviewView, inventory: InventoryView,
   architecture: ArchitectureView, complexity: ComplexityView, quality: QualityView, deps: DepsView,
-  hotspots: HotspotsView, history: HistoryView, ask: AskView, diagrams: DiagramsView,
+  hotspots: HotspotsView, history: HistoryView, ask: AskView, diagrams: DiagramsView, codemap: CodeMapView,
   file: FileView, report: ReportView, settings: SettingsView,
 };
 const view = computed(() => VIEWS[store.scr] || WelcomeView);

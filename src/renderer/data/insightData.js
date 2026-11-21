@@ -1412,3 +1412,24 @@ export const fetchDependencyAdvisories = (target) => dependencyCall('advisories'
 
 /** FR-053: "Used In" files for one package ({ importsAvailable, files }), or null. */
 export const fetchDependencyUsage = (target) => dependencyCall('usedIn', target);
+
+// --- Code Map (epic 26 CMAP-004, FR-161..FR-163, FR-166) ------------------------
+// codemap:preflight / start / cancel / status / latest / stale and the
+// codemap:event progress events (src/main/ai/codemap/codemapIpc.js). Each one
+// resolves to main's { ok, ... } answer, or { ok: false, code, message }
+// without a bridge or on an IPC error.
+
+/** CODEMAP_PREFLIGHT: the supported CLIs, repo size, commit state, mode, stale modules and timeout. */
+export const fetchCodemapPreflight = () => aiCall('codemap', 'preflight', [], failure);
+/** CODEMAP_START ({ provider, mode }) after the user confirmed the warnings dialog. */
+export const startCodemapRun = (request) => aiCall('codemap', 'start', [ipcPlain(request ?? null)], failure);
+/** CODEMAP_CANCEL: kills the open repo's run. */
+export const cancelCodemapRun = () => aiCall('codemap', 'cancel', [], failure);
+/** CODEMAP_STATUS: the open repo's current or last run. */
+export const fetchCodemapStatus = () => aiCall('codemap', 'status', [], failure);
+/** CODEMAP_LATEST: the latest ok map and the latest failed run when newer. */
+export const fetchLatestCodemap = () => aiCall('codemap', 'latest', [], failure);
+/** CODEMAP_STALE: the modules changed, added and removed since the latest map. */
+export const fetchCodemapStale = () => aiCall('codemap', 'stale', [], failure);
+/** CODEMAP_EVENT subscription; returns the unsubscribe. */
+export const onCodemapEvent = (callback) => bridge()?.codemap?.onEvent?.(callback) ?? (() => {});

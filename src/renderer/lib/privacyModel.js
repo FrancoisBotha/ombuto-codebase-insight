@@ -37,33 +37,44 @@ const REMOTE_TITLE = 'Questions go to a remote model after the outbound guard ch
 export const GUARD_BYPASSED_LABEL = 'Guard bypassed';
 const BYPASSED_TITLE = 'Guard bypassed: the CLI reads the repository directly with read-only tools, so the outbound guard does not check what it sends. Each request is logged as "bypassed" in "What was sent".';
 
+/** The badge state while a code map run is going (epic 26 FR-163), whatever the active provider. */
+export const CODEMAP_BYPASSED_LABEL = 'Guard bypassed · Code Map';
+const CODEMAP_TITLE = 'Guard bypassed · Code Map: a code map run is going. The CLI reads the repository directly with read-only tools, so the outbound guard does not check what it sends. The run is logged as "bypassed" in "What was sent".';
+
 /**
  * The title-bar badge for a privacy mode: { mode, label, remote, icon, color, title,
- * state, stateLabel, bypassed }. state is 'local' | 'guarded' | 'guard_bypassed';
- * 'guard_bypassed' (yellow, stateLabel "Guard bypassed") only for a local CLI with bypass on.
+ * state, stateLabel, bypassed, codemap }. state is 'local' | 'guarded' | 'guard_bypassed';
+ * 'guard_bypassed' (yellow) for a local CLI with bypass on (stateLabel "Guard bypassed"),
+ * and while a code map run is going (stateLabel "Guard bypassed · Code Map", codemap true).
+ * @param {object} privacyMode  main's privacy mode
+ * @param {{codemapRunning?: boolean}} [options]  codemapRunning: a code map CLI run is going
  */
-export function privacyBadge(privacyMode) {
+export function privacyBadge(privacyMode, { codemapRunning = false } = {}) {
   const mode = KNOWN.has(privacyMode?.mode) ? privacyMode.mode : M.LOCAL_EMBEDDED;
   const remote = REMOTE.has(mode);
   // A CLI's label names it ("Local CLI · Codex"): main's label is used as-is.
   const cliLabel = mode === M.LOCAL_CLI && typeof privacyMode?.label === 'string' && privacyMode.label ? privacyMode.label : null;
-  const bypassed = mode === M.LOCAL_CLI && privacyMode?.bypass === true;
+  const codemap = codemapRunning === true;
+  const bypassed = codemap || (mode === M.LOCAL_CLI && privacyMode?.bypass === true);
   let state = remote ? 'guarded' : 'local';
   if (bypassed) state = 'guard_bypassed';
   let icon = remote ? 'shield-sync-outline' : 'shield-lock-outline';
   if (bypassed) icon = 'shield-off-outline';
   let title = remote ? REMOTE_TITLE : LOCAL_TITLE;
-  if (bypassed) title = BYPASSED_TITLE;
+  if (bypassed) title = codemap ? CODEMAP_TITLE : BYPASSED_TITLE;
+  let stateLabel = '';
+  if (bypassed) stateLabel = codemap ? CODEMAP_BYPASSED_LABEL : GUARD_BYPASSED_LABEL;
   return {
     mode,
     label: cliLabel ?? LABELS[mode],
     remote,
     icon,
-    color: remote ? 'var(--om-tone-yellow-fg)' : 'var(--om-mint)',
+    color: remote || bypassed ? 'var(--om-tone-yellow-fg)' : 'var(--om-mint)',
     title,
     state,
-    stateLabel: bypassed ? GUARD_BYPASSED_LABEL : '',
+    stateLabel,
     bypassed,
+    codemap,
   };
 }
 

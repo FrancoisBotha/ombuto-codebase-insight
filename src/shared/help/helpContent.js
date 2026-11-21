@@ -49,6 +49,7 @@ export const SCREEN_TITLES = Object.freeze({
   history: 'Commit History',
   ask: 'Ask the Codebase',
   diagrams: 'Diagrams',
+  codemap: 'Code Map',
   file: 'Files',
   report: 'Share Report',
   settings: 'Settings',

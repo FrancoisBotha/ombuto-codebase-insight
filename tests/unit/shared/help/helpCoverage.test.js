@@ -53,8 +53,8 @@ function storeScreenIds() {
 describe('per-screen help coverage (NFR-041)', () => {
   const used = storeScreenIds();
 
-  it('finds the 15 screens the insight store uses, all of them glossary screen ids', () => {
-    expect(used.length).toBe(15);
+  it('finds the 16 screens the insight store uses, all of them glossary screen ids', () => {
+    expect(used.length).toBe(16);
     expect(used).toEqual([...SCREEN_IDS].sort());
   });
 

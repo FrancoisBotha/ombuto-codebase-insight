@@ -4,6 +4,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../../stores/insightStore.js';
 import { useRepoStore } from '../../stores/repoStore.js';
 import { usePrivacyStore } from '../../stores/privacyStore.js';
+import { useCodemapStore } from '../../stores/codemapStore.js';
 import { useHelpStore } from '../../stores/helpStore.js';
 import { shortSha } from '../../lib/indexingModel.js';
 import { privacyModeFromState } from '../../lib/privacyModel.js';
@@ -52,7 +53,12 @@ const activeMode = computed(() => {
   }
   return privacyModeFromState({ llm: S.llm, localProvider: S.localProvider, privacyMode: privacy.mode });
 });
-const indicator = computed(() => providerIndicator(activeMode.value, { settings: providerSettings.value }));
+// Epic 26 FR-163: while a code map run is going, the badge shows the yellow
+// "Guard bypassed · Code Map" chip, whatever the active provider is.
+const codemap = useCodemapStore();
+onMounted(() => codemap.start());
+onBeforeUnmount(() => codemap.stop());
+const indicator = computed(() => providerIndicator(activeMode.value, { settings: providerSettings.value, codemapRunning: codemap.reading }));
 const openPalette = () => store.setState({ pal: true, q: '', pi: 0 });
 // FR-144: the "?" button toggles the help panel and is highlighted while it is open.
 const help = useHelpStore();

@@ -55,6 +55,8 @@ const GUARD_TEXT = Object.freeze({
   guarded: 'On: every request passes the outbound guard and is logged in "What was sent"',
   guard_bypassed:
     'Guard bypassed: the CLI reads the repository directly, so the outbound guard does not check what it sends. Each request is logged as "bypassed" in "What was sent".',
+  codemap:
+    'Guard bypassed while the code map runs: the CLI reads the repository directly, so the outbound guard does not check what it sends. The run is logged as "bypassed" in "What was sent".',
 });
 
 const text = (v) => (typeof v === 'string' ? v.trim() : '');
@@ -120,10 +122,11 @@ const capitalise = (s) => (/^the /.test(s) ? `T${s.slice(1)}` : s);
  * details keys: model (the full name), status, destination, endpoint (Ollama), routing and
  * dataCollection (OpenRouter), guard.
  * @param {object} privacyMode  main's privacy mode, or one derived from the store before it answers
- * @param {{ settings?: object }} [options]  the provider settings (PROVIDER_SETTINGS_GET), when read
+ * @param {{ settings?: object, codemapRunning?: boolean }} [options]  the provider settings
+ *        (PROVIDER_SETTINGS_GET), when read; codemapRunning while a code map run is going (epic 26 FR-163)
  */
-export function providerIndicator(privacyMode, { settings = null } = {}) {
-  const badge = privacyBadge(privacyMode);
+export function providerIndicator(privacyMode, { settings = null, codemapRunning = false } = {}) {
+  const badge = privacyBadge(privacyMode, { codemapRunning });
   const mode = badge.mode;
   const prefix = prefixOf(badge, privacyMode);
   // A CLI's label already names it ("Local CLI · Codex"); its model is that name.
@@ -150,7 +153,7 @@ export function providerIndicator(privacyMode, { settings = null } = {}) {
   const guard = {
     state: badge.state,
     label: badge.bypassed ? badge.stateLabel : badge.state === 'local' ? 'Not needed' : 'On',
-    text: GUARD_TEXT[badge.state],
+    text: badge.codemap ? GUARD_TEXT.codemap : GUARD_TEXT[badge.state],
   };
   details.push({ key: 'guard', label: 'Guard', value: guard.text });
 
