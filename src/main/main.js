@@ -6,7 +6,7 @@
 //   src/main/pipeline/workerManager.js   fork, forward events, fail runs on crash
 //   src/main/queries/*.js                read-only SQL over insight.db
 // This file only wires them to Electron: dialog, windows, ipcMain, utilityProcess.
-import { app, BrowserWindow, clipboard, dialog, ipcMain, session as electronSession, utilityProcess } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, session as electronSession, shell, utilityProcess } from 'electron';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -85,6 +85,7 @@ import { createCodemapHandlers } from './ai/codemap/codemapIpc.js';
 import { detectClis } from './ai/providers/cli/cliDetect.js';
 import { createHelpHandlers } from './help/helpIpc.js';
 import { attachNavCommands } from './navCommands.js';
+import { createOpenExternalHandler } from './shell/openExternalIpc.js';
 import { openPromptOverridesStore } from './ai/prompts/promptOverridesStore.js';
 import { createPromptsHandlers } from './ai/prompts/promptsIpc.js';
 import { setPromptOverrideSource } from './ai/prompts/promptRegistry.js';
@@ -741,6 +742,14 @@ ipcMain.handle(IPC.PROMPTS_GET, (_e, id) => promptsHandlers?.get(id) ?? null);
 ipcMain.handle(IPC.PROMPTS_SAVE, (_e, payload) => promptsHandlers?.save(payload) ?? promptsNotReady());
 
 ipcMain.handle(IPC.PROMPTS_RESET, (_e, id, part) => promptsHandlers?.reset(id, part) ?? promptsNotReady());
+
+// External links (epic 28 MDPRV-002, FR-172): the Markdown preview opens
+// http, https and mailto links in the system browser / mail client. The
+// allow-list lives in src/main/shell/openExternalIpc.js; anything else is
+// rejected with { ok: false, code, message } and shell.openExternal is not called.
+const externalLinks = createOpenExternalHandler({ openExternal: (url) => shell.openExternal(url) });
+
+ipcMain.handle(IPC.SHELL_OPEN_EXTERNAL, (_e, url) => externalLinks.openExternal(url));
 
 ipcMain.handle(IPC.SETTINGS_HELP_PANEL_SET, (_e, patch) => {
   if (!helpPanel) throw new Error('Settings are not ready yet.');

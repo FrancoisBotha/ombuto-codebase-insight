@@ -577,6 +577,13 @@
 //   NAV_COMMAND_EVENT main → the window: 'back' | 'forward' when the BrowserWindow emits the app-command
 //                     browser-backward / browser-forward (mouse side buttons on Windows). The renderer runs Back /
 //                     Forward, pairing it with the DOM mouse event of the same press so it is handled once (FR-156)
+//
+// Epic 28 channel (MDPRV-002; src/main/shell/openExternalIpc.js):
+//   SHELL_OPEN_EXTERNAL (url) → { ok: true, url } | { ok: false, code, message }: opens an external Markdown link
+//                     in the system browser / mail client. Only absolute http:, https: and mailto: URLs (up to
+//                     2,048 characters, no credentials) are opened; anything else is rejected and nothing is
+//                     opened. codes: bad_request, too_long, invalid_url, scheme_not_allowed,
+//                     credentials_not_allowed, open_failed                                      (FR-172)
 export const IPC = Object.freeze({
   APP_INFO: 'app:info',
   WINDOW_MINIMIZE: 'window:minimize',
@@ -740,6 +747,7 @@ export const IPC = Object.freeze({
   CODEMAP_CANCEL: 'codemap:cancel',
   CODEMAP_STATUS: 'codemap:status',
   CODEMAP_EVENT: 'codemap:event',
+  SHELL_OPEN_EXTERNAL: 'shell:openExternal',
 });
 
 // Messages between main and the pipeline worker (utilityProcess).

@@ -170,6 +170,7 @@ const IPC = {
   CODEMAP_CANCEL: 'codemap:cancel',
   CODEMAP_STATUS: 'codemap:status',
   CODEMAP_EVENT: 'codemap:event',
+  SHELL_OPEN_EXTERNAL: 'shell:openExternal',
 };
 
 /**
@@ -453,6 +454,8 @@ const IPC = {
  *   save: (payload: { id: string, parts: Record<string, string> }) => Promise<{ ok: true, prompt: object } | { ok: false, code: string, message: string }>,
  *   reset: (id: string, part?: string) => Promise<{ ok: true, prompt: object } | { ok: false, code: string, message: string }>,
  * }} prompts  Prompts (epic 25 FR-159, FR-160): every AI prompt in full; the shapes are documented in src/main/ai/prompts/promptsIpc.js
+ * @property {{ openExternal: (url: string) => Promise<{ ok: true, url: string } | { ok: false, code: string, message: string }> }} shell
+ *           External links (epic 28 MDPRV-002, FR-172): http, https and mailto only; anything else is rejected
  * @property {{ onCommand: (callback: (dir: 'back'|'forward') => void) => () => void }} nav
  *           Back / Forward app-commands (mouse side buttons) forwarded by main (epic 23 NAV-002)
  * @property {{
@@ -883,6 +886,12 @@ const api = {
   // browser-backward / browser-forward as 'back' / 'forward'.
   nav: {
     onCommand: (callback) => subscribe(IPC.NAV_COMMAND_EVENT, callback),
+  },
+  // External links (epic 28 MDPRV-002, FR-172): main opens only http, https and
+  // mailto URLs in the system browser / mail client; anything else resolves
+  // with { ok: false, code, message } and nothing is opened.
+  shell: {
+    openExternal: (url) => ipcRenderer.invoke(IPC.SHELL_OPEN_EXTERNAL, url),
   },
 };
 
