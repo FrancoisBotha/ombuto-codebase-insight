@@ -1134,7 +1134,7 @@ CREATE TABLE guard_log (
     created_at      INTEGER NOT NULL,
     provider        TEXT NOT NULL,          -- openrouter | anthropic | openai | cli:claude | cli:codex | cli:gemini | ollama
     model           TEXT,
-    request_kind    TEXT NOT NULL,          -- ask | explain | summary | diagram | help
+    request_kind    TEXT NOT NULL,          -- ask | explain | summary | diagram | help | codemap
     payload_sha256  TEXT NOT NULL,
     payload_bytes   INTEGER NOT NULL,
     findings        TEXT NOT NULL,          -- JSON array of {tier, rule, action, span, message}; never the flagged text
@@ -1147,6 +1147,27 @@ CREATE INDEX ix_guard_log_created ON guard_log(created_at);
 -- ai_*: optional AI output (stage 6 and on-demand). Display only. May reference
 -- raw_*; must never be referenced by raw_*, metric_* or report_*.
 -- -----------------------------------------------------------------------------
+
+-- Agent-generated code maps and their computed snapshot locks (epic 26).
+CREATE TABLE ai_code_map (
+    id              INTEGER PRIMARY KEY,
+    commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
+    mode            TEXT NOT NULL CHECK (mode IN ('full', 'update')),
+    provider        TEXT NOT NULL,
+    model           TEXT NOT NULL,
+    created_at      INTEGER NOT NULL,
+    duration_ms     INTEGER NOT NULL,
+    worktree_dirty  INTEGER NOT NULL CHECK (worktree_dirty IN (0, 1)),
+    status          TEXT NOT NULL CHECK (status IN ('ok', 'failed')),
+    map_json        TEXT NOT NULL,
+    map_html        TEXT,
+    lock_json       TEXT NOT NULL,
+    validation_json TEXT NOT NULL,
+    dropped_count   INTEGER NOT NULL DEFAULT 0,
+    raw_output      TEXT,                   -- retained for failed runs
+    guard_log_id    INTEGER REFERENCES guard_log(id)
+);
+CREATE INDEX ix_ai_code_map_commit_created ON ai_code_map(commit_sha, created_at);
 
 CREATE TABLE ai_module_summary (
     id              INTEGER PRIMARY KEY,
