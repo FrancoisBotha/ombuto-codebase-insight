@@ -144,11 +144,21 @@
 //      vendored files give no entry points. User entry points are not part of
 //      any rebuild key, so changing them only changes these rows. Counts go
 //      out as `stats.entryPoints` (FLOW-002, FR-167).
+//   18. walks the call graph (strong edges, then all edges) or, for entry
+//      points with no handler or no outgoing call edge, the import graph from
+//      each of step 17's entry points, and computes file-level dominators and
+//      chokepoints (src/worker/transform/flowReach.js, where the rules are
+//      documented) into metric_flow_entry_file, metric_flow_file and
+//      metric_flow_input. Recomputed only when the entry points, call edges
+//      or import edges changed (metric_flow_input.input_key): an unchanged
+//      key keeps the rows, another snapshot with the same key has its rows
+//      copied. Counts and timing go out as `stats.flowReach` (FLOW-003,
+//      FR-168, FR-169, NFR-054).
 //
 // Reads raw_* only; never re-parses. Writes are idempotent: metric_file,
 // metric_ownership, metric_import_edge, metric_module, metric_module_edge,
 // metric_cycle, metric_cochange, metric_smell, metric_duplication_cluster,
-// metric_duplication_instance, metric_dead_code, metric_sql_*, metric_type_*, metric_infra_edge, metric_call_*, metric_state_*, metric_route_doc and metric_entry_point* rows for the commit
+// metric_duplication_instance, metric_dead_code, metric_sql_*, metric_type_*, metric_infra_edge, metric_call_*, metric_state_*, metric_route_doc, metric_entry_point* and metric_flow_* rows for the commit
 // are replaced wholesale and
 // metric_function rows are upserted
 // by symbol id (Extract files replaces a blob's symbols, which cascades its old
@@ -173,6 +183,7 @@ import { loadCallEdges } from '../transform/callEdges.js';
 import { MIN_INFERRED_TRANSITIONS, loadStateMachines } from '../transform/stateMachines.js';
 import { loadRouteDocs } from '../transform/routeDocs.js';
 import { loadEntryPoints } from '../transform/entryPoints.js';
+import { loadFlowReach } from '../transform/flowReach.js';
 
 const NO_HISTORY = Object.freeze({ churnCommits: null, churnLines: null, firstCommitAt: null, lastCommitAt: null });
 const NO_OWNERSHIP = Object.freeze({ owners: [], authorCount: null, busFactor: null, topOwnerId: null, topOwnerShare: null });
@@ -186,7 +197,8 @@ const NO_OWNERSHIP = Object.freeze({ owners: [], authorCount: null, busFactor: n
  * metric_sql_table + metric_sql_column + metric_sql_relation + metric_type_edge +
  * metric_type_ref_count + metric_infra_edge + metric_call_edge + metric_call_external + metric_call_count +
  * metric_call_file + metric_state_machine + metric_state_transition + metric_route_doc + metric_entry_point +
- * metric_entry_point_cap + metric_entry_point_user), the import resolution, SQL schema, entry point,
+ * metric_entry_point_cap + metric_entry_point_user + metric_flow_entry_file + metric_flow_file +
+ * metric_flow_input), the import resolution, SQL schema, entry point,
  * type, infrastructure, call, state machine and OpenAPI stats, and a
  * warning note when some local-looking
  * imports did not resolve.
@@ -374,6 +386,18 @@ export function transformCommit(ctx) {
     insertEntryPointUser: db.prepare(`
       INSERT INTO metric_entry_point_user (commit_sha, spec, position, status, entry_id)
       VALUES (@commitSha, @spec, @position, @status, @entryId)`),
+    deleteFlowEntryFiles: db.prepare('DELETE FROM metric_flow_entry_file WHERE commit_sha = ?'),
+    deleteFlowFiles: db.prepare('DELETE FROM metric_flow_file WHERE commit_sha = ?'),
+    deleteFlowInput: db.prepare('DELETE FROM metric_flow_input WHERE commit_sha = ?'),
+    insertFlowEntryFile: db.prepare(`
+      INSERT INTO metric_flow_entry_file (commit_sha, entry_id, path, level, strong, dominated_files)
+      VALUES (@commitSha, @entryId, @path, @level, @strong, @dominatedFiles)`),
+    insertFlowFile: db.prepare(`
+      INSERT INTO metric_flow_file (commit_sha, path, reach_prod, reach_prod_weak, reach_test, chokepoint_count, by_kind, approximate)
+      VALUES (@commitSha, @path, @reachProd, @reachProdWeak, @reachTest, @chokepointCount, @byKind, @approximate)`),
+    insertFlowInput: db.prepare(`
+      INSERT INTO metric_flow_input (commit_sha, input_key, entry_points, entry_file_rows)
+      VALUES (@commitSha, @inputKey, @entryPoints, @entryFileRows)`),
   };
 
   let rows = 0;
@@ -792,7 +816,40 @@ export function transformCommit(ctx) {
       `${ep.publicApiCapped ? ` of ${ep.publicApiCandidates}, capped` : ''}; ${ep.unresolvedUser} user entry points unresolved)`,
   });
 
+  // 18. metric_flow_entry_file, metric_flow_file and metric_flow_input: kept
+  // when the inputs are unchanged, else replaced wholesale. The row count is
+  // the commit's rows either way, so a re-run reports the same total.
+  progress({ done: total, total, unit: 'files', message: 'Walking flows from entry points' });
+  const flowStarted = performance.now();
+  const flow = loadFlowReach(db, { commitSha, isExcludedPath: (p) => isGeneratedPath(p) || runExcluded(p) });
+  if (flow.mode !== 'keep') {
+    q.deleteFlowEntryFiles.run(commitSha);
+    q.deleteFlowFiles.run(commitSha);
+    q.deleteFlowInput.run(commitSha);
+    for (const r of flow.entryFiles) q.insertFlowEntryFile.run({ commitSha, ...r });
+    for (const f of flow.files) q.insertFlowFile.run({ commitSha, ...f });
+    q.insertFlowInput.run({ commitSha, inputKey: flow.inputKey, entryPoints: flow.entryPoints, entryFileRows: flow.counts.entryFileRows });
+  }
+  rows += flow.counts.entryFileRows + flow.counts.files + 1;
+  const flowStats = {
+    entryPoints: flow.entryPoints,
+    entryFileRows: flow.counts.entryFileRows,
+    files: flow.counts.files,
+    recomputed: flow.mode === 'compute',
+    reusedFrom: flow.reusedFrom,
+    ms: Math.round(performance.now() - flowStarted),
+  };
+  progress({
+    done: total,
+    total,
+    unit: 'files',
+    message:
+      `Flow reach: ${flowStats.entryPoints} entry points, ${flowStats.files} files reached` +
+      (flow.mode === 'compute' ? '' : ' (unchanged inputs, reused)'),
+  });
+
   const result = { rowsWritten: rows, stats: { imports: stats } };
+  if (flowStats.entryPoints > 0) result.stats.flowReach = flowStats;
   if (ep.total + entryPoints.user.length > 0) result.stats.entryPoints = ep;
   if (schema.stats.statements > 0) result.stats.sql = schema.stats;
   if (types.stats.refs > 0) result.stats.types = types.stats;

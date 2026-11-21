@@ -138,11 +138,13 @@ describe('raw_import and metric_import_edge through Extract files and Transform'
     expect(parseImportStats(stage.error)).toEqual({ resolved: 9, unresolved: 1 });
     const completed = events.find((e) => e.type === WORKER_MSG.STAGE_COMPLETED && e.stage === 'transform');
     // stats.calls (CALLG-003) is there too: the fixture's functions make calls;
-    // and stats.entryPoints (FLOW-002): its exported functions are public API.
+    // and stats.entryPoints (FLOW-002): its exported functions are public API;
+    // and stats.flowReach (FLOW-003): those entry points are walked.
     expect(completed.stats).toEqual({
       imports: { resolved: 9, unresolved: 1 },
       calls: expect.objectContaining({ files: expect.any(Number) }),
       entryPoints: expect.objectContaining({ total: expect.any(Number) }),
+      flowReach: expect.objectContaining({ entryPoints: expect.any(Number), ms: expect.any(Number) }),
     });
   });
 

@@ -1113,6 +1113,63 @@ CREATE TABLE metric_entry_point_user (
     PRIMARY KEY (commit_sha, spec)
 );
 
+-- Flow reach per entry point and reached file (FLOW-003, epic 27 FR-168 /
+-- FR-169). Rules in src/worker/transform/flowReach.js. For each
+-- metric_entry_point the transform walks forward from the handler over
+-- metric_call_edge twice: strong edges only (exact, import, typed_receiver)
+-- and all edges (adds name_only). One row per file reached by either walk,
+-- the entry file included; strong = 0 when only weak edges reach it. When
+-- the entry point has no handler symbol, or its file has no outgoing call
+-- edge, metric_import_edge is walked from the entry file instead (level
+-- import, strong = 1, approximate). dominated_files is the number of other
+-- reached files the file dominates in the entry point's strong reachable
+-- subgraph collapsed to files, rooted at the entry file (iterative
+-- Cooper-Harvey-Kennedy; the import graph for level import); 0 for weak
+-- rows. A file is a chokepoint of the entry point when it is not the entry
+-- file and dominated_files >= CHOKEPOINT_SHARE (0.5) x the entry point's
+-- strongly reached files other than the entry file. Excluded, generated and
+-- vendored files are never reached.
+CREATE TABLE metric_flow_entry_file (
+    commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
+    entry_id        TEXT NOT NULL,          -- metric_entry_point.entry_id
+    path            TEXT NOT NULL,          -- reached file
+    level           TEXT NOT NULL,          -- call | import
+    strong          INTEGER NOT NULL,       -- 1 = reached through strong edges (or imports), 0 = through name_only edges only
+    dominated_files INTEGER NOT NULL,       -- other reached files this file dominates for the entry point
+    PRIMARY KEY (commit_sha, entry_id, path)
+);
+CREATE INDEX ix_metric_flow_entry_file_path ON metric_flow_entry_file(commit_sha, path);
+
+-- Flow reach per file (FLOW-003, epic 27 FR-168 / FR-169, NFR-055): the
+-- metric_flow_entry_file rows aggregated, one row per reached file (a file
+-- no entry point reaches has no row). Production counts leave out kind
+-- test; test entry points count only into reach_test.
+CREATE TABLE metric_flow_file (
+    commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
+    path            TEXT NOT NULL,
+    reach_prod      INTEGER NOT NULL,       -- production entry points reaching it strongly (or through imports)
+    reach_prod_weak INTEGER NOT NULL,       -- production entry points reaching it, name_only edges included (>= reach_prod)
+    reach_test      INTEGER NOT NULL,       -- test entry points reaching it strongly (or through imports)
+    chokepoint_count INTEGER NOT NULL,      -- production entry points it is a chokepoint for
+    by_kind         TEXT NOT NULL,          -- JSON object kind -> count of the reach_prod entry points, keys sorted
+    approximate     INTEGER NOT NULL,       -- 1 when any entry point (tests included) reaches it import-level or through weak edges only
+    PRIMARY KEY (commit_sha, path)
+);
+
+-- What the commit's flow reach read (FLOW-003, NFR-054). input_key hashes
+-- the commit's entry points (user entry points included, as resolved),
+-- call edges with their resolution and import edges, over live files only.
+-- Transform keeps this commit's metric_flow_* rows when the key is
+-- unchanged, copies another snapshot's rows when it has the same key, and
+-- recomputes otherwise.
+CREATE TABLE metric_flow_input (
+    commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
+    input_key       TEXT NOT NULL,          -- sha1 hex
+    entry_points    INTEGER NOT NULL,       -- entry points walked
+    entry_file_rows INTEGER NOT NULL,       -- metric_flow_entry_file rows written (row volume, epic 27 §10)
+    PRIMARY KEY (commit_sha)
+);
+
 CREATE TABLE metric_dependency (
     commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
     lockfile_path   TEXT NOT NULL,

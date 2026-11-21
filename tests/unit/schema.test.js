@@ -246,6 +246,38 @@ describe('Schema.ddl', () => {
     ]);
   });
 
+  it('has metric_flow_entry_file, metric_flow_file and metric_flow_input keyed by commit (FLOW-003)', () => {
+    const colsOf = (t) => db.prepare(`PRAGMA table_info(${t})`).all();
+    const pkOf = (t) => colsOf(t).filter((c) => c.pk > 0).sort((a, b) => a.pk - b.pk).map((c) => c.name);
+    expect(colsOf('metric_flow_entry_file').map((c) => c.name)).toEqual([
+      'commit_sha',
+      'entry_id',
+      'path',
+      'level',
+      'strong',
+      'dominated_files',
+    ]);
+    expect(pkOf('metric_flow_entry_file')).toEqual(['commit_sha', 'entry_id', 'path']);
+    expect(colsOf('metric_flow_file').map((c) => c.name)).toEqual([
+      'commit_sha',
+      'path',
+      'reach_prod',
+      'reach_prod_weak',
+      'reach_test',
+      'chokepoint_count',
+      'by_kind',
+      'approximate',
+    ]);
+    expect(pkOf('metric_flow_file')).toEqual(['commit_sha', 'path']);
+    expect(colsOf('metric_flow_input').map((c) => c.name)).toEqual(['commit_sha', 'input_key', 'entry_points', 'entry_file_rows']);
+    expect(pkOf('metric_flow_input')).toEqual(['commit_sha']);
+    for (const t of ['metric_flow_entry_file', 'metric_flow_file', 'metric_flow_input']) {
+      for (const c of colsOf(t)) expect(c.notnull, `${t}.${c.name}`).toBe(1);
+      const fks = db.prepare(`PRAGMA foreign_key_list(${t})`).all();
+      expect(fks.map((f) => [f.table, f.from, f.on_delete]), t).toEqual([['raw_snapshot', 'commit_sha', 'CASCADE']]);
+    }
+  });
+
   it('has raw_state_machine and raw_state_transition keyed by blob, referencing only raw_* (STAPI-001)', () => {
     const colsOf = (t) => db.prepare(`PRAGMA table_info(${t})`).all();
     const fksOf = (t) => db.prepare(`PRAGMA foreign_key_list(${t})`).all().map((f) => f.table).sort();

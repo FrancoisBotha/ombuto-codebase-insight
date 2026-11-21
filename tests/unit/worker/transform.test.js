@@ -171,8 +171,10 @@ describe('transform stage', () => {
     // Dead code (CQUAL-003): src/app.js and lib/util.py are unimported, and their
     // private functions a, b and c are named only once in their files.
     // Entry points (FLOW-002): tests/app.test.js is one test entry point, plus
-    // the public API cap row.
-    expect(first.stages[0].rowsWritten).toBe(4 + 5 + 5 + 5 + 1 + 1);
+    // the public API cap row. Flow reach (FLOW-003): the test entry point
+    // reaches its own file (one metric_flow_entry_file row and one
+    // metric_flow_file row), plus the metric_flow_input row.
+    expect(first.stages[0].rowsWritten).toBe(4 + 5 + 5 + 5 + 1 + 1 + 3);
   });
 
   it('picks up changed inputs on a re-run (a function re-extracted with a different complexity)', () => {
@@ -186,7 +188,7 @@ describe('transform stage', () => {
   it('runTransform reports progress in files and returns the row count', () => {
     const progress = [];
     const rows = db.transaction(() => runTransform({ db, commitSha: COMMIT_A, progress: (p) => progress.push(p) }))();
-    expect(rows).toBe(4 + 5 + 5 + 5 + 1 + 1); // functions + files + modules + dead code + test entry point + cap row (see above)
+    expect(rows).toBe(4 + 5 + 5 + 5 + 1 + 1 + 3); // functions + files + modules + dead code + test entry point + cap row + flow reach (see above)
     expect(progress.at(-1)).toMatchObject({ done: 5, total: 5, unit: 'files' });
   });
 });

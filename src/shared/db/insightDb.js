@@ -41,8 +41,9 @@ import Database from 'better-sqlite3';
  * 26: raw_entry_point (FLOW-001).
  * 27: ai_code_map and codemap guard request kind (CMAP-001).
  * 28: metric_entry_point, metric_entry_point_cap, metric_entry_point_user (FLOW-002).
+ * 29: metric_flow_entry_file, metric_flow_file, metric_flow_input (FLOW-003).
  */
-export const SCHEMA_VERSION = 28;
+export const SCHEMA_VERSION = 29;
 
 export const DB_FILE_NAME = 'insight.db';
 export const REPOS_DIR_NAME = 'repos';

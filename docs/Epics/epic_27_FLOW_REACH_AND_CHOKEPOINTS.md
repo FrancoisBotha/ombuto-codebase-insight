@@ -306,3 +306,15 @@ Tickets:
 
 FLOW-006 to FLOW-009 depend only on FLOW-001 and can run in any order
 after it.
+
+FLOW-003 measurements (2026-11-21, full pipeline, first run then an
+unchanged re-run; `stats.flowReach` of the Transform stage):
+- jefffinance (341 files, 3,295 call edges, 1,935 entry points): flow reach
+  55 ms of 849 ms Transform (6.5%); 19 ms on the re-run (inputs unchanged,
+  rows kept). `metric_flow_entry_file`: 5,397 rows.
+- ombuto-codebase-insight (1,567 files, 9,851 call edges, 1,403 entry
+  points): 171 ms of 2,758 ms Transform (6.2%); 58 ms on the re-run.
+  `metric_flow_entry_file`: 17,423 rows.
+
+Both are within NFR-054's 15%, and row volume is far below 1M, so the §10
+fallback is not needed.
