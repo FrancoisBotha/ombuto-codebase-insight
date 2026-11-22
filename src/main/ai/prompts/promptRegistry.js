@@ -361,6 +361,11 @@ const HELP_SYSTEM = {
       `After each statement, mark the source it comes from: ${SOURCE_MARKERS.help} for this screen's help, [glossary:<id>] for a glossary entry (with its id), ${SOURCE_MARKERS.screenData} for the screen data. Every answer must have at least one marker.`,
       MARKER_REASON,
     ),
+    // HELP-014: small models follow an example far better than a rule.
+    editable(
+      'markerExample',
+      'Put the marker in square brackets at the end of each sentence. Scores, counts, file names and other values read from the screen data are marked [screen data] and given with their value; what a term means is marked with its glossary entry or [help]. Example answer: "The health score is 62/100 [screen data]. A lower score means more risk [help]."',
+    ),
     locked('cannotAnswer', `If the material does not answer the question, say exactly: "${CANNOT_ANSWER}"`, CANNOT_REASON),
     editable('style', 'Keep the answer short and plain.'),
     locked('helpHeading', `### Source ${SOURCE_MARKERS.help}: this screen's help`, MARKER_REASON, { when: truthy('helpText'), note: 'Sent when the screen has help.' }),
@@ -371,6 +376,8 @@ const HELP_SYSTEM = {
       note: 'Sent when the screen describes what it shows.',
     }),
     placeholder('screenData', 'screen data', 'What the screen shows now.', { sep: '\n', when: truthy('screenData') }),
+    // HELP-014: the last line a small model reads before answering.
+    editable('reminder', 'Answer from the material above. Give the values you read in the screen data and end every sentence with its source marker, for example [screen data].'),
   ],
 };
 
@@ -383,13 +390,14 @@ const HELP_RETRY = {
   role: 'user',
   sep: ' ',
   parts: [
-    editable('noMarker', 'Your answer had no source marker.'),
+    editable('noMarker', 'Your answer had no source marker. Keep what you said if the material supports it, and add the marker at the end of each sentence.'),
     locked(
       'markers',
       `Answer again from the material above only, marking each statement with ${SOURCE_MARKERS.help}, [glossary:<id>] or ${SOURCE_MARKERS.screenData}.`,
       MARKER_REASON,
     ),
     locked('cannotAnswer', `If the material does not answer the question, say exactly: "${CANNOT_ANSWER}"`, CANNOT_REASON),
+    editable('example', 'Example: "The health score is 62/100 [screen data]."'),
   ],
 };
 

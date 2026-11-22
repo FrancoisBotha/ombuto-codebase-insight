@@ -199,9 +199,15 @@ function reportBuilder(db, sha) {
       `Tests: ${s.coverage.testFiles} test files for ${s.coverage.sourceFiles} source files, ${s.coverage.untestedFiles} untested`,
     ],
   };
+  // HELP-014: only scored sub-scores are sent. The embedded 3B model read an
+  // unscored row ("not analysed") as the lowest score, and still did when the
+  // unscored names were moved to a separate closing line (checked end to end,
+  // docs/ScratchPad/help-014-small-model/), so unscored ones are left out.
+  const scored = o.subscores.filter((x) => x.status === 'analysed');
   const subscores = {
     heading: 'Sub-scores',
-    rows: o.subscores.map((x) => `- ${x.label}: ${x.status === 'analysed' ? `${fmt(x.score, 0)}/100` : 'not analysed'}`),
+    lines: [scored.length ? 'Each is out of 100; lower is worse.' : 'No sub-score has been scored yet.'],
+    rows: scored.map((x) => `- ${x.label}: ${fmt(x.score, 0)}/100`),
   };
   const { risks } = getReportRisks(db, sha, { limit: CONTEXT_LIMITS.overviewRisks });
   const riskBlock = {

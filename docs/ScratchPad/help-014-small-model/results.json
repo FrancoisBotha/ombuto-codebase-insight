@@ -1,0 +1,119 @@
+{
+  "run1_embedded_not_scored_line": {
+    "hotspots": {
+      "question": "why is the top file first?",
+      "status": "done",
+      "eyebrow": "AI ANSWER\n· Local · Embedded · Qwen2.5-Coder 3B Instruct (Q4_K_M)",
+      "text": "The top file is first because it has the highest churn_x_complexity score.",
+      "sources": [
+        "screen data"
+      ]
+    },
+    "overview": {
+      "question": "which sub-score is the lowest?",
+      "status": "done",
+      "eyebrow": "AI ANSWER\n· Local · Embedded · Qwen2.5-Coder 3B Instruct (Q4_K_M)",
+      "text": "The lowest sub-score is Ownership / bus factor.",
+      "sources": [
+        "glossary: Ownership / bus factor"
+      ]
+    }
+  },
+  "run4_embedded": {
+    "hotspots": {
+      "question": "why is the top file first?",
+      "status": "done",
+      "eyebrow": "AI ANSWER\n· Local · Embedded · Qwen2.5-Coder 3B Instruct (Q4_K_M)",
+      "text": "The top file is first because it has the highest churn_x_complexity score.",
+      "sources": [
+        "screen data"
+      ]
+    },
+    "overview": {
+      "question": "which sub-score is the lowest?",
+      "status": "done",
+      "eyebrow": "AI ANSWER\n· Local · Embedded · Qwen2.5-Coder 3B Instruct (Q4_K_M)",
+      "text": "The lowest sub-score is Quality.",
+      "sources": [
+        "glossary: Quality"
+      ]
+    }
+  },
+  "ollama_final": {
+    "hotspots": {
+      "question": "why is the top file first?",
+      "status": "done",
+      "eyebrow": "AI ANSWER\n· Local · Ollama · gpt-oss:20b",
+      "text": "The first file is ranked #1 because it has the highest churn × complexity score of all analysed files. Its churn × complexity is 9 210 commits × cyclomatic complexity. This ranking is determined by the current metric, which is churn × complexity by default.",
+      "sources": [
+        "screen data",
+        "this screen's help"
+      ]
+    },
+    "overview": {
+      "question": "which sub-score is the lowest?",
+      "status": "done",
+      "eyebrow": "AI ANSWER\n· Local · Ollama · gpt-oss:20b",
+      "text": "The lowest sub-score is Quality, which is 35/100.",
+      "sources": [
+        "screen data"
+      ]
+    }
+  },
+  "overview_context_final": {
+    "screen": "overview",
+    "text": "Screen: Overview\n\n## Summary\nHealth score: 79.1/100 (FAIR), provisional weights\nFiles 341, lines of code 81881, contributors 1 (1 active), commits 222, age 70 days, import cycles 0\nLanguages: python 41%, javascript 23%, vue 13%, yaml 9%, json 7%, markdown 5%, css 0%, sql 0%\nTests: 89 test files for 149 source files, 73 untested\n\n## Sub-scores\nEach is out of 100; lower is worse.\n- Complexity: 98/100\n- Churn concentration: 53/100\n- Structure: 100/100\n- Quality: 35/100\n- Dependencies: 89/100\n- Secrets: 100/100\n\n## Key risks\n- [critical] Complex code in .jeffcode/src/src/main/scheduler.js: Most complex function has cyclomatic complexity 362 (very high); total complexity 921 across 54 functions.\n- [critical] Complex code in .jeffcode/src/src/main/coreCallbacks.js: Most complex function has cyclomatic complexity 99 (very high); total complexity 202 across 6 functions.\n- [critical] Complex code in .jeffcode/src/main.js: Most complex function has cyclomatic complexity 87 (very high); total complexity 264 across 40 functions.\n- [critical] Complex code in .jeffcode/src/src/renderer/utils/dropbox.js: Most complex function has cyclomatic complexity 78 (very high); total complexity 221 across 23 functions.\n- [warning] 134 duplicated lines in .jeffcode/src/test/ad-hoc-ticket-runtime.test.js and 17 other files: The same 134 lines of code appear in 175 places (23316 redundant lines): .jeffcode/src/test/ad-hoc-ticket-runtime.test.js:78-81, .jeffcode/src/test/ad-hoc-tick…\n- [warning] 107 duplicated lines in docs/design/mockup_generator.py and 30 other files: The same 107 lines of code appear in 190 places (20223 redundant lines): docs/design/mockup_generator.py:108-127, docs/design/mockup_generator.py:136-150, docs…\n- [warning] 134 duplicated lines in tests/test_account_dao.py and 11 other files: The same 134 lines of code appear in 58 places (7638 redundant lines): tests/test_account_dao.py:37-170, tests/test_account_dao.py:209-217, tests/test_account_…\n- [warning] Untested hotspot: src/jefffinance/ui/pages/transactions_page.py: Ranked #2 of 337 hotspots (29 commits, total complexity 236), but no test file maps to it by name or imports it.\n- [warning] 73 duplicated lines in tests/test_about_page.py and 10 other files: The same 73 lines of code appear in 38 places (2701 redundant lines): tests/test_about_page.py:21-33, tests/test_about_page.py:66-75, tests/test_ai_assistant_p…\n- [warning] 57 duplicated lines in src/jefffinance/db/dao/__init__.py and 33 other files: The same 57 lines of code appear in 39 places (2166 redundant lines): src/jefffinance/db/dao/__init__.py:1-13, src/jefffinance/main.py:19-25, src/jefffinance/s…\n\n## Top hotspots\n337 ranked files\n- 1. .jeffcode/src/src/main/scheduler.js: score 9210, churn 10 commits, complexity 921, bus factor 1, owner Jeff 4k\n- 2. src/jefffinance/ui/pages/transactions_page.py: score 6844, churn 29 commits, complexity 236, bus factor 1, owner Jeff 4k\n- 3. src/jefffinance/ui/main_window.py: score 5805, churn 45 commits, complexity 129, bus factor 1, owner Jeff 4k\n- 4. src/jefffinance/ui/pages/bank_browser_page.py: score 4917, churn 33 commits, complexity 149, bus factor 1, owner Jeff 4k\n- 5. src/jefffinance/ui/pages/budgets_page.py: score 3320, churn 20 commits, complexity 166, bus factor 1, owner Jeff 4k\n- 6. .jeffcode/src/main.js: score 3168, churn 12 commits, complexity 264, bus factor 1, owner Jeff 4k",
+    "facts": {
+      "commitSha": "788b35a80f3c31eb2eafa72c1e9d2d3e3247c89b",
+      "available": true,
+      "healthScore": 79.1,
+      "healthLabel": "FAIR",
+      "provisional": true,
+      "files": 341,
+      "loc": 81881,
+      "contributors": 1,
+      "commits": 222
+    },
+    "truncated": false
+  },
+  "embedded_final_run9": {
+    "hotspots": {
+      "question": "why is the top file first?",
+      "status": "done",
+      "eyebrow": "AI ANSWER\n· Local · Embedded · Qwen2.5-Coder 3B Instruct (Q4_K_M)",
+      "text": "The top file is first because it has the highest churn_x_complexity score.",
+      "sources": [
+        "screen data"
+      ]
+    },
+    "overview": {
+      "question": "which sub-score is the lowest?",
+      "status": "done",
+      "eyebrow": "AI ANSWER\n· Local · Embedded · Qwen2.5-Coder 3B Instruct (Q4_K_M)",
+      "text": "The lowest sub-score is Quality.",
+      "sources": [
+        "screen data"
+      ]
+    }
+  },
+  "embedded_final_run10": {
+    "hotspots": {
+      "question": "why is the top file first?",
+      "status": "done",
+      "eyebrow": "AI ANSWER\n· Local · Embedded · Qwen2.5-Coder 3B Instruct (Q4_K_M)",
+      "text": "The top file is first because it has the highest churn_x_complexity score.",
+      "sources": [
+        "screen data"
+      ]
+    },
+    "overview": {
+      "question": "which sub-score is the lowest?",
+      "status": "done",
+      "eyebrow": "AI ANSWER\n· Local · Embedded · Qwen2.5-Coder 3B Instruct (Q4_K_M)",
+      "text": "The lowest sub-score is Quality.",
+      "sources": [
+        "screen data"
+      ]
+    }
+  }
+}

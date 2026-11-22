@@ -79,7 +79,7 @@ describe('help prompt budget (HELP-013)', () => {
 
   it('drops history oldest first and stops when it fits', () => {
     const input = { ...small, history: [{ question: 'Oldest', answer: 'old '.repeat(500) }, { question: 'Newest', answer: 'recent' }] };
-    const out = buildBudgetedHelpMessages(input, 500);
+    const out = buildBudgetedHelpMessages(input, 600);
     expect(out.messages.map(m => m.content)).toContain('Newest');
     expect(out.messages.map(m => m.content)).not.toContain('Oldest');
     expect(out.cuts).toEqual(['history']);

@@ -684,6 +684,8 @@ Answer the question using only the material below: this screen's help, the gloss
 
 After each statement, mark the source it comes from: [help] for this screen's help, [glossary:<id>] for a glossary entry (with its id), [screen data] for the screen data. Every answer must have at least one marker.
 
+Put the marker in square brackets at the end of each sentence. Scores, counts, file names and other values read from the screen data are marked [screen data] and given with their value; what a term means is marked with its glossary entry or [help]. Example answer: "The health score is 62/100 [screen data]. A lower score means more risk [help]."
+
 If the material does not answer the question, say exactly: "I can't answer that from this screen's help or data."
 
 Keep the answer short and plain.
@@ -702,7 +704,9 @@ Bus factor: People who know a file.
 Authors holding most lines.
 
 ### Source [screen data]: what the screen shows now
-Top hotspot: src/a.js",
+Top hotspot: src/a.js
+
+Answer from the material above. Give the values you read in the screen data and end every sentence with its source marker, for example [screen data].",
     "role": "system",
   },
   {
@@ -729,9 +733,13 @@ Answer the question using only the material below: this screen's help, the gloss
 
 After each statement, mark the source it comes from: [help] for this screen's help, [glossary:<id>] for a glossary entry (with its id), [screen data] for the screen data. Every answer must have at least one marker.
 
+Put the marker in square brackets at the end of each sentence. Scores, counts, file names and other values read from the screen data are marked [screen data] and given with their value; what a term means is marked with its glossary entry or [help]. Example answer: "The health score is 62/100 [screen data]. A lower score means more risk [help]."
+
 If the material does not answer the question, say exactly: "I can't answer that from this screen's help or data."
 
-Keep the answer short and plain.",
+Keep the answer short and plain.
+
+Answer from the material above. Give the values you read in the screen data and end every sentence with its source marker, for example [screen data].",
     "role": "system",
   },
   {
@@ -741,7 +749,7 @@ Keep the answer short and plain.",
 ]
 `;
 
-exports[`help prompts (byte-for-byte) > retry, markers and the cannot-answer sentence 1`] = `"Your answer had no source marker. Answer again from the material above only, marking each statement with [help], [glossary:<id>] or [screen data]. If the material does not answer the question, say exactly: "I can't answer that from this screen's help or data.""`;
+exports[`help prompts (byte-for-byte) > retry, markers and the cannot-answer sentence 1`] = `"Your answer had no source marker. Keep what you said if the material supports it, and add the marker at the end of each sentence. Answer again from the material above only, marking each statement with [help], [glossary:<id>] or [screen data]. If the material does not answer the question, say exactly: "I can't answer that from this screen's help or data." Example: "The health score is 62/100 [screen data].""`;
 
 exports[`help prompts (byte-for-byte) > retry, markers and the cannot-answer sentence 2`] = `"I can't answer that from this screen's help or data."`;
 

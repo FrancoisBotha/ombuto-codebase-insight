@@ -113,6 +113,18 @@ describe('locked parts (AC2)', () => {
     expect(part('help.system', 'cannotAnswer').text).toContain(CANNOT_ANSWER);
     expect(part('help.retry', 'cannotAnswer').kind).toBe('locked');
   });
+
+  it('HELP-014: the help prompts carry editable marker example and reminder parts, after the screen data', () => {
+    for (const [id, key] of [['help.system', 'markerExample'], ['help.system', 'reminder'], ['help.retry', 'example']]) {
+      expect(part(id, key).kind).toBe('editable');
+      expect(part(id, key).text).toContain('[screen data]');
+    }
+    const keys = getPrompt('help.system').parts.map((p) => p.key);
+    expect(keys.indexOf('reminder')).toBe(keys.length - 1);
+    expect(keys.indexOf('markerExample')).toBe(keys.indexOf('sourceMarkers') + 1);
+    const [system] = composePrompt('help.system', { title: 'Overview', helpText: 'h', glossary: [], screenData: 'Health score: 62/100' });
+    expect(system.content.endsWith(part('help.system', 'reminder').text)).toBe(true);
+  });
 });
 
 describe('composePrompt (AC3)', () => {

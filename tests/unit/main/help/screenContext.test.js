@@ -161,11 +161,25 @@ describe('screenContext (HELP-007)', () => {
       const c = build({ screen: 'overview' });
       expect(c.facts.healthScore).toBe(o.healthScore);
       expect(c.text).toContain(`Health score: ${o.healthScore}`);
-      for (const s of o.subscores) expect(c.text).toContain(s.label);
+      for (const s of o.subscores.filter((x) => x.status === 'analysed')) expect(c.text).toContain(s.label);
       expect(c.text).toMatch(/Key risks/);
       expect(c.text).toMatch(/Top hotspots/);
       expect(c.text).toContain('src/app.js');
       expect(c.truncated).toBe(false);
+    });
+
+    it('HELP-014: sends only scored sub-scores; unscored ones are not in the screen data', () => {
+      const o = getReportOverview(db, COMMIT_A);
+      const scored = o.subscores.filter((s) => s.status === 'analysed');
+      const unscored = o.subscores.filter((s) => s.status !== 'analysed');
+      expect(scored.length).toBeGreaterThan(0);
+      expect(unscored.length).toBeGreaterThan(0);
+      const c = build({ screen: 'overview' });
+      const list = c.text.split('## Sub-scores')[1].split('\n## ')[0];
+      for (const s of scored) expect(list).toMatch(new RegExp(`^- ${s.label.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}: \\d+/100$`, 'm'));
+      expect(list).toContain('Each is out of 100; lower is worse.');
+      for (const s of unscored) expect(c.text).not.toContain(`${s.label}:`);
+      expect(c.text).not.toMatch(/not analysed/i);
     });
 
     it('Share report summarises the same report data', () => {
