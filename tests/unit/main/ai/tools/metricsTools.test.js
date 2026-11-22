@@ -35,7 +35,8 @@ describe('curated metrics tools', () => {
   });
 
   it('every tool returns { commit, rows, total, truncated } and defaults to the latest analysed snapshot', async () => {
-    for (const t of listTools(['metrics'])) {
+    // describe_schema and run_sql (TOOLS-003) are tested in runSql.test.js.
+    for (const t of listTools(['metrics']).filter((x) => !['describe_schema', 'run_sql'].includes(x.name))) {
       const args = t.name === 'get_file_insights' ? { path: 'src/app.js' } : t.name === 'list_quality_findings' ? { kind: 'untested' } : {};
       const r = await call(t.name, args);
       expect(Object.keys(r).sort(), t.name).toEqual(['commit', 'rows', 'total', 'truncated']);

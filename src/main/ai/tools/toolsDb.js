@@ -22,6 +22,18 @@ import { insightDbPath, repoId, SCHEMA_VERSION } from '../../../shared/db/insigh
 export function openToolsDb(repoPath, options = {}) {
   const dbPath = insightDbPath(repoId(repoPath), options);
   if (!fs.existsSync(dbPath)) throw new Error(`Insight tools: no analysis database for ${repoPath}`);
+  return openToolsDbFile(dbPath);
+}
+
+/**
+ * Opens an insight.db file for the tools, as openToolsDb does. The run_sql
+ * query host (queryHost.js) opens the file of the caller's tools connection
+ * with it.
+ *
+ * @param {string} dbPath
+ * @returns {import('better-sqlite3').Database}
+ */
+export function openToolsDbFile(dbPath) {
   const db = new Database(dbPath, { readonly: true, fileMustExist: true });
   try {
     db.pragma('query_only = ON');

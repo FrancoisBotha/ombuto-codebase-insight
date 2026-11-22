@@ -25,12 +25,21 @@
 // whose scope is off is left out of listTools, and callTool answers scope_off
 // with "the <scope> scope is turned off in Settings". Main passes the
 // Settings scopes into every call through scopedTools.js.
+//
+// describe_schema and run_sql (TOOLS-003, sqlTools.js) are always listed;
+// run_sql checks the scope of every table it names instead. Its refusals and
+// timeouts answer { ok: false, status: 'rejected' | 'timeout', error: { code,
+// message } }. It runs in the query host ctx.queryHost (queryHostClient.js),
+// or the process-wide one, which starts on the first run_sql call. Handlers
+// may be async, and may add fields to the result through `extra`
+// (describe_schema's layerRules, run_sql's columns).
 import { checkArgs } from './argSchema.js';
 import { openToolsDb, isToolsConnection } from './toolsDb.js';
 import { METRICS_TOOLS, ToolArgumentError } from './metricsTools.js';
 import { RAW_TOOLS } from './rawTools.js';
 import { SOURCE_TOOLS } from './sourceTools.js';
 import { AI_TOOLS } from './aiTools.js';
+import { SQL_TOOLS, SqlToolError } from './sqlTools.js';
 import { findLastCompletedRun } from '../../queries/repoQueries.js';
 import { TOOL_SCOPES, ALWAYS_ON_TOOL_SCOPE } from '../../../shared/settings/toolScopes.js';
 
@@ -38,7 +47,7 @@ import { TOOL_SCOPES, ALWAYS_ON_TOOL_SCOPE } from '../../../shared/settings/tool
 export const SCOPES = TOOL_SCOPES;
 const ALWAYS_ON = ALWAYS_ON_TOOL_SCOPE;
 
-const TOOLS = Object.freeze([...METRICS_TOOLS, ...RAW_TOOLS, ...SOURCE_TOOLS, ...AI_TOOLS]);
+const TOOLS = Object.freeze([...METRICS_TOOLS, ...SQL_TOOLS, ...RAW_TOOLS, ...SOURCE_TOOLS, ...AI_TOOLS]);
 const BY_NAME = new Map(TOOLS.map((t) => [t.name, t]));
 
 function enabledScopes(scopes) {
@@ -88,16 +97,18 @@ function resolveCommit(db, commit) {
  * @param {string} name
  * @param {object} args  the tool's arguments (checked against its schema)
  * @param {{db?: import('better-sqlite3').Database, repoPath?: string, userDataPath?: string,
- *          scopes?: Iterable<string>, ownershipRisksSetting?: 'auto'|boolean}} ctx
+ *          scopes?: Iterable<string>, ownershipRisksSetting?: 'auto'|boolean, queryHost?: object}} ctx
  *   db: a connection from openToolsDb; or repoPath (+ userDataPath) to open one for this call.
  *   ownershipRisksSetting: the repo's stored setting, passed to get_overview as the Overview screen does.
+ *   queryHost: run_sql's query host (createQueryHost); default: the process-wide one.
  * @returns {Promise<{ok: true, result: {commit: string, rows: object[], total: number, truncated: boolean}}
  *                 | {ok: false, error: {code: string, message: string, field?: string}}>}
  */
 export async function callTool(name, args, ctx = {}) {
   const tool = typeof name === 'string' ? BY_NAME.get(name) : undefined;
   if (!tool) return fail('unknown_tool', `Unknown tool ${JSON.stringify(name)}`);
-  if (!enabledScopes(ctx.scopes).has(tool.scope)) {
+  const scopes = enabledScopes(ctx.scopes);
+  if (!scopes.has(tool.scope)) {
     return fail('scope_off', `the ${tool.scope} scope is turned off in Settings`);
   }
   const problem = checkArgs(tool.inputSchema, args);
@@ -125,9 +136,10 @@ export async function callTool(name, args, ctx = {}) {
       commit = latestCommit(db);
       if (!commit) return fail('no_snapshot', 'The repository has not been analysed yet');
     }
-    const out = tool.handler(input, { db, commit, ownershipRisksSetting: ctx.ownershipRisksSetting });
-    return { ok: true, result: { commit, rows: out.rows, total: out.total, truncated: out.truncated } };
+    const out = await tool.handler(input, { db, commit, scopes, queryHost: ctx.queryHost, ownershipRisksSetting: ctx.ownershipRisksSetting });
+    return { ok: true, result: { commit, rows: out.rows, total: out.total, truncated: out.truncated, ...(out.extra ?? {}) } };
   } catch (err) {
+    if (err instanceof SqlToolError) return { ok: false, status: err.code, error: { code: err.code, message: err.message } };
     if (err instanceof ToolArgumentError) return fail('invalid_argument', err.message, err.field);
     return fail('failed', `${tool.name} failed: ${err?.message ?? String(err)}`);
   } finally {

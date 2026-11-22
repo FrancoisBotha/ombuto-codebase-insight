@@ -77,7 +77,11 @@ describe('Insight tools boundary (epic 36 §3.1)', () => {
       .filter((f) => !f.startsWith(TOOLS_DIR))
       .filter((f) => {
         const text = fs.readFileSync(f, 'utf8');
-        return /\bopenToolsDb\b/.test(text) || /['"][^'"]*ai\/tools\/(toolsDb|metricsTools|rawTools|sourceTools|aiTools|toolHelpers)(\.js)?['"]/.test(text);
+        return (
+          /\bopenToolsDb(File)?\b/.test(text) ||
+          // TOOLS-003: the SQL tool, its checks and its query host too.
+          /['"][^'"]*ai\/tools\/(toolsDb|metricsTools|rawTools|sourceTools|aiTools|toolHelpers|sqlTools|sqlGuard|sqlResult|queryHost|queryHostClient|schemaCatalog|maskedColumns)(\.js)?['"]/.test(text)
+        );
       })
       .map((f) => path.relative(ROOT, f));
     expect(offenders).toEqual([]);

@@ -21,6 +21,8 @@ const CURATED = [
   'list_dependencies',
   'list_quality_findings',
 ];
+// TOOLS-003: always listed after the curated metrics tools (scope metrics; run_sql scopes per table).
+const SQL = ['describe_schema', 'run_sql'];
 
 describe('tool registry', () => {
   let fx;
@@ -48,7 +50,7 @@ describe('tool registry', () => {
 
   it('lists the curated metrics tools, each with a name, one-line description, argument schema and scope', () => {
     const tools = listTools(['metrics']);
-    expect(tools.map((t) => t.name)).toEqual(CURATED);
+    expect(tools.map((t) => t.name)).toEqual([...CURATED, ...SQL]);
     for (const t of tools) {
       expect(t.name).toMatch(/^[a-z_]+$/);
       expect(typeof t.description).toBe('string');
@@ -65,7 +67,7 @@ describe('tool registry', () => {
   });
 
   it('filters by scope; metrics is always on', () => {
-    expect(listTools([]).map((t) => t.name)).toEqual(CURATED);
+    expect(listTools([]).map((t) => t.name)).toEqual([...CURATED, ...SQL]);
     // TOOLS-002: the other scopes' tools follow the metrics tools.
     expect(listTools(['raw', 'source', 'ai']).map((t) => t.name).slice(0, CURATED.length)).toEqual(CURATED);
     expect(listTools().map((t) => t.name).slice(0, CURATED.length)).toEqual(CURATED);
