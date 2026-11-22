@@ -1,6 +1,6 @@
 # Epic 28: Markdown Preview in Files (Formatted / Raw)
 
-Status: NEW
+Status: TICKETS
 Owner: human
 Created: 2026-11-21
 Last Updated: 2026-11-21
