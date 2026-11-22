@@ -4,6 +4,9 @@
 //   java.js         Java: public static void main(String[])
 //   csharp.js       C#: static Main, and top-level statements
 //   python.js       Python: the if __name__ == "__main__" block, and __main__.py
+//   ruby.js         Ruby: the if __FILE__ == $0 / $PROGRAM_NAME block, bin/ and
+//                   exe/ executables, and (a text rule like packageJson.js;
+//                   Extract files calls it) the executables a gemspec names
 //   packageJson.js  TS/JS: the files package.json names in main, bin and
 //                   exports, and the Electron main entry (not a tree rule: it
 //                   reads the package.json text; Extract files calls it)
@@ -18,6 +21,7 @@
 //   cli/rust.js        clap derive subcommands, matched to their dispatch
 //   cli/java.js        picocli
 //   cli/csharp.js      System.CommandLine
+//   cli/ruby.js        Rake tasks (Rakefile, *.rake) and Thor commands
 //   cli/common.js      the entry shape and handler resolution they share
 //
 // Scheduled jobs (kind job) and message consumers (kind message) (FLOW-008,
@@ -50,7 +54,8 @@
 //     spanNode? }`; parseSource appends a `function` symbol of that name
 //     spanning `spanNode` (default `node`) that owns the calls in `node`
 //     outside function and class bodies, and sets handlerSymbolIndex to it.
-//     Used by the Python __main__ block and __main__.py (python.js).
+//     Used by the Python __main__ block and __main__.py (python.js), and
+//     the Ruby main block and bin/ / exe/ executables (ruby.js).
 //   - import-level fallback: handlerSymbolIndex stays null (raw_entry_point
 //     handler_symbol_id NULL) and Transform walks the import graph from the
 //     entry file. Used by C# top-level statements (csharp.js), package.json
@@ -61,12 +66,14 @@ import { detectRustMain } from './rust.js';
 import { detectJavaMain } from './java.js';
 import { detectCSharpMain } from './csharp.js';
 import { detectPythonMain } from './python.js';
+import { detectRubyMain } from './ruby.js';
 import { detectJsCliCommands } from './cli/javascript.js';
 import { detectPythonCliCommands } from './cli/python.js';
 import { detectCobraCommands } from './cli/go.js';
 import { detectClapCommands } from './cli/rust.js';
 import { detectPicocliCommands } from './cli/java.js';
 import { detectSystemCommandLineCommands } from './cli/csharp.js';
+import { detectRakeTasks, detectThorCommands } from './cli/ruby.js';
 import { detectIpcEventEntryPoints } from './ipcEvents.js';
 import { detectSpringJobs } from './spring.js';
 import { detectCeleryTasks } from './celery.js';
@@ -77,6 +84,7 @@ import { detectHostedServices } from './hostedService.js';
 export { MODULE_HANDLER, ENTRY_KINDS } from './common.js';
 export { extractPackageJsonEntryPoints } from './packageJson.js';
 export { PYTHON_MAIN_SYMBOL } from './python.js';
+export { RUBY_MAIN_SYMBOL, extractGemspecEntryPoints } from './ruby.js';
 
 /** Program-main tree rules by language (raw_blob.language / grammar id). */
 export const ENTRY_POINT_RULES = Object.freeze({
@@ -85,6 +93,7 @@ export const ENTRY_POINT_RULES = Object.freeze({
   java: detectJavaMain,
   c_sharp: detectCSharpMain,
   python: detectPythonMain,
+  ruby: detectRubyMain,
   javascript: detectIpcEventEntryPoints,
   typescript: detectIpcEventEntryPoints,
   tsx: detectIpcEventEntryPoints,
@@ -100,6 +109,7 @@ export const CLI_COMMAND_RULES = Object.freeze({
   rust: [detectClapCommands],
   java: [detectPicocliCommands],
   c_sharp: [detectSystemCommandLineCommands],
+  ruby: [detectRakeTasks, detectThorCommands],
 });
 
 const JS_FAMILIES = Object.freeze([detectNestJobs, detectBullMqWorkers]);

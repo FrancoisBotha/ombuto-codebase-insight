@@ -77,6 +77,9 @@ const GENERATED_NAME_PATTERNS = Object.freeze([
 // folder (packages/<Name>.<version>/...), not a monorepo's packages/<name>/src.
 const NUGET_PACKAGE_SEGMENT = /^[^/]+\.\d+(\.\d+)+/;
 
+/** File names directly in bin/ that are scripts, not build output: extensionless or `.rb`. */
+const BIN_SCRIPT = /^[^.]+$|\.rb$/;
+
 function segmentsOf(filePath) {
   return filePath
     .replace(/\\/g, '/')
@@ -120,7 +123,13 @@ export function isGeneratedPath(filePath) {
       if (next && NUGET_PACKAGE_SEGMENT.test(next)) return true;
       continue;
     }
-    if (GENERATED_DIRS.includes(d)) return true;
+    if (GENERATED_DIRS.includes(d)) {
+      // A script directly in bin/ (Ruby's bin/rails, bin/setup, a gem's
+      // bin/<name>; RUBY-007) is source: build output sits deeper
+      // (bin/Debug/App.dll, bin/com/x/Foo.class).
+      if (d === 'bin' && i === dirs.length - 1 && BIN_SCRIPT.test(base)) continue;
+      return true;
+    }
   }
 
   if (LOCKFILE_NAMES.includes(base)) return true;

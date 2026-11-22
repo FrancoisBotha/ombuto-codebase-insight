@@ -8,8 +8,9 @@
 //   isTestPath): a test folder anywhere in the path (test, tests, __tests__,
 //   spec, specs, testing, e2e, cypress, ...; .NET projects named Foo.Tests or
 //   Foo.Test; Rust's tests/ dir is the `tests` folder), or a test file name:
-//   *.test.*, *.spec.*, *.cy.* (JS/TS), *_test.* (Go, Python, ...), *_spec.*
-//   (Ruby), test_*.py and conftest.py (Python), *Test / *Tests (Java, C#,
+//   *.test.*, *.spec.*, *.cy.* (JS/TS), *_test.* (Go, Python, Minitest, ...),
+//   *_spec.* (RSpec), test_*.py and conftest.py (Python), test_*.rb
+//   (Minitest), *Test / *Tests (Java, C#,
 //   Kotlin, Scala, Groovy; capital T, so Latest.java is not a test) and
 //   Test*.java-style JUnit names.
 //
@@ -38,6 +39,22 @@
 //     2. Import. Some test file imports it: a metric_import_edge from a test
 //        file to the source file (only imports that resolved to repo files).
 //   Otherwise it is 0. Generated or vendored test files never map.
+//
+//   Ruby (RUBY-007, epic 30 FR-182) needs no rules of its own: RSpec
+//   spec/**/x_spec.rb and Minitest test/**/x_test.rb / test_x.rb give the
+//   stem x and map to lib/**/x.rb or app/**/x.rb, the one whose folders
+//   overlap most (spec/models/user_spec.rb → app/models/user.rb,
+//   spec/acme/invoice_spec.rb → lib/acme/invoice.rb), and a
+//   require_relative / require from a test file that resolved to a repo
+//   file maps by import (rule 2).
+//
+// Ruby test definitions (rubyTestDefinitions, used for the test entry points
+// in entryPoints.js): RSpec / Minitest-spec examples `it`, `specify` and
+// `example` (with a literal description, or none: `it { ... }`), Rails /
+// ActiveSupport `test "..."` blocks and Minitest `def test_*` methods. The
+// blocks are anonymous (no symbol), so they are read from the file's text,
+// line by line: a definition is a line that starts with one of these calls.
+// Comments, `=begin` / `=end` blocks and heredoc bodies are skipped.
 import { isGeneratedPath } from '../../shared/files/fileHeuristics.js';
 import { isTestPath, TEST_DIRS } from './fileMetrics.js';
 
@@ -213,4 +230,50 @@ export function mapTestsToSources({ files, importEdges = [] }) {
   for (const f of files) result.set(f.path, isSourceFile(f) ? 0 : null);
   for (const l of testSourceLinks({ files, importEdges })) result.set(l.sourcePath, 1);
   return result;
+}
+
+const RUBY_EXAMPLE = /^\s*(it|specify|example|test)(?:\s*\(\s*|\s+)(["'])((?:\\.|(?!\2)[^\\\n])*)\2/;
+const RUBY_ANONYMOUS_EXAMPLE = /^\s*(it|specify|example)\s*(?:\{|do\b)/;
+const RUBY_TEST_METHOD = /^\s*def\s+(test_\w*[?!]?)/;
+const RUBY_HEREDOC = /<<([~-]?)(["'`]?)([A-Za-z_]\w*)\2/g;
+
+/**
+ * The Ruby test definitions in a test file's text, in source order (see the
+ * header): `{ line, label }` for an it / specify / example / test block
+ * (label the call and its description as written, or the bare call for an
+ * anonymous example), `{ line, label, method }` for a `def test_*` method.
+ *
+ * @param {string|null} text
+ * @returns {Array<{line: number, label: string, method?: string}>}
+ */
+export function rubyTestDefinitions(text) {
+  if (typeof text !== 'string') return [];
+  const out = [];
+  const heredocs = []; // pending heredoc terminators, in order: { tag, indented }
+  let inDoc = false;
+  text.split('\n').forEach((raw, i) => {
+    const line = raw.replace(/\r$/, '');
+    if (heredocs.length > 0) {
+      const { tag, indented } = heredocs[0];
+      if ((indented ? line.trim() : line) === tag) heredocs.shift();
+      return;
+    }
+    if (inDoc) {
+      if (/^=end\b/.test(line)) inDoc = false;
+      return;
+    }
+    if (/^=begin\b/.test(line)) {
+      inDoc = true;
+      return;
+    }
+    if (/^\s*#/.test(line)) return;
+    const method = RUBY_TEST_METHOD.exec(line);
+    const example = method ? null : RUBY_EXAMPLE.exec(line);
+    const anonymous = method || example ? null : RUBY_ANONYMOUS_EXAMPLE.exec(line);
+    if (method) out.push({ line: i + 1, label: method[1], method: method[1] });
+    else if (example) out.push({ line: i + 1, label: `${example[1]} ${example[2]}${example[3]}${example[2]}` });
+    else if (anonymous) out.push({ line: i + 1, label: anonymous[1] });
+    for (const m of line.matchAll(RUBY_HEREDOC)) heredocs.push({ tag: m[3], indented: m[1] !== '' });
+  });
+  return out;
 }

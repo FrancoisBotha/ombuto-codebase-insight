@@ -119,6 +119,8 @@ export const ENTRY_DIRS = Object.freeze({
   plugins: 'Nuxt plugin',
   api: 'API route / serverless function',
   cmd: 'Go command',
+  bin: 'executable script',
+  exe: 'executable script',
   scripts: 'script run directly',
   script: 'script run directly',
   tools: 'script run directly',

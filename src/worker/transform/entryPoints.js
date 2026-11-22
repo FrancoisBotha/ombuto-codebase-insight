@@ -12,7 +12,12 @@
 //                    extensions, index files). An entry file no commit file
 //                    matches is dropped and counted in
 //                    stats.unresolvedPackageEntries. The handler is the
-//                    file's top-level code.
+//                    file's top-level code. ruby_bin rows on a *.gemspec
+//                    blob (RUBY-007) name `<bindir>/<name>` relative to the
+//                    gemspec's folder, matched exactly; one the commit lacks
+//                    is counted in unresolvedPackageEntries too, and one
+//                    whose file has its own ruby_bin row (a bin/ or exe/
+//                    script) is dropped, so each executable is one entry.
 //   raw_route        HTTP routes (kind http_route, rule = the framework,
 //                    label `METHOD /path`). A route whose handler_symbol_id
 //                    is NULL gets the symbol its handler_text names in the
@@ -32,7 +37,13 @@
 //                    not entry points), rule test_function; a JS / TS test
 //                    file (its tests are anonymous it / test callbacks, which
 //                    have no symbol) or a test file with no such function is
-//                    one file-level entry point, rule test_file. Tests are
+//                    one file-level entry point, rule test_file. A Ruby
+//                    test file's test_function entries are its test
+//                    definitions instead (testMapping.js
+//                    rubyTestDefinitions, from the blob's text): it /
+//                    specify / example / test "..." blocks (no symbol; label
+//                    the call as written) and def test_* methods (their
+//                    symbol), so setup and helper methods are not tests. Tests are
 //                    counted apart from production entry points everywhere.
 //   public_api       the fallback for libraries and anything the rules miss
 //                    (rule exported_no_caller): an exported function or
@@ -51,7 +62,8 @@
 //   `<kind>:<path>#<symbol qualified name>`, `<module>` as the name for a
 //   file's top-level code, or `<kind>:<path>:<line>` when there is no symbol;
 //   HTTP routes add ` <METHOD> <route path>` (one handler can serve several
-//   routes). Symbol ids and row order never enter it. Two different entry
+//   routes), and Rake tasks ` <task name>` (every task in a Rakefile has
+//   the file's top-level code as its handler). Symbol ids and row order never enter it. Two different entry
 //   points with the same id (overloads sharing a qualified name) are told
 //   apart with `@L<line>`; the same entry point found twice (two package.json
 //   files naming one file, two user entries naming one symbol) is one row.
@@ -70,6 +82,7 @@
 import { isGeneratedPath } from '../../shared/files/fileHeuristics.js';
 import { splitUserEntryPoint } from '../../shared/files/userEntryPoints.js';
 import { javascriptResolver } from './imports/javascript.js';
+import { rubyTestDefinitions } from './testMapping.js';
 
 /** Most public_api entry points kept per commit (epic 27: tune after measuring a large library). */
 export const PUBLIC_API_CAP = 500;
@@ -81,6 +94,7 @@ export const ENTRY_SOURCES = Object.freeze(['raw_entry_point', 'raw_route', 'use
 
 const PACKAGE_RULES = new Set(['package_main', 'package_bin', 'package_exports', 'electron_main']);
 const JS_LANGUAGES = new Set(['javascript', 'typescript', 'tsx']);
+const GEMSPEC = /\.gemspec$/;
 const FUNCTION_KINDS = new Set(['function', 'method']);
 const NAME_LIKE = /^[A-Za-z_$][\w$]*(?:(?:\.|::)[A-Za-z_$][\w$]*)*$/;
 
@@ -116,6 +130,7 @@ const qualifiedNameOf = (s) => s.qualifiedName || s.name;
  * @param {string[]} [input.userEntryPoints]  normalised `path` / `path#symbol` entries
  * @param {(path: string) => boolean} [input.isExcludedPath]  the run's exclusions (Epic 15)
  * @param {number} [input.publicApiCap]
+ * @param {(blobSha: string) => string|null} [input.readText]  a blob's text (read for Ruby test files only)
  */
 export function computeEntryPoints({
   files = [],
@@ -127,6 +142,7 @@ export function computeEntryPoints({
   userEntryPoints = [],
   isExcludedPath = () => false,
   publicApiCap = PUBLIC_API_CAP,
+  readText = () => null,
 }) {
   const isExcluded = (p) => isGeneratedPath(p) || Boolean(isExcludedPath(p));
   const generatedPaths = new Set(files.filter((f) => f.isGenerated).map((f) => f.path));
@@ -255,6 +271,20 @@ export function computeEntryPoints({
   for (const f of live) {
     const rows = [...(mainsByBlob.get(f.blobSha) ?? [])].sort((a, b) => a.line - b.line || cmp(a.rule, b.rule) || cmp(a.handlerText, b.handlerText));
     for (const m of rows) {
+      if (m.rule === 'ruby_bin' && GEMSPEC.test(f.path)) {
+        // A gemspec executable: `<bindir>/<name>` relative to the gemspec's folder.
+        const dir = f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/') + 1) : '';
+        const target = `${dir}${m.handlerText}`;
+        const targetFile = fileByPath.get(target);
+        if (!targetFile) {
+          stats.unresolvedPackageEntries++;
+          continue;
+        }
+        // The executable's own ruby_bin row (a bin/ or exe/ file) already makes it an entry point.
+        if ((mainsByBlob.get(targetFile.blobSha) ?? []).some((r) => r.rule === 'ruby_bin')) continue;
+        add({ source: 'raw_entry_point', kind: m.kind, rule: m.rule, label: m.label, path: target, line: 1, symbolId: null, symbolName: MODULE_HANDLER });
+        continue;
+      }
       if (PACKAGE_RULES.has(m.rule)) {
         const target = javascriptResolver.resolve({ specifier: `./${m.handlerText}` }, f.path, resolverCtx).targets[0] ?? null;
         if (!target || !fileByPath.has(target)) {
@@ -275,6 +305,8 @@ export function computeEntryPoints({
         line: m.line,
         symbolId: ownSym ? ownSym.id : null,
         symbolName: ownSym ? qualifiedNameOf(ownSym) : m.handlerText || null,
+        // Rake tasks share their file's top-level handler; the task name tells them apart.
+        suffix: m.rule === 'rake_task' ? m.label : null,
       });
     }
   }
@@ -340,6 +372,20 @@ export function computeEntryPoints({
   // 4. test: test functions, or the test file.
   for (const f of live) {
     if (!f.isTest) continue;
+    if (f.language === 'ruby') {
+      const own = symbolsByBlob.get(f.blobSha) ?? [];
+      const defs = rubyTestDefinitions(readText(f.blobSha));
+      let added = 0;
+      for (const d of defs) {
+        const s = d.method ? own.find((x) => FUNCTION_KINDS.has(x.kind) && x.name === d.method && x.startLine === d.line) ?? null : null;
+        const name = s ? qualifiedNameOf(s) : null;
+        const id = add({ source: 'test', kind: 'test', rule: 'test_function', label: name ?? d.label, path: f.path, line: d.line, symbolId: s ? s.id : null, symbolName: name });
+        if (id !== null) added++;
+      }
+      if (added > 0) continue;
+      add({ source: 'test', kind: 'test', rule: 'test_file', label: f.path, path: f.path, line: 1, symbolId: null, symbolName: MODULE_HANDLER });
+      continue;
+    }
     const fns = JS_LANGUAGES.has(f.language)
       ? []
       : (symbolsByBlob.get(f.blobSha) ?? []).filter((s) => FUNCTION_KINDS.has(s.kind) && !anyCallers.has(s.id));
@@ -463,5 +509,7 @@ export function loadEntryPoints(db, { commitSha, userEntryPoints = [], isExclude
   const importEdges = db
     .prepare('SELECT from_path AS fromPath, to_path AS toPath FROM metric_import_edge WHERE commit_sha = ?')
     .all(commitSha);
-  return computeEntryPoints({ files, symbols, mains, routes, callEdges, importEdges, userEntryPoints, isExcludedPath, publicApiCap });
+  const contentOf = db.prepare('SELECT content FROM raw_blob_content WHERE blob_sha = ?');
+  const readText = (blobSha) => contentOf.get(blobSha)?.content ?? null;
+  return computeEntryPoints({ files, symbols, mains, routes, callEdges, importEdges, userEntryPoints, isExcludedPath, publicApiCap, readText });
 }

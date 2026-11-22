@@ -127,6 +127,7 @@ describe('Ruby imports on the plain gem fixture', () => {
   it('Transform writes the file edges; gem requires produce none', () => {
     expect(run().status).toBe('done');
     expect(edges()).toEqual([
+      ['bin/acme_billing', 'lib/acme_billing/cli.rb', 1], // the gem's executable (RUBY-007)
       ['lib/acme_billing.rb', 'generated/acme_billing/schema.rb', 1],
       ['lib/acme_billing.rb', 'lib/acme_billing/invoice.rb', 1],
       ['lib/acme_billing.rb', 'lib/acme_billing/version.rb', 1],
@@ -145,6 +146,7 @@ describe('Ruby imports on the plain gem fixture', () => {
     const pairs = graph.edges.map((e) => [e.from, e.to, e.inCycle]);
     expect(pairs).toEqual(
       expect.arrayContaining([
+        ['bin', 'lib/acme_billing', false],
         ['lib', 'generated/acme_billing', false],
         ['lib', 'lib/acme_billing', true],
         ['lib/acme_billing', 'lib', true],
@@ -152,7 +154,7 @@ describe('Ruby imports on the plain gem fixture', () => {
         ['spec/acme_billing', 'spec', false],
       ]),
     );
-    expect(pairs).toHaveLength(5);
+    expect(pairs).toHaveLength(6);
     expect(graph.cycles).toEqual([{ cycleId: expect.any(Number), moduleCount: 2, edgeCount: 2 }]);
     const cycleOf = new Map(graph.modules.map((m) => [m.path, m.cycleId]));
     expect(cycleOf.get('lib')).toBe(graph.cycles[0].cycleId);

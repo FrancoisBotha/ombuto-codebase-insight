@@ -104,6 +104,7 @@ export const LANGUAGE_BY_EXTENSION = Object.freeze({
   '.kts': 'kotlin',
   '.scala': 'scala',
   '.rb': 'ruby',
+  '.rake': 'ruby',
   '.php': 'php',
   '.swift': 'swift',
   '.m': 'objective_c',

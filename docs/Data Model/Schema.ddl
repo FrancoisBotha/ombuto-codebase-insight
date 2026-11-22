@@ -249,13 +249,19 @@ CREATE INDEX ix_raw_route_handler ON raw_route(handler_symbol_id);
 -- points at the function holding it, which owns its calls; a handler that
 -- does not resolve in the file keeps its reference in handler_text. A
 -- BullMQ worker whose processor is inline or a separate file also has a
--- NULL handler. Rules
+-- NULL handler. Ruby (RUBY-007): ruby_main is a top-level
+-- `if __FILE__ == $0` / `$PROGRAM_NAME` block and ruby_bin a bin/ or exe/
+-- script, both with a synthetic `__main__` symbol; a gemspec's executables
+-- are ruby_bin rows on the gemspec blob, handler_text `<bindir>/<name>`
+-- resolved by Transform. rake_task (Rakefile, *.rake; label the full task
+-- name, `db:migrate`) and thor (desc + public method of a Thor subclass)
+-- are cli_command rows. Rules
 -- per language in src/worker/parse/entryPoints/.
 CREATE TABLE raw_entry_point (
     id              INTEGER PRIMARY KEY,
     blob_sha        TEXT NOT NULL REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,
     kind            TEXT NOT NULL,          -- main | http_route | cli_command | job | message | ipc | event | public_api | test | user
-    rule            TEXT NOT NULL,          -- go_main | rust_main | java_main | csharp_main | csharp_top_level | python_main_block | python_main_module | package_main | package_bin | package_exports | electron_main | commander | yargs | click | typer | argparse | cobra | clap | picocli | system_commandline | spring_scheduled | spring_kafka_listener | spring_rabbit_listener | spring_jms_listener | celery_task | nestjs_cron | nestjs_interval | nestjs_message_pattern | nestjs_event_pattern | bullmq_worker | dotnet_background_service | dotnet_hosted_service
+    rule            TEXT NOT NULL,          -- go_main | rust_main | java_main | csharp_main | csharp_top_level | python_main_block | python_main_module | package_main | package_bin | package_exports | electron_main | commander | yargs | click | typer | argparse | cobra | clap | picocli | system_commandline | spring_scheduled | spring_kafka_listener | spring_rabbit_listener | spring_jms_listener | celery_task | nestjs_cron | nestjs_interval | nestjs_message_pattern | nestjs_event_pattern | bullmq_worker | dotnet_background_service | dotnet_hosted_service | ruby_main | ruby_bin | rake_task | thor
     label           TEXT NOT NULL,          -- shown in the UI (`func main`, `App.main`, `bin tool`, `Electron main`, a CLI command name, `kafka: orders`, a BullMQ queue name)
     handler_symbol_id INTEGER REFERENCES raw_symbol(id) ON DELETE SET NULL,  -- NULL = top-level code with no caller symbol (import-level fallback)
     handler_text    TEXT NOT NULL,          -- handler's qualified name, `<module>` for the blob's own top level, the package.json entry file, or an unresolved CLI handler as written

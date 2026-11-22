@@ -121,7 +121,16 @@ import { IMPORT_EXTRACTORS } from '../parse/imports/index.js';
 import { extractSqlDdl } from '../parse/sqlDdl.js';
 import { extractInfra } from '../parse/infra.js';
 import { OPENAPI_MAX_BYTES, extractOpenApi } from '../parse/openapi.js';
-import { extractPackageJsonEntryPoints } from '../parse/entryPoints/index.js';
+import { extractPackageJsonEntryPoints, extractGemspecEntryPoints } from '../parse/entryPoints/index.js';
+
+const RUBY_SHEBANG = /^#!.*\bruby\b/;
+
+/** 'ruby' for content whose first line is a ruby shebang (`#!/usr/bin/env ruby`), else null. */
+function shebangLanguage(content) {
+  if (content.length < 2 || content[0] !== 0x23 || content[1] !== 0x21) return null;
+  const head = content.subarray(0, 256).toString('utf8').split('\n')[0];
+  return RUBY_SHEBANG.test(head) ? 'ruby' : null;
+}
 
 /** Summed blob size per `cat-file --batch` call. Bounds memory on large repos. */
 export const DEFAULT_BATCH_BYTES = 32 * 1024 * 1024;
@@ -690,7 +699,9 @@ export function runExtractFiles(ctx, deps = {}) {
       const isBinary = isBinaryContent(content);
       // Language and generated flag come from the paths; take the first path
       // with a known language so a blob shared by foo.js and foo.txt is javascript.
-      const language = isBinary ? null : b.paths.map(languageForPath).find((l) => l !== null) ?? null;
+      // A file no path gives a language is Ruby when its shebang runs ruby
+      // (extensionless bin/ and exe/ scripts, RUBY-007).
+      const language = isBinary ? null : b.paths.map(languageForPath).find((l) => l !== null) ?? shebangLanguage(content);
       const isGen = b.paths.some((p) => isGenerated({ path: p, content, isBinary }));
       const text = isBinary ? null : content.toString('utf8');
       const keptFingerprints = q.countFingerprints.get(b.sha).n;
@@ -715,7 +726,10 @@ export function runExtractFiles(ctx, deps = {}) {
         rows++;
       }
       // A package.json names its entry files (rows on the package.json blob); a vendored one names none.
-      const packageEntries = isGen ? [] : extractPackageJsonEntryPoints({ text, paths: b.paths });
+      // A gemspec names its executables the same way (rows on the gemspec blob, RUBY-007).
+      const packageEntries = isGen
+        ? []
+        : [...extractPackageJsonEntryPoints({ text, paths: b.paths }), ...extractGemspecEntryPoints({ text, paths: b.paths })];
       const entryPoints = [...(parsed.entryPoints ?? []), ...packageEntries];
       rows += writeSymbols(b.sha, parsed.symbols, parsed.routes ?? [], entryPoints);
       rows += writeStateMachines(b.sha, parsed.stateMachines ?? []);

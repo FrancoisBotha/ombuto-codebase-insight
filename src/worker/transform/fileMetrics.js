@@ -172,7 +172,7 @@ export const TEST_DIRS = Object.freeze([
 const TEST_NAME_PATTERNS = Object.freeze([
   /\.(test|spec|cy)\.[^.]+$/i, // foo.test.js, foo.spec.ts, login.cy.ts
   /_(test|spec)\.[^.]+$/i, // foo_test.go, foo_test.py, foo_spec.rb
-  /^test_[^.]+\.py$/i, // test_foo.py
+  /^test_[^.]+\.(py|rb)$/i, // test_foo.py, test_foo.rb (Minitest)
   /^conftest\.py$/i,
   /Tests?\.(java|cs|kt|scala|groovy)$/, // FooTest.java, FooTests.cs
   /^Test[A-Z][^.]*\.(java|kt|scala|groovy)$/, // TestFoo.java (JUnit 3 style)
