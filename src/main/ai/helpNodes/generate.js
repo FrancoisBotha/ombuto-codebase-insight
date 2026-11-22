@@ -6,6 +6,7 @@
 // provider's result carries the guard_log id of the request.
 import { ProviderError } from '../providers/provider.js';
 import { emit, emitStep, helpContext } from './context.js';
+import { ANSWER_RESERVE_TOKENS } from '../snippetBudget.js';
 
 async function loadIfNeeded(provider, state, config) {
   if (typeof provider.needsLoad !== 'function' || typeof provider.load !== 'function') return;
@@ -27,7 +28,7 @@ export async function generateNode(state, config) {
     await loadIfNeeded(provider, state, config);
     if (signal?.aborted) return { cancelled: true };
     if (attempt === 1) emitStep(config, 'generate', state);
-    const stream = provider.generate({ messages: state.messages, stream: true, signal });
+    const stream = provider.generate({ messages: state.messages, stream: true, signal, maxTokens: ANSWER_RESERVE_TOKENS });
     for await (const token of stream) {
       text += token;
       emit(config, { type: 'token', token, attempt });

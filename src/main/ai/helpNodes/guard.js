@@ -9,6 +9,7 @@
 import { assertProvider } from '../providers/provider.js';
 import { isGuardedProvider } from '../guard/guardedSend.js';
 import { HELP_REQUEST_KIND, HelpError, emitStep, helpContext } from './context.js';
+import { helpPromptBudget, buildBudgetedHelpMessages } from './budget.js';
 
 export async function guardNode(state, config) {
   emitStep(config, 'guard', state);
@@ -22,5 +23,8 @@ export async function guardNode(state, config) {
     throw new HelpError('A remote provider can only be used through the outbound guard.', 'guard_required');
   }
   ctx.run.provider = provider;
-  return { provider: described.provider, model: described.model, guarded };
+  if (provider.needsLoad?.()) emitStep(config, 'loadModel', state);
+  const tokenBudget = await helpPromptBudget(provider);
+  const { messages, glossary, helpText } = buildBudgetedHelpMessages(state, tokenBudget);
+  return { provider: described.provider, model: described.model, guarded, messages, glossary, helpText, tokenBudget };
 }

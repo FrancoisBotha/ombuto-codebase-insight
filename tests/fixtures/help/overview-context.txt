@@ -1,0 +1,37 @@
+Screen: Overview
+
+## Summary
+Health score: 79.1/100 (FAIR), provisional weights
+Files 341, lines of code 81881, contributors 1 (1 active), commits 222, age 70 days, import cycles 0
+Languages: python 41%, javascript 23%, vue 13%, yaml 9%, json 7%, markdown 5%, css 0%, sql 0%
+Tests: 89 test files for 149 source files, 73 untested
+
+## Sub-scores
+- Complexity: 98/100
+- Churn concentration: 53/100
+- Ownership / bus factor: not analysed
+- Structure: 100/100
+- Quality: 35/100
+- Dependencies: 89/100
+- Secrets: 100/100
+
+## Key risks
+- [critical] Complex code in .jeffcode/src/src/main/scheduler.js: Most complex function has cyclomatic complexity 362 (very high); total complexity 921 across 54 functions.
+- [critical] Complex code in .jeffcode/src/src/main/coreCallbacks.js: Most complex function has cyclomatic complexity 99 (very high); total complexity 202 across 6 functions.
+- [critical] Complex code in .jeffcode/src/main.js: Most complex function has cyclomatic complexity 87 (very high); total complexity 264 across 40 functions.
+- [critical] Complex code in .jeffcode/src/src/renderer/utils/dropbox.js: Most complex function has cyclomatic complexity 78 (very high); total complexity 221 across 23 functions.
+- [warning] 134 duplicated lines in .jeffcode/src/test/ad-hoc-ticket-runtime.test.js and 17 other files: The same 134 lines of code appear in 175 places (23316 redundant lines): .jeffcode/src/test/ad-hoc-ticket-runtime.test.js:78-81, .jeffcode/src/test/ad-hoc-tick…
+- [warning] 107 duplicated lines in docs/design/mockup_generator.py and 30 other files: The same 107 lines of code appear in 190 places (20223 redundant lines): docs/design/mockup_generator.py:108-127, docs/design/mockup_generator.py:136-150, docs…
+- [warning] 134 duplicated lines in tests/test_account_dao.py and 11 other files: The same 134 lines of code appear in 58 places (7638 redundant lines): tests/test_account_dao.py:37-170, tests/test_account_dao.py:209-217, tests/test_account_…
+- [warning] Untested hotspot: src/jefffinance/ui/pages/transactions_page.py: Ranked #2 of 337 hotspots (29 commits, total complexity 236), but no test file maps to it by name or imports it.
+- [warning] 73 duplicated lines in tests/test_about_page.py and 10 other files: The same 73 lines of code appear in 38 places (2701 redundant lines): tests/test_about_page.py:21-33, tests/test_about_page.py:66-75, tests/test_ai_assistant_p…
+- [warning] 57 duplicated lines in src/jefffinance/db/dao/__init__.py and 33 other files: The same 57 lines of code appear in 39 places (2166 redundant lines): src/jefffinance/db/dao/__init__.py:1-13, src/jefffinance/main.py:19-25, src/jefffinance/s…
+
+## Top hotspots
+337 ranked files
+- 1. .jeffcode/src/src/main/scheduler.js: score 9210, churn 10 commits, complexity 921, bus factor 1, owner Jeff 4k
+- 2. src/jefffinance/ui/pages/transactions_page.py: score 6844, churn 29 commits, complexity 236, bus factor 1, owner Jeff 4k
+- 3. src/jefffinance/ui/main_window.py: score 5805, churn 45 commits, complexity 129, bus factor 1, owner Jeff 4k
+- 4. src/jefffinance/ui/pages/bank_browser_page.py: score 4917, churn 33 commits, complexity 149, bus factor 1, owner Jeff 4k
+- 5. src/jefffinance/ui/pages/budgets_page.py: score 3320, churn 20 commits, complexity 166, bus factor 1, owner Jeff 4k
+- 6. .jeffcode/src/main.js: score 3168, churn 12 commits, complexity 264, bus factor 1, owner Jeff 4k

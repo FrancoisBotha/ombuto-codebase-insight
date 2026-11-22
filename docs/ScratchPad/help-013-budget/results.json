@@ -1,0 +1,41 @@
+{
+  "ollama": {
+    "hotspots": {
+      "question": "why is the top file first?",
+      "status": "done",
+      "eyebrow": "AI ANSWER\n· Local · Ollama · gpt-oss:20b",
+      "text": "It appears first because it has the highest score for the metric you’re looking at (the default Churn × Complexity hotspot score). The screen lists files ranked by that metric, so the file with the highest value shows up at the top.",
+      "sources": [
+        "this screen's help",
+        "screen data"
+      ]
+    },
+    "overview": {
+      "question": "which sub-score is the lowest?",
+      "status": "done",
+      "eyebrow": "AI ANSWER\n· Local · Ollama · gpt-oss:20b",
+      "text": "The lowest sub‑score is Quality (35/100).",
+      "sources": [
+        "screen data"
+      ]
+    },
+    "overviewContextChars": 3394
+  },
+  "embedded": {
+    "hotspots": {
+      "question": "why is the top file first?",
+      "status": "done",
+      "eyebrow": "AI ANSWER\n· Local · Embedded · Qwen2.5-Coder 3B Instruct (Q4_K_M)",
+      "text": "I can't answer that from this screen's help or data.",
+      "sources": []
+    },
+    "overview": {
+      "question": "which sub-score is the lowest?",
+      "status": "done",
+      "eyebrow": "AI ANSWER\n· Local · Embedded · Qwen2.5-Coder 3B Instruct (Q4_K_M)",
+      "text": "The lowest sub-score is Ownership / bus factor, which is not analysed.",
+      "sources": []
+    },
+    "overviewContextChars": 3394
+  }
+}

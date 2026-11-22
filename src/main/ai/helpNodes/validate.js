@@ -2,15 +2,18 @@
 // source markers in the answer and keeps only those that point at material the
 // prompt carried: [help] (when the screen has help text), [glossary:<id>] (an
 // entry for this screen) and [screen data] (when the screen had context). An
-// answer with no valid marker gets exactly one retry: the answer and a
-// correction go back to the model and the graph returns to generate. An
+// answer with no valid marker gets exactly one retry: the answer (when it fits
+// the budget) and a correction go back to the model and the graph returns to generate. An
 // answer that says it can't answer from the material is valid without a
 // marker. After the retry, an answer still citing nothing is returned marked
 // unverified, with no sources.
 import { buildRetryMessage } from './prompt.js';
+import { estimatePromptTokens, PROMPT_FRAMING_TOKENS } from '../snippetBudget.js';
 import { MAX_HELP_ATTEMPTS, emit, emitStep } from './context.js';
 
-const MARKER_RE = /\[\s*(help|screen data|glossary:\s*([a-z][a-z0-9_]*))\s*\]/gi;
+// HELP-013: gpt-oss on Ollama sometimes cites with its native fullwidth
+// brackets (【screen data】); those count as the same markers.
+const MARKER_RE = /[\[【]\s*(help|screen data|glossary:\s*([a-z][a-z0-9_]*))\s*[\]】]/gi;
 const CANNOT_RE = /\b(?:can(?:'|’)?t|cannot|can not|unable to)\s+answer\b/i;
 
 /**
@@ -55,6 +58,20 @@ export function afterValidate(state) {
   return state.retryReason ? 'generate' : 'end';
 }
 
+/**
+ * The retry prompt (HELP-013). The builder reserved the correction in the
+ * budget. The ungrounded answer goes back too when it still fits the token
+ * budget, so the model can add markers to its own answer (a small model given
+ * only the correction treats it as a new question and gives up). A reply too
+ * large for the budget is left out rather than overflowing the context.
+ */
+export function retryMessages(messages, reply, tokenBudget) {
+  const correction = { role: 'user', content: buildRetryMessage() };
+  const withReply = [...messages, { role: 'assistant', content: reply }, correction];
+  const fits = !Number.isFinite(tokenBudget) || estimatePromptTokens(withReply) + PROMPT_FRAMING_TOKENS <= tokenBudget;
+  return fits ? withReply : [...messages, correction];
+}
+
 export async function validateNode(state, config) {
   const attempt = state.attempt ?? 1;
   if (attempt === 1) emitStep(config, 'validate', state);
@@ -83,7 +100,7 @@ export async function validateNode(state, config) {
     return {
       attempt: attempt + 1,
       retryReason: reason,
-      messages: [...state.messages, { role: 'assistant', content: reply }, { role: 'user', content: buildRetryMessage() }],
+      messages: retryMessages(state.messages, reply, state.tokenBudget),
     };
   }
   return done({ unverified: true });

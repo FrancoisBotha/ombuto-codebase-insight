@@ -65,6 +65,7 @@ function compile({ Annotation, StateGraph, START, END }) {
     glossary: last(),
     screenData: last(),
     messages: last(),
+    tokenBudget: last(),
     attempt: last(),
     reply: last(),
     retryReason: last(),
