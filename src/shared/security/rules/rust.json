@@ -1,0 +1,194 @@
+{
+  "$schema": "../catalogue.schema.json",
+  "catalogue": "rust",
+  "version": 1,
+  "languages": [
+    "rust"
+  ],
+  "sources": [
+    {
+      "id": "actix-http-request",
+      "framework": "actix-web",
+      "kind": "member",
+      "patterns": [
+        "req.match_info",
+        "req.query_string",
+        "req.uri"
+      ]
+    }
+  ],
+  "sanitisers": [
+    {
+      "id": "shell-escape",
+      "name": "shell_escape::escape",
+      "cwe": [
+        "CWE-78"
+      ]
+    },
+    {
+      "id": "shlex-try-quote",
+      "name": "shlex::try_quote",
+      "cwe": [
+        "CWE-78"
+      ]
+    },
+    {
+      "id": "parse-number",
+      "name": "parse"
+    }
+  ],
+  "rules": [
+    {
+      "id": "rs-unsafe-memory",
+      "language": "rust",
+      "title": "Memory-unsafe operation in unsafe code",
+      "cwe": [
+        "CWE-676",
+        "CWE-119"
+      ],
+      "owasp": "A04",
+      "severity": "medium",
+      "baseConfidence": "low",
+      "matcher": {
+        "kind": "query",
+        "textHint": "unsafe",
+        "query": "(call_expression function: [(identifier) (scoped_identifier)] @f (#match? @f \"(^|::)(transmute|transmute_copy|from_raw_parts|from_raw_parts_mut|from_utf8_unchecked|from_utf8_unchecked_mut|zeroed|uninitialized|from_raw)$\")) @hit\n(call_expression function: (field_expression field: (field_identifier) @m) (#match? @m \"^(set_len|get_unchecked|get_unchecked_mut|assume_init|unwrap_unchecked)$\")) @hit"
+      },
+      "reachPromotes": false,
+      "message": "Inside unsafe code, transmute, raw-pointer slices, unchecked UTF-8 or indexing, set_len and uninitialised memory skip the checks that keep memory safe. A wrong length or type here is memory corruption.",
+      "fix": "Use the safe API (slice indexing, str::from_utf8, Vec::resize, MaybeUninit written before it is read, bytemuck for casts), or document and test the invariant the unsafe call relies on.",
+      "source": "original (Rust standard library safety documentation and the Rustonomicon)",
+      "licence": "original",
+      "notes": "Reports specific dangerous operations, not every unsafe block: the epic 7 rust/unsafe smell already flags each block (see smellOverlap)."
+    },
+    {
+      "id": "rs-command-shell",
+      "language": "rust",
+      "title": "Command runs a shell with a variable command",
+      "cwe": [
+        "CWE-78"
+      ],
+      "owasp": "A03",
+      "severity": "high",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "query",
+        "textHint": "Command",
+        "query": "(call_expression function: (field_expression value: (call_expression function: (field_expression value: (call_expression function: (scoped_identifier path: (_) @t name: (identifier) @n) arguments: (arguments . (string_literal) @sh .)) field: (field_identifier) @a1) arguments: (arguments . (string_literal) @flag .)) field: (field_identifier) @a2) arguments: (arguments . (_) @arg .) (#match? @t \"(^|::)Command$\") (#eq? @n \"new\") (#match? @sh \"^\\\"((/usr)?/bin/)?(sh|bash|zsh|dash|ksh|cmd|cmd\\\\.exe|powershell|powershell\\\\.exe|pwsh)\\\"$\") (#eq? @a1 \"arg\") (#match? @flag \"^\\\"(-c|/c|/C|-Command)\\\"$\") (#eq? @a2 \"arg\")) @hit\n(call_expression function: (field_expression value: (call_expression function: (scoped_identifier path: (_) @t name: (identifier) @n) arguments: (arguments . (string_literal) @sh .)) field: (field_identifier) @a) arguments: (arguments . (_) @arg .) (#match? @t \"(^|::)Command$\") (#eq? @n \"new\") (#match? @sh \"^\\\"((/usr)?/bin/)?(sh|bash|zsh|dash|ksh|cmd|cmd\\\\.exe|powershell|powershell\\\\.exe|pwsh)\\\"$\") (#eq? @a \"args\") (#match? @arg \"^&?(vec!)?\\\\[\\\\s*\\\"(-c|/c|/C|-Command)\\\"\")) @hit",
+        "argumentCapture": "arg",
+        "predicate": [
+          "nonliteral",
+          "interpolated",
+          "source"
+        ]
+      },
+      "message": "Command::new(\"sh\").arg(\"-c\") hands the command line to a shell. A variable in it can add its own commands.",
+      "fix": "Run the program directly and pass each value with .arg(): Command::new(\"git\").arg(\"log\").arg(reference). Validate values against an allow-list.",
+      "source": "gosec G204 (subprocess launched with variable; idea ported to std::process::Command)",
+      "licence": "Apache-2.0"
+    },
+    {
+      "id": "rs-sql-format",
+      "language": "rust",
+      "title": "SQL built with format!",
+      "cwe": [
+        "CWE-89"
+      ],
+      "owasp": "A03",
+      "severity": "high",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "execute",
+          "query",
+          "query_as",
+          "query_scalar",
+          "query_row",
+          "query_map",
+          "query_one",
+          "query_opt",
+          "prepare",
+          "prepare_cached",
+          "batch_execute",
+          "simple_query",
+          "sql_query",
+          "raw_sql"
+        ],
+        "argument": {
+          "index": 0,
+          "predicate": [
+            "interpolated",
+            "source"
+          ],
+          "textPattern": "\\b(select\\s[\\s\\S]*\\sfrom|insert\\s+into|update\\s[\\s\\S]*\\sset|delete\\s+from|drop\\s+table|where\\s)"
+        }
+      },
+      "message": "An SQL statement is assembled with format! or +. Any value pasted in can change what the statement does.",
+      "fix": "Keep the SQL constant and bind the values: sqlx::query(\"... WHERE id = $1\").bind(id), or conn.execute(\"... WHERE id = ?1\", params![id]).",
+      "source": "gosec G201/G202 (SQL string formatting; idea ported to Rust format!)",
+      "licence": "Apache-2.0"
+    },
+    {
+      "id": "rs-tls-disabled",
+      "language": "rust",
+      "title": "TLS certificate verification turned off",
+      "cwe": [
+        "CWE-295"
+      ],
+      "owasp": "A07",
+      "severity": "high",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "query",
+        "textHint": "danger_accept_invalid_|set_verify",
+        "capture": "f",
+        "query": "(call_expression function: (field_expression field: (field_identifier) @f) arguments: (arguments . (boolean_literal) @v .) (#match? @f \"^danger_accept_invalid_(certs|hostnames)$\") (#eq? @v \"true\")) @hit\n(call_expression function: (field_expression field: (field_identifier) @f) arguments: (arguments . (scoped_identifier name: (identifier) @n) .) (#eq? @f \"set_verify\") (#eq? @n \"NONE\")) @hit"
+      },
+      "message": "Certificate or host name checks are switched off, so anyone on the network path can read or change the traffic.",
+      "fix": "Leave verification on. For a private CA, add its certificate with add_root_certificate (reqwest, native-tls) or to the rustls root store.",
+      "source": "gosec G402 (TLS verification disabled; idea ported to reqwest, native-tls and openssl)",
+      "licence": "Apache-2.0"
+    },
+    {
+      "id": "rs-weak-hash",
+      "language": "rust",
+      "title": "MD5, MD4 or SHA-1 hash",
+      "cwe": [
+        "CWE-327",
+        "CWE-328"
+      ],
+      "owasp": "A02",
+      "severity": "medium",
+      "baseConfidence": "low",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "compute",
+          "new",
+          "digest"
+        ],
+        "receiver": [
+          "md5",
+          "Md5",
+          "md5::Md5",
+          "Md4",
+          "md4::Md4",
+          "Sha1",
+          "sha1::Sha1"
+        ]
+      },
+      "message": "MD5, MD4 and SHA-1 are broken for security use: collisions can be made, and they are too fast for passwords.",
+      "fix": "Use SHA-256 or better (the sha2 crate) for integrity, and argon2 or bcrypt for passwords.",
+      "source": "gosec G401 (weak hash; idea ported to the md5, md4 and sha1 crates)",
+      "licence": "Apache-2.0"
+    }
+  ],
+  "smellOverlap": [
+    {
+      "smell": "rust/unsafe",
+      "decision": "keep",
+      "reason": "The smell keeps flagging every unsafe block. The security rule rs-unsafe-memory reports only specific dangerous operations (transmute, raw-pointer slices, unchecked conversions), never a bare unsafe block, so nothing is reported twice."
+    }
+  ]
+}

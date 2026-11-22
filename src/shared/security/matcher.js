@@ -40,12 +40,17 @@
 // or callee names, or a query's `textHint`), so most files run few rules;
 // calls are collected with one native tree-sitter query instead of a JS walk.
 //
-// JS family (javascript, typescript, tsx) and Python only; other languages
-// get their node vocabulary when their rule files land (epic 29 ticket 4).
+// JS family (javascript, typescript, tsx), Python, Go and Rust (SECF-006);
+// other languages get their node vocabulary when their rule files land (epic
+// 29 ticket 4). Go: imports give each package its local name (`exec` →
+// `os/exec`), `fmt.Sprintf` and `+` build strings, and `:=`, `=`, `var` and
+// `const` bind names. Rust: `format!` builds strings, `Type::f` and generic
+// calls are callees with the path as receiver, `let` binds names; there is no
+// `use` tracking, so Rust rules don't name a module.
 import { Query } from 'web-tree-sitter';
 import { createPathMatcher } from '../files/pathExclusions.js';
 
-const FAMILY = Object.freeze({ javascript: 'js', typescript: 'js', tsx: 'js', python: 'py' });
+const FAMILY = Object.freeze({ javascript: 'js', typescript: 'js', tsx: 'js', python: 'py', go: 'go', rust: 'rs' });
 
 const NODES = {
   js: {
@@ -70,7 +75,29 @@ const NODES = {
     memberName: 'attribute',
     statementStop: new Set(['expression_statement', 'block', 'module', 'if_statement', 'for_statement', 'while_statement']),
   },
+  go: {
+    calls: new Set(['call_expression']),
+    functions: new Set(['function_declaration', 'method_declaration', 'func_literal']),
+    member: 'selector_expression',
+    memberObject: 'operand',
+    memberName: 'field',
+    statementStop: new Set([
+      'expression_statement', 'short_var_declaration', 'assignment_statement', 'var_declaration', 'const_declaration',
+      'block', 'statement_list', 'source_file', 'if_statement', 'for_statement',
+    ]),
+  },
+  rs: {
+    calls: new Set(['call_expression']),
+    functions: new Set(['function_item', 'closure_expression']),
+    member: 'field_expression',
+    memberObject: 'value',
+    memberName: 'field',
+    statementStop: new Set(['expression_statement', 'let_declaration', 'block', 'source_file', 'if_expression', 'for_expression', 'while_expression']),
+  },
 };
+
+/** Index nodes and the field holding the indexed value (Rust's has no fields: first child). */
+const SUBSCRIPTS = { subscript_expression: 'object', subscript: 'value', index_expression: 'operand' };
 
 const PREDICATE_ORDER = ['literal', 'nonliteral', 'interpolated', 'source'];
 
@@ -89,7 +116,7 @@ function normaliseText(text) {
 }
 
 function normaliseModule(name) {
-  return name.replace(/^node:/, '').replace(/\//g, '.');
+  return name.replace(/^node:/, '').replace(/::/g, '.').replace(/\//g, '.');
 }
 
 function stripQuotes(text) {
@@ -261,9 +288,14 @@ function collectImports(root, fam) {
   };
   for (const stmt of root.namedChildren) {
     const def = stmt.type === 'decorated_definition' ? stmt.childForFieldName('definition') : stmt;
-    if (def && ['function_definition', 'function_declaration', 'generator_function_declaration'].includes(def.type)) {
+    if (def && ['function_definition', 'function_declaration', 'generator_function_declaration', 'function_item'].includes(def.type)) {
       const n = def.childForFieldName('name')?.text;
       if (n) defined.add(n);
+    }
+    if (fam === 'rs') continue;
+    if (fam === 'go') {
+      if (stmt.type === 'import_declaration') for (const spec of goImportSpecs(stmt)) aliases.set(spec.local, spec.module);
+      continue;
     }
     if (fam === 'py') {
       if (stmt.type === 'import_statement') {
@@ -324,6 +356,26 @@ function collectImports(root, fam) {
   return { aliases, names, defined };
 }
 
+/**
+ * Go `import` specs → local package name and normalised path. The local name
+ * is the alias, else the path's last element (`chi/v5` → `chi`). Blank and
+ * dot imports bind no name.
+ */
+function goImportSpecs(decl) {
+  const out = [];
+  const specs = decl.namedChildren.flatMap((c) => (c.type === 'import_spec_list' ? c.namedChildren : [c])).filter((c) => c.type === 'import_spec');
+  for (const spec of specs) {
+    const raw = stripQuotes(spec.childForFieldName('path')?.text ?? '');
+    if (!raw) continue;
+    const alias = spec.childForFieldName('name')?.text;
+    if (alias === '_' || alias === '.') continue;
+    const parts = raw.split('/');
+    const last = parts.length > 1 && /^v\d+$/.test(parts[parts.length - 1]) ? parts[parts.length - 2] : parts[parts.length - 1];
+    out.push({ local: alias ?? last, module: normaliseModule(raw) });
+  }
+  return out;
+}
+
 /** `require('x')` (or `require('x').y`) → normalised module name, else null. */
 function requiredModule(node) {
   if (!node) return null;
@@ -351,7 +403,68 @@ function receiverModule(text, imports) {
 function isStringy(node, fam) {
   const t = node.type;
   if (fam === 'js') return t === 'string' || t === 'template_string';
+  if (fam === 'go') return t === 'interpreted_string_literal' || t === 'raw_string_literal';
+  if (fam === 'rs') return t === 'string_literal' || t === 'raw_string_literal';
   return t === 'string' || t === 'concatenated_string';
+}
+
+const GO_LITERALS = new Set(['interpreted_string_literal', 'raw_string_literal', 'rune_literal', 'int_literal', 'float_literal', 'imaginary_literal', 'true', 'false', 'nil', 'iota']);
+const RS_LITERALS = new Set(['string_literal', 'raw_string_literal', 'char_literal', 'integer_literal', 'float_literal', 'boolean_literal']);
+const GO_FORMAT = new Set(['fmt.Sprintf', 'fmt.Sprint', 'fmt.Sprintln', 'strings.Join', 'strings.Repeat', 'strings.Replace', 'strings.ReplaceAll']);
+const RS_FORMAT_MACROS = new Set(['format', 'concat', 'format_args']);
+/** Rust conversions that keep a value's kind (`"x".to_string()`, `String::from("x")`). */
+const RS_CONVERSIONS = new Set(['to_string', 'to_owned', 'into', 'as_str', 'clone', 'String::from', 'String::new', 'str::to_string']);
+
+/** All parts constant → literal; a string part meets a non-constant → interpolated. */
+function partsKind(nodes, fam, scope) {
+  const kinds = nodes.map((n) => literalKind(n, fam, scope));
+  if (kinds.every((k) => k === 'literal')) return 'literal';
+  return 'interpolated';
+}
+
+/** `fmt.Sprintf("…%s", x)`, `strings.Join(xs, ",")`: interpolated unless every argument is constant. */
+function goCallKind(node, scope) {
+  const fn = node.childForFieldName('function');
+  if (!fn || !GO_FORMAT.has(normaliseText(fn.text))) return 'nonliteral';
+  const args = node.childForFieldName('arguments')?.namedChildren.filter((a) => a.type !== 'comment') ?? [];
+  return partsKind(args, 'go', scope);
+}
+
+/** Identifiers in a macro's token tree (the values `format!` pastes in). */
+function tokenIdentifiers(node, out = []) {
+  for (const c of node.namedChildren) {
+    if (c.type === 'identifier') out.push(c);
+    else if (c.type === 'token_tree') tokenIdentifiers(c, out);
+  }
+  return out;
+}
+
+/** `format!("…{}", x)` or `format!("…{x}")`: interpolated unless every pasted value is constant. */
+function rsMacroKind(node, scope) {
+  const name = node.childForFieldName('macro')?.text;
+  if (!RS_FORMAT_MACROS.has(name)) return 'nonliteral';
+  const tree = node.namedChildren.find((c) => c.type === 'token_tree');
+  if (!tree) return 'literal';
+  const names = tokenIdentifiers(tree).map((n) => n.text);
+  for (const s of tree.namedChildren.filter((c) => c.type === 'string_literal' || c.type === 'raw_string_literal')) {
+    // Inline captures (`{id}`, `{id:?}`), not escaped braces (`{{`).
+    for (const m of s.text.matchAll(/(?<!\{)\{([A-Za-z_][A-Za-z0-9_]*)/g)) names.push(m[1]);
+  }
+  return names.every((n) => scope?.literalNames.has(n)) ? 'literal' : 'interpolated';
+}
+
+function rsCallKind(node, fam, scope) {
+  const fn = node.childForFieldName('function');
+  if (!fn) return 'nonliteral';
+  if (fn.type === 'field_expression' && RS_CONVERSIONS.has(fn.childForFieldName('field')?.text)) {
+    return literalKind(fn.childForFieldName('value'), fam, scope);
+  }
+  if (fn.type === 'scoped_identifier' && RS_CONVERSIONS.has(normaliseText(fn.text))) {
+    const args = node.childForFieldName('arguments')?.namedChildren ?? [];
+    if (args.length === 0) return 'literal';
+    return args.length === 1 ? literalKind(args[0], fam, scope) : 'nonliteral';
+  }
+  return 'nonliteral';
 }
 
 function pyStringInterpolated(node) {
@@ -390,6 +503,23 @@ function literalKind(node, fam, scope = null) {
       return combine(node.childForFieldName('left'), node.childForFieldName('right'), fam, scope);
     }
     if (t === 'call_expression') return formatCallKind(node, fam);
+    return 'nonliteral';
+  }
+  if (fam === 'go' || fam === 'rs') {
+    if ((fam === 'go' ? GO_LITERALS : RS_LITERALS).has(t)) return 'literal';
+    if (t === 'binary_expression' && node.childForFieldName('operator')?.type === '+') {
+      return combine(node.childForFieldName('left'), node.childForFieldName('right'), fam, scope);
+    }
+    if (t === 'call_expression') return fam === 'go' ? goCallKind(node, scope) : rsCallKind(node, fam, scope);
+    if (fam === 'rs') {
+      if (t === 'reference_expression') return literalKind(node.childForFieldName('value'), fam, scope);
+      if (t === 'macro_invocation') return rsMacroKind(node, scope);
+      if (t === 'array_expression') {
+        const kinds = node.namedChildren.map((c) => literalKind(c, fam, scope));
+        if (kinds.every((k) => k === 'literal')) return 'literal';
+        return kinds.includes('interpolated') ? 'interpolated' : 'nonliteral';
+      }
+    }
     return 'nonliteral';
   }
   if (['integer', 'float', 'true', 'false', 'none'].includes(t)) return 'literal';
@@ -456,8 +586,19 @@ function valueIdentifiers(node, fam, out = new Set()) {
 const PASS_THROUGH = {
   js: new Set(['join', 'resolve', 'normalize', 'concat', 'format', 'toString', 'String', 'trim', 'toLowerCase', 'toUpperCase', 'replace', 'replaceAll', 'slice', 'substring', 'decodeURIComponent', 'decodeURI', 'Buffer.from', 'from']),
   py: new Set(['join', 'format', 'str', 'strip', 'lstrip', 'rstrip', 'lower', 'upper', 'replace', 'unquote', 'unquote_plus', 'decode', 'encode', 'Path', 'abspath', 'normpath', 'expanduser']),
+  go: new Set([
+    'Join', 'Clean', 'Abs', 'Sprintf', 'Sprint', 'Sprintln', 'TrimSpace', 'Trim', 'TrimPrefix', 'TrimSuffix', 'ToLower', 'ToUpper',
+    'Replace', 'ReplaceAll', 'QueryUnescape', 'PathUnescape', 'string', 'Parse', 'ParseRequestURI',
+  ]),
+  rs: new Set([
+    'to_string', 'to_owned', 'clone', 'as_str', 'into', 'trim', 'to_lowercase', 'to_uppercase', 'join', 'replace', 'as_ref',
+    'unwrap', 'unwrap_or_default', 'expect', 'String::from', 'Path::new', 'PathBuf::from',
+  ]),
 };
-const STRING_PARTS = new Set(['string_fragment', 'string_content', 'escape_sequence', 'string_start', 'string_end', 'comment', 'regex']);
+const STRING_PARTS = new Set([
+  'string_fragment', 'string_content', 'escape_sequence', 'string_start', 'string_end', 'comment', 'regex',
+  'interpreted_string_literal_content', 'raw_string_literal_content', 'line_comment', 'block_comment',
+]);
 
 /**
  * True when `node`'s value carries a request source: a member path starting
@@ -470,9 +611,9 @@ function containsSource(node, catalogue, scope, fam) {
   if (STRING_PARTS.has(t)) return false;
   if (t === 'identifier' || t === 'shorthand_property_identifier') return Boolean(scope?.sourceNames.has(node.text));
   const nodes = NODES[fam];
-  if (t === nodes.member || t === 'subscript_expression' || t === 'subscript') {
+  if (t === nodes.member || SUBSCRIPTS[t]) {
     if (catalogue.sourceRe && catalogue.sourceRe.test(normaliseText(node.text))) return true;
-    const obj = node.childForFieldName(t === nodes.member ? nodes.memberObject : t === 'subscript' ? 'value' : 'object');
+    const obj = node.childForFieldName(t === nodes.member ? nodes.memberObject : SUBSCRIPTS[t]) ?? (t === nodes.member ? null : node.namedChildren[0]);
     return obj ? containsSource(obj, catalogue, scope, fam) : false;
   }
   if (nodes.calls.has(t)) {
@@ -613,6 +754,26 @@ function parameterIdentifiers(fn) {
 }
 
 /**
+ * Go `a, b := x, y`, `a = x`, `var a = x`, `const a = x` and `for k, v := range x`
+ * → [target, value] pairs. With one value for several names (`v, err := f()`),
+ * every name gets that value.
+ */
+function goAssignments(n) {
+  let targets;
+  let values;
+  if (n.type === 'short_var_declaration' || n.type === 'assignment_statement' || n.type === 'range_clause') {
+    targets = n.childForFieldName('left')?.namedChildren ?? [];
+    const right = n.childForFieldName('right');
+    values = !right ? [] : right.type === 'expression_list' ? right.namedChildren : [right];
+  } else if (n.type === 'var_spec' || n.type === 'const_spec') {
+    targets = n.childrenForFieldName('name');
+    values = n.childForFieldName('value')?.namedChildren ?? [];
+  } else return [];
+  if (values.length === 0) return [];
+  return targets.map((target, i) => [target, values.length === targets.length ? values[i] : values[0]]);
+}
+
+/**
  * The names a function (or, for `fn` = the root node, the module) binds to a
  * request source, a sanitised value or only ever a constant. Nested
  * functions see their enclosing scopes' names.
@@ -642,7 +803,11 @@ function buildScope(fn, ctx, parent) {
   while (stack.length) {
     const n = stack.pop();
     if (n.type === 'variable_declarator') assignments.push([n.childForFieldName('name'), n.childForFieldName('value')]);
-    else if (n.type === 'assignment_expression' || n.type === 'assignment') assignments.push([n.childForFieldName('left'), n.childForFieldName('right')]);
+    else if (fam === 'go') assignments.push(...goAssignments(n));
+    else if (n.type === 'let_declaration') assignments.push([n.childForFieldName('pattern'), n.childForFieldName('value')]);
+    else if (n.type === 'assignment_expression' || n.type === 'assignment' || n.type === 'compound_assignment_expr') {
+      assignments.push([n.childForFieldName('left'), n.childForFieldName('right')]);
+    }
     for (const c of n.namedChildren) if (!fns.has(c.type)) stack.push(c);
   }
   // Two passes follow a value through two assignments (`a = req.query; b = a.id`).
@@ -683,9 +848,17 @@ function scopeFor(node, ctx) {
 // --- call matching -------------------------------------------------------------------------
 
 function calleeParts(call, fam) {
-  const fn = call.childForFieldName(call.type === 'new_expression' ? 'constructor' : 'function');
+  let fn = call.childForFieldName(call.type === 'new_expression' ? 'constructor' : 'function');
+  // Rust `sqlx::query_as::<_, T>(…)`: the callee is inside the turbofish.
+  if (fam === 'rs' && fn?.type === 'generic_function') fn = fn.childForFieldName('function');
   if (!fn) return null;
   if (fn.type === 'identifier') return { name: fn.text, receiver: null };
+  if (fam === 'rs' && fn.type === 'scoped_identifier') {
+    // `Command::new`, `md5::compute`: the path is the receiver.
+    const name = fn.childForFieldName('name');
+    const path = fn.childForFieldName('path');
+    return name ? { name: name.text, receiver: path ? normaliseText(path.text) : null } : null;
+  }
   const nodes = NODES[fam];
   if (fn.type === nodes.member) {
     const name = fn.childForFieldName(nodes.memberName);
@@ -725,11 +898,16 @@ function contextNames(call, fam) {
     const t = n.type;
     if (t === 'variable_declarator') out.push(n.childForFieldName('name')?.text ?? '');
     else if (t === 'assignment_expression' || t === 'assignment' || t === 'augmented_assignment' || t === 'augmented_assignment_expression') out.push(n.childForFieldName('left')?.text ?? '');
+    else if (t === 'short_var_declaration' || t === 'assignment_statement') out.push(n.childForFieldName('left')?.text ?? '');
+    else if (t === 'var_spec' || t === 'const_spec') out.push(n.childrenForFieldName('name').map((x) => x.text).join(','));
+    else if (t === 'let_declaration') out.push(n.childForFieldName('pattern')?.text ?? '');
+    else if (t === 'keyed_element') out.push(n.childForFieldName('key')?.text ?? '');
+    else if (t === 'field_initializer') out.push(n.childForFieldName('field')?.text ?? '');
     else if (t === 'pair') out.push(n.childForFieldName('key')?.text ?? '');
     else if (t === 'keyword_argument') out.push(n.childForFieldName('name')?.text ?? '');
     else if (t === 'public_field_definition' || t === 'field_definition') out.push(n.childForFieldName('name')?.text ?? n.childForFieldName('property')?.text ?? '');
     else if (nodes.calls.has(t)) out.push(n.childForFieldName(t === 'new_expression' ? 'constructor' : 'function')?.text ?? '');
-    else if (t === 'return_statement' || (t === 'arrow_function' && n.childForFieldName('body')?.type !== 'statement_block')) {
+    else if (t === 'return_statement' || t === 'return_expression' || (t === 'arrow_function' && n.childForFieldName('body')?.type !== 'statement_block')) {
       const fn = t === 'arrow_function' ? n : enclosingFunction(n, fam);
       let name = fn?.childForFieldName('name')?.text;
       if (!name && fn?.parent?.type === 'variable_declarator') name = fn.parent.childForFieldName('name')?.text;
@@ -802,7 +980,7 @@ function judgeArgument(arg, at, compiled, ctx) {
 // --- entry point ---------------------------------------------------------------------------
 
 /** Query source that captures every call node; a native query is cheaper than walking every node from JS. */
-const CALL_QUERY = { js: '[(call_expression) (new_expression)] @call', py: '(call) @call' };
+const CALL_QUERY = { js: '[(call_expression) (new_expression)] @call', py: '(call) @call', go: '(call_expression) @call', rs: '(call_expression) @call' };
 
 function walkCalls(root, callQuery, visit) {
   for (const { node } of callQuery.captures(root)) visit(node);

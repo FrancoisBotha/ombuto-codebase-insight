@@ -18,8 +18,8 @@ cases are copied. No Semgrep, CodeQL or Brakeman rules are used.
 | eslint-plugin-security | Node.js check ideas | Apache-2.0 | https://github.com/eslint-community/eslint-plugin-security |
 | ESLint | Core rule ideas (`no-implied-eval`) | MIT | https://github.com/eslint/eslint |
 | eslint-plugin-no-unsanitized | DOM HTML sink ideas | MPL-2.0 | https://github.com/mozilla/eslint-plugin-no-unsanitized |
-| gosec | Weak crypto and TLS check ideas | Apache-2.0 | https://github.com/securego/gosec |
-| original | Our own rules, from vendor documentation (Node.js, React, Django, Flask, Jinja) and OWASP guidance (cheat sheets) | original | — |
+| gosec | Weak crypto and TLS check ideas; Go check ideas (G1xx–G5xx), also ported to Rust | Apache-2.0 | https://github.com/securego/gosec |
+| original | Our own rules, from vendor documentation (Node.js, React, Django, Flask, Jinja, the Rust standard library) and OWASP guidance (cheat sheets) | original | — |
 
 `original` means the rule is our own work; the documents it cites are
 background reading, not a source of rule text.
@@ -72,3 +72,33 @@ match the rule's `source` field exactly.
 | `py-weak-cipher` | Bandit B304 ciphers and B305 cipher_modes | Apache-2.0 |
 | `py-template-string` | original (Flask and Jinja documentation on server-side template injection) | original |
 | `py-jinja-autoescape` | Bandit B701 jinja2_autoescape_false | Apache-2.0 |
+
+### go
+
+| Rule | Source | Licence |
+|---|---|---|
+| `go-sql-string` | gosec G201/G202 (SQL string formatting and concatenation) | Apache-2.0 |
+| `go-sql-string-context` | gosec G201/G202 (SQL string formatting and concatenation) | Apache-2.0 |
+| `go-exec-shell` | gosec G204 (subprocess launched with variable) | Apache-2.0 |
+| `go-path-traversal` | gosec G304 (file path provided as taint input) | Apache-2.0 |
+| `go-serve-file` | gosec G304 (file path provided as taint input) | Apache-2.0 |
+| `go-ssrf` | gosec G107 (URL provided to HTTP request as taint input) | Apache-2.0 |
+| `go-weak-hash` | gosec G401/G501/G505 (weak hash and its import) | Apache-2.0 |
+| `go-weak-cipher` | gosec G405/G502/G503 (weak cipher and its import) | Apache-2.0 |
+| `go-insecure-random` | gosec G404 (insecure random number source) | Apache-2.0 |
+| `go-tls-insecure-skip-verify` | gosec G402 (TLS InsecureSkipVerify set true) | Apache-2.0 |
+| `go-tls-min-version` | gosec G402 (bad TLS settings) | Apache-2.0 |
+| `go-open-redirect` | original (OWASP unvalidated redirects and forwards cheat sheet ideas) | original |
+| `go-template-unescaped` | gosec G203 (unescaped data in HTML templates) | Apache-2.0 |
+| `go-weak-rsa-key` | gosec G403 (RSA keys under 2048 bits) | Apache-2.0 |
+| `go-pprof-exposed` | gosec G108 (profiling endpoint automatically exposed) | Apache-2.0 |
+
+### rust
+
+| Rule | Source | Licence |
+|---|---|---|
+| `rs-unsafe-memory` | original (Rust standard library safety documentation and the Rustonomicon) | original |
+| `rs-command-shell` | gosec G204 (subprocess launched with variable; idea ported to std::process::Command) | Apache-2.0 |
+| `rs-sql-format` | gosec G201/G202 (SQL string formatting; idea ported to Rust format!) | Apache-2.0 |
+| `rs-tls-disabled` | gosec G402 (TLS verification disabled; idea ported to reqwest, native-tls and openssl) | Apache-2.0 |
+| `rs-weak-hash` | gosec G401 (weak hash; idea ported to the md5, md4 and sha1 crates) | Apache-2.0 |

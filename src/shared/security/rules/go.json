@@ -1,0 +1,604 @@
+{
+  "$schema": "../catalogue.schema.json",
+  "catalogue": "go",
+  "version": 1,
+  "languages": [
+    "go"
+  ],
+  "sources": [
+    {
+      "id": "net-http-request",
+      "framework": "net/http",
+      "kind": "member",
+      "patterns": [
+        "r.URL.Query",
+        "r.URL.RawQuery",
+        "r.URL.Path",
+        "r.FormValue",
+        "r.PostFormValue",
+        "r.Form",
+        "r.PostForm",
+        "r.MultipartForm",
+        "r.Header",
+        "r.Body",
+        "r.Cookie",
+        "r.PathValue",
+        "req.URL.Query",
+        "req.URL.RawQuery",
+        "req.URL.Path",
+        "req.FormValue",
+        "req.PostFormValue",
+        "req.Form",
+        "req.PostForm",
+        "req.Header",
+        "req.Body",
+        "req.Cookie",
+        "req.PathValue"
+      ]
+    },
+    {
+      "id": "gorilla-mux-vars",
+      "framework": "gorilla/mux",
+      "kind": "member",
+      "patterns": [
+        "mux.Vars"
+      ]
+    },
+    {
+      "id": "chi-url-param",
+      "framework": "go-chi/chi",
+      "kind": "member",
+      "patterns": [
+        "chi.URLParam"
+      ]
+    },
+    {
+      "id": "gin-context",
+      "framework": "gin",
+      "kind": "member",
+      "patterns": [
+        "c.Query",
+        "c.DefaultQuery",
+        "c.QueryArray",
+        "c.PostForm",
+        "c.DefaultPostForm",
+        "c.Param",
+        "c.GetHeader",
+        "c.Cookie"
+      ]
+    },
+    {
+      "id": "echo-context",
+      "framework": "echo",
+      "kind": "member",
+      "patterns": [
+        "c.QueryParam",
+        "c.FormValue"
+      ]
+    }
+  ],
+  "sanitisers": [
+    {
+      "id": "filepath-base",
+      "name": "filepath.Base",
+      "cwe": [
+        "CWE-22"
+      ]
+    },
+    {
+      "id": "path-base",
+      "name": "path.Base",
+      "cwe": [
+        "CWE-22"
+      ]
+    },
+    {
+      "id": "html-escape-string",
+      "name": "html.EscapeString",
+      "cwe": [
+        "CWE-79"
+      ]
+    },
+    {
+      "id": "template-html-escape-string",
+      "name": "template.HTMLEscapeString",
+      "cwe": [
+        "CWE-79"
+      ]
+    },
+    {
+      "id": "url-query-escape",
+      "name": "url.QueryEscape",
+      "cwe": [
+        "CWE-918",
+        "CWE-601"
+      ]
+    },
+    {
+      "id": "url-path-escape",
+      "name": "url.PathEscape",
+      "cwe": [
+        "CWE-918",
+        "CWE-601"
+      ]
+    },
+    {
+      "id": "strconv-atoi",
+      "name": "strconv.Atoi"
+    },
+    {
+      "id": "strconv-parse-int",
+      "name": "strconv.ParseInt"
+    },
+    {
+      "id": "strconv-parse-uint",
+      "name": "strconv.ParseUint"
+    },
+    {
+      "id": "uuid-parse",
+      "name": "uuid.Parse"
+    }
+  ],
+  "rules": [
+    {
+      "id": "go-sql-string",
+      "language": "go",
+      "title": "SQL built from a string",
+      "cwe": [
+        "CWE-89"
+      ],
+      "owasp": "A03",
+      "severity": "high",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "Query",
+          "QueryRow",
+          "Exec",
+          "Prepare",
+          "Queryx",
+          "QueryRowx",
+          "MustExec",
+          "Raw"
+        ],
+        "argument": {
+          "index": 0,
+          "predicate": [
+            "interpolated",
+            "source"
+          ],
+          "textPattern": "\\b(select\\s[\\s\\S]*\\sfrom|insert\\s+into|update\\s[\\s\\S]*\\sset|delete\\s+from|drop\\s+table|where\\s)"
+        }
+      },
+      "message": "An SQL statement is assembled with + or fmt.Sprintf. Any value pasted in can change what the statement does.",
+      "fix": "Keep the SQL constant and pass the values as arguments: db.Query(\"... WHERE id = $1\", id).",
+      "source": "gosec G201/G202 (SQL string formatting and concatenation)",
+      "licence": "Apache-2.0"
+    },
+    {
+      "id": "go-sql-string-context",
+      "language": "go",
+      "title": "SQL built from a string (context variant)",
+      "cwe": [
+        "CWE-89"
+      ],
+      "owasp": "A03",
+      "severity": "high",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "QueryContext",
+          "QueryRowContext",
+          "ExecContext",
+          "PrepareContext",
+          "QueryxContext",
+          "QueryRowxContext",
+          "MustExecContext"
+        ],
+        "argument": {
+          "index": 1,
+          "predicate": [
+            "interpolated",
+            "source"
+          ],
+          "textPattern": "\\b(select\\s[\\s\\S]*\\sfrom|insert\\s+into|update\\s[\\s\\S]*\\sset|delete\\s+from|drop\\s+table|where\\s)"
+        }
+      },
+      "message": "An SQL statement passed after the context is assembled with + or fmt.Sprintf. Any value pasted in can change what the statement does.",
+      "fix": "Keep the SQL constant and pass the values as arguments: db.QueryContext(ctx, \"... WHERE id = $1\", id).",
+      "source": "gosec G201/G202 (SQL string formatting and concatenation)",
+      "licence": "Apache-2.0"
+    },
+    {
+      "id": "go-exec-shell",
+      "language": "go",
+      "title": "exec.Command runs a shell with a variable command",
+      "cwe": [
+        "CWE-78"
+      ],
+      "owasp": "A03",
+      "severity": "high",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "query",
+        "textHint": "exec",
+        "query": "(call_expression function: (selector_expression operand: (identifier) @pkg field: (field_identifier) @fn) arguments: (argument_list . (_) @sh . (_) @flag . (_) @arg) (#eq? @pkg \"exec\") (#eq? @fn \"Command\") (#match? @sh \"^\\\"((/usr)?/bin/)?(sh|bash|zsh|dash|ksh|cmd|cmd\\\\.exe|powershell|powershell\\\\.exe|pwsh)\\\"$\") (#match? @flag \"^\\\"(-c|/c|/C|-Command)\\\"$\")) @hit\n(call_expression function: (selector_expression operand: (identifier) @pkg field: (field_identifier) @fn) arguments: (argument_list . (_) . (_) @sh . (_) @flag . (_) @arg) (#eq? @pkg \"exec\") (#eq? @fn \"CommandContext\") (#match? @sh \"^\\\"((/usr)?/bin/)?(sh|bash|zsh|dash|ksh|cmd|cmd\\\\.exe|powershell|powershell\\\\.exe|pwsh)\\\"$\") (#match? @flag \"^\\\"(-c|/c|/C|-Command)\\\"$\")) @hit",
+        "argumentCapture": "arg",
+        "predicate": [
+          "nonliteral",
+          "interpolated",
+          "source"
+        ]
+      },
+      "message": "exec.Command(\"sh\", \"-c\", ...) hands the command line to a shell. A variable in it can add its own commands.",
+      "fix": "Run the program directly with its arguments as separate strings: exec.Command(\"git\", \"log\", ref). Validate any value against an allow-list.",
+      "source": "gosec G204 (subprocess launched with variable)",
+      "licence": "Apache-2.0"
+    },
+    {
+      "id": "go-path-traversal",
+      "language": "go",
+      "title": "File opened with a path from the request",
+      "cwe": [
+        "CWE-22"
+      ],
+      "owasp": "A01",
+      "severity": "high",
+      "baseConfidence": "low",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "Open",
+          "OpenFile",
+          "ReadFile",
+          "WriteFile",
+          "Create",
+          "Remove",
+          "RemoveAll",
+          "ReadDir",
+          "Mkdir",
+          "MkdirAll"
+        ],
+        "module": [
+          "os",
+          "io/ioutil"
+        ],
+        "argument": {
+          "index": 0,
+          "predicate": [
+            "source"
+          ]
+        }
+      },
+      "message": "A file path comes from the request. Values such as ../../etc/passwd can reach files outside the folder you meant.",
+      "fix": "Reduce the name with filepath.Base, join it onto a fixed folder, and check the cleaned result still starts with that folder (or use os.Root on Go 1.24+).",
+      "source": "gosec G304 (file path provided as taint input)",
+      "licence": "Apache-2.0"
+    },
+    {
+      "id": "go-serve-file",
+      "language": "go",
+      "title": "http.ServeFile with a path from the request",
+      "cwe": [
+        "CWE-22"
+      ],
+      "owasp": "A01",
+      "severity": "high",
+      "baseConfidence": "low",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "ServeFile"
+        ],
+        "module": [
+          "net/http"
+        ],
+        "argument": {
+          "index": 2,
+          "predicate": [
+            "source"
+          ]
+        }
+      },
+      "message": "http.ServeFile serves whatever path it is given. A path built from the request can reach files outside the folder you meant.",
+      "fix": "Serve a fixed folder with http.FileServer(http.Dir(root)) or http.ServeFileFS, or reduce the name with filepath.Base first.",
+      "source": "gosec G304 (file path provided as taint input)",
+      "licence": "Apache-2.0"
+    },
+    {
+      "id": "go-ssrf",
+      "language": "go",
+      "title": "HTTP request to a URL from the request",
+      "cwe": [
+        "CWE-918"
+      ],
+      "owasp": "A10",
+      "severity": "high",
+      "baseConfidence": "low",
+      "matcher": {
+        "kind": "query",
+        "textHint": "http",
+        "query": "(call_expression function: (selector_expression operand: (identifier) @pkg field: (field_identifier) @fn) arguments: (argument_list . (_) @arg) (#eq? @pkg \"http\") (#match? @fn \"^(Get|Head|Post|PostForm)$\")) @hit\n(call_expression function: (selector_expression operand: (identifier) @pkg field: (field_identifier) @fn) arguments: (argument_list . (_) . (_) @arg) (#eq? @pkg \"http\") (#eq? @fn \"NewRequest\")) @hit\n(call_expression function: (selector_expression operand: (identifier) @pkg field: (field_identifier) @fn) arguments: (argument_list . (_) . (_) . (_) @arg) (#eq? @pkg \"http\") (#eq? @fn \"NewRequestWithContext\")) @hit",
+        "argumentCapture": "arg",
+        "predicate": [
+          "source"
+        ]
+      },
+      "message": "The server fetches a URL taken from the request. A caller can point it at internal services or cloud metadata endpoints.",
+      "fix": "Build the URL from a fixed scheme and host, or check the parsed host against an allow-list (and block private address ranges) before the request.",
+      "source": "gosec G107 (URL provided to HTTP request as taint input)",
+      "licence": "Apache-2.0"
+    },
+    {
+      "id": "go-weak-hash",
+      "language": "go",
+      "title": "MD5, MD4 or SHA-1 hash",
+      "cwe": [
+        "CWE-327",
+        "CWE-328"
+      ],
+      "owasp": "A02",
+      "severity": "medium",
+      "baseConfidence": "low",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "New",
+          "Sum"
+        ],
+        "module": [
+          "crypto/md5",
+          "crypto/sha1",
+          "golang.org/x/crypto/md4"
+        ]
+      },
+      "message": "MD5, MD4 and SHA-1 are broken for security use: collisions can be made, and they are too fast for passwords.",
+      "fix": "Use crypto/sha256 or sha512 for integrity, and bcrypt, scrypt or argon2 (golang.org/x/crypto) for passwords.",
+      "source": "gosec G401/G501/G505 (weak hash and its import)",
+      "licence": "Apache-2.0"
+    },
+    {
+      "id": "go-weak-cipher",
+      "language": "go",
+      "title": "DES, triple DES, RC4 or Blowfish cipher",
+      "cwe": [
+        "CWE-327"
+      ],
+      "owasp": "A02",
+      "severity": "medium",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "NewCipher",
+          "NewTripleDESCipher"
+        ],
+        "module": [
+          "crypto/des",
+          "crypto/rc4",
+          "golang.org/x/crypto/blowfish"
+        ]
+      },
+      "message": "DES, triple DES, RC4 and Blowfish are weak ciphers; data encrypted with them can be recovered.",
+      "fix": "Use AES-GCM (crypto/aes with cipher.NewGCM) or ChaCha20-Poly1305 (golang.org/x/crypto/chacha20poly1305).",
+      "source": "gosec G405/G502/G503 (weak cipher and its import)",
+      "licence": "Apache-2.0"
+    },
+    {
+      "id": "go-insecure-random",
+      "language": "go",
+      "title": "math/rand used for a secret",
+      "cwe": [
+        "CWE-330",
+        "CWE-338"
+      ],
+      "owasp": "A02",
+      "severity": "medium",
+      "baseConfidence": "low",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "Int",
+          "Intn",
+          "Int31",
+          "Int31n",
+          "Int63",
+          "Int63n",
+          "Uint32",
+          "Uint64",
+          "Float32",
+          "Float64",
+          "Read",
+          "Perm",
+          "IntN",
+          "Int32N",
+          "Int64N",
+          "Uint32N",
+          "Uint64N",
+          "UintN",
+          "N"
+        ],
+        "module": [
+          "math/rand",
+          "math/rand/v2"
+        ],
+        "context": {
+          "namePattern": "token|secret|passw|nonce|salt|otp|csrf|session|api_?key|apikey|private_?key|credential|reset_?code|verif(y|ication)_?code"
+        }
+      },
+      "message": "math/rand is predictable. A token, key or code made with it can be guessed.",
+      "fix": "Use crypto/rand (rand.Read, rand.Text or rand.Int) for anything that must be secret.",
+      "source": "gosec G404 (insecure random number source)",
+      "licence": "Apache-2.0"
+    },
+    {
+      "id": "go-tls-insecure-skip-verify",
+      "language": "go",
+      "title": "TLS certificate verification turned off",
+      "cwe": [
+        "CWE-295"
+      ],
+      "owasp": "A07",
+      "severity": "high",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "query",
+        "textHint": "InsecureSkipVerify",
+        "query": "(keyed_element key: (literal_element (identifier) @k) value: (literal_element (true)) (#eq? @k \"InsecureSkipVerify\")) @hit\n(assignment_statement left: (expression_list (selector_expression field: (field_identifier) @f)) right: (expression_list (true)) (#eq? @f \"InsecureSkipVerify\")) @hit"
+      },
+      "message": "InsecureSkipVerify: true accepts any certificate, so anyone on the network path can read or change the traffic.",
+      "fix": "Leave verification on. For a private CA, add its certificate to tls.Config.RootCAs instead.",
+      "source": "gosec G402 (TLS InsecureSkipVerify set true)",
+      "licence": "Apache-2.0"
+    },
+    {
+      "id": "go-tls-min-version",
+      "language": "go",
+      "title": "TLS minimum version below 1.2",
+      "cwe": [
+        "CWE-327"
+      ],
+      "owasp": "A02",
+      "severity": "medium",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "query",
+        "textHint": "MinVersion",
+        "query": "(keyed_element key: (literal_element (identifier) @k) value: (literal_element (selector_expression field: (field_identifier) @v)) (#eq? @k \"MinVersion\") (#match? @v \"^Version(SSL30|TLS10|TLS11)$\")) @hit\n(assignment_statement left: (expression_list (selector_expression field: (field_identifier) @f)) right: (expression_list (selector_expression field: (field_identifier) @v)) (#eq? @f \"MinVersion\") (#match? @v \"^Version(SSL30|TLS10|TLS11)$\")) @hit"
+      },
+      "message": "The TLS configuration allows SSL 3.0, TLS 1.0 or TLS 1.1, which have known attacks.",
+      "fix": "Set MinVersion to tls.VersionTLS12 or tls.VersionTLS13, or leave it unset to use the Go default.",
+      "source": "gosec G402 (bad TLS settings)",
+      "licence": "Apache-2.0"
+    },
+    {
+      "id": "go-open-redirect",
+      "language": "go",
+      "title": "Redirect to a URL from the request",
+      "cwe": [
+        "CWE-601"
+      ],
+      "owasp": "A01",
+      "severity": "medium",
+      "baseConfidence": "low",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "Redirect"
+        ],
+        "module": [
+          "net/http"
+        ],
+        "argument": {
+          "index": 2,
+          "predicate": [
+            "source"
+          ]
+        }
+      },
+      "message": "http.Redirect sends the user to a URL taken from the request. A crafted link can send them to another site that looks like yours.",
+      "fix": "Redirect only to relative paths you check (starting with a single /), or to entries of an allow-list.",
+      "source": "original (OWASP unvalidated redirects and forwards cheat sheet ideas)",
+      "licence": "original"
+    },
+    {
+      "id": "go-template-unescaped",
+      "language": "go",
+      "title": "html/template escaping bypassed with a variable",
+      "cwe": [
+        "CWE-79"
+      ],
+      "owasp": "A03",
+      "severity": "medium",
+      "baseConfidence": "low",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "HTML",
+          "HTMLAttr",
+          "JS",
+          "JSStr",
+          "URL",
+          "CSS",
+          "Srcset"
+        ],
+        "module": [
+          "html/template"
+        ],
+        "argument": {
+          "index": 0,
+          "predicate": [
+            "nonliteral",
+            "interpolated",
+            "source"
+          ]
+        }
+      },
+      "message": "template.HTML (and its JS, URL and CSS siblings) mark a value as safe, so html/template does not escape it. A variable here can inject script.",
+      "fix": "Pass the plain string and let html/template escape it; only wrap constant markup, or markup from a sanitiser such as bluemonday.",
+      "source": "gosec G203 (unescaped data in HTML templates)",
+      "licence": "Apache-2.0"
+    },
+    {
+      "id": "go-weak-rsa-key",
+      "language": "go",
+      "title": "RSA key shorter than 2048 bits",
+      "cwe": [
+        "CWE-326"
+      ],
+      "owasp": "A02",
+      "severity": "medium",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "GenerateKey",
+          "GenerateMultiPrimeKey"
+        ],
+        "module": [
+          "crypto/rsa"
+        ],
+        "argument": {
+          "index": 1,
+          "predicate": [
+            "literal"
+          ],
+          "textPattern": "^(128|256|384|512|768|1024|1536)$"
+        }
+      },
+      "message": "An RSA key under 2048 bits can be factored with current hardware.",
+      "fix": "Generate RSA keys of at least 2048 bits (3072 for long-lived keys), or use Ed25519 or ECDSA P-256.",
+      "source": "gosec G403 (RSA keys under 2048 bits)",
+      "licence": "Apache-2.0"
+    },
+    {
+      "id": "go-pprof-exposed",
+      "language": "go",
+      "title": "net/http/pprof imported",
+      "cwe": [
+        "CWE-200"
+      ],
+      "owasp": "A05",
+      "severity": "medium",
+      "baseConfidence": "low",
+      "matcher": {
+        "kind": "query",
+        "textHint": "net/http/pprof",
+        "query": "(import_spec path: (interpreted_string_literal) @p (#eq? @p \"\\\"net/http/pprof\\\"\")) @hit"
+      },
+      "message": "Importing net/http/pprof registers profiling pages on the default mux. If that mux is public, anyone can read memory profiles and goroutine dumps.",
+      "fix": "Serve pprof on a separate, private listener (bound to localhost or behind authentication), not on the public server.",
+      "source": "gosec G108 (profiling endpoint automatically exposed)",
+      "licence": "Apache-2.0"
+    }
+  ],
+  "smellOverlap": [
+    {
+      "smell": "go/ignored-error",
+      "decision": "keep",
+      "reason": "Error-handling quality, not a security sink; no Go security rule reports dropped errors, so nothing is reported twice."
+    }
+  ]
+}

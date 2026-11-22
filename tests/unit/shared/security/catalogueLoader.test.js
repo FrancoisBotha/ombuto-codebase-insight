@@ -47,13 +47,16 @@ describe('security catalogue loader (AC1)', () => {
 
   it('loads and validates the bundled catalogues', () => {
     const loaded = loadCatalogues();
-    expect([...loaded.byId.keys()].sort()).toEqual(['javascript', 'python']);
+    const ids = readCatalogueFiles().map((e) => e.id);
+    expect([...loaded.byId.keys()].sort()).toEqual(ids);
+    expect(ids).toEqual(expect.arrayContaining(['javascript', 'python']));
     expect(loaded.byId.get('python').rules.length).toBeGreaterThan(0);
     // Every language a catalogue claims maps back to it.
     expect(loaded.byLanguage.get('typescript')).toBe(loaded.byId.get('javascript'));
     expect(loaded.byLanguage.get('tsx')).toBe(loaded.byId.get('javascript'));
     expect(loaded.byLanguage.get('python')).toBe(loaded.byId.get('python'));
-    expect(loaded.versions).toEqual({ javascript: 2, python: 2 });
+    expect(loaded.versions).toMatchObject({ javascript: 2, python: 2 });
+    expect(Object.keys(loaded.versions).sort()).toEqual(ids);
   });
 
   it('exposes a stable catalogue version string', () => {
