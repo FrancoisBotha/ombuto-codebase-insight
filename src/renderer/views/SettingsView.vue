@@ -34,6 +34,7 @@ import DirectApiPane from '../components/settings/DirectApiPane.vue';
 import LocalCliPane from '../components/settings/LocalCliPane.vue';
 import GuardSettingsSection from '../components/settings/GuardSettingsSection.vue';
 import WhatWasSentSection from '../components/settings/WhatWasSentSection.vue';
+import ToolAccessSection from '../components/settings/ToolAccessSection.vue';
 import AnalysisOptions from '../components/settings/AnalysisOptions.vue';
 import EmbeddingModelSection from '../components/settings/EmbeddingModelSection.vue';
 import OmButton from '../components/ds/OmButton.vue';
@@ -239,6 +240,8 @@ const st = computed(() => {
       <GuardSettingsSection />
 
       <WhatWasSentSection />
+
+      <ToolAccessSection />
 
       <div data-settings-analysis data-settings-defaults style="display:flex;flex-direction:column;gap:12px">
         <div style="display:flex;flex-direction:column;gap:2px">

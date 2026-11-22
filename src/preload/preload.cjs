@@ -56,6 +56,10 @@ const IPC = {
   SETTINGS_OWNERSHIP_RISKS_SET: 'settings:ownership-risks:set',
   SETTINGS_TOOL_SCOPES_GET: 'settings:tool-scopes:get',
   SETTINGS_TOOL_SCOPES_SET: 'settings:tool-scopes:set',
+  TOOL_ACCESS_GET: 'toolAccess:get',
+  TOOL_ACCESS_SET: 'toolAccess:set',
+  TOOL_ACCESS_SNIPPETS: 'toolAccess:snippets',
+  TOOL_ACCESS_RECENT_CALLS: 'toolAccess:recentCalls',
   SETTINGS_ANALYSIS_STAGES_GET: 'settings:analysis-stages:get',
   SETTINGS_ANALYSIS_STAGES_SET: 'settings:analysis-stages:set',
   SETTINGS_REPO_PREFERENCES_GET: 'settings:repo-preferences:get',
@@ -433,6 +437,12 @@ const IPC = {
  *   setRetrievalMode: (mode: RetrievalMode|null) => Promise<RetrievalMode|null | { ok: false, code: string, message: string }>,
  * }} settings
  * @property {{
+ *   get: () => Promise<{ enabled: boolean, scopes: { metrics: true, raw: boolean, source: boolean, ai: boolean } }>,
+ *   set: (patch: { enabled?: boolean, scopes?: { raw?: boolean, source?: boolean, ai?: boolean } }) => Promise<{ ok: true, enabled: boolean, scopes: object } | { ok: false, message: string }>,
+ *   snippets: () => Promise<object|null>,
+ *   recentCalls: () => Promise<{ entries: object[], limit: number }>,
+ * }} toolAccess  Settings > AI tool access (epic 36 TOOLS-005); shapes in src/shared/ipcChannels.js
+ * @property {{
  *   list: () => Promise<ModelList>,
  *   download: (modelId: string) => Promise<{ ok: boolean, modelId: string|null, started?: boolean, code?: string, message?: string }>,
  *   cancel: (modelId: string) => Promise<boolean>,
@@ -779,6 +789,15 @@ const api = {
     setSemanticSearch: (enabled) => ipcRenderer.invoke(IPC.SETTINGS_SEMANTIC_SEARCH_SET, enabled),
     retrievalMode: () => ipcRenderer.invoke(IPC.SETTINGS_RETRIEVAL_MODE_GET),
     setRetrievalMode: (mode) => ipcRenderer.invoke(IPC.SETTINGS_RETRIEVAL_MODE_SET, mode),
+  },
+  // Settings > AI tool access (epic 36 TOOLS-005), app-wide: the on/off switch
+  // (off by default) and scopes, the external agent setup for the open repo,
+  // and the last 50 calls of the local MCP call log.
+  toolAccess: {
+    get: () => ipcRenderer.invoke(IPC.TOOL_ACCESS_GET),
+    set: (patch) => ipcRenderer.invoke(IPC.TOOL_ACCESS_SET, patch),
+    snippets: () => ipcRenderer.invoke(IPC.TOOL_ACCESS_SNIPPETS),
+    recentCalls: () => ipcRenderer.invoke(IPC.TOOL_ACCESS_RECENT_CALLS),
   },
   // Local models (epic 10 FR-061). Download by registry id; progress arrives
   // on onDownloadEvent, in the window that asked.

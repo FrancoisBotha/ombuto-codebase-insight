@@ -936,5 +936,25 @@
     "direction": "neutral",
     "thresholds": [],
     "screens": ["hotspots", "file"]
+  },
+  {
+    "id": "tool_call",
+    "name": "Tool call",
+    "short": "One read-only query an AI agent ran through Insight's tools, such as list_chokepoints or run_sql. Listed under Recent tool calls.",
+    "long": "A tool call is one request from an AI agent to a named Insight tool, with its arguments. External agents (Claude Code, Codex, Cursor) make them through the local MCP server. Every tool only reads insight.db; none can change your analysis or your repo. Each MCP call is logged locally in tool-calls.jsonl in the app's data folder with the time, caller, tool, row count, duration and status (the log is rotated at 5 MB). The rows returned and file contents are never logged. Settings shows the last 50 calls.",
+    "computedFrom": ["src/mcp/mcpHandler.js", "src/mcp/callLog.js", "src/main/ai/tools/registry.js"],
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["settings"]
+  },
+  {
+    "id": "tool_scope",
+    "name": "Scope",
+    "short": "A group of data the AI tools may read: metrics (always on), raw, source and ai. A tool or SQL query outside the enabled scopes is refused.",
+    "long": "Scopes decide what the AI tools can read. metrics (metric_* and report_* tables: health, hotspots, flow reach, risks, dependencies) is always on. raw is the raw_* tables without file contents: modules, symbols, the call graph and commit history. source is file contents and the full-text index, used by read_file and search_code. ai is stored AI output (answers, summaries, diagrams, the code map) and outbound guard decisions; its results are labelled model-generated. Turning a scope off makes its tools, and run_sql queries naming its tables, refuse. The scopes are app-wide and apply to every caller.",
+    "computedFrom": ["src/shared/settings/toolScopes.js", "src/main/settings/toolAccessStore.js", "src/main/ai/tools/registry.js"],
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["settings"]
   }
 ]

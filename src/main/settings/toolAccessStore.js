@@ -2,8 +2,9 @@
 // persisted in main with electron-store under toolAccess.scopes as
 // { raw, source, ai } booleans. Nothing stored means every scope on; metrics
 // is always on and is never stored. The scopes apply to both tool callers
-// (the MCP server and Investigate). Other toolAccess keys (TOOLS-005's
-// on/off switch) are kept as they are. `createToolAccessStore` takes any
+// (the MCP server and Investigate). The on/off switch is toolAccess.enabled
+// (off unless true; saved by setEnabled, TOOLS-005); each setter keeps the
+// other keys. `createToolAccessStore` takes any
 // object with `get`/`set` so unit tests can use an in-memory store;
 // `openToolAccessStore` wires the real electron-store.
 import { TOOL_SCOPES, TOGGLEABLE_TOOL_SCOPES, ALWAYS_ON_TOOL_SCOPE } from '../../shared/settings/toolScopes.js';
@@ -42,6 +43,18 @@ export function createToolAccessStore({ store } = {}) {
      */
     isEnabled() {
       return readAccess().enabled === true;
+    },
+
+    /**
+     * Saves the on/off switch (TOOLS-005), keeping the scopes. Throws a
+     * TypeError (nothing stored) for a non-boolean.
+     * @param {boolean} enabled
+     * @returns {boolean}
+     */
+    setEnabled(enabled) {
+      if (typeof enabled !== 'boolean') throw new TypeError(`Tool access must be on (true) or off (false), not ${JSON.stringify(enabled)}`);
+      store.set(KEY, { ...readAccess(), enabled });
+      return enabled;
     },
 
     /** @returns {{metrics: true, raw: boolean, source: boolean, ai: boolean}} */

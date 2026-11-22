@@ -106,6 +106,19 @@
 //   SETTINGS_TOOL_SCOPES_SET (patch: { raw?, source?, ai?: boolean }) → saves it (applies to the next call):
 //                     { ok: true, scopes } | { ok: false, message }
 //
+// Epic 36 Settings > AI tool access panel (TOOLS-005, FR-201, NFR-070; app-wide,
+// in the same electron-store file the insight-mcp server reads; see
+// src/main/settings/toolAccessIpc.js). The switch is off by default:
+//   TOOL_ACCESS_GET → { enabled: boolean, scopes: { metrics: true, raw, source, ai } }
+//   TOOL_ACCESS_SET ({ enabled?: boolean, scopes?: { raw?, source?, ai?: boolean } }) → saves it:
+//                     { ok: true, enabled, scopes } | { ok: false, message } (nothing saved)
+//   TOOL_ACCESS_SNIPPETS → the open repo's external agent setup, or null when no repo is open:
+//                     { repoPath, repoName, serverName, agents: [{ id ('claude-code'|'codex'|'cursor'),
+//                       label, command, commandLabel, config, configFile, configLabel }] }
+//                     (paths resolved by main; src/main/settings/toolAccessSnippets.js)
+//   TOOL_ACCESS_RECENT_CALLS → { entries: [{ time, caller, tool, rows, truncated, status,
+//                       durationMs }] (the last 50 of userData/tool-calls.jsonl, newest first), limit: 50 }
+//
 // Epic 32 pipeline stage switches (PIPE-003, FR-189; per repo, stored in main's
 // electron-store keyed by repoId, never in insight.db; see
 // src/main/settings/analysisStagesIpc.js). The switch ids and the "needs"
@@ -680,6 +693,10 @@ export const IPC = Object.freeze({
   SETTINGS_OWNERSHIP_RISKS_SET: 'settings:ownership-risks:set',
   SETTINGS_TOOL_SCOPES_GET: 'settings:tool-scopes:get',
   SETTINGS_TOOL_SCOPES_SET: 'settings:tool-scopes:set',
+  TOOL_ACCESS_GET: 'toolAccess:get',
+  TOOL_ACCESS_SET: 'toolAccess:set',
+  TOOL_ACCESS_SNIPPETS: 'toolAccess:snippets',
+  TOOL_ACCESS_RECENT_CALLS: 'toolAccess:recentCalls',
   SETTINGS_ANALYSIS_STAGES_GET: 'settings:analysis-stages:get',
   SETTINGS_ANALYSIS_STAGES_SET: 'settings:analysis-stages:set',
   SETTINGS_REPO_PREFERENCES_GET: 'settings:repo-preferences:get',

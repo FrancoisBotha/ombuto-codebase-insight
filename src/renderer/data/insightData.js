@@ -1514,6 +1514,33 @@ export async function copyDiagramText(text) {
   return false;
 }
 
+// --- Settings > AI tool access (epic 36 TOOLS-005, FR-201) ---------------------
+// The on/off switch (off by default) and the scopes, the external agent setup
+// for the open repo (paths resolved by main) and the recent MCP calls. Every
+// read tolerates a missing bridge: the switch reads off, every scope on, no
+// snippets and no calls.
+
+const TOOL_ACCESS_DEFAULT = () => ({ enabled: false, scopes: { metrics: true, raw: true, source: true, ai: true } });
+
+/** Resolves to { enabled, scopes: { metrics: true, raw, source, ai } }. */
+export const fetchToolAccess = () => aiCall('toolAccess', 'get', [], TOOL_ACCESS_DEFAULT);
+
+/** Saves { enabled? } and/or { scopes: { raw?, source?, ai? } }. Resolves { ok, enabled, scopes } or { ok: false, message }. */
+export const saveToolAccess = (patch) =>
+  aiCall('toolAccess', 'set', [ipcPlain(patch)], (err) => ({ ok: false, message: err?.message ?? NO_BRIDGE }));
+
+/** The open repo's setup for Claude Code, Codex and Cursor, or null (no repo open / no bridge). */
+export const fetchToolAccessSnippets = () => aiCall('toolAccess', 'snippets', [], null);
+
+/** The last 50 MCP tool calls, newest first ([] when none). */
+export const fetchRecentToolCalls = async () => {
+  const res = await aiCall('toolAccess', 'recentCalls', [], null);
+  return Array.isArray(res?.entries) ? res.entries : [];
+};
+
+/** Copies text (a setup snippet) to the clipboard through main, like Copy Mermaid. Resolves to true on success. */
+export const copyText = (text) => copyDiagramText(text);
+
 // --- Dependencies: read-only IPC (epic 8 FR-053) -------------------------------
 // Header counts, the package table, a version's advisory details and "Used In"
 // (raw_import specifiers). Each call resolves to null when the bridge is absent

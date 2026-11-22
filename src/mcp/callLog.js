@@ -54,3 +54,52 @@ export function createCallLog({ userDataPath, maxBytes = CALL_LOG_MAX_BYTES, now
     },
   };
 }
+
+/** How many calls Settings > AI tool access lists (TOOLS-005). */
+export const RECENT_CALLS_LIMIT = 50;
+
+function readEntries(file) {
+  let text;
+  try {
+    text = fs.readFileSync(file, 'utf8');
+  } catch {
+    return [];
+  }
+  const out = [];
+  for (const line of text.split('\n')) {
+    if (!line.trim()) continue;
+    try {
+      const e = JSON.parse(line);
+      if (e && typeof e === 'object' && !Array.isArray(e)) out.push(e);
+    } catch {
+      // a torn or foreign line: skip it
+    }
+  }
+  return out;
+}
+
+/**
+ * The newest `limit` calls of the log (topped up from the rotated file),
+ * newest first, for Settings > AI tool access (TOOLS-005). Arguments are left
+ * out. Never throws: no log reads as [].
+ *
+ * @param {{userDataPath: string, limit?: number}} options
+ * @returns {Array<{time: string|null, caller: string, tool: string, rows: number, truncated: boolean, status: string|null, durationMs: number|null}>}
+ */
+export function readRecentCalls({ userDataPath, limit = RECENT_CALLS_LIMIT }) {
+  if (!userDataPath) return [];
+  let entries = readEntries(path.join(userDataPath, CALL_LOG_FILE));
+  if (entries.length < limit) entries = [...readEntries(path.join(userDataPath, CALL_LOG_ROTATED_FILE)), ...entries];
+  return entries
+    .slice(-limit)
+    .reverse()
+    .map((e) => ({
+      time: typeof e.time === 'string' ? e.time : null,
+      caller: typeof e.caller === 'string' ? e.caller : 'mcp',
+      tool: typeof e.tool === 'string' ? e.tool : String(e.tool ?? ''),
+      rows: Number.isFinite(e.rows) ? e.rows : 0,
+      truncated: e.truncated === true,
+      status: typeof e.status === 'string' ? e.status : null,
+      durationMs: Number.isFinite(e.duration_ms) ? e.duration_ms : null,
+    }));
+}

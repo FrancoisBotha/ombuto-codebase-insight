@@ -756,6 +756,19 @@ ipcMain.handle(IPC.SETTINGS_TOOL_SCOPES_GET, () => toolAccessHandlers.getScopes(
 
 ipcMain.handle(IPC.SETTINGS_TOOL_SCOPES_SET, (_e, patch) => toolAccessHandlers.setScopes(patch));
 
+// --- Settings: AI tool access panel (epic 36 TOOLS-005, FR-201) ---------------
+// The on/off switch and scopes (the insight-mcp server reads the same file on
+// every request), the external agent setup for the open repo and the last 50
+// MCP calls from userData/tool-calls.jsonl. Nothing here touches insight.db.
+
+ipcMain.handle(IPC.TOOL_ACCESS_GET, () => toolAccessHandlers.get());
+
+ipcMain.handle(IPC.TOOL_ACCESS_SET, (_e, patch) => toolAccessHandlers.set(patch));
+
+ipcMain.handle(IPC.TOOL_ACCESS_SNIPPETS, () => toolAccessHandlers.snippets());
+
+ipcMain.handle(IPC.TOOL_ACCESS_RECENT_CALLS, () => toolAccessHandlers.recentCalls());
+
 // --- Settings: the open repo's pipeline stage switches (epic 32 FR-189, PIPE-003) ----
 // { [switchId]: boolean }, keyed by repoId (every switch on when nothing is
 // stored). SET only saves; the switches are read at each run start and sent
@@ -1272,7 +1285,18 @@ app.whenReady().then(async () => {
   });
   ownershipRisks = await openOwnershipRisksStore();
   toolAccess = await openToolAccessStore();
-  toolAccessHandlers = createToolAccessHandlers({ toolAccess });
+  toolAccessHandlers = createToolAccessHandlers({
+    toolAccess,
+    currentRepo: () => opener?.current() ?? null,
+    // The insight-mcp launch paths for the setup snippets (epic 36 §3.5).
+    paths: () => ({
+      platform: process.platform,
+      electronPath: process.execPath,
+      serverPath: path.join(__dirname, '../mcp/server.js'),
+      userDataPath,
+    }),
+    userDataPath: () => userDataPath,
+  });
   insightTools = createScopedTools({ scopes: () => toolAccess.enabledScopes() });
   analysisStages = await openAnalysisStagesStore();
   helpPanel = await openHelpPanelStore();

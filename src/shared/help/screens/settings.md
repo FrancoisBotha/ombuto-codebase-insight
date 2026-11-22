@@ -7,6 +7,7 @@ Settings holds the app-wide options. They apply to every repository you open. Th
 - **LLM Provider**: which AI model the app uses for summaries, Q&A, tours and explanations. Deterministic analysis never uses an LLM.
 - **Outbound Guard**: checks every request to a remote provider before it leaves your machine.
 - **What was sent**: a log of every request sent to a remote AI provider.
+- **AI tool access**: whether external AI agents may query what the app has learned, through a local MCP server, and what they may read.
 - **Defaults for new repositories**: the Analysis options a repository starts with. A repository copies them the first time it is opened. Changing a default later never changes an existing repository.
 - **Appearance**: the theme, for the whole app.
 - **Keyboard**: the main shortcuts.
@@ -33,6 +34,17 @@ Saved edits apply to the **next request**. Stored answers, explanations, summari
 - The **What was sent** table: **Time**, **Provider**, **Model**, **Kind**, **Bytes**, **Action** and **Findings**, newest first. Local providers send nothing, so they are not listed.
 - **Defaults for new repositories** has the same switches and selects as the Analysis card in **Repository Settings**, without **Languages Detected**. The note "Each repository can change these in Repository Settings." is a reminder that these are only starting values.
 
+### AI tool access
+
+**Allow AI tools to query this app's data** is off by default. While it is off, the MCP server lists no tools and refuses every call. "Tools can only read. They can't change your analysis or your repo." Each scope decides what the tools may read:
+
+- **metrics**: the metric_* and report_* tables: health, hotspots, flow reach, chokepoints, risks and dependencies. Always on.
+- **raw**: the raw_* tables without file contents: modules, symbols, the call graph and commit history.
+- **source**: file contents and the full-text index (read_file, search_code). A remote model sees this code, so turn it off to keep code out.
+- **ai**: stored AI answers, summaries and diagrams, and outbound guard decisions. Results are labelled model-generated.
+
+**Connect an external agent** has a tab each for Claude Code, Codex and Cursor. Each shows a command and a config snippet for the open repository, with its paths filled in. Each repository is its own MCP server. **Recent tool calls** lists the last 50 calls from tool-calls.jsonl in the app's data folder: **Time**, **Caller**, **Tool**, **Rows**, **Duration** and **Status**. Arguments are logged, never file contents.
+
 ### Keyboard shortcuts
 
 The **Keyboard** section lists "Go to section ⌘1 – ⌘9". These shortcuts follow the sidebar order (use Ctrl instead of ⌘ on Windows/Linux):
@@ -53,6 +65,7 @@ Ask the Codebase keeps ⌘J. Diagrams and Files are in **Understand** and have n
 - Under **Defaults for new repositories**, choose the values a newly opened repository starts with, for example turn **Online dependency lookups** or **Scan for secrets** off so a new repository's first analysis already runs without them.
 - To change the open repository's own Analysis options, use **Repository Settings** instead.
 - For **Semantic search**, **Download** the **Embedding model**. The model is shared by all repositories.
+- To let Claude Code, Codex or Cursor query this repository, turn on **Allow AI tools to query this app's data**, pick the agent under **Connect an external agent**, then **Copy** the command into a terminal (or the config into the named file) and restart the agent. Click **Refresh** under **Recent tool calls** to see its calls.
 - Under **Appearance**, pick "Light" or "Dark" for **Theme**.
 
 ## Common questions
