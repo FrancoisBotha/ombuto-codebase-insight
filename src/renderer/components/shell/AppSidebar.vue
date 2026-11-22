@@ -52,8 +52,10 @@ const groups = computed(() => [
   { label: 'History', pad: '12px 16px 4px', items: nav.value.filter((n) => n.g === 'h') },
   { label: 'Understand', pad: '12px 16px 4px', items: nav.value.filter((n) => n.g === 'u') },
   { label: 'Share', pad: '12px 16px 4px', items: nav.value.filter((n) => n.g === 's') },
-  { label: 'Pipeline', pad: '12px 16px 4px', items: nav.value.filter((n) => n.g === 'p') },
 ]);
+// PIPE-009: Analysis Pipeline (NAV group 'r') is not a sidebar group; it sits in
+// the Repository block, directly below Repository Settings.
+const pipelineItem = computed(() => nav.value.find((n) => n.id === 'indexing'));
 const sidebarCls = computed(() => 'om-sidebar' + (S.collapsed ? ' om-sidebar--collapsed' : ''));
 const settingsCls = computed(() => 'om-board-item' + (store.scr === 'settings' ? ' is-active' : ''));
 const settingsCCls = computed(() => 'om-collapsed-item' + (store.scr === 'settings' ? ' is-active' : ''));
@@ -161,6 +163,11 @@ onBeforeUnmount(closeSwitcher);
           <span class="om-board-icon"><span class="mdi mdi-folder-cog-outline"></span></span>
           <span style="flex:1">Repository Settings</span>
         </div>
+        <div :data-nav="pipelineItem.id" :class="pipelineItem.cls" @click="pipelineItem.go">
+          <span class="om-board-icon"><span :class="'mdi mdi-' + pipelineItem.icon"></span></span>
+          <span style="flex:1">{{ pipelineItem.label }}</span>
+          <span v-if="pipelineItem.busy" data-nav-busy class="mdi mdi-loading mdi-spin" style="font-size:.6rem;color:var(--om-teal)" title="Analysis running"></span>
+        </div>
       </div>
       <div style="flex:1;overflow:auto;padding:8px 0;display:flex;flex-direction:column;gap:2px">
         <template v-for="g in groups" :key="g.label">
@@ -192,6 +199,10 @@ onBeforeUnmount(closeSwitcher);
       </div>
       <div data-rail-repo :class="'om-collapsed-item' + (switcherOpen ? ' is-active' : '')" @click="toggleSwitcher" :title="'Repository: ' + repoName" style="margin-top:6px"><span class="mdi mdi-source-repository"></span></div>
       <div v-if="repoOpen" data-rail-repo-settings :class="repoSettingsCCls" @click="goRepoSettings" title="Repository settings"><span class="mdi mdi-folder-cog-outline"></span></div>
+      <div v-if="repoOpen" :data-nav="pipelineItem.id" :class="pipelineItem.ccls" @click="pipelineItem.go" :title="pipelineItem.tip" style="position:relative">
+        <span :class="'mdi mdi-' + pipelineItem.icon"></span>
+        <span v-if="pipelineItem.busy" data-nav-busy class="mdi mdi-loading mdi-spin" style="font-size:.6rem;color:var(--om-teal);position:absolute;top:2px;right:6px;line-height:1"></span>
+      </div>
       <div style="flex:1;padding:6px 0">
         <template v-for="g in groups" :key="g.label">
           <div v-for="n in g.items" :key="n.id" :data-nav="n.id" :class="n.ccls" @click="n.go" :title="n.tip" style="position:relative">

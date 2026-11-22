@@ -9,7 +9,6 @@ const groups = [
   ['History', 'Commit History'],
   ['Understand', 'Ask the Codebase, Diagrams, Files'],
   ['Share', 'Share Report'],
-  ['Pipeline', 'Analysis Pipeline'],
 ];
 const numbered = ['Overview', 'Size & Inventory', 'Hotspots', 'Code Map', 'Architecture', 'Complexity', 'Code Quality', 'Dependencies', 'Commit History'];
 
@@ -19,6 +18,9 @@ describe('sidebar navigation help', () => {
     const rows = groups.map(([group, items]) => `${group}: ${items}`);
     for (const row of rows) expect(welcome).toContain(row);
     expect(rows.map((row) => welcome.indexOf(row))).toEqual(rows.map((row) => welcome.indexOf(row)).sort((a, b) => a - b));
+    // PIPE-009: no Pipeline group; Analysis Pipeline sits under Repository Settings.
+    expect(welcome).not.toContain('Pipeline: Analysis Pipeline');
+    expect(welcome).toMatch(/Repository Settings, then Analysis Pipeline/);
   });
 
   it('locates each Core Insights screen in the first group with its new shortcut', () => {

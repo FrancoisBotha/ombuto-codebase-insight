@@ -87,9 +87,9 @@ afterEach(() => {
 });
 
 describe('NAV: the Analysis Pipeline entry', () => {
-  it('is the last item, screen id indexing, in group p, with no number shortcut', () => {
+  it('is the last item, screen id indexing, in the Repository block (g r), with no number shortcut', () => {
     const last = NAV[NAV.length - 1];
-    expect(last).toMatchObject({ id: 'indexing', label: 'Analysis Pipeline', g: 'p', key: '', hint: '' });
+    expect(last).toMatchObject({ id: 'indexing', label: 'Analysis Pipeline', g: 'r', key: '', hint: '' });
     expect(['pipe', 'cogs']).toContain(last.icon);
     expect(NAV[NAV.length - 2].id).toBe('report');
     expect(NAV.slice(0, 9).map((n) => n.key)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9']);
@@ -118,31 +118,61 @@ describe('palette', () => {
   });
 });
 
-describe('AppSidebar: the Pipeline group', () => {
-  it('renders the group and item when expanded, and opens the screen', async () => {
+const groupLabels = (w) => w.findAll('div').filter((n) => n.element.style.textTransform === 'uppercase').map((n) => n.text());
+
+describe('AppSidebar: Analysis Pipeline in the Repository block (PIPE-009)', () => {
+  it('sits directly below Repository Settings when expanded, with no Pipeline group, and opens the screen', async () => {
     await openAnalysed();
     const w = mountView(AppSidebar);
     await flushPromises();
-    expect(w.text()).toContain('Pipeline');
-    const item = w.find('[data-nav="indexing"]');
-    expect(item.exists()).toBe(true);
+    expect(groupLabels(w)).not.toContain('Pipeline');
+    const block = w.find('[data-sidebar-repo-settings]');
+    expect(block.exists()).toBe(true);
+    const kids = block.element.children;
+    expect(kids.length).toBe(2);
+    expect(kids[0].hasAttribute('data-nav-repo-settings')).toBe(true);
+    expect(kids[1].getAttribute('data-nav')).toBe('indexing');
+    expect(w.findAll('[data-nav="indexing"]').length).toBe(1);
+    const item = block.find('[data-nav="indexing"]');
+    expect(item.classes()).toContain('om-board-item');
+    expect(item.classes()).not.toContain('is-active');
     expect(item.text()).toContain('Analysis Pipeline');
+    expect(item.find('.mdi-pipe, .mdi-cogs').exists()).toBe(true);
     expect(item.find('[data-nav-busy]').exists()).toBe(false);
     await item.trigger('click');
     expect(useInsightStore().scr).toBe('indexing');
+    await flushPromises();
+    expect(w.find('[data-nav="indexing"]').classes()).toContain('is-active');
     w.unmount();
   });
 
-  it('shows the icon with its tooltip when collapsed', async () => {
-    await openAnalysed();
+  it('sits directly below the Repository Settings rail icon when collapsed, with its tooltip and active state', async () => {
+    await openAnalysed('indexing');
     useInsightStore().setState({ collapsed: true });
     const w = mountView(AppSidebar);
     await flushPromises();
+    const rs = w.find('[data-rail-repo-settings]');
+    expect(rs.exists()).toBe(true);
+    expect(rs.element.nextElementSibling?.getAttribute('data-nav')).toBe('indexing');
     const item = w.find('[data-nav="indexing"]');
-    expect(item.exists()).toBe(true);
+    expect(w.findAll('[data-nav="indexing"]').length).toBe(1);
     expect(item.attributes('title')).toBe('Analysis Pipeline');
+    expect(item.classes()).toEqual(expect.arrayContaining(['om-collapsed-item', 'is-active']));
     expect(item.find('.mdi-pipe, .mdi-cogs').exists()).toBe(true);
     w.unmount();
+  });
+
+  it('shows neither Repository Settings nor Analysis Pipeline on Welcome', async () => {
+    await openAnalysed('welcome');
+    for (const collapsed of [false, true]) {
+      useInsightStore().setState({ collapsed });
+      const w = mountView(AppSidebar);
+      await flushPromises();
+      expect(w.find('[data-nav="indexing"]').exists()).toBe(false);
+      expect(w.find('[data-nav-repo-settings]').exists()).toBe(false);
+      expect(w.find('[data-rail-repo-settings]').exists()).toBe(false);
+      w.unmount();
+    }
   });
 
   it('shows a teal .6rem spinner badge while a run is in flight, in both modes', async () => {

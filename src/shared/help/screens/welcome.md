@@ -6,14 +6,13 @@ This is where you open a repository. Codebase Insight works on any local folder 
 
 The left side has the ways to open a repository. The right side lists your **Recent Repositories**, so you can return to one you analysed before.
 
-After you open a repository, the sidebar groups appear in this order:
+After you open a repository, the top of the sidebar, under the repository name, shows **Repository Settings**, then **Analysis Pipeline**. Below them, the sidebar groups appear in this order:
 
 - **Core Insights**: Overview, Size & Inventory, Hotspots, Code Map
 - **Analyse**: Architecture, Complexity, Code Quality, Dependencies
 - **History**: Commit History
 - **Understand**: Ask the Codebase, Diagrams, Files
 - **Share**: Share Report
-- **Pipeline**: Analysis Pipeline
 
 The first nine screens have number shortcuts. See **Settings** → **Keyboard** for the mapping.
 

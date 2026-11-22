@@ -2,7 +2,7 @@
 
 ## What this screen shows
 
-This screen shows how the analysis of the open repository ran. Open it at any time from **Analysis Pipeline** in the **Pipeline** group at the bottom of the sidebar, or from the command palette. While a run is in flight, the sidebar item shows a small spinner.
+This screen shows how the analysis of the open repository ran. Open it at any time from **Analysis Pipeline** at the top of the sidebar, directly below **Repository Settings** under the repository name, or from the command palette. While a run is in flight, the sidebar item shows a small spinner.
 
 Under the title you see the folder path, the branch and short commit, then either how long the current run has been going or when the last run finished and how long it took.
 

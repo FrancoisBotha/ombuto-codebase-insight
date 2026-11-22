@@ -34,7 +34,8 @@ describe('Analysis Pipeline help (screen id indexing)', () => {
   it('describes the sidebar entry and the rest state', () => {
     const t = md();
     expect(t).toMatch(/sidebar/i);
-    expect(t).toContain('**Pipeline**');
+    expect(t).not.toContain('**Pipeline**');
+    expect(t).toMatch(/below \*\*Repository Settings\*\*/);
     expect(t).toContain('**No run in progress**');
     expect(t).toMatch(/last run/i);
     expect(t).toMatch(/duration|how long/i);

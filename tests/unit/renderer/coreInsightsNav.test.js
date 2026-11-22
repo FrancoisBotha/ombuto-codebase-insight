@@ -9,7 +9,9 @@ import { palItems } from '../../../src/renderer/lib/palette.js';
 import { useInsightStore } from '../../../src/renderer/stores/insightStore.js';
 
 const ids = ['overview', 'inventory', 'hotspots', 'codemap', 'architecture', 'complexity', 'quality', 'deps', 'history', 'ask', 'diagrams', 'file', 'report', 'indexing'];
-const groups = ['c', 'c', 'c', 'c', 'a', 'a', 'a', 'a', 'h', 'u', 'u', 'u', 's', 'p'];
+const groups = ['c', 'c', 'c', 'c', 'a', 'a', 'a', 'a', 'h', 'u', 'u', 'u', 's', 'r'];
+// PIPE-009: Analysis Pipeline (g 'r') renders in the Repository block, only with a repo open.
+const grouped = ids.slice(0, -1);
 let wrapper;
 afterEach(() => { wrapper?.unmount(); delete window.insight; });
 function setup() {
@@ -21,26 +23,26 @@ function setup() {
 describe('Core Insights navigation', () => {
   it('pins every screen and group in sidebar order', () => {
     expect(NAV.map((n) => [n.id, n.g])).toEqual(ids.map((id, i) => [id, groups[i]]));
-    expect([...new Set(NAV.map((n) => n.g))]).toEqual(['c', 'a', 'h', 'u', 's', 'p']);
+    expect([...new Set(NAV.map((n) => n.g))]).toEqual(['c', 'a', 'h', 'u', 's', 'r']);
   });
 
   it('shows Core Insights first under Repository using the existing group label style', () => {
     const { pinia } = setup();
     wrapper = mount(AppSidebar, { global: { plugins: [pinia] } });
     const labels = wrapper.findAll('div').filter((n) => n.element.style.textTransform === 'uppercase');
-    expect(labels.map((n) => n.text())).toEqual(['Core Insights', 'Analyse', 'History', 'Understand', 'Share', 'Pipeline']);
+    expect(labels.map((n) => n.text())).toEqual(['Core Insights', 'Analyse', 'History', 'Understand', 'Share']);
     expect(labels[0].element.style.padding).toBe('6px 16px 4px');
     expect(labels[0].element.style.fontSize).toBe('0.6rem');
     expect(labels.slice(1).every((n) => n.element.style.padding === '12px 16px 4px')).toBe(true);
     expect(wrapper.get('[data-sidebar-repo-header]').element.compareDocumentPosition(labels[0].element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(wrapper.findAll('[data-nav]').map((n) => n.attributes('data-nav'))).toEqual(ids);
+    expect(wrapper.findAll('[data-nav]').map((n) => n.attributes('data-nav'))).toEqual(grouped);
   });
 
   it('keeps the collapsed rail order and shortcut tooltips aligned', () => {
     const { pinia, store } = setup();
     store.setState({ collapsed: true });
     wrapper = mount(AppSidebar, { global: { plugins: [pinia] } });
-    expect(wrapper.findAll('[data-nav]').map((n) => n.attributes('data-nav'))).toEqual(ids);
+    expect(wrapper.findAll('[data-nav]').map((n) => n.attributes('data-nav'))).toEqual(grouped);
     ids.slice(0, 9).forEach((id, i) => expect(wrapper.get(`[data-nav="${id}"]`).attributes('title')).toContain('⌘' + (i + 1)));
     expect(wrapper.get('[data-nav="ask"]').attributes('title')).toContain('⌘J');
     ['diagrams', 'file', 'report'].forEach((id) => expect(NAV.find((n) => n.id === id)).toMatchObject({ key: '', hint: '' }));
