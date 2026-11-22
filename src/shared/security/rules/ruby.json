@@ -1,0 +1,492 @@
+{
+  "$schema": "../catalogue.schema.json",
+  "catalogue": "ruby",
+  "version": 1,
+  "languages": [
+    "ruby"
+  ],
+  "sources": [
+    {
+      "id": "rails-params",
+      "framework": "rails",
+      "kind": "member",
+      "patterns": [
+        "params"
+      ]
+    },
+    {
+      "id": "rails-request",
+      "framework": "rails",
+      "kind": "member",
+      "patterns": [
+        "request"
+      ]
+    },
+    {
+      "id": "rails-cookies",
+      "framework": "rails",
+      "kind": "member",
+      "patterns": [
+        "cookies"
+      ]
+    }
+  ],
+  "sanitisers": [
+    {
+      "id": "to-integer",
+      "name": "to_i"
+    },
+    {
+      "id": "to-float",
+      "name": "to_f"
+    },
+    {
+      "id": "kernel-integer",
+      "name": "Integer"
+    },
+    {
+      "id": "kernel-float",
+      "name": "Float"
+    },
+    {
+      "id": "sanitize-sql",
+      "name": "sanitize_sql",
+      "prefix": true,
+      "cwe": [
+        "CWE-89"
+      ]
+    },
+    {
+      "id": "connection-quote",
+      "name": "quote",
+      "cwe": [
+        "CWE-89"
+      ]
+    },
+    {
+      "id": "shellwords-escape",
+      "name": "Shellwords.escape",
+      "cwe": [
+        "CWE-78"
+      ]
+    },
+    {
+      "id": "shellescape",
+      "name": "shellescape",
+      "cwe": [
+        "CWE-78"
+      ]
+    },
+    {
+      "id": "shellwords-join",
+      "name": "Shellwords.join",
+      "cwe": [
+        "CWE-78"
+      ]
+    },
+    {
+      "id": "shelljoin",
+      "name": "shelljoin",
+      "cwe": [
+        "CWE-78"
+      ]
+    },
+    {
+      "id": "html-escape",
+      "name": "html_escape",
+      "cwe": [
+        "CWE-79"
+      ]
+    },
+    {
+      "id": "erb-h",
+      "name": "h",
+      "cwe": [
+        "CWE-79"
+      ]
+    },
+    {
+      "id": "rails-sanitize",
+      "name": "sanitize",
+      "prefix": true,
+      "cwe": [
+        "CWE-79"
+      ]
+    },
+    {
+      "id": "strip-tags",
+      "name": "strip_tags",
+      "cwe": [
+        "CWE-79"
+      ]
+    },
+    {
+      "id": "url-from",
+      "name": "url_from",
+      "cwe": [
+        "CWE-601"
+      ]
+    },
+    {
+      "id": "file-basename",
+      "name": "File.basename",
+      "cwe": [
+        "CWE-22"
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "id": "rb-sql-interpolation",
+      "language": "ruby",
+      "title": "SQL fragment built with string interpolation",
+      "cwe": [
+        "CWE-89"
+      ],
+      "owasp": "A03",
+      "severity": "high",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "where",
+          "not",
+          "rewhere",
+          "having",
+          "order",
+          "reorder",
+          "group",
+          "joins",
+          "select",
+          "pluck",
+          "from",
+          "exists?",
+          "find_by",
+          "find_by_sql",
+          "count_by_sql",
+          "delete_all",
+          "update_all",
+          "exec_query",
+          "select_all",
+          "select_one",
+          "select_value",
+          "select_values",
+          "select_rows"
+        ],
+        "argument": {
+          "index": 0,
+          "predicate": [
+            "interpolated",
+            "source"
+          ],
+          "unlessTextPattern": "\\.(permit|slice|to_unsafe_h)\\b"
+        }
+      },
+      "message": "An Active Record query method gets SQL text built with #{} or +. A value pasted into the SQL can change the query: read other rows, skip a condition or alter data.",
+      "fix": "Pass values separately: where(\"name = ?\", name), where(name: name), or find_by_sql([\"… WHERE id = ?\", id]). For column names, check against an allow-list.",
+      "source": "original (Ruby on Rails security guide on SQL injection)",
+      "licence": "original"
+    },
+    {
+      "id": "rb-mass-assignment",
+      "language": "ruby",
+      "title": "params.permit! allows every attribute",
+      "cwe": [
+        "CWE-915"
+      ],
+      "owasp": "A08",
+      "severity": "high",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "permit!"
+        ],
+        "receiver": [
+          "params",
+          "params.*",
+          "params[*"
+        ]
+      },
+      "message": "permit! marks every request parameter as allowed. A request can then set any attribute on the model, such as admin, role or owner_id.",
+      "fix": "List the attributes a form may set: params.require(:user).permit(:name, :email).",
+      "source": "original (Ruby on Rails guide on strong parameters)",
+      "licence": "original"
+    },
+    {
+      "id": "rb-html-safe",
+      "language": "ruby",
+      "title": "html_safe or raw on request data",
+      "cwe": [
+        "CWE-79"
+      ],
+      "owasp": "A03",
+      "severity": "high",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "query",
+        "textHint": "html_safe|raw",
+        "query": "(call receiver: (_) @arg method: (identifier) @m (#eq? @m \"html_safe\")) @hit\n(call !receiver method: (identifier) @m (#eq? @m \"raw\") arguments: (argument_list . (_) @arg)) @hit",
+        "argumentCapture": "arg",
+        "predicate": [
+          "source"
+        ]
+      },
+      "message": "html_safe and raw switch off Rails' HTML escaping. Request data marked this way is written into the page as markup, so a crafted value can run script in the viewer's browser.",
+      "fix": "Let the view escape the value (<%= value %>), or clean it with sanitize(value) and an allow-list of tags first.",
+      "source": "original (Ruby on Rails security guide on cross-site scripting)",
+      "licence": "original"
+    },
+    {
+      "id": "rb-open-redirect",
+      "language": "ruby",
+      "title": "redirect_to a request value",
+      "cwe": [
+        "CWE-601"
+      ],
+      "owasp": "A01",
+      "severity": "medium",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "redirect_to"
+        ],
+        "bare": true,
+        "argument": {
+          "index": 0,
+          "predicate": [
+            "source"
+          ]
+        },
+        "excludes": [
+          {
+            "name": "allow_other_host",
+            "valuePattern": "^false$"
+          }
+        ]
+      },
+      "message": "redirect_to sends the browser to a URL taken from the request. An attacker can link to this action with their own site as the target and borrow this site's name for phishing.",
+      "fix": "Redirect to a route helper, or check the value with url_from(params[:return_to]) || root_path, or compare it against an allow-list of paths.",
+      "source": "original (OWASP unvalidated redirects and forwards cheat sheet)",
+      "licence": "original"
+    },
+    {
+      "id": "rb-dynamic-dispatch",
+      "language": "ruby",
+      "title": "send, public_send or constantize on request data",
+      "cwe": [
+        "CWE-470"
+      ],
+      "owasp": "A03",
+      "severity": "high",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "query",
+        "textHint": "send|constantize|const_get",
+        "query": "(call method: (identifier) @m (#match? @m \"^(send|public_send|__send__|const_get)$\") arguments: (argument_list . (_) @arg)) @hit\n(call receiver: (_) @arg method: (identifier) @m (#match? @m \"^(constantize|safe_constantize)$\")) @hit",
+        "argumentCapture": "arg",
+        "predicate": [
+          "source"
+        ]
+      },
+      "message": "The method or class to use is named by the request. A caller can pick any method on the object (send even reaches private ones) or any class in the app, including ones that delete data or run commands.",
+      "fix": "Map the request value to a fixed set of choices: case params[:kind] when \"csv\" then CsvExport … end, or check it against an allow-list before calling.",
+      "source": "original (Ruby on Rails security guide and OWASP injection guidance on dynamic method calls)",
+      "licence": "original"
+    },
+    {
+      "id": "rb-render-dynamic",
+      "language": "ruby",
+      "title": "render inline: or render file: with request data",
+      "cwe": [
+        "CWE-94",
+        "CWE-22"
+      ],
+      "owasp": "A03",
+      "severity": "high",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "query",
+        "textHint": "render",
+        "query": "(call !receiver method: (identifier) @m (#eq? @m \"render\") arguments: (argument_list (pair key: (_) @k value: (_) @arg (#match? @k \"^:?(inline|file)$\")))) @hit",
+        "argumentCapture": "arg",
+        "predicate": [
+          "source"
+        ]
+      },
+      "message": "render inline: runs its text as an ERB template, and render file: reads any file it is given. With request data, a caller can run Ruby code on the server or read files outside the views.",
+      "fix": "Render a fixed template (render :show) and pass the data as locals; choose among templates with an allow-list.",
+      "source": "original (Ruby on Rails layouts and rendering guide; OWASP server-side template injection guidance)",
+      "licence": "original"
+    },
+    {
+      "id": "rb-yaml-load",
+      "language": "ruby",
+      "title": "YAML.load of a non-constant value",
+      "cwe": [
+        "CWE-502"
+      ],
+      "owasp": "A08",
+      "severity": "high",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "load",
+          "unsafe_load",
+          "load_stream"
+        ],
+        "receiver": [
+          "YAML",
+          "Psych"
+        ],
+        "argument": {
+          "index": 0,
+          "predicate": [
+            "nonliteral",
+            "interpolated",
+            "source"
+          ]
+        }
+      },
+      "message": "YAML.load (and unsafe_load) can build arbitrary Ruby objects from tags in the document. On untrusted YAML that can run code when the objects are created or used.",
+      "fix": "Use YAML.safe_load(text, permitted_classes: [Date]) and list only the classes you need, or use JSON.",
+      "source": "RuboCop Security/YAMLLoad",
+      "licence": "MIT"
+    },
+    {
+      "id": "rb-marshal-load",
+      "language": "ruby",
+      "title": "Marshal.load of a non-constant value",
+      "cwe": [
+        "CWE-502"
+      ],
+      "owasp": "A08",
+      "severity": "high",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "load",
+          "restore"
+        ],
+        "receiver": [
+          "Marshal"
+        ],
+        "argument": {
+          "index": 0,
+          "predicate": [
+            "nonliteral",
+            "interpolated",
+            "source"
+          ]
+        }
+      },
+      "message": "Marshal.load rebuilds any Ruby object the bytes describe. Bytes from a cookie, a request or another untrusted store can be crafted to run code during loading.",
+      "fix": "Store and read plain data with JSON.parse, or use signed and encrypted cookies (cookies.encrypted) so only the server can produce the bytes.",
+      "source": "RuboCop Security/MarshalLoad",
+      "licence": "MIT"
+    },
+    {
+      "id": "rb-shell-interpolation",
+      "language": "ruby",
+      "title": "Shell command built with interpolation",
+      "cwe": [
+        "CWE-78"
+      ],
+      "owasp": "A03",
+      "severity": "high",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "query",
+        "textHint": "system|exec|spawn|popen|capture|pipeline|`|%x",
+        "query": "(call !receiver method: (identifier) @m (#match? @m \"^(system|exec|spawn)$\") arguments: (argument_list . (_) @arg)) @hit\n(call receiver: (constant) @r method: (identifier) @m (#match? @r \"^(Kernel|Process|IO|Open3|PTY)$\") (#match? @m \"^(system|exec|spawn|popen|popen2|popen2e|popen3|capture2|capture2e|capture3|pipeline|pipeline_r|pipeline_w|pipeline_rw|pipeline_start)$\") arguments: (argument_list . (_) @arg)) @hit\n(subshell) @hit @arg",
+        "argumentCapture": "arg",
+        "predicate": [
+          "interpolated",
+          "source"
+        ]
+      },
+      "message": "A single command string with #{} in it goes to the shell (system, exec, spawn, Open3, IO.popen, backticks and %x). A value with ; | $( or backticks in it runs commands of its own.",
+      "fix": "Pass the program and each argument separately so no shell is involved: system(\"tar\", \"xzf\", name). If a shell is unavoidable, quote each value with Shellwords.escape.",
+      "source": "original (Ruby Kernel#system and Open3 documentation on shell expansion)",
+      "licence": "original"
+    },
+    {
+      "id": "rb-kernel-open",
+      "language": "ruby",
+      "title": "Kernel#open with a variable",
+      "cwe": [
+        "CWE-78"
+      ],
+      "owasp": "A03",
+      "severity": "high",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "query",
+        "textHint": "\\bopen\\b",
+        "query": "(call !receiver method: (identifier) @m (#eq? @m \"open\") arguments: (argument_list . (_) @arg)) @hit\n(call receiver: (constant) @r method: (identifier) @m (#eq? @r \"Kernel\") (#eq? @m \"open\") arguments: (argument_list . (_) @arg)) @hit",
+        "argumentCapture": "arg",
+        "predicate": [
+          "nonliteral",
+          "interpolated",
+          "source"
+        ]
+      },
+      "message": "Kernel#open runs a command when its argument starts with a pipe (\"|ls\"). A path or URL from a variable can therefore start a process instead of opening a file.",
+      "fix": "Use File.open or File.read for files and URI.parse(url).open or Net::HTTP for URLs; none of them run commands.",
+      "source": "RuboCop Security/Open",
+      "licence": "MIT"
+    },
+    {
+      "id": "rb-csrf-disabled",
+      "language": "ruby",
+      "title": "CSRF protection switched off",
+      "cwe": [
+        "CWE-352"
+      ],
+      "owasp": "A01",
+      "severity": "medium",
+      "baseConfidence": "low",
+      "matcher": {
+        "kind": "query",
+        "textHint": "verify_authenticity_token|skip_forgery_protection",
+        "query": "(call !receiver method: (identifier) @m (#match? @m \"^(skip_before_action|skip_before_filter|skip_action_callback)$\") arguments: (argument_list (simple_symbol) @s (#eq? @s \":verify_authenticity_token\"))) @hit\n(call !receiver method: (identifier) @m (#eq? @m \"skip_forgery_protection\")) @hit\n((identifier) @hit (#eq? @hit \"skip_forgery_protection\"))"
+      },
+      "reachPromotes": false,
+      "message": "The controller skips Rails' authenticity-token check. Another site can then make a signed-in user's browser submit forms to these actions.",
+      "fix": "Keep protect_from_forgery on. For a token-authenticated JSON API, inherit from ActionController::API (no cookies) instead of skipping the check in a cookie-session controller.",
+      "source": "original (Ruby on Rails security guide on cross-site request forgery)",
+      "licence": "original"
+    },
+    {
+      "id": "rb-force-ssl-disabled",
+      "language": "ruby",
+      "title": "config.force_ssl = false",
+      "cwe": [
+        "CWE-319"
+      ],
+      "owasp": "A02",
+      "severity": "medium",
+      "baseConfidence": "low",
+      "matcher": {
+        "kind": "query",
+        "textHint": "force_ssl",
+        "query": "(assignment left: (call receiver: (_) @c method: (identifier) @m) right: (false) (#match? @c \"(^|\\\\.)config$\") (#eq? @m \"force_ssl\")) @hit"
+      },
+      "reachPromotes": false,
+      "message": "force_ssl is turned off, so the app accepts plain HTTP, sends no HSTS header and does not mark cookies secure. Session cookies can be read on the network.",
+      "fix": "Set config.force_ssl = true in production (and config.assume_ssl = true behind a TLS-terminating proxy).",
+      "source": "original (Ruby on Rails configuration guide on force_ssl)",
+      "licence": "original"
+    }
+  ],
+  "smellOverlap": [
+    {
+      "smell": "ruby/string-eval",
+      "decision": "keep",
+      "reason": "The Ruby rule set has no eval rule (epic 29 §3 lists none), so string eval, instance_eval and class_eval stay with the epic 7 smell and are not reported twice."
+    }
+  ]
+}

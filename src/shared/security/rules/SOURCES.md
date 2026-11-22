@@ -21,7 +21,8 @@ cases are copied. No Semgrep, CodeQL or Brakeman rules are used.
 | gosec | Weak crypto and TLS check ideas; Go check ideas (G1xx–G5xx), also ported to Rust, Java and C# (subprocess, file path, URL and random source ideas) | Apache-2.0 | https://github.com/securego/gosec |
 | Error Prone | Java cipher mode check idea (InsecureCipherMode) | Apache-2.0 | https://github.com/google/error-prone |
 | Roslyn analyzers | .NET security check ideas (CA2100, CA2300–CA2326, CA3001–CA3007, CA3075, CA5350–CA5394) | MIT | https://github.com/dotnet/roslyn-analyzers |
-| original | Our own rules, from vendor documentation (Node.js, React, Django, Flask, Jinja, the Rust standard library, Spring, Jackson) and OWASP guidance (cheat sheets) | original | — |
+| RuboCop | Ruby `Security/*` cop ideas (YAMLLoad, MarshalLoad, Open) | MIT | https://github.com/rubocop/rubocop |
+| original | Our own rules, from vendor documentation (Node.js, React, Django, Flask, Jinja, the Rust standard library, Spring, Jackson, Ruby and the Ruby on Rails guides) and OWASP guidance (cheat sheets) | original | — |
 
 `original` means the rule is our own work; the documents it cites are
 background reading, not a source of rule text.
@@ -144,3 +145,20 @@ match the rule's `source` field exactly.
 | `cs-tls-disabled` | Roslyn analyzers CA5359 (do not disable certificate validation) | MIT |
 | `cs-xxe` | Roslyn analyzers CA3075 (insecure DTD processing) | MIT |
 | `cs-open-redirect` | Roslyn analyzers CA3007 (open redirect) | MIT |
+
+### ruby (Ruby and Rails)
+
+| Rule | Source | Licence |
+|---|---|---|
+| `rb-sql-interpolation` | original (Ruby on Rails security guide on SQL injection) | original |
+| `rb-mass-assignment` | original (Ruby on Rails guide on strong parameters) | original |
+| `rb-html-safe` | original (Ruby on Rails security guide on cross-site scripting) | original |
+| `rb-open-redirect` | original (OWASP unvalidated redirects and forwards cheat sheet) | original |
+| `rb-dynamic-dispatch` | original (Ruby on Rails security guide and OWASP injection guidance on dynamic method calls) | original |
+| `rb-render-dynamic` | original (Ruby on Rails layouts and rendering guide; OWASP server-side template injection guidance) | original |
+| `rb-yaml-load` | RuboCop Security/YAMLLoad | MIT |
+| `rb-marshal-load` | RuboCop Security/MarshalLoad | MIT |
+| `rb-shell-interpolation` | original (Ruby Kernel#system and Open3 documentation on shell expansion) | original |
+| `rb-kernel-open` | RuboCop Security/Open | MIT |
+| `rb-csrf-disabled` | original (Ruby on Rails security guide on cross-site request forgery) | original |
+| `rb-force-ssl-disabled` | original (Ruby on Rails configuration guide on force_ssl) | original |

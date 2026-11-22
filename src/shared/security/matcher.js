@@ -40,7 +40,7 @@
 // or callee names, or a query's `textHint`), so most files run few rules;
 // calls are collected with one native tree-sitter query instead of a JS walk.
 //
-// JS family (javascript, typescript, tsx), Python, Go, Rust, Java and C#.
+// JS family (javascript, typescript, tsx), Python, Go, Rust, Java, C# and Ruby.
 // Go: imports give each package its local name (`exec` → `os/exec`),
 // `fmt.Sprintf` and `+` build strings, and `:=`, `=`, `var` and `const` bind
 // names. Rust: `format!` builds strings, `Type::f` and generic calls are
@@ -52,12 +52,17 @@
 // `annotatedParameter`) and every parameter of a method whose annotation
 // matches a `routeParameter` source (`[HttpGet]`). A rule may name
 // `unlessFileTextPattern`: it does not run on a file whose text matches (an
-// XML parser factory hardened elsewhere in the file).
+// XML parser factory hardened elsewhere in the file). Ruby: a `call` node is
+// both a method call and member access (`request.referer`); `params`, `cookies`
+// and `request` are bare identifiers, so a source is a chain whose root is one
+// (or a name bound to one); `"…#{x}"`, backticks, `%x()`, `+` and `%` build
+// strings; hash arguments (`render inline: x`) are the call's options; there
+// is no `require` tracking, so Ruby rules don't name a module.
 import { Query } from 'web-tree-sitter';
 import { createPathMatcher } from '../files/pathExclusions.js';
 
 const FAMILY = Object.freeze({
-  javascript: 'js', typescript: 'js', tsx: 'js', python: 'py', go: 'go', rust: 'rs', java: 'java', c_sharp: 'cs',
+  javascript: 'js', typescript: 'js', tsx: 'js', python: 'py', go: 'go', rust: 'rs', java: 'java', c_sharp: 'cs', ruby: 'rb',
 });
 
 const NODES = {
@@ -126,6 +131,15 @@ const NODES = {
       'expression_statement', 'local_declaration_statement', 'field_declaration', 'block', 'compilation_unit',
       'if_statement', 'for_statement', 'foreach_statement', 'while_statement', 'declaration_list',
     ]),
+  },
+  // Blocks are not scopes: they share their method's local variables.
+  rb: {
+    calls: new Set(['call']),
+    functions: new Set(['method', 'singleton_method', 'lambda']),
+    member: 'call',
+    memberObject: 'receiver',
+    memberName: 'method',
+    statementStop: new Set(['body_statement', 'program', 'block_body', 'then', 'else', 'do_block', 'block', 'begin', 'if', 'unless', 'while', 'until']),
   },
 };
 
@@ -425,11 +439,11 @@ function collectImports(root, fam) {
   };
   for (const stmt of root.namedChildren) {
     const def = stmt.type === 'decorated_definition' ? stmt.childForFieldName('definition') : stmt;
-    if (def && ['function_definition', 'function_declaration', 'generator_function_declaration', 'function_item'].includes(def.type)) {
+    if (def && ['function_definition', 'function_declaration', 'generator_function_declaration', 'function_item', 'method'].includes(def.type)) {
       const n = def.childForFieldName('name')?.text;
       if (n) defined.add(n);
     }
-    if (fam === 'rs') continue;
+    if (fam === 'rs' || fam === 'rb') continue;
     if (fam === 'go') {
       if (stmt.type === 'import_declaration') for (const spec of goImportSpecs(stmt)) aliases.set(spec.local, spec.module);
       continue;
@@ -552,6 +566,7 @@ function isStringy(node, fam) {
   if (fam === 'rs') return t === 'string_literal' || t === 'raw_string_literal';
   if (fam === 'java') return t === 'string_literal' || t === 'text_block';
   if (fam === 'cs') return ['string_literal', 'verbatim_string_literal', 'raw_string_literal', 'interpolated_string_expression'].includes(t);
+  if (fam === 'rb') return t === 'string' || t === 'subshell' || t === 'chained_string';
   return t === 'string' || t === 'concatenated_string';
 }
 
@@ -561,6 +576,48 @@ const GO_FORMAT = new Set(['fmt.Sprintf', 'fmt.Sprint', 'fmt.Sprintln', 'strings
 const RS_FORMAT_MACROS = new Set(['format', 'concat', 'format_args']);
 /** Rust conversions that keep a value's kind (`"x".to_string()`, `String::from("x")`). */
 const RS_CONVERSIONS = new Set(['to_string', 'to_owned', 'into', 'as_str', 'clone', 'String::from', 'String::new', 'str::to_string']);
+
+const RB_LITERALS = new Set([
+  'integer', 'float', 'rational', 'complex', 'true', 'false', 'nil', 'simple_symbol', 'hash_key_symbol', 'character',
+  'string_array', 'symbol_array', 'regex', 'constant',
+]);
+/** Ruby calls that keep a value's kind (`"x".freeze`, `x.to_s`). */
+const RB_CONVERSIONS = new Set(['freeze', 'to_s', 'to_str', 'to_sym', 'dup', 'strip', 'downcase', 'upcase']);
+
+/** Ruby literal | interpolated | nonliteral. */
+function rbLiteralKind(node, scope) {
+  const t = node.type;
+  if (RB_LITERALS.has(t)) return 'literal';
+  if (t === 'string' || t === 'subshell' || t === 'delimited_symbol') return substitutionsAllLiteral(node, 'rb', scope) ? 'literal' : 'interpolated';
+  if (t === 'chained_string') return node.namedChildren.every((c) => rbLiteralKind(c, scope) === 'literal') ? 'literal' : 'interpolated';
+  if (t === 'parenthesized_statements') return node.namedChildren.length === 1 ? literalKind(node.namedChildren[0], 'rb', scope) : 'nonliteral';
+  if (t === 'conditional') {
+    const kinds = [node.childForFieldName('consequence'), node.childForFieldName('alternative')].map((x) => literalKind(x, 'rb', scope));
+    if (kinds.every((k) => k === 'literal')) return 'literal';
+    return kinds.includes('interpolated') ? 'interpolated' : 'nonliteral';
+  }
+  if (t === 'binary') {
+    const op = node.childForFieldName('operator')?.type;
+    if (op === '+' || op === '%') return combine(node.childForFieldName('left'), node.childForFieldName('right'), 'rb', scope, op === '%');
+    return 'nonliteral';
+  }
+  if (t === 'array') {
+    const kinds = node.namedChildren.map((c) => literalKind(c, 'rb', scope));
+    if (kinds.every((k) => k === 'literal')) return 'literal';
+    return kinds.includes('interpolated') ? 'interpolated' : 'nonliteral';
+  }
+  if (t === 'call') {
+    const method = node.childForFieldName('method')?.text;
+    const recv = node.childForFieldName('receiver');
+    const args = node.childForFieldName('arguments')?.namedChildren ?? [];
+    if (recv && RB_CONVERSIONS.has(method) && args.length === 0) return literalKind(recv, 'rb', scope);
+    // `format("…%s", x)`, `sprintf(…)`: interpolated unless every argument is constant.
+    if (!recv && (method === 'format' || method === 'sprintf') && args[0] && isStringy(args[0], 'rb')) return partsKind(args, 'rb', scope);
+    // `[a, b].join(" ")`: interpolated unless every part is constant.
+    if (recv?.type === 'array' && method === 'join') return literalKind(recv, 'rb', scope) === 'literal' ? 'literal' : 'interpolated';
+  }
+  return 'nonliteral';
+}
 
 /** All parts constant → literal; a string part meets a non-constant → interpolated. */
 function partsKind(nodes, fam, scope) {
@@ -668,6 +725,7 @@ function literalKind(node, fam, scope = null) {
     if (t === 'call_expression') return formatCallKind(node, fam);
     return 'nonliteral';
   }
+  if (fam === 'rb') return rbLiteralKind(node, scope);
   if (fam === 'go' || fam === 'rs') {
     if ((fam === 'go' ? GO_LITERALS : RS_LITERALS).has(t)) return 'literal';
     if (t === 'binary_expression' && node.childForFieldName('operator')?.type === '+') {
@@ -804,6 +862,8 @@ const PASS_THROUGH = {
     'ToUpper', 'ToLowerInvariant', 'ToUpperInvariant', 'Replace', 'Substring', 'Path.Combine', 'Path.Join', 'Path.GetFullPath',
     'HttpUtility.UrlDecode', 'WebUtility.UrlDecode', 'Uri',
   ]),
+  // Ruby: a method on a request value already carries it; these also carry an argument's.
+  rb: new Set(['join', 'format', 'sprintf', 'expand_path', 'concat', 'String', 'URI', 'CGI.unescape', 'unescape', 'decode_www_form_component']),
 };
 const STRING_PARTS = new Set([
   'string_fragment', 'string_content', 'escape_sequence', 'string_start', 'string_end', 'comment', 'regex',
@@ -818,6 +878,7 @@ const STRING_PARTS = new Set([
  * such a value. String literal text never counts.
  */
 function containsSource(node, catalogue, scope, fam) {
+  if (fam === 'rb') return rbContainsSource(node, catalogue, scope);
   const t = node.type;
   if (STRING_PARTS.has(t)) return false;
   if (t === 'identifier' || t === 'shorthand_property_identifier') return Boolean(scope?.sourceNames.has(node.text));
@@ -855,6 +916,52 @@ function containsSource(node, catalogue, scope, fam) {
   return node.namedChildren.some((c) => containsSource(c, catalogue, scope, fam));
 }
 
+/**
+ * Ruby: true when `node`'s value carries a request source. `params`,
+ * `cookies` and `request` are bare identifiers; any method or index on a
+ * request value keeps it (`params.require(:u)`, `cookies[:x]`,
+ * `request.referer`); other calls only pass an argument's source through when
+ * they are pass-through calls or sanitisers. Blocks, lambdas and methods
+ * don't carry it.
+ */
+function rbContainsSource(node, catalogue, scope) {
+  const t = node.type;
+  if (STRING_PARTS.has(t)) return false;
+  if (t === 'identifier') return Boolean(scope?.sourceNames.has(node.text) || (catalogue.sourceRe && catalogue.sourceRe.test(node.text)));
+  if (t === 'instance_variable') return Boolean(scope?.sourceNames.has(node.text));
+  if (t === 'element_reference') {
+    const obj = node.childForFieldName('object') ?? node.namedChildren[0];
+    return obj ? rbContainsSource(obj, catalogue, scope) : false;
+  }
+  if (t === 'call') {
+    const recv = node.childForFieldName('receiver');
+    if (recv && rbContainsSource(recv, catalogue, scope)) return true;
+    const method = node.childForFieldName('method')?.text ?? '';
+    const callee = calleeText(node, 'rb') ?? method;
+    if (!(PASS_THROUGH.rb.has(method) || PASS_THROUGH.rb.has(callee) || isSanitiserCall(callee, catalogue, null, null))) return false;
+    const args = node.childForFieldName('arguments');
+    return args ? args.namedChildren.some((a) => rbContainsSource(a, catalogue, scope)) : false;
+  }
+  if (NODES.rb.functions.has(t) || t === 'block' || t === 'do_block') return false;
+  if (t === 'pair') {
+    const v = node.childForFieldName('value');
+    return v ? rbContainsSource(v, catalogue, scope) : false;
+  }
+  return node.namedChildren.some((c) => rbContainsSource(c, catalogue, scope));
+}
+
+/** A call node's callee text, normalised (`ERB::Util.html_escape`, `params[:id].to_i`), or null. */
+function calleeText(n, fam) {
+  if (fam === 'rb') {
+    const m = n.childForFieldName('method');
+    if (!m) return null;
+    const r = n.childForFieldName('receiver');
+    return normaliseText(r ? `${r.text}.${m.text}` : m.text);
+  }
+  const target = callTarget(n, fam);
+  return target ? normaliseText(withoutTypeArguments(target.calleeText)) : null;
+}
+
 function sanitiserApplies(s, cwe) {
   if (!s.cwe || !cwe) return true;
   for (const c of cwe) if (s.cwe.has(c)) return true;
@@ -877,8 +984,8 @@ function containsSanitiser(node, catalogue, scope, cwe, fam, imports) {
   while (stack.length) {
     const n = stack.pop();
     if (calls.has(n.type)) {
-      const target = callTarget(n, fam);
-      if (target && isSanitiserCall(normaliseText(withoutTypeArguments(target.calleeText)), catalogue, cwe, imports)) return true;
+      const callee = calleeText(n, fam);
+      if (callee && isSanitiserCall(callee, catalogue, cwe, imports)) return true;
     }
     for (const c of n.namedChildren) stack.push(c);
   }
@@ -919,7 +1026,7 @@ function enclosingFunction(node, fam) {
 function boundNames(target, out = []) {
   if (!target) return out;
   const t = target.type;
-  if (t === 'identifier' || t === 'shorthand_property_identifier_pattern') out.push(target.text);
+  if (t === 'identifier' || t === 'shorthand_property_identifier_pattern' || t === 'instance_variable') out.push(target.text);
   else if (t === 'pair_pattern') boundNames(target.childForFieldName('value'), out);
   else if (['object_pattern', 'array_pattern', 'pattern_list', 'tuple_pattern', 'list_pattern', 'assignment_pattern', 'object_assignment_pattern'].includes(t)) {
     for (const c of target.namedChildren) boundNames(c, out);
@@ -1071,7 +1178,7 @@ function buildScope(fn, ctx, parent) {
     for (const n of annotatedParameterNames(fn, catalogue, fam)) scope.sourceNames.add(n);
   }
   const assignments = [];
-  const body = isModule ? fn : fn.childForFieldName('body');
+  const body = isModule ? fn : fn.childForFieldName('body') ?? (fam === 'rb' ? fn : null);
   const stack = body ? [body] : [];
   const fns = NODES[fam].functions;
   while (stack.length) {
@@ -1079,7 +1186,7 @@ function buildScope(fn, ctx, parent) {
     if (n.type === 'variable_declarator') assignments.push([n.childForFieldName('name'), declaratorValue(n)]);
     else if (fam === 'go') assignments.push(...goAssignments(n));
     else if (n.type === 'let_declaration') assignments.push([n.childForFieldName('pattern'), n.childForFieldName('value')]);
-    else if (n.type === 'assignment_expression' || n.type === 'assignment' || n.type === 'compound_assignment_expr') {
+    else if (n.type === 'assignment_expression' || n.type === 'assignment' || n.type === 'compound_assignment_expr' || n.type === 'operator_assignment') {
       assignments.push([n.childForFieldName('left'), n.childForFieldName('right')]);
     }
     for (const c of n.namedChildren) if (!fns.has(c.type)) stack.push(c);
@@ -1127,6 +1234,12 @@ function calleeParts(call, fam) {
     if (!target || !target.name) return null;
     return { name: target.name, receiver: target.receiver ? normaliseText(withoutTypeArguments(target.receiver.text)) : null };
   }
+  if (fam === 'rb') {
+    const method = call.childForFieldName('method');
+    if (!method) return null;
+    const recv = call.childForFieldName('receiver');
+    return { name: method.text, receiver: recv ? normaliseText(recv.text) : null };
+  }
   let fn = call.childForFieldName(call.type === 'new_expression' ? 'constructor' : 'function');
   // Rust `sqlx::query_as::<_, T>(…)`: the callee is inside the turbofish.
   if (fam === 'rs' && fn?.type === 'generic_function') fn = fn.childForFieldName('function');
@@ -1153,6 +1266,11 @@ function callOptions(args, fam) {
   const out = new Map();
   for (const a of args) {
     if (fam === 'py' && a.type === 'keyword_argument') out.set(a.childForFieldName('name').text, a.childForFieldName('value'));
+    else if (fam === 'rb' && a.type === 'pair') {
+      // `inline: x`, `:inline => x`, `"inline" => x`
+      const key = a.childForFieldName('key');
+      if (key) out.set(stripQuotes(key.text).replace(/^:|:$/g, ''), a.childForFieldName('value'));
+    }
     else if (fam === 'js' && a.type === 'object') {
       for (const p of a.namedChildren) {
         if (p.type === 'pair') out.set(stripQuotes(p.childForFieldName('key').text), p.childForFieldName('value'));
@@ -1229,7 +1347,7 @@ function matchCall(call, parts, compiled, ctx) {
   }
   if (m.contextRe && !contextNames(call, fam).some((n) => m.contextRe.test(n))) return null;
   if (m.argument) {
-    const positional = args.filter((a) => a.type !== 'keyword_argument');
+    const positional = args.filter((a) => a.type !== 'keyword_argument' && !(fam === 'rb' && (a.type === 'pair' || a.type === 'block_argument')));
     const arg = positional[m.argument.index];
     return arg ? judgeArgument(arg, call, compiled, ctx) : null;
   }
@@ -1265,6 +1383,7 @@ const CALL_QUERY = {
   rs: '(call_expression) @call',
   java: '[(method_invocation) (object_creation_expression)] @call',
   cs: '[(invocation_expression) (object_creation_expression)] @call',
+  rb: '(call) @call',
 };
 
 function walkCalls(root, callQuery, visit) {
