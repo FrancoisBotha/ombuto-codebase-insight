@@ -15,6 +15,9 @@
 //                    per-kind map. The Inventory card maps kinds to its unit
 //                    labels (Classes, Interfaces, Enums, Exports, ...); units
 //                    that need more than symbol kinds stay "—" (epic 2 §3).
+//   symbols and languageUnits count a Ruby class or module reopened in several
+//   files (or twice in one) once per qualified name (REOPENABLE_LANGUAGES,
+//   RUBY-002); everything else counts raw_symbol rows.
 //
 // Everything is scoped by raw_tree_entry.commit_sha. Nothing writes.
 
@@ -29,6 +32,34 @@ export const SYMBOL_GROUPS = Object.freeze({
 export const DEFAULT_LARGEST_LIMIT = 10;
 
 const BLOBS_IN_COMMIT = `SELECT blob_sha FROM raw_tree_entry WHERE commit_sha = @commitSha`;
+
+/**
+ * Languages whose classes and modules can be reopened across files (RUBY-002,
+ * epic 30 §10): each reopening is its own raw_symbol row with the same
+ * qualified name, so these kinds count once per qualified name (exported when
+ * any row is). Other languages count rows.
+ */
+export const REOPENABLE_LANGUAGES = Object.freeze(['ruby']);
+const REOPENABLE = `coalesce(language, '') IN (${REOPENABLE_LANGUAGES.map((l) => `'${l}'`).join(', ')}) AND kind IN ('class', 'module')`;
+
+/**
+ * The commit's symbols as (language, kind, is_exported) rows, one per raw_symbol
+ * row except reopenable classes / modules, which give one row per qualified name.
+ */
+const SYMBOLS_IN_COMMIT = `
+  WITH syms AS (
+    SELECT b.language, s.kind, s.qualified_name, s.name, s.is_exported
+    FROM raw_symbol s JOIN raw_blob b ON b.blob_sha = s.blob_sha
+    WHERE s.blob_sha IN (${BLOBS_IN_COMMIT})
+  ),
+  counted AS (
+    SELECT language, kind, is_exported FROM syms
+    WHERE NOT (${REOPENABLE})
+    UNION ALL
+    SELECT language, kind, max(is_exported) FROM syms
+    WHERE ${REOPENABLE}
+    GROUP BY language, kind, coalesce(qualified_name, name)
+  )`;
 
 function clampLimit(limit, fallback) {
   const n = Number(limit);
@@ -101,7 +132,7 @@ function getLineSplit(db, commitSha) {
 
 function getSymbolCounts(db, commitSha) {
   const kinds = {};
-  for (const r of db.prepare(`SELECT kind, count(*) AS n FROM raw_symbol WHERE blob_sha IN (${BLOBS_IN_COMMIT}) GROUP BY kind`).all({ commitSha })) {
+  for (const r of db.prepare(`${SYMBOLS_IN_COMMIT} SELECT kind, count(*) AS n FROM counted GROUP BY kind`).all({ commitSha })) {
     kinds[r.kind] = r.n;
   }
   const sumOf = (group) => group.reduce((n, k) => n + (kinds[k] ?? 0), 0);
@@ -145,10 +176,10 @@ function getLanguageUnits(db, commitSha) {
   const byLanguage = new Map();
   const rows = db
     .prepare(
-      `SELECT b.language, s.kind, count(*) AS n, coalesce(sum(s.is_exported), 0) AS exports
-       FROM raw_symbol s JOIN raw_blob b ON b.blob_sha = s.blob_sha
-       WHERE s.blob_sha IN (${BLOBS_IN_COMMIT})
-       GROUP BY b.language, s.kind`,
+      `${SYMBOLS_IN_COMMIT}
+       SELECT language, kind, count(*) AS n, coalesce(sum(is_exported), 0) AS exports
+       FROM counted
+       GROUP BY language, kind`,
     )
     .all({ commitSha });
   for (const r of rows) {

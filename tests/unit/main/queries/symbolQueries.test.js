@@ -128,6 +128,36 @@ describe('symbolQueries.getInventorySymbols', () => {
     expect(getInventorySymbols(db, 'd'.repeat(40)).lines).toEqual({ total: 0, code: null, comment: null, blank: null });
   });
 
+  it('counts a Ruby class or module reopened in several files once (RUBY-002, epic 30 §10)', () => {
+    const c = 'e'.repeat(40);
+    const files = [
+      { path: 'lib/billing/invoice.rb', content: 'module Billing\n  class Invoice\n    def sum; end\n  end\nend\n' },
+      { path: 'lib/billing/invoice_ext.rb', content: 'module Billing\n  class Invoice\n    def ext; end\n  end\nend\n' },
+      { path: 'lib/other.rb', content: 'class Other; end\n' },
+      { path: 'src/a.js', content: 'class Same {}\n' },
+      { path: 'src/b.js', content: 'class Same {}\n' },
+    ];
+    // seedInsightDb's extension guess has no .rb, so name the language.
+    seedCommit(db, { commitSha: c, files: files.map((f) => (f.path.endsWith('.rb') ? { ...f, language: 'ruby' } : f)) });
+    const blob = (p) => fakeBlobSha(`${c}:${p}`);
+    for (const p of ['lib/billing/invoice.rb', 'lib/billing/invoice_ext.rb']) {
+      const mod = seedSymbol(db, { blobSha: blob(p), kind: 'module', name: 'Billing', isExported: true });
+      const cls = seedSymbol(db, { blobSha: blob(p), kind: 'class', name: 'Invoice', qualifiedName: 'Billing::Invoice', parentId: mod });
+      const m = p.endsWith('_ext.rb') ? 'ext' : 'sum';
+      seedSymbol(db, { blobSha: blob(p), kind: 'method', name: m, qualifiedName: `Billing::Invoice#${m}`, parentId: cls, isExported: true, fn: {} });
+    }
+    seedSymbol(db, { blobSha: blob('lib/other.rb'), kind: 'class', name: 'Other', isExported: true });
+    // Other languages keep counting rows: same-named classes in two JS files are two classes.
+    seedSymbol(db, { blobSha: blob('src/a.js'), kind: 'class', name: 'Same' });
+    seedSymbol(db, { blobSha: blob('src/b.js'), kind: 'class', name: 'Same' });
+
+    const inv = getInventorySymbols(db, c);
+    expect(inv.symbols).toMatchObject({ classes: 4, methods: 2, kinds: { class: 4, module: 1, method: 2 } }); // Invoice, Other, Same ×2
+    const ruby = inv.languageUnits.find((u) => u.language === 'ruby');
+    expect(ruby).toEqual({ language: 'ruby', symbols: 5, exports: 4, kinds: { module: 1, class: 2, method: 2 } });
+    expect(inv.languageUnits.find((u) => u.language === 'javascript')).toMatchObject({ symbols: 2, kinds: { class: 2 } });
+  });
+
   it('never writes: works on a readonly connection', async () => {
     const { openInsightDb } = await import('../../../../src/shared/db/insightDb.js');
     const ro = openInsightDb(t.repoPath, { userDataPath: t.userDataPath, readonly: true });

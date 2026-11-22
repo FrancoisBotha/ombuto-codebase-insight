@@ -40,7 +40,10 @@
 //
 // Spec hooks:
 //   declaration(node, parentSym, grandparentSym) →
-//       { kind, name, fnNode, qualifier?, hoist?, ownsCalls?, visibility?, typeText?, typeRefs? } | null
+//       { kind, name, fnNode, qualifier?, qualifiedName?, hoist?, ownsCalls?, visibility?, typeText?, typeRefs? } | null
+//     `qualifiedName` (optional) replaces the dotted default below, for
+//     languages with their own separators (Ruby `Admin::Users#index`,
+//     `Billing::Invoice.build`, RUBY-002); the spec builds it from parentSym.
 //     `ownsCalls: true` makes a property with no fnNode (C# properties, whose
 //     accessors are part of the symbol) the caller of the calls inside it
 //     (CALLG-002); a property or function with a fnNode always is.
@@ -277,7 +280,7 @@ export function extractFromTree(root, spec) {
       const sym = {
         kind: decl.kind,
         name: decl.name,
-        qualifiedName: [owner?.qualifiedName, decl.qualifier, decl.name].filter(Boolean).join('.'),
+        qualifiedName: decl.qualifiedName ?? [owner?.qualifiedName, decl.qualifier, decl.name].filter(Boolean).join('.'),
         parentIndex: ownerIndex,
         isExported: Boolean(spec.isExported(child, decl, owner)),
         hasDoc: Boolean(spec.hasDoc(child, decl)),

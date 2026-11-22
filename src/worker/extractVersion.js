@@ -38,9 +38,11 @@
 //      Koa in raw_route (FLOW-009).
 // 16 = scheduled job and message consumer entry points in raw_entry_point
 //      (Spring, Celery, NestJS, BullMQ, .NET hosted services) (FLOW-008).
+// 17 = Ruby blobs parsed into raw_symbol / raw_function (classes, modules,
+//      methods, constants; `::` / `#` / `.` qualified names) (RUBY-002).
 
 /** Version of what the extract stages write. Bump to force a full re-parse. */
-export const EXTRACT_VERSION = 16;
+export const EXTRACT_VERSION = 17;
 
 /** schema_meta key holding the version the database was last analysed with. */
 export const EXTRACT_VERSION_KEY = 'extract_version';
