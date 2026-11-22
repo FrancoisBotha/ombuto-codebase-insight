@@ -1,7 +1,7 @@
 {
   "$schema": "../catalogue.schema.json",
   "catalogue": "javascript",
-  "version": 1,
+  "version": 2,
   "languages": ["javascript", "typescript", "tsx"],
   "sources": [
     {
@@ -32,6 +32,10 @@
     { "id": "escape-html", "name": "escapeHtml", "cwe": ["CWE-79"] },
     { "id": "escape", "name": "escape", "cwe": ["CWE-79", "CWE-89"] },
     { "id": "sql-escape", "name": "escapeId", "cwe": ["CWE-89"] },
+    { "id": "sql-tag", "name": "sql", "cwe": ["CWE-89"] },
+    { "id": "pg-escape-literal", "name": "escapeLiteral", "cwe": ["CWE-89"] },
+    { "id": "pg-escape-identifier", "name": "escapeIdentifier", "cwe": ["CWE-89"] },
+    { "id": "sqlstring-format", "name": "SqlString.format", "cwe": ["CWE-89"] },
     { "id": "shell-quote", "name": "quote", "cwe": ["CWE-78"] },
     { "id": "basename", "name": "path.basename", "cwe": ["CWE-22"] },
     { "id": "number", "name": "Number" },
@@ -284,6 +288,86 @@
       "fix": "Leave rejectUnauthorized (and strictSSL) on. For a private certificate authority, pass its certificate with the ca option instead.",
       "source": "original (Node.js tls documentation); gosec G402 idea",
       "licence": "Apache-2.0"
+    },
+    {
+      "id": "js-vm-code",
+      "language": "javascript",
+      "title": "Code run with the vm module from a variable",
+      "cwe": ["CWE-94"],
+      "owasp": "A03",
+      "severity": "high",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "call",
+        "callee": ["runInNewContext", "runInThisContext", "runInContext", "compileFunction", "Script", "SourceTextModule"],
+        "module": ["vm"],
+        "argument": { "index": 0, "predicate": ["nonliteral", "interpolated", "source"] }
+      },
+      "message": "The vm module compiles and runs its argument as JavaScript. It is not a security boundary, so code that reaches it from outside can escape the context and run with the app's rights.",
+      "fix": "Do not run code that came from outside. For expressions, use a small purpose-built parser or a lookup of allowed operations; for real isolation, run untrusted code in a separate locked-down process.",
+      "source": "original (Node.js vm documentation)",
+      "licence": "original"
+    },
+    {
+      "id": "js-string-timer",
+      "language": "javascript",
+      "title": "Timer given code as a string",
+      "cwe": ["CWE-95"],
+      "owasp": "A03",
+      "severity": "high",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "call",
+        "callee": ["setTimeout", "setInterval"],
+        "bare": true,
+        "argument": { "index": 0, "predicate": ["interpolated", "source"] }
+      },
+      "message": "setTimeout and setInterval run a string first argument as code, like eval. A string built from a variable lets that value run as script.",
+      "fix": "Pass a function instead of a string: setTimeout(() => doThing(value), ms).",
+      "source": "ESLint no-implied-eval",
+      "licence": "MIT",
+      "notes": "Only built strings and request values are reported; a function or a plain variable (almost always a callback) is not."
+    },
+    {
+      "id": "js-reflected-xss",
+      "language": "javascript",
+      "title": "Request value written into the response body",
+      "cwe": ["CWE-79"],
+      "owasp": "A03",
+      "severity": "medium",
+      "baseConfidence": "low",
+      "matcher": {
+        "kind": "call",
+        "callee": ["send", "write", "end"],
+        "receiver": ["res", "response"],
+        "argument": { "index": 0, "predicate": ["source"] }
+      },
+      "message": "A value from the request is sent back in the response body. Express sends strings as HTML, so markup in the value runs as script in the user's browser.",
+      "fix": "Render through a template that escapes output, escape the value (for example with escape-html), or send JSON with res.json.",
+      "source": "original (OWASP XSS prevention cheat sheet)",
+      "licence": "original",
+      "notes": "Only request sources are reported; res.json is not a sink."
+    },
+    {
+      "id": "js-open-redirect",
+      "language": "javascript",
+      "title": "Redirect to an address from the request",
+      "cwe": ["CWE-601"],
+      "owasp": "A01",
+      "severity": "medium",
+      "baseConfidence": "low",
+      "matcher": {
+        "kind": "query",
+        "textHint": "redirect|location",
+        "query": "(call_expression function: (member_expression object: (identifier) @recv property: (property_identifier) @fn) arguments: (arguments (_) @arg .) (#match? @recv \"^(res|response|reply|ctx)$\") (#match? @fn \"^(redirect|location)$\") (#not-match? @arg \"^[`'\\\"](/[^/\\\\\\\\`'\\\"]|https?://[^/`'\\\"$]+/)\")) @hit",
+        "argumentCapture": "arg",
+        "predicate": ["source"]
+      },
+      "message": "The server redirects to an address the caller chose. A link to this site can then send users on to a look-alike site, borrowing this site's trust.",
+      "fix": "Redirect only to local paths (start with a single /, never //), or look the target up in an allow-list of known destinations.",
+      "source": "original (OWASP unvalidated redirects cheat sheet)",
+      "licence": "original",
+      "notes": "The last argument is checked, so res.redirect(301, url) is covered. A target that starts with a fixed local path or a fixed host is not reported."
     }
   ],
   "smellOverlap": [

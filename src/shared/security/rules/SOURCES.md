@@ -16,9 +16,10 @@ cases are copied. No Semgrep, CodeQL or Brakeman rules are used.
 |---|---|---|---|
 | Bandit | Python check ideas (B3xx, B5xx, B6xx, B7xx) | Apache-2.0 | https://github.com/PyCQA/bandit |
 | eslint-plugin-security | Node.js check ideas | Apache-2.0 | https://github.com/eslint-community/eslint-plugin-security |
+| ESLint | Core rule ideas (`no-implied-eval`) | MIT | https://github.com/eslint/eslint |
 | eslint-plugin-no-unsanitized | DOM HTML sink ideas | MPL-2.0 | https://github.com/mozilla/eslint-plugin-no-unsanitized |
 | gosec | Weak crypto and TLS check ideas | Apache-2.0 | https://github.com/securego/gosec |
-| original | Our own rules, from vendor documentation (Node.js, React, Django) and OWASP guidance (cheat sheets) | original | — |
+| original | Our own rules, from vendor documentation (Node.js, React, Django, Flask, Jinja) and OWASP guidance (cheat sheets) | original | — |
 
 `original` means the rule is our own work; the documents it cites are
 background reading, not a source of rule text.
@@ -44,6 +45,10 @@ match the rule's `source` field exactly.
 | `js-weak-hash` | Bandit B303/B324 (weak hash idea); gosec G401 | Apache-2.0 |
 | `js-insecure-random` | eslint-plugin-security detect-pseudoRandomBytes idea; Bandit B311 | Apache-2.0 |
 | `js-tls-disabled` | original (Node.js tls documentation); gosec G402 idea | Apache-2.0 |
+| `js-vm-code` | original (Node.js vm documentation) | original |
+| `js-string-timer` | ESLint no-implied-eval | MIT |
+| `js-reflected-xss` | original (OWASP XSS prevention cheat sheet) | original |
+| `js-open-redirect` | original (OWASP unvalidated redirects cheat sheet) | original |
 
 ### python
 
@@ -62,3 +67,8 @@ match the rule's `source` field exactly.
 | `py-insecure-random` | Bandit B311 random | Apache-2.0 |
 | `py-tls-disabled` | Bandit B501 request_with_no_cert_validation and B323 unverified_context | Apache-2.0 |
 | `py-django-debug` | original (Django deployment checklist) | original |
+| `py-open-redirect` | original (OWASP unvalidated redirects cheat sheet) | original |
+| `py-xxe` | Bandit B313-B320 xml_bad_* (defusedxml idea) | Apache-2.0 |
+| `py-weak-cipher` | Bandit B304 ciphers and B305 cipher_modes | Apache-2.0 |
+| `py-template-string` | original (Flask and Jinja documentation on server-side template injection) | original |
+| `py-jinja-autoescape` | Bandit B701 jinja2_autoescape_false | Apache-2.0 |

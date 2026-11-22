@@ -53,7 +53,7 @@ describe('security catalogue loader (AC1)', () => {
     expect(loaded.byLanguage.get('typescript')).toBe(loaded.byId.get('javascript'));
     expect(loaded.byLanguage.get('tsx')).toBe(loaded.byId.get('javascript'));
     expect(loaded.byLanguage.get('python')).toBe(loaded.byId.get('python'));
-    expect(loaded.versions).toEqual({ javascript: 1, python: 1 });
+    expect(loaded.versions).toEqual({ javascript: 2, python: 2 });
   });
 
   it('exposes a stable catalogue version string', () => {

@@ -1,7 +1,7 @@
 {
   "$schema": "../catalogue.schema.json",
   "catalogue": "python",
-  "version": 1,
+  "version": 2,
   "languages": ["python"],
   "sources": [
     {
@@ -48,6 +48,10 @@
     { "id": "bleach-clean", "name": "bleach.clean", "cwe": ["CWE-79"] },
     { "id": "secure-filename", "name": "secure_filename", "cwe": ["CWE-22"] },
     { "id": "basename", "name": "os.path.basename", "cwe": ["CWE-22"] },
+    { "id": "psycopg-sql-literal", "name": "sql.Literal", "cwe": ["CWE-89"] },
+    { "id": "psycopg-sql-identifier", "name": "sql.Identifier", "cwe": ["CWE-89"] },
+    { "id": "psycopg-sql-composed", "name": "sql.SQL", "cwe": ["CWE-89"] },
+    { "id": "sqlalchemy-bindparam", "name": "bindparam", "cwe": ["CWE-89"] },
     { "id": "int", "name": "int" },
     { "id": "float", "name": "float" },
     { "id": "uuid", "name": "uuid.UUID" }
@@ -308,6 +312,114 @@
       "fix": "Read DEBUG from the environment and default it to False.",
       "source": "original (Django deployment checklist)",
       "licence": "original"
+    },
+    {
+      "id": "py-open-redirect",
+      "language": "python",
+      "title": "Redirect to an address from the request",
+      "cwe": ["CWE-601"],
+      "owasp": "A01",
+      "severity": "medium",
+      "baseConfidence": "low",
+      "matcher": {
+        "kind": "call",
+        "callee": ["redirect", "HttpResponseRedirect", "HttpResponsePermanentRedirect", "RedirectResponse"],
+        "argument": {
+          "index": 0,
+          "predicate": ["source"],
+          "unlessTextPattern": "^[fFrRbBuU]{0,2}['\"](/[^/\\\\'\"]|https?://[^/'\"{]+/)"
+        }
+      },
+      "message": "The server redirects to an address the caller chose. A link to this site can then send users on to a look-alike site, borrowing this site's trust.",
+      "fix": "Redirect only to local paths, check the target with Django's url_has_allowed_host_and_scheme, or build it with url_for / reverse from a known view name.",
+      "source": "original (OWASP unvalidated redirects cheat sheet)",
+      "licence": "original",
+      "notes": "Only request sources are reported. A target that starts with a fixed local path or a fixed host is not reported."
+    },
+    {
+      "id": "py-xxe",
+      "language": "python",
+      "title": "XML parsed with a parser open to entity attacks",
+      "cwe": ["CWE-611", "CWE-776"],
+      "owasp": "A05",
+      "severity": "medium",
+      "baseConfidence": "low",
+      "matcher": {
+        "kind": "call",
+        "callee": ["parse", "fromstring", "fromstringlist", "XML", "XMLID", "iterparse", "parseString"],
+        "module": [
+          "xml.etree.ElementTree", "xml.etree.cElementTree", "xml.dom.minidom", "xml.dom.pulldom",
+          "xml.dom.expatbuilder", "xml.sax", "lxml.etree"
+        ],
+        "argument": { "index": 0, "predicate": ["nonliteral", "interpolated", "source"] }
+      },
+      "message": "The standard XML parsers and lxml expand entities in the document. A crafted document can then read local files or reach internal URLs (lxml), or exhaust memory with nested entities (all of them).",
+      "fix": "Parse XML from outside with defusedxml (defusedxml.ElementTree.fromstring and friends), or give lxml a parser built with resolve_entities=False and no_network=True.",
+      "source": "Bandit B313-B320 xml_bad_* (defusedxml idea)",
+      "licence": "Apache-2.0",
+      "notes": "A constant path or document is not reported."
+    },
+    {
+      "id": "py-weak-cipher",
+      "language": "python",
+      "title": "Weak cipher or cipher mode",
+      "cwe": ["CWE-327"],
+      "owasp": "A02",
+      "severity": "medium",
+      "baseConfidence": "low",
+      "matcher": {
+        "kind": "call",
+        "callee": ["new", "ARC4", "TripleDES", "Blowfish", "IDEA", "CAST5", "SEED", "ECB"],
+        "module": [
+          "Crypto.Cipher.DES", "Crypto.Cipher.DES3", "Crypto.Cipher.ARC2", "Crypto.Cipher.ARC4", "Crypto.Cipher.Blowfish", "Crypto.Cipher.CAST",
+          "Cryptodome.Cipher.DES", "Cryptodome.Cipher.DES3", "Cryptodome.Cipher.ARC2", "Cryptodome.Cipher.ARC4", "Cryptodome.Cipher.Blowfish", "Cryptodome.Cipher.CAST",
+          "cryptography.hazmat.primitives.ciphers.algorithms", "cryptography.hazmat.primitives.ciphers.modes",
+          "cryptography.hazmat.decrepit.ciphers.algorithms"
+        ]
+      },
+      "message": "DES, 3DES, RC2, RC4, Blowfish, IDEA, CAST5 and SEED are broken or too weak, and ECB mode leaks patterns in the data.",
+      "fix": "Use AES-GCM or ChaCha20-Poly1305 (for example cryptography's AESGCM), never ECB mode.",
+      "source": "Bandit B304 ciphers and B305 cipher_modes",
+      "licence": "Apache-2.0"
+    },
+    {
+      "id": "py-template-string",
+      "language": "python",
+      "title": "Template compiled from a built string",
+      "cwe": ["CWE-94", "CWE-1336"],
+      "owasp": "A03",
+      "severity": "high",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "call",
+        "callee": ["render_template_string", "Template"],
+        "module": ["flask", "jinja2"],
+        "argument": { "index": 0, "predicate": ["interpolated", "source"] }
+      },
+      "message": "The template text itself is built from a value. Template syntax in that value runs on the server, which can read settings or run code.",
+      "fix": "Keep the template text constant and pass values as template variables: render_template_string(TEMPLATE, name=name).",
+      "source": "original (Flask and Jinja documentation on server-side template injection)",
+      "licence": "original"
+    },
+    {
+      "id": "py-jinja-autoescape",
+      "language": "python",
+      "title": "Jinja environment without autoescaping",
+      "cwe": ["CWE-79"],
+      "owasp": "A03",
+      "severity": "medium",
+      "baseConfidence": "low",
+      "matcher": {
+        "kind": "call",
+        "callee": ["Environment"],
+        "module": ["jinja2"],
+        "excludes": [{ "name": "autoescape", "valuePattern": "^(?!False$)" }]
+      },
+      "message": "A Jinja environment escapes nothing unless autoescape is turned on, so any value rendered into HTML can carry script into the page.",
+      "fix": "Pass autoescape=True, or autoescape=select_autoescape() to escape HTML and XML templates by file name.",
+      "source": "Bandit B701 jinja2_autoescape_false",
+      "licence": "Apache-2.0",
+      "notes": "Reported when autoescape is missing or False. An environment that only renders non-HTML text (code generation) can say so with a suppression comment."
     }
   ],
   "smellOverlap": [
