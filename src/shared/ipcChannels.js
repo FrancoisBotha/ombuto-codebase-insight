@@ -9,6 +9,10 @@
 //   RECENTS_LIST      → recent repositories                               (FR-003)
 //   RECENTS_REMOVE    (repoId) → removes the entry and its insight.db folder
 //   RUN_STATUS        → the current repo's latest pipeline run with stages (FR-006)
+//   RUN_ORIGIN        → the open commit's run stage_switches, origin commit dates and, while Embed
+//                       code was off, the index coverage, for the screens' origin notes (epic 32,
+//                       PIPE-006; src/main/queries/originQueries.js): { runId, commitSha,
+//                       stageSwitches, commits: { [sha]: committedAt }, embedCoverage } | null
 //   RUN_EVENT         main → renderer push (webContents.send) of worker events
 //   REPO_REFRESH      → full re-run of the current repo
 //   REPO_INFO         → name, path, branch, HEAD sha, analysed time, file count
@@ -617,6 +621,7 @@ export const IPC = Object.freeze({
   RECENTS_LIST: 'recents:list',
   RECENTS_REMOVE: 'recents:remove',
   RUN_STATUS: 'pipeline:status',
+  RUN_ORIGIN: 'pipeline:origin',
   RUN_EVENT: 'pipeline:event',
   REPO_REFRESH: 'repo:refresh',
   REPO_INFO: 'repo:info',

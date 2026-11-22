@@ -60,6 +60,7 @@ import OmButton from '../components/ds/OmButton.vue';
 import OmBadge from '../components/ds/OmBadge.vue';
 import HistoryUnavailable from '../components/HistoryUnavailable.vue';
 import MetricTip from '../components/ds/MetricTip.vue';
+import OriginNote from '../components/OriginNote.vue';
 
 const NO_HISTORY = HISTORY_UNAVAILABLE;
 const DASH = '—';
@@ -376,6 +377,7 @@ const hs = computed(() => {
     <div style="display:flex;flex-direction:column;gap:2px;margin-right:auto">
       <div style="font-size:1.05rem;font-weight:600;color:var(--om-text-strong)">Hotspots &amp; History</div>
       <div data-test="hs-subtitle" style="font-family:var(--font-mono);font-size:.7rem;color:var(--om-text-muted)">Area = <MetricTip data-test="hs-tip" metric="lines_of_code">lines of code</MetricTip> · colour = <MetricTip data-test="hs-tip" :metric="hs.metricKey">{{ hs.metricLabel }}</MetricTip> · {{ periodText }}</div>
+      <OriginNote :kind="hs.metricKey === 'ownership' ? 'ownership' : 'history'" />
     </div>
     <div style="display:flex;gap:2px;padding:2px;border-radius:6px;background:var(--om-inset);border:1px solid var(--om-border)">
       <MetricTip v-for="m in hs.metricTabs" :key="m.id" :metric="m.metric" :note="m.note" placement="bottom"><button data-test="hs-metric" :data-metric="m.id" :disabled="m.disabled" :title="m.title" @click="m.pick" :style="{ border: 'none', fontFamily: 'inherit', fontSize: '.74rem', fontWeight: 500, padding: '5px 10px', borderRadius: '4px', cursor: m.disabled ? 'not-allowed' : 'pointer', opacity: m.disabled ? 0.45 : 1, background: m.bg, color: m.fg, whiteSpace: 'nowrap' }">{{ m.label }}</button></MetricTip>

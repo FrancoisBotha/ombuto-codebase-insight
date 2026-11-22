@@ -35,6 +35,7 @@ import { createRepoOpener } from './repo/openRepo.js';
 import { createGuardedOpen } from './repo/openGuard.js';
 import { createWorkerManager } from './pipeline/workerManager.js';
 import { getRepoInfo, getRunStatus, findLastCompletedRun } from './queries/repoQueries.js';
+import { getRunOrigin } from './queries/originQueries.js';
 import { getInventory } from './queries/inventoryQueries.js';
 import { getFileTree, getFileContent, searchFilePaths } from './queries/fileQueries.js';
 import { getComplexity, getFileMetrics } from './queries/complexityQueries.js';
@@ -305,6 +306,13 @@ ipcMain.handle(IPC.RECENTS_REMOVE, async (_e, repoId) => {
 // FR-188): mid-run that is the running row; at rest, the Analysis Pipeline
 // screen's last run.
 ipcMain.handle(IPC.RUN_STATUS, () => query((db, repo) => getRunStatus(db, null, { commitSha: repo.headSha })));
+
+// The screens' origin notes (epic 32 PIPE-006): the open commit's run
+// stage_switches, the origin commits' dates and, while Embed code was off,
+// how many files the index covers for the ready embedding model.
+ipcMain.handle(IPC.RUN_ORIGIN, () =>
+  query((db, repo) => getRunOrigin(db, repo.headSha, { modelId: embeddingModelForRun()?.id ?? null })),
+);
 
 ipcMain.handle(IPC.REPO_REFRESH, () => opener.refresh());
 

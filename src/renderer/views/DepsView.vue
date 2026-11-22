@@ -16,6 +16,7 @@ import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
 import OmBadge from '../components/ds/OmBadge.vue';
 import MetricTip from '../components/ds/MetricTip.vue';
+import OriginNote from '../components/OriginNote.vue';
 import {
   fetchDependencySummary, fetchDependencies, fetchDependencyAdvisories, fetchDependencyUsage,
   fetchSecretFindings, getSecretScan,
@@ -180,6 +181,7 @@ const LOCKFILES = 'package-lock.json, yarn.lock, pnpm-lock.yaml, poetry.lock, re
     <div style="display:flex;flex-direction:column;gap:2px;margin-right:auto;min-width:0">
       <div style="font-size:1.05rem;font-weight:600;color:var(--om-text-strong)">Dependencies</div>
       <div data-test="dp-sub" style="font-family:var(--font-mono);font-size:.7rem;color:var(--om-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ subtitle }}</div>
+      <OriginNote :kind="DT === 'secrets' ? 'secrets' : 'dependencies'" />
     </div>
     <div v-if="state.loaded" style="display:flex;gap:16px">
       <div v-for="h in head" :key="h.k" data-test="dp-count" style="display:flex;flex-direction:column;align-items:flex-end"><span :style="{ fontFamily: 'var(--font-mono)', fontSize: '1rem', color: h.fg }">{{ h.v }}</span><span style="font-size:.6rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)"><MetricTip :metric="COUNT_METRIC[h.k]" :value="h.v">{{ h.k }}</MetricTip></span></div>

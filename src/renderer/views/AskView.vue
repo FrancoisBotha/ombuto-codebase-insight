@@ -16,6 +16,7 @@ import { useAskStore } from '../stores/askStore.js';
 import OmButton from '../components/ds/OmButton.vue';
 import CodeView from '../components/CodeView.vue';
 import AskAnswerBlock from '../components/AskAnswerBlock.vue';
+import OriginNote from '../components/OriginNote.vue';
 import {
   ASK_STARTERS, stepLabel, citationChip, groundingFooter, followUps, downloadLabel, defaultModel, findModel,
   shortModelName, SMALL_MODEL_ID, guardBlockCopy, modeOptions, modeLabel, answerSource, snippetRow,
@@ -147,6 +148,7 @@ watch(
         <div style="display:flex;flex-direction:column;gap:2px;margin-right:auto;min-width:0">
           <div style="font-size:1.05rem;font-weight:600;color:var(--om-text-strong)">Ask the Codebase</div>
           <div style="font-family:var(--font-mono);font-size:.7rem;color:var(--om-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ subline }}</div>
+          <OriginNote kind="index" />
         </div>
         <div data-test="ask-mode-control" role="group" aria-label="Retrieval mode" style="display:flex;align-items:center;border:1px solid var(--om-border);border-radius:999px;overflow:hidden;flex-shrink:0">
           <button v-for="o in modes" :key="o.mode" data-test="ask-mode-seg" :data-mode="o.mode" :aria-pressed="String(o.on)" :disabled="o.disabled" :title="o.tip" @click="pickMode(o)" :style="{ border: 'none', fontFamily: 'var(--font-mono)', fontSize: '.66rem', padding: '2px 9px', background: o.on ? 'var(--om-mint-tint-strong)' : 'transparent', color: o.disabled ? 'var(--om-text-placeholder)' : o.on ? 'var(--om-mint)' : 'var(--om-text-label)', cursor: o.disabled ? 'not-allowed' : 'pointer' }">{{ o.label }}</button>

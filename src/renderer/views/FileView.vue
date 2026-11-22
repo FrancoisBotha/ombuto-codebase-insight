@@ -55,6 +55,7 @@ import ModuleSummaryBlock from '../components/ModuleSummaryBlock.vue';
 import FlowsPanel from '../components/FlowsPanel.vue';
 import MarkdownDocument from '../components/MarkdownDocument.vue';
 import ExternalLinkDialog from '../components/ExternalLinkDialog.vue';
+import OriginNote from '../components/OriginNote.vue';
 import {
   fetchFileTree, fetchFileContent, fetchFileMetrics, fetchFileHistory, fetchHistoryStatus, fetchBlameStrip, fetchFileDependencies, fetchFileSecretLines,
   getExclusions, setExclusions, createPathMatcher, openExternalLink,
@@ -497,6 +498,7 @@ const collapseAll = () => store.setState({ topen: Object.fromEntries(allDirs(tre
             <span style="font-family:var(--font-mono);font-size:.66rem;color:var(--om-text-muted)">{{ fl.metaLine }}</span>
             <OmBadge v-if="fd.inCycle" data-test="fl-cycle" kind="flag" tone="red" icon="sync" title="This file's module is in an import cycle">CYCLE</OmBadge>
           </div>
+          <OriginNote kind="ownership" />
         </div>
         <button data-test="fl-call-graph" class="om-btn om-btn--secondary" :disabled="!cursorFn" :title="callGraphTip" @click="openCallGraph" :style="{ opacity: cursorFn ? 1 : 0.5, cursor: cursorFn ? 'pointer' : 'not-allowed' }"><span class="mdi mdi-sitemap-outline"></span>Call graph</button>
         <OmButton variant="secondary" icon="chat-question-outline" @click="askFile">Ask About File</OmButton>

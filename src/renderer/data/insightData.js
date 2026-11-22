@@ -101,6 +101,22 @@ export const removeRecent = (repoId) =>
 /** FR-006: the current repo's latest pipeline run with its stages, or null. */
 export const getRunStatus = () => bridge()?.run?.status() ?? Promise.resolve(null);
 
+/**
+ * Epic 32 PIPE-006: the open commit's run stage_switches with the origin
+ * commits' dates and, while Embed code was off, the index coverage (the
+ * screens' origin notes). Null with no repo, no bridge or an IPC error.
+ */
+export async function getRunOrigin() {
+  const api = bridge()?.run;
+  if (typeof api?.origin !== 'function') return null;
+  try {
+    const value = await api.origin();
+    return value !== null && typeof value === 'object' && !Array.isArray(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
 /** FR-006: subscribe to worker run events; returns an unsubscribe function. */
 export const onRunEvent = (callback) => bridge()?.run?.onEvent(callback) ?? (() => {});
 

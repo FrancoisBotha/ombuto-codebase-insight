@@ -5,12 +5,15 @@
 // Markdown with provider, model, commit and date, and offers Regenerate; with
 // no summary it offers Generate. Both go through the guarded AI service in
 // main (a remote provider's guard confirmation appears as the usual dialog).
-// The view-model is lib/moduleSummaryModel.js.
+// The view-model is lib/moduleSummaryModel.js. A summary carried forward
+// from an earlier commit (AI enrichment off for this repo, epic 32 PIPE-006)
+// gets an origin note naming that commit.
 import { computed, ref, watch } from 'vue';
 import { fetchModuleSummary, regenerateModuleSummary } from '../data/insightData.js';
 import { moduleSummaryBlock } from '../lib/moduleSummaryModel.js';
 import AskMarkdown from './AskMarkdown.vue';
 import OmButton from './ds/OmButton.vue';
+import OriginNote from './OriginNote.vue';
 
 const props = defineProps({ modulePath: { type: String, default: null } });
 
@@ -62,6 +65,7 @@ const b = computed(() => moduleSummaryBlock(answer.value, { modulePath: props.mo
       <span style="flex:1;display:flex;align-items:center;gap:4px;font-size:.6rem;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--ai)"><span class="mdi mdi-creation"></span>{{ b.label }}</span>
       <OmButton v-if="b.action" data-ai-action :data-kind="b.action.kind" variant="ghost" :icon="b.action.icon" :disabled="b.busy" @click="run">{{ b.action.label }}</OmButton>
     </div>
+    <OriginNote v-if="b.state === 'summary'" kind="summaries" />
     <AskMarkdown v-if="b.state === 'summary'" data-ai-text :text="b.text" />
     <span v-else style="font-size:.74rem;line-height:1.55;color:var(--om-text-muted)">{{ b.text }}</span>
     <span v-if="b.meta" data-ai-meta style="font-family:var(--font-mono);font-size:.62rem;color:var(--om-text-muted);word-break:break-all">{{ b.meta }}</span>
