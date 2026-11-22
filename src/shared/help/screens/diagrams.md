@@ -14,6 +14,7 @@ Most diagrams are computed: they come straight from the code and git history. Th
 - **Canvas** and **Mermaid Source**: **Canvas** draws the diagram. **Mermaid Source** shows the same diagram as Mermaid text.
 - Zoom: Scroll to zoom and drag to pan. The buttons at the bottom right are **Zoom out**, **Zoom in** and **Fit**.
 - Footer: Notes on what the diagram leaves out, for example unresolved calls or how many states have no transitions.
+- Class diagram: Built from classes, interfaces, structs and enums in TS/JS, Python, Java, C#, Go, Rust and Ruby. For Ruby, modules, superclasses, `include` / `extend` / `prepend` mixins and `attr_*` fields are drawn.
 - Call graph: Line style shows how sure each call is: **Exact or import**, **Typed receiver** or **Name only**. With **External calls** on, calls into packages appear as grey **External package** nodes.
 - Test map: Colours show "Tested", "Partly tested", "Untested", "Not analysed" and "Test file". "Has a test" means a test file maps to the file by name or import. It is not line coverage.
 - Route surface: **UNDOCUMENTED** marks a route with no OpenAPI operation. **NOT FOUND** marks an OpenAPI operation with no route in the code.

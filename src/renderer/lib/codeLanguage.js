@@ -121,7 +121,7 @@ export function languageLabel(languageId) {
 const COLORS = {
   javascript: 'var(--om-tone-yellow-fg)', typescript: 'var(--om-blue)', tsx: 'var(--om-blue)',
   python: 'var(--om-teal)', java: 'var(--om-tone-orange-fg)', c_sharp: 'var(--om-tone-green-fg)',
-  go: 'var(--om-teal)', rust: 'var(--om-tone-orange-fg)', sql: 'var(--om-tone-yellow-fg)',
+  go: 'var(--om-teal)', rust: 'var(--om-tone-orange-fg)', ruby: 'var(--om-tone-red-fg)', sql: 'var(--om-tone-yellow-fg)',
   json: 'var(--om-gray-500)', yaml: 'var(--om-mint)', markdown: 'var(--om-text-muted)',
   html: 'var(--om-tone-orange-fg)', css: 'var(--om-blue)', shell: 'var(--om-tone-orange-fg)', vue: 'var(--om-mint)',
 };
@@ -145,7 +145,7 @@ export function fileIcon(languageId, isBinary) {
     case 'rust': return ['mdi-language-rust', 'var(--om-tone-orange-fg)'];
     case 'c': return ['mdi-language-c', 'var(--om-blue)'];
     case 'cpp': return ['mdi-language-cpp', 'var(--om-blue)'];
-    case 'ruby': return ['mdi-language-ruby', 'var(--om-danger)'];
+    case 'ruby': return ['mdi-language-ruby', 'var(--om-tone-red-fg)'];
     case 'php': return ['mdi-language-php', 'var(--om-blue)'];
     case 'swift': return ['mdi-language-swift', 'var(--om-tone-orange-fg)'];
     case 'lua': return ['mdi-language-lua', 'var(--om-blue)'];

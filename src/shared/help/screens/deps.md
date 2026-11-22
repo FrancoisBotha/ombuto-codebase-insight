@@ -38,7 +38,7 @@ Latest versions, licences and advisories come from online lookups. They show **N
 
 ### Why does the screen say "No supported lockfiles found."?
 
-Dependencies are read from lockfiles only. The screen lists the supported formats, such as `package-lock.json`, `yarn.lock`, `poetry.lock`, `go.sum` and `Cargo.lock`. Add or commit a lockfile, then click **Re-analyse**.
+Dependencies are read from lockfiles only. The screen lists the supported formats, such as `package-lock.json`, `yarn.lock`, `poetry.lock`, `go.sum`, `Cargo.lock` and `Gemfile.lock`. Add or commit a lockfile, then click **Re-analyse**.
 
 ### Why does the Secrets tab say "The secret scan is turned off."?
 

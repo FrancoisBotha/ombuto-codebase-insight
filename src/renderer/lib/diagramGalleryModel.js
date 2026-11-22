@@ -9,12 +9,12 @@ import { DIAGRAM_LABELS } from '../../shared/diagrams/diagramModel.js';
 /** What each computed diagram type needs from the repo and the analysis. */
 export const TYPE_NEEDS = Object.freeze({
   erd: 'Needs CREATE TABLE statements in .sql files (schema or migrations).',
-  class: 'Needs classes, interfaces, structs or enums in TS/JS, Python, Java, C#, Go or Rust.',
+  class: 'Needs classes, interfaces, structs or enums in TS/JS, Python, Java, C#, Go, Rust or Ruby.',
   infra: 'Needs docker-compose*.yml files or Kubernetes manifests.',
   module_graph: 'Needs source files that import each other across folders.',
   import_neighbourhood: 'Pick a file: open it from Files → Dependencies.',
   cochange: 'Pick a file or module: needs git history with commits that change files together.',
-  package_tree: 'Needs a lockfile (package-lock.json, yarn.lock, Cargo.lock, …).',
+  package_tree: 'Needs a lockfile (package-lock.json, yarn.lock, Cargo.lock, Gemfile.lock, …).',
   git_graph: 'Needs git history on the analysed branch.',
 });
 

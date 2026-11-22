@@ -63,6 +63,11 @@ const UNIT_LANGS = [
   { k: 'rust', l: 'Rust', ids: ['rust'], u: [
     ['Crates', null], ['Modules', kind('module')], ['Traits', kind('interface')], ['Impl blocks', null], ['Unsafe blocks', null],
   ] },
+  // Ruby (epic 30): instance and singleton methods are `method`; a reopened
+  // class counts once per file it is declared in.
+  { k: 'ruby', l: 'Ruby', ids: ['ruby'], u: [
+    ['Modules', kind('module')], ['Classes', kind('class')], ['Methods', kind('method')], ['Attributes', kind('field')], ['Mixins', null],
+  ] },
 ];
 
 const header = computed(() => {

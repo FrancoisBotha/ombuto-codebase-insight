@@ -53,6 +53,8 @@ A module is a folder. Files directly at the repository root belong to a module s
 
 The graph only shows imports the analysis could resolve to a file in the repository. The legend at the bottom left shows the share of in-repo imports that were unresolved.
 
+Ruby imports come from `require_relative`, `require` and `load`, resolved against the file's folder, `lib/` and the gemspec's require paths. A plain gem draws a full graph. A Rails app loads most of its code by constant name instead, so its graph looks sparse until Rails conventions (epic 31) are added.
+
 ### Why does C4 · Containers say "No AI provider is set up"?
 
 The C4 view needs an AI provider. Click **Open Settings → LLM Provider** and set one up. Then return to this tab and click **Generate C4 view**.

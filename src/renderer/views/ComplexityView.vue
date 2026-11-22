@@ -253,7 +253,7 @@ const GRID = 'minmax(0,1.2fr) minmax(0,1.2fr) 110px 40px 40px 46px 34px 40px 50p
     <div v-else data-cx-empty style="max-width:440px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center">
       <span class="mdi mdi-chart-histogram" style="font-size:1.8rem;color:var(--om-text-placeholder)"></span>
       <span style="font-size:.92rem;font-weight:600;color:var(--om-text-strong)">No functions analysed yet</span>
-      <span style="font-size:.76rem;line-height:1.55;color:var(--om-text-muted)">Function complexity appears here once the repository has been analysed and it contains functions in a supported language (TypeScript, JavaScript, Python, Java, C#, Go, Rust or SQL).</span>
+      <span style="font-size:.76rem;line-height:1.55;color:var(--om-text-muted)">Function complexity appears here once the repository has been analysed and it contains functions in a supported language (TypeScript, JavaScript, Python, Java, C#, Go, Rust, Ruby or SQL).</span>
     </div>
   </div>
 
