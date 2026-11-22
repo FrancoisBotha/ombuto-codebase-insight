@@ -30,6 +30,8 @@ import { createRepoPreferencesHandlers } from './settings/repoPreferencesIpc.js'
 import { runFlagsFor } from './settings/repoRunFlags.js';
 import { openEntryPointsStore } from './settings/entryPointsStore.js';
 import { createEntryPointsHandlers, readAppliedUserEntryPoints } from './settings/entryPointsIpc.js';
+import { openSecuritySuppressionsStore } from './settings/securitySuppressionsStore.js';
+import { createSecuritySuppressionsHandlers } from './settings/securitySuppressionsIpc.js';
 import { openHelpPanelStore } from './settings/helpPanelStore.js';
 import { openReportSettingsStore } from './report/reportSettingsStore.js';
 import { createReportHandlers } from './report/reportIpc.js';
@@ -128,6 +130,9 @@ let repoPreferencesHandlers = null;
 /** Per-repo user entry points (file or path#symbol) and their GET / SET handlers (epic 27 FR-167, FLOW-002). */
 let entryPoints = null;
 let entryPointsHandlers = null;
+/** Per-repo security suppression rules (rule id, optional path glob) and their LIST / ADD / REMOVE handlers (epic 29 FR-177, SECF-008). */
+let securitySuppressions = null;
+let securitySuppressionsHandlers = null;
 let helpPanel = null;
 let promptsHandlers = null;
 /** Per-repo Share Report settings (sections, includeNames) and the report:* handlers (epic 22 SHARE-001). */
@@ -798,6 +803,18 @@ ipcMain.handle(IPC.SETTINGS_ENTRY_POINTS_GET, () => entryPointsHandlers.get());
 
 ipcMain.handle(IPC.SETTINGS_ENTRY_POINTS_SET, (_e, entries) => entryPointsHandlers.set(entries));
 
+// --- Settings: the open repo's security suppression rules (epic 29 FR-177, SECF-008) --
+// A rule id and an optional path glob, keyed by repoId in the exclusions
+// file. ADD / REMOVE only save; the list is read at each run start and sent
+// to the worker, where Transform marks matching findings suppressed (repo).
+// Changing it causes no rebuild and re-matches no blob.
+
+ipcMain.handle(IPC.SETTINGS_SECURITY_SUPPRESSIONS_LIST, () => securitySuppressionsHandlers.list());
+
+ipcMain.handle(IPC.SETTINGS_SECURITY_SUPPRESSIONS_ADD, (_e, rule) => securitySuppressionsHandlers.add(rule));
+
+ipcMain.handle(IPC.SETTINGS_SECURITY_SUPPRESSIONS_REMOVE, (_e, rule) => securitySuppressionsHandlers.remove(rule));
+
 // --- Settings: the help panel's open state and width (epic 21 FR-144, HELP-006) --
 // App-wide, persisted with electron-store; closed at 340 px by default. SET
 // clamps the width to 280–560 px and rejects bad values (the renderer gets the
@@ -1283,6 +1300,12 @@ app.whenReady().then(async () => {
     currentRepo: () => opener?.current() ?? null,
     readLastRun: () => query((db) => findLastCompletedRun(db)),
   });
+  // Next to the exclusions: the same electron-store file, its own key (SECF-008).
+  securitySuppressions = await openSecuritySuppressionsStore();
+  securitySuppressionsHandlers = createSecuritySuppressionsHandlers({
+    suppressions: securitySuppressions,
+    currentRepo: () => opener?.current() ?? null,
+  });
   ownershipRisks = await openOwnershipRisksStore();
   toolAccess = await openToolAccessStore();
   toolAccessHandlers = createToolAccessHandlers({
@@ -1369,6 +1392,8 @@ app.whenReady().then(async () => {
         ownershipRisks: ownershipRisks.get(msg.repoId),
         // The repo's user entry points (FLOW-002); Transform applies them, no rebuild.
         userEntryPoints: entryPoints.get(msg.repoId),
+        // The repo's security suppression rules (SECF-008); Transform applies them, no rebuild.
+        securitySuppressions: securitySuppressions.get(msg.repoId),
         // The repo's pipeline stage switches (epic 32 FR-189, PIPE-003), read
         // at run start. Every run goes through here: first analysis, refresh,
         // ⌘R re-analyse and the head-change monitor's automatic re-analysis.

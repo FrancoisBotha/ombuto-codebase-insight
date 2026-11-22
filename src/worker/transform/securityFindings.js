@@ -49,8 +49,15 @@
 // source.
 //
 // Suppression: a match with suppressed_inline is kept, with suppressed = 1
-// and suppression inline. Nothing here stores source text (NFR-057).
+// and suppression inline. A finding a repo suppression rule matches (SECF-008:
+// the rule id, and the path glob when the rule has one; the repo's
+// "Suppressions" setting, START_RUN.securitySuppressions) is kept with
+// suppressed = 1 and suppression repo. Inline wins the reason when both
+// apply. The repo rules apply here only, to raw_security_match rows already
+// stored, so changing them re-matches no blob. Nothing here stores source
+// text (NFR-057).
 import { loadCatalogues } from '../../shared/security/catalogue.js';
+import { createSuppressionMatcher } from '../../shared/security/suppressionRules.js';
 import { isGeneratedPath } from '../../shared/files/fileHeuristics.js';
 import { STRONG_RESOLUTIONS } from './flowReach.js';
 
@@ -202,16 +209,18 @@ export function findingReach({ entries = [], entryFiles = [], callEdges = [], sy
  * @param {Parameters<typeof findingReach>[0]['entryFiles']} [input.entryFiles]
  * @param {Parameters<typeof findingReach>[0]['callEdges']} [input.callEdges]
  * @param {Parameters<typeof findingReach>[0]['symbols']} [input.symbols]
+ * @param {Array<{ruleId: string, path?: string|null}>} [input.suppressions]  the repo's suppression rules (invalid ones ignored)
  * @returns {{findings: Array<{path: string, startLine: number, endLine: number, ruleId: string, language: string,
  *            cwe: string, owasp: string, severity: string, confidence: string, evidence: string,
  *            entryPointsReached: number, reach: string, symbolId: number|null, suppressed: 0|1,
- *            suppression: 'inline'|null}>,
+ *            suppression: 'inline'|'repo'|null}>,
  *            stats: {matches: number, findings: number, droppedLiteral: number, unknownRule: number,
- *                    suppressed: number, byConfidence: {high: number, medium: number, low: number}, reached: number}}}
+ *                    suppressed: number, suppressedInline: number, suppressedRepo: number, byConfidence: {high: number, medium: number, low: number}, reached: number}}}
  */
-export function computeSecurityFindings({ matches = [], rules, entries = [], entryFiles = [], callEdges = [], symbols = [] }) {
+export function computeSecurityFindings({ matches = [], rules, entries = [], entryFiles = [], callEdges = [], symbols = [], suppressions = [] }) {
   const reachOf = findingReach({ entries, entryFiles, callEdges, symbols });
-  const stats = { matches: matches.length, findings: 0, droppedLiteral: 0, unknownRule: 0, suppressed: 0, byConfidence: { high: 0, medium: 0, low: 0 }, reached: 0 };
+  const repoSuppressed = createSuppressionMatcher(suppressions);
+  const stats = { matches: matches.length, findings: 0, droppedLiteral: 0, unknownRule: 0, suppressed: 0, suppressedInline: 0, suppressedRepo: 0, byConfidence: { high: 0, medium: 0, low: 0 }, reached: 0 };
   const findings = [];
   for (const m of matches) {
     const rule = rules.get(m.ruleId);
@@ -225,7 +234,8 @@ export function computeSecurityFindings({ matches = [], rules, entries = [], ent
       stats.droppedLiteral++;
       continue;
     }
-    const suppressed = m.suppressedInline ? 1 : 0;
+    const suppression = m.suppressedInline ? 'inline' : repoSuppressed(m.ruleId, m.path) ? 'repo' : null;
+    const suppressed = suppression ? 1 : 0;
     findings.push({
       path: m.path,
       startLine: m.startLine,
@@ -241,11 +251,15 @@ export function computeSecurityFindings({ matches = [], rules, entries = [], ent
       reach: reach.reach,
       symbolId: m.symbolId ?? null,
       suppressed,
-      suppression: suppressed ? 'inline' : null,
+      suppression,
     });
     stats.findings++;
     stats.byConfidence[ladder.confidence]++;
-    if (suppressed) stats.suppressed++;
+    if (suppressed) {
+      stats.suppressed++;
+      if (suppression === 'inline') stats.suppressedInline++;
+      else stats.suppressedRepo++;
+    }
     if (reach.entryPointsReached > 0) stats.reached++;
   }
   return { findings, stats };
@@ -271,11 +285,13 @@ function rulesOf(catalogues) {
  * after writing those. Writes nothing.
  *
  * @param {import('better-sqlite3').Database} db
- * @param {{commitSha: string, isExcludedPath?: (path: string) => boolean, catalogues?: object[]}} options
- *   `catalogues`: parsed rule catalogues (default: the bundled ones)
+ * @param {{commitSha: string, isExcludedPath?: (path: string) => boolean, catalogues?: object[],
+ *          suppressions?: Array<{ruleId: string, path?: string|null}>}} options
+ *   `catalogues`: parsed rule catalogues (default: the bundled ones); `suppressions`: the repo's
+ *   suppression rules (SECF-008), default none
  * @returns {ReturnType<typeof computeSecurityFindings>}
  */
-export function loadSecurityFindings(db, { commitSha, isExcludedPath = () => false, catalogues = null }) {
+export function loadSecurityFindings(db, { commitSha, isExcludedPath = () => false, catalogues = null, suppressions = [] }) {
   const matches = db
     .prepare(
       `SELECT t.path, b.language, m.rule_id AS ruleId, m.start_line AS startLine, m.end_line AS endLine,
@@ -321,5 +337,6 @@ export function loadSecurityFindings(db, { commitSha, isExcludedPath = () => fal
     entryFiles,
     callEdges,
     symbols: [...symbols.values()],
+    suppressions,
   });
 }

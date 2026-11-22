@@ -10,6 +10,7 @@ The header shows the repository's name and full path. The cards, in order:
 - **Ignored Paths**: files and folders the analysis skips.
 - **Risks**: whether single-owner files count as risks.
 - **Entry points**: extra entry points for reachability.
+- **Suppressions**: security rules to hide for this repository.
 - **Appearance**: the **Title bar colour** for this repository.
 
 App-wide options, such as the theme, the AI provider, the outbound guard, prompts and the embedding model, stay in **Settings**.
@@ -20,8 +21,9 @@ App-wide options, such as the theme, the AI provider, the outbound guard, prompt
 - **Ignored Paths**: each chip is one pattern. Folders end with /, and a pattern without / matches file names anywhere. .gitignore is always respected.
 - **Risks**: **Count single-owner files as risks** is automatic by default. The note under it says what automatic mode decided and why. Once you change it, the note reads "Overridden for this repo".
 - **Entry points**: each row is a file or a path#symbol. A flagged row could not be found in the last analysis or has not been analysed yet. Detected entry points are always used.
+- **Suppressions**: each row is a security rule id and the files it covers: a path glob, or **All files**. Findings it matches are kept but hidden by default; the Security screen counts them under its **Suppressed** filter with the reason "repo". An `insight-ignore: <rule-id>` comment on a line, or the line above, suppresses one finding instead (reason "inline").
 - **Appearance**: pick a swatch to tint the title bar while this repository is open, or "none" for the default title bar. The colour is saved for this repository and comes back when you switch to it or restart the app. It also shows as a small dot beside the repository in the sidebar's repository menu and on the Welcome recent list.
-- **Changes apply after re-analysis** appears when a change to Ignored Paths, Risks or Entry points needs a new analysis.
+- **Changes apply after re-analysis** appears when a change to Ignored Paths, Risks, Entry points or Suppressions needs a new analysis.
 
 ## What to do next
 
@@ -29,6 +31,7 @@ App-wide options, such as the theme, the AI provider, the outbound guard, prompt
 - Type a glob under **Ignored Paths** and press Enter to skip generated or vendored files. Click × on a chip to remove it.
 - Click **Reset to automatic** to undo a Risks override.
 - Add a path or path#symbol under **Entry points**, then click **Add**.
+- Enter a rule id, and optionally a path glob such as `test/` or `*.spec.js`, under **Suppressions**, then click **Add**. Click × on a row to remove it. Changing suppressions does not re-scan any file.
 - Pick a **Title bar colour** under **Appearance** to tell this repository apart from your others.
 - Click **Re-analyse now** (or ⌘R / Ctrl+R) to apply the changes.
 
@@ -36,7 +39,7 @@ App-wide options, such as the theme, the AI provider, the outbound guard, prompt
 
 ### Why didn't my change apply to my other repo?
 
-Everything on this screen applies to this repository only. Each repository keeps its own Analysis options, ignored paths, risks, entry points and title bar colour. Open the other repository and change it in its own Repository Settings. To change what a repository starts with the first time you open it, use **Defaults for new repositories** in **Settings**.
+Everything on this screen applies to this repository only. Each repository keeps its own Analysis options, ignored paths, risks, entry points, suppressions and title bar colour. Open the other repository and change it in its own Repository Settings. To change what a repository starts with the first time you open it, use **Defaults for new repositories** in **Settings**.
 
 ### Where did my Analysis options come from?
 

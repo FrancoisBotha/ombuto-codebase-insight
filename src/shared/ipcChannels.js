@@ -154,6 +154,20 @@
 //   SETTINGS_ENTRY_POINTS_SET (entries: string[]) → validates and saves the list (applies from
 //                     the next run): { ok: true, entries, pending } | { ok: false, message }
 //
+// Epic 29 security suppression rules (SECF-008, FR-177; per repo, stored in
+// main's electron-store next to the repo's exclusions, keyed by repoId; see
+// src/main/settings/securitySuppressionsIpc.js). A rule is { ruleId, path }:
+// a security rule id and an optional path glob (null = every file; the
+// exclusions glob syntax). Main reads the list at each run start and passes it
+// to the worker as START_RUN.securitySuppressions; Transform marks matching
+// findings suppressed = 1, suppression 'repo' (no rebuild, no blob re-matched):
+//   SETTINGS_SECURITY_SUPPRESSIONS_LIST → the open repo's { rules: [{ ruleId, path }] }, or null
+//                     when no repo is open
+//   SETTINGS_SECURITY_SUPPRESSIONS_ADD (rule: { ruleId, path? }) → validates and adds it (applies
+//                     from the next run): { ok: true, rules, pending: true } | { ok: false, message }
+//   SETTINGS_SECURITY_SUPPRESSIONS_REMOVE (rule: { ruleId, path? }) → removes it (applies from the
+//                     next run): { ok: true, rules, pending: true } | { ok: false, message }
+//
 // Epic 8 online dependency lookups switch (app-wide, stored in main's
 // electron-store settings; see src/main/settings/settingsStore.js). Main reads
 // it at each run start and passes it to the worker as START_RUN.onlineLookups:
@@ -704,6 +718,9 @@ export const IPC = Object.freeze({
   SETTINGS_REPO_PREFERENCES_CURRENT: 'settings:repo-preferences:current',
   SETTINGS_ENTRY_POINTS_GET: 'settings:entry-points:get',
   SETTINGS_ENTRY_POINTS_SET: 'settings:entry-points:set',
+  SETTINGS_SECURITY_SUPPRESSIONS_LIST: 'settings:security-suppressions:list',
+  SETTINGS_SECURITY_SUPPRESSIONS_ADD: 'settings:security-suppressions:add',
+  SETTINGS_SECURITY_SUPPRESSIONS_REMOVE: 'settings:security-suppressions:remove',
   SETTINGS_HELP_PANEL_GET: 'settings:help-panel:get',
   SETTINGS_HELP_PANEL_SET: 'settings:help-panel:set',
   SETTINGS_ONLINE_LOOKUPS_GET: 'settings:online-lookups:get',
@@ -832,6 +849,8 @@ export const IPC = Object.freeze({
 //                default 'auto';
 //                moduleSummaries: the "Module summaries (LLM)" setting, FR-079, default false;
 //                userEntryPoints?: the repo's user entry points, FLOW-002 FR-167, default [];
+//                securitySuppressions?: the repo's security suppression rules, SECF-008 FR-177,
+//                [{ ruleId, path }], default [];
 //                stages?: the repo's pipeline stage switches, PIPE-003 FR-189,
 //                { [switchId]: boolean } from src/shared/pipeline/stageSwitches.js, default every switch on)
 //                AI_RESPONSE { requestId, ok: true, reused, provider, model, guardLogId }

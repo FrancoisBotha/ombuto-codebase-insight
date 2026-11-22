@@ -81,6 +81,7 @@ import { WORKER_MSG } from '../shared/ipcChannels.js';
 import { createPathMatcher, normalisePatterns } from '../shared/files/pathExclusions.js';
 import { normaliseOwnershipRisksSetting } from '../shared/report/ownershipRisks.js';
 import { normaliseUserEntryPoints } from '../shared/files/userEntryPoints.js';
+import { normaliseSuppressionRules } from '../shared/security/suppressionRules.js';
 import { rebuildIfExclusionsChanged, rebuildIfExtractVersionChanged } from './exclusionsRebuild.js';
 import { EXTRACT_UPGRADE_REASON, recordExtractVersion } from './extractVersion.js';
 import { applySnapshotRetention } from './snapshotRetention.js';
@@ -153,9 +154,11 @@ function validateStages(stages) {
  *          moduleSummaries?: boolean,
  *          historyMonths?: number|null, semanticSearch?: boolean,
  *          embeddingModel?: {id: string, dimensions: number}|null, userEntryPoints?: string[],
+ *          securitySuppressions?: Array<{ruleId: string, path?: string|null}>,
  *          stages?: Record<string, boolean>|null}} args.startRun
  *          stages: the repo's stage switches (epic 32, PIPE-004), `{[switchId]: boolean}`; missing = all on;
  *          userEntryPoints: the repo's user entry points (FLOW-002), file paths or path#symbol, default [];
+ *          securitySuppressions: the repo's security suppression rules (SECF-008), [{ruleId, path}], default [];
  *          exclusions: path patterns to leave out (epic 15), default []; onlineLookups: the "Online dependency
  *          lookups" setting (epic 8 FR-054), default true; secretScan: the "Secret scan" setting (epic 9 FR-060),
  *          default true; ownershipRisks: the repo's "single-owner risks" setting (OVHS-006), default 'auto';
@@ -214,6 +217,11 @@ export function runPipeline({ db, stages, post = () => {}, startRun, requestAi =
   // normalised; Transform applies them. Not part of any rebuild key, so a
   // changed list reuses every extracted blob and only Transform's rows change.
   const userEntryPoints = Object.freeze(normaliseUserEntryPoints(startRun.userEntryPoints ?? []));
+  // Security suppression rules (SECF-008, FR-177): the repo's "Suppressions"
+  // setting, normalised; Transform marks matching findings suppressed (repo).
+  // Not part of any rebuild key, so a changed list re-matches no blob and only
+  // metric_security_finding changes.
+  const securitySuppressions = Object.freeze(normaliseSuppressionRules(startRun.securitySuppressions ?? []));
   // Per-repo stage switches (epic 32, PIPE-004), resolved against the global
   // settings as this run reads them (an absent moduleSummaries or
   // semanticSearch is off, so those stages are off_global).
@@ -423,6 +431,7 @@ export function runPipeline({ db, stages, post = () => {}, startRun, requestAi =
         semanticSearch,
         embeddingModel,
         userEntryPoints,
+        securitySuppressions,
         requestAi: requestAiForRun,
         stage: { id: stage.id, label: stage.label },
         progress: ({ done = null, total = null, unit = null, message = null } = {}) =>

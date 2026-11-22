@@ -9,7 +9,7 @@
 // open commit's Languages detected, read-only, then
 // components/settings/AnalysisOptions.vue bound to this repo's own
 // preferences), Ignored Paths, Risks and Entry points (moved from the panel
-// unchanged), then Appearance (the per-repo title bar colour, REPSET-004;
+// unchanged), Suppressions (SECF-008), then Appearance (the per-repo title bar colour, REPSET-004;
 // moved to the bottom by REPSET-007).
 // Open at an option (epic 32 §6, PIPE-005; moved here from Settings by
 // REPSET-005): `sfocus` names an Analysis row by its data attribute (without
@@ -27,6 +27,9 @@
 // Entry points (epic 27 FR-167, FLOW-005): the user entry points list, a file
 // or path#symbol per entry, with unresolved entries flagged; a change offers
 // "Re-analyse now" the same way (components/settings/EntryPointsSection.vue).
+// Suppressions (epic 29 FR-177, SECF-008): the repo's security suppression
+// rules, a rule id and an optional path glob; a change offers "Re-analyse
+// now" the same way (components/settings/SecuritySuppressionsSection.vue).
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
@@ -37,6 +40,7 @@ import { OWNERSHIP_RISKS_AUTO, ownershipRisksStatus, resolveOwnershipRisks } fro
 import { languageSegments } from '../lib/overviewModel.js';
 import OmButton from '../components/ds/OmButton.vue';
 import EntryPointsSection from '../components/settings/EntryPointsSection.vue';
+import SecuritySuppressionsSection from '../components/settings/SecuritySuppressionsSection.vue';
 import TitleBarSwatches from '../components/settings/TitleBarSwatches.vue';
 import AnalysisOptions from '../components/settings/AnalysisOptions.vue';
 
@@ -327,7 +331,11 @@ const HEADING_STYLE = 'font-size:.66rem;font-weight:600;text-transform:uppercase
         <div data-repo-settings-section="entry-points" style="margin-top:-12px">
           <EntryPointsSection @reanalyse="reanalyse" />
         </div>
-        <!-- Appearance: the per-repo title bar colour (REPSET-004), last since REPSET-007. The column's 12px gap spaces it from Entry points. -->
+        <!-- Suppressions: the repo's security suppression rules (SECF-008, epic 29 FR-177), a card with its SUPPRESSIONS heading. -->
+        <div data-repo-settings-section="suppressions">
+          <SecuritySuppressionsSection @reanalyse="reanalyse" />
+        </div>
+        <!-- Appearance: the per-repo title bar colour (REPSET-004), last since REPSET-007. The column's 12px gap spaces it from Suppressions. -->
         <div data-repo-settings-section="appearance">
           <div style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px">
             <div style="padding:12px 14px;display:flex;flex-direction:column;gap:8px">

@@ -932,6 +932,54 @@ export async function saveUserEntryPoints(entries) {
   }
 }
 
+// --- Repository Settings: security suppression rules (epic 29 FR-177, SECF-008) --
+
+// The shared rule checks (rule id, optional path glob), for inline validation.
+// Main validates again on save through the suppressions store.
+export { normaliseSuppressionRule } from '../../shared/security/suppressionRules.js';
+
+/**
+ * The open repo's security suppression rules: { rules: [{ ruleId, path }] }
+ * (path null = every file), or null with no repo open, no bridge or an IPC
+ * error.
+ */
+export async function getSecuritySuppressions() {
+  const api = bridge()?.settings;
+  if (typeof api?.securitySuppressions !== 'function') return null;
+  try {
+    return (await api.securitySuppressions()) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Calls one of the suppression-changing bridge functions; never throws. */
+async function changeSuppression(fn, rule, verb) {
+  const api = bridge()?.settings;
+  if (typeof api?.[fn] !== 'function') return { ok: false, message: NO_BRIDGE };
+  try {
+    return (await api[fn](rule)) ?? { ok: false, message: 'No response from the application.' };
+  } catch (err) {
+    return { ok: false, message: `Could not ${verb} the suppression rule: ${err?.message ?? err}` };
+  }
+}
+
+/**
+ * Validates and adds a suppression rule ({ ruleId, path? }) for the open repo
+ * in main. Resolves to { ok: true, rules, pending } or { ok: false, message }.
+ * Does not start a run: it applies from the next analysis.
+ * @param {{ruleId: string, path?: string|null}} rule
+ */
+export const addSecuritySuppression = (rule) => changeSuppression('addSecuritySuppression', rule, 'add');
+
+/**
+ * Removes a suppression rule for the open repo in main. Resolves to
+ * { ok: true, rules, pending } or { ok: false, message }. Applies from the
+ * next analysis.
+ * @param {{ruleId: string, path?: string|null}} rule
+ */
+export const removeSecuritySuppression = (rule) => changeSuppression('removeSecuritySuppression', rule, 'remove');
+
 // --- Help panel: open state and width (epic 21 FR-144, HELP-006) --------------
 
 /**

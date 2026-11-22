@@ -167,7 +167,10 @@
 //      points (entry_points_reached, reach call | import | none) and a
 //      sanitiser one step down. Literal matches are dropped unless the rule
 //      asks for literals; inline-suppressed matches are kept with
-//      suppressed = 1. Excluded, generated and vendored files give no rows.
+//      suppressed = 1, suppression inline, and findings a repo suppression
+//      rule matches (ctx.securitySuppressions, the repo's "Suppressions"
+//      setting: rule id and optional path glob, SECF-008) with suppressed = 1,
+//      suppression repo; changing the rules re-matches no blob. Excluded, generated and vendored files give no rows.
 //      Counts go out as `stats.security` when the commit has any matches
 //      (SECF-007, FR-175, FR-177).
 //
@@ -884,7 +887,12 @@ export function transformCommit(ctx) {
 
   // 19. metric_security_finding, replaced wholesale: the evidence ladder.
   progress({ done: total, total, unit: 'files', message: 'Ranking security findings' });
-  const security = loadSecurityFindings(db, { commitSha, isExcludedPath: runExcluded, catalogues: ctx.securityCatalogues ?? null });
+  const security = loadSecurityFindings(db, {
+    commitSha,
+    isExcludedPath: runExcluded,
+    catalogues: ctx.securityCatalogues ?? null,
+    suppressions: Array.isArray(ctx.securitySuppressions) ? ctx.securitySuppressions : [],
+  });
   q.deleteSecurityFindings.run(commitSha);
   for (const f of security.findings) {
     q.insertSecurityFinding.run({ commitSha, ...f });

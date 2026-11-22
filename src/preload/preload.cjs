@@ -67,6 +67,9 @@ const IPC = {
   SETTINGS_REPO_PREFERENCES_CURRENT: 'settings:repo-preferences:current',
   SETTINGS_ENTRY_POINTS_GET: 'settings:entry-points:get',
   SETTINGS_ENTRY_POINTS_SET: 'settings:entry-points:set',
+  SETTINGS_SECURITY_SUPPRESSIONS_LIST: 'settings:security-suppressions:list',
+  SETTINGS_SECURITY_SUPPRESSIONS_ADD: 'settings:security-suppressions:add',
+  SETTINGS_SECURITY_SUPPRESSIONS_REMOVE: 'settings:security-suppressions:remove',
   SETTINGS_HELP_PANEL_GET: 'settings:help-panel:get',
   SETTINGS_HELP_PANEL_SET: 'settings:help-panel:set',
   SETTINGS_ONLINE_LOOKUPS_GET: 'settings:online-lookups:get',
@@ -765,6 +768,10 @@ const api = {
     // User entry points for the open repo (epic 27 FR-167): file paths or path#symbol; applies from the next run.
     entryPoints: () => ipcRenderer.invoke(IPC.SETTINGS_ENTRY_POINTS_GET),
     setEntryPoints: (entries) => ipcRenderer.invoke(IPC.SETTINGS_ENTRY_POINTS_SET, entries),
+    // Security suppression rules for the open repo (epic 29 FR-177): { ruleId, path }; applies from the next run.
+    securitySuppressions: () => ipcRenderer.invoke(IPC.SETTINGS_SECURITY_SUPPRESSIONS_LIST),
+    addSecuritySuppression: (rule) => ipcRenderer.invoke(IPC.SETTINGS_SECURITY_SUPPRESSIONS_ADD, rule),
+    removeSecuritySuppression: (rule) => ipcRenderer.invoke(IPC.SETTINGS_SECURITY_SUPPRESSIONS_REMOVE, rule),
     // The help panel's open state and width (epic 21 FR-144), app-wide.
     helpPanel: () => ipcRenderer.invoke(IPC.SETTINGS_HELP_PANEL_GET),
     setHelpPanel: (patch) => ipcRenderer.invoke(IPC.SETTINGS_HELP_PANEL_SET, patch),
