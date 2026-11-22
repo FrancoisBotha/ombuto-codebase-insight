@@ -6,6 +6,8 @@ Files lets you read any file in the open repository as it was at the analysed co
 
 The screen has three parts: the **Explorer** tree on the left, the read-only code pane in the middle and a tabbed side panel on the right.
 
+Open **Files** from **Understand** in the sidebar. Files has no number shortcut.
+
 ## How to read it
 
 - **Explorer.** The folder tree of the analysed files, with the file count at the bottom. Binary and generated files are shown in a muted colour.

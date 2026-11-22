@@ -6,6 +6,8 @@ Overview is the summary of the open repository at its current commit. It shows a
 
 The header shows the branch and short commit, when the analysis ran and how many files it covered. Marks in the header tell numbers apart: **Computed** for values worked out from the code and git history, and **AI-interpreted** for text written by an AI provider.
 
+Open **Overview** from **Core Insights**, the first sidebar group, or press ⌘1 (Ctrl+1 on Windows/Linux).
+
 ## How to read it
 
 - The summary strip starts with a bar of the languages in the repository and their share of the lines. Then it shows **Lines**, **Contributors**, **Age**, **Commits**, **Coverage** and **Cycles**. **Contributors**, **Age** and **Commits** show **History unavailable** when git history could not be read. **Coverage** is a ratio of test files to source files, not line coverage.

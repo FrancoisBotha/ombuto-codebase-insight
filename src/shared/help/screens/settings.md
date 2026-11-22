@@ -34,6 +34,16 @@ Saved edits apply to the **next request**. Stored answers, explanations, summari
 - Analysis rows: **Languages Detected** lists the open commit's languages. The rows below it are switches and selects. Most of them apply from the next analysis. **Auto re-analyse on branch switch** starts an analysis when the app regains focus on a commit with no snapshot.
 - **Module summaries (LLM)** shows how many modules would be summarised, and a rough time and cost estimate for the open commit.
 
+### Keyboard shortcuts
+
+The **Keyboard** section lists "Go to section ⌘1 – ⌘9". These shortcuts follow the sidebar order (use Ctrl instead of ⌘ on Windows/Linux):
+
+- Core Insights: ⌘1 Overview, ⌘2 Size & Inventory, ⌘3 Hotspots, ⌘4 Code Map.
+- Analyse: ⌘5 Architecture, ⌘6 Complexity, ⌘7 Code Quality, ⌘8 Dependencies.
+- History: ⌘9 Commit History.
+
+Ask the Codebase keeps ⌘J. Diagrams and Files are in **Understand** and have no number shortcut. Share Report and Analysis Pipeline also have no number shortcut.
+
 ## What to do next
 
 - Pick a provider tab and set it up. **Local · Embedded**: **Download** a model, then **Use Embedded**. **Local · Ollama**: enter the **Endpoint**, click **Test**, then **Use Ollama**. **OpenRouter** and **Direct API**: enter an API key and a model, then click **Use This Provider**. **Local CLI**: pick a CLI under **Detected CLIs**, then **Use This Provider**.

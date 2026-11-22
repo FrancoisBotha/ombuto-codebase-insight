@@ -6,6 +6,8 @@ This screen shows how big the repository is and where its code lives. It counts 
 
 The header line gives the total files and lines, plus any binary or generated files. Languages are detected by file extension. If you set path exclusions for this repository, the header also shows "Excluding" with the number of paths and files left out.
 
+Open **Size & Inventory** from **Core Insights**, the first sidebar group, or press ⌘2 (Ctrl+2 on Windows/Linux).
+
 ## How to read it
 
 - The strip at the top shows **Files**, **Lines**, **Comment lines**, **Blank lines**, **Functions**, **Classes**, **Methods** and **Types**. The last six come from parsing the code, so they appear once that work is done.

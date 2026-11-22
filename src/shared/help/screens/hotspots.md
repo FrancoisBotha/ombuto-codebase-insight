@@ -6,6 +6,8 @@ Hotspots shows where risk concentrates in the open repository. It combines how c
 
 The screen has three parts: a treemap of every analysed file, a **Top Files** list of the ten highest-ranked files, and an inspector for the file you select.
 
+Open **Hotspots** from **Core Insights**, the first sidebar group, or press ⌘3 (Ctrl+3 on Windows/Linux).
+
 ## How to read it
 
 - **Treemap.** Each tile is a file. Its area is its lines of code. Its colour is the metric you picked, from the low end of the legend to the high end. Tiles are grouped into frames by folder. On large repositories only the largest files are drawn, and a note says how many are shown.

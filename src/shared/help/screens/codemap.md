@@ -17,6 +17,8 @@ The screen has four tabs:
 - **Modules**: the overview, a "start here" reading list and a table of the main modules.
 - **Report**: the run, and everything validation dropped, flagged or could not find.
 
+Open **Code Map** from **Core Insights**, the first sidebar group, or press ⌘4 (Ctrl+4 on Windows/Linux).
+
 ## How to read it
 
 - Header: The repository name, when the map was generated, the commit (short SHA) and the CLI · model. A "dirty" chip means the map was generated from a modified working tree.

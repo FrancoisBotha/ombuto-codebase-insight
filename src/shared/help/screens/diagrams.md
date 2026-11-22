@@ -6,6 +6,8 @@ Diagrams draws pictures of the open repository from its last analysis. On the le
 
 Most diagrams are computed: they come straight from the code and git history. These include "Database schema (ERD)", "Class diagram", "Infrastructure", "Module graph", "Package tree", "Git graph", "Request flows", "State machines", "Test map", "Route surface" and "Module API". Cards in the **AI-assisted** group are different. The code supplies every element, and an AI model groups, orders and labels them.
 
+Open **Diagrams** from **Understand** in the sidebar. Diagrams has no number shortcut.
+
 ## How to read it
 
 - Gallery cards: Each card shows a title, the source it was built from, counts such as tables or relations, and its type. **Computed** marks a computed diagram. **Computed · inferred** and a dashed border mark a state machine guessed from status assignments. AI cards use the indigo colour and say **AI-assisted**.
