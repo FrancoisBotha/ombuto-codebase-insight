@@ -13,8 +13,8 @@ import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 
 /**
- * Bump when Schema.ddl changes shape. There are no migrations: on a mismatch a
- * writable open deletes and recreates insight.db (its data is all derived from
+ * Bump when Schema.ddl changes shape. Unless MIGRATIONS has an in-place step for
+ * the stored version, a writable open on a mismatch deletes and recreates insight.db (its data is all derived from
  * git), and a readonly open throws. 2: raw_function.cognitive (FNCPX-001). 3: metric_file churn/ownership/
  * quality columns nullable (FNCPX-003). 4: pipeline_run.exclusions / excluded_files (EXCL-002).
  * 5: metric_dead_code.possible_dynamic_use (CQUAL-003).
@@ -42,8 +42,33 @@ import Database from 'better-sqlite3';
  * 27: ai_code_map and codemap guard request kind (CMAP-001).
  * 28: metric_entry_point, metric_entry_point_cap, metric_entry_point_user (FLOW-002).
  * 29: metric_flow_entry_file, metric_flow_file, metric_flow_input (FLOW-003).
+ * 30: pipeline_run.stage_switches (PIPE-004). Migrated in place from 29 (MIGRATIONS below).
  */
-export const SCHEMA_VERSION = 29;
+export const SCHEMA_VERSION = 30;
+
+/**
+ * In-place migrations, keyed by the version they upgrade from. A writable
+ * open of a database at a listed version applies the steps up to
+ * SCHEMA_VERSION instead of rebuilding, so additive changes keep the
+ * analysis (and its slow embeddings) intact. Each step must leave the
+ * database matching Schema.ddl; any other version mismatch still rebuilds.
+ */
+const MIGRATIONS = Object.freeze({
+  // PIPE-004: old runs read as '{}', meaning every stage ran.
+  29: (db) => db.exec("ALTER TABLE pipeline_run ADD COLUMN stage_switches TEXT NOT NULL DEFAULT '{}'"),
+});
+
+/** Applies MIGRATIONS from `fromVersion` up; false when there is no in-place path. */
+function migrateInPlace(db, fromVersion) {
+  let v = Number(fromVersion);
+  if (!Number.isInteger(v) || v >= SCHEMA_VERSION) return false;
+  for (let s = v; s < SCHEMA_VERSION; s++) if (typeof MIGRATIONS[s] !== 'function') return false;
+  db.transaction(() => {
+    for (; v < SCHEMA_VERSION; v++) MIGRATIONS[v](db);
+    db.prepare("UPDATE schema_meta SET value = ? WHERE key = 'schema_version'").run(String(SCHEMA_VERSION));
+  })();
+  return true;
+}
 
 export const DB_FILE_NAME = 'insight.db';
 export const REPOS_DIR_NAME = 'repos';
@@ -221,9 +246,9 @@ export function openInsightDb(repoPath, options = {}) {
     const meta = readMeta(db);
     if (meta === null) {
       createSchema(db, { id, repoRoot, ddlPath });
-    } else if (meta.schema_version !== String(SCHEMA_VERSION)) {
+    } else if (meta.schema_version !== String(SCHEMA_VERSION) && !migrateInPlace(db, meta.schema_version)) {
       // insight.db holds only data derived from git, so an out-of-date file
-      // is discarded and rebuilt rather than migrated (OPINV-010).
+      // with no in-place migration is discarded and rebuilt (OPINV-010).
       const found = meta.schema_version ?? 'none';
       db.close();
       try {

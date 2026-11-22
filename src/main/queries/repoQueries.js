@@ -20,6 +20,20 @@ function durationMs(startedAt, finishedAt) {
   return Math.max(0, finishedAt - startedAt) * 1000;
 }
 
+/**
+ * pipeline_run.stage_switches (epic 32, PIPE-004) as `{[switchId]: {state, fromCommit}}`;
+ * {} (all ran) for old runs, a missing column or an unreadable value.
+ */
+function parseStageSwitches(value) {
+  if (typeof value !== 'string') return {};
+  try {
+    const parsed = JSON.parse(value);
+    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
 function runFromRow(row) {
   if (!row) return null;
   return {
@@ -104,9 +118,9 @@ export function getRepoInfo(db, commitSha) {
  * @param {number|null} [runId]
  * @param {{commitSha?: string|null}} [options]
  * @returns {{runId: number, commitSha: string, status: string, startedAt: number, finishedAt: number|null,
- *            durationMs: number|null, error: string|null, stages: Array<{stage: string, status: string,
- *            startedAt: number|null, finishedAt: number|null, durationMs: number|null,
- *            rowsWritten: number|null, error: string|null}>} | null}
+ *            durationMs: number|null, error: string|null, stageSwitches: Record<string, {state: string, fromCommit: string|null}>,
+ *            stages: Array<{stage: string, status: string, startedAt: number|null, finishedAt: number|null,
+ *            durationMs: number|null, rowsWritten: number|null, error: string|null}>} | null}
  */
 export function getRunStatus(db, runId, { commitSha = null } = {}) {
   let row;
@@ -126,5 +140,10 @@ export function getRunStatus(db, runId, { commitSha = null } = {}) {
       rowsWritten: s.rows_written,
       error: s.error,
     }));
-  return { ...runFromRow(row), durationMs: durationMs(row.started_at, row.finished_at), stages };
+  return {
+    ...runFromRow(row),
+    durationMs: durationMs(row.started_at, row.finished_at),
+    stageSwitches: parseStageSwitches(row.stage_switches),
+    stages,
+  };
 }

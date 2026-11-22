@@ -160,6 +160,17 @@ again.
    seconds. A test confirms that a run with each switch off leaves that
    stage's existing rows unchanged.
 
+   Measured (PIPE-004, 2026-11-22): carry-forward on a real repo,
+   LibreChat (4,869 files at commit A `5840e2f2a`, 4,915 at commit B
+   `000349681`, 256 files changed). A ran with every stage on (online
+   lookups off, so no advisories). B ran with Dependencies, Secret scan
+   and AI enrichment off. `result.carryForward` for B:
+   `durationMs` 19.3 ms (limit 2,000 ms). Copied: metric_dependency 2,751,
+   metric_dependency_advisory 0, metric_secret_finding 92,
+   ai_module_summary 57. All three switches were recorded as `carried`
+   from `5840e2f2a`. Machine: AMD Ryzen 7 H 255 (16 logical cores),
+   Node 24.22.3.
+
 ## 6. UI/UX Notes
 - **Stage switches.** The switch sits at the right end of each stage row,
   left of the count. It uses the toggle style from Settings. Locked rows

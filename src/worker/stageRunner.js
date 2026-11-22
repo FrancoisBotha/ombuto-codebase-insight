@@ -48,6 +48,24 @@
 // the result's `retention.error` and never fails the run. A failed run prunes
 // nothing.
 //
+// Per-repo stage switches (epic 32 FR-189, PIPE-004): startRun.stages is
+// `{[switchId]: boolean}` (src/shared/pipeline/stageSwitches.js); missing,
+// or a missing id, means on. They are resolved against the global settings
+// (secretScan, moduleSummaries, semanticSearch), which win: a stage that is
+// off in Settings runs as before and skips or clears as it always has. A
+// stage whose switches are all off for this repo is recorded as `skipped`
+// with "Off for this repo" (or "Needs Extract history" for Extract blame)
+// and its run is never called, so its delete-then-insert step does not run
+// and none of its rows change. deps_secrets has two switches: it is skipped
+// only when both are off, and otherwise gets ctx.dependenciesSwitch /
+// ctx.secretScanSwitch (false = that part is skipped, not cleared). Just
+// before Load reporting (or at the end, if it is not registered) the
+// carry-forward step copies commit-keyed results of switched-off stages to
+// the new commit (src/worker/carryForward.js). pipeline_run.stage_switches
+// records `{[switchId]: {state, fromCommit}}`: written at run start and
+// rewritten after carry-forward. A done result carries `stageSwitches` and
+// `carryForward` (`{ copied, durationMs }`, or `{ error }`).
+//
 // Events posted, in order, all carrying `runId`, `repoId` and `commitSha`:
 //   RUN_STARTED     { stages: [{ id, label }], rebuildReason }   (rebuildReason: string|null, FR-105)
 //   STAGE_STARTED   { stage, label }
@@ -64,6 +82,11 @@ import { normaliseUserEntryPoints } from '../shared/files/userEntryPoints.js';
 import { rebuildIfExclusionsChanged, rebuildIfExtractVersionChanged } from './exclusionsRebuild.js';
 import { EXTRACT_UPGRADE_REASON, recordExtractVersion } from './extractVersion.js';
 import { applySnapshotRetention } from './snapshotRetention.js';
+import { STAGE_SWITCHES, SWITCH_STATE, resolveSwitches } from '../shared/pipeline/stageSwitches.js';
+import { carryForward, planStageSwitches } from './carryForward.js';
+
+/** Load reporting: the carry-forward step runs just before it (epic 32 §8). */
+const LOAD_REPORTING_STAGE_ID = 'load_reporting';
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 
@@ -82,6 +105,10 @@ function validateStart(startRun) {
   }
   if (startRun.exclusions !== undefined && startRun.exclusions !== null && !Array.isArray(startRun.exclusions)) {
     throw new TypeError('stageRunner: startRun.exclusions must be an array of patterns');
+  }
+  const switches = startRun.stages;
+  if (switches !== undefined && switches !== null && (typeof switches !== 'object' || Array.isArray(switches))) {
+    throw new TypeError('stageRunner: startRun.stages must be an object of per-repo stage switches ({switchId: boolean})');
   }
   const months = startRun.historyMonths;
   if (months !== undefined && months !== null && !(Number.isInteger(months) && months > 0 && months <= 1200)) {
@@ -123,7 +150,9 @@ function validateStages(stages) {
  *          exclusions?: string[], onlineLookups?: boolean, secretScan?: boolean, ownershipRisks?: 'auto'|boolean,
  *          moduleSummaries?: boolean,
  *          historyMonths?: number|null, semanticSearch?: boolean,
- *          embeddingModel?: {id: string, dimensions: number}|null, userEntryPoints?: string[]}} args.startRun
+ *          embeddingModel?: {id: string, dimensions: number}|null, userEntryPoints?: string[],
+ *          stages?: Record<string, boolean>|null}} args.startRun
+ *          stages: the repo's stage switches (epic 32, PIPE-004), `{[switchId]: boolean}`; missing = all on;
  *          userEntryPoints: the repo's user entry points (FLOW-002), file paths or path#symbol, default [];
  *          exclusions: path patterns to leave out (epic 15), default []; onlineLookups: the "Online dependency
  *          lookups" setting (epic 8 FR-054), default true; secretScan: the "Secret scan" setting (epic 9 FR-060),
@@ -144,7 +173,10 @@ function validateStages(stages) {
  *
  * @typedef {{runId: number, status: 'done'|'failed', error: string|null,
  *            stages: Array<{stage: string, status: string, rowsWritten: number|null}>,
- *            retention?: object}} RunResult  retention: what the retention rule deleted (or `{ error }`), done runs only
+ *            stageSwitches?: Record<string, {state: string, fromCommit: string|null}>,
+ *            carryForward?: {copied: Record<string, number>, durationMs: number} | {error: string} | null,
+ *            retention?: object}} RunResult  retention: what the retention rule deleted (or `{ error }`), done runs only;
+ *            stageSwitches / carryForward: done runs only (PIPE-004)
  */
 export function runPipeline({ db, stages, post = () => {}, startRun, requestAi = null, retention = {} }) {
   validateStart(startRun);
@@ -180,6 +212,17 @@ export function runPipeline({ db, stages, post = () => {}, startRun, requestAi =
   // normalised; Transform applies them. Not part of any rebuild key, so a
   // changed list reuses every extracted blob and only Transform's rows change.
   const userEntryPoints = Object.freeze(normaliseUserEntryPoints(startRun.userEntryPoints ?? []));
+  // Per-repo stage switches (epic 32, PIPE-004), resolved against the global
+  // settings as this run reads them (an absent moduleSummaries or
+  // semanticSearch is off, so those stages are off_global).
+  const resolvedSwitches = resolveSwitches(startRun.stages ?? {}, { secretScan, moduleSummaries, semanticSearch });
+  const isRepoOff = (id) => resolvedSwitches[id]?.state === SWITCH_STATE.OFF;
+  /** The skip reason when every switch of `stageId` is off for this repo, else null. */
+  const offReasonFor = (stageId) => {
+    const own = STAGE_SWITCHES.filter((s) => s.stage === stageId);
+    if (own.length === 0 || !own.every((s) => isRepoOff(s.id))) return null;
+    return resolvedSwitches[own[0].id].reason;
+  };
 
   const q = {
     upsertSnapshot: db.prepare(`
@@ -204,6 +247,11 @@ export function runPipeline({ db, stages, post = () => {}, startRun, requestAi =
       "UPDATE pipeline_stage SET status = 'skipped', finished_at = ?, error = ? WHERE run_id = ? AND stage = ?",
     ),
     stageFailed: db.prepare("UPDATE pipeline_stage SET status = 'failed', finished_at = ?, error = ? WHERE run_id = ? AND stage = ?"),
+    // A stage switched off for this repo: never started, so started = finished.
+    stageSwitchedOff: db.prepare(
+      "UPDATE pipeline_stage SET status = 'skipped', started_at = ?, finished_at = ?, error = ? WHERE run_id = ? AND stage = ?",
+    ),
+    runSwitches: db.prepare('UPDATE pipeline_run SET stage_switches = ? WHERE id = ?'),
     runDone: db.prepare("UPDATE pipeline_run SET status = 'done', finished_at = ? WHERE id = ?"),
     runFailed: db.prepare("UPDATE pipeline_run SET status = 'failed', finished_at = ?, error = ? WHERE id = ?"),
   };
@@ -231,6 +279,22 @@ export function runPipeline({ db, stages, post = () => {}, startRun, requestAi =
     for (const s of stages) q.insertStage.run(id, s.id);
     return id;
   })();
+  // The switch record starts as planned (ran / off / off_global, with the
+  // origin of an off switch's results); carry-forward updates it.
+  const stageSwitches = planStageSwitches(db, resolvedSwitches, { runId, commitSha });
+  q.runSwitches.run(JSON.stringify(stageSwitches), runId);
+  let carried = null;
+  /** The carry-forward step, once per run; housekeeping, so a failure is reported, not fatal. */
+  function runCarryForward() {
+    if (carried) return;
+    try {
+      const out = carryForward(db, stageSwitches, { runId, commitSha });
+      q.runSwitches.run(JSON.stringify(stageSwitches), runId);
+      carried = { copied: out.copied, durationMs: out.durationMs };
+    } catch (err) {
+      carried = { error: errorMessage(err) };
+    }
+  }
 
   const base = { runId, repoId, commitSha };
   const emit = (type, fields) => post({ type, ...base, ...fields });
@@ -315,6 +379,19 @@ export function runPipeline({ db, stages, post = () => {}, startRun, requestAi =
         continue;
       }
 
+      if (stage.id === LOAD_REPORTING_STAGE_ID) runCarryForward();
+
+      // Switched off for this repo: skipped without calling run, so nothing
+      // of the stage is deleted or rewritten.
+      const offReason = offReasonFor(stage.id);
+      if (offReason !== null) {
+        const t = nowSeconds();
+        q.stageSwitchedOff.run(t, t, offReason, runId, stage.id);
+        summary[i].status = 'skipped';
+        emit(WORKER_MSG.STAGE_SKIPPED, { ...stageFields, reason: offReason });
+        continue;
+      }
+
       const stageStartedAt = nowSeconds();
       const startedMs = Date.now();
       q.stageRunning.run(stageStartedAt, runId, stage.id);
@@ -330,6 +407,10 @@ export function runPipeline({ db, stages, post = () => {}, startRun, requestAi =
         isExcluded,
         onlineLookups,
         secretScan,
+        // deps_secrets parts (PIPE-004): false = skipped, not cleared. Off in
+        // Settings is not "off" here: the global secretScan keeps its behaviour.
+        dependenciesSwitch: !isRepoOff('dependencies'),
+        secretScanSwitch: !isRepoOff('secret_scan'),
         ownershipRisks,
         moduleSummaries,
         historyMonths,
@@ -378,13 +459,23 @@ export function runPipeline({ db, stages, post = () => {}, startRun, requestAi =
       finishStage(i, outcome, startedMs);
     }
 
+    // No Load reporting registered (tests, partial registries): carry at the end.
+    runCarryForward();
     q.runDone.run(nowSeconds(), runId);
     // FR-105: only a successful analysis records the extractor version, so a
     // failed rebuild is retried from empty on the next run.
     recordExtractVersion(db);
     const pruned = applyRetention();
     emit(WORKER_MSG.RUN_COMPLETED, { stages: summary });
-    return { runId, status: 'done', error: null, stages: summary, ...(pruned ? { retention: pruned } : {}) };
+    return {
+      runId,
+      status: 'done',
+      error: null,
+      stages: summary,
+      stageSwitches,
+      carryForward: carried,
+      ...(pruned ? { retention: pruned } : {}),
+    };
   }
 
   return runFrom(0);

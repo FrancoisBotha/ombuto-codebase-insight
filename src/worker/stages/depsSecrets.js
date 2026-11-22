@@ -35,6 +35,12 @@
 // runs here rather than in the Transform stage because it needs this stage's
 // raw rows.
 //
+// Per-repo switches (epic 32, PIPE-004): ctx.dependenciesSwitch === false
+// skips the dependency part (lockfiles, lookups, dependency transform) and
+// ctx.secretScanSwitch === false skips the secret scan. A part that is off is
+// skipped, not cleared: its earlier rows stay, and the runner carries them
+// forward to a new commit (src/worker/carryForward.js).
+//
 // Runs synchronously inside the runner's transaction. Returns
 // `{ rowsWritten }`, or `{ rowsWritten, warning }` when some lockfile could
 // not be parsed, some package could not be checked online or some file could
@@ -49,7 +55,8 @@ export const DEPS_SECRETS_STAGE_ID = 'deps_secrets';
 
 /**
  * @param {{db: import('better-sqlite3').Database, commitSha: string, onlineLookups?: boolean,
- *          secretScan?: boolean, isExcluded?: (path: string) => boolean, progress?: Function}} ctx
+ *          secretScan?: boolean, dependenciesSwitch?: boolean, secretScanSwitch?: boolean,
+ *          isExcluded?: (path: string) => boolean, progress?: Function}} ctx
  * @param {{registry?: object, warn?: (message: string) => void,
  *          lookupAdvisories?: Function|null, lookupRegistries?: Function|null, now?: () => number,
  *          detectSecrets?: Function}} [deps]
@@ -60,6 +67,23 @@ export const DEPS_SECRETS_STAGE_ID = 'deps_secrets';
  * @returns {{rowsWritten: number, warning?: string}}
  */
 export function runDepsSecrets(ctx, deps = {}) {
+  // Per-repo switches (epic 32, PIPE-004): a part that is off is skipped, not
+  // cleared, so its earlier rows stay. Only an explicit false turns a part
+  // off. The global ctx.secretScan === false keeps its own behaviour (the
+  // scan runs and clears the commit's findings); the runner never sets
+  // secretScanSwitch false for it.
+  const dependenciesOn = ctx.dependenciesSwitch !== false;
+  const secretsOn = ctx.secretScanSwitch !== false;
+  const none = { rowsWritten: 0, warning: null };
+  const parts = dependenciesOn ? runDependencyPart(ctx, deps) : [none];
+  const secrets = secretsOn ? runSecretScan(ctx, deps) : none;
+  const rowsWritten = parts.reduce((n, p) => n + p.rowsWritten, 0) + secrets.rowsWritten;
+  const warnings = [...parts.map((p) => p.warning), secrets.warning].filter(Boolean);
+  return warnings.length ? { rowsWritten, warning: warnings.join('; ') } : { rowsWritten };
+}
+
+/** Lockfiles, advisory and registry lookups, then the dependency transform. */
+function runDependencyPart(ctx, deps) {
   const lockfiles = extractLockfiles(ctx, deps);
   const advisories = runAdvisoryLookups(ctx, {
     blobShas: lockfiles.blobShas,
@@ -75,11 +99,7 @@ export function runDepsSecrets(ctx, deps = {}) {
     ...(deps.registry ? { registry: deps.registry } : {}),
     ...(deps.now ? { now: deps.now } : {}),
   });
-  const secrets = runSecretScan(ctx, deps);
-  const rowsWritten =
-    lockfiles.rowsWritten + advisories.rowsWritten + registries.rowsWritten + metrics.rowsWritten + secrets.rowsWritten;
-  const warnings = [lockfiles.warning, advisories.warning, registries.warning, secrets.warning].filter(Boolean);
-  return warnings.length ? { rowsWritten, warning: warnings.join('; ') } : { rowsWritten };
+  return [lockfiles, advisories, registries, { rowsWritten: metrics.rowsWritten, warning: null }];
 }
 
 /**

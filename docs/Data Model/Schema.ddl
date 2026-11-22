@@ -68,7 +68,8 @@ CREATE TABLE pipeline_run (
     status          TEXT NOT NULL,          -- running | done | failed | cancelled
     error           TEXT,
     exclusions      TEXT NOT NULL DEFAULT '[]', -- JSON array of the normalised exclusion patterns applied (epic 15, FR-094)
-    excluded_files  INTEGER                 -- tracked files at HEAD removed by exclusions; NULL until extract_files has counted them
+    excluded_files  INTEGER,                -- tracked files at HEAD removed by exclusions; NULL until extract_files has counted them
+    stage_switches  TEXT NOT NULL DEFAULT '{}' -- JSON {id: {state, fromCommit}} per stage switch (epic 32, PIPE-004); ids: extract_history | extract_blame | dependencies | secret_scan | ai_enrichment | embed_code; state: ran | off | carried (copied from fromCommit) | off_global; '{}' = an older run, all ran
 );
 
 CREATE TABLE pipeline_stage (
@@ -78,7 +79,7 @@ CREATE TABLE pipeline_stage (
     started_at      INTEGER,
     finished_at     INTEGER,
     rows_written    INTEGER,
-    error           TEXT,                   -- failure or skip reason; on a done stage, a non-fatal warning
+    error           TEXT,                   -- failure or skip reason (also 'Off for this repo' for a stage switched off, epic 32); on a done stage, a non-fatal warning
     PRIMARY KEY (run_id, stage)
 );
 

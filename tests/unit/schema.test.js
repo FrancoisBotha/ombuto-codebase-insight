@@ -137,6 +137,22 @@ describe('Schema.ddl', () => {
     db.prepare("DELETE FROM raw_snapshot WHERE commit_sha = 'c5'").run();
   });
 
+  it("gives pipeline_run a stage_switches JSON column defaulting to '{}', documenting ids and states (PIPE-004)", () => {
+    const col = db.prepare('PRAGMA table_info(pipeline_run)').all().find((c) => c.name === 'stage_switches');
+    expect(col).toBeDefined();
+    expect(col.type).toBe('TEXT');
+    expect(col.notnull).toBe(1);
+    expect(col.dflt_value).toBe("'{}'");
+    const line = ddl.split('\n').find((l) => /^\s+stage_switches\s/.test(l));
+    for (const word of ['extract_history', 'extract_blame', 'dependencies', 'secret_scan', 'ai_enrichment', 'embed_code', 'ran', 'off', 'carried', 'off_global']) {
+      expect(line).toContain(word);
+    }
+    const errorLine = ddl
+      .split('\n')
+      .find((l) => /^\s+error\s/.test(l) && l.includes('skip reason'));
+    expect(errorLine).toContain("'Off for this repo'");
+  });
+
   it('has raw_infra_node / raw_infra_link keyed by blob and metric_infra_edge keyed by commit (CDIAG-006)', () => {
     const colsOf = (t) => db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
     const fksOf = (t) => db.prepare(`PRAGMA foreign_key_list(${t})`).all().map((f) => f.table).sort();
