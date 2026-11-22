@@ -39,7 +39,9 @@ const nav = computed(() =>
     ...n,
     cls: 'om-board-item' + (store.scr === n.id ? ' is-active' : ''),
     ccls: 'om-collapsed-item' + (store.scr === n.id ? ' is-active' : ''),
-    tip: n.label + '  ' + n.hint,
+    tip: n.hint ? n.label + '  ' + n.hint : n.label,
+    // Epic 32 FR-188: the Analysis Pipeline item spins while a run is in flight.
+    busy: n.id === 'indexing' && repoStore.inFlight,
     go: () => store.go(n.id),
   })),
 );
@@ -48,6 +50,7 @@ const groups = computed(() => [
   { label: 'History', pad: '12px 16px 4px', items: nav.value.filter((n) => n.g === 'h') },
   { label: 'Understand', pad: '12px 16px 4px', items: nav.value.filter((n) => n.g === 'u') },
   { label: 'Share', pad: '12px 16px 4px', items: nav.value.filter((n) => n.g === 's') },
+  { label: 'Pipeline', pad: '12px 16px 4px', items: nav.value.filter((n) => n.g === 'p') },
 ]);
 const sidebarCls = computed(() => 'om-sidebar' + (S.collapsed ? ' om-sidebar--collapsed' : ''));
 const settingsCls = computed(() => 'om-board-item' + (store.scr === 'settings' ? ' is-active' : ''));
@@ -145,10 +148,11 @@ onBeforeUnmount(closeSwitcher);
       <div style="flex:1;overflow:auto;padding:8px 0;display:flex;flex-direction:column;gap:2px">
         <template v-for="g in groups" :key="g.label">
           <div :style="{ fontSize: '.6rem', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.04em', color: 'rgba(255,255,255,.28)', padding: g.pad }">{{ g.label }}</div>
-          <div v-for="n in g.items" :key="n.id" :class="n.cls" @click="n.go">
+          <div v-for="n in g.items" :key="n.id" :data-nav="n.id" :class="n.cls" @click="n.go">
             <span class="om-board-icon"><span :class="'mdi mdi-' + n.icon"></span></span>
             <span style="flex:1">{{ n.label }}</span>
-            <span style="font-family:var(--font-mono);font-size:.6rem;color:rgba(255,255,255,.25)">{{ n.hint }}</span>
+            <span v-if="n.busy" data-nav-busy class="mdi mdi-loading mdi-spin" style="font-size:.6rem;color:var(--om-teal)" title="Analysis running"></span>
+            <span v-if="n.hint" style="font-family:var(--font-mono);font-size:.6rem;color:rgba(255,255,255,.25)">{{ n.hint }}</span>
           </div>
         </template>
       </div>
@@ -171,7 +175,12 @@ onBeforeUnmount(closeSwitcher);
       </div>
       <div data-rail-repo :class="'om-collapsed-item' + (switcherOpen ? ' is-active' : '')" @click="toggleSwitcher" :title="'Repository: ' + repoName" style="margin-top:6px"><span class="mdi mdi-source-repository"></span></div>
       <div style="flex:1;padding:6px 0">
-        <div v-for="n in nav" :key="n.id" :class="n.ccls" @click="n.go" :title="n.tip"><span :class="'mdi mdi-' + n.icon"></span></div>
+        <template v-for="g in groups" :key="g.label">
+          <div v-for="n in g.items" :key="n.id" :data-nav="n.id" :class="n.ccls" @click="n.go" :title="n.tip" style="position:relative">
+            <span :class="'mdi mdi-' + n.icon"></span>
+            <span v-if="n.busy" data-nav-busy class="mdi mdi-loading mdi-spin" style="font-size:.6rem;color:var(--om-teal);position:absolute;top:2px;right:6px;line-height:1"></span>
+          </div>
+        </template>
       </div>
       <div :class="settingsCCls" @click="goSettings" title="Settings  ⌘," style="margin-bottom:8px"><span class="mdi mdi-cog-outline"></span></div>
     </template>

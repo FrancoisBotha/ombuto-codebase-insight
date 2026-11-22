@@ -7,7 +7,6 @@ import { NAV } from './constants.js';
 const TITLES = {
   ...Object.fromEntries(NAV.map((n) => [n.id, n.label])),
   settings: 'Settings',
-  indexing: 'Indexing',
   welcome: 'Welcome',
 };
 

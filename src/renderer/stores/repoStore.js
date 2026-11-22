@@ -17,7 +17,7 @@ import {
   refreshRepo, reanalyseRepo, getRepoInfo, getRunStatus, onRunEvent, getHealthScore, getChangeSummary,
   onHeadChanged,
 } from '../data/insightData.js';
-import { emptyRun, runFromStatus, applyRunEvent, overallProgress, canExplore, readyItems } from '../lib/indexingModel.js';
+import { emptyRun, runFromStatus, applyRunEvent, overallProgress, canExplore, readyItems, withStatusTimes } from '../lib/indexingModel.js';
 import { historyIssue } from '../lib/historyModel.js';
 
 // UI state in insightStore that points into the open repo's data (selected
@@ -49,6 +49,14 @@ export const useRepoStore = defineStore('repo', () => {
   const recentScores = ref({});
   /** repoId → ChangeSummary|null for the recents (Welcome "1 new critical", epic 14 FR-090). */
   const recentChanges = ref({});
+  /**
+   * True from opening a repo without a snapshot until its first run completes
+   * (epic 32 FR-188): only that run lands on Overview; a re-run leaves the
+   * user where they are.
+   */
+  const firstAnalysis = ref(false);
+  /** True from asking for a run until its RUN_STARTED (or end) arrives. */
+  const starting = ref(false);
 
   const gitMissing = computed(() => git.value !== null && !git.value.available);
   const canOpen = computed(() => !gitMissing.value && !busy.value);
@@ -56,6 +64,8 @@ export const useRepoStore = defineStore('repo', () => {
   const exploring = computed(() => canExplore(run.value));
   const ready = computed(() => readyItems(run.value));
   const indexing = computed(() => run.value.status === 'running');
+  /** A run is in flight, or was asked for and has not started yet (sidebar badge, Analysis Pipeline). */
+  const inFlight = computed(() => indexing.value || starting.value);
 
   let unsubscribe = null;
 
@@ -63,14 +73,20 @@ export const useRepoStore = defineStore('repo', () => {
     if (!event || typeof event.type !== 'string') return;
     if (repo.value && event.repoId && event.repoId !== repo.value.repoId) return;
     run.value = applyRunEvent(run.value, event);
+    if (event.type === WORKER_MSG.RUN_STARTED || event.type === WORKER_MSG.RUN_COMPLETED || event.type === WORKER_MSG.RUN_FAILED) {
+      starting.value = false;
+    }
     if (event.type === WORKER_MSG.RUN_COMPLETED) {
       loadInfo();
       loadScore();
       loadRecents();
-      // The end of a run lands on Overview (epic 5 FR-032), unless git
+      // A repo's first analysis lands on Overview (epic 5 FR-032), unless git
       // history could not be read: Indexing then keeps its explanation up
       // until the user picks "Continue Without History" (epic 3 FR-023).
-      if (insight.scr === 'indexing' && !historyIssue(run.value)) insight.go('overview');
+      // A re-run leaves the user where they are (epic 32 FR-188).
+      const first = firstAnalysis.value;
+      firstAnalysis.value = false;
+      if (first && insight.scr === 'indexing' && !historyIssue(run.value)) insight.go('overview');
     } else if (event.type === WORKER_MSG.RUN_FAILED) {
       loadInfo();
     }
@@ -91,7 +107,10 @@ export const useRepoStore = defineStore('repo', () => {
       branch: event.branch ?? null,
       ...(event.committedAt !== undefined ? { committedAt: event.committedAt } : {}),
     };
-    if (event.started) run.value = emptyRun();
+    if (event.started) {
+      run.value = emptyRun();
+      starting.value = true;
+    }
     loadInfo();
     loadScore();
   }
@@ -163,14 +182,20 @@ export const useRepoStore = defineStore('repo', () => {
   }
 
   /**
-   * Seeds the run model from pipeline:status when the Indexing screen mounts
-   * without a run in memory (app restart, mid-run navigation). A RUN_STARTED
-   * event that arrived meanwhile wins.
+   * Seeds the run model from pipeline:status (the open commit's last run) when
+   * the Analysis Pipeline screen mounts: without a run in memory (app restart,
+   * mid-run navigation) or at rest, so the stage table shows the last run with
+   * its durations (epic 32 FR-188). Never starts a run. A run in flight in
+   * memory is kept, and an event that arrived meanwhile wins. The same run
+   * already in memory keeps its log and gains the stored times.
    */
   async function ensureRun() {
-    if (run.value.runId !== null) return run.value;
+    const before = run.value;
+    if (before.runId !== null && before.status === 'running') return before;
     const status = await getRunStatus();
-    if (run.value.runId === null && status) run.value = runFromStatus(status);
+    if (run.value !== before || !status) return run.value;
+    if (before.runId !== null && status.runId === before.runId && before.stages.length) run.value = withStatusTimes(before, status);
+    else run.value = runFromStatus(status);
     return run.value;
   }
 
@@ -199,6 +224,8 @@ export const useRepoStore = defineStore('repo', () => {
     }
     repo.value = result.repo;
     run.value = result.status === 'ready' ? runFromStatus(result.run) : emptyRun();
+    firstAnalysis.value = result.status !== 'ready';
+    starting.value = result.status !== 'ready';
     await Promise.all([loadInfo(), loadScore()]);
     // Epic 23 FR-157: history covers the open repo only; Back never crosses repos.
     insight.clearHistory();
@@ -237,6 +264,7 @@ export const useRepoStore = defineStore('repo', () => {
       }
       repo.value = result.repo;
       run.value = emptyRun();
+      starting.value = true;
       insight.go('indexing');
       await loadInfo();
       return result;
@@ -264,6 +292,7 @@ export const useRepoStore = defineStore('repo', () => {
       }
       if (result.repo) repo.value = result.repo;
       run.value = emptyRun();
+      starting.value = true;
       insight.go('indexing');
       await loadInfo();
       return result;
@@ -284,6 +313,8 @@ export const useRepoStore = defineStore('repo', () => {
         info.value = null;
         score.value = null;
         run.value = emptyRun();
+        firstAnalysis.value = false;
+        starting.value = false;
         useQualityStore().clear();
         // Epic 23 FR-157: the open repo closed, so its history goes with it.
         insight.clearHistory();
@@ -296,7 +327,8 @@ export const useRepoStore = defineStore('repo', () => {
 
   return {
     repo, info, run, git, recents, openError, busy, score, recentScores, recentChanges,
-    gitMissing, canOpen, progress, exploring, ready, indexing,
+    firstAnalysis, starting,
+    gitMissing, canOpen, progress, exploring, ready, indexing, inFlight,
     start, stop, loadWelcome, loadInfo, loadScore, loadRecents, ensureRun, setOpened,
     openDialog, openPath, openDropped, refresh, reanalyse, remove,
   };

@@ -67,7 +67,8 @@ const sb = computed(() => {
   const repo = repoStore.repo;
   const info = repoStore.info;
   if (scr === 'welcome' || !repo) return { path: 'No repository open', branch: '', project: '' };
-  const analysing = scr === 'indexing' || repoStore.indexing;
+  // Epic 32 FR-188: the pipeline screen at rest is not "Analysing…"; only a run in flight is.
+  const analysing = repoStore.inFlight;
   return {
     path: repo.path,
     branch: repo.branch || (repo.headSha || '').slice(0, 7),

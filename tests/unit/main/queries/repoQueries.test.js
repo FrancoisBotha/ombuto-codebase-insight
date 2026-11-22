@@ -104,5 +104,33 @@ describe('repoQueries', () => {
   it('getRunStatus is null when there is no run', () => {
     expect(getRunStatus(t.db)).toBeNull();
     expect(getRunStatus(t.db, 999)).toBeNull();
+    expect(getRunStatus(t.db, null, { commitSha: COMMIT_A })).toBeNull();
+  });
+
+  it('getRunStatus returns run start/finish times and per-stage durations (PIPE-002)', () => {
+    const { runId } = seedCommit(t.db, { commitSha: COMMIT_A, analysedAt: 1_700_000_100, files: [{ path: 'a.js', lines: 1 }] });
+    t.db.prepare("UPDATE pipeline_stage SET started_at = 1700000100, finished_at = 1700000103 WHERE run_id = ? AND stage = 'extract_files'").run(runId);
+    t.db.prepare("UPDATE pipeline_stage SET started_at = NULL, finished_at = NULL WHERE run_id = ? AND stage = 'transform'").run(runId);
+    const status = getRunStatus(t.db, runId);
+    expect(status).toMatchObject({ startedAt: 1_700_000_100, finishedAt: 1_700_000_105, durationMs: 5000 });
+    const byStage = Object.fromEntries(status.stages.map((s) => [s.stage, s]));
+    expect(byStage.extract_files).toMatchObject({ startedAt: 1_700_000_100, finishedAt: 1_700_000_103, durationMs: 3000 });
+    expect(byStage.transform.durationMs).toBeNull();
+  });
+
+  it('getRunStatus with a running run has no run duration yet', () => {
+    seedCommit(t.db, { commitSha: COMMIT_A, files: [{ path: 'a.js', lines: 1 }], runStatus: 'running' });
+    const status = getRunStatus(t.db);
+    expect(status.durationMs).toBeNull();
+    expect(status.stages[0].durationMs).toBeNull();
+  });
+
+  it('getRunStatus scoped to a commit returns that commit\'s last run (the open commit at rest)', () => {
+    const a = seedCommit(t.db, { commitSha: COMMIT_A, files: [{ path: 'a.js', lines: 1 }] });
+    seedCommit(t.db, { commitSha: COMMIT_B, files: [{ path: 'b.js', lines: 1 }], runStatus: 'failed', runError: 'x' });
+    expect(getRunStatus(t.db).commitSha).toBe(COMMIT_B);
+    const scoped = getRunStatus(t.db, null, { commitSha: COMMIT_A });
+    expect(scoped).toMatchObject({ runId: a.runId, commitSha: COMMIT_A, status: 'done' });
+    expect(scoped.stages.length).toBeGreaterThan(0);
   });
 });

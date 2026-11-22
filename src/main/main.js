@@ -297,7 +297,10 @@ ipcMain.handle(IPC.RECENTS_REMOVE, async (_e, repoId) => {
 
 // --- Indexing: run status, events, refresh -------------------------------------
 
-ipcMain.handle(IPC.RUN_STATUS, () => query((db) => getRunStatus(db)));
+// The open commit's last run, with run and stage times and durations (epic 32
+// FR-188): mid-run that is the running row; at rest, the Analysis Pipeline
+// screen's last run.
+ipcMain.handle(IPC.RUN_STATUS, () => query((db, repo) => getRunStatus(db, null, { commitSha: repo.headSha })));
 
 ipcMain.handle(IPC.REPO_REFRESH, () => opener.refresh());
 

@@ -14,6 +14,12 @@ function parseExclusions(value) {
   }
 }
 
+/** finished − started (seconds since epoch) in ms; null until both are set. */
+function durationMs(startedAt, finishedAt) {
+  if (!Number.isFinite(startedAt) || !Number.isFinite(finishedAt)) return null;
+  return Math.max(0, finishedAt - startedAt) * 1000;
+}
+
 function runFromRow(row) {
   if (!row) return null;
   return {
@@ -89,19 +95,24 @@ export function getRepoInfo(db, commitSha) {
 
 /**
  * A pipeline run with its stages, by id or (when omitted) the most recent run
- * in the database. Null when there is no such run.
+ * in the database, or with `commitSha` the most recent run of that commit
+ * (the Analysis Pipeline screen at rest, epic 32 FR-188). Null when there is
+ * no such run. Times are seconds since epoch; `durationMs` (run and stage)
+ * is finished − started, null until both are set.
  *
  * @param {import('better-sqlite3').Database} db
- * @param {number} [runId]
+ * @param {number|null} [runId]
+ * @param {{commitSha?: string|null}} [options]
  * @returns {{runId: number, commitSha: string, status: string, startedAt: number, finishedAt: number|null,
- *            error: string|null, stages: Array<{stage: string, status: string, startedAt: number|null,
- *            finishedAt: number|null, rowsWritten: number|null, error: string|null}>} | null}
+ *            durationMs: number|null, error: string|null, stages: Array<{stage: string, status: string,
+ *            startedAt: number|null, finishedAt: number|null, durationMs: number|null,
+ *            rowsWritten: number|null, error: string|null}>} | null}
  */
-export function getRunStatus(db, runId) {
-  const row =
-    runId === undefined || runId === null
-      ? db.prepare('SELECT * FROM pipeline_run ORDER BY id DESC LIMIT 1').get()
-      : db.prepare('SELECT * FROM pipeline_run WHERE id = ?').get(runId);
+export function getRunStatus(db, runId, { commitSha = null } = {}) {
+  let row;
+  if (runId !== undefined && runId !== null) row = db.prepare('SELECT * FROM pipeline_run WHERE id = ?').get(runId);
+  else if (commitSha) row = db.prepare('SELECT * FROM pipeline_run WHERE commit_sha = ? ORDER BY id DESC LIMIT 1').get(commitSha);
+  else row = db.prepare('SELECT * FROM pipeline_run ORDER BY id DESC LIMIT 1').get();
   if (!row) return null;
   const stages = db
     .prepare('SELECT stage, status, started_at, finished_at, rows_written, error FROM pipeline_stage WHERE run_id = ? ORDER BY rowid')
@@ -111,8 +122,9 @@ export function getRunStatus(db, runId) {
       status: s.status,
       startedAt: s.started_at,
       finishedAt: s.finished_at,
+      durationMs: durationMs(s.started_at, s.finished_at),
       rowsWritten: s.rows_written,
       error: s.error,
     }));
-  return { ...runFromRow(row), stages };
+  return { ...runFromRow(row), durationMs: durationMs(row.started_at, row.finished_at), stages };
 }

@@ -1,7 +1,11 @@
 <script setup>
-// Indexing screen (prototype lines 182–237) on real worker events (epic 1
-// FR-006): overall progress, per-stage status and counts, the live event log,
-// a failed stage's error and the features that unlock as stages finish.
+// Analysis Pipeline screen (screen id 'indexing'; prototype lines 182–237) on
+// real worker events (epic 1 FR-006): overall progress, per-stage status and
+// counts, the live event log, a failed stage's error and the features that
+// unlock as stages finish. Epic 32 FR-188: a permanent sidebar entry; with no
+// run in flight it shows the open commit's last run (status, rows written,
+// skip or failure reason and duration) without starting one, and the header
+// Re-run is the incremental re-analysis behind ⌘R.
 // Extract history shows commit progress; when history is shallow or
 // unreadable (epic 3 FR-023) a card explains why and "Continue Without
 // History" goes on to the complexity-only results. "Fetch Full History"
@@ -14,7 +18,7 @@
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
-import { stageFraction, shortSha, formatElapsed } from '../lib/indexingModel.js';
+import { stageFraction, shortSha, formatRelative, formatDuration } from '../lib/indexingModel.js';
 import { historyIssue, HISTORY_UNAVAILABLE } from '../lib/historyModel.js';
 import { aiStageLabels } from '../lib/moduleSummaryModel.js';
 import { embedStageLabels } from '../lib/semanticSearchModel.js';
@@ -52,6 +56,17 @@ function count(s) {
 }
 
 const repo = computed(() => repoStore.repo);
+const inFlight = computed(() => repoStore.inFlight);
+
+/** "running · started 2m ago", or "last run finished 3h ago · took 4m 12s" at rest. */
+function runLine(run, running, at) {
+  if (running) return 'running · started ' + (run.status === 'running' && run.startedAt ? formatRelative(run.startedAt, at) : 'just now');
+  if (run.status === null) return 'no run yet';
+  const verb = run.status === 'failed' ? 'failed' : run.status === 'done' ? 'finished' : run.status;
+  const took = formatDuration(run.durationMs);
+  return 'last run ' + verb + (run.finishedAt ? ' ' + formatRelative(run.finishedAt, at) : '') + (took ? ' · took ' + took : '');
+}
+const rerun = () => repoStore.reanalyse();
 const idx = computed(() => {
   const run = repoStore.run;
   const pct = repoStore.progress * 100;
@@ -65,7 +80,8 @@ const idx = computed(() => {
       w: (stageFraction(s) * 100).toFixed(1) + '%',
       count: count(s),
       unitLabel: ai ? ai.unitLabel : noHistory ? HISTORY_UNAVAILABLE : s.status === 'skipped' ? 'not built yet' : s.unit || '',
-      note: ai ? ai.note : s.status === 'running' && s.message ? s.message : null,
+      note: ai ? ai.note : (s.status === 'running' || (s.status === 'skipped' && !noHistory)) && s.message ? s.message : null,
+      duration: formatDuration(s.durationMs),
       icon: st.icon,
       iconFg: st.fg,
       barFg: s.status === 'failed' ? 'var(--om-danger)' : s.optional ? 'var(--om-indigo)' : s.status === 'done' ? 'var(--om-mint)' : 'var(--om-teal)',
@@ -84,7 +100,7 @@ const idx = computed(() => {
   const sub = [
     repo.value?.path || '',
     (repo.value?.branch || 'detached') + ' @ ' + (shortSha(run.commitSha || repo.value?.headSha) || '—'),
-    run.status === 'running' || run.status === null ? 'started ' + formatElapsed(run.startedAt, now.value) + ' ago' : run.status,
+    runLine(run, inFlight.value, now.value),
   ].join(' · ');
   return { pct: Math.round(pct), pctW: pct.toFixed(1) + '%', sub, stages, ready, log, error: run.status === 'failed' ? run.error : null, issue, notice: run.notice ?? null };
 });
@@ -106,9 +122,10 @@ onBeforeUnmount(() => clearInterval(ticker));
 <template>
   <div style="display:flex;align-items:center;gap:12px;padding:12px 20px;border-bottom:1px solid var(--om-border);flex-shrink:0">
     <div style="flex:1;display:flex;flex-direction:column;gap:2px">
-      <div style="font-size:1.05rem;font-weight:600;color:var(--om-text-strong)">Analysing {{ repo?.name || 'repository' }}</div>
-      <div style="font-family:var(--font-mono);font-size:.7rem;color:var(--om-text-muted)">{{ idx.sub }}</div>
+      <div data-pipeline-title style="font-size:1.05rem;font-weight:600;color:var(--om-text-strong)">Analysis Pipeline</div>
+      <div data-pipeline-sub style="font-family:var(--font-mono);font-size:.7rem;color:var(--om-text-muted)">{{ idx.sub }}</div>
     </div>
+    <OmButton data-rerun variant="secondary" icon="refresh" :disabled="inFlight || repoStore.busy" title="Re-analyse  ⌘R" @click="rerun">Re-run</OmButton>
     <OmButton variant="secondary" icon="pause">Pause</OmButton>
   </div>
   <div style="flex:1;overflow:auto;padding:24px;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(300px,1fr);gap:20px;align-content:start">
@@ -122,7 +139,7 @@ onBeforeUnmount(() => clearInterval(ticker));
         <div style="height:6px;border-radius:3px;background:var(--om-inset);overflow:hidden"><div :style="{ height: '100%', width: idx.pctW, background: idx.error ? 'var(--om-danger)' : 'var(--om-mint)', transition: 'width .2s' }"></div></div>
       </div>
       <div style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px">
-        <div v-if="!idx.stages.length" style="padding:14px 16px;font-size:.78rem;color:var(--om-text-placeholder)">Waiting for the pipeline to start…</div>
+        <div v-if="!idx.stages.length" style="padding:14px 16px;font-size:.78rem;color:var(--om-text-placeholder)">{{ inFlight ? 'Waiting for the pipeline to start…' : 'No run recorded for this commit yet.' }}</div>
         <div v-for="s in idx.stages" :key="s.id" :data-stage="s.id" :data-status="s.status" :style="{ display: 'grid', gridTemplateColumns: '24px minmax(0,1fr) auto', gap: '12px', padding: '14px 16px', borderBottom: '1px solid var(--om-border)', alignItems: 'start', opacity: s.op }">
           <span :class="'mdi ' + s.icon" :style="{ fontSize: '1.1rem', color: s.iconFg, marginTop: '1px' }"></span>
           <div style="display:flex;flex-direction:column;gap:6px;min-width:0">
@@ -135,11 +152,13 @@ onBeforeUnmount(() => clearInterval(ticker));
           <div style="display:flex;flex-direction:column;align-items:flex-end;gap:2px;min-width:120px">
             <span style="font-family:var(--font-mono);font-size:.82rem;color:var(--om-text-strong)">{{ s.count }}</span>
             <span style="font-size:.65rem;color:var(--om-text-muted)">{{ s.unitLabel }}</span>
+            <span v-if="s.duration" data-stage-duration style="font-family:var(--font-mono);font-size:.65rem;color:var(--om-text-muted)" title="Duration">{{ s.duration }}</span>
           </div>
         </div>
       </div>
       <div data-log style="background:var(--om-terminal);border:1px solid var(--om-border);border-radius:6px;padding:10px 12px;font-family:var(--font-mono);font-size:.68rem;line-height:1.7;color:var(--om-text-muted)">
-        <div v-if="!idx.log.length" style="color:var(--om-gray-400)">Waiting for events…</div>
+        <div v-if="!inFlight" data-log-rest style="color:var(--om-gray-400)">No run in progress</div>
+        <div v-else-if="!idx.log.length" style="color:var(--om-gray-400)">Waiting for events…</div>
         <div v-for="(l, i) in idx.log" :key="i + l.t + l.m" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><span style="color:var(--om-gray-400)">{{ l.t }}</span>  {{ l.m }}</div>
       </div>
     </div>
@@ -160,7 +179,7 @@ onBeforeUnmount(() => clearInterval(ticker));
           </div>
         </div>
       </div>
-      <div style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:16px;display:flex;flex-direction:column;gap:12px">
+      <div v-if="inFlight" data-explore style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:16px;display:flex;flex-direction:column;gap:12px">
         <div style="font-size:.95rem;font-weight:600;color:var(--om-text-strong)">Start exploring now</div>
         <div style="font-size:.78rem;color:var(--om-text-muted);line-height:1.5">Results appear as each stage finishes. Partial views are marked until analysis completes.</div>
         <div style="display:flex;flex-direction:column;gap:6px">

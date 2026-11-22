@@ -70,7 +70,7 @@ describe('IndexingView.vue', () => {
     push(ev(WORKER_MSG.RUN_STARTED, { stages: STAGES }));
     await flushPromises();
     const text = w.text();
-    expect(text).toContain('Analysing harbor-api');
+    expect(text).toContain('Analysis Pipeline');
     expect(text).toContain('main @ a91f3c2');
     expect(text).toContain('C:\\dev\\harbor-api');
     for (const s of STAGES) expect(text).toContain(s.label);
@@ -143,7 +143,7 @@ describe('IndexingView.vue', () => {
     w.unmount();
   });
 
-  it('the end of a run lands on Overview', async () => {
+  it('the end of a first analysis lands on Overview', async () => {
     const w = await mountIndexing();
     push(ev(WORKER_MSG.RUN_STARTED, { stages: STAGES }));
     push(ev(WORKER_MSG.STAGE_COMPLETED, { stage: 'extract_files', label: 'Extract files', rowsWritten: 600, durationMs: 10 }));

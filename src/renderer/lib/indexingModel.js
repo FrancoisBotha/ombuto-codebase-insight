@@ -42,8 +42,8 @@ const FINISHED = new Set(['done', 'skipped', 'failed']);
 
 export function emptyRun() {
   // notice: why the run starts from an empty database (RUN_STARTED.rebuildReason,
-  // FR-105), or null.
-  return { runId: null, commitSha: null, status: null, startedAt: null, finishedAt: null, error: null, notice: null, stages: [], log: [] };
+  // FR-105), or null. durationMs: finished − started (epic 32 FR-188), null until known.
+  return { runId: null, commitSha: null, status: null, startedAt: null, finishedAt: null, durationMs: null, error: null, notice: null, stages: [], log: [] };
 }
 
 function newStage(id, label) {
@@ -59,10 +59,13 @@ function newStage(id, label) {
     total: null,
     unit: meta.unit || null,
     rowsWritten: null,
+    durationMs: null,
     error: null,
     message: null,
   };
 }
+
+const ms = (v) => (Number.isFinite(v) ? v : null);
 
 /**
  * Builds the run model from a RUN_STATUS snapshot (null → empty run). Used to
@@ -74,6 +77,7 @@ export function runFromStatus(status) {
     const st = newStage(s.stage);
     st.status = s.status || 'pending';
     st.rowsWritten = s.rowsWritten ?? null;
+    st.durationMs = ms(s.durationMs);
     // pipeline_stage.error on a skipped stage is the skip reason (e.g. a
     // shallow clone), an explanation rather than an error: keep it where
     // STAGE_SKIPPED puts it, in `message`.
@@ -91,6 +95,7 @@ export function runFromStatus(status) {
     status: status.status ?? null,
     startedAt: status.startedAt ?? null,
     finishedAt: status.finishedAt ?? null,
+    durationMs: ms(status.durationMs),
     error: status.error ?? null,
     notice: null,
     stages,
@@ -175,6 +180,7 @@ export function applyRunEvent(run, event, now = Date.now()) {
       case WORKER_MSG.STAGE_COMPLETED:
         stage.status = 'done';
         stage.rowsWritten = event.rowsWritten ?? null;
+        stage.durationMs = ms(event.durationMs);
         if (stage.total === null && Number.isFinite(event.rowsWritten)) stage.total = event.rowsWritten;
         stage.done = stage.total;
         break;
@@ -189,11 +195,13 @@ export function applyRunEvent(run, event, now = Date.now()) {
       case WORKER_MSG.RUN_COMPLETED:
         next.status = 'done';
         next.finishedAt = Math.floor(now / 1000);
+        next.durationMs = runDuration(next);
         break;
       case WORKER_MSG.RUN_FAILED:
         next.status = 'failed';
         next.error = event.error || 'unknown error';
         next.finishedAt = Math.floor(now / 1000);
+        next.durationMs = runDuration(next);
         break;
       default:
         break;
@@ -204,6 +212,29 @@ export function applyRunEvent(run, event, now = Date.now()) {
   if (isNewRun && next.notice) lines.push({ t: clock(now), m: `run   rebuild · ${next.notice}` });
   next.log = [...(isNewRun ? [] : prev.log), ...lines].slice(-LOG_LIMIT);
   return next;
+}
+
+function runDuration(run) {
+  return Number.isFinite(run.startedAt) && Number.isFinite(run.finishedAt) ? Math.max(0, run.finishedAt - run.startedAt) * 1000 : null;
+}
+
+/**
+ * Copies the stored stage times and durations (RUN_STATUS) onto a run model
+ * built from events for the same run, keeping its log. Returns a new model.
+ */
+export function withStatusTimes(run, status) {
+  if (!run || !status || status.runId !== run.runId) return run;
+  const byStage = new Map((status.stages || []).map((s) => [s.stage, s]));
+  return {
+    ...run,
+    startedAt: status.startedAt ?? run.startedAt,
+    finishedAt: status.finishedAt ?? run.finishedAt,
+    durationMs: ms(status.durationMs) ?? run.durationMs,
+    stages: run.stages.map((s) => {
+      const st = byStage.get(s.id);
+      return st && Number.isFinite(st.durationMs) ? { ...s, durationMs: st.durationMs } : s;
+    }),
+  };
 }
 
 /** Fraction of one stage that is complete, 0..1. */
@@ -280,4 +311,14 @@ export function formatElapsed(startedAt, now = Date.now()) {
   if (ms === null) return '0:00';
   const s = Math.max(0, Math.floor((now - ms) / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/** A duration in ms as "12s", "4m 12s" or "1h 5m"; '' when absent. */
+export function formatDuration(value) {
+  if (!Number.isFinite(value)) return '';
+  const s = Math.max(0, Math.floor(value / 1000));
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m}m ${s % 60}s`;
+  return `${Math.floor(m / 60)}h ${m % 60}m`;
 }
