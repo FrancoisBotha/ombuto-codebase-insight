@@ -77,10 +77,10 @@ describe('metrics.json (NFR-041 coverage)', () => {
     expect(validateGlossary(metrics, ctx)).toEqual([]);
   });
 
-  it('knows the 16 screens (epic 21 plus Code Map), including every sidebar screen', () => {
-    expect(SCREEN_IDS).toHaveLength(16);
+  it('knows the 17 screens (epic 21 plus Code Map and Repository Settings), including every sidebar screen', () => {
+    expect(SCREEN_IDS).toHaveLength(17);
     for (const n of NAV) expect(SCREEN_IDS).toContain(n.id);
-    for (const s of ['welcome', 'indexing', 'settings']) expect(SCREEN_IDS).toContain(s);
+    for (const s of ['welcome', 'indexing', 'settings', 'repo-settings']) expect(SCREEN_IDS).toContain(s);
   });
 
   it('has an entry on Hotspots for every Hotspots metric in the picker', () => {

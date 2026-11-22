@@ -16,7 +16,7 @@ The analysis is a fixed set of stages. Each stage reads one kind of data, such a
 - The number on the right is the stage's progress, such as files or commits done out of the total. A finished stage shows how many rows it wrote and its duration. A failed stage shows **Failed** and its error in red under the description.
 - Stages that can run on their own have an on/off switch for this repo: **Extract history**, **Extract blame**, **Dependencies**, **Secret scan** (two switches on **Dependencies & secrets**), **AI enrichment** and **Embed code**. Every switch starts on. A switched-off stage is skipped and its row reads **Off for this repo**.
 - **Extract files**, **Transform structure & history** and **Load reporting** always run, so they show a lock icon instead of a switch. Hover over the lock to see why. While **Extract history** is off, **Extract blame** is off too and locked with **Needs Extract history**.
-- A stage whose feature is off in **Settings** (module summaries, semantic search or secret scan) shows **Off in Settings** next to a disabled switch. Click it to open that setting. The global setting wins over the switch.
+- A stage whose feature is off for this repository (module summaries, semantic search or secret scan) shows **Off in Repository Settings** next to a disabled switch. Clicking it opens **Repository Settings** at that option. The Repository Settings option wins over the switch.
 - A changed switch applies from the next run. Until then the header reads **Applies from the next run**.
 - The dark box under the stages is the event log. It shows the newest events with a timestamp, and **No run in progress** at rest.
 - Sometimes a note at the top explains why the run starts from an empty database, for example because the path exclusions changed.
@@ -41,7 +41,7 @@ That muted origin note means the results are older than the open commit, because
 
 ### Why was a stage skipped?
 
-A stage switched off here reads **Off for this repo**. **AI enrichment** also skips while **Module summaries (LLM)** is off in **Settings**. **Embed code** skips while semantic search is off in **Settings** → **Analysis**, or while its embedding model is not downloaded. The skip reason is shown on the stage's row.
+A stage switched off here reads **Off for this repo**. **AI enrichment** also skips while **Module summaries (LLM)** is off in **Repository Settings**. **Embed code** skips while semantic search is off in **Repository Settings** → **Analysis**, or while the embedding model is not downloaded in **Settings**. The skip reason is shown on the stage's row.
 
 ### Why does a yellow card say my repository is a shallow clone?
 

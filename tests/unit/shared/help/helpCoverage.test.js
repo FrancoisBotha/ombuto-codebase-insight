@@ -44,17 +44,18 @@ function storeScreenIds() {
   const app = fs.readFileSync(path.join(RENDERER, 'App.vue'), 'utf8');
   const views = /const VIEWS = \{([\s\S]*?)\};/.exec(app);
   expect(views, 'App.vue VIEWS map').not.toBeNull();
-  for (const m of views[1].matchAll(/(\w+)\s*:\s*\w+View\b/g)) ids.add(m[1]);
-  for (const m of rendererSource.matchAll(/\bgo\(\s*'([a-z]+)'/g)) ids.add(m[1]);
-  for (const m of rendererSource.matchAll(/\bscreen:\s*'([a-z]+)'/g)) ids.add(m[1]);
+  // Ids may be hyphenated and quoted, e.g. 'repo-settings': RepoSettingsView (epic 33).
+  for (const m of views[1].matchAll(/'?([\w-]+)'?\s*:\s*\w+View\b/g)) ids.add(m[1]);
+  for (const m of rendererSource.matchAll(/\bgo\(\s*'([a-z-]+)'/g)) ids.add(m[1]);
+  for (const m of rendererSource.matchAll(/\bscreen:\s*'([a-z-]+)'/g)) ids.add(m[1]);
   return [...ids].sort();
 }
 
 describe('per-screen help coverage (NFR-041)', () => {
   const used = storeScreenIds();
 
-  it('finds the 16 screens the insight store uses, all of them glossary screen ids', () => {
-    expect(used.length).toBe(16);
+  it('finds the 17 screens the insight store uses, all of them glossary screen ids', () => {
+    expect(used.length).toBe(17);
     expect(used).toEqual([...SCREEN_IDS].sort());
   });
 

@@ -22,7 +22,7 @@
 //   screens       screen ids (SCREEN_IDS) that show the metric
 import metrics from './metrics.json' with { type: 'json' };
 
-/** The screens of epic 21 §3 plus Code Map (epic 26) (insightStore screen ids). */
+/** The screens of epic 21 §3 plus Code Map (epic 26) and Repository Settings (epic 33) (insightStore screen ids). */
 export const SCREEN_IDS = Object.freeze([
   'welcome',
   'indexing',
@@ -40,6 +40,7 @@ export const SCREEN_IDS = Object.freeze([
   'file',
   'report',
   'settings',
+  'repo-settings',
 ]);
 
 export const DIRECTIONS = Object.freeze(['higher_better', 'higher_worse', 'neutral']);

@@ -53,6 +53,7 @@ export const SCREEN_TITLES = Object.freeze({
   file: 'Files',
   report: 'Share Report',
   settings: 'Settings',
+  'repo-settings': 'Repository Settings',
 });
 
 /** The help file name for a screen id, relative to src/shared/help/screens/. */

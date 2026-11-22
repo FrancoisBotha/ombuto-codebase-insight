@@ -43,13 +43,13 @@ describe('Analysis Pipeline help (screen id indexing)', () => {
     expect(t).not.toMatch(/^# Indexing/m);
   });
 
-  it('describes the per-repo switches, locks and "Off in Settings"', () => {
+  it('describes the per-repo switches, locks and "Off in Repository Settings" (REPSET-006)', () => {
     const t = md();
     expect(t).toMatch(/for this repo/i);
     expect(t).toContain('**Off for this repo**');
     expect(t).toMatch(/lock/i);
     expect(t).toContain('**Needs Extract history**');
-    expect(t).toContain('**Off in Settings**');
+    expect(t).toContain('**Off in Repository Settings**');
   });
 
   it('describes carry-forward and origin notes', () => {
