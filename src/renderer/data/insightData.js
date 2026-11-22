@@ -845,13 +845,26 @@ export async function getAnalysisStages() {
 }
 
 /**
- * The global Settings that can switch a stage off (the registry's
+ * The Analysis options that can switch a stage off (the registry's
  * `globalSetting` keys): { secretScan, moduleSummaries, semanticSearch }, each
  * a boolean, or null when main can't say (no bridge, an IPC error). Only
- * `false` means "Off in Settings".
+ * `false` means "Off in Repository Settings". They are the open repo's own
+ * values (epic 33 FR-192, REPSET-005: SETTINGS_REPO_PREFERENCES_CURRENT);
+ * without that IPC, or with no repo open, the app-wide values.
  */
 export async function getStageGlobals() {
   const api = bridge()?.settings;
+  if (typeof api?.currentRepoPreferences === 'function') {
+    try {
+      const prefs = await api.currentRepoPreferences();
+      if (prefs !== null && typeof prefs === 'object' && !Array.isArray(prefs)) {
+        const flag = (v) => (typeof v === 'boolean' ? v : null);
+        return { secretScan: flag(prefs.secretScan), moduleSummaries: flag(prefs.moduleSummaries), semanticSearch: flag(prefs.semanticSearch) };
+      }
+    } catch {
+      // Fall through to the app-wide values.
+    }
+  }
   const read = async (name) => {
     if (typeof api?.[name] !== 'function') return null;
     try {

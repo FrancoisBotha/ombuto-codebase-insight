@@ -140,7 +140,7 @@ describe('moduleSummaryBlock (FR-080: AI block with provider, model, commit and 
 describe('aiStageLabels (Indexing: AI enrichment is the optional stage)', () => {
   it('a skipped AI enrichment stage says it is off and gives the reason', () => {
     const l = aiStageLabels({ id: 'ai_enrichment', status: 'skipped', message: 'Module summaries (LLM) is off in Settings → Analysis.' });
-    expect(l.unitLabel).toBe('Off in Settings');
+    expect(l.unitLabel).toBe('Off in Repository Settings');
     expect(l.note).toContain('off in Settings');
   });
 
@@ -151,7 +151,7 @@ describe('aiStageLabels (Indexing: AI enrichment is the optional stage)', () => 
   });
 
   it('pending before the run reaches it, with a hint about the setting', () => {
-    expect(aiStageLabels({ id: 'ai_enrichment', status: 'pending' }, { enabled: false }).unitLabel).toBe('Off in Settings');
+    expect(aiStageLabels({ id: 'ai_enrichment', status: 'pending' }, { enabled: false }).unitLabel).toBe('Off in Repository Settings');
     expect(aiStageLabels({ id: 'ai_enrichment', status: 'pending' }, { enabled: true }).unitLabel).toBe('modules');
   });
 

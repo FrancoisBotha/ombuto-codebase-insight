@@ -8,27 +8,25 @@
 // saved in main, with the count / time / cost estimate for the open commit.
 // The Local CLI pane is real too (epic 13, LCLI-006: components/settings/LocalCliPane.vue),
 // so no Prototype banner remains under LLM Provider.
-// The Analysis card is real end to end (epic 14 TREND-007), so it has no
-// Prototype banner either: Languages Detected lists the open commit's
-// languages, the git history range select saves the range the pipeline applies
-// from the next run (FR-092), and "Auto re-analyse on branch switch" is the
-// persisted setting main's focus check reads (FR-091). Its last row is
-// Semantic search (epic 16 FR-100, SEMRET-007: components/settings/SemanticSearchSection.vue):
-// the switch, the embedding model's download state and the default retrieval mode.
+// "Defaults for new repositories" (epic 33 §3, §6, REPSET-005; was the
+// Analysis card): the Analysis options a repository copies the first time it
+// is opened (settingsStore). The rows are components/settings/AnalysisOptions.vue,
+// the same component Repository Settings binds to the open repo's own values;
+// there is no Languages row (it is per commit, on Repository Settings). A muted
+// line says each repository can change these, and with a repo open a link
+// opens its Repository Settings. The Analysis Pipeline's "Off in Repository
+// Settings" link opens Repository Settings at the option, not this screen.
+// The embedding model (epic 16 FR-100, SEMRET-007) is one file shared by all
+// repos, so it stays here in its own card (components/settings/EmbeddingModelSection.vue);
+// Repository Settings' Semantic search row links to it (`sanchor`).
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { usePrivacyStore } from '../stores/privacyStore.js';
-import {
-  SETTINGS_THEMES, SETTINGS_KEYS,
-  getOnlineLookups, saveOnlineLookups, getSecretScan, saveSecretScan, fetchProviderSettings, saveProviderSettings,
-  getModuleSummaries, saveModuleSummaries, fetchModuleSummaryEstimate,
-  getAutoReanalyse, saveAutoReanalyse, getHistoryRange, saveHistoryRange, HISTORY_RANGE_OPTIONS, fetchOverview,
-} from '../data/insightData.js';
+import { useRepoStore } from '../stores/repoStore.js';
+import { SETTINGS_THEMES, SETTINGS_KEYS, fetchProviderSettings, saveProviderSettings } from '../data/insightData.js';
 import { localBadge } from '../lib/localAiModel.js';
-import { SUMMARIES_SETTING_LABEL, summaryEstimateView } from '../lib/moduleSummaryModel.js';
 import { privacyBadge, privacyModeFromState, privacyPanels } from '../lib/privacyModel.js';
 import { tabForActiveProvider, activeProviderForTab } from '../lib/remoteAiModel.js';
-import { languageSegments } from '../lib/overviewModel.js';
 import LocalEmbeddedPane from '../components/settings/LocalEmbeddedPane.vue';
 import LocalOllamaPane from '../components/settings/LocalOllamaPane.vue';
 import OpenRouterPane from '../components/settings/OpenRouterPane.vue';
@@ -36,12 +34,14 @@ import DirectApiPane from '../components/settings/DirectApiPane.vue';
 import LocalCliPane from '../components/settings/LocalCliPane.vue';
 import GuardSettingsSection from '../components/settings/GuardSettingsSection.vue';
 import WhatWasSentSection from '../components/settings/WhatWasSentSection.vue';
-import SemanticSearchSection from '../components/settings/SemanticSearchSection.vue';
+import AnalysisOptions from '../components/settings/AnalysisOptions.vue';
+import EmbeddingModelSection from '../components/settings/EmbeddingModelSection.vue';
 import OmButton from '../components/ds/OmButton.vue';
 import OmBadge from '../components/ds/OmBadge.vue';
 import PromptsTab from '../components/settings/PromptsTab.vue';
 
 const store = useInsightStore();
+const repoStore = useRepoStore();
 const S = store.state;
 const settingsTab = computed(() => S.stab === 'prompts' ? 'prompts' : 'general');
 
@@ -91,20 +91,23 @@ const privacy = usePrivacyStore();
 onMounted(() => privacy.start());
 onBeforeUnmount(() => privacy.stop());
 
-// --- Open at an option (epic 32 §6, PIPE-005) ---
-// `sfocus` names an option row by its data attribute (without `data-`), e.g.
-// the Analysis Pipeline's "Off in Settings" link sets 'semantic-search'. The
-// row scrolls into view once, then the request is cleared.
-function focusOption() {
-  const id = S.sfocus;
-  if (typeof id !== 'string' || !/^[a-z-]+$/.test(id)) return;
+// --- Open at a section (epic 33, REPSET-005) ---
+// `sanchor` names a Settings section; 'embedding-model' is set by Repository
+// Settings' Semantic search link when no model is downloaded. The section
+// scrolls into view once, then the request is cleared. (The Analysis
+// Pipeline's per-option link opens Repository Settings instead.)
+const ANCHORS = Object.freeze({ 'embedding-model': '[data-settings-embedding]' });
+const root = ref(null);
+function focusAnchor() {
+  const selector = ANCHORS[S.sanchor];
+  if (!selector) return;
   nextTick(() => {
-    document.querySelector(`[data-${id}]`)?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
-    store.setState({ sfocus: null });
+    root.value?.querySelector(selector)?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+    store.setState({ sanchor: null });
   });
 }
-onMounted(focusOption);
-watch(() => S.sfocus, focusOption);
+onMounted(focusAnchor);
+watch(() => S.sanchor, focusAnchor);
 watch(() => privacy.mode, (now, before) => { if (before) loadProviderSettings(); });
 const activeMode = computed(() => privacyModeFromState({ llm: S.llm, localProvider: localProvider.value, privacyMode: privacy.mode }));
 // The Local CLI pane reports the bypass setting as soon as it changes; main's
@@ -152,147 +155,9 @@ function onLocalActivated(settings) {
 }
 const onLocalSaved = () => store.toast('Ollama settings saved');
 
-// --- Analysis → Online dependency lookups (epic 8 FR-054) ---
-// App-wide switch persisted in main; on by default. Applies from the next run.
-const ONLINE_LOOKUPS_NOTE = 'Package names and versions are checked online';
-const onlineLookups = ref(true);
-const onlineLookupsSaving = ref(false);
-getOnlineLookups().then((value) => { onlineLookups.value = value; });
-
-async function toggleOnlineLookups() {
-  if (onlineLookupsSaving.value) return;
-  const next = !onlineLookups.value;
-  onlineLookupsSaving.value = true;
-  try {
-    const saved = await saveOnlineLookups(next);
-    if (saved === null) {
-      store.toast('Could not save the online dependency lookups setting');
-      return;
-    }
-    onlineLookups.value = saved;
-  } finally {
-    onlineLookupsSaving.value = false;
-  }
-}
-const onlineLookupsToggle = computed(() => ({ bg: onlineLookups.value ? 'var(--om-teal-btn)' : 'var(--om-gray-500)', kl: onlineLookups.value ? '16px' : '2px' }));
-
-// --- Analysis → Secret scan (epic 9 FR-060) ---
-// App-wide switch persisted in main; on by default. Applies from the next run.
-const secretScan = ref(true);
-const secretScanSaving = ref(false);
-getSecretScan().then((value) => { secretScan.value = value; });
-
-async function toggleSecretScan() {
-  if (secretScanSaving.value) return;
-  const next = !secretScan.value;
-  secretScanSaving.value = true;
-  try {
-    const saved = await saveSecretScan(next);
-    if (saved === null) {
-      store.toast('Could not save the secret scan setting');
-      return;
-    }
-    secretScan.value = saved;
-  } finally {
-    secretScanSaving.value = false;
-  }
-}
-const secretScanToggle = computed(() => ({ bg: secretScan.value ? 'var(--om-teal-btn)' : 'var(--om-gray-500)', kl: secretScan.value ? '16px' : '2px' }));
-
-// --- Analysis → Module summaries (LLM) (epic 12 FR-079, §10) ---
-// App-wide switch persisted in main; off by default. Applies from the next run.
-// The estimate (modules without a summary for the open commit, rough time, and
-// rough cost for a remote provider) is shown before the first enabled run.
-const moduleSummaries = ref(false);
-const moduleSummariesSaving = ref(false);
-const summaryEstimate = ref(null);
-getModuleSummaries().then((value) => { moduleSummaries.value = value; });
-fetchModuleSummaryEstimate().then((e) => { summaryEstimate.value = e; });
-
-async function toggleModuleSummaries() {
-  if (moduleSummariesSaving.value) return;
-  const next = !moduleSummaries.value;
-  moduleSummariesSaving.value = true;
-  try {
-    const saved = await saveModuleSummaries(next);
-    if (saved === null) {
-      store.toast('Could not save the module summaries setting');
-      return;
-    }
-    moduleSummaries.value = saved;
-  } finally {
-    moduleSummariesSaving.value = false;
-  }
-}
-const moduleSummariesToggle = computed(() => ({ bg: moduleSummaries.value ? 'var(--om-teal-btn)' : 'var(--om-gray-500)', kl: moduleSummaries.value ? '16px' : '2px' }));
-const estimateView = computed(() => {
-  const badge = privacyBadge(activeMode.value);
-  return summaryEstimateView(summaryEstimate.value, { remote: badge.remote, providerLabel: badge.label });
-});
-
-// --- Analysis → Languages Detected ---
-// The open commit's languages (overview summary, by lines of code); nothing
-// before a repository has been analysed.
-const languages = ref([]);
-fetchOverview().then((o) => { languages.value = o?.available ? languageSegments(o.summary?.languages) : []; });
-
-// --- Analysis → git history range (epic 14 FR-092) ---
-// App-wide, persisted in main ('all' by default). Every run start sends it to
-// the worker, which records the window in raw_snapshot.history_since; so a new
-// range applies from the next analysis.
-const historyRange = ref('all');
-const historyRangeSaving = ref(false);
-const historyRangeChanged = ref(false);
-getHistoryRange().then((value) => { historyRange.value = value; });
-
-async function changeHistoryRange(e) {
-  const next = e.target.value;
-  const previous = historyRange.value;
-  if (next === previous || historyRangeSaving.value) {
-    e.target.value = previous;
-    return;
-  }
-  historyRange.value = next;
-  historyRangeSaving.value = true;
-  try {
-    const saved = await saveHistoryRange(next);
-    if (saved === null) {
-      historyRange.value = previous;
-      e.target.value = previous;
-      store.toast('Could not save the git history range');
-      return;
-    }
-    historyRange.value = saved;
-    historyRangeChanged.value = true;
-  } finally {
-    historyRangeSaving.value = false;
-  }
-}
-
-// --- Analysis → Auto re-analyse on branch switch (epic 14 FR-091) ---
-// App-wide, persisted in main; off by default. Main reads it each time the
-// window regains focus on a new HEAD without a snapshot.
-const AUTO_REANALYSE_LABEL = 'Auto re-analyse on branch switch';
-const autoReanalyse = ref(false);
-const autoReanalyseSaving = ref(false);
-getAutoReanalyse().then((value) => { autoReanalyse.value = value; });
-
-async function toggleAutoReanalyse() {
-  if (autoReanalyseSaving.value) return;
-  const next = !autoReanalyse.value;
-  autoReanalyseSaving.value = true;
-  try {
-    const saved = await saveAutoReanalyse(next);
-    if (saved === null) {
-      store.toast('Could not save the auto re-analyse setting');
-      return;
-    }
-    autoReanalyse.value = saved;
-  } finally {
-    autoReanalyseSaving.value = false;
-  }
-}
-const autoReanalyseToggle = computed(() => ({ bg: autoReanalyse.value ? 'var(--om-teal-btn)' : 'var(--om-gray-500)', kl: autoReanalyse.value ? '16px' : '2px' }));
+// --- Defaults for new repositories (epic 33 §6, REPSET-005) ---
+const openRepoName = computed(() => repoStore.repo?.name || '');
+const openRepoSettings = () => store.openRepoSettings();
 
 const st = computed(() => {
   const theme = store.theme;
@@ -327,13 +192,10 @@ const st = computed(() => {
     keys: SETTINGS_KEYS.map(([l, k]) => ({ l, k })),
   };
 });
-
-const toggleStyle = (t) => ({ width: '34px', height: '18px', borderRadius: '999px', background: t.bg, position: 'relative', cursor: 'pointer', flexShrink: 0 });
-const knobStyle = (t) => ({ position: 'absolute', top: '2px', left: t.kl, width: '14px', height: '14px', borderRadius: '50%', background: '#fff', transition: 'left .15s' });
 </script>
 
 <template>
-  <div style="flex:1;min-height:0;overflow:auto">
+  <div ref="root" style="flex:1;min-height:0;overflow:auto">
     <div style="max-width:820px;margin:0 auto;padding:24px 28px 48px;display:flex;flex-direction:column;gap:28px">
       <div style="font-size:1.25rem;font-weight:600;color:var(--om-text-strong)">Settings</div>
       <div role="tablist" aria-label="Settings" style="display:flex;border-bottom:1px solid var(--om-border);gap:4px">
@@ -378,39 +240,22 @@ const knobStyle = (t) => ({ position: 'absolute', top: '2px', left: t.kl, width:
 
       <WhatWasSentSection />
 
-      <div data-settings-analysis style="display:flex;flex-direction:column;gap:12px">
-        <span style="font-size:.95rem;font-weight:600;color:var(--om-text-strong)">Analysis</span>
-        <!-- Every Analysis row is real (TREND-007): no Prototype banner here. -->
+      <div data-settings-analysis data-settings-defaults style="display:flex;flex-direction:column;gap:12px">
+        <div style="display:flex;flex-direction:column;gap:2px">
+          <span data-defaults-title style="font-size:.95rem;font-weight:600;color:var(--om-text-strong)">Defaults for new repositories</span>
+          <span data-defaults-note style="font-size:.76rem;color:var(--om-text-muted)">Each repository can change these in Repository Settings.</span>
+          <a v-if="openRepoName" data-defaults-repo-link href="#" @click.prevent="openRepoSettings" style="font-size:.76rem;color:var(--om-teal);text-decoration:none;cursor:pointer">Change these for {{ openRepoName }} in Repository Settings →</a>
+        </div>
+        <!-- Every row is real (TREND-007): no Prototype banner here. The rows are shared with Repository Settings (REPSET-005). -->
         <div style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px">
-          <div data-languages style="padding:12px 14px;border-bottom:1px solid var(--om-border);display:flex;flex-direction:column;gap:8px">
-            <span style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Languages Detected</span>
-            <div v-if="languages.length" style="display:flex;flex-wrap:wrap;gap:14px">
-              <span v-for="l in languages" :key="l.key" data-language style="display:flex;align-items:center;gap:6px;font-size:.78rem;color:var(--om-text)"><span :style="{ width: '8px', height: '8px', borderRadius: '2px', background: l.c }"></span>{{ l.name }}<span style="font-family:var(--font-mono);font-size:.64rem;color:var(--om-text-muted)">{{ l.pct }}</span></span>
-            </div>
-            <span v-else style="font-size:.74rem;color:var(--om-text-muted)">Open and analyse a repository to see its languages.</span>
-          </div>
-          <div data-history-range style="padding:12px 14px;display:flex;flex-direction:column;gap:6px;border-bottom:1px solid var(--om-border)">
-            <div style="display:flex;align-items:center;gap:10px"><span style="flex:1;font-size:.8rem;color:var(--om-text)">Git history range <span style="color:var(--om-text-muted);font-size:.72rem">— commits read for hotspots, ownership and co-change</span></span><select class="om-select om-select--md" aria-label="Git history range" :value="historyRange" :disabled="historyRangeSaving" @change="changeHistoryRange"><option v-for="o in HISTORY_RANGE_OPTIONS" :key="o.value" :value="o.value">{{ o.label }}</option></select></div>
-            <span data-history-range-note style="display:flex;align-items:center;gap:6px;font-size:.7rem;color:var(--om-text-muted)"><span class="mdi mdi-information-outline"></span>{{ historyRangeChanged ? 'Saved. Applies from the next analysis (⌘R).' : 'Applies from the next analysis; the Hotspots and Commit History periods stay inside it.' }}</span>
-          </div>
-          <div data-online-lookups style="padding:12px 14px;display:flex;flex-direction:column;gap:6px;border-bottom:1px solid var(--om-border)">
-            <div style="display:flex;align-items:center;gap:10px"><span style="flex:1;font-size:.8rem;color:var(--om-text)">Online dependency lookups <span style="color:var(--om-text-muted);font-size:.72rem">— latest versions, licences and advisories (OSV.dev)</span></span><div data-online-lookups-toggle role="switch" :aria-checked="String(onlineLookups)" aria-label="Online dependency lookups" @click="toggleOnlineLookups" :style="toggleStyle(onlineLookupsToggle)"><div :style="knobStyle(onlineLookupsToggle)"></div></div></div>
-            <span v-if="onlineLookups" data-online-lookups-note style="display:flex;align-items:center;gap:6px;font-size:.7rem;color:var(--om-tone-blue-fg)"><span class="mdi mdi-earth"></span>{{ ONLINE_LOOKUPS_NOTE }}</span>
-          </div>
-          <div data-secret-scan style="padding:12px 14px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--om-border)"><span style="flex:1;font-size:.8rem;color:var(--om-text)">Scan for secrets <span style="color:var(--om-text-muted);font-size:.72rem">— known key and token patterns, results stay local</span></span><div data-secret-scan-toggle role="switch" :aria-checked="String(secretScan)" aria-label="Scan for secrets" @click="toggleSecretScan" :style="toggleStyle(secretScanToggle)"><div :style="knobStyle(secretScanToggle)"></div></div></div>
-          <div data-module-summaries style="padding:12px 14px;display:flex;flex-direction:column;gap:6px;border-bottom:1px solid var(--om-border)">
-            <div style="display:flex;align-items:center;gap:10px"><span style="flex:1;font-size:.8rem;color:var(--om-text)">{{ SUMMARIES_SETTING_LABEL }} <span style="color:var(--ai);font-size:.72rem">— writes one AI summary per module after indexing, using the LLM provider</span></span><div data-module-summaries-toggle role="switch" :aria-checked="String(moduleSummaries)" :aria-label="SUMMARIES_SETTING_LABEL" @click="toggleModuleSummaries" :style="toggleStyle(moduleSummariesToggle)"><div :style="knobStyle(moduleSummariesToggle)"></div></div></div>
-            <div data-module-summaries-estimate style="display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;font-size:.7rem;color:var(--om-text-muted)">
-              <span style="display:flex;align-items:center;gap:5px;color:var(--om-text-value)"><span class="mdi mdi-cube-outline"></span>{{ estimateView.countText }}</span>
-              <span v-if="estimateView.timeText" data-estimate-time><span class="mdi mdi-timer-outline"></span> {{ estimateView.timeText }}</span>
-              <span v-if="estimateView.costText" data-estimate-cost><span class="mdi mdi-cash"></span> {{ estimateView.costText }}</span>
-              <span v-if="estimateView.tokensText" style="font-family:var(--font-mono);font-size:.64rem">{{ estimateView.tokensText }}</span>
-              <span v-if="estimateView.timeText" style="font-size:.64rem">Rough estimate for the open commit.</span>
-            </div>
-            <span v-if="estimateView.remoteNote" data-module-summaries-remote style="display:flex;align-items:flex-start;gap:6px;padding:6px 10px;border-radius:6px;background:var(--om-tone-yellow-bg);color:var(--om-tone-yellow-fg);font-size:.7rem;line-height:1.45"><span class="mdi mdi-alert-outline"></span>{{ estimateView.remoteNote }}</span>
-          </div>
-          <div data-auto-reanalyse style="padding:12px 14px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--om-border)"><span style="flex:1;font-size:.8rem;color:var(--om-text)">{{ AUTO_REANALYSE_LABEL }} <span style="color:var(--om-text-muted);font-size:.72rem">— when the app regains focus on a commit with no snapshot</span></span><div data-auto-reanalyse-toggle role="switch" :aria-checked="String(autoReanalyse)" :aria-label="AUTO_REANALYSE_LABEL" @click="toggleAutoReanalyse" :style="toggleStyle(autoReanalyseToggle)"><div :style="knobStyle(autoReanalyseToggle)"></div></div></div>
-          <SemanticSearchSection />
+          <AnalysisOptions scope="defaults" />
+        </div>
+      </div>
+
+      <div data-settings-embedding style="display:flex;flex-direction:column;gap:12px">
+        <div style="display:flex;flex-direction:column;gap:2px"><span style="font-size:.95rem;font-weight:600;color:var(--om-text-strong)">Embedding model</span><span style="font-size:.76rem;color:var(--om-text-muted)">The local model Semantic search uses. One download, shared by every repository.</span></div>
+        <div style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px">
+          <EmbeddingModelSection />
         </div>
       </div>
 

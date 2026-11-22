@@ -55,8 +55,11 @@ export const SWITCH_STATES = Object.freeze(Object.values(SWITCH_STATE));
 export const OFF_FOR_REPO_REASON = 'Off for this repo';
 /** Shown (and locked) on Extract blame while Extract history is off. */
 export const NEEDS_HISTORY_REASON = 'Needs Extract history';
-/** Shown when the stage's global Settings switch is off. */
-export const OFF_IN_SETTINGS_REASON = 'Off in Settings';
+/**
+ * Shown when the repo's own Analysis option for the stage is off (epic 33:
+ * the option lives in Repository Settings, REPSET-005; was "Off in Settings").
+ */
+export const OFF_IN_SETTINGS_REASON = 'Off in Repository Settings';
 
 const entry = ({ id, stage, label, needs = null, carryForward = [], globalSetting = null }) =>
   Object.freeze({ id, stage, label, needs, carryForward: Object.freeze([...carryForward]), globalSetting });

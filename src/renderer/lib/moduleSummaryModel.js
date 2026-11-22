@@ -123,7 +123,10 @@ export function moduleSummaryBlock(answer, { modulePath = null, loading = false,
 }
 
 const AI_STAGE = 'ai_enrichment';
-const OFF = 'Off in Settings';
+// The option is per repository (epic 33, REPSET-005): the Analysis Pipeline
+// reads "Off in Repository Settings". The worker's skip reason still says
+// "off in Settings", which the regex below matches.
+const OFF = 'Off in Repository Settings';
 
 /**
  * Indexing row labels for the optional AI enrichment stage: { unitLabel, note },

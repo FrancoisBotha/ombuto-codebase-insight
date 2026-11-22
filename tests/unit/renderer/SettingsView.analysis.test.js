@@ -12,6 +12,8 @@ import { mount, flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import SettingsView from '../../../src/renderer/views/SettingsView.vue';
 import { useInsightStore } from '../../../src/renderer/stores/insightStore.js';
+import { useRepoStore } from '../../../src/renderer/stores/repoStore.js';
+import AnalysisOptions from '../../../src/renderer/components/settings/AnalysisOptions.vue';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 
@@ -153,21 +155,48 @@ describe('Settings → Analysis (TREND-007)', () => {
       expect(view).not.toMatch(/OmPrototypeBanner|SETTINGS_TOGGLES|SETTINGS_LANGS|\btBranch\b|\btHistory\b/);
     });
 
-    it('lists the open commit’s detected languages instead of sample ones', async () => {
-      window.insight = makeBridge({ languages: [{ language: 'javascript', loc: 900, share: 0.9 }, { language: 'sql', loc: 100, share: 0.1 }] });
+    it('has no Languages row: languages are per commit, on Repository Settings (REPSET-005)', async () => {
+      window.insight = makeBridge({ languages: [{ language: 'javascript', loc: 900, share: 0.9 }] });
       const w = await mountSettings();
-      const langs = analysis(w).find('[data-languages]');
-      expect(langs.findAll('[data-language]')).toHaveLength(2);
-      expect(langs.text()).toContain('JavaScript');
-      expect(langs.text()).not.toMatch(/TypeScript|Python/);
+      expect(analysis(w).find('[data-languages]').exists()).toBe(false);
+      expect(analysis(w).text()).not.toContain('Languages Detected');
     });
+  });
 
-    it('says so when no repository has been analysed', async () => {
+  // REPSET-005 (epic 33 §3, §6): the card is "Defaults for new repositories".
+  describe('Defaults for new repositories', () => {
+    it('is titled "Defaults for new repositories", with the muted note, bound to settingsStore', async () => {
       window.insight = makeBridge();
       const w = await mountSettings();
-      const langs = analysis(w).find('[data-languages]');
-      expect(langs.findAll('[data-language]')).toHaveLength(0);
-      expect(langs.text()).toMatch(/Open and analyse a repository/);
+      expect(analysis(w).find('[data-defaults-title]').text()).toBe('Defaults for new repositories');
+      const note = analysis(w).find('[data-defaults-note]');
+      expect(note.text()).toBe('Each repository can change these in Repository Settings.');
+      expect(note.attributes('style')).toContain('var(--om-text-muted)');
+      const options = analysis(w).findComponent(AnalysisOptions);
+      expect(options.exists()).toBe(true);
+      expect(options.props('scope')).toBe('defaults');
+    });
+
+    it('has no repo link when no repository is open', async () => {
+      window.insight = makeBridge();
+      const w = await mountSettings();
+      expect(analysis(w).find('[data-defaults-repo-link]').exists()).toBe(false);
+    });
+
+    it('links to the open repo’s Repository Settings', async () => {
+      window.insight = makeBridge();
+      useRepoStore().repo = { path: 'C:/dev/jefffinance', repoId: 'rj', name: 'jefffinance', headSha: 'abc', branch: 'main' };
+      const w = await mountSettings();
+      const link = analysis(w).find('[data-defaults-repo-link]');
+      expect(link.exists()).toBe(true);
+      expect(link.text()).toBe('Change these for jefffinance in Repository Settings →');
+      await link.trigger('click');
+      expect(useInsightStore().scr).toBe('repo-settings');
+    });
+
+    it('no longer handles sfocus: the pipeline link opens Repository Settings instead', () => {
+      const view = fs.readFileSync(path.join(ROOT, 'src/renderer/views/SettingsView.vue'), 'utf8');
+      expect(view).not.toMatch(/sfocus/);
     });
   });
 });

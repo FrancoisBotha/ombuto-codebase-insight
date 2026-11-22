@@ -261,7 +261,9 @@ describe('Settings → Analysis without Ignored Paths (EXCL-009)', () => {
     expect(wrapper.find('[data-ignored-input]').exists()).toBe(false);
     expect(wrapper.find('[data-ignored-help]').exists()).toBe(false);
     expect(window.insight.settings.exclusions).not.toHaveBeenCalled();
-    expect(analysis.text()).toContain('Languages Detected');
+    // REPSET-005: the card is "Defaults for new repositories"; Languages moved to Repository Settings.
+    expect(analysis.text()).toContain('Defaults for new repositories');
+    expect(analysis.text()).not.toContain('Languages Detected');
     expect(analysis.text()).toContain('Git history range'); // TREND-007: the real range select
     expect(analysis.text()).toContain('Scan for secrets');
     expect(analysis.text()).toContain('Module summaries (LLM)');

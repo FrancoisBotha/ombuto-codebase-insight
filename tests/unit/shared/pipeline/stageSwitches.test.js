@@ -87,7 +87,7 @@ describe('stage switch registry', () => {
   it('defines the skip and lock reasons the screen shows', () => {
     expect(OFF_FOR_REPO_REASON).toBe('Off for this repo');
     expect(NEEDS_HISTORY_REASON).toBe('Needs Extract history');
-    expect(OFF_IN_SETTINGS_REASON).toBe('Off in Settings');
+    expect(OFF_IN_SETTINGS_REASON).toBe('Off in Repository Settings');
   });
 });
 
@@ -180,9 +180,9 @@ describe('resolveSwitches', () => {
 
   it('marks off_global when the Settings switch is off, even if the repo switch is off too', () => {
     const r = resolveSwitches({ secret_scan: false }, { secretScan: false, moduleSummaries: false, semanticSearch: false });
-    expect(r.secret_scan).toEqual({ run: false, state: 'off_global', reason: 'Off in Settings' });
-    expect(r.ai_enrichment).toEqual({ run: false, state: 'off_global', reason: 'Off in Settings' });
-    expect(r.embed_code).toEqual({ run: false, state: 'off_global', reason: 'Off in Settings' });
+    expect(r.secret_scan).toEqual({ run: false, state: 'off_global', reason: 'Off in Repository Settings' });
+    expect(r.ai_enrichment).toEqual({ run: false, state: 'off_global', reason: 'Off in Repository Settings' });
+    expect(r.embed_code).toEqual({ run: false, state: 'off_global', reason: 'Off in Repository Settings' });
     expect(r.dependencies.run).toBe(true);
   });
 

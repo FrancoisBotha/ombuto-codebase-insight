@@ -19,8 +19,9 @@
 // a per-repo on/off switch at the right end of the row (Dependencies & secrets
 // has two); the rest show mdi-lock-outline with the registry's reason. Extract
 // blame is off and locked with "Needs Extract history" while history is off,
-// and a stage whose global setting is off links "Off in Settings" with its
-// switch disabled. A change saves through the PIPE-003 IPC and reads "Applies
+// and a stage whose repo Analysis option is off links "Off in Repository
+// Settings" (epic 33, REPSET-005), opening Repository Settings at that row,
+// with its switch disabled. A change saves through the PIPE-003 IPC and reads "Applies
 // from the next run" until a run starts. A stage skipped as switched off reads
 // "Off for this repo" (plus "· results from <sha7>") in its unit label slot.
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue';
@@ -43,7 +44,7 @@ const summariesOn = ref(null);
 const now = ref(Date.now());
 /** The open repo's stage switches (every switch on until main answers). */
 const switches = ref(normaliseSwitches(null));
-/** Global Settings that can switch a stage off; null = unknown (never "Off in Settings"). */
+/** The repo's Analysis options that can switch a stage off; null = unknown (never "Off in Repository Settings"). */
 const globals = ref({ secretScan: null, moduleSummaries: null, semanticSearch: null });
 const savingSwitch = ref(false);
 let ticker = null;
@@ -98,8 +99,8 @@ async function toggleSwitch(c) {
     savingSwitch.value = false;
   }
 }
-/** "Off in Settings": Settings, scrolled to that option. */
-const openSettingsAt = (target) => store.go('settings', { ...target });
+/** "Off in Repository Settings": Repository Settings, scrolled to that option (`sfocus`). */
+const openSettingsAt = (target) => store.go('repo-settings', { ...target });
 const toggleStyle = (c) => ({ width: '34px', height: '18px', borderRadius: '999px', background: c.on ? 'var(--om-teal-btn)' : 'var(--om-gray-500)', position: 'relative', cursor: c.disabled ? 'not-allowed' : 'pointer', flexShrink: 0, opacity: c.disabled ? 0.45 : 1 });
 const knobStyle = (c) => ({ position: 'absolute', top: '2px', left: c.on ? '16px' : '2px', width: '14px', height: '14px', borderRadius: '50%', background: '#fff', transition: 'left .15s' });
 const idx = computed(() => {

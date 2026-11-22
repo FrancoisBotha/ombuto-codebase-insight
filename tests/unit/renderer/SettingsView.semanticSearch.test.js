@@ -80,9 +80,12 @@ async function mountSettings() {
 
 const section = (w) => w.find('[data-settings-analysis] [data-semantic-search]');
 const toggle = (w) => section(w).find('[data-semantic-search-toggle]');
-const modelRow = (w) => section(w).find('[data-embedding-model]');
+// REPSET-005: the embedding model is app-wide, in its own Settings card; the
+// switch and the default mode are rows of the "Defaults for new repositories" card.
+const card = (w) => w.find('[data-settings-analysis]');
+const modelRow = (w) => w.find('[data-settings-embedding] [data-embedding-model]');
 const action = (w, name) => modelRow(w).find(`[data-embedding-action="${name}"]`);
-const modeSelect = (w) => section(w).find('[data-retrieval-mode] select');
+const modeSelect = (w) => card(w).find('[data-retrieval-mode] select');
 const option = (w, value) => modeSelect(w).find(`option[value="${value}"]`);
 
 describe('Settings → Analysis → Semantic search (SEMRET-007)', () => {
@@ -135,6 +138,26 @@ describe('Settings → Analysis → Semantic search (SEMRET-007)', () => {
   });
 
   describe('embedding model download state', () => {
+    it('is its own app-wide card, outside the defaults card (REPSET-005)', async () => {
+      window.insight = makeBridge();
+      const w = await mountSettings();
+      expect(w.find('[data-settings-embedding]').exists()).toBe(true);
+      expect(card(w).find('[data-embedding-model]').exists()).toBe(false);
+      expect(w.find('[data-settings-embedding]').text()).toContain('Embedding model');
+    });
+
+    it('scrolls into view when opened from Repository Settings’ link, then clears the request (REPSET-005)', async () => {
+      window.insight = makeBridge();
+      const scrolled = [];
+      const spy = vi.spyOn(window.HTMLElement.prototype, 'scrollIntoView').mockImplementation(function () { scrolled.push(this); });
+      useInsightStore().go('settings', { stab: 'general', sanchor: 'embedding-model' });
+      wrapper = mount(SettingsView, { global: { plugins: [pinia], directives: { hover: {} }, stubs: { Teleport: true } } });
+      await flushPromises();
+      expect(scrolled.some((el) => el.hasAttribute('data-settings-embedding'))).toBe(true);
+      expect(useInsightStore().state.sanchor).toBeNull();
+      spy.mockRestore();
+    });
+
     it('shows the embedding model as not downloaded with a Download button that starts it by id', async () => {
       window.insight = makeBridge({ modelState: 'not_downloaded' });
       const w = await mountSettings();
@@ -207,7 +230,7 @@ describe('Settings → Analysis → Semantic search (SEMRET-007)', () => {
         expect(option(w, mode).attributes('disabled')).toBeDefined();
         expect(option(w, mode).attributes('title')).toBe(OFF);
       }
-      expect(section(w).find('[data-retrieval-mode-reason]').text()).toContain(OFF);
+      expect(card(w).find('[data-retrieval-mode-reason]').text()).toContain(OFF);
     });
 
     it('enables Semantic and Hybrid once the model and vectors are present', async () => {

@@ -6,9 +6,15 @@
 // the "Repository settings" palette entry and store.openRepoSettings()
 // callers. It uses the Settings screen's card layout and width. The header
 // names the repo and its full path. Cards, in order: Appearance (the per-repo
-// title bar colour, REPSET-004) and Analysis (a slot a later epic 33 ticket
-// fills), then Ignored Paths, Risks and Entry points, moved from the panel
-// unchanged.
+// title bar colour, REPSET-004) and Analysis (REPSET-005: the open commit's
+// Languages detected, read-only, then components/settings/AnalysisOptions.vue
+// bound to this repo's own preferences), then Ignored Paths, Risks and Entry
+// points, moved from the panel unchanged.
+// Open at an option (epic 32 §6, PIPE-005; moved here from Settings by
+// REPSET-005): `sfocus` names an Analysis row by its data attribute (without
+// `data-`), e.g. the Analysis Pipeline's "Off in Repository Settings" link
+// sets 'semantic-search'. The row scrolls into view once, then the request is
+// cleared.
 // Ignored Paths (epic 15 FR-096): moved from the app-wide Settings → Analysis
 // section with unchanged behaviour.
 // Risks (epic 5 FR-150, OVHS-007): the switch "Count single-owner files as
@@ -20,21 +26,24 @@
 // Entry points (epic 27 FR-167, FLOW-005): the user entry points list, a file
 // or path#symbol per entry, with unresolved entries flagged; a change offers
 // "Re-analyse now" the same way (components/settings/EntryPointsSection.vue).
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
 import {
   getExclusions, setExclusions, normalisePattern, getOwnershipRisks, saveOwnershipRisks, fetchOverview,
 } from '../data/insightData.js';
 import { OWNERSHIP_RISKS_AUTO, ownershipRisksStatus, resolveOwnershipRisks } from '../../shared/report/ownershipRisks.js';
+import { languageSegments } from '../lib/overviewModel.js';
 import OmButton from '../components/ds/OmButton.vue';
 import EntryPointsSection from '../components/settings/EntryPointsSection.vue';
 import TitleBarSwatches from '../components/settings/TitleBarSwatches.vue';
+import AnalysisOptions from '../components/settings/AnalysisOptions.vue';
 
 const store = useInsightStore();
 const repoStore = useRepoStore();
 
 const repoName = computed(() => repoStore.repo?.name || '');
+const repoId = computed(() => repoStore.repo?.repoId ?? null);
 const repoPath = computed(() => repoStore.repo?.path || '');
 
 // --- Ignored Paths: the open repo's exclusions (epic 15 FR-096) ---
@@ -209,6 +218,35 @@ async function pickColor(color) {
 }
 watch(() => repoStore.repo?.repoId ?? null, () => { colorError.value = null; });
 
+// --- Analysis (epic 33 FR-190, FR-192, REPSET-005) ---
+// Languages detected: the open commit's languages (overview summary, by lines
+// of code), read-only; nothing before the repo has been analysed. The options
+// below it are AnalysisOptions bound to this repo.
+const languages = ref([]);
+async function loadLanguages() {
+  const id = repoId.value;
+  if (!id) {
+    languages.value = [];
+    return;
+  }
+  const o = await fetchOverview();
+  if (repoId.value !== id) return;
+  languages.value = o?.available ? languageSegments(o.summary?.languages) : [];
+}
+watch(repoId, loadLanguages, { immediate: true });
+
+const root = ref(null);
+function focusOption() {
+  const id = store.state.sfocus;
+  if (typeof id !== 'string' || !/^[a-z-]+$/.test(id)) return;
+  nextTick(() => {
+    root.value?.querySelector(`[data-${id}]`)?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+    store.setState({ sfocus: null });
+  });
+}
+onMounted(focusOption);
+watch(() => store.state.sfocus, focusOption);
+
 /** "Re-analyse now": the same run as ⌘R, which goes to Indexing. */
 const reanalyse = () => repoStore.refresh();
 
@@ -217,7 +255,7 @@ const HEADING_STYLE = 'font-size:.66rem;font-weight:600;text-transform:uppercase
 </script>
 
 <template>
-  <div style="flex:1;min-height:0;overflow:auto">
+  <div ref="root" style="flex:1;min-height:0;overflow:auto">
     <div data-repo-settings data-repo-settings-column style="max-width:820px;margin:0 auto;padding:24px 28px 48px;display:flex;flex-direction:column;gap:28px">
       <div style="display:flex;align-items:flex-start;gap:14px">
         <div style="width:40px;height:40px;border-radius:6px;background:var(--om-tone-blue-bg);display:flex;align-items:center;justify-content:center;flex-shrink:0"><span data-repo-settings-icon class="mdi mdi-folder-cog-outline" style="font-size:1.2rem;color:var(--om-tone-blue-fg)"></span></div>
@@ -229,7 +267,7 @@ const HEADING_STYLE = 'font-size:.66rem;font-weight:600;text-transform:uppercase
         </div>
       </div>
       <div style="display:flex;flex-direction:column;gap:12px">
-        <!-- Appearance: the per-repo title bar colour (REPSET-004). Analysis: a slot a later epic 33 ticket fills (the per-repo Analysis rows). -->
+        <!-- Appearance: the per-repo title bar colour (REPSET-004). Analysis: Languages detected and the repo's own Analysis options (REPSET-005). -->
         <div data-repo-settings-section="appearance">
           <div style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px">
             <div style="padding:12px 14px;display:flex;flex-direction:column;gap:8px">
@@ -247,10 +285,17 @@ const HEADING_STYLE = 'font-size:.66rem;font-weight:600;text-transform:uppercase
         </div>
         <div data-repo-settings-section="analysis">
           <div style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px">
-            <div style="padding:12px 14px;display:flex;flex-direction:column;gap:8px">
+            <div style="padding:12px 14px 0;display:flex;flex-direction:column;gap:8px">
               <span data-repo-settings-heading :style="HEADING_STYLE">Analysis</span>
-              <slot name="analysis"><span style="font-size:.7rem;color:var(--om-text-muted)">How this repository is analysed.</span></slot>
             </div>
+            <div data-languages style="padding:8px 14px 12px;border-bottom:1px solid var(--om-border);display:flex;flex-direction:column;gap:8px">
+              <span style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Languages Detected</span>
+              <div v-if="languages.length" style="display:flex;flex-wrap:wrap;gap:14px">
+                <span v-for="l in languages" :key="l.key" data-language style="display:flex;align-items:center;gap:6px;font-size:.78rem;color:var(--om-text)"><span :style="{ width: '8px', height: '8px', borderRadius: '2px', background: l.c }"></span>{{ l.name }}<span style="font-family:var(--font-mono);font-size:.64rem;color:var(--om-text-muted)">{{ l.pct }}</span></span>
+              </div>
+              <span v-else style="font-size:.74rem;color:var(--om-text-muted)">Analyse this repository to see its languages.</span>
+            </div>
+            <AnalysisOptions v-if="repoId" scope="repo" :repo-id="repoId" />
           </div>
         </div>
         <div data-repo-settings-section="ignored">

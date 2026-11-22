@@ -13,14 +13,14 @@ import {
 } from '../../shared/pipeline/stageSwitches.js';
 
 /**
- * Where "Off in Settings" opens Settings, per global setting key: the
- * General tab and the option's row (`sfocus` is the row's data attribute,
- * without the `data-` prefix).
+ * Where "Off in Repository Settings" opens Repository Settings (epic 33,
+ * REPSET-005), per repo preference key: the option's row in the ANALYSIS card
+ * (`sfocus` is the row's data attribute, without the `data-` prefix).
  */
 export const SETTINGS_TARGETS = Object.freeze({
-  secretScan: Object.freeze({ stab: 'general', sfocus: 'secret-scan' }),
-  moduleSummaries: Object.freeze({ stab: 'general', sfocus: 'module-summaries' }),
-  semanticSearch: Object.freeze({ stab: 'general', sfocus: 'semantic-search' }),
+  secretScan: Object.freeze({ sfocus: 'secret-scan' }),
+  moduleSummaries: Object.freeze({ sfocus: 'module-summaries' }),
+  semanticSearch: Object.freeze({ sfocus: 'semantic-search' }),
 });
 
 export const PENDING_CHANGE_LINE = 'Applies from the next run';
@@ -41,7 +41,7 @@ export function normaliseSwitches(stored) {
  * @param {string} stageId  pipeline_stage.stage
  * @param {object} ctx
  * @param {Record<string, boolean>} ctx.switches  the repo's switches (normaliseSwitches)
- * @param {Record<string, boolean|null>} [ctx.globals]  global Settings by key; only `false` counts as off
+ * @param {Record<string, boolean|null>} [ctx.globals]  the repo's Analysis options by key; only `false` counts as off
  * @returns {{lock: string|null, switches: Array<{id: string, label: string, on: boolean, disabled: boolean,
  *            lockReason: string|null, offInSettings: boolean, settingsTarget: object|null}>}}
  *          `lock` is the tooltip of a stage that always runs; null on switchable stages and unknown ids.

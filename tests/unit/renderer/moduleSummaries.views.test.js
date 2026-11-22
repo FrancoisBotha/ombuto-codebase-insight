@@ -162,13 +162,13 @@ describe('Indexing · AI enrichment optional stage', () => {
     await flushPromises();
     let row = wrapper.find('[data-stage="ai_enrichment"]');
     expect(row.text()).toContain('Optional · LLM');
-    expect(row.text()).toContain('Off in Settings');
+    expect(row.text()).toContain('Off in Repository Settings');
     push(ev(WORKER_MSG.STAGE_SKIPPED, { stage: 'ai_enrichment', reason: 'Module summaries (LLM) is off in Settings → Analysis.' }));
     await flushPromises();
     row = wrapper.find('[data-stage="ai_enrichment"]');
     expect(row.attributes('data-status')).toBe('skipped');
     expect(row.text()).toContain('Skipped');
-    expect(row.text()).toContain('Off in Settings');
+    expect(row.text()).toContain('Off in Repository Settings');
     expect(row.find('[data-stage-message]').text()).toContain('off in Settings');
     expect(row.text()).not.toContain('not built yet');
   });

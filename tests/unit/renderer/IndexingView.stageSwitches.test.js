@@ -2,7 +2,7 @@
 // PIPE-005 (epic 32 FR-189, §6): stage switches on the Analysis Pipeline rows.
 // Switches only on the six independent stages (two on Dependencies & secrets),
 // locks with the registry reason on the rest, Extract blame locked with
-// "Needs Extract history" while history is off, "Off in Settings" links, the
+// "Needs Extract history" while history is off, "Off in Repository Settings" links (REPSET-005), the
 // muted "Applies from the next run" line, and "Off for this repo" (with its
 // origin) in a switched-off stage's unit label slot.
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
@@ -27,7 +27,7 @@ const LAST_RUN = {
 
 let listeners;
 let stored;
-function makeBridge({ status = LAST_RUN, switches = null, secretScan = true, semanticSearch = true, moduleSummaries = true } = {}) {
+function makeBridge({ status = LAST_RUN, switches = null, secretScan = true, semanticSearch = true, moduleSummaries = true, repoPrefs = null } = {}) {
   listeners = [];
   stored = switches ? { ...switches } : defaultSwitches();
   return {
@@ -55,6 +55,7 @@ function makeBridge({ status = LAST_RUN, switches = null, secretScan = true, sem
       secretScan: vi.fn(async () => secretScan),
       semanticSearch: vi.fn(async () => semanticSearch),
       moduleSummaries: vi.fn(async () => moduleSummaries),
+      ...(repoPrefs ? { currentRepoPreferences: vi.fn(async () => ({ ...repoPrefs })) } : {}),
     },
     inventory: { summary: vi.fn(async () => null) },
     files: { tree: vi.fn(async () => null), content: vi.fn(async () => null), search: vi.fn(async () => []) },
@@ -156,13 +157,13 @@ describe('Extract blame needs Extract history', () => {
   });
 });
 
-describe('Off in Settings', () => {
-  it('shows a teal link that opens Settings at the option, and disables the switch', async () => {
+describe('Off in Repository Settings (REPSET-005)', () => {
+  it('shows a teal link that opens Repository Settings at the option, and disables the switch', async () => {
     const { w, bridge } = await mountScreen({ semanticSearch: false, secretScan: false, moduleSummaries: false });
     for (const id of ['embed_code', 'secret_scan', 'ai_enrichment']) {
       const link = w.find(`[data-off-in-settings="${id}"]`);
       expect(link.exists()).toBe(true);
-      expect(link.text()).toBe('Off in Settings');
+      expect(link.text()).toBe('Off in Repository Settings');
       expect(link.attributes('style')).toContain('var(--om-teal)');
       expect(sw(w, id).attributes('aria-disabled')).toBe('true');
     }
@@ -174,9 +175,27 @@ describe('Off in Settings', () => {
     expect(bridge.settings.setAnalysisStages).not.toHaveBeenCalled();
     await w.find('[data-off-in-settings="embed_code"]').trigger('click');
     const store = useInsightStore();
-    expect(store.scr).toBe('settings');
-    expect(store.state.stab).toBe('general');
+    expect(store.scr).toBe('repo-settings');
     expect(store.state.sfocus).toBe('semantic-search');
+    w.unmount();
+  });
+
+  it('opens each option at its own Repository Settings row', async () => {
+    const { w } = await mountScreen({ semanticSearch: false, secretScan: false, moduleSummaries: false });
+    const store = useInsightStore();
+    for (const [id, row] of [['secret_scan', 'secret-scan'], ['ai_enrichment', 'module-summaries'], ['embed_code', 'semantic-search']]) {
+      await w.find(`[data-off-in-settings="${id}"]`).trigger('click');
+      expect(store.scr).toBe('repo-settings');
+      expect(store.state.sfocus).toBe(row);
+      store.go('indexing');
+    }
+    w.unmount();
+  });
+
+  it('reads the open repo’s own values when main reports them', async () => {
+    const { w } = await mountScreen({ semanticSearch: true, secretScan: true, moduleSummaries: true, repoPrefs: { secretScan: false, moduleSummaries: true, semanticSearch: true } });
+    expect(w.find('[data-off-in-settings="secret_scan"]').exists()).toBe(true);
+    expect(w.find('[data-off-in-settings="ai_enrichment"]').exists()).toBe(false);
     w.unmount();
   });
 
@@ -255,7 +274,7 @@ describe('stageSwitchModel', () => {
     const blame = stageControls('extract_blame', { switches: { extract_history: false } }).switches[0];
     expect(blame).toMatchObject({ id: 'extract_blame', on: false, disabled: true, lockReason: 'Needs Extract history' });
     const ai = stageControls('ai_enrichment', { switches: null, globals: { moduleSummaries: false } }).switches[0];
-    expect(ai).toMatchObject({ on: true, disabled: true, offInSettings: true, settingsTarget: { stab: 'general', sfocus: 'module-summaries' } });
+    expect(ai).toMatchObject({ on: true, disabled: true, offInSettings: true, settingsTarget: { sfocus: 'module-summaries' } });
     // Unknown global (null) is not "off".
     expect(stageControls('embed_code', { switches: null, globals: { semanticSearch: null } }).switches[0].offInSettings).toBe(false);
   });
