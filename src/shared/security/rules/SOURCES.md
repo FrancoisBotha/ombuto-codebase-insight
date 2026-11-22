@@ -1,0 +1,64 @@
+# Security rule sources
+
+Epic 29 §3 and §10. Every rule in this folder records where its idea came
+from (`source`) and that origin's licence (`licence`). This file lists
+them all. The NFR-059 test (`tests/unit/shared/security/ruleFixtures.test.js`)
+fails when a rule is missing from the table below, or is listed with a
+different source or licence.
+
+Only the *idea* of a check is taken from these projects. Matchers, messages
+and fixes are written in our own words; no rule text, pattern files or test
+cases are copied. No Semgrep, CodeQL or Brakeman rules are used.
+
+## Origins
+
+| Origin | What we took | Licence | Home |
+|---|---|---|---|
+| Bandit | Python check ideas (B3xx, B5xx, B6xx, B7xx) | Apache-2.0 | https://github.com/PyCQA/bandit |
+| eslint-plugin-security | Node.js check ideas | Apache-2.0 | https://github.com/eslint-community/eslint-plugin-security |
+| eslint-plugin-no-unsanitized | DOM HTML sink ideas | MPL-2.0 | https://github.com/mozilla/eslint-plugin-no-unsanitized |
+| gosec | Weak crypto and TLS check ideas | Apache-2.0 | https://github.com/securego/gosec |
+| original | Our own rules, from vendor documentation (Node.js, React, Django) and OWASP guidance (cheat sheets) | original | — |
+
+`original` means the rule is our own work; the documents it cites are
+background reading, not a source of rule text.
+
+## Rules
+
+Add a row here in the same change that adds a rule. The Source column must
+match the rule's `source` field exactly.
+
+### javascript (TS, JS, TSX)
+
+| Rule | Source | Licence |
+|---|---|---|
+| `js-sql-string` | Bandit B608 hardcoded_sql_expressions (idea ported to JS query calls) | Apache-2.0 |
+| `js-child-process-exec` | eslint-plugin-security detect-child-process | Apache-2.0 |
+| `js-child-process-shell` | eslint-plugin-security detect-child-process; Bandit B602 (shell=True idea) | Apache-2.0 |
+| `js-eval` | eslint-plugin-security detect-eval-with-expression | Apache-2.0 |
+| `js-unsafe-deserialise` | original (node-serialize advisory CVE-2017-5941) | original |
+| `js-path-traversal` | eslint-plugin-security detect-non-literal-fs-filename | Apache-2.0 |
+| `js-inner-html` | eslint-plugin-no-unsanitized (property and method rules) | MPL-2.0 |
+| `js-dangerously-set-html` | original (React documentation on dangerouslySetInnerHTML) | original |
+| `js-ssrf` | original (OWASP SSRF prevention cheat sheet ideas) | original |
+| `js-weak-hash` | Bandit B303/B324 (weak hash idea); gosec G401 | Apache-2.0 |
+| `js-insecure-random` | eslint-plugin-security detect-pseudoRandomBytes idea; Bandit B311 | Apache-2.0 |
+| `js-tls-disabled` | original (Node.js tls documentation); gosec G402 idea | Apache-2.0 |
+
+### python
+
+| Rule | Source | Licence |
+|---|---|---|
+| `py-sql-string` | Bandit B608 hardcoded_sql_expressions | Apache-2.0 |
+| `py-subprocess-shell` | Bandit B602 subprocess_popen_with_shell_equals_true | Apache-2.0 |
+| `py-os-system` | Bandit B605 start_process_with_a_shell | Apache-2.0 |
+| `py-eval` | Bandit B307 eval | Apache-2.0 |
+| `py-pickle-load` | Bandit B301 pickle | Apache-2.0 |
+| `py-yaml-load` | Bandit B506 yaml_load | Apache-2.0 |
+| `py-path-traversal` | original (OWASP path traversal guidance) | original |
+| `py-mark-safe` | Bandit B308 mark_safe and B703 django_mark_safe | Apache-2.0 |
+| `py-ssrf` | original (OWASP SSRF prevention cheat sheet ideas) | original |
+| `py-weak-hash` | Bandit B324 hashlib | Apache-2.0 |
+| `py-insecure-random` | Bandit B311 random | Apache-2.0 |
+| `py-tls-disabled` | Bandit B501 request_with_no_cert_validation and B323 unverified_context | Apache-2.0 |
+| `py-django-debug` | original (Django deployment checklist) | original |

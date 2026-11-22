@@ -32,6 +32,10 @@
 // only ever assigned constants, and a conditional of two constants, count as
 // literal.
 //
+// matchFile (SECF-002) wraps matchSource and returns raw_security_match-shaped
+// rows with 0/1 flags and inline suppression (`insight-ignore: <rule-id>` on
+// the match line or the line above). Load catalogues with catalogue.js.
+//
 // Speed (NFR-058): each rule has a whole-file pre-check (its module, receiver
 // or callee names, or a query's `textHint`), so most files run few rules;
 // calls are collected with one native tree-sitter query instead of a JS walk.
@@ -894,3 +898,58 @@ export function matchSource({ catalogue, language, path, text, grammars = null, 
 }
 
 export const ARG_KINDS = Object.freeze([...PREDICATE_ORDER]);
+
+// --- inline suppression and raw_security_match rows (SECF-002) ----------------------------
+
+/**
+ * `insight-ignore: <rule-id>[, ...]` after a comment marker (`//`, `/*`, `#`,
+ * `--`, `<!--`, or a `*` continuing a block comment). Plain code text without a
+ * marker does not count.
+ */
+const SUPPRESS_RE = /(?:\/\/|\/\*|#|--|<!--|^\s*\*)\s*insight-ignore:\s*([A-Za-z0-9_-]+(?:\s*,\s*[A-Za-z0-9_-]+)*)/g;
+
+/**
+ * Inline suppression comments in a file.
+ *
+ * @param {string} text
+ * @returns {Map<number, Set<string>>} 1-based line → rule ids named on it
+ */
+export function findInlineSuppressions(text) {
+  const out = new Map();
+  if (!text.includes('insight-ignore')) return out;
+  text.split('\n').forEach((line, i) => {
+    if (!line.includes('insight-ignore')) return;
+    for (const m of line.matchAll(SUPPRESS_RE)) {
+      if (!out.has(i + 1)) out.set(i + 1, new Set());
+      for (const id of m[1].split(',')) out.get(i + 1).add(id.trim());
+    }
+  });
+  return out;
+}
+
+/**
+ * Runs a compiled catalogue over one file and returns rows shaped for
+ * raw_security_match (epic 29 §3): `sanitised` and `suppressed_inline` are
+ * 0/1, and `suppressed_inline` is 1 when an `insight-ignore:` comment naming
+ * the rule sits on the match's first line or the line above it. `arg_kind` is
+ * null for a pattern-only match. No source text is returned.
+ *
+ * Same arguments as matchSource.
+ *
+ * @returns {Array<{rule_id: string, start_line: number, end_line: number,
+ *          arg_kind: 'literal'|'nonliteral'|'interpolated'|'source'|null,
+ *          sanitised: 0|1, suppressed_inline: 0|1}>}
+ */
+export function matchFile(args) {
+  const matches = matchSource(args);
+  const suppressions = matches.length ? findInlineSuppressions(args.text) : new Map();
+  const suppressed = (ruleId, line) => Boolean(suppressions.get(line)?.has(ruleId) || suppressions.get(line - 1)?.has(ruleId));
+  return matches.map((m) => ({
+    rule_id: m.ruleId,
+    start_line: m.startLine,
+    end_line: m.endLine,
+    arg_kind: m.argKind,
+    sanitised: m.sanitised ? 1 : 0,
+    suppressed_inline: suppressed(m.ruleId, m.startLine) ? 1 : 0,
+  }));
+}
