@@ -2,8 +2,8 @@
 // Settings screen (prototype lines 1532–1700; view-model in more() "// settings").
 // The OpenRouter pane (with its model picker dialog), the Direct API pane and
 // the Outbound Guard section are real (epic 11, GUARD-006): see components/settings/.
-// Ignored Paths is not here: it is per repository and lives in the Repository
-// Settings panel (components/shell/RepoSettingsPanel.vue, epic 15 §14).
+// Ignored Paths is not here: it is per repository and lives on the Repository
+// Settings screen (views/RepoSettingsView.vue, epic 33 FR-190).
 // Analysis → "Module summaries (LLM)" (epic 12 FR-079) is real: off by default,
 // saved in main, with the count / time / cost estimate for the open commit.
 // The Local CLI pane is real too (epic 13, LCLI-006: components/settings/LocalCliPane.vue),

@@ -55,6 +55,13 @@ const groups = computed(() => [
 const sidebarCls = computed(() => 'om-sidebar' + (S.collapsed ? ' om-sidebar--collapsed' : ''));
 const settingsCls = computed(() => 'om-board-item' + (store.scr === 'settings' ? ' is-active' : ''));
 const settingsCCls = computed(() => 'om-collapsed-item' + (store.scr === 'settings' ? ' is-active' : ''));
+// Epic 33 FR-190 (REPSET-003): Repository Settings, under the Repository header
+// (and under the repo icon in the collapsed rail). The sidebar only renders
+// with a repo open (App.vue), so the item never shows on Welcome.
+const repoSettingsCls = computed(() => 'om-board-item' + (store.scr === 'repo-settings' ? ' is-active' : ''));
+const repoSettingsCCls = computed(() => 'om-collapsed-item' + (store.scr === 'repo-settings' ? ' is-active' : ''));
+const repoOpen = computed(() => !!repoStore.repo && store.scr !== 'welcome');
+const goRepoSettings = () => store.openRepoSettings();
 const toggleDrawer = () => store.setState((s) => ({ collapsed: !s.collapsed }));
 const goSettings = () => store.go('settings');
 // FR-090: incremental re-analysis, like ⌘R; the footer shows its progress.
@@ -145,6 +152,12 @@ onBeforeUnmount(closeSwitcher);
         <span data-health-pill :data-tone="pill.tone" :style="{ fontFamily: 'var(--font-mono)', fontSize: '.7rem', fontWeight: 600, padding: '1px 6px', borderRadius: '999px', background: 'var(--om-tone-' + pill.tone + '-bg)', color: 'var(--om-tone-' + pill.tone + '-fg)' }" :title="pill.tip">{{ pill.text }}</span>
         <button class="om-ghost-icon" @click="toggleDrawer" title="Collapse  ⌘B"><span class="mdi mdi-chevron-double-left"></span></button>
       </div>
+      <div v-if="repoOpen" data-sidebar-repo-settings style="padding:6px 0;border-bottom:1px solid rgba(255,255,255,.06)">
+        <div data-nav-repo-settings :class="repoSettingsCls" @click="goRepoSettings">
+          <span class="om-board-icon"><span class="mdi mdi-folder-cog-outline"></span></span>
+          <span style="flex:1">Repository Settings</span>
+        </div>
+      </div>
       <div style="flex:1;overflow:auto;padding:8px 0;display:flex;flex-direction:column;gap:2px">
         <template v-for="g in groups" :key="g.label">
           <div :style="{ fontSize: '.6rem', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.04em', color: 'rgba(255,255,255,.28)', padding: g.pad }">{{ g.label }}</div>
@@ -174,6 +187,7 @@ onBeforeUnmount(closeSwitcher);
         <button class="om-ghost-icon" @click="toggleDrawer" title="Expand  ⌘B"><span class="mdi mdi-chevron-double-right"></span></button>
       </div>
       <div data-rail-repo :class="'om-collapsed-item' + (switcherOpen ? ' is-active' : '')" @click="toggleSwitcher" :title="'Repository: ' + repoName" style="margin-top:6px"><span class="mdi mdi-source-repository"></span></div>
+      <div v-if="repoOpen" data-rail-repo-settings :class="repoSettingsCCls" @click="goRepoSettings" title="Repository settings"><span class="mdi mdi-folder-cog-outline"></span></div>
       <div style="flex:1;padding:6px 0">
         <template v-for="g in groups" :key="g.label">
           <div v-for="n in g.items" :key="n.id" :data-nav="n.id" :class="n.ccls" @click="n.go" :title="n.tip" style="position:relative">

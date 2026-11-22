@@ -1,10 +1,15 @@
 <script setup>
-// Repository Settings panel (epic 15 §14, EXCL-009): settings that belong to
-// the open repo only. The header names the repo and its full path. It holds
-// Ignored Paths (FR-096), moved here from the app-wide Settings → Analysis
-// section with unchanged behaviour. Opened from the repo name in the title
-// bar and the "Repository settings" palette entry; App.vue renders it while
-// state.rset is set and a repo is open.
+// Repository Settings screen (epic 33 FR-190, REPSET-003; was the EXCL-009
+// modal panel): settings that belong to the open repo only. Screen id
+// 'repo-settings', a normal navigation-history location. Opened from the
+// sidebar item under the Repository header, the repo name in the title bar,
+// the "Repository settings" palette entry and store.openRepoSettings()
+// callers. It uses the Settings screen's card layout and width. The header
+// names the repo and its full path. Cards, in order: Appearance and Analysis
+// (slots that later epic 33 tickets fill), then Ignored Paths, Risks and
+// Entry points, moved from the panel unchanged.
+// Ignored Paths (epic 15 FR-096): moved from the app-wide Settings → Analysis
+// section with unchanged behaviour.
 // Risks (epic 5 FR-150, OVHS-007): the switch "Count single-owner files as
 // risks". The setting is 'auto' (default), true or false; in automatic mode the
 // switch shows the effective value and why, from the overview's ownershipRisks
@@ -15,21 +20,20 @@
 // or path#symbol per entry, with unresolved entries flagged; a change offers
 // "Re-analyse now" the same way (components/settings/EntryPointsSection.vue).
 import { computed, ref, watch } from 'vue';
-import { useInsightStore } from '../../stores/insightStore.js';
-import { useRepoStore } from '../../stores/repoStore.js';
+import { useInsightStore } from '../stores/insightStore.js';
+import { useRepoStore } from '../stores/repoStore.js';
 import {
   getExclusions, setExclusions, normalisePattern, getOwnershipRisks, saveOwnershipRisks, fetchOverview,
-} from '../../data/insightData.js';
-import { OWNERSHIP_RISKS_AUTO, ownershipRisksStatus, resolveOwnershipRisks } from '../../../shared/report/ownershipRisks.js';
-import OmButton from '../ds/OmButton.vue';
-import EntryPointsSection from '../settings/EntryPointsSection.vue';
+} from '../data/insightData.js';
+import { OWNERSHIP_RISKS_AUTO, ownershipRisksStatus, resolveOwnershipRisks } from '../../shared/report/ownershipRisks.js';
+import OmButton from '../components/ds/OmButton.vue';
+import EntryPointsSection from '../components/settings/EntryPointsSection.vue';
 
 const store = useInsightStore();
 const repoStore = useRepoStore();
 
 const repoName = computed(() => repoStore.repo?.name || '');
 const repoPath = computed(() => repoStore.repo?.path || '');
-const close = () => store.closeRepoSettings();
 
 // --- Ignored Paths: the open repo's exclusions (epic 15 FR-096) ---
 const IGNORED_HELP = 'Folders end with /, for example .ombutocode/. A pattern without / matches file names anywhere, for example *.min.js. .gitignore is always respected.';
@@ -55,7 +59,7 @@ async function loadIgnored() {
   ignored.value = Array.isArray(state?.patterns) ? state.patterns : [];
   ignoredPending.value = !!state?.pending;
 }
-// Switching repo while the panel is open loads the new repo's list.
+// Switching repo while the screen is open loads the new repo's list.
 watch(() => repoStore.repo?.repoId ?? null, loadIgnored, { immediate: true });
 
 /** Saves `next`; resolves to the main-side error message, or null on success. */
@@ -184,62 +188,85 @@ const ownershipKnobStyle = computed(() => ({
 }));
 
 /** "Re-analyse now": the same run as ⌘R, which goes to Indexing. */
-const reanalyse = () => {
-  close();
-  repoStore.refresh();
-};
+const reanalyse = () => repoStore.refresh();
+
+/** The uppercase card heading style every card uses (the panel's). */
+const HEADING_STYLE = 'font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)';
 </script>
 
 <template>
-  <div @click="close" style="position:absolute;inset:0;z-index:1100;background:rgba(0,0,0,.5);display:flex;justify-content:center;align-items:flex-start;padding-top:64px">
-    <div data-repo-settings @click.stop role="dialog" aria-label="Repository Settings" style="width:640px;max-width:calc(100% - 40px);max-height:calc(100% - 100px);background:var(--om-dialog);border:1px solid var(--om-border);border-radius:12px;box-shadow:0 4px 20px rgba(0,0,0,.5);display:flex;flex-direction:column;overflow:hidden">
-      <div style="display:flex;align-items:flex-start;gap:12px;padding:14px 18px;border-bottom:1px solid var(--om-border)">
-        <div style="width:36px;height:36px;border-radius:6px;background:var(--om-tone-blue-bg);display:flex;align-items:center;justify-content:center;flex-shrink:0"><span class="mdi mdi-folder-cog-outline" style="font-size:1.15rem;color:var(--om-tone-blue-fg)"></span></div>
+  <div style="flex:1;min-height:0;overflow:auto">
+    <div data-repo-settings data-repo-settings-column style="max-width:820px;margin:0 auto;padding:24px 28px 48px;display:flex;flex-direction:column;gap:28px">
+      <div style="display:flex;align-items:flex-start;gap:14px">
+        <div style="width:40px;height:40px;border-radius:6px;background:var(--om-tone-blue-bg);display:flex;align-items:center;justify-content:center;flex-shrink:0"><span data-repo-settings-icon class="mdi mdi-folder-cog-outline" style="font-size:1.2rem;color:var(--om-tone-blue-fg)"></span></div>
         <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px">
-          <span data-repo-settings-title style="font-size:.72rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-label)">Repository Settings</span>
+          <span data-repo-settings-title style="font-size:1.25rem;font-weight:600;color:var(--om-text-strong)">Repository Settings</span>
           <span data-repo-settings-name style="font-family:var(--font-mono);font-size:.92rem;font-weight:600;color:var(--om-text-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ repoName }}</span>
           <span data-repo-settings-path :title="repoPath" style="font-family:var(--font-mono);font-size:.68rem;color:var(--om-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ repoPath }}</span>
-          <span style="font-size:.7rem;color:var(--om-text-muted)">These settings apply to this repository only.</span>
+          <span data-repo-settings-scope style="font-size:.76rem;color:var(--om-text-muted)">These settings apply to this repository only.</span>
         </div>
-        <button data-repo-settings-close class="om-ghost-icon" @click="close" title="Close  esc" style="color:var(--om-text-muted)"><span class="mdi mdi-close"></span></button>
       </div>
-      <div style="flex:1;min-height:0;overflow:auto;padding:14px 18px 18px">
-        <div style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px">
-          <div style="padding:12px 14px;display:flex;flex-direction:column;gap:8px">
-            <span style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Ignored Paths</span>
-            <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
-              <span v-for="p in ignored" :key="p" data-ignored-chip style="display:flex;align-items:center;gap:4px;font-family:var(--font-mono);font-size:.7rem;padding:2px 4px 2px 8px;border-radius:999px;background:var(--om-tone-neutral-bg);color:var(--om-tone-neutral-fg)">{{ p }}<span data-ignored-remove @click="removeIgnored(p)" :title="'Remove ' + p" class="mdi mdi-close" style="cursor:pointer;opacity:.7"></span></span>
-              <input data-ignored-input :value="ignoredInput" @input="onIgnoredInput" @keydown="addIgnored" :disabled="!hasRepo" placeholder="Add glob, press ⏎" :style="{ border: 'none', outline: 'none', background: 'transparent', color: 'var(--om-text)', fontFamily: 'var(--font-mono)', fontSize: '.72rem', width: '150px', opacity: hasRepo ? 1 : 0.5, cursor: hasRepo ? 'text' : 'not-allowed' }">
-            </div>
-            <span v-if="ignoredError" data-ignored-error style="font-size:.68rem;color:var(--om-danger)">{{ ignoredError }}</span>
-            <span v-if="!hasRepo" data-ignored-norepo style="font-size:.72rem;color:var(--om-text-muted)">Open a repository to choose what to exclude.</span>
-            <span data-ignored-help style="font-size:.66rem;color:var(--om-text-muted);line-height:1.45">{{ IGNORED_HELP }}</span>
-            <div v-if="hasRepo && ignoredPending" data-ignored-pending style="display:flex;align-items:center;gap:10px;padding:7px 12px;border-radius:6px;background:var(--om-tone-blue-bg);color:var(--om-tone-blue-fg);font-size:.74rem">
-              <span class="mdi mdi-information-outline"></span><span style="flex:1">Changes apply after re-analysis</span>
-              <OmButton data-reanalyse variant="secondary" icon="refresh" :disabled="repoStore.busy" @click="reanalyse">Re-analyse now</OmButton>
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <!-- Appearance and Analysis: slots that later epic 33 tickets fill (the title bar colour; the per-repo Analysis rows). -->
+        <div data-repo-settings-section="appearance">
+          <div style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px">
+            <div style="padding:12px 14px;display:flex;flex-direction:column;gap:8px">
+              <span data-repo-settings-heading :style="HEADING_STYLE">Appearance</span>
+              <slot name="appearance"><span style="font-size:.7rem;color:var(--om-text-muted)">How this repository looks in the app. The theme is app-wide, in Settings.</span></slot>
             </div>
           </div>
         </div>
-        <div data-ownership-risks style="margin-top:12px;background:var(--om-card);border:1px solid var(--om-border);border-radius:8px">
-          <div style="padding:12px 14px;display:flex;flex-direction:column;gap:8px">
-            <span style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Risks</span>
-            <div style="display:flex;align-items:center;gap:10px">
-              <span style="flex:1;font-size:.8rem;color:var(--om-text)">{{ OWNERSHIP_LABEL }}</span>
-              <div data-ownership-toggle role="switch" :aria-checked="String(ownershipOn)" :aria-label="OWNERSHIP_LABEL" :aria-disabled="String(!hasRepo)" @click="toggleOwnership" :style="ownershipToggleStyle"><div :style="ownershipKnobStyle"></div></div>
-            </div>
-            <span data-ownership-help style="font-size:.66rem;color:var(--om-text-muted);line-height:1.45">{{ OWNERSHIP_HELP }}</span>
-            <div v-if="hasRepo" style="display:flex;align-items:baseline;gap:10px;font-size:.7rem;color:var(--om-text-value)">
-              <span data-ownership-note style="flex:1">{{ ownershipNote }}</span>
-              <a v-if="!ownershipAuto" data-ownership-reset @click="resetOwnership" style="cursor:pointer;white-space:nowrap">Reset to automatic</a>
-            </div>
-            <span v-if="ownershipError" data-ownership-error style="font-size:.68rem;color:var(--om-danger)">{{ ownershipError }}</span>
-            <div v-if="ownershipPending" data-ownership-pending style="display:flex;align-items:center;gap:10px;padding:7px 12px;border-radius:6px;background:var(--om-tone-blue-bg);color:var(--om-tone-blue-fg);font-size:.74rem">
-              <span class="mdi mdi-information-outline"></span><span style="flex:1">Changes apply after re-analysis</span>
-              <OmButton data-ownership-reanalyse variant="secondary" icon="refresh" :disabled="repoStore.busy" @click="reanalyse">Re-analyse now</OmButton>
+        <div data-repo-settings-section="analysis">
+          <div style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px">
+            <div style="padding:12px 14px;display:flex;flex-direction:column;gap:8px">
+              <span data-repo-settings-heading :style="HEADING_STYLE">Analysis</span>
+              <slot name="analysis"><span style="font-size:.7rem;color:var(--om-text-muted)">How this repository is analysed.</span></slot>
             </div>
           </div>
         </div>
-        <EntryPointsSection @reanalyse="reanalyse" />
+        <div data-repo-settings-section="ignored">
+          <div style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px">
+            <div style="padding:12px 14px;display:flex;flex-direction:column;gap:8px">
+              <span data-repo-settings-heading :style="HEADING_STYLE">Ignored Paths</span>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
+                <span v-for="p in ignored" :key="p" data-ignored-chip style="display:flex;align-items:center;gap:4px;font-family:var(--font-mono);font-size:.7rem;padding:2px 4px 2px 8px;border-radius:999px;background:var(--om-tone-neutral-bg);color:var(--om-tone-neutral-fg)">{{ p }}<span data-ignored-remove @click="removeIgnored(p)" :title="'Remove ' + p" class="mdi mdi-close" style="cursor:pointer;opacity:.7"></span></span>
+                <input data-ignored-input :value="ignoredInput" @input="onIgnoredInput" @keydown="addIgnored" :disabled="!hasRepo" placeholder="Add glob, press ⏎" :style="{ border: 'none', outline: 'none', background: 'transparent', color: 'var(--om-text)', fontFamily: 'var(--font-mono)', fontSize: '.72rem', width: '150px', opacity: hasRepo ? 1 : 0.5, cursor: hasRepo ? 'text' : 'not-allowed' }">
+              </div>
+              <span v-if="ignoredError" data-ignored-error style="font-size:.68rem;color:var(--om-danger)">{{ ignoredError }}</span>
+              <span v-if="!hasRepo" data-ignored-norepo style="font-size:.72rem;color:var(--om-text-muted)">Open a repository to choose what to exclude.</span>
+              <span data-ignored-help style="font-size:.66rem;color:var(--om-text-muted);line-height:1.45">{{ IGNORED_HELP }}</span>
+              <div v-if="hasRepo && ignoredPending" data-ignored-pending style="display:flex;align-items:center;gap:10px;padding:7px 12px;border-radius:6px;background:var(--om-tone-blue-bg);color:var(--om-tone-blue-fg);font-size:.74rem">
+                <span class="mdi mdi-information-outline"></span><span style="flex:1">Changes apply after re-analysis</span>
+                <OmButton data-reanalyse variant="secondary" icon="refresh" :disabled="repoStore.busy" @click="reanalyse">Re-analyse now</OmButton>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div data-repo-settings-section="risks">
+          <div data-ownership-risks style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px">
+            <div style="padding:12px 14px;display:flex;flex-direction:column;gap:8px">
+              <span data-repo-settings-heading :style="HEADING_STYLE">Risks</span>
+              <div style="display:flex;align-items:center;gap:10px">
+                <span style="flex:1;font-size:.8rem;color:var(--om-text)">{{ OWNERSHIP_LABEL }}</span>
+                <div data-ownership-toggle role="switch" :aria-checked="String(ownershipOn)" :aria-label="OWNERSHIP_LABEL" :aria-disabled="String(!hasRepo)" @click="toggleOwnership" :style="ownershipToggleStyle"><div :style="ownershipKnobStyle"></div></div>
+              </div>
+              <span data-ownership-help style="font-size:.66rem;color:var(--om-text-muted);line-height:1.45">{{ OWNERSHIP_HELP }}</span>
+              <div v-if="hasRepo" style="display:flex;align-items:baseline;gap:10px;font-size:.7rem;color:var(--om-text-value)">
+                <span data-ownership-note style="flex:1">{{ ownershipNote }}</span>
+                <a v-if="!ownershipAuto" data-ownership-reset @click="resetOwnership" style="cursor:pointer;white-space:nowrap">Reset to automatic</a>
+              </div>
+              <span v-if="ownershipError" data-ownership-error style="font-size:.68rem;color:var(--om-danger)">{{ ownershipError }}</span>
+              <div v-if="ownershipPending" data-ownership-pending style="display:flex;align-items:center;gap:10px;padding:7px 12px;border-radius:6px;background:var(--om-tone-blue-bg);color:var(--om-tone-blue-fg);font-size:.74rem">
+                <span class="mdi mdi-information-outline"></span><span style="flex:1">Changes apply after re-analysis</span>
+                <OmButton data-ownership-reanalyse variant="secondary" icon="refresh" :disabled="repoStore.busy" @click="reanalyse">Re-analyse now</OmButton>
+              </div>
+            </div>
+          </div>
+        </div>
+        <!-- EntryPointsSection is its own card with its ENTRY POINTS heading; its top margin gives the same 12px gap. -->
+        <div data-repo-settings-section="entry-points" style="margin-top:-12px">
+          <EntryPointsSection @reanalyse="reanalyse" />
+        </div>
       </div>
     </div>
   </div>

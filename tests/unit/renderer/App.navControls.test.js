@@ -11,7 +11,7 @@ import App from '../../../src/renderer/App.vue';
 import { useInsightStore } from '../../../src/renderer/stores/insightStore.js';
 
 const VIEW_STUBS = Object.fromEntries(
-  ['Welcome', 'Indexing', 'Overview', 'Inventory', 'Architecture', 'Complexity', 'Quality', 'Deps', 'Hotspots', 'History', 'Ask', 'Diagrams', 'File', 'Report', 'Settings']
+  ['Welcome', 'Indexing', 'Overview', 'Inventory', 'Architecture', 'Complexity', 'Quality', 'Deps', 'Hotspots', 'History', 'Ask', 'Diagrams', 'File', 'Report', 'Settings', 'RepoSettings']
     .map((n) => [n + 'View', true]),
 );
 
@@ -32,7 +32,7 @@ async function mountApp() {
   store = useInsightStore();
   wrapper = mount(App, {
     attachTo: document.body,
-    global: { plugins: [pinia], directives: { hover: {} }, stubs: { ...VIEW_STUBS, HelpPanel: true, RepoSettingsPanel: true } },
+    global: { plugins: [pinia], directives: { hover: {} }, stubs: { ...VIEW_STUBS, HelpPanel: true } },
   });
   await flushPromises();
   // Hotspots (file selected) -> file view -> Architecture.
@@ -133,7 +133,6 @@ describe('App.vue Back / Forward controls (NAV-002)', () => {
   });
 
   it.each([
-    ['Repository Settings', { rset: true }, 'rset'],
     ['the export menu', { exportOpen: true }, 'exportOpen'],
   ])('Back closes %s instead of navigating', (_name, open, flag) => {
     store.setState(open);

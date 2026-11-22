@@ -19,7 +19,6 @@ import { loadThresholds } from './data/insightData.js';
 import TitleBar from './components/shell/TitleBar.vue';
 import AppSidebar from './components/shell/AppSidebar.vue';
 import CommandPalette from './components/shell/CommandPalette.vue';
-import RepoSettingsPanel from './components/shell/RepoSettingsPanel.vue';
 import GuardDecisionDialog from './components/shell/GuardDecisionDialog.vue';
 import OmStatusBar from './components/ds/OmStatusBar.vue';
 import HelpPanel from './components/help/HelpPanel.vue';
@@ -39,6 +38,7 @@ import CodeMapView from './views/CodeMapView.vue';
 import FileView from './views/FileView.vue';
 import ReportView from './views/ReportView.vue';
 import SettingsView from './views/SettingsView.vue';
+import RepoSettingsView from './views/RepoSettingsView.vue';
 
 const appStore = useAppStore();
 const store = useInsightStore();
@@ -52,7 +52,7 @@ const VIEWS = {
   welcome: WelcomeView, indexing: IndexingView, overview: OverviewView, inventory: InventoryView,
   architecture: ArchitectureView, complexity: ComplexityView, quality: QualityView, deps: DepsView,
   hotspots: HotspotsView, history: HistoryView, ask: AskView, diagrams: DiagramsView, codemap: CodeMapView,
-  file: FileView, report: ReportView, settings: SettingsView,
+  file: FileView, report: ReportView, settings: SettingsView, 'repo-settings': RepoSettingsView,
 };
 const view = computed(() => VIEWS[store.scr] || WelcomeView);
 // Keyed by repo as well as screen, so switching repos on the same screen
@@ -98,12 +98,11 @@ function onKey(e) {
     return;
   }
   // Ignored while typing in a text input or textarea (Alt+arrows move the caret there).
-  // Back closes Repository Settings or the export menu first (navControls.navigate).
+  // Back closes the export menu first (navControls.navigate).
   if (navDir) {
     if (!isTypingTarget(e.target)) { e.preventDefault(); navigate(store, navDir); }
     return;
   }
-  if (e.key === 'Escape' && S.rset) { store.closeRepoSettings(); return; }
   if (e.key === 'Escape' && S.exportOpen) store.setState({ exportOpen: false });
   if (e.key === 'Escape' && S.mdlg) { store.setState({ mdlg: false }); return; }
   if (mod && /^[1-9]$/.test(e.key) && store.scr !== 'welcome') { e.preventDefault(); store.go(NAV[+e.key - 1].id); }
@@ -180,8 +179,6 @@ onBeforeUnmount(() => {
     <div data-theme="dark">
       <OmStatusBar :path="sb.path" :branch="sb.branch" :project="sb.project" :build="build" />
     </div>
-    <!-- Repository Settings (epic 15 §14): only with a repo open, never on Welcome. -->
-    <RepoSettingsPanel v-if="S.rset && hasRepo" />
     <CommandPalette />
     <!-- The outbound guard's warn / approve dialog (epic 11 GUARD-007): any screen, whenever main asks. -->
     <GuardDecisionDialog />

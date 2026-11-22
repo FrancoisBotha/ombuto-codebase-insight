@@ -1,5 +1,9 @@
 // @vitest-environment happy-dom
-// EXCL-009 (epic 15 §14, FR-096): the Repository Settings panel holds the
+// REPSET-003 (epic 33 FR-190): Repository Settings is a screen
+// (views/RepoSettingsView.vue), no longer a modal. Its cards keep the
+// panel's behaviour, in the order APPEARANCE, ANALYSIS (slots filled by later
+// tickets), IGNORED PATHS, RISKS, ENTRY POINTS.
+// EXCL-009 (epic 15 §14, FR-096): Repository Settings holds the
 // open repo's Ignored Paths, moved out of the app-wide Settings → Analysis
 // section (EXCL-005). Its header names the repo and its path. The list loads
 // and saves through the data seam (getExclusions / setExclusions), flags
@@ -8,7 +12,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
-import RepoSettingsPanel from '../../../src/renderer/components/shell/RepoSettingsPanel.vue';
+import RepoSettingsView from '../../../src/renderer/views/RepoSettingsView.vue';
 import SettingsView from '../../../src/renderer/views/SettingsView.vue';
 import { useInsightStore } from '../../../src/renderer/stores/insightStore.js';
 import { useRepoStore } from '../../../src/renderer/stores/repoStore.js';
@@ -38,7 +42,7 @@ async function mountPanel({ repo = ALPHA } = {}) {
   const store = useInsightStore();
   store.go('overview');
   store.openRepoSettings();
-  wrapper = mount(RepoSettingsPanel, {
+  wrapper = mount(RepoSettingsView, {
     global: { plugins: [pinia], directives: { hover: {} }, stubs: { Teleport: true } },
   });
   await flushPromises();
@@ -79,11 +83,43 @@ describe('Repository Settings → Ignored Paths (EXCL-009)', () => {
     expect(w.find('[data-repo-settings-path]').text()).toBe('C:\\dev\\alpha');
   });
 
-  it('close (×) shuts the panel', async () => {
+  it('header says the settings apply to this repository only', async () => {
     window.insight = makeBridge();
     const w = await mountPanel();
-    await w.find('[data-repo-settings-close]').trigger('click');
-    expect(useInsightStore().state.rset).toBe(false);
+    expect(w.find('[data-repo-settings-icon]').classes()).toContain('mdi-folder-cog-outline');
+    expect(w.find('[data-repo-settings-scope]').text()).toBe('These settings apply to this repository only.');
+  });
+
+  it('is a screen, not a modal: no dialog role, backdrop or close button', async () => {
+    window.insight = makeBridge();
+    const w = await mountPanel();
+    expect(useInsightStore().scr).toBe('repo-settings');
+    expect(w.find('[role="dialog"]').exists()).toBe(false);
+    expect(w.find('[data-repo-settings-close]').exists()).toBe(false);
+    expect(useInsightStore().state.rset).toBeUndefined();
+  });
+
+  it('uses the Settings screen card layout and width (820px column)', async () => {
+    window.insight = makeBridge();
+    const w = await mountPanel();
+    const col = w.find('[data-repo-settings-column]');
+    expect(col.attributes('style')).toContain('max-width: 820px');
+  });
+
+  it('cards come in order APPEARANCE, ANALYSIS, IGNORED PATHS, RISKS, ENTRY POINTS', async () => {
+    window.insight = makeBridge();
+    const w = await mountPanel();
+    const sections = w.findAll('[data-repo-settings-section]');
+    expect(sections.map((s) => s.attributes('data-repo-settings-section'))).toEqual(['appearance', 'analysis', 'ignored', 'risks', 'entry-points']);
+    // Each card's first line is its heading, shown uppercase (CSS text-transform).
+    const headings = sections.map((s) => s.find('[data-repo-settings-heading], [data-entry-points] > div > *'));
+    // (The ENTRY POINTS heading is a MetricTip; its tooltip text follows the label.)
+    expect(headings.map((h) => h.text().trim().toUpperCase().replace(/^(ENTRY POINTS).*$/s, '$1'))).toEqual(['APPEARANCE', 'ANALYSIS', 'IGNORED PATHS', 'RISKS', 'ENTRY POINTS']);
+    for (const h of headings) expect(h.attributes('style')).toContain('text-transform: uppercase');
+    // The moved cards keep their content.
+    expect(sections[2].find('[data-ignored-input]').exists()).toBe(true);
+    expect(sections[3].find('[data-ownership-risks]').exists()).toBe(true);
+    expect(sections[4].find('[data-entry-points]').exists()).toBe(true);
   });
 
   it('loads the open repo\'s saved patterns from getExclusions()', async () => {

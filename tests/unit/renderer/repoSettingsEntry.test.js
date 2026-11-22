@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
-// EXCL-009 (epic 15 §14): Repository Settings opens from the repo name in the
-// title bar and from the "Repository settings" palette entry. Neither entry
-// point exists on Welcome (no repo open).
+// REPSET-003 (epic 33 FR-190): Repository Settings is the 'repo-settings'
+// screen. It opens from the sidebar item under the Repository header (and the
+// collapsed rail), the repo name in the title bar and the "Repository
+// settings" palette entry, and is a normal navigation-history location.
+// None of the entry points exists on Welcome (no repo open).
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
@@ -45,33 +47,37 @@ async function openRepo() {
 }
 const paletteLabels = (store) => palItems(store).filter((i) => !i.header).map((i) => i.label);
 
-describe('Repository Settings entry points (EXCL-009)', () => {
-  beforeEach(() => {
-    pinia = createPinia();
-    setActivePinia(pinia);
-    window.insight = makeBridge();
-  });
-  afterEach(() => {
-    w?.unmount();
-    w = null;
-    delete window.insight;
-  });
+function setup() {
+  pinia = createPinia();
+  setActivePinia(pinia);
+  window.insight = makeBridge();
+}
+function teardown() {
+  w?.unmount();
+  w = null;
+  delete window.insight;
+}
 
-  it('clicking the repo name in the title bar opens the panel for that repo', async () => {
+describe('Repository Settings screen entry points (REPSET-003)', () => {
+  beforeEach(setup);
+  afterEach(teardown);
+
+  it('clicking the repo name in the title bar opens the screen for that repo', async () => {
     mountApp();
     await flushPromises();
     await openRepo();
     expect(w.find('[data-repo-settings]').exists()).toBe(false);
     await w.find('[data-titlebar-repo]').trigger('click');
     await flushPromises();
-    const panel = w.find('[data-repo-settings]');
-    expect(panel.exists()).toBe(true);
-    expect(panel.find('[data-repo-settings-name]').text()).toBe('harbor-api');
-    expect(panel.find('[data-repo-settings-path]').text()).toBe('C:\\dev\\harbor-api');
-    expect(panel.findAll('[data-ignored-chip]').map((c) => c.text().trim())).toEqual(['.ombutocode/']);
+    expect(useInsightStore().scr).toBe('repo-settings');
+    const screen = w.find('[data-screen-content] [data-repo-settings]');
+    expect(screen.exists()).toBe(true);
+    expect(screen.find('[data-repo-settings-name]').text()).toBe('harbor-api');
+    expect(screen.find('[data-repo-settings-path]').text()).toBe('C:\\dev\\harbor-api');
+    expect(screen.findAll('[data-ignored-chip]').map((c) => c.text().trim())).toEqual(['.ombutocode/']);
   });
 
-  it('the "Repository settings" palette entry opens the panel', async () => {
+  it('the "Repository settings" palette entry opens the screen', async () => {
     mountApp();
     await flushPromises();
     await openRepo();
@@ -82,10 +88,17 @@ describe('Repository Settings entry points (EXCL-009)', () => {
     item.run();
     await flushPromises();
     expect(store.state.pal).toBe(false);
+    expect(store.scr).toBe('repo-settings');
     expect(w.find('[data-repo-settings]').exists()).toBe(true);
   });
 
-  it('Escape closes the panel', async () => {
+  it('the store has no rset key or closeRepoSettings any more', () => {
+    const store = useInsightStore();
+    expect('rset' in store.state).toBe(false);
+    expect(store.closeRepoSettings).toBeUndefined();
+  });
+
+  it('Escape does not leave the screen (it is not a modal)', async () => {
     mountApp();
     await flushPromises();
     await openRepo();
@@ -93,31 +106,72 @@ describe('Repository Settings entry points (EXCL-009)', () => {
     await flushPromises();
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     await flushPromises();
-    expect(w.find('[data-repo-settings]').exists()).toBe(false);
+    expect(useInsightStore().scr).toBe('repo-settings');
+    expect(w.find('[data-repo-settings]').exists()).toBe(true);
   });
 
-  it('on Welcome neither entry point is available', async () => {
+  it('Back and Forward work across the screen', async () => {
+    mountApp();
+    await flushPromises();
+    await openRepo();
+    const store = useInsightStore();
+    store.openRepoSettings();
+    store.go('overview');
+    await flushPromises();
+    expect(store.backScreen).toBe('repo-settings');
+    store.back();
+    await flushPromises();
+    expect(store.scr).toBe('repo-settings');
+    expect(w.find('[data-repo-settings]').exists()).toBe(true);
+    expect(store.backScreen).toBe('inventory');
+    store.back();
+    await flushPromises();
+    expect(store.scr).toBe('inventory');
+    expect(w.find('[data-repo-settings]').exists()).toBe(false);
+    store.forward();
+    await flushPromises();
+    expect(store.scr).toBe('repo-settings');
+    expect(w.find('[data-repo-settings]').exists()).toBe(true);
+    store.forward();
+    await flushPromises();
+    expect(store.scr).toBe('overview');
+  });
+
+  it('Alt+Left on the screen navigates back (no panel to close first)', async () => {
+    mountApp();
+    await flushPromises();
+    await openRepo();
+    const store = useInsightStore();
+    store.openRepoSettings();
+    await flushPromises();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', altKey: true, bubbles: true, cancelable: true }));
+    await flushPromises();
+    expect(store.scr).toBe('inventory');
+  });
+
+  it('opening it again while on the screen adds no history entry', async () => {
+    mountApp();
+    await flushPromises();
+    await openRepo();
+    const store = useInsightStore();
+    store.openRepoSettings();
+    store.openRepoSettings();
+    expect(store.backScreen).toBe('inventory');
+  });
+
+  it('on Welcome no entry point is available', async () => {
     mountApp();
     await flushPromises();
     const store = useInsightStore();
     expect(store.scr).toBe('welcome');
     expect(w.find('[data-titlebar-repo]').exists()).toBe(false);
+    expect(w.find('[data-nav-repo-settings]').exists()).toBe(false);
     store.setState({ q: '' });
     expect(paletteLabels(store)).not.toContain('Repository settings');
     store.setState({ q: 'repository' });
     expect(paletteLabels(store)).not.toContain('Repository settings');
-  });
-
-  it('the panel is not shown on Welcome even if asked for', async () => {
-    mountApp();
-    await flushPromises();
-    await openRepo();
-    await w.find('[data-titlebar-repo]').trigger('click');
-    await flushPromises();
-    useInsightStore().go('welcome');
-    await flushPromises();
-    expect(w.find('[data-repo-settings]').exists()).toBe(false);
-    expect(useInsightStore().state.rset).toBeFalsy();
+    store.openRepoSettings();
+    expect(store.scr).toBe('welcome');
   });
 
   it('with a repo open the palette lists "Repository settings"', async () => {
@@ -127,5 +181,74 @@ describe('Repository Settings entry points (EXCL-009)', () => {
     const store = useInsightStore();
     store.setState({ q: '' });
     expect(paletteLabels(store)).toContain('Repository settings');
+  });
+});
+
+describe('Sidebar "Repository Settings" item (REPSET-003)', () => {
+  beforeEach(setup);
+  afterEach(teardown);
+
+  it('sits directly under the Repository header, before the Analyse group, as a board item', async () => {
+    mountApp();
+    await flushPromises();
+    await openRepo();
+    const item = w.find('[data-nav-repo-settings]');
+    expect(item.exists()).toBe(true);
+    expect(item.classes()).toContain('om-board-item');
+    expect(item.classes()).not.toContain('is-active');
+    expect(item.text()).toContain('Repository Settings');
+    expect(item.find('.om-board-icon .mdi-folder-cog-outline').exists()).toBe(true);
+    // Its block comes right after the header and before the nav groups.
+    const block = w.find('[data-sidebar-repo-settings]');
+    expect(block.exists()).toBe(true);
+    const header = w.find('[data-sidebar-repo-header]').element.parentElement;
+    expect(header.nextElementSibling).toBe(block.element);
+    expect(block.element.nextElementSibling.textContent).toMatch(/^\s*Analyse/);
+    // A 1px rgba(255,255,255,.06) rule under it.
+    const rule = block.element.style;
+    expect(rule.borderBottomWidth).toBe('1px');
+    expect(rule.borderBottomStyle).toBe('solid');
+    expect(rule.borderBottomColor.replace(/\s/g, '')).toMatch(/^rgba\(255,255,255,0?\.06\)$/);
+  });
+
+  it('clicking it opens the screen and shows the active state', async () => {
+    mountApp();
+    await flushPromises();
+    await openRepo();
+    await w.find('[data-nav-repo-settings]').trigger('click');
+    await flushPromises();
+    expect(useInsightStore().scr).toBe('repo-settings');
+    expect(w.find('[data-nav-repo-settings]').classes()).toContain('is-active');
+    expect(w.find('[data-repo-settings]').exists()).toBe(true);
+  });
+
+  it('in the collapsed rail it sits under the repo icon with the tooltip "Repository settings"', async () => {
+    mountApp();
+    await flushPromises();
+    await openRepo();
+    useInsightStore().setState({ collapsed: true });
+    await flushPromises();
+    const rail = w.find('[data-rail-repo-settings]');
+    expect(rail.exists()).toBe(true);
+    expect(rail.attributes('title')).toBe('Repository settings');
+    expect(rail.classes()).toContain('om-collapsed-item');
+    expect(rail.find('.mdi-folder-cog-outline').exists()).toBe(true);
+    expect(w.find('[data-rail-repo]').element.nextElementSibling).toBe(rail.element);
+    await rail.trigger('click');
+    await flushPromises();
+    expect(useInsightStore().scr).toBe('repo-settings');
+    expect(w.find('[data-rail-repo-settings]').classes()).toContain('is-active');
+  });
+
+  it('is hidden on Welcome', async () => {
+    mountApp();
+    await flushPromises();
+    expect(w.find('[data-nav-repo-settings]').exists()).toBe(false);
+    expect(w.find('[data-rail-repo-settings]').exists()).toBe(false);
+    await openRepo();
+    expect(w.find('[data-nav-repo-settings]').exists()).toBe(true);
+    useInsightStore().go('welcome');
+    await flushPromises();
+    expect(w.find('[data-nav-repo-settings]').exists()).toBe(false);
   });
 });

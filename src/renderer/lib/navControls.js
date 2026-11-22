@@ -7,6 +7,7 @@ import { NAV } from './constants.js';
 const TITLES = {
   ...Object.fromEntries(NAV.map((n) => [n.id, n.label])),
   settings: 'Settings',
+  'repo-settings': 'Repository Settings',
   welcome: 'Welcome',
 };
 
@@ -58,12 +59,11 @@ export function isTypingTarget(t) {
 }
 
 /**
- * Closes the open modal panel (Repository Settings, the command palette or
- * the export menu), as Esc does. Returns true when one was closed.
+ * Closes the open panel (the command palette or the export menu), as Esc
+ * does. Returns true when one was closed.
  */
 export function closeOpenPanel(store) {
   const S = store.state;
-  if (S.rset) { store.closeRepoSettings(); return true; }
   if (S.pal) { store.setState({ pal: false }); return true; }
   if (S.exportOpen) { store.setState({ exportOpen: false }); return true; }
   return false;

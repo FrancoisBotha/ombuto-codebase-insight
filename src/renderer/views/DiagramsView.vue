@@ -641,7 +641,7 @@ function hasTextSelection() {
 /** ⌘⇧M / ⌘⇧S / ⌘⇧P export and ⌘C copies Mermaid (Ctrl on Windows and Linux). */
 function onShortcut(e) {
   const id = exportShortcut(e);
-  if (!id || S.pal || S.rset || genOpen.value || exportBlocked.value) return;
+  if (!id || S.pal || genOpen.value || exportBlocked.value) return;
   if (id === 'copy' && (isEditable(e.target) || hasTextSelection())) return;
   e.preventDefault();
   runExport(id);

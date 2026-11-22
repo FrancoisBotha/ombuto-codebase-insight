@@ -61,8 +61,7 @@ describe('InventoryView exclusion note (EXCL-006)', () => {
     store.go('inventory');
     await flushPromises();
     await wrapper.find('[data-test="inv-exclusions-link"]').trigger('click');
-    expect(store.state.rset).toBe(true);
-    expect(store.scr).toBe('inventory');
+    expect(store.scr).toBe('repo-settings'); // REPSET-003: a screen, not a modal
     wrapper.unmount();
   });
 

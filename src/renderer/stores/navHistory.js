@@ -28,13 +28,14 @@ export const LOCATION_KEYS = Object.freeze({
   file: ['fsel', 'ftab', 'fhl', 'fview'],
   report: [],
   settings: ['ptab', 'stab'],
+  'repo-settings': [],
 });
 
 /**
  * One-shot and transient keys. Never stored in an entry, so Back and Forward
  * never resubmit a prefilled Ask question, re-show a toast or reopen a panel.
  */
-export const TRANSIENT_KEYS = Object.freeze(['askPrefill', 'toast', 'toastAction', 'pal', 'exportOpen', 'copied', 'rset']);
+export const TRANSIENT_KEYS = Object.freeze(['askPrefill', 'toast', 'toastAction', 'pal', 'exportOpen', 'copied']);
 
 /** At most this many entries; the oldest drop off. */
 export const HISTORY_LIMIT = 50;

@@ -33,7 +33,7 @@ function fresh() {
 function screenIds() {
   const src = readFileSync(fileURLToPath(new URL('../../../src/renderer/App.vue', import.meta.url)), 'utf8');
   const block = src.match(/const VIEWS = \{([\s\S]*?)\};/)[1];
-  return [...block.matchAll(/(\w+):\s*\w+View/g)].map((m) => m[1]);
+  return [...block.matchAll(/'?([\w-]+)'?:\s*\w+View/g)].map((m) => m[1]);
 }
 
 afterEach(() => vi.clearAllMocks());
@@ -43,6 +43,12 @@ describe('LOCATION_KEYS', () => {
     const ids = screenIds();
     expect(ids.length).toBeGreaterThanOrEqual(15);
     for (const id of ids) expect(Array.isArray(LOCATION_KEYS[id]), id).toBe(true);
+  });
+
+  it('Repository Settings is a screen location, not a transient panel key (REPSET-003)', () => {
+    expect(screenIds()).toContain('repo-settings');
+    expect(LOCATION_KEYS['repo-settings']).toEqual([]);
+    expect(TRANSIENT_KEYS).not.toContain('rset');
   });
 
   it('lists the location keys named by the epic', () => {
@@ -57,7 +63,7 @@ describe('LOCATION_KEYS', () => {
   });
 
   it('never includes one-shot or transient keys', () => {
-    for (const k of ['askPrefill', 'toast', 'toastAction', 'pal', 'exportOpen', 'copied', 'rset']) {
+    for (const k of ['askPrefill', 'toast', 'toastAction', 'pal', 'exportOpen', 'copied']) {
       expect(TRANSIENT_KEYS).toContain(k);
     }
     for (const keys of Object.values(LOCATION_KEYS)) {

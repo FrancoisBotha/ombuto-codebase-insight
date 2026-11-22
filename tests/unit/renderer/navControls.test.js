@@ -60,6 +60,7 @@ describe('screen titles and tooltips', () => {
     expect(screenTitle('hotspots')).toBe('Hotspots');
     expect(screenTitle('file')).toBe('Files');
     expect(screenTitle('settings')).toBe('Settings');
+    expect(screenTitle('repo-settings')).toBe('Repository Settings'); // REPSET-003
     expect(screenTitle('history')).toBe('Commit History');
   });
 
@@ -90,7 +91,6 @@ describe('navigate and the panel-close rule', () => {
   });
 
   it.each([
-    ['Repository Settings', { rset: true }, 'rset'],
     ['the command palette', { pal: true }, 'pal'],
     ['the export menu', { exportOpen: true }, 'exportOpen'],
   ])('Back closes %s instead of navigating', (_name, open, flag) => {

@@ -9,7 +9,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
-import RepoSettingsPanel from '../../../src/renderer/components/shell/RepoSettingsPanel.vue';
+import RepoSettingsView from '../../../src/renderer/views/RepoSettingsView.vue';
 import { useInsightStore } from '../../../src/renderer/stores/insightStore.js';
 import { useRepoStore } from '../../../src/renderer/stores/repoStore.js';
 
@@ -48,7 +48,7 @@ async function mountPanel() {
   const store = useInsightStore();
   store.go('overview');
   store.openRepoSettings();
-  wrapper = mount(RepoSettingsPanel, { global: { plugins: [pinia], directives: { hover: {} }, stubs: { Teleport: true } } });
+  wrapper = mount(RepoSettingsView, { global: { plugins: [pinia], directives: { hover: {} }, stubs: { Teleport: true } } });
   await flushPromises();
   return wrapper;
 }

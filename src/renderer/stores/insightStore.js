@@ -34,9 +34,8 @@ const LATE_KEYS = [
   'palFiles',
   // Not from the prototype: the function lines Files scrolls to and highlights (FR-017).
   'fhl',
-  // Not from the prototype: the toast's optional action button (epic 15
-  // FR-097), and whether the Repository Settings panel is open (EXCL-009).
-  'toastAction', 'rset',
+  // Not from the prototype: the toast's optional action button (epic 15 FR-097).
+  'toastAction',
   // Not from the prototype: the Dependencies screen tab, 'packages' or 'secrets' (epic 9 FR-058).
   'depTab',
   // Not from the prototype: the active local AI provider, 'embedded' or
@@ -134,8 +133,7 @@ export const useInsightStore = defineStore('insight', () => {
   /** Prototype go(): navigate, closing the palette and export menu. Records a history entry. */
   function go(id, extra) {
     const cur = saveCurrent();
-    // Welcome has no open repo, so Repository Settings closes with it.
-    if (!setState({ screen: id, pal: false, exportOpen: false, ...(id === 'welcome' ? { rset: false } : {}), ...(extra || {}) })) return;
+    if (!setState({ screen: id, pal: false, exportOpen: false, ...(extra || {}) })) return;
     const next = entryFor(scr.value);
     // Going to Welcome leaves the repo: Back never crosses into it again.
     if (id === 'welcome') {
@@ -179,16 +177,13 @@ export const useInsightStore = defineStore('insight', () => {
   }
 
   /**
-   * EXCL-009 (epic 15 §14): open the Repository Settings panel for the open
-   * repo, closing the palette. Not available on Welcome (no repo open).
+   * Epic 33 FR-190 (REPSET-003): go to the Repository Settings screen for the
+   * open repo, a normal navigation-history location (go() closes the palette
+   * and export menu). Not available on Welcome (no repo open).
    */
   function openRepoSettings() {
     if (scr.value === 'welcome') return;
-    setState({ rset: true, pal: false, exportOpen: false });
-  }
-
-  function closeRepoSettings() {
-    setState({ rset: false });
+    go('repo-settings');
   }
 
   /**
@@ -281,5 +276,5 @@ export const useInsightStore = defineStore('insight', () => {
   return {
     state, props, scr, theme, viewState, setState, go, addNavigationGuard,
     history, navKey, canBack, canForward, backScreen, forwardScreen, back, forward, clearHistory,
-openFileAt, askAbout, openDiagram, openModule, openPackage, openCommit, openRepoSettings, closeRepoSettings, later, toast };
+openFileAt, askAbout, openDiagram, openModule, openPackage, openCommit, openRepoSettings, later, toast };
 });

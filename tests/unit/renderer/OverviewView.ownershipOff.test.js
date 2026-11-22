@@ -108,8 +108,7 @@ describe('Overview when single-owner risks are off (OVHS-007)', () => {
     const link = ownershipRow(wrapper).find('[data-test="ov-subscore-off-link"]');
     expect(link.exists()).toBe(true);
     await link.trigger('click');
-    expect(store.state.rset).toBe(true);
-    expect(store.scr).toBe('overview');
+    expect(store.scr).toBe('repo-settings'); // REPSET-003: a screen, not a modal
     wrapper.unmount();
   });
 
