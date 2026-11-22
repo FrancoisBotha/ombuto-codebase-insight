@@ -18,7 +18,12 @@
 //   it, so the Ask snippet budget fits the context Ollama runs with (ASK-011).
 // - test() reports ok / not reachable / no models with a readable message for
 //   Settings → LLM Provider → Local · Ollama.
+// - Tool calls (TOOLS-006, FR-203): tool definitions go in /api/chat as
+//   `tools`; the reply's message.tool_calls come back as result.toolCalls,
+//   and tool results are sent back as role 'tool' messages. supportsTools()
+//   reads the model's capabilities from POST /api/show ('tools' listed).
 import { createGenerationStream, PROVIDER_BADGES, PROVIDER_IDS, ProviderError, REMOTE_OLLAMA_BADGE } from './provider.js';
+import { contentText, hasToolCalls, isToolResult, normalizeTools, parseToolArguments, toOpenAITools, toolSupport } from './tools.js';
 
 export const LOOPBACK_HOSTS = Object.freeze(['localhost', '127.0.0.1', '::1']);
 
@@ -126,6 +131,37 @@ async function httpError(response, what) {
 
 const sameModel = (name, wanted) => name === wanted || name === `${wanted}:latest`;
 
+/** How long supportsTools() waits for /api/show. */
+export const DEFAULT_SHOW_TIMEOUT_MS = 5000;
+
+/** Provider-neutral messages in Ollama's chat shape (tool calls and tool results); plain messages pass through. */
+export function toOllamaMessages(messages) {
+  if (!Array.isArray(messages)) return messages;
+  return messages.map((m) => {
+    if (hasToolCalls(m)) {
+      return {
+        role: 'assistant',
+        content: contentText(m.content),
+        tool_calls: m.toolCalls.map((c) => ({ function: { name: c.name, arguments: parseToolArguments(c.arguments) } })),
+      };
+    }
+    if (isToolResult(m)) return { role: 'tool', ...(m.name ? { tool_name: m.name } : {}), content: contentText(m.content) };
+    return m;
+  });
+}
+
+/** message.tool_calls from an Ollama chat reply, as [{id, name, arguments}]. */
+function readToolCalls(message, nextId) {
+  const calls = Array.isArray(message?.tool_calls) ? message.tool_calls : [];
+  return calls
+    .filter((c) => typeof c?.function?.name === 'string' && c.function.name !== '')
+    .map((c) => ({
+      id: typeof c.id === 'string' && c.id !== '' ? c.id : nextId(),
+      name: c.function.name,
+      arguments: parseToolArguments(c.function.arguments),
+    }));
+}
+
 /**
  * @param {object} options
  * @param {string} [options.endpoint]  a fixed endpoint (validated now)
@@ -133,6 +169,7 @@ const sameModel = (name, wanted) => name === wanted || name === `${wanted}:lates
  * @param {() => {endpoint: string, model: string}} [options.getConfig]  read on every call instead (e.g. the provider settings store)
  * @param {typeof fetch} [options.fetch]
  * @param {number} [options.tagsTimeoutMs]
+ * @param {number} [options.showTimeoutMs]  supportsTools()'s wait for /api/show
  * @param {boolean} [options.allowRemote]  let generate() use a non-loopback endpoint; ONLY the guarded send path sets this
  */
 export function createOllamaProvider({
@@ -141,6 +178,7 @@ export function createOllamaProvider({
   getConfig,
   fetch: fetchImpl = globalThis.fetch,
   tagsTimeoutMs = DEFAULT_TAGS_TIMEOUT_MS,
+  showTimeoutMs = DEFAULT_SHOW_TIMEOUT_MS,
   allowRemote = false,
 } = {}) {
   if (typeof fetchImpl !== 'function') throw new TypeError('createOllamaProvider needs fetch');
@@ -207,6 +245,41 @@ export function createOllamaProvider({
       return { contextSize: OLLAMA_CONTEXT_SIZE };
     },
 
+    /**
+     * Whether the selected model takes tool definitions: its /api/show
+     * capabilities list 'tools'. Sends only the model name, so it works on a
+     * remote endpoint too. Never throws.
+     *
+     * @returns {Promise<{supported: boolean, reason: string|null}>}
+     */
+    async supportsTools({ signal } = {}) {
+      const { endpoint: raw, model: modelName } = config();
+      const checked = validateOllamaEndpoint(raw);
+      if (!checked.ok) return toolSupport(false, checked.message);
+      if (!modelName) return toolSupport(false, 'No Ollama model is selected. Choose one in Settings → LLM Provider → Local · Ollama.');
+      const timeout = AbortSignal.timeout(showTimeoutMs);
+      try {
+        const response = await request(checked.endpoint, '/api/show', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ model: modelName }),
+          signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+        });
+        if (!response.ok) throw await httpError(response, 'model details');
+        const body = await response.json();
+        if (!Array.isArray(body?.capabilities)) {
+          return toolSupport(false, `Ollama doesn't report what the model "${modelName}" can do. Update Ollama to use tools.`);
+        }
+        if (!body.capabilities.includes('tools')) {
+          return toolSupport(false, `The Ollama model "${modelName}" doesn't support tool calls. Choose a model with tool support.`);
+        }
+        return toolSupport(true);
+      } catch (err) {
+        if (isAbortError(err)) return toolSupport(false, `Ollama isn't responding at ${checked.endpoint}. Check that Ollama is running.`);
+        return toolSupport(false, err?.message ?? String(err));
+      }
+    },
+
     /** The server's models from /api/tags: [{name, sizeBytes?, family?, parameterSize?}]. */
     async listModels({ signal } = {}) {
       return fetchTags(requireEndpoint(config().endpoint), signal);
@@ -265,10 +338,12 @@ export function createOllamaProvider({
     },
 
     /**
-     * @param {{messages: {role: string, content: string}[], stream?: boolean, signal?: AbortSignal, format?: 'text'|'json'|object, maxTokens?: number, temperature?: number}} request
+     * @param {{messages: object[], stream?: boolean, signal?: AbortSignal, format?: 'text'|'json'|object, maxTokens?: number, temperature?: number, tools?: object[]}} request
      */
-    generate({ messages, stream = true, signal, format, maxTokens, temperature } = {}) {
+    generate({ messages, stream = true, signal, format, maxTokens, temperature, tools } = {}) {
       return createGenerationStream(async (push) => {
+        const toolDefs = normalizeTools(tools);
+        const withTools = toolDefs.length > 0;
         const { endpoint: rawEndpoint, model: modelName } = config();
         const base = { provider: PROVIDER_IDS.OLLAMA, model: modelName };
         const checked = requireChecked(rawEndpoint);
@@ -294,8 +369,9 @@ export function createOllamaProvider({
         };
         const body = {
           model: modelName,
-          messages,
+          messages: withTools ? toOllamaMessages(messages) : messages,
           stream: stream !== false,
+          ...(withTools ? { tools: toOpenAITools(toolDefs) } : {}),
           ...(format && format !== 'text' ? { format } : {}),
           options,
         };
@@ -303,6 +379,13 @@ export function createOllamaProvider({
         let text = '';
         let chunks = 0;
         let final = null;
+        const toolCalls = [];
+        let unnamed = 0;
+        const nextId = () => `call_${(unnamed += 1)}`;
+        const takeToolCalls = (message) => {
+          if (!withTools) return;
+          for (const call of readToolCalls(message, nextId)) toolCalls.push(call);
+        };
         const cancelled = () => ({ ...base, text, cancelled: true, tokenCount: chunks });
 
         try {
@@ -318,6 +401,7 @@ export function createOllamaProvider({
             final = await response.json();
             if (final?.error) throw new ProviderError(`Ollama chat failed: ${final.error}`, { code: 'http_error', provider: PROVIDER_IDS.OLLAMA });
             text = final?.message?.content ?? '';
+            takeToolCalls(final?.message);
             if (text) push(text);
           } else {
             const reader = response.body.getReader();
@@ -338,6 +422,7 @@ export function createOllamaProvider({
                 chunks += 1;
                 push(token);
               }
+              takeToolCalls(chunk.message);
               if (chunk.done) final = chunk;
             };
             for (;;) {
@@ -368,6 +453,7 @@ export function createOllamaProvider({
           tokenCount: Number.isFinite(final?.eval_count) ? final.eval_count : chunks,
           ...(Number.isFinite(final?.prompt_eval_count) ? { promptTokenCount: final.prompt_eval_count } : {}),
           ...(final?.done_reason ? { doneReason: final.done_reason } : {}),
+          ...(withTools ? { toolCalls } : {}),
         };
       });
     },

@@ -38,6 +38,7 @@ import nodeFs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createGenerationStream, ProviderError, PROVIDER_BADGES } from '../provider.js';
+import { CLI_TOOLS_REASON, toolSupport } from '../tools.js';
 import { KEY_PROVIDERS } from '../../../settings/apiKeyStore.js';
 import { CLI_DEFINITIONS, detectCli, resolveInvocation as defaultResolveInvocation } from './cliDetect.js';
 import {
@@ -394,6 +395,11 @@ export function createCliProvider({
 
   return {
     describe: () => ({ provider: id, model, badge: PROVIDER_BADGES[id], remote: true, bypass: bypassOn() }),
+
+    /** The CLIs don't take tool definitions (TOOLS-006); their users connect the Insight MCP server instead. */
+    async supportsTools() {
+      return toolSupport(false, CLI_TOOLS_REASON);
+    },
 
     /**
      * @param {object} [opts]

@@ -3,7 +3,12 @@
 //
 // main → host   { type: 'request', op, id, ...payload }
 //   op 'load'      { modelPath, options: { cpuOnly?, contextSize?, threads?, modelContextLength?, modelSizeBytes? } }
-//   op 'generate'  { messages: [{ role: 'system'|'user'|'assistant', content }], format?, maxTokens?, temperature? }
+//   op 'generate'  { messages: [{ role: 'system'|'user'|'assistant', content }], format?, maxTokens?, temperature?, tools? }
+//                  tools (TOOLS-006): [{ name, description, parameters }]. With
+//                  tools the host runs node-llama-cpp functions without handlers,
+//                  messages may also hold assistant turns with toolCalls and
+//                  { role: 'tool', toolCallId, content } results, and the result
+//                  adds toolCalls: [{ id, name, arguments }].
 //   op 'embed'     { texts: string[], modelPath, maxTokens?, options?: { cpuOnly?, contextSize?, threads? } }
 //                  a batch of texts -> one vector each (epic 16 SEMRET-002). The
 //                  host loads the embedding model at modelPath on demand, beside

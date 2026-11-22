@@ -290,8 +290,9 @@ export function createInferenceClient({
      * @param {{format?: 'text'|'json'|object, maxTokens?: number, temperature?: number, onToken?: (text: string) => void}} [options]
      * @returns {{id: string, result: Promise<object>}}
      */
-    generate(messages, { format, maxTokens, temperature, onToken } = {}) {
-      const { id, promise } = request(INFERENCE_OP.GENERATE, { messages, format, maxTokens, temperature }, { onToken });
+    generate(messages, { format, maxTokens, temperature, onToken, tools } = {}) {
+      const payload = { messages, format, maxTokens, temperature, ...(Array.isArray(tools) && tools.length > 0 ? { tools } : {}) };
+      const { id, promise } = request(INFERENCE_OP.GENERATE, payload, { onToken });
       return { id, result: promise };
     },
 

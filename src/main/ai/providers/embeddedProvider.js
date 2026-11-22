@@ -13,10 +13,15 @@
 //   throughput measured from previous answers, for the Ask snippet budget
 //   (ASK-011, ../snippetBudget.js).
 // - The provider makes no network requests (NFR-027).
+// - Tool calls (TOOLS-006, FR-203): generate({ tools }) forwards the
+//   definitions to the host, which runs them as node-llama-cpp functions and
+//   returns the calls as toolCalls. supportsTools() is false for a registry
+//   model flagged functionCalling: false.
 import path from 'node:path';
 import { MODEL_STATE } from '../../models/modelStore.js';
 import { findModel, modelFilename } from '../../models/modelRegistry.js';
 import { createGenerationStream, PROVIDER_BADGES, PROVIDER_IDS, ProviderError } from './provider.js';
+import { normalizeTools, toolSupport } from './tools.js';
 import { backendClass, estimatePromptTokens } from '../snippetBudget.js';
 
 export const MODEL_NOT_DOWNLOADED = 'model not downloaded';
@@ -177,6 +182,22 @@ export function createEmbeddedProvider({ client, modelStore, modelsDir, getSetti
       };
     },
 
+    /** Whether the active model takes tool definitions: not when the registry flags it functionCalling: false. */
+    async supportsTools() {
+      let id;
+      try {
+        id = modelStore.getActiveModelId();
+      } catch (err) {
+        return toolSupport(false, err?.message ?? String(err));
+      }
+      const model = findModel(modelStore.registry, id);
+      if (!model) return toolSupport(false, `The local model "${id}" isn't in the model list.`);
+      if (model.functionCalling === false) {
+        return toolSupport(false, `The local model "${model.name ?? id}" doesn't support tool calls. Choose another model in Settings → LLM Provider.`);
+      }
+      return toolSupport(true);
+    },
+
     /** Frees the model in the host (e.g. before deleting its file). */
     unload() {
       return client.unload();
@@ -190,10 +211,11 @@ export function createEmbeddedProvider({ client, modelStore, modelsDir, getSetti
      * `modelId` overrides the active model (the local-LLM guard tier's model
      * override, LCLI-004); by default the active model answers.
      *
-     * @param {{messages: {role: string, content: string}[], stream?: boolean, signal?: AbortSignal, format?: 'text'|'json'|object, maxTokens?: number, temperature?: number, modelId?: string}} request
+     * @param {{messages: object[], stream?: boolean, signal?: AbortSignal, format?: 'text'|'json'|object, maxTokens?: number, temperature?: number, modelId?: string, tools?: object[]}} request
      */
-    generate({ messages, stream = true, signal, format, maxTokens, temperature, modelId: requestedModelId } = {}) {
+    generate({ messages, stream = true, signal, format, maxTokens, temperature, modelId: requestedModelId, tools } = {}) {
       return createGenerationStream(async (push) => {
+        const toolDefs = normalizeTools(tools);
         const modelId = typeof requestedModelId === 'string' && requestedModelId ? requestedModelId : modelStore.getActiveModelId();
         const base = { provider: PROVIDER_IDS.EMBEDDED, model: modelId };
         if (signal?.aborted) return { ...base, text: '', cancelled: true, tokenCount: 0 };
@@ -202,14 +224,20 @@ export function createEmbeddedProvider({ client, modelStore, modelsDir, getSetti
         const runtime = { gpu: info.gpu, contextSize: info.contextSize, threads: info.threads };
         if (signal?.aborted) return { ...base, ...runtime, text: '', cancelled: true, tokenCount: 0 };
 
-        const handle = client.generate(messages, { format, maxTokens, temperature, onToken: stream ? push : undefined });
+        const handle = client.generate(messages, {
+          format,
+          maxTokens,
+          temperature,
+          onToken: stream ? push : undefined,
+          ...(toolDefs.length > 0 ? { tools: toolDefs } : {}),
+        });
         const onAbort = () => client.cancel(handle.id);
         signal?.addEventListener('abort', onAbort, { once: true });
         try {
           const result = await handle.result;
           measure(info, messages, result);
           if (!stream && result.text) push(result.text);
-          return { ...base, ...runtime, ...result };
+          return { ...base, ...runtime, ...result, ...(toolDefs.length > 0 ? { toolCalls: Array.isArray(result.toolCalls) ? result.toolCalls : [] } : {}) };
         } finally {
           signal?.removeEventListener('abort', onAbort);
         }

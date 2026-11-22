@@ -4,8 +4,13 @@
 // settings (getOpenRouterConfig) on every call; the key comes from the key
 // store at call time. INTERNAL: construct only via ./internal.js from the
 // guarded send path.
+//
+// Tool calls (TOOLS-006) use the OpenAI-compatible function tools.
+// supportsTools() looks the model up in OpenRouter's model list: it must list
+// 'tools' in its supported_parameters.
 import { PROVIDER_IDS, ProviderError } from '../provider.js';
 import { chatResponseFormat, codeForStatus, createRemoteStreamingClient, parseChatCompletionEvent, REMOTE_ERROR_CODES, scrub } from './remoteClientCore.js';
+import { toOpenAIChatMessages, toOpenAITools, toolSupport } from '../tools.js';
 
 export const OPENROUTER_CHAT_URL = 'https://openrouter.ai/api/v1/chat/completions';
 /** The model list for the model picker (GUARD-005). It carries no code or question, only the key. */
@@ -33,7 +38,7 @@ export function createOpenRouterClient(deps) {
     {
       id: PROVIDER_IDS.OPENROUTER,
       label: 'OpenRouter',
-      buildRequest({ config, key, messages, format, maxTokens, temperature }) {
+      buildRequest({ config, key, messages, format, maxTokens, temperature, tools = [] }) {
         const responseFormat = chatResponseFormat(format);
         const provider = openRouterProviderPreferences(config);
         return {
@@ -46,7 +51,8 @@ export function createOpenRouterClient(deps) {
           },
           body: {
             model: config.model,
-            messages,
+            messages: toOpenAIChatMessages(messages),
+            ...(tools.length > 0 ? { tools: toOpenAITools(tools) } : {}),
             stream: true,
             ...(Number.isFinite(maxTokens) ? { max_tokens: maxTokens } : {}),
             ...(Number.isFinite(temperature) ? { temperature } : {}),
@@ -56,6 +62,16 @@ export function createOpenRouterClient(deps) {
         };
       },
       parseEvent: parseChatCompletionEvent,
+      async supportsTools({ config, keyStore, fetch, signal }) {
+        const { data: models } = await fetchOpenRouterModelData({ keyStore, fetch, signal });
+        const model = models.find((m) => m && typeof m.id === 'string' && m.id.trim() === config.model);
+        if (!model) return toolSupport(false, `OpenRouter doesn't list the model "${config.model}", so tool support can't be checked.`);
+        const params = Array.isArray(model.supported_parameters) ? model.supported_parameters : [];
+        if (!params.includes('tools')) {
+          return toolSupport(false, `The OpenRouter model "${config.model}" doesn't support tool calls. Choose a model with tool support.`);
+        }
+        return toolSupport(true);
+      },
     },
     deps,
   );
@@ -88,7 +104,22 @@ function scrubDeep(value, secret) {
  * @param {AbortSignal} [deps.signal]
  * @param {number} [deps.timeoutMs]
  */
-export async function listOpenRouterModels({ keyStore, fetch: fetchImpl = globalThis.fetch, signal, timeoutMs = OPENROUTER_MODELS_TIMEOUT_MS } = {}) {
+export async function listOpenRouterModels(deps = {}) {
+  const { data, secret } = await fetchOpenRouterModelData(deps);
+  const models = data
+    .filter((m) => m && typeof m.id === 'string' && m.id.trim() !== '')
+    .map((m) => ({
+      id: m.id.trim(),
+      name: typeof m.name === 'string' && m.name.trim() !== '' ? m.name.trim() : m.id.trim(),
+      description: typeof m.description === 'string' ? m.description : '',
+      contextLength: Number.isFinite(m.context_length) ? m.context_length : null,
+      pricing: { promptPerMillion: perMillion(m.pricing?.prompt), completionPerMillion: perMillion(m.pricing?.completion) },
+    }));
+  return scrubDeep(models, secret);
+}
+
+/** OpenRouter's raw model list (body.data) and the key it was fetched with. Throws a ProviderError with the key scrubbed. */
+async function fetchOpenRouterModelData({ keyStore, fetch: fetchImpl = globalThis.fetch, signal, timeoutMs = OPENROUTER_MODELS_TIMEOUT_MS } = {}) {
   if (!keyStore || typeof keyStore.getKey !== 'function') throw new TypeError('listOpenRouterModels needs the API key store');
   if (typeof fetchImpl !== 'function') throw new TypeError('listOpenRouterModels needs fetch');
   const provider = PROVIDER_IDS.OPENROUTER;
@@ -126,14 +157,5 @@ export async function listOpenRouterModels({ keyStore, fetch: fetchImpl = global
   if (!body || !Array.isArray(body.data)) {
     throw new ProviderError('OpenRouter sent an unreadable model list.', { code: REMOTE_ERROR_CODES.BAD_RESPONSE, provider });
   }
-  const models = body.data
-    .filter((m) => m && typeof m.id === 'string' && m.id.trim() !== '')
-    .map((m) => ({
-      id: m.id.trim(),
-      name: typeof m.name === 'string' && m.name.trim() !== '' ? m.name.trim() : m.id.trim(),
-      description: typeof m.description === 'string' ? m.description : '',
-      contextLength: Number.isFinite(m.context_length) ? m.context_length : null,
-      pricing: { promptPerMillion: perMillion(m.pricing?.prompt), completionPerMillion: perMillion(m.pricing?.completion) },
-    }));
-  return scrubDeep(models, secret);
+  return { data: body.data, secret };
 }

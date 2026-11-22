@@ -10,6 +10,9 @@
 //                    with `dimensions`). Optional; an empty list when absent.
 // Ids, URLs and file names are unique across both lists, and both are on the
 // download allow-list: findModel / findModelByUrl search both.
+//
+// A chat model may set `functionCalling: false` when it can't call tools
+// reliably; the Embedded provider then reports tools unsupported (TOOLS-006).
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -136,6 +139,7 @@ export function validateRegistry(json, { allowInsecureHttp = false, requireHuggi
     if (!isPositiveInt(model.contextLength)) errors.push(`${at}.contextLength must be a positive integer`);
 
     if (model.default !== undefined && typeof model.default !== 'boolean') errors.push(`${at}.default must be a boolean`);
+    if (model.functionCalling !== undefined && typeof model.functionCalling !== 'boolean') errors.push(`${at}.functionCalling must be a boolean`);
 
     if (kind === MODEL_KIND.CHAT) {
       if (model.kind !== undefined && model.kind !== MODEL_KIND.CHAT) errors.push(`${at}.kind must be 'chat' (embedding models go in embeddingModels)`);

@@ -19,6 +19,12 @@
 //   llama.cpp (ASK-001).
 // - Context size and threads come from free RAM and physical cores
 //   (runtimeConfig.js).
+// - Tool calls (epic 36 TOOLS-006): a generate with `tools` runs
+//   LlamaChat.generateResponse with them as node-llama-cpp `functions`
+//   without handlers, so the model's calls stop the generation and come back
+//   in the result as toolCalls [{ id, name, arguments }] for the caller to
+//   run. Tool results in the messages become functionCall items on the model
+//   turn (toLlamaToolHistory). Without tools, LlamaChatSession runs as before.
 // - Cancel aborts through the AbortSignal. node-llama-cpp 3.22.3 rejects an
 //   aborted prompt with an AbortError even with stopOnAbortSignal, which is
 //   treated as a clean cancel (ASK-001). A Stop during prompt processing is
@@ -91,6 +97,81 @@ export function toChatHistory(messages) {
     return { type: 'model', response: [m.content] };
   });
   return { history, prompt: last.content };
+}
+
+/** Validates generate's `tools` as [{ name, description, parameters }]; [] when absent. */
+export function toToolDefinitions(tools) {
+  if (tools === undefined || tools === null) return [];
+  if (!Array.isArray(tools) || tools.some((t) => !t || typeof t.name !== 'string' || t.name === '')) {
+    throw new HostError(INFERENCE_ERROR.BAD_REQUEST, 'tools must be an array of { name, description, parameters }');
+  }
+  return tools;
+}
+
+/** Tool definitions as node-llama-cpp ChatModelFunctions: no handlers, the caller runs the tools. */
+export function toLlamaFunctions(tools) {
+  return Object.fromEntries(
+    tools.map((t) => [
+      t.name,
+      { description: typeof t.description === 'string' ? t.description : '', params: t.parameters ?? { type: 'object', properties: {} } },
+    ]),
+  );
+}
+
+const resultText = (content) => (typeof content === 'string' ? content : JSON.stringify(content ?? null));
+
+/**
+ * Splits chat messages with tool turns into node-llama-cpp chat history for
+ * LlamaChat.generateResponse: an assistant turn's toolCalls, with the
+ * matching { role: 'tool' } results, become functionCall items on that model
+ * turn. The history ends with the last user message, or with the model turn
+ * whose tool results the model now continues from.
+ */
+export function toLlamaToolHistory(messages, tools = []) {
+  if (!Array.isArray(messages) || messages.length === 0) {
+    throw new HostError(INFERENCE_ERROR.BAD_REQUEST, 'generate needs a non-empty messages array');
+  }
+  const descriptions = new Map(tools.map((t) => [t.name, t.description]));
+  const history = [];
+  /** The model turn whose tool calls wait for results. */
+  let pending = null;
+  for (const m of messages) {
+    if (m?.role === 'tool') {
+      const call = pending?.calls.get(m.toolCallId);
+      if (!call) throw new HostError(INFERENCE_ERROR.BAD_REQUEST, `the tool result ${JSON.stringify(m.toolCallId)} answers no tool call`);
+      pending.calls.delete(m.toolCallId);
+      const description = descriptions.get(call.name);
+      pending.item.response.push({
+        type: 'functionCall',
+        name: call.name,
+        ...(typeof description === 'string' ? { description } : {}),
+        params: call.arguments ?? {},
+        result: resultText(m.content),
+        ...(pending.first ? { startsNewChunk: true } : {}),
+      });
+      pending.first = false;
+      continue;
+    }
+    if (!m || !ROLES.has(m.role) || typeof m.content !== 'string') {
+      throw new HostError(INFERENCE_ERROR.BAD_REQUEST, 'each message needs a role (system, user, assistant or tool) and string content');
+    }
+    pending = null;
+    if (m.role === 'system') history.push({ type: 'system', text: m.content });
+    else if (m.role === 'user') history.push({ type: 'user', text: m.content });
+    else {
+      const item = { type: 'model', response: m.content !== '' ? [m.content] : [] };
+      history.push(item);
+      if (Array.isArray(m.toolCalls) && m.toolCalls.length > 0) {
+        pending = { item, calls: new Map(m.toolCalls.map((c) => [c?.id, c])), first: true };
+      }
+    }
+  }
+  const last = history[history.length - 1];
+  const endsOnToolResult = last?.type === 'model' && last.response.some((r) => r?.type === 'functionCall');
+  if (last?.type !== 'user' && !endsOnToolResult) {
+    throw new HostError(INFERENCE_ERROR.BAD_REQUEST, 'the last message must be from the user or a tool result');
+  }
+  return history;
 }
 
 const defaultSystem = {
@@ -287,8 +368,13 @@ export function attachHost(port, { loadLlamaModule = () => import('node-llama-cp
   async function runGenerate(msg) {
     const { id } = msg;
     let parsed;
+    let tools;
     try {
-      parsed = toChatHistory(msg.messages);
+      tools = toToolDefinitions(msg.tools);
+      if (tools.length > 0 && msg.format != null && msg.format !== 'text') {
+        throw new HostError(INFERENCE_ERROR.BAD_REQUEST, 'generate takes tools or a format, not both');
+      }
+      parsed = tools.length > 0 ? { history: toLlamaToolHistory(msg.messages, tools) } : toChatHistory(msg.messages);
     } catch (err) {
       fail(id, INFERENCE_OP.GENERATE, err.code ?? INFERENCE_ERROR.BAD_REQUEST, errorMessage(err));
       return;
@@ -310,36 +396,47 @@ export function attachHost(port, { loadLlamaModule = () => import('node-llama-cp
     let text = '';
     let tokenCount = 0;
     let firstTokenMs = null;
+    let toolCalls = null;
     const t0 = performance.now();
+    const promptOptions = {
+      maxTokens: Number.isFinite(msg.maxTokens) && msg.maxTokens > 0 ? msg.maxTokens : DEFAULT_MAX_TOKENS,
+      temperature: Number.isFinite(msg.temperature) ? msg.temperature : 0,
+      signal: controller.signal,
+      stopOnAbortSignal: true,
+      onTextChunk(chunk) {
+        if (controller.signal.aborted || !chunk) return;
+        firstTokenMs ??= Math.round(performance.now() - t0);
+        text += chunk;
+        tokenCount += 1;
+        post({ type: INFERENCE_MSG.TOKEN, id, text: chunk });
+      },
+    };
+    const ignoreAbort = (err) => {
+      if (controller.signal.aborted || isAbortError(err)) return null;
+      throw err;
+    };
     try {
-      const grammar = await grammarFor(msg.format);
-      session = new mod.LlamaChatSession({ contextSequence: current.sequence });
-      session.setChatHistory(parsed.history);
-      await session
-        .prompt(parsed.prompt, {
-          maxTokens: Number.isFinite(msg.maxTokens) && msg.maxTokens > 0 ? msg.maxTokens : DEFAULT_MAX_TOKENS,
-          temperature: Number.isFinite(msg.temperature) ? msg.temperature : 0,
-          ...(grammar ? { grammar } : {}),
-          signal: controller.signal,
-          stopOnAbortSignal: true,
-          onTextChunk(chunk) {
-            if (controller.signal.aborted || !chunk) return;
-            firstTokenMs ??= Math.round(performance.now() - t0);
-            text += chunk;
-            tokenCount += 1;
-            post({ type: INFERENCE_MSG.TOKEN, id, text: chunk });
-          },
-        })
-        .catch((err) => {
-          if (controller.signal.aborted || isAbortError(err)) return;
-          throw err;
-        });
+      if (tools.length > 0) {
+        // LlamaChat rather than LlamaChatSession: the session would run function handlers itself.
+        session = new mod.LlamaChat({ contextSequence: current.sequence, autoDisposeSequence: false });
+        const response = await session
+          .generateResponse(parsed.history, { ...promptOptions, functions: toLlamaFunctions(tools) })
+          .catch(ignoreAbort);
+        const calls = Array.isArray(response?.functionCalls) && !controller.signal.aborted ? response.functionCalls : [];
+        toolCalls = calls.map((c, i) => ({ id: `${id}-call-${i + 1}`, name: c.functionName, arguments: c.params ?? {} }));
+      } else {
+        const grammar = await grammarFor(msg.format);
+        session = new mod.LlamaChatSession({ contextSequence: current.sequence });
+        session.setChatHistory(parsed.history);
+        await session.prompt(parsed.prompt, { ...promptOptions, ...(grammar ? { grammar } : {}) }).catch(ignoreAbort);
+      }
       reply(id, INFERENCE_OP.GENERATE, {
         text,
         cancelled: controller.signal.aborted,
         tokenCount,
         firstTokenMs,
         durationMs: Math.round(performance.now() - t0),
+        ...(toolCalls ? { toolCalls } : {}),
       });
     } catch (err) {
       const message = errorMessage(err);

@@ -196,6 +196,12 @@ function guardedProvider({ client, db, guardSettings, requestKind, confirm, askB
   const provider = {
     describe: describeClient,
 
+    /** The wrapped client's tool support (TOOLS-006); the check sends no code or question. */
+    async supportsTools(opts) {
+      if (typeof client.supportsTools !== 'function') return { supported: false, reason: 'This provider does not support tool calls.' };
+      return client.supportsTools(opts);
+    },
+
     generate({ messages, stream = true, signal, ...rest } = {}) {
       return createGenerationStream(async (push) => {
         const description = client.describe();

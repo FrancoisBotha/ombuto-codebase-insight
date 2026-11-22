@@ -1,6 +1,6 @@
 // The AI provider interface (epic 10 ASK-003). Every provider (Embedded now,
 // Ollama in ASK-004, the remote providers in Epic 11, the CLI providers in
-// Epic 13) is a thin object with two methods. We don't use LangChain model
+// Epic 13) is a thin object with these methods. We don't use LangChain model
 // wrappers; the Ask graph (ASK-006) talks to this interface only.
 //
 //   generate({ messages, stream = true, signal, format, maxTokens, temperature })
@@ -13,6 +13,14 @@
 //   → a GenerationStream: an async iterator of token strings, plus
 //     `result`, a promise for { text, cancelled, provider, model, ... }.
 //     A failure rejects both the iterator and `result`.
+//
+//   Tool calls (epic 36 TOOLS-006, FR-203; details in ./tools.js):
+//     generate({ ..., tools }) also takes tool definitions
+//     [{ name, description, parameters }]; the result then carries
+//     toolCalls: [{ id, name, arguments }] next to the text. Messages may
+//     include assistant turns with toolCalls and { role: 'tool' } results.
+//     supportsTools() → Promise<{ supported, reason }> says whether the
+//     active provider and model take tools, and why not.
 //
 //   describe() → { provider, model, badge, remote? }
 //     provider  a PROVIDER_IDS value, stored as ai_answer.provider

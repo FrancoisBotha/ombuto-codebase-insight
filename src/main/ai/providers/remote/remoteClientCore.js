@@ -11,7 +11,13 @@
 // describe(), results or errors: every message built from server or network
 // text is scrubbed of it, and network causes are replaced with scrubbed
 // copies. Nothing here logs.
+//
+// Tool calls (TOOLS-006, FR-203): generate({ tools }) passes the normalised
+// definitions to the client's buildRequest, the stream parser collects tool
+// calls into acc.toolCalls, and the result then carries toolCalls.
+// supportsTools() needs a selected model, then asks the client's own check.
 import { createGenerationStream, PROVIDER_BADGES, ProviderError } from '../provider.js';
+import { createToolCallAccumulator, normalizeTools, toolSupport } from '../tools.js';
 
 /** ProviderError codes the remote clients use. */
 export const REMOTE_ERROR_CODES = Object.freeze({
@@ -197,6 +203,12 @@ export function parseChatCompletionEvent({ data }, acc, ctx) {
   const choice = Array.isArray(chunk?.choices) ? chunk.choices[0] : undefined;
   const token = choice?.delta?.content;
   if (typeof token === 'string' && token !== '') acc.emit(token);
+  const toolDeltas = choice?.delta?.tool_calls;
+  if (Array.isArray(toolDeltas)) {
+    for (const d of toolDeltas) {
+      acc.toolCalls.add(d?.index, { id: d?.id, name: d?.function?.name, argumentsText: d?.function?.arguments });
+    }
+  }
   if (choice?.finish_reason) acc.doneReason = choice.finish_reason;
   if (chunk?.usage) {
     if (Number.isFinite(chunk.usage.completion_tokens)) acc.tokenCount = chunk.usage.completion_tokens;
@@ -211,8 +223,11 @@ export function parseChatCompletionEvent({ data }, acc, ctx) {
  * @param {object} spec
  * @param {string} spec.id           PROVIDER_IDS value; also the key store provider name
  * @param {string} spec.label        human name for messages, e.g. 'OpenRouter'
- * @param {(req: {config: object, key: string, messages: object[], format?: unknown, maxTokens?: number, temperature?: number}) => {url: string, headers: object, body: object}} spec.buildRequest
+ * @param {(req: {config: object, key: string, messages: object[], format?: unknown, maxTokens?: number, temperature?: number, tools: object[]}) => {url: string, headers: object, body: object}} spec.buildRequest
+ *   tools: the normalised definitions ([] when none; then the request must be as without tools)
  * @param {(event: {event: string, data: string}, acc: object, ctx: object) => boolean|void} spec.parseEvent  returns true at end of stream
+ * @param {(req: {config: object, keyStore: object, fetch: typeof fetch, signal?: AbortSignal}) => Promise<{supported: boolean, reason: string|null}>} [spec.supportsTools]
+ *   the client's tool-support check for a selected model (default: supported)
  * @param {object} deps
  * @param {{getKey: (provider: string) => string|null}} deps.keyStore  the GUARD-002 key store
  * @param {() => {model: string}} [deps.getConfig]  read on every call (e.g. the provider settings store)
@@ -220,7 +235,7 @@ export function parseChatCompletionEvent({ data }, acc, ctx) {
  * @param {typeof fetch} [deps.fetch]
  */
 export function createRemoteStreamingClient(spec, { keyStore, getConfig, config, fetch: fetchImpl = globalThis.fetch } = {}) {
-  const { id, label, buildRequest, parseEvent } = spec;
+  const { id, label, buildRequest, parseEvent, supportsTools: checkTools } = spec;
   if (!keyStore || typeof keyStore.getKey !== 'function') throw new TypeError(`The ${label} client needs the API key store`);
   if (typeof fetchImpl !== 'function') throw new TypeError(`The ${label} client needs fetch`);
   if (getConfig !== undefined && typeof getConfig !== 'function') throw new TypeError('getConfig must be a function');
@@ -234,17 +249,37 @@ export function createRemoteStreamingClient(spec, { keyStore, getConfig, config,
       return { provider: id, model: readConfig().model, badge: PROVIDER_BADGES[id], remote: true };
     },
 
+    /** Whether the selected model takes tool definitions (TOOLS-006). Never throws. */
+    async supportsTools({ signal } = {}) {
+      const cfg = readConfig();
+      if (!cfg.model) return toolSupport(false, `No ${label} model is selected. Choose one in Settings → LLM Provider.`);
+      if (typeof checkTools !== 'function') return toolSupport(true);
+      try {
+        return await checkTools({ config: cfg, keyStore, fetch: fetchImpl, signal });
+      } catch (err) {
+        let secret = null;
+        try {
+          secret = keyStore.getKey(id);
+        } catch {
+          // nothing to scrub with
+        }
+        return toolSupport(false, scrub(err?.message ?? String(err), secret));
+      }
+    },
+
     /**
      * Always streams over HTTP; with stream: false the whole answer is yielded once at the end.
-     * @param {{messages: {role: string, content: string}[], stream?: boolean, signal?: AbortSignal, format?: 'text'|'json'|object, maxTokens?: number, temperature?: number}} request
+     * @param {{messages: object[], stream?: boolean, signal?: AbortSignal, format?: 'text'|'json'|object, maxTokens?: number, temperature?: number, tools?: object[]}} request
      */
-    generate({ messages, stream = true, signal, format, maxTokens, temperature } = {}) {
+    generate({ messages, stream = true, signal, format, maxTokens, temperature, tools } = {}) {
       return createGenerationStream(async (push) => {
         const cfg = readConfig();
         const base = { provider: id, model: cfg.model };
+        const toolDefs = normalizeTools(tools);
         const acc = {
           text: '',
           chunks: 0,
+          toolCalls: createToolCallAccumulator(),
           emit(token) {
             acc.text += token;
             acc.chunks += 1;
@@ -262,7 +297,7 @@ export function createRemoteStreamingClient(spec, { keyStore, getConfig, config,
           throw new ProviderError(`No ${label} API key is set. Add one in Settings → LLM Provider.`, { code: C.NO_API_KEY, provider: id });
         }
         const ctx = { provider: id, label, secret: key };
-        const req = buildRequest({ config: cfg, key, messages, format, maxTokens, temperature });
+        const req = buildRequest({ config: cfg, key, messages, format, maxTokens, temperature, tools: toolDefs });
 
         let response;
         try {
@@ -291,6 +326,7 @@ export function createRemoteStreamingClient(spec, { keyStore, getConfig, config,
           tokenCount: Number.isFinite(acc.tokenCount) ? acc.tokenCount : acc.chunks,
           ...(Number.isFinite(acc.promptTokenCount) ? { promptTokenCount: acc.promptTokenCount } : {}),
           ...(acc.doneReason ? { doneReason: acc.doneReason } : {}),
+          ...(toolDefs.length > 0 ? { toolCalls: acc.toolCalls.list() } : {}),
         };
       });
     },
