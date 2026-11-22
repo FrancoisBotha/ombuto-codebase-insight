@@ -208,20 +208,42 @@ CREATE INDEX ix_raw_call_callee ON raw_call(callee_name);
 -- Django URLconf (path() / re_path(), include() of lists in the same file;
 -- class-based views as one row per HTTP method handler, or ALL with handler
 -- text Cls.dispatch when the class is elsewhere) and Koa (@koa/router /
--- koa-router, prefix option and nested routers). Rules per framework in
+-- koa-router, prefix option and nested routers). RAILS-003 adds Rails
+-- (framework rails): the config/routes.rb of each Rails app root that
+-- Extract files detects in the commit (epic 31 §3), with the scope paths
+-- applied; handler_text is controller#action with the controller module
+-- applied (`admin/users#index`) and handler_symbol_id is always NULL (the
+-- action is in another file). Rules per framework in
 -- src/worker/parse/routes/.
 CREATE TABLE raw_route (
     id              INTEGER PRIMARY KEY,
     blob_sha        TEXT NOT NULL REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,
-    framework       TEXT NOT NULL,          -- express | fastify | nestjs | koa | spring | aspnetcore | fastapi | flask | django | nethttp | gin | axum
+    framework       TEXT NOT NULL,          -- express | fastify | nestjs | koa | spring | aspnetcore | fastapi | flask | django | nethttp | gin | axum | rails
     method          TEXT NOT NULL,          -- GET | POST | PUT | DELETE | PATCH | OPTIONS | HEAD | ALL
     path            TEXT NOT NULL,          -- full path with prefixes applied, leading slash, no trailing slash (`/api/users/:id`)
     handler_symbol_id INTEGER REFERENCES raw_symbol(id) ON DELETE SET NULL,  -- NULL = inline or not declared in this blob
-    handler_text    TEXT NOT NULL,          -- source text as written (`listUsers`, `UsersController.findOne`, an inline arrow), capped
+    handler_text    TEXT NOT NULL,          -- source text as written (`listUsers`, `UsersController.findOne`, an inline arrow), capped; rails: `admin/users#index`
     line            INTEGER NOT NULL        -- line of the method call or method decorator
 );
 CREATE INDEX ix_raw_route_blob ON raw_route(blob_sha);
 CREATE INDEX ix_raw_route_handler ON raw_route(handler_symbol_id);
+
+-- Route declarations a rule skipped because they are dynamic (RAILS-003,
+-- epic 31 §3 and NFR-062), one row per skipped route call, so Indexing can
+-- show "N routes (M skipped as dynamic)". Rails only so far
+-- (src/worker/parse/routes/rails.js): a route call under a loop (.each /
+-- .times / for ...), under a conditional (if / unless / case / ?:, such as an
+-- ENV check), with a computed path, handler or scope value (variable), or a
+-- static call the rule cannot read (unreadable).
+CREATE TABLE raw_route_skip (
+    id              INTEGER PRIMARY KEY,
+    blob_sha        TEXT NOT NULL REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,
+    framework       TEXT NOT NULL,          -- rails
+    reason          TEXT NOT NULL,          -- loop | conditional | variable | unreadable
+    line            INTEGER NOT NULL,       -- line of the skipped route call
+    text            TEXT NOT NULL           -- first line of the call as written, capped
+);
+CREATE INDEX ix_raw_route_skip_blob ON raw_route_skip(blob_sha);
 
 -- Entry points a blob declares other than HTTP routes (FLOW-001, epic 27
 -- FR-167; HTTP routes stay in raw_route). FLOW-001 records program mains
@@ -698,6 +720,26 @@ CREATE TABLE metric_import_edge (
     PRIMARY KEY (commit_sha, from_path, to_path)
 );
 CREATE INDEX ix_metric_import_edge_to ON metric_import_edge(commit_sha, to_path);
+
+-- The per-commit Rails detection record (RAILS-003, epic 31 §6 and §7), one
+-- row per Rails app root detected in the commit's tree
+-- (src/worker/transform/imports/railsApps.js), for the Indexing note "Rails
+-- app detected at <root> · N routes (M skipped as dynamic) · K constants
+-- unresolved". Chosen over pipeline_run details so it is kept per snapshot
+-- and is queryable like the other metric_* rows. Routes and skips are the
+-- raw_route (framework rails) and raw_route_skip rows of the app's routes
+-- files; constant counts are the Zeitwerk resolver's (RAILS-002). Written by
+-- Transform, replaced wholesale per commit.
+CREATE TABLE metric_rails_app (
+    commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
+    app_root        TEXT NOT NULL,          -- folder of the app, '' = repo root
+    detected_via    TEXT NOT NULL,          -- JSON array of gemfile_lock | application_rb
+    route_count     INTEGER NOT NULL,       -- rails raw_route rows of the app's routes files
+    skipped_route_count INTEGER NOT NULL,   -- rails raw_route_skip rows of the app's routes files
+    resolved_constant_count INTEGER NOT NULL,   -- in-app constant references resolved to a file
+    unresolved_constant_count INTEGER NOT NULL, -- constant references left unresolved (gems, stdlib, non-default Zeitwerk setups)
+    PRIMARY KEY (commit_sha, app_root)
+);
 
 -- Folder-level modules of the module graph. A module is the folder made of a
 -- file's first MODULE_DEPTH (2) folders (src/worker/transform/modules.js), so

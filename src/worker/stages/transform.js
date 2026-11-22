@@ -38,7 +38,9 @@
 //      Zeitwerk naming inside detected Rails apps (RAILS-002,
 //      src/worker/transform/imports/rubyConstants.js); their per-app resolved
 //      and unresolved counts go out as `stats.rails` when the commit has a
-//      Rails app. With those edges it then fills
+//      Rails app, and with the app's rails raw_route / raw_route_skip counts
+//      make up metric_rails_app, one row per detected app root (RAILS-003,
+//      src/worker/transform/railsAppRecord.js). With those edges it then fills
 //      metric_file.has_test: 1 when a test file maps to the source file by
 //      naming convention or imports it, 0 otherwise, NULL for test, non-code,
 //      generated and vendored files (src/worker/transform/testMapping.js,
@@ -188,6 +190,7 @@ import { MIN_INFERRED_TRANSITIONS, loadStateMachines } from '../transform/stateM
 import { loadRouteDocs } from '../transform/routeDocs.js';
 import { loadEntryPoints } from '../transform/entryPoints.js';
 import { loadFlowReach } from '../transform/flowReach.js';
+import { loadRailsApps } from '../transform/railsAppRecord.js';
 
 const NO_HISTORY = Object.freeze({ churnCommits: null, churnLines: null, firstCommitAt: null, lastCommitAt: null });
 const NO_OWNERSHIP = Object.freeze({ owners: [], authorCount: null, busFactor: null, topOwnerId: null, topOwnerShare: null });
@@ -518,6 +521,15 @@ export function transformCommit(ctx) {
     rows++;
   }
   progress({ done: total, total, unit: 'files', message: `Resolved ${edges.length} import edges` });
+
+  // 5a. metric_rails_app, replaced wholesale: the per-commit Rails detection record.
+  const railsApps = loadRailsApps(db, {
+    commitSha,
+    paths: q.treePaths.pluck().all(commitSha),
+    readText: (p) => q.textAt.pluck().get(commitSha, p) ?? null,
+    constantStats: importDetails?.rails ?? [],
+  });
+  rows += railsApps.length;
 
   // 5b. metric_file.has_test from test naming conventions and test imports.
   const hasTest = mapTestsToSources({

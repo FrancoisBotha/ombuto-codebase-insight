@@ -87,7 +87,7 @@ import { EXTRACTORS } from './languages/index.js';
 import { IMPORT_EXTRACTORS } from './imports/index.js';
 import { fingerprintTokens, scanTokens } from './fingerprints.js';
 import { todosFromComments } from './todos.js';
-import { extractRoutes } from './routes/index.js';
+import { extractRoutesWithSkips } from './routes/index.js';
 import { extractStateMachines } from './stateMachines/index.js';
 import { extractStatusAssignments } from './statusAssignments/index.js';
 import { extractEntryPoints } from './entryPoints/index.js';
@@ -412,7 +412,9 @@ function attachSyntheticCallers(entryPoints, symbols, spec) {
  * program-main, scheduled job and message consumer entry points (FLOW-001,
  * FR-167; FLOW-008, FR-171; src/worker/parse/entryPoints/), with
  * handlerSymbolIndex pointing into `symbols`. Rules that go by file
- * name read `paths` (the blob's paths). An entry point whose handler is
+ * name read `paths` (the blob's paths). Rails routes (RAILS-003) are read only
+ * from the config/routes.rb of a `railsAppRoots` root, and the dynamic routes
+ * they skip come back as `routeSkips`. An entry point whose handler is
  * top-level code may come with a synthetic `__main__` caller symbol,
  * appended after the declared symbols (see attachSyntheticCallers).
  * Extract files uses this; extractSource below is the symbols-only view.
@@ -423,6 +425,7 @@ function attachSyntheticCallers(entryPoints, symbols, spec) {
  * @param {string|null} args.language   raw_blob.language
  * @param {string} args.text
  * @param {string[]} [args.paths]   the blob's paths (for rules that go by file name)
+ * @param {string[]} [args.railsAppRoots]   the commit's detected Rails app roots ('' = repo root)
  * @param {import('./grammarLoader.js').GrammarRegistry} [args.grammars]
  * @param {Record<string, object>} [args.extractors]
  * @param {Record<string, (root: import('web-tree-sitter').Node) => Array<object>>} [args.importExtractors]
@@ -432,6 +435,7 @@ function attachSyntheticCallers(entryPoints, symbols, spec) {
  *            fingerprints: Array<{hash: number, startLine: number, endLine: number}>,
  *            todos: Array<{line: number, tag: string, text: string}>,
  *            routes: Array<{framework: string, method: string, path: string, handlerSymbolIndex: number|null, handlerText: string, line: number}>,
+ *            routeSkips: Array<{framework: string, reason: string, line: number, text: string}>,
  *            stateMachines: Array<{kind: string, name: string, initialState: string|null, states: string[], line: number,
  *                                  transitions: Array<{event: string, source: string, target: string|null, line: number}>}>,
  *            statusAssignments: Array<{enumName: string|null, field: string, guardValues: string[], assignedValue: string,
@@ -442,12 +446,23 @@ export function parseSource({
   language,
   text,
   paths = [],
+  railsAppRoots = [],
   grammars = defaultGrammars(),
   extractors = EXTRACTORS,
   importExtractors = IMPORT_EXTRACTORS,
   quality = true,
 }) {
-  const empty = { symbols: [], imports: [], fingerprints: [], todos: [], routes: [], stateMachines: [], statusAssignments: [], entryPoints: [] };
+  const empty = {
+    symbols: [],
+    imports: [],
+    fingerprints: [],
+    todos: [],
+    routes: [],
+    routeSkips: [],
+    stateMachines: [],
+    statusAssignments: [],
+    entryPoints: [],
+  };
   const spec = language ? extractors[language] : null;
   if (!spec) return { status: 'skipped', error: null, ...empty };
   const { error } = grammars.get(language);
@@ -466,7 +481,7 @@ export function parseSource({
     const symbols = extractFromTree(root, spec);
     const extractImports = importExtractors[language];
     const imports = extractImports ? extractImports(root) : [];
-    const routes = extractRoutes({ language, root, imports, symbols });
+    const { routes, skipped: routeSkips } = extractRoutesWithSkips({ language, root, imports, symbols, paths, railsAppRoots });
     const stateMachines = extractStateMachines({ language, root, imports });
     const statusAssignments = extractStatusAssignments({ language, root });
     // After routes, so the synthetic caller symbols it may append come last and no route index moves.
@@ -478,7 +493,7 @@ export function parseSource({
       fingerprints = fingerprintTokens(scan.tokens);
       todos = todosFromComments(scan.comments);
     }
-    return { status: 'parsed', error: null, symbols, imports, fingerprints, todos, routes, stateMachines, statusAssignments, entryPoints };
+    return { status: 'parsed', error: null, symbols, imports, fingerprints, todos, routes, routeSkips, stateMachines, statusAssignments, entryPoints };
   } catch (err) {
     return { status: 'error', error: errorMessage(err), ...empty };
   } finally {

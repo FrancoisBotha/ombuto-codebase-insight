@@ -38,6 +38,14 @@
 //      owns their calls in raw_call. A package.json blob (outside
 //      node_modules, not generated or vendored) gets one raw_entry_point row
 //      per file its main, bin and exports name (and the Electron main entry).
+//      Rails routes (RAILS-003, epic 31 §3): before parsing, the commit's Rails
+//      app roots are detected from its Gemfile.lock and config/application.rb
+//      files (src/worker/transform/imports/railsApps.js; read only when a
+//      config/routes.rb blob is to be parsed), and the config/routes.rb of
+//      each root is parsed into raw_route (framework rails), with the dynamic
+//      routes it skips in raw_route_skip (src/worker/parse/routes/rails.js).
+//      Rows are per blob, so a routes.rb blob already stored from another
+//      commit keeps the rows it was parsed with.
 //      parse_status becomes `parsed`,
 //      `skipped` (binary, generated, or no extractor for the language) or
 //      `error` (grammar unavailable, syntax error, or the extractor threw)
@@ -122,6 +130,7 @@ import { extractSqlDdl } from '../parse/sqlDdl.js';
 import { extractInfra } from '../parse/infra.js';
 import { OPENAPI_MAX_BYTES, extractOpenApi } from '../parse/openapi.js';
 import { extractPackageJsonEntryPoints, extractGemspecEntryPoints } from '../parse/entryPoints/index.js';
+import { detectRailsApps } from '../transform/imports/railsApps.js';
 
 const RUBY_SHEBANG = /^#!.*\bruby\b/;
 
@@ -130,6 +139,16 @@ function shebangLanguage(content) {
   if (content.length < 2 || content[0] !== 0x23 || content[1] !== 0x21) return null;
   const head = content.subarray(0, 256).toString('utf8').split('\n')[0];
   return RUBY_SHEBANG.test(head) ? 'ruby' : null;
+}
+
+/** A config/routes.rb path (a Rails routes file when it sits in a detected app root). */
+function isRoutesRb(path) {
+  return path === 'config/routes.rb' || path.endsWith('/config/routes.rb');
+}
+
+/** Files Rails app detection reads (src/worker/transform/imports/railsApps.js). */
+function isRailsMarker(path) {
+  return path === 'Gemfile.lock' || path.endsWith('/Gemfile.lock') || path === 'config/application.rb' || path.endsWith('/config/application.rb');
 }
 
 /** Summed blob size per `cat-file --batch` call. Bounds memory on large repos. */
@@ -247,11 +266,24 @@ export function planBatches(blobs, budgetBytes = DEFAULT_BATCH_BYTES) {
  *
  * @returns {{status: 'parsed'|'skipped'|'error', error: string|null, symbols: Array<object>, imports: Array<object>}}
  */
-function parseBlob({ text, language, paths, isBinary, isGenerated: isGen, quality }, { grammars, extractors, importExtractors }) {
-  const empty = { symbols: [], imports: [], fingerprints: [], todos: [], routes: [], stateMachines: [], statusAssignments: [], entryPoints: [] };
+function parseBlob(
+  { text, language, paths, isBinary, isGenerated: isGen, quality, railsAppRoots },
+  { grammars, extractors, importExtractors },
+) {
+  const empty = {
+    symbols: [],
+    imports: [],
+    fingerprints: [],
+    todos: [],
+    routes: [],
+    routeSkips: [],
+    stateMachines: [],
+    statusAssignments: [],
+    entryPoints: [],
+  };
   if (isBinary || isGen || !language) return { status: 'skipped', error: null, ...empty };
   try {
-    return parseSource({ language, text, paths, grammars, extractors, importExtractors, quality });
+    return parseSource({ language, text, paths, railsAppRoots, grammars, extractors, importExtractors, quality });
   } catch (err) {
     // parseSource catches its own errors; this guards against a broken injected dependency.
     return { status: 'error', error: err instanceof Error ? err.message : String(err), ...empty };
@@ -327,6 +359,11 @@ export function runExtractFiles(ctx, deps = {}) {
     insertRoute: db.prepare(`
       INSERT INTO raw_route (blob_sha, framework, method, path, handler_symbol_id, handler_text, line)
       VALUES (@blobSha, @framework, @method, @path, @handlerSymbolId, @handlerText, @line)`),
+    // Skipped dynamic routes are replaced wholesale per blob, like routes.
+    deleteRouteSkips: db.prepare('DELETE FROM raw_route_skip WHERE blob_sha = ?'),
+    insertRouteSkip: db.prepare(`
+      INSERT INTO raw_route_skip (blob_sha, framework, reason, line, text)
+      VALUES (@blobSha, @framework, @reason, @line, @text)`),
     // Entry points go with the blob's symbols too (their handler symbol is replaced with them).
     deleteEntryPoints: db.prepare('DELETE FROM raw_entry_point WHERE blob_sha = ?'),
     insertEntryPoint: db.prepare(`
@@ -392,6 +429,7 @@ export function runExtractFiles(ctx, deps = {}) {
         + (SELECT count(*) FROM raw_type_ref WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_call WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_route WHERE blob_sha = @sha)
+        + (SELECT count(*) FROM raw_route_skip WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_entry_point WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_state_machine WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_state_transition WHERE blob_sha = @sha)
@@ -405,6 +443,30 @@ export function runExtractFiles(ctx, deps = {}) {
         + (SELECT count(*) FROM raw_openapi_file WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_openapi_operation WHERE blob_sha = @sha) AS n
       FROM raw_blob WHERE blob_sha = @sha`),
+  };
+
+  /** Replaces a blob's skipped dynamic routes and returns the row count. */
+  const writeRouteSkips = (blobSha, skips) => {
+    q.deleteRouteSkips.run(blobSha);
+    for (const s of skips) q.insertRouteSkip.run({ blobSha, framework: s.framework, reason: s.reason, line: s.line, text: s.text });
+    return skips.length;
+  };
+
+  /**
+   * Rails app roots of the commit's tree, from the text of its Gemfile.lock and
+   * config/application.rb blobs (cat-file batches within the size budget).
+   */
+  const detectRailsAppRoots = (paths, markers) => {
+    const texts = new Map();
+    const unique = [...new Map(markers.map((e) => [e.sha, { sha: e.sha, size: e.size ?? 0 }])).values()];
+    for (const batch of planBatches(unique, batchBytes)) {
+      const input = `${batch.map((b) => b.sha).join('\n')}\n`;
+      const maxBuffer = batch.reduce((n, b) => n + b.size, 0) + batch.length * 128 + BATCH_OVERHEAD_BYTES;
+      const result = runGitSync(['cat-file', '--batch'], { cwd: repoPath, input, maxBuffer, timeoutMs: BATCH_TIMEOUT_MS });
+      for (const o of parseCatFileBatch(result.stdout)) if (o.type === 'blob' && o.content) texts.set(o.sha, o.content.toString('utf8'));
+    }
+    const shaOf = new Map(markers.map((e) => [e.path, e.sha]));
+    return detectRailsApps({ paths, readText: (p) => texts.get(shaOf.get(p)) ?? null }).map((a) => a.root);
   };
 
   /** Replaces a blob's fingerprints and TODOs and returns the row count. */
@@ -682,6 +744,14 @@ export function runExtractFiles(ctx, deps = {}) {
     progress({ done, total, unit: 'files', message: `Reused ${done} unchanged files; parsing ${total - done}` });
   }
 
+  // 3a'. Rails app roots, for the routes rule (read only when a routes.rb is to be parsed).
+  const railsAppRoots = toFetch.some((b) => b.paths.some(isRoutesRb))
+    ? detectRailsAppRoots(
+        entries.map((e) => e.path),
+        entries.filter((e) => isRailsMarker(e.path)),
+      )
+    : [];
+
   // 3b. New or changed blobs: content in size-bounded batches, parsed as it arrives.
   for (const batch of planBatches(toFetch, batchBytes)) {
     const input = `${batch.map((b) => b.sha).join('\n')}\n`;
@@ -706,7 +776,7 @@ export function runExtractFiles(ctx, deps = {}) {
       const text = isBinary ? null : content.toString('utf8');
       const keptFingerprints = q.countFingerprints.get(b.sha).n;
       const quality = keptFingerprints === 0;
-      const parsed = parseBlob({ text, language, paths: b.paths, isBinary, isGenerated: isGen, quality }, parseDeps);
+      const parsed = parseBlob({ text, language, paths: b.paths, isBinary, isGenerated: isGen, quality, railsAppRoots }, parseDeps);
 
       q.upsertBlob.run({
         sha: b.sha,
@@ -732,6 +802,7 @@ export function runExtractFiles(ctx, deps = {}) {
         : [...extractPackageJsonEntryPoints({ text, paths: b.paths }), ...extractGemspecEntryPoints({ text, paths: b.paths })];
       const entryPoints = [...(parsed.entryPoints ?? []), ...packageEntries];
       rows += writeSymbols(b.sha, parsed.symbols, parsed.routes ?? [], entryPoints);
+      rows += writeRouteSkips(b.sha, parsed.routeSkips ?? []);
       rows += writeStateMachines(b.sha, parsed.stateMachines ?? []);
       rows += writeStatusAssignments(b.sha, parsed.statusAssignments ?? []);
       rows += writeImports(b.sha, parsed.imports ?? []);

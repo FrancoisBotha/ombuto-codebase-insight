@@ -43,8 +43,9 @@ import Database from 'better-sqlite3';
  * 28: metric_entry_point, metric_entry_point_cap, metric_entry_point_user (FLOW-002).
  * 29: metric_flow_entry_file, metric_flow_file, metric_flow_input (FLOW-003).
  * 30: pipeline_run.stage_switches (PIPE-004). Migrated in place from 29 (MIGRATIONS below).
+ * 31: raw_route_skip, metric_rails_app (RAILS-003). Migrated in place from 30.
  */
-export const SCHEMA_VERSION = 30;
+export const SCHEMA_VERSION = 31;
 
 /**
  * In-place migrations, keyed by the version they upgrade from. A writable
@@ -56,6 +57,29 @@ export const SCHEMA_VERSION = 30;
 const MIGRATIONS = Object.freeze({
   // PIPE-004: old runs read as '{}', meaning every stage ran.
   29: (db) => db.exec("ALTER TABLE pipeline_run ADD COLUMN stage_switches TEXT NOT NULL DEFAULT '{}'"),
+  // RAILS-003: two new tables, as in Schema.ddl (EXTRACT_VERSION 22 re-parses the repo to fill them).
+  // IF NOT EXISTS so a database built from a newer Schema.ddl but stamped 30 still migrates.
+  30: (db) =>
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS raw_route_skip (
+          id              INTEGER PRIMARY KEY,
+          blob_sha        TEXT NOT NULL REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,
+          framework       TEXT NOT NULL,
+          reason          TEXT NOT NULL,
+          line            INTEGER NOT NULL,
+          text            TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS ix_raw_route_skip_blob ON raw_route_skip(blob_sha);
+      CREATE TABLE IF NOT EXISTS metric_rails_app (
+          commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
+          app_root        TEXT NOT NULL,
+          detected_via    TEXT NOT NULL,
+          route_count     INTEGER NOT NULL,
+          skipped_route_count INTEGER NOT NULL,
+          resolved_constant_count INTEGER NOT NULL,
+          unresolved_constant_count INTEGER NOT NULL,
+          PRIMARY KEY (commit_sha, app_root)
+      );`),
 });
 
 /** Applies MIGRATIONS from `fromVersion` up; false when there is no in-place path. */

@@ -47,9 +47,12 @@
 //      references in raw_symbol / raw_type_ref (RUBY-005).
 // 21 = Ruby constant references with their lexical nesting in raw_import
 //      (kind constant) (RAILS-001).
+// 22 = Rails routes (framework rails) in raw_route for the config/routes.rb of
+//      detected Rails app roots, and skipped dynamic routes in raw_route_skip
+//      (RAILS-003).
 
 /** Version of what the extract stages write. Bump to force a full re-parse. */
-export const EXTRACT_VERSION = 21;
+export const EXTRACT_VERSION = 22;
 
 /** schema_meta key holding the version the database was last analysed with. */
 export const EXTRACT_VERSION_KEY = 'extract_version';

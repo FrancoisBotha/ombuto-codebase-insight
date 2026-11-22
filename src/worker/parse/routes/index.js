@@ -18,9 +18,16 @@
 //               class-based views by their HTTP method handlers
 //   koa.js      Koa (@koa/router, koa-router): router.get(...), prefix option,
 //               prefix() and nested routers mounted with use()
-// Each rule is `({ root, imports, symbols }) => routes` and runs on the tree
+// and (RAILS-003, epic 31 FR-185 part 1) for Ruby:
+//   rails.js    Rails config/routes.rb: verbs, match … via:, root, namespace and
+//               scope; runs only for the routes file of a detected Rails app
+//               root (`railsAppRoots`), and also reports the dynamic routes it
+//               skipped (loops, variables, conditionals)
+// Each rule is `({ root, imports, symbols, paths, railsAppRoots }) => routes`
+// (or `{ routes, skipped }` for a rule that skips dynamic routes) and runs on the tree
 // the symbol extractor already parsed (no extra parse), with the blob's
-// imports (src/worker/parse/imports/) and symbols (extractFromTree output).
+// imports (src/worker/parse/imports/), symbols (extractFromTree output),
+// paths and the commit's detected Rails app roots.
 // A route is
 //   { framework, method, path, handlerSymbolIndex, handlerText, line }
 // where `path` has every same-file prefix applied, `handlerSymbolIndex` is an
@@ -46,6 +53,7 @@ import { detectGinRoutes } from './gin.js';
 import { detectAxumRoutes } from './axum.js';
 import { detectDjangoRoutes } from './django.js';
 import { detectKoaRoutes } from './koa.js';
+import { detectRailsRoutes } from './rails.js';
 
 export { joinRoutePaths, MAX_HANDLER_TEXT_LENGTH } from './common.js';
 
@@ -63,6 +71,7 @@ export const ROUTE_RULES = Object.freeze({
   nethttp: detectNetHttpRoutes,
   gin: detectGinRoutes,
   axum: detectAxumRoutes,
+  rails: detectRailsRoutes,
 });
 
 /** Frameworks whose rules run for each language (raw_blob.language / grammar id). */
@@ -75,25 +84,34 @@ export const ROUTE_FRAMEWORKS_BY_LANGUAGE = Object.freeze({
   python: ['fastapi', 'flask', 'django'],
   go: ['nethttp', 'gin'],
   rust: ['axum'],
+  ruby: ['rails'],
 });
 
 /**
  * Routes declared in a parsed blob, in source order (by line, then as the
- * rules found them), without duplicates. Never throws: a rule that fails
- * yields no routes for the blob, so the blob's symbols are still written.
+ * rules found them), without duplicates, and the dynamic routes the rules
+ * skipped (raw_route_skip: { framework, reason, line, text }). Never throws:
+ * a rule that fails yields no routes for the blob, so the blob's symbols are
+ * still written.
  *
- * @param {{ language: string, root: object, imports?: Array<{specifier: string}>, symbols?: Array<object> }} args
- * @returns {Array<{framework: string, method: string, path: string, handlerSymbolIndex: number|null, handlerText: string, line: number}>}
+ * @param {{ language: string, root: object, imports?: Array<{specifier: string}>, symbols?: Array<object>,
+ *           paths?: string[], railsAppRoots?: string[] }} args
+ * @returns {{routes: Array<{framework: string, method: string, path: string, handlerSymbolIndex: number|null, handlerText: string, line: number}>,
+ *            skipped: Array<{framework: string, reason: string, line: number, text: string}>}}
  */
-export function extractRoutes({ language, root, imports = [], symbols = [] }) {
+export function extractRoutesWithSkips({ language, root, imports = [], symbols = [], paths = [], railsAppRoots = [] }) {
   const frameworks = ROUTE_FRAMEWORKS_BY_LANGUAGE[language];
-  if (!frameworks) return [];
+  if (!frameworks) return { routes: [], skipped: [] };
   const routes = [];
+  const skipped = [];
   const seen = new Set();
   for (const framework of frameworks) {
     let found;
+    let skips = [];
     try {
-      found = ROUTE_RULES[framework]({ root, imports, symbols });
+      const out = ROUTE_RULES[framework]({ root, imports, symbols, paths, railsAppRoots });
+      found = Array.isArray(out) ? out : out.routes;
+      skips = Array.isArray(out) ? [] : out.skipped ?? [];
     } catch {
       found = [];
     }
@@ -103,6 +121,17 @@ export function extractRoutes({ language, root, imports = [], symbols = [] }) {
       seen.add(key);
       routes.push(r);
     }
+    skipped.push(...skips);
   }
-  return routes.sort((a, b) => a.line - b.line);
+  return { routes: routes.sort((a, b) => a.line - b.line), skipped: skipped.sort((a, b) => a.line - b.line) };
+}
+
+/**
+ * Routes declared in a parsed blob (extractRoutesWithSkips without the skips).
+ *
+ * @param {Parameters<typeof extractRoutesWithSkips>[0]} args
+ * @returns {ReturnType<typeof extractRoutesWithSkips>['routes']}
+ */
+export function extractRoutes(args) {
+  return extractRoutesWithSkips(args).routes;
 }

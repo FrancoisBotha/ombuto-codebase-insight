@@ -495,7 +495,7 @@ describe('pipeline_run.stage_switches migration (PIPE-004)', () => {
     }
   });
 
-  it('bumps SCHEMA_VERSION to 30', () => {
-    expect(SCHEMA_VERSION).toBe(30);
+  it('bumps SCHEMA_VERSION to 30 (later tickets bump it again)', () => {
+    expect(SCHEMA_VERSION).toBeGreaterThanOrEqual(30);
   });
 });
