@@ -9,7 +9,9 @@
 //      branch switch or a checkout outside the app); no change → no event;
 //   3. on a change, with "Auto re-analyse on branch switch" on and no
 //      snapshot for the new HEAD, starts an incremental re-analysis
-//      (opener.reanalyse) — a HEAD that already has a snapshot just opens it;
+//      (opener.reanalyse) — a HEAD that already has a snapshot just opens it.
+//      That run goes through main's startRun like every other, so it carries
+//      the repo's stage switches as START_RUN.stages (epic 32, PIPE-003);
 //   4. emits { changed: true, repoId, previousSha, headSha, branch,
 //      committedAt, hasSnapshot, autoReanalyse, started } so Overview can show
 //      "This branch hasn't been analysed" with Analyse Branch.

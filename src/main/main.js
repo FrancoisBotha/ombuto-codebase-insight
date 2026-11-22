@@ -20,6 +20,8 @@ import { openExclusionsStore } from './settings/exclusionsStore.js';
 import { createExclusionsHandlers } from './settings/exclusionsIpc.js';
 import { openOwnershipRisksStore } from './settings/ownershipRisksStore.js';
 import { createOwnershipRisksHandlers } from './settings/ownershipRisksIpc.js';
+import { openAnalysisStagesStore } from './settings/analysisStagesStore.js';
+import { createAnalysisStagesHandlers } from './settings/analysisStagesIpc.js';
 import { openEntryPointsStore } from './settings/entryPointsStore.js';
 import { createEntryPointsHandlers, readAppliedUserEntryPoints } from './settings/entryPointsIpc.js';
 import { openHelpPanelStore } from './settings/helpPanelStore.js';
@@ -103,6 +105,8 @@ let exclusionsHandlers = null;
 /** Per-repo single-owner risks setting ('auto' | true | false) and its GET / SET handlers (epic 5 FR-150). */
 let ownershipRisks = null;
 let ownershipRisksHandlers = null;
+let analysisStages = null;
+let analysisStagesHandlers = null;
 /** Per-repo user entry points (file or path#symbol) and their GET / SET handlers (epic 27 FR-167, FLOW-002). */
 let entryPoints = null;
 let entryPointsHandlers = null;
@@ -718,6 +722,15 @@ ipcMain.handle(IPC.SETTINGS_OWNERSHIP_RISKS_GET, () => ownershipRisksHandlers.ge
 
 ipcMain.handle(IPC.SETTINGS_OWNERSHIP_RISKS_SET, (_e, value) => ownershipRisksHandlers.set(value));
 
+// --- Settings: the open repo's pipeline stage switches (epic 32 FR-189, PIPE-003) ----
+// { [switchId]: boolean }, keyed by repoId (every switch on when nothing is
+// stored). SET only saves; the switches are read at each run start and sent
+// to the worker as START_RUN.stages.
+
+ipcMain.handle(IPC.SETTINGS_ANALYSIS_STAGES_GET, () => analysisStagesHandlers.get());
+
+ipcMain.handle(IPC.SETTINGS_ANALYSIS_STAGES_SET, (_e, patch) => analysisStagesHandlers.set(patch));
+
 // --- Settings: the open repo's user entry points (epic 27 FR-167, FLOW-002) ----
 // File paths or path#symbol, keyed by repoId. GET adds how the head commit's
 // Transform resolved each one; SET only saves. The list is read at each run
@@ -1195,6 +1208,7 @@ app.whenReady().then(async () => {
     readLastRun: () => query((db) => findLastCompletedRun(db)),
   });
   ownershipRisks = await openOwnershipRisksStore();
+  analysisStages = await openAnalysisStagesStore();
   helpPanel = await openHelpPanelStore();
   const promptOverrides = await openPromptOverridesStore();
   setPromptOverrideSource(() => promptOverrides.getAll());
@@ -1217,6 +1231,10 @@ app.whenReady().then(async () => {
   });
   ownershipRisksHandlers = createOwnershipRisksHandlers({
     ownershipRisks,
+    currentRepo: () => opener?.current() ?? null,
+  });
+  analysisStagesHandlers = createAnalysisStagesHandlers({
+    analysisStages,
     currentRepo: () => opener?.current() ?? null,
   });
   workerManager = createWorkerManager({
@@ -1258,6 +1276,10 @@ app.whenReady().then(async () => {
         ownershipRisks: ownershipRisks.get(msg.repoId),
         // The repo's user entry points (FLOW-002); Transform applies them, no rebuild.
         userEntryPoints: entryPoints.get(msg.repoId),
+        // The repo's pipeline stage switches (epic 32 FR-189, PIPE-003), read
+        // at run start. Every run goes through here: first analysis, refresh,
+        // ⌘R re-analyse and the head-change monitor's automatic re-analysis.
+        stages: analysisStages.get(msg.repoId),
         moduleSummaries: settings.getModuleSummaries(),
         historyMonths: settings.getHistoryMonths(),
         semanticSearch: settings.getSemanticSearch(),

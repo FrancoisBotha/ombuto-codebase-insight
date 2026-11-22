@@ -93,6 +93,17 @@
 //   SETTINGS_OWNERSHIP_RISKS_SET (value: 'auto' | true | false) → saves it (applies from the next run):
 //                     { ok: true, setting } | { ok: false, message }
 //
+// Epic 32 pipeline stage switches (PIPE-003, FR-189; per repo, stored in main's
+// electron-store keyed by repoId, never in insight.db; see
+// src/main/settings/analysisStagesIpc.js). The switch ids and the "needs"
+// relation come from src/shared/pipeline/stageSwitches.js; nothing stored
+// means every switch on. Main reads them at each run start and passes them to
+// the worker as START_RUN.stages:
+//   SETTINGS_ANALYSIS_STAGES_GET → the open repo's { [switchId]: boolean }, or null when no repo is open
+//   SETTINGS_ANALYSIS_STAGES_SET (patch: { [switchId]: boolean }) → saves it (applies from the next
+//                     run; unknown ids are rejected, Extract history off stores Extract blame off):
+//                     { ok: true, switches } | { ok: false, message }
+//
 // Epic 27 user entry points (FLOW-002, FR-167; per repo, stored in main's
 // electron-store keyed by repoId; see src/main/settings/entryPointsIpc.js).
 // Each entry is a file path or path#symbol. Main reads the list at each run
@@ -641,6 +652,8 @@ export const IPC = Object.freeze({
   SETTINGS_EXCLUSIONS_SET: 'settings:exclusions:set',
   SETTINGS_OWNERSHIP_RISKS_GET: 'settings:ownership-risks:get',
   SETTINGS_OWNERSHIP_RISKS_SET: 'settings:ownership-risks:set',
+  SETTINGS_ANALYSIS_STAGES_GET: 'settings:analysis-stages:get',
+  SETTINGS_ANALYSIS_STAGES_SET: 'settings:analysis-stages:set',
   SETTINGS_ENTRY_POINTS_GET: 'settings:entry-points:get',
   SETTINGS_ENTRY_POINTS_SET: 'settings:entry-points:set',
   SETTINGS_HELP_PANEL_GET: 'settings:help-panel:get',
@@ -770,7 +783,9 @@ export const IPC = Object.freeze({
 //                ownershipRisks: the repo's single-owner risks setting, FR-150, 'auto' | true | false,
 //                default 'auto';
 //                moduleSummaries: the "Module summaries (LLM)" setting, FR-079, default false;
-//                userEntryPoints?: the repo's user entry points, FLOW-002 FR-167, default [])
+//                userEntryPoints?: the repo's user entry points, FLOW-002 FR-167, default [];
+//                stages?: the repo's pipeline stage switches, PIPE-003 FR-189,
+//                { [switchId]: boolean } from src/shared/pipeline/stageSwitches.js, default every switch on)
 //                AI_RESPONSE { requestId, ok: true, reused, provider, model, guardLogId }
 //                          | { requestId, ok: false, error }   (the answer to an AI_REQUEST)
 // worker → main: PONG and the run/stage progress events (see src/worker/stageRunner.js

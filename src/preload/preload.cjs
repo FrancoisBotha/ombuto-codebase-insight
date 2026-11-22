@@ -53,6 +53,8 @@ const IPC = {
   SETTINGS_EXCLUSIONS_SET: 'settings:exclusions:set',
   SETTINGS_OWNERSHIP_RISKS_GET: 'settings:ownership-risks:get',
   SETTINGS_OWNERSHIP_RISKS_SET: 'settings:ownership-risks:set',
+  SETTINGS_ANALYSIS_STAGES_GET: 'settings:analysis-stages:get',
+  SETTINGS_ANALYSIS_STAGES_SET: 'settings:analysis-stages:set',
   SETTINGS_ENTRY_POINTS_GET: 'settings:entry-points:get',
   SETTINGS_ENTRY_POINTS_SET: 'settings:entry-points:set',
   SETTINGS_HELP_PANEL_GET: 'settings:help-panel:get',
@@ -400,6 +402,8 @@ const IPC = {
  *   setExclusions: (patterns: string[]) => Promise<SetExclusionsResult>,
  *   ownershipRisks: () => Promise<'auto'|boolean|null>,
  *   setOwnershipRisks: (value: 'auto'|boolean) => Promise<{ ok: true, setting: 'auto'|boolean } | { ok: false, message: string }>,
+ *   analysisStages: () => Promise<Record<string, boolean>|null>,
+ *   setAnalysisStages: (patch: Record<string, boolean>) => Promise<{ ok: true, switches: Record<string, boolean> } | { ok: false, message: string }>,
  *   helpPanel: () => Promise<{ open: boolean, width: number }>,
  *   setHelpPanel: (patch: { open?: boolean, width?: number }) => Promise<{ open: boolean, width: number }>,
  *   onlineLookups: () => Promise<boolean>,
@@ -725,6 +729,9 @@ const api = {
     // Single-owner risks for the open repo (epic 5 FR-150): 'auto' | true | false; applies from the next run.
     ownershipRisks: () => ipcRenderer.invoke(IPC.SETTINGS_OWNERSHIP_RISKS_GET),
     setOwnershipRisks: (value) => ipcRenderer.invoke(IPC.SETTINGS_OWNERSHIP_RISKS_SET, value),
+    // Pipeline stage switches for the open repo (epic 32 FR-189): { [switchId]: boolean }; applies from the next run.
+    analysisStages: () => ipcRenderer.invoke(IPC.SETTINGS_ANALYSIS_STAGES_GET),
+    setAnalysisStages: (patch) => ipcRenderer.invoke(IPC.SETTINGS_ANALYSIS_STAGES_SET, patch),
     // User entry points for the open repo (epic 27 FR-167): file paths or path#symbol; applies from the next run.
     entryPoints: () => ipcRenderer.invoke(IPC.SETTINGS_ENTRY_POINTS_GET),
     setEntryPoints: (entries) => ipcRenderer.invoke(IPC.SETTINGS_ENTRY_POINTS_SET, entries),
