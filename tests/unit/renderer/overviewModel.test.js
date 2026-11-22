@@ -4,6 +4,7 @@ import {
   NOT_ANALYSED,
   formatRepoAge,
   languageSegments,
+  groupSmallLanguages,
   summaryCells,
   subscoreRows,
   scoreTooltip,
@@ -33,6 +34,54 @@ describe('overviewModel', () => {
     expect(segs[0].name).toBe('JavaScript');
     expect(segs.every((s) => typeof s.c === 'string' && s.c.length > 0)).toBe(true);
     expect(languageSegments(null)).toEqual([]);
+  });
+
+  describe('groupSmallLanguages (OVHS-009)', () => {
+    const lang = (language, share) => ({ language, loc: Math.round(share * 10000), share });
+
+    it('merges languages under 1% into one grey Other entry, last, with a tooltip', () => {
+      const segs = languageSegments([
+        lang('javascript', 0.9), lang('sql', 0.08), lang('typescript', 0.005), lang('cmake', 0.004), lang('nix', 0.011 - 0.0006),
+      ]);
+      const out = groupSmallLanguages(segs);
+      expect(segs.map((s) => s.pct)).toEqual(['90%', '8%', '0.5%', '0.4%', '1%']);
+      // visible languages keep their colours and order; Other is last
+      expect(out.slice(0, 3)).toEqual([segs[0], segs[1], segs[4]]);
+      expect(out).toHaveLength(4);
+      const other = out[3];
+      expect(other.name).toBe('Other');
+      expect(other.pct).toBe('0.9%');
+      expect(other.w).toBe('0.9%');
+      expect(other.c).toBe('var(--om-gray-400)');
+      expect(other.title).toBe(`${segs[2].name} 0.5%, ${segs[3].name} 0.4%`);
+      expect(other.key).toBe('__other__');
+    });
+
+    it('adds no Other entry when no language is below 1%', () => {
+      const segs = languageSegments([lang('javascript', 0.75), lang('sql', 0.25)]);
+      expect(groupSmallLanguages(segs)).toEqual(segs);
+    });
+
+    it('lists every language as today when all are below 1%', () => {
+      const segs = languageSegments([lang('javascript', 0.009), lang('sql', 0.005)]);
+      expect(groupSmallLanguages(segs)).toEqual(segs);
+    });
+
+    it('keeps a language at exactly 1.0%', () => {
+      const segs = languageSegments([lang('javascript', 0.985), lang('sql', 0.01), lang('nix', 0.005)]);
+      const out = groupSmallLanguages(segs);
+      expect(out.map((s) => s.name)).toEqual(['JavaScript', 'SQL', 'Other']);
+      expect(out[1].pct).toBe('1%');
+      expect(out[2].pct).toBe('0.5%');
+      expect(out[2].title).toBe(`${segs[2].name} 0.5%`);
+    });
+
+    it('leaves languageSegments itself listing every language (Repository Settings)', () => {
+      const segs = languageSegments([lang('javascript', 0.995), lang('sql', 0.005)]);
+      expect(segs.map((s) => s.name)).toEqual(['JavaScript', 'SQL']);
+      expect(groupSmallLanguages([])).toEqual([]);
+      expect(groupSmallLanguages(null)).toEqual([]);
+    });
   });
 
   it('builds the summary cells from real data with Coverage and Cycles not analysed', () => {

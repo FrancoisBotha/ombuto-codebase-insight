@@ -47,7 +47,7 @@ import AiExplanationBlock from '../components/AiExplanationBlock.vue';
 import { SEV } from '../lib/constants.js';
 import { HOTSPOT_VIEW_METRICS, buildHotspotTreemap } from '../lib/hotspotTreemap.js';
 import {
-  languageSegments, summaryCells, subscoreRows, scoreTooltip, riskLink, riskCounts, signalsReady, splitPath,
+  languageSegments, groupSmallLanguages, summaryCells, subscoreRows, scoreTooltip, riskLink, riskCounts, signalsReady, splitPath,
   ownershipRisksOff, visibleRisks,
 } from '../lib/overviewModel.js';
 import OmButton from '../components/ds/OmButton.vue';
@@ -119,7 +119,7 @@ const subtitle = computed(() => {
 
 // --- panels --------------------------------------------------------------------
 
-const langs = computed(() => languageSegments(ovData.value?.summary?.languages));
+const langs = computed(() => groupSmallLanguages(languageSegments(ovData.value?.summary?.languages)));
 // Cycles reads the real count once the structure sub-score was analysed
 // (epic 6 FR-041); a report without that sub-score keeps the summary's count.
 const summary = computed(() => {
@@ -264,10 +264,10 @@ const headLabel = computed(() => {
     <div data-test="ov-summary" style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:12px 16px;display:grid;grid-template-columns:minmax(220px,1.6fr) repeat(6,minmax(0,1fr));gap:16px;align-items:center">
       <div style="display:flex;flex-direction:column;gap:6px">
         <div style="display:flex;height:6px;border-radius:3px;overflow:hidden;gap:2px;background:var(--om-inset)">
-          <div v-for="l in langs" :key="l.key" :style="{ width: l.w, background: l.c }"></div>
+          <div v-for="l in langs" :key="l.key" :title="l.title" :style="{ width: l.w, background: l.c }"></div>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:4px 10px;font-size:.66rem;color:var(--om-text-muted)">
-          <span v-for="l in langs" :key="l.key" data-test="ov-lang" style="display:flex;align-items:center;gap:4px"><span :style="{ width: '6px', height: '6px', borderRadius: '2px', background: l.c }"></span>{{ l.name }} <span style="font-family:var(--font-mono)">{{ l.pct }}</span></span>
+          <span v-for="l in langs" :key="l.key" data-test="ov-lang" :title="l.title" style="display:flex;align-items:center;gap:4px"><span :style="{ width: '6px', height: '6px', borderRadius: '2px', background: l.c }"></span>{{ l.name }} <span style="font-family:var(--font-mono)">{{ l.pct }}</span></span>
           <span v-if="!langs.length">No languages detected</span>
         </div>
       </div>

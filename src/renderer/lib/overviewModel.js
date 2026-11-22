@@ -43,6 +43,29 @@ export function languageSegments(languages) {
     });
 }
 
+/** Neutral colour of the Overview's grouped "Other" language segment. */
+export const OTHER_LANGUAGE_COLOR = 'var(--om-gray-400)';
+
+/**
+ * Overview-only (OVHS-009): merges segments whose displayed share is below
+ * `minPct` into one grey "Other" segment, last, whose `title` lists each
+ * hidden language and its share. Visible segments are returned unchanged and
+ * in order. No Other when nothing is below `minPct`; when everything is,
+ * the segments are returned as-is rather than a lone Other.
+ * Repository Settings uses languageSegments directly and lists every language.
+ */
+export function groupSmallLanguages(segments, minPct = 1) {
+  if (!Array.isArray(segments)) return [];
+  const share = (s) => Number.parseFloat(s.pct) || 0;
+  const small = segments.filter((s) => share(s) < minPct);
+  if (small.length === 0 || small.length === segments.length) return segments;
+  const p = Math.round(small.reduce((n, s) => n + share(s), 0) * 10) / 10;
+  return [
+    ...segments.filter((s) => share(s) >= minPct),
+    { key: '__other__', name: 'Other', pct: `${p}%`, w: `${p}%`, c: OTHER_LANGUAGE_COLOR, title: small.map((s) => `${s.name} ${s.pct}`).join(', ') },
+  ];
+}
+
 /**
  * The summary strip cells after the language bar: Lines, Contributors, Age,
  * Commits (real), Coverage (epic 7 FR-048: the test:source file ratio and
