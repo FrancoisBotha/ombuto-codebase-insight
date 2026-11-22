@@ -10,19 +10,20 @@ Open **Overview** from **Core Insights**, the first sidebar group, or press ⌘1
 
 ## How to read it
 
+- From top to bottom: the summary strip; **Health Score** with the **Hotspot Map · Churn × Complexity** beside it; **Top Hotspots** and **Key Risks** side by side; **Since Last Snapshot**; and **Recent Activity · Last 14 Days** across the full width.
 - The summary strip starts with a bar of the languages in the repository and their share of the lines. Then it shows **Lines**, **Contributors**, **Age**, **Commits**, **Coverage** and **Cycles**. **Contributors**, **Age** and **Commits** show **History unavailable** when git history could not be read. **Coverage** is a ratio of test files to source files, not line coverage.
 - **Health Score** is a number from 0 to 100. Higher is healthier. The badge next to it gives the rating. **Provisional** means the scoring weights are not final yet.
 - Under the score, one bar per sub-score shows what makes up the health score. A sub-score with no data reads **Not analysed** and is left out of the score.
 - Small "▼" or "▲" labels next to the score and sub-scores compare with the previous analysis. Green means better and red means worse.
+- **Hotspot Map · Churn × Complexity** is a treemap that fills the rest of the row next to the health score. Bigger tiles are bigger files. Colour runs from low to high hotspot score. The tiles are laid out again when you resize the window.
 - **Top Hotspots** lists the files ranked highest by churn and complexity, with the reason each is listed.
 - **Key Risks** lists the risks found at this commit, each with a **CRITICAL**, **WARNING** or **INFO** badge. The counts per level are in the panel header.
 - **Since Last Snapshot** lists **New risks** and **Resolved** risks compared with the previous analysis. Resolved risks are struck through.
-- **Hotspot Map · Churn × Complexity** is a small treemap. Bigger tiles are bigger files. Colour runs from low to high hotspot score.
 - **Recent Activity · Last 14 Days** holds an AI summary of the recent commits. It shows the provider, model and commit it was written for.
 
 ## What to do next
 
-- Click a file in **Top Hotspots**, or click **Open treemap →** or the **Hotspot Map · Churn × Complexity** treemap, to open **Hotspots**.
+- Click a file in **Top Hotspots**, a tile in the **Hotspot Map · Churn × Complexity**, or **Open Hotspots →** on either card, to open **Hotspots**. A tile opens it with that file selected.
 - Click a risk in **Key Risks** or **New risks** to open the screen where it lives, such as **Files**, **Hotspots**, **Code Quality**, **Architecture** or **Dependencies**.
 - Click the **Dependencies** sub-score bar to open the **Dependencies** screen, or the **Secrets** bar to open its Secrets tab. Bars with an arrow open a screen.
 - Click **Generate** in **Recent Activity · Last 14 Days** to ask your AI provider for a summary. Use **Regenerate** to replace it. File chips in the summary open **Files**.

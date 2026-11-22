@@ -31,7 +31,10 @@
 // its counts hold no single-owner risks, and the score tooltip says the
 // ownership sub-score is not counted. The health score trend shows a marker
 // when the previous snapshot counted them differently.
-import { computed, onMounted, ref, watch } from 'vue';
+// Layout (OVHS-008, FR-194), top to bottom: the summary strip; Health | Hotspot
+// Map (the map fills the rest of the row); Top Hotspots | Key Risks; Since Last
+// Snapshot; Recent Activity at full width.
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
 import {
@@ -179,14 +182,44 @@ const riskTrend = computed(() => {
   return { ...v, added: v.added.map((r) => row(r, true)), resolved: v.resolved.map((r) => row(r, false)) };
 });
 
+// OVHS-008 (FR-194): the map is laid out for its tile area's measured size, so
+// the tiles keep their proportions at any window size. The tile area takes its
+// height from the row (its tiles are absolutely placed), so a re-layout cannot
+// change the size it measures: no resize loop. Changes of a few pixels and
+// zero sizes (a hidden screen) keep the last layout.
+const RELAYOUT_PX = 4;
+const tmBox = ref(null);
+const tmSize = ref({ W: 1000, H: 330 });
+let tmObserver = null;
+function measureTreemap(width, height) {
+  if (!(width > 0 && height > 0)) return;
+  const { W, H } = tmSize.value;
+  if (Math.abs(width - W) <= RELAYOUT_PX && Math.abs(height - H) <= RELAYOUT_PX) return;
+  tmSize.value = { W: Math.round(width), H: Math.round(height) };
+}
+function stopTreemapObserver() {
+  tmObserver?.disconnect();
+  tmObserver = null;
+}
+watch(tmBox, (el) => {
+  stopTreemapObserver();
+  if (!el || typeof ResizeObserver === 'undefined') return;
+  tmObserver = new ResizeObserver((entries) => {
+    const r = entries[entries.length - 1]?.contentRect;
+    if (r) measureTreemap(r.width, r.height);
+  });
+  tmObserver.observe(el);
+}, { flush: 'post' });
+onBeforeUnmount(stopTreemapObserver);
+
 const tmSmall = computed(() =>
   buildHotspotTreemap({
     files: (res.value?.top?.treemap ?? []).map((t) => ({ path: t.path, modulePath: t.modulePath, loc: t.loc, metrics: { score: t.score } })),
     metric: SCORE_METRIC,
     sel: S.sel,
     theme: store.theme,
-    W: 1000,
-    H: 330,
+    W: tmSize.value.W,
+    H: tmSize.value.H,
     onPick: (p) => store.setState({ sel: p, explain: 'idle' }),
   }),
 );
@@ -245,7 +278,7 @@ const headLabel = computed(() => {
       </div>
     </div>
 
-    <div style="display:grid;grid-template-columns:minmax(260px,300px) minmax(0,1.25fr) minmax(0,1fr);gap:14px">
+    <div style="display:grid;grid-template-columns:minmax(260px,300px) minmax(0,1fr);gap:14px">
       <div data-test="ov-health" style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:16px;display:flex;flex-direction:column;gap:14px">
         <div style="display:flex;justify-content:space-between;align-items:center"><MetricTip metric="health_score" :value="scoreValue" :note="tooltip"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Health Score</span></MetricTip><span class="mdi mdi-function-variant" style="color:var(--om-text-muted)" :title="`Computed from ${analysedCount} deterministic signals`"></span></div>
         <div style="display:flex;align-items:flex-end;gap:10px">
@@ -264,8 +297,18 @@ const headLabel = computed(() => {
         </div>
       </div>
 
+      <div data-test="ov-map" style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:12px 16px 16px;display:flex;flex-direction:column;gap:10px;min-width:0">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><MetricTip metric="churn_x_complexity" style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Hotspot Map · Churn × Complexity</MetricTip><div style="display:flex;align-items:center;gap:14px"><div style="display:flex;align-items:center;gap:3px;font-size:.62rem;color:var(--om-text-muted)"><span>low</span><span v-for="(c, i) in tmSmall.legend" :key="i" :style="{ width: '14px', height: '8px', borderRadius: '2px', background: c }"></span><span>high</span></div><a data-test="ov-map-open" @click="goHotspots" style="font-size:.7rem;cursor:pointer;white-space:nowrap">Open Hotspots →</a></div></div>
+        <div ref="tmBox" data-test="ov-treemap" @click="goHotspots" style="position:relative;flex:1;min-height:300px;border-radius:4px;overflow:hidden;cursor:pointer;background:var(--om-inset)">
+          <div v-for="c in tmSmall.cells" :key="c.key" data-test="ov-tile" @click="c.pick" :style="{ position: 'absolute', left: c.l, top: c.t, width: c.w, height: c.h, background: c.bg, border: '1px solid var(--om-card)', boxSizing: 'border-box', padding: '3px 5px', overflow: 'hidden', color: c.fg, fontFamily: 'var(--font-mono)', fontSize: '.6rem', whiteSpace: 'nowrap' }" :title="c.tip">{{ c.name }}</div>
+          <div v-if="!tmSmall.cells.length" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:.75rem;color:var(--om-text-muted)">No hotspots to map.</div>
+        </div>
+      </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px">
       <div data-test="ov-hotspots" style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;display:flex;flex-direction:column;min-width:0">
-        <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px 8px"><MetricTip metric="churn_x_complexity"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Top Hotspots</span></MetricTip><a @click="goHotspots" style="font-size:.7rem;cursor:pointer">Open treemap →</a></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px 8px"><MetricTip metric="churn_x_complexity"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Top Hotspots</span></MetricTip><a @click="goHotspots" style="font-size:.7rem;cursor:pointer">Open Hotspots →</a></div>
         <div v-for="h in topHot" :key="h.key" data-test="ov-hotspot" @click="h.open" v-hover="'background:var(--om-card-raised)'" :title="h.path" style="display:flex;flex-direction:column;gap:2px;padding:8px 16px;border-top:1px solid var(--om-border);cursor:pointer;min-width:0">
           <div style="display:flex;align-items:baseline;gap:8px;min-width:0"><span style="font-family:var(--font-mono);font-size:.75rem;color:var(--om-text-strong);white-space:nowrap">{{ h.name }}</span><span style="font-family:var(--font-mono);font-size:.62rem;color:var(--om-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ h.dir }}</span></div>
           <span style="font-size:.68rem;color:var(--om-text-value);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ h.reason }}</span>
@@ -312,27 +355,18 @@ const headLabel = computed(() => {
       </div>
     </div>
 
-    <div style="display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px">
-      <div style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:12px 16px 16px;display:flex;flex-direction:column;gap:10px;min-width:0">
-        <div style="display:flex;justify-content:space-between;align-items:center"><MetricTip metric="churn_x_complexity" style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Hotspot Map · Churn × Complexity</MetricTip><div style="display:flex;align-items:center;gap:3px;font-size:.62rem;color:var(--om-text-muted)"><span>low</span><span v-for="(c, i) in tmSmall.legend" :key="i" :style="{ width: '14px', height: '8px', borderRadius: '2px', background: c }"></span><span>high</span></div></div>
-        <div data-test="ov-treemap" @click="goHotspots" style="position:relative;height:230px;border-radius:4px;overflow:hidden;cursor:pointer;background:var(--om-inset)">
-          <div v-for="c in tmSmall.cells" :key="c.key" data-test="ov-tile" @click="c.pick" :style="{ position: 'absolute', left: c.l, top: c.t, width: c.w, height: c.h, background: c.bg, border: '1px solid var(--om-card)', boxSizing: 'border-box', padding: '3px 5px', overflow: 'hidden', color: c.fg, fontFamily: 'var(--font-mono)', fontSize: '.6rem', whiteSpace: 'nowrap' }" :title="c.tip">{{ c.name }}</div>
-          <div v-if="!tmSmall.cells.length" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:.75rem;color:var(--om-text-muted)">No hotspots to map.</div>
-        </div>
+    <div data-test="ov-activity" style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:12px 16px 14px;display:flex;flex-direction:column;gap:10px;min-width:0">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Recent Activity · Last 14 Days</span>
       </div>
-      <div data-test="ov-activity" style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:12px 16px 14px;display:flex;flex-direction:column;gap:10px;min-width:0">
-        <div style="display:flex;justify-content:space-between;align-items:center">
-          <span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Recent Activity · Last 14 Days</span>
-        </div>
-        <AiExplanationBlock
-          :view="activityView"
-          title="Summary"
-          idle-text="Summarise the last 14 days of commits: what changed, where, and why."
-          loading-text="Summarising recent commits…"
-          @generate="activity.run()"
-          @open-file="(p) => store.openFileAt(p)"
-        />
-      </div>
+      <AiExplanationBlock
+        :view="activityView"
+        title="Summary"
+        idle-text="Summarise the last 14 days of commits: what changed, where, and why."
+        loading-text="Summarising recent commits…"
+        @generate="activity.run()"
+        @open-file="(p) => store.openFileAt(p)"
+      />
     </div>
   </div>
 
@@ -357,10 +391,13 @@ const headLabel = computed(() => {
   <div v-if="ov.loading" data-test="ov-loading" style="flex:1;overflow:hidden;padding:16px 20px;display:flex;flex-direction:column;gap:14px">
     <div style="display:flex;align-items:center;gap:8px;font-size:.75rem;color:var(--om-text-muted)"><span class="mdi mdi-loading mdi-spin" style="color:var(--om-teal)"></span><template v-if="sig.running">Computing health score — {{ sig.ready }} of {{ sig.total }} signals ready</template><template v-else>Loading overview…</template></div>
     <div style="height:70px;border-radius:8px;background:var(--om-card);border:1px solid var(--om-border)"></div>
-    <div style="display:grid;grid-template-columns:300px minmax(0,1.25fr) minmax(0,1fr);gap:14px">
+    <div style="display:grid;grid-template-columns:300px minmax(0,1fr);gap:14px">
       <div style="height:320px;border-radius:8px;background:var(--om-card);border:1px solid var(--om-border);padding:16px;display:flex;flex-direction:column;gap:12px"><div style="width:40%;height:10px;border-radius:3px;background:var(--om-inset)"></div><div style="width:50%;height:44px;border-radius:4px;background:var(--om-inset)"></div><div style="height:8px;border-radius:3px;background:var(--om-inset)"></div><div style="height:8px;border-radius:3px;background:var(--om-inset);width:80%"></div><div style="height:8px;border-radius:3px;background:var(--om-inset);width:65%"></div></div>
-      <div style="height:320px;border-radius:8px;background:var(--om-card);border:1px solid var(--om-border);padding:16px;display:flex;flex-direction:column;gap:14px"><div style="width:30%;height:10px;border-radius:3px;background:var(--om-inset)"></div><div style="height:12px;border-radius:3px;background:var(--om-inset)"></div><div style="height:12px;border-radius:3px;background:var(--om-inset);width:90%"></div><div style="height:12px;border-radius:3px;background:var(--om-inset);width:75%"></div></div>
-      <div style="height:320px;border-radius:8px;background:var(--om-card);border:1px solid var(--om-border);padding:16px;display:flex;flex-direction:column;gap:14px"><div style="width:30%;height:10px;border-radius:3px;background:var(--om-inset)"></div><div style="height:12px;border-radius:3px;background:var(--om-inset)"></div><div style="height:12px;border-radius:3px;background:var(--om-inset);width:70%"></div></div>
+      <div style="height:320px;border-radius:8px;background:var(--om-card);border:1px solid var(--om-border);padding:12px 16px 16px;display:flex;flex-direction:column;gap:10px;box-sizing:border-box"><div style="width:30%;height:10px;border-radius:3px;background:var(--om-inset)"></div><div style="flex:1;border-radius:4px;background:var(--om-inset)"></div></div>
+    </div>
+    <div style="display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px">
+      <div style="height:200px;border-radius:8px;background:var(--om-card);border:1px solid var(--om-border);padding:16px;display:flex;flex-direction:column;gap:14px"><div style="width:30%;height:10px;border-radius:3px;background:var(--om-inset)"></div><div style="height:12px;border-radius:3px;background:var(--om-inset)"></div><div style="height:12px;border-radius:3px;background:var(--om-inset);width:90%"></div><div style="height:12px;border-radius:3px;background:var(--om-inset);width:75%"></div></div>
+      <div style="height:200px;border-radius:8px;background:var(--om-card);border:1px solid var(--om-border);padding:16px;display:flex;flex-direction:column;gap:14px"><div style="width:30%;height:10px;border-radius:3px;background:var(--om-inset)"></div><div style="height:12px;border-radius:3px;background:var(--om-inset)"></div><div style="height:12px;border-radius:3px;background:var(--om-inset);width:70%"></div></div>
     </div>
   </div>
 </template>
