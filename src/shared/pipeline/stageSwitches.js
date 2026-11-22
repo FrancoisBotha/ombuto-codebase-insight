@@ -66,7 +66,8 @@ const entry = ({ id, stage, label, needs = null, carryForward = [], globalSettin
  * switch controls (Dependencies and Secret scan are two parts of
  * deps_secrets); `needs` is the switch that must be on for this one to run;
  * `carryForward` lists the commit-keyed tables to copy to a new commit while
- * off; `globalSetting` is the settingsStore key whose `false` wins.
+ * off; `globalSetting` is the repo preference key (repoPreferencesStore.js,
+ * epic 33; the same name as the settingsStore default) whose `false` wins.
  */
 export const STAGE_SWITCHES = Object.freeze([
   entry({ id: 'extract_history', stage: 'extract_history', label: 'Extract history' }),
@@ -99,8 +100,9 @@ export function defaultSwitches() {
 const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 /**
- * Resolves the stored per-repo switches against the global Settings for a
- * run. Missing, unknown or non-boolean stored values count as on. A global
+ * Resolves the stored per-repo switches against the repo's feature switches
+ * (secret scan, module summaries, semantic search: the repo's own values
+ * since epic 33, see stageGlobalsFromPreferences) for a run. Missing, unknown or non-boolean stored values count as on. A global
  * setting counts as off only when it is exactly `false`, and it wins over
  * the repo switch. A switch whose `needs` does not run is off with
  * NEEDS_HISTORY_REASON.
@@ -126,4 +128,35 @@ export function resolveSwitches(stored, globalSettings = {}) {
     }
   }
   return resolved;
+}
+
+/**
+ * The one place a switch's `globalSetting` is resolved against a repo (epic
+ * 33, REPSET-002): since epic 33 these are the repo's own Analysis options
+ * (repoPreferencesStore.js), not the app-wide settings, which only mean
+ * "defaults for new repositories". Picks each `globalSetting` key from the
+ * repo's preferences, e.g. `{secretScan, moduleSummaries, semanticSearch}`.
+ * main builds START_RUN's matching flags from it, so the worker's
+ * resolveSwitches(startRun.stages, {secretScan, moduleSummaries,
+ * semanticSearch}) resolves against the repo's values unchanged.
+ *
+ * @param {unknown} preferences  a repo's preferences (repoPreferences.resolve(repoId))
+ * @returns {Record<string, unknown>}
+ */
+export function stageGlobalsFromPreferences(preferences) {
+  if (!isPlainObject(preferences)) return {};
+  const globals = {};
+  for (const s of STAGE_SWITCHES) {
+    if (s.globalSetting !== null && Object.hasOwn(preferences, s.globalSetting)) globals[s.globalSetting] = preferences[s.globalSetting];
+  }
+  return globals;
+}
+
+/**
+ * resolveSwitches against a repo's own preferences (stageGlobalsFromPreferences).
+ * @param {unknown} stored  `{[switchId]: boolean}` from analysisStagesStore
+ * @param {unknown} preferences  the repo's preferences
+ */
+export function resolveRepoSwitches(stored, preferences) {
+  return resolveSwitches(stored, stageGlobalsFromPreferences(preferences));
 }

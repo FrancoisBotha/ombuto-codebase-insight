@@ -24,6 +24,7 @@ import { openAnalysisStagesStore } from './settings/analysisStagesStore.js';
 import { createAnalysisStagesHandlers } from './settings/analysisStagesIpc.js';
 import { openRepoPreferencesStore, newRepoDefaults, migrateRepoPreferences } from './settings/repoPreferencesStore.js';
 import { createRepoPreferencesHandlers } from './settings/repoPreferencesIpc.js';
+import { runFlagsFor } from './settings/repoRunFlags.js';
 import { openEntryPointsStore } from './settings/entryPointsStore.js';
 import { createEntryPointsHandlers, readAppliedUserEntryPoints } from './settings/entryPointsIpc.js';
 import { openHelpPanelStore } from './settings/helpPanelStore.js';
@@ -1079,8 +1080,11 @@ async function createAiServices(userDataPath) {
     readHistory: (options) => query((db) => listAnswers(db, options)) ?? [],
     // Semantic search (SEMRET-006): the settings, the question embedding for
     // the semantic leg, the open snapshot's vectors and stored answers for
-    // "Ask again with…", all on the session's readonly connection.
+    // "Ask again with…", all on the session's readonly connection. Ask's gate
+    // and default mode are the open repo's own values (epic 33 REPSET-002);
+    // the settings are the new-repo defaults behind the Settings IPC.
     settings,
+    repoPreferences: (repoId) => repoPreferences?.resolve(repoId) ?? null,
     embed: (texts) => inferenceClient.embed(texts),
     countVectors: (repo, modelId) => query((db) => countSnapshotVectors(db, { commitSha: repo.headSha, modelId })) ?? 0,
     readAnswer: (answerId) => query((db) => getAnswer(db, answerId)) ?? null,
@@ -1160,6 +1164,8 @@ async function createAiServices(userDataPath) {
     resolveProvider: (opts) => aiHandlers.resolveProvider(opts),
     confirmSend: (request, context) => guardDecisions.confirm(request, context),
     settings,
+    // The module summary gate reads the open repo's own value (epic 33 REPSET-002).
+    repoPreferences: (repoId) => repoPreferences?.resolve(repoId) ?? null,
     moduleSummaries,
   });
   // AI-assisted diagrams (epic 18 AIDIAG-005). Results are stored when
@@ -1258,7 +1264,8 @@ app.whenReady().then(async () => {
     currentRepo: () => opener?.current() ?? null,
     reportSettings,
     ownershipRisksSetting: (repoId) => ownershipRisks?.get(repoId) ?? 'auto',
-    secretScan: () => settings?.getSecretScan() !== false,
+    // The analysed repo's own "Scan for secrets" (epic 33 REPSET-002).
+    secretScan: (repo) => repoPreferences.resolve(repo.repoId).secretScan !== false,
     // The AI narrative's stored text or state (SHARE-006), once the AI services are up.
     narrative: (db, repo, choice) => reportNarrativeHandlers?.forModel(db, repo, choice) ?? null,
   });
@@ -1304,16 +1311,15 @@ app.whenReady().then(async () => {
     // A repo opened for the first time copies the new-repo defaults before its
     // first START_RUN (epic 33 §10); a repo with values keeps them.
     seedPreferences: (repoId) => repoPreferences.seed(repoId),
-    // Every run carries the current online dependency lookups (FR-054),
-    // secret scan (FR-060), the repo's single-owner risks (FR-150),
-    // module summaries (FR-079), history range
-    // (FR-092) and semantic search (FR-101) settings, read at run time, and
-    // the embedding model that is downloaded, if any (SEMRET-004).
+    // Every run carries the analysed repo's own online dependency lookups
+    // (FR-054), secret scan (FR-060), module summaries (FR-079), history
+    // range (FR-092) and semantic search (FR-101), read at run time from
+    // repoPreferences (epic 33 FR-192, REPSET-002; runFlagsFor), plus the
+    // repo's single-owner risks (FR-150) and the embedding model that is
+    // downloaded, if any (SEMRET-004).
     startRun: (msg) =>
       workerManager.startRun({
         ...msg,
-        onlineLookups: settings.getOnlineDependencyLookups(),
-        secretScan: settings.getSecretScan(),
         // The repo's single-owner risks setting (OVHS-006); the report stage resolves 'auto'.
         ownershipRisks: ownershipRisks.get(msg.repoId),
         // The repo's user entry points (FLOW-002); Transform applies them, no rebuild.
@@ -1322,10 +1328,9 @@ app.whenReady().then(async () => {
         // at run start. Every run goes through here: first analysis, refresh,
         // ⌘R re-analyse and the head-change monitor's automatic re-analysis.
         stages: analysisStages.get(msg.repoId),
-        moduleSummaries: settings.getModuleSummaries(),
-        historyMonths: settings.getHistoryMonths(),
-        semanticSearch: settings.getSemanticSearch(),
         embeddingModel: embeddingModelForRun(),
+        // onlineLookups, secretScan, moduleSummaries, historyMonths and semanticSearch.
+        ...runFlagsFor(repoPreferences, msg.repoId),
       }),
     // Before an exclusions rebuild removes the data folder (Windows won't
     // delete an open database file). HEALTH_SCORE's handles are short-lived.
@@ -1338,10 +1343,11 @@ app.whenReady().then(async () => {
   guardedOpen = createGuardedOpen({ workerManager, open: (folderPath) => opener.open(folderPath) });
   // On window focus, compare HEAD with the open commit (a pull or branch
   // switch outside the app) and tell every window; with "Auto re-analyse on
-  // branch switch" on, a HEAD without a snapshot is analysed incrementally.
+  // branch switch" on for the repo whose HEAD moved (its own value, epic 33
+  // REPSET-002), a HEAD without a snapshot is analysed incrementally.
   headMonitor = createHeadChangeMonitor({
     opener,
-    settings,
+    autoReanalyse: (repoId) => repoPreferences.resolve(repoId).autoReanalyseOnBranchSwitch === true,
     isRunning: (repoId) => workerManager.isRunning(repoId),
     emit: (event) => broadcast(IPC.HEAD_CHANGED_EVENT, event),
   });

@@ -7,7 +7,9 @@
 //      and its RUN_EVENTs already tell the renderer what is happening);
 //   2. asks the opener whether HEAD differs from the open commit (a pull, a
 //      branch switch or a checkout outside the app); no change → no event;
-//   3. on a change, with "Auto re-analyse on branch switch" on and no
+//   3. on a change, with "Auto re-analyse on branch switch" on for the repo
+//      whose HEAD moved (its own value, epic 33 REPSET-002: autoReanalyse(repoId),
+//      not the focused window's repo or the app-wide default) and no
 //      snapshot for the new HEAD, starts an incremental re-analysis
 //      (opener.reanalyse) — a HEAD that already has a snapshot just opens it.
 //      That run goes through main's startRun like every other, so it carries
@@ -21,17 +23,25 @@
 /**
  * @param {object} deps
  * @param {{checkHead: () => Promise<object>, reanalyse: () => Promise<object>}} deps.opener
- * @param {{getAutoReanalyseOnBranchSwitch: () => boolean}} deps.settings
+ * @param {(repoId: string) => boolean} [deps.autoReanalyse]  the repo's own "Auto re-analyse on branch
+ *        switch" (main: repoPreferences.resolve(repoId)); wins over deps.settings
+ * @param {{getAutoReanalyseOnBranchSwitch: () => boolean}} [deps.settings]  app-wide fallback without autoReanalyse
  * @param {(repoId?: string) => boolean} deps.isRunning
  * @param {(event: object) => void} deps.emit
  */
-export function createHeadChangeMonitor({ opener, settings, isRunning, emit } = {}) {
+export function createHeadChangeMonitor({ opener, settings, autoReanalyse: autoReanalyseFor = null, isRunning, emit } = {}) {
   if (!opener || typeof opener.checkHead !== 'function' || typeof opener.reanalyse !== 'function') {
     throw new TypeError('createHeadChangeMonitor needs an opener with checkHead() and reanalyse()');
   }
-  if (!settings || typeof settings.getAutoReanalyseOnBranchSwitch !== 'function') {
-    throw new TypeError('createHeadChangeMonitor needs the settings store');
+  if (autoReanalyseFor !== null && typeof autoReanalyseFor !== 'function') {
+    throw new TypeError('createHeadChangeMonitor: autoReanalyse must be a function of repoId');
   }
+  if (autoReanalyseFor === null && (!settings || typeof settings.getAutoReanalyseOnBranchSwitch !== 'function')) {
+    throw new TypeError('createHeadChangeMonitor needs autoReanalyse(repoId) or the settings store');
+  }
+  /** The value for the repo whose HEAD moved. */
+  const autoReanalyseOn = (repoId) =>
+    (autoReanalyseFor ? autoReanalyseFor(repoId) : settings.getAutoReanalyseOnBranchSwitch()) === true;
   if (typeof isRunning !== 'function') throw new TypeError('createHeadChangeMonitor needs isRunning()');
   if (typeof emit !== 'function') throw new TypeError('createHeadChangeMonitor needs emit(event)');
 
@@ -47,7 +57,7 @@ export function createHeadChangeMonitor({ opener, settings, isRunning, emit } = 
     }
     if (!change?.changed) return change ?? { changed: false };
 
-    const autoReanalyse = settings.getAutoReanalyseOnBranchSwitch() === true;
+    const autoReanalyse = autoReanalyseOn(change.repoId);
     let started = false;
     let runResult = null;
     if (autoReanalyse && !change.hasSnapshot) {

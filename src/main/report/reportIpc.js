@@ -28,7 +28,8 @@ const NO_REPO = 'No repository is open.';
  * @param {() => ({repoId: string, headSha?: string, name?: string} | null)} deps.currentRepo
  * @param {ReturnType<import('./reportSettingsStore.js').createReportSettingsStore>} deps.reportSettings
  * @param {(repoId: string) => ('auto'|boolean)} [deps.ownershipRisksSetting]
- * @param {() => boolean} [deps.secretScan]
+ * @param {(repo: {repoId: string}) => boolean} [deps.secretScan]  the analysed repo's own "Scan for secrets"
+ *        (epic 33 REPSET-002: main reads repoPreferences for repo.repoId, not the app-wide default)
  * @param {(db: import('better-sqlite3').Database, repo: object, settings: {sections: string[], includeNames: boolean}) => object|null} [deps.narrative]
  */
 export function createReportHandlers({ query, currentRepo, reportSettings, ownershipRisksSetting = () => 'auto', secretScan = () => true, narrative = null } = {}) {
@@ -63,7 +64,7 @@ export function createReportHandlers({ query, currentRepo, reportSettings, owner
           includeNames,
           repoName: open.name ?? null,
           ownershipRisksSetting: ownershipRisksSetting(open.repoId),
-          secretScan: secretScan() !== false,
+          secretScan: secretScan(open) !== false,
         }),
       );
       return model ?? emptyReportModel(repo?.headSha ?? null, NO_REPO_REASON, { sections, includeNames, repoName: repo?.name ?? null });

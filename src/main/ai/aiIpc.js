@@ -167,7 +167,11 @@ function redact(text, hidden) {
  *        (getKey is never called here)
  * @param {(mode: object) => void} [deps.notifyPrivacyMode]  called when the privacy mode changes
  * @param {{getSemanticSearch: Function, setSemanticSearch?: Function, getDefaultRetrievalMode: Function,
- *          setDefaultRetrievalMode?: Function}} [deps.settings]  the app settings store (SEMRET-006)
+ *          setDefaultRetrievalMode?: Function}} [deps.settings]  the app settings store (SEMRET-006); since
+ *        epic 33 its values are the defaults for new repositories (the SETTINGS_* getters and setters)
+ * @param {(repoId: string) => ({semanticSearch?: boolean, defaultRetrievalMode?: string|null} | null)} [deps.repoPreferences]
+ *        the open repo's own Analysis options (repoPreferencesStore resolve, epic 33 REPSET-002); Ask's
+ *        semantic search gate and default retrieval mode read them, and fall back to deps.settings without
  * @param {(texts: string[]) => Promise<Float32Array[]>} [deps.embed]  the inference host's embed, for the semantic leg
  * @param {(repo: object, modelId: string) => number} [deps.countVectors]  the open snapshot's vectors for the model
  * @param {(answerId: number) => object|null} [deps.readAnswer]  a stored answer of the open repo ("Ask again with…")
@@ -193,6 +197,7 @@ export function createAiHandlers({
   keyStore = null,
   notifyPrivacyMode = null,
   settings = null,
+  repoPreferences = null,
   embed = null,
   countVectors = null,
   readAnswer = null,
@@ -710,6 +715,33 @@ export function createAiHandlers({
     }
   };
 
+  // Ask reads the repo's own values (epic 33 FR-192, REPSET-002). Without
+  // repoPreferences, or with no repo open, it falls back to the settings above.
+
+  /** The repo's preferences, or null (no reader, no repo, nothing resolved, a failing read). */
+  const preferencesOf = (repo) => {
+    if (typeof repoPreferences !== 'function' || !repo?.repoId) return null;
+    try {
+      const prefs = repoPreferences(repo.repoId);
+      return prefs && typeof prefs === 'object' ? prefs : null;
+    } catch {
+      return null;
+    }
+  };
+
+  /** The repo's "Semantic search" switch. */
+  const repoSemanticSearchOn = (repo) => {
+    const prefs = preferencesOf(repo);
+    return prefs ? prefs.semanticSearch === true : semanticSearchOn();
+  };
+
+  /** The repo's default retrieval mode, or null (automatic). */
+  const repoDefaultMode = (repo) => {
+    const prefs = preferencesOf(repo);
+    if (!prefs) return savedDefaultMode();
+    return isRetrievalMode(prefs.defaultRetrievalMode) ? prefs.defaultRetrievalMode : null;
+  };
+
   /** The embedding model in use with its download state, or null when the registry lists none. */
   function embeddingModel() {
     try {
@@ -733,7 +765,7 @@ export function createAiHandlers({
   /** The retrieval modes for the open repo (FR-100, FR-104). */
   function retrievalModes() {
     const repo = currentRepo();
-    const enabled = semanticSearchOn();
+    const enabled = repoSemanticSearchOn(repo);
     const model = embeddingModel();
     const modelDownloaded = model?.state === MODEL_STATE.READY;
     const vectorsPresent = modelDownloaded && vectorCount(repo, model.id) > 0;
@@ -747,7 +779,7 @@ export function createAiHandlers({
       semantic: { available: reason === null, reason },
       hybrid: { available: reason === null, reason },
     };
-    const saved = savedDefaultMode();
+    const saved = repoDefaultMode(repo);
     let defaultMode = 'lexical';
     if (saved && modes[saved].available) defaultMode = saved;
     else if (modes.hybrid.available) defaultMode = 'hybrid';
@@ -763,9 +795,9 @@ export function createAiHandlers({
     };
   }
 
-  /** The graph's semantic option: the embedding model while semantic search is on and the model is ready, else null. */
-  function semanticFor() {
-    if (!semanticSearchOn() || typeof embed !== 'function') return null;
+  /** The graph's semantic option: the embedding model while the repo's semantic search is on and the model is ready, else null. */
+  function semanticFor(repo) {
+    if (!repoSemanticSearchOn(repo) || typeof embed !== 'function') return null;
     const model = embeddingModel();
     if (model?.state !== MODEL_STATE.READY) return null;
     return { embed: (texts) => embed(texts), modelId: model.id };
@@ -777,7 +809,7 @@ export function createAiHandlers({
     const chosen = activeProvider();
     if (!chosen.ok) return chosen;
     const mode = retrievalMode ?? retrievalModes().defaultMode;
-    const semantic = semanticFor();
+    const semantic = semanticFor(repo);
 
     watch(sender);
     const requestId = newRequestId();

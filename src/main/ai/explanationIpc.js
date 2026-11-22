@@ -19,8 +19,11 @@
 //   guard_blocked, guard_failed_closed, cancelled, provider_failed (with the
 //   provider's own code as providerCode), empty_answer, and the
 //   resolveProvider codes (model_not_downloaded, no_ollama_model,
-//   remote_unavailable, provider_changed). The repo path is redacted from
-//   messages.
+//   remote_unavailable, provider_changed), and module_summaries_off for a
+//   module summary Regenerate on a repo whose own "Module summaries (LLM)" is
+//   off (epic 33 REPSET-002). The repo path is redacted from messages.
+// - Module summaries are gated on the open repo's own moduleSummaries value
+//   (repoPreferences), not the app-wide default, which only seeds new repos.
 // - ai_explanation and ai_module_summary are read here, inside src/main/ai/
 //   (NFR-018).
 import {
@@ -131,6 +134,10 @@ function summaryView(row) {
  *         ({ok: true, provider: object} | {ok: false, code: string, message: string})} deps.resolveProvider
  *        the active provider: local, or the guarded wrapper for a remote one (aiHandlers.resolveProvider)
  * @param {{getModuleSummaries: () => boolean, setModuleSummaries: (v: boolean) => boolean}} deps.settings
+ *        the app settings; since epic 33 "Module summaries (LLM)" there is the default for new repositories
+ * @param {(repoId: string) => ({moduleSummaries?: boolean} | null)} [deps.repoPreferences]  the repo's own
+ *        Analysis options (repoPreferencesStore resolve, epic 33 REPSET-002). The module summary gate reads
+ *        the open repo's moduleSummaries; without this reader (or with no repo) it reads deps.settings
  * @param {{regenerateModuleSummary: Function, countModulesToSummarise: Function}} deps.moduleSummaries
  * @param {(request: object, context: {sender: object}) => Promise<string>} [deps.confirmSend]
  *        answers a guard confirmation in the window that asked
@@ -141,6 +148,7 @@ export function createExplanationHandlers({
   openDb,
   resolveProvider,
   settings,
+  repoPreferences = null,
   moduleSummaries,
   confirmSend = null,
   createService = defaultCreateService,
@@ -155,6 +163,29 @@ export function createExplanationHandlers({
 
   /** kind:ref keys of explanations being generated. */
   const running = new Set();
+
+  /** The app-wide "Module summaries (LLM)" value (the new-repo default). */
+  const globalModuleSummaries = () => {
+    try {
+      return settings.getModuleSummaries() === true;
+    } catch {
+      return false;
+    }
+  };
+
+  /**
+   * The module summary gate (epic 33 FR-192, REPSET-002): the repo's own
+   * "Module summaries (LLM)" value; the app-wide one without a reader or a repo.
+   * A failing read counts as off, so no request is made.
+   */
+  function moduleSummariesOn(repo) {
+    if (typeof repoPreferences !== 'function' || !repo?.repoId) return globalModuleSummaries();
+    try {
+      return repoPreferences(repo.repoId)?.moduleSummaries === true;
+    } catch {
+      return false;
+    }
+  }
 
   /** Opens the repo's db, runs fn(db, repo) and closes it; failures as { ok: false } (never throws). */
   async function withRepoDb(fn) {
@@ -282,7 +313,14 @@ export function createExplanationHandlers({
     /** MODULE_SUMMARY_REGENERATE (modulePath): a new summary replacing the old → { ok: true, summary } or a structured failure. */
     async regenerateModuleSummary(modulePath) {
       if (typeof modulePath !== 'string' || modulePath.trim() === '') return fail('bad_request', 'A module path is required.');
-      const repoPath = currentRepo()?.path;
+      const repo = currentRepo();
+      const repoPath = repo?.path;
+      // A repo with module summaries off makes no module summary request
+      // (epic 33). Only with the per-repo reader, so the app-wide default
+      // keeps its pre-epic-33 meaning (it never gated Regenerate).
+      if (typeof repoPreferences === 'function' && repo && !moduleSummariesOn(repo)) {
+        return fail('module_summaries_off', 'Module summaries (LLM) is off for this repository. Turn it on in Repository Settings.');
+      }
       let result;
       try {
         result = await moduleSummaries.regenerateModuleSummary(modulePath.trim());
@@ -307,13 +345,17 @@ export function createExplanationHandlers({
       }
     },
 
-    /** SETTINGS_MODULE_SUMMARIES_GET: the "Module summaries (LLM)" switch (off by default). */
+    /**
+     * SETTINGS_MODULE_SUMMARIES_GET: the app-wide "Module summaries (LLM)" switch (off by default),
+     * since epic 33 the default for new repositories.
+     */
     getModuleSummariesSetting() {
-      try {
-        return settings.getModuleSummaries() === true;
-      } catch {
-        return false;
-      }
+      return globalModuleSummaries();
+    },
+
+    /** The open repo's own "Module summaries (LLM)" value: the gate this module applies (epic 33 REPSET-002). */
+    repoModuleSummaries() {
+      return moduleSummariesOn(currentRepo());
     },
 
     /** SETTINGS_MODULE_SUMMARIES_SET (enabled): the stored boolean, or { ok: false, code: 'bad_request' }. */
