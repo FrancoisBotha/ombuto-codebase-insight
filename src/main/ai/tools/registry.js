@@ -19,16 +19,26 @@
 // query_only, checked on every call), or the registry opens one itself from
 // ctx.repoPath and closes it after the call. It is never the pipeline's
 // writer or the main process's connection.
+//
+// Tools by scope (TOOLS-002, epic 36 §3.4): metrics (metricsTools.js, always
+// on), raw (rawTools.js), source (sourceTools.js) and ai (aiTools.js). A tool
+// whose scope is off is left out of listTools, and callTool answers scope_off
+// with "the <scope> scope is turned off in Settings". Main passes the
+// Settings scopes into every call through scopedTools.js.
 import { checkArgs } from './argSchema.js';
 import { openToolsDb, isToolsConnection } from './toolsDb.js';
 import { METRICS_TOOLS, ToolArgumentError } from './metricsTools.js';
+import { RAW_TOOLS } from './rawTools.js';
+import { SOURCE_TOOLS } from './sourceTools.js';
+import { AI_TOOLS } from './aiTools.js';
 import { findLastCompletedRun } from '../../queries/repoQueries.js';
+import { TOOL_SCOPES, ALWAYS_ON_TOOL_SCOPE } from '../../../shared/settings/toolScopes.js';
 
-/** The tool scopes (epic 36 §3.4). `metrics` is always on. */
-export const SCOPES = Object.freeze(['metrics', 'raw', 'source', 'ai']);
-const ALWAYS_ON = 'metrics';
+/** The tool scopes (epic 36 §3.4, src/shared/settings/toolScopes.js). `metrics` is always on. */
+export const SCOPES = TOOL_SCOPES;
+const ALWAYS_ON = ALWAYS_ON_TOOL_SCOPE;
 
-const TOOLS = Object.freeze([...METRICS_TOOLS]);
+const TOOLS = Object.freeze([...METRICS_TOOLS, ...RAW_TOOLS, ...SOURCE_TOOLS, ...AI_TOOLS]);
 const BY_NAME = new Map(TOOLS.map((t) => [t.name, t]));
 
 function enabledScopes(scopes) {
@@ -88,7 +98,7 @@ export async function callTool(name, args, ctx = {}) {
   const tool = typeof name === 'string' ? BY_NAME.get(name) : undefined;
   if (!tool) return fail('unknown_tool', `Unknown tool ${JSON.stringify(name)}`);
   if (!enabledScopes(ctx.scopes).has(tool.scope)) {
-    return fail('scope_off', `The ${tool.scope} scope is turned off, so ${tool.name} is not available`);
+    return fail('scope_off', `the ${tool.scope} scope is turned off in Settings`);
   }
   const problem = checkArgs(tool.inputSchema, args);
   if (problem) return fail('invalid_argument', problem.message, problem.field);

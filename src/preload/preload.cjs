@@ -54,6 +54,8 @@ const IPC = {
   SETTINGS_EXCLUSIONS_SET: 'settings:exclusions:set',
   SETTINGS_OWNERSHIP_RISKS_GET: 'settings:ownership-risks:get',
   SETTINGS_OWNERSHIP_RISKS_SET: 'settings:ownership-risks:set',
+  SETTINGS_TOOL_SCOPES_GET: 'settings:tool-scopes:get',
+  SETTINGS_TOOL_SCOPES_SET: 'settings:tool-scopes:set',
   SETTINGS_ANALYSIS_STAGES_GET: 'settings:analysis-stages:get',
   SETTINGS_ANALYSIS_STAGES_SET: 'settings:analysis-stages:set',
   SETTINGS_REPO_PREFERENCES_GET: 'settings:repo-preferences:get',
@@ -406,6 +408,8 @@ const IPC = {
  *   setExclusions: (patterns: string[]) => Promise<SetExclusionsResult>,
  *   ownershipRisks: () => Promise<'auto'|boolean|null>,
  *   setOwnershipRisks: (value: 'auto'|boolean) => Promise<{ ok: true, setting: 'auto'|boolean } | { ok: false, message: string }>,
+ *   toolScopes: () => Promise<{ metrics: true, raw: boolean, source: boolean, ai: boolean }>,
+ *   setToolScopes: (patch: { raw?: boolean, source?: boolean, ai?: boolean }) => Promise<{ ok: true, scopes: object } | { ok: false, message: string }>,
  *   analysisStages: () => Promise<Record<string, boolean>|null>,
  *   setAnalysisStages: (patch: Record<string, boolean>) => Promise<{ ok: true, switches: Record<string, boolean> } | { ok: false, message: string }>,
  *   repoPreferences: (repoId: string) => Promise<object|null>,
@@ -738,6 +742,9 @@ const api = {
     // Single-owner risks for the open repo (epic 5 FR-150): 'auto' | true | false; applies from the next run.
     ownershipRisks: () => ipcRenderer.invoke(IPC.SETTINGS_OWNERSHIP_RISKS_GET),
     setOwnershipRisks: (value) => ipcRenderer.invoke(IPC.SETTINGS_OWNERSHIP_RISKS_SET, value),
+    // AI tool access scopes (epic 36 TOOLS-002), app-wide: { metrics: true, raw, source, ai }; SET is a partial patch.
+    toolScopes: () => ipcRenderer.invoke(IPC.SETTINGS_TOOL_SCOPES_GET),
+    setToolScopes: (patch) => ipcRenderer.invoke(IPC.SETTINGS_TOOL_SCOPES_SET, patch),
     // Pipeline stage switches for the open repo (epic 32 FR-189): { [switchId]: boolean }; applies from the next run.
     analysisStages: () => ipcRenderer.invoke(IPC.SETTINGS_ANALYSIS_STAGES_GET),
     setAnalysisStages: (patch) => ipcRenderer.invoke(IPC.SETTINGS_ANALYSIS_STAGES_SET, patch),

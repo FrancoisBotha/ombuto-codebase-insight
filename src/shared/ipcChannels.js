@@ -97,6 +97,15 @@
 //   SETTINGS_OWNERSHIP_RISKS_SET (value: 'auto' | true | false) → saves it (applies from the next run):
 //                     { ok: true, setting } | { ok: false, message }
 //
+// Epic 36 AI tool access scopes (TOOLS-002, FR-199; app-wide, stored in main's
+// electron-store under toolAccess.scopes, never in insight.db; see
+// src/main/settings/toolAccessIpc.js). metrics is always on; raw, source and
+// ai are on unless turned off. Main passes the enabled scopes into every tool
+// call (src/main/ai/tools/scopedTools.js); the Settings panel is TOOLS-005:
+//   SETTINGS_TOOL_SCOPES_GET → { metrics: true, raw, source, ai } (booleans)
+//   SETTINGS_TOOL_SCOPES_SET (patch: { raw?, source?, ai?: boolean }) → saves it (applies to the next call):
+//                     { ok: true, scopes } | { ok: false, message }
+//
 // Epic 32 pipeline stage switches (PIPE-003, FR-189; per repo, stored in main's
 // electron-store keyed by repoId, never in insight.db; see
 // src/main/settings/analysisStagesIpc.js). The switch ids and the "needs"
@@ -669,6 +678,8 @@ export const IPC = Object.freeze({
   SETTINGS_EXCLUSIONS_SET: 'settings:exclusions:set',
   SETTINGS_OWNERSHIP_RISKS_GET: 'settings:ownership-risks:get',
   SETTINGS_OWNERSHIP_RISKS_SET: 'settings:ownership-risks:set',
+  SETTINGS_TOOL_SCOPES_GET: 'settings:tool-scopes:get',
+  SETTINGS_TOOL_SCOPES_SET: 'settings:tool-scopes:set',
   SETTINGS_ANALYSIS_STAGES_GET: 'settings:analysis-stages:get',
   SETTINGS_ANALYSIS_STAGES_SET: 'settings:analysis-stages:set',
   SETTINGS_REPO_PREFERENCES_GET: 'settings:repo-preferences:get',

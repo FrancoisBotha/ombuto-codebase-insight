@@ -113,6 +113,100 @@ function seedSecrets(db, commitSha) {
   ).run(commitSha, 'src/config.js', 1, 'aws-access-key', SECRET_MASKED, 4.2, H1);
 }
 
+// TOOLS-002: the raw, source and ai scopes' data.
+
+/** A 450-line text file added to COMMIT_A's tree after Transform (read_file's 400-line cap). */
+export const BIG_FILE = 'docs/big.txt';
+export const BIG_FILE_LINES = 450;
+export const NEEDLE_LINE = 420;
+
+/** The payload of the blocked guard_log row. No tool result may contain it. */
+export const BLOCKED_PAYLOAD = 'BLOCKED-PAYLOAD do-not-return-me';
+
+/** Call edges at COMMIT_A, one per resolution kind: [from, to, resolution, line, call_count]. */
+export const CALL_EDGES = [
+  ['hard', 'easy', 'exact', 4, 1],
+  ['hard', 'tiny', 'import', 5, 2],
+  ['easy', 'tiny', 'typed_receiver', 1, 1],
+  ['run', 'tiny', 'name_only', 1, 1],
+];
+
+const SYMBOL_PATHS = { easy: 'src/app.js', hard: 'src/app.js', tiny: 'src/b.js', run: 'lib/util.js' };
+
+function seedStructure(db, commitSha, ids) {
+  const edge = db.prepare(
+    `INSERT INTO metric_call_edge (commit_sha, from_symbol_id, to_symbol_id, call_count, resolution, from_path, to_path, line)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  for (const [from, to, resolution, line, count] of CALL_EDGES) {
+    edge.run(commitSha, ids[from], ids[to], count, resolution, SYMBOL_PATHS[from], SYMBOL_PATHS[to], line);
+  }
+  db.prepare(
+    `INSERT OR REPLACE INTO metric_module_edge (commit_sha, from_module, to_module, import_count, in_cycle)
+     VALUES (?, 'src', 'lib', 2, 0)`,
+  ).run(commitSha);
+}
+
+function seedBigFile(db, commitSha) {
+  const lines = Array.from({ length: BIG_FILE_LINES }, (_, i) => (i + 1 === NEEDLE_LINE ? 'the needle sits here' : `line ${i + 1}`));
+  const content = `${lines.join('\n')}\n`;
+  const sha = fakeBlobSha(`${commitSha}:${BIG_FILE}`);
+  db.prepare(
+    `INSERT INTO raw_blob (blob_sha, language, size_bytes, line_count, is_binary, is_generated, parse_status, parse_error)
+     VALUES (?, NULL, ?, ?, 0, 0, 'skipped', NULL)`,
+  ).run(sha, Buffer.byteLength(content), BIG_FILE_LINES);
+  db.prepare('INSERT INTO raw_blob_content (blob_sha, content) VALUES (?, ?)').run(sha, content);
+  db.prepare('INSERT INTO raw_tree_entry (commit_sha, path, blob_sha) VALUES (?, ?, ?)').run(commitSha, BIG_FILE, sha);
+}
+
+function seedAiOutputs(db) {
+  const guard = db.prepare(
+    `INSERT INTO guard_log (created_at, provider, model, request_kind, payload_sha256, payload_bytes, findings, action, sent_text)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  const sentId = Number(guard.run(T + 200, 'openrouter', 'm1', 'ask', 'e'.repeat(64), 120, '[]', 'sent', 'what does run do').lastInsertRowid);
+  guard.run(
+    T + 300,
+    'openrouter',
+    'm1',
+    'explain',
+    'f'.repeat(64),
+    BLOCKED_PAYLOAD.length,
+    JSON.stringify([{ tier: 'secret', rule: 'aws-access-key', action: 'block', span: { start: 0, end: 7 }, excerpt: SECRET_MASKED }]),
+    'blocked',
+    BLOCKED_PAYLOAD,
+  );
+
+  db.prepare(
+    `INSERT INTO ai_answer (commit_sha, question, answer_md, provider, model, created_at, guard_log_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  ).run(COMMIT_A, 'What does run do?', 'It runs the CLI [lib/util.js:1].', 'openrouter', 'm1', T + 210, sentId);
+  db.prepare(
+    `INSERT INTO ai_answer (commit_sha, question, answer_md, provider, model, created_at, guard_log_id)
+     VALUES (?, ?, ?, ?, ?, ?, NULL)`,
+  ).run(COMMIT_B, 'Old question?', 'Old answer.', 'ollama', 'llama', T - 40);
+  db.prepare(
+    `INSERT INTO ai_module_summary (commit_sha, module_path, provider, model, created_at, summary_md)
+     VALUES (?, 'src', 'ollama', 'llama', ?, 'The app module.')`,
+  ).run(COMMIT_A, T + 220);
+  db.prepare(
+    `INSERT INTO ai_explanation (commit_sha, target_kind, target_ref, provider, model, created_at, body_md)
+     VALUES (?, 'hotspot', 'src/app.js', 'ollama', 'llama', ?, 'app.js changes often.')`,
+  ).run(COMMIT_A, T + 230);
+  db.prepare(
+    `INSERT INTO ai_diagram (commit_sha, kind, scope_ref, question, skeleton_sha256, provider, model, created_at, diagram_json)
+     VALUES (?, 'c4', '', NULL, ?, 'ollama', 'llama', ?, '{"title":"System"}')`,
+  ).run(COMMIT_A, 'd'.repeat(64), T + 240);
+  db.prepare(
+    `INSERT INTO ai_code_map (commit_sha, mode, provider, model, created_at, duration_ms, worktree_dirty, status, map_json, lock_json, validation_json)
+     VALUES (?, 'full', 'cli:claude', 'opus', ?, 1000, 0, 'ok', '{"modules":[]}', '{}', '{}')`,
+  ).run(COMMIT_A, T + 250);
+  db.prepare(
+    `INSERT INTO ai_report_narrative (commit_sha, sections_key, provider, model, text, created_at)
+     VALUES (?, ?, 'ollama', 'llama', 'The repo is healthy.', ?)`,
+  ).run(COMMIT_A, 'c'.repeat(64), T + 260);
+}
+
 /**
  * Builds the fixture insight.db and closes the writer. Returns the repo and
  * userData paths (for openToolsDb) and a cleanup function.
@@ -135,10 +229,12 @@ export async function buildToolsFixture() {
     stages: { extract_history: { status: 'done' }, load_reporting: { status: 'done' } },
   });
   const blob = (p) => fakeBlobSha(`${COMMIT_A}:${p}`);
-  seedSymbol(db, { blobSha: blob('src/app.js'), kind: 'function', name: 'easy', fn: { decisionPoints: 0 } });
-  seedSymbol(db, { blobSha: blob('src/app.js'), kind: 'function', name: 'hard', startLine: 3, fn: { decisionPoints: 25 } });
-  seedSymbol(db, { blobSha: blob('src/b.js'), kind: 'function', name: 'tiny', fn: { decisionPoints: 1 } });
-  seedSymbol(db, { blobSha: blob('lib/util.js'), kind: 'function', name: 'run', isExported: true, fn: { decisionPoints: 2 } });
+  const ids = {
+    easy: seedSymbol(db, { blobSha: blob('src/app.js'), kind: 'function', name: 'easy', fn: { decisionPoints: 0 } }),
+    hard: seedSymbol(db, { blobSha: blob('src/app.js'), kind: 'function', name: 'hard', startLine: 3, fn: { decisionPoints: 25 } }),
+    tiny: seedSymbol(db, { blobSha: blob('src/b.js'), kind: 'function', name: 'tiny', fn: { decisionPoints: 1 } }),
+    run: seedSymbol(db, { blobSha: blob('lib/util.js'), kind: 'function', name: 'run', isExported: true, fn: { decisionPoints: 2 } }),
+  };
   seedHistory(db, [
     {
       sha: H1,
@@ -170,6 +266,9 @@ export async function buildToolsFixture() {
   seedFlow(db, COMMIT_A);
   seedDependencies(db, COMMIT_A);
   seedSecrets(db, COMMIT_A);
+  seedStructure(db, COMMIT_A, ids);
+  seedBigFile(db, COMMIT_A);
+  seedAiOutputs(db);
 
   db.close();
   return { repoPath: t.repoPath, userDataPath: t.userDataPath, cleanup: t.cleanup };

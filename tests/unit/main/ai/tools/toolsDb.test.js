@@ -77,7 +77,7 @@ describe('Insight tools boundary (epic 36 §3.1)', () => {
       .filter((f) => !f.startsWith(TOOLS_DIR))
       .filter((f) => {
         const text = fs.readFileSync(f, 'utf8');
-        return /\bopenToolsDb\b/.test(text) || /['"][^'"]*ai\/tools\/(toolsDb|metricsTools)(\.js)?['"]/.test(text);
+        return /\bopenToolsDb\b/.test(text) || /['"][^'"]*ai\/tools\/(toolsDb|metricsTools|rawTools|sourceTools|aiTools|toolHelpers)(\.js)?['"]/.test(text);
       })
       .map((f) => path.relative(ROOT, f));
     expect(offenders).toEqual([]);

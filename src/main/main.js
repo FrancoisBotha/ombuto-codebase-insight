@@ -20,6 +20,9 @@ import { openExclusionsStore } from './settings/exclusionsStore.js';
 import { createExclusionsHandlers } from './settings/exclusionsIpc.js';
 import { openOwnershipRisksStore } from './settings/ownershipRisksStore.js';
 import { createOwnershipRisksHandlers } from './settings/ownershipRisksIpc.js';
+import { openToolAccessStore } from './settings/toolAccessStore.js';
+import { createToolAccessHandlers } from './settings/toolAccessIpc.js';
+import { createScopedTools } from './ai/tools/scopedTools.js';
 import { openAnalysisStagesStore } from './settings/analysisStagesStore.js';
 import { createAnalysisStagesHandlers } from './settings/analysisStagesIpc.js';
 import { openRepoPreferencesStore, newRepoDefaults, migrateRepoPreferences } from './settings/repoPreferencesStore.js';
@@ -109,6 +112,14 @@ let exclusionsHandlers = null;
 /** Per-repo single-owner risks setting ('auto' | true | false) and its GET / SET handlers (epic 5 FR-150). */
 let ownershipRisks = null;
 let ownershipRisksHandlers = null;
+/**
+ * The AI tool access scopes (epic 36 TOOLS-002), their GET / SET handlers, and
+ * the tool registry as main's callers (Investigate, TOOLS-007) use it: every
+ * listTools / callTool gets the scopes stored now.
+ */
+let toolAccess = null;
+let toolAccessHandlers = null;
+let insightTools = null;
 let analysisStages = null;
 let analysisStagesHandlers = null;
 /** Per-repo title bar colour and Analysis options and their GET / SET / CURRENT handlers (epic 33 REPSET-001). */
@@ -738,6 +749,13 @@ ipcMain.handle(IPC.SETTINGS_OWNERSHIP_RISKS_GET, () => ownershipRisksHandlers.ge
 
 ipcMain.handle(IPC.SETTINGS_OWNERSHIP_RISKS_SET, (_e, value) => ownershipRisksHandlers.set(value));
 
+// --- Settings: AI tool access scopes (epic 36 TOOLS-002) -----------------------
+// App-wide; saving applies to the next tool call (insightTools reads them each call).
+
+ipcMain.handle(IPC.SETTINGS_TOOL_SCOPES_GET, () => toolAccessHandlers.getScopes());
+
+ipcMain.handle(IPC.SETTINGS_TOOL_SCOPES_SET, (_e, patch) => toolAccessHandlers.setScopes(patch));
+
 // --- Settings: the open repo's pipeline stage switches (epic 32 FR-189, PIPE-003) ----
 // { [switchId]: boolean }, keyed by repoId (every switch on when nothing is
 // stored). SET only saves; the switches are read at each run start and sent
@@ -1253,6 +1271,9 @@ app.whenReady().then(async () => {
     readLastRun: () => query((db) => findLastCompletedRun(db)),
   });
   ownershipRisks = await openOwnershipRisksStore();
+  toolAccess = await openToolAccessStore();
+  toolAccessHandlers = createToolAccessHandlers({ toolAccess });
+  insightTools = createScopedTools({ scopes: () => toolAccess.enabledScopes() });
   analysisStages = await openAnalysisStagesStore();
   helpPanel = await openHelpPanelStore();
   const promptOverrides = await openPromptOverridesStore();

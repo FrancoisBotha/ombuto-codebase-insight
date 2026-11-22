@@ -66,8 +66,10 @@ describe('tool registry', () => {
 
   it('filters by scope; metrics is always on', () => {
     expect(listTools([]).map((t) => t.name)).toEqual(CURATED);
-    expect(listTools(['raw', 'source', 'ai']).map((t) => t.name)).toEqual(CURATED);
-    expect(listTools().map((t) => t.name)).toEqual(CURATED);
+    // TOOLS-002: the other scopes' tools follow the metrics tools.
+    expect(listTools(['raw', 'source', 'ai']).map((t) => t.name).slice(0, CURATED.length)).toEqual(CURATED);
+    expect(listTools().map((t) => t.name).slice(0, CURATED.length)).toEqual(CURATED);
+    expect(listTools().length).toBeGreaterThan(CURATED.length);
   });
 
   it('returns a { rows, total, truncated } result for a good call', async () => {
