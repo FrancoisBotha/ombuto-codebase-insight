@@ -45,6 +45,28 @@ describe('Repository Settings help (screen id repo-settings)', () => {
     expect(t).toMatch(/title bar colou?r/i);
   });
 
+  // REPSET-007: Appearance moved from the top of the screen to the bottom.
+  it('lists the cards in screen order, with Appearance last', () => {
+    const t = md('repo-settings');
+    const order = ['**Analysis**', '**Ignored Paths**', '**Risks**', '**Entry points**', '**Appearance**'];
+    const cardList = t.slice(t.indexOf('The cards, in order:'), t.indexOf('App-wide options'));
+    const howToRead = t.slice(t.indexOf('## How to read it'), t.indexOf('## What to do next'));
+    for (const section of [cardList, howToRead]) {
+      const positions = order.map((label) => section.indexOf(label));
+      expect(positions.every((p) => p >= 0)).toBe(true);
+      expect([...positions].sort((a, b) => a - b)).toEqual(positions);
+    }
+  });
+
+  it('epic 33 §3 lists the cards in the new order', () => {
+    const epic = fs.readFileSync(path.join(ROOT, 'docs/Epics/epic_33_REPOSITORY_SETTINGS_SCREEN.md'), 'utf8');
+    const s3 = epic.slice(epic.indexOf('**Cards, in this order**'), epic.indexOf('**Stays app-wide in Settings.**'));
+    const labels = ['1. **Analysis.**', '2. **Ignored paths**', '3. **Risks**', '4. **Entry points**', '5. **Appearance'];
+    const positions = labels.map((l) => s3.indexOf(l));
+    expect(positions.every((p) => p >= 0)).toBe(true);
+    expect([...positions].sort((a, b) => a - b)).toEqual(positions);
+  });
+
   it('says the settings apply to this repository only', () => {
     expect(md('repo-settings')).toMatch(/apply to this repository only/i);
   });

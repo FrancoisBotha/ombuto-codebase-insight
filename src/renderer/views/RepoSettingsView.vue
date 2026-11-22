@@ -5,11 +5,12 @@
 // sidebar item under the Repository header, the repo name in the title bar,
 // the "Repository settings" palette entry and store.openRepoSettings()
 // callers. It uses the Settings screen's card layout and width. The header
-// names the repo and its full path. Cards, in order: Appearance (the per-repo
-// title bar colour, REPSET-004) and Analysis (REPSET-005: the open commit's
-// Languages detected, read-only, then components/settings/AnalysisOptions.vue
-// bound to this repo's own preferences), then Ignored Paths, Risks and Entry
-// points, moved from the panel unchanged.
+// names the repo and its full path. Cards, in order: Analysis (REPSET-005: the
+// open commit's Languages detected, read-only, then
+// components/settings/AnalysisOptions.vue bound to this repo's own
+// preferences), Ignored Paths, Risks and Entry points (moved from the panel
+// unchanged), then Appearance (the per-repo title bar colour, REPSET-004;
+// moved to the bottom by REPSET-007).
 // Open at an option (epic 32 §6, PIPE-005; moved here from Settings by
 // REPSET-005): `sfocus` names an Analysis row by its data attribute (without
 // `data-`), e.g. the Analysis Pipeline's "Off in Repository Settings" link
@@ -267,22 +268,7 @@ const HEADING_STYLE = 'font-size:.66rem;font-weight:600;text-transform:uppercase
         </div>
       </div>
       <div style="display:flex;flex-direction:column;gap:12px">
-        <!-- Appearance: the per-repo title bar colour (REPSET-004). Analysis: Languages detected and the repo's own Analysis options (REPSET-005). -->
-        <div data-repo-settings-section="appearance">
-          <div style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px">
-            <div style="padding:12px 14px;display:flex;flex-direction:column;gap:8px">
-              <span data-repo-settings-heading :style="HEADING_STYLE">Appearance</span>
-              <div data-repo-title-bar-color style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">
-                <div style="flex:1;display:flex;flex-direction:column;gap:3px;min-width:220px">
-                  <span style="font-size:.84rem;font-weight:600;color:var(--om-text-strong)">Title bar colour</span>
-                  <span style="font-size:.74rem;color:var(--om-text-muted)">Tint the title bar while this repository is open, to tell repositories apart. The theme is app-wide, in Settings.</span>
-                </div>
-                <TitleBarSwatches :model-value="titleBarColor" :disabled="!hasRepo || colorSaving" @pick="pickColor" />
-              </div>
-              <span v-if="colorError" data-tb-color-error style="font-size:.68rem;color:var(--om-danger)">{{ colorError }}</span>
-            </div>
-          </div>
-        </div>
+        <!-- Analysis: Languages detected and the repo's own Analysis options (REPSET-005). -->
         <div data-repo-settings-section="analysis">
           <div style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px">
             <div style="padding:12px 14px 0;display:flex;flex-direction:column;gap:8px">
@@ -340,6 +326,22 @@ const HEADING_STYLE = 'font-size:.66rem;font-weight:600;text-transform:uppercase
         <!-- EntryPointsSection is its own card with its ENTRY POINTS heading; its top margin gives the same 12px gap. -->
         <div data-repo-settings-section="entry-points" style="margin-top:-12px">
           <EntryPointsSection @reanalyse="reanalyse" />
+        </div>
+        <!-- Appearance: the per-repo title bar colour (REPSET-004), last since REPSET-007. The column's 12px gap spaces it from Entry points. -->
+        <div data-repo-settings-section="appearance">
+          <div style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px">
+            <div style="padding:12px 14px;display:flex;flex-direction:column;gap:8px">
+              <span data-repo-settings-heading :style="HEADING_STYLE">Appearance</span>
+              <div data-repo-title-bar-color style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">
+                <div style="flex:1;display:flex;flex-direction:column;gap:3px;min-width:220px">
+                  <span style="font-size:.84rem;font-weight:600;color:var(--om-text-strong)">Title bar colour</span>
+                  <span style="font-size:.74rem;color:var(--om-text-muted)">Tint the title bar while this repository is open, to tell repositories apart. The theme is app-wide, in Settings.</span>
+                </div>
+                <TitleBarSwatches :model-value="titleBarColor" :disabled="!hasRepo || colorSaving" @pick="pickColor" />
+              </div>
+              <span v-if="colorError" data-tb-color-error style="font-size:.68rem;color:var(--om-danger)">{{ colorError }}</span>
+            </div>
+          </div>
         </div>
       </div>
     </div>
