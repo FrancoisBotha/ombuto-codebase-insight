@@ -9,6 +9,7 @@ import { extractJavaImports } from './java.js';
 import { extractCSharpImports } from './csharp.js';
 import { extractGoImports } from './go.js';
 import { extractRustImports } from './rust.js';
+import { extractRubyImports } from './ruby.js';
 
 export const IMPORT_EXTRACTORS = Object.freeze({
   javascript: extractJavaScriptImports,
@@ -19,4 +20,5 @@ export const IMPORT_EXTRACTORS = Object.freeze({
   c_sharp: extractCSharpImports,
   go: extractGoImports,
   rust: extractRustImports,
+  ruby: extractRubyImports,
 });

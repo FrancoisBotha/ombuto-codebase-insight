@@ -18,8 +18,8 @@ const importsOf = (language, text) => {
 };
 
 describe('import extractors registry', () => {
-  it('has an extractor for every language with imports (MODST-002 adds java, c_sharp, go and rust)', () => {
-    expect(Object.keys(IMPORT_EXTRACTORS).sort()).toEqual(['c_sharp', 'go', 'java', 'javascript', 'python', 'rust', 'tsx', 'typescript']);
+  it('has an extractor for every language with imports (MODST-002 adds java, c_sharp, go and rust; RUBY-003 ruby)', () => {
+    expect(Object.keys(IMPORT_EXTRACTORS).sort()).toEqual(['c_sharp', 'go', 'java', 'javascript', 'python', 'ruby', 'rust', 'tsx', 'typescript']);
   });
 
   it('returns no imports for a language without an import extractor', () => {

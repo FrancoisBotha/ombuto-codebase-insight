@@ -7,7 +7,8 @@
 //
 // Reasons:
 //   unreferenced_export  a top-level exported symbol of a source file that no
-//                        resolved import names. Whole-module importers
+//                        resolved import names (never for Ruby, see
+//                        NO_EXPORT_FINDINGS). Whole-module importers
 //                        (`import * as ns`, `require`, Go / C# package and
 //                        namespace imports, Rust `use crate::m`, Python
 //                        `import m` / `from . import m`) are searched for the
@@ -44,6 +45,13 @@ export const DEAD_CODE_REASONS = Object.freeze(['unreferenced_export', 'unimport
 
 /** Languages whose files take part in file- and export-level findings: those with an import resolver. */
 const SOURCE_LANGUAGES = new Set(Object.keys(IMPORT_RESOLVERS));
+/**
+ * Source languages with no unreferenced_export findings. Ruby has no export
+ * keyword and a loaded constant is global, so an unnamed public class or
+ * method is not evidence of dead code (epic 30: unimported files and unused
+ * privates only).
+ */
+const NO_EXPORT_FINDINGS = new Set(['ruby']);
 const JS_FAMILY = new Set(['javascript', 'typescript', 'tsx']);
 /** Files in one folder share a package / namespace and reference each other without imports. */
 const FOLDER_SCOPED = new Set(['go', 'java', 'c_sharp']);
@@ -138,6 +146,7 @@ const ENTRY_NAME_PATTERNS = Object.freeze([
   [/application\.java$/i, 'Spring Boot application'],
   [/\.(xaml|cshtml|razor|aspx|ascx|asax|master)\.cs$/i, 'C# code-behind'],
   [/^(global|globalusings|usings)\.cs$/i, 'C# global file'],
+  [/^(Gemfile|Rakefile|Vagrantfile|Brewfile|Guardfile|Capfile)$|\.(rake|gemspec)$/, 'Ruby build / config file'],
 ]);
 
 /** Tools whose config lives in a code file named after them (webpack.prod.js, next.config.mjs, jest.config.ts, ...). */
@@ -436,7 +445,7 @@ export function detectDeadCode({ files, symbols = [], resolutions = [], paths = 
     const syms = symbolsByPath.get(f.path) ?? [];
 
     // unreferenced_export
-    if (isSource && !packageEntries.has(f.path)) {
+    if (isSource && !NO_EXPORT_FINDINGS.has(f.language) && !packageEntries.has(f.path)) {
       const exports = exportsOf(f);
       if (exports.length > 0) {
         const inb = effectiveInbound(f.path);

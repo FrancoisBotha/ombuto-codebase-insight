@@ -7,7 +7,7 @@
 //   createContext({ paths: Set<string>, readText: (path) => string|null })
 //     runs once per commit per resolver object (languages sharing a resolver
 //     share the context) and may index the tree or read config files
-//     (package.json, tsconfig.json, go.mod, package / namespace declarations)
+//     (package.json, tsconfig.json, go.mod, *.gemspec, package / namespace declarations)
 //     through readText;
 //   resolve({ specifier, kind, importedNames }, fromPath, ctx)
 //     → { inRepo: boolean, targets: string[] }
@@ -20,6 +20,7 @@ import { javaResolver } from './java.js';
 import { csharpResolver } from './csharp.js';
 import { goResolver } from './go.js';
 import { rustResolver } from './rust.js';
+import { rubyResolver } from './ruby.js';
 
 export const IMPORT_RESOLVERS = Object.freeze({
   javascript: javascriptResolver,
@@ -30,4 +31,5 @@ export const IMPORT_RESOLVERS = Object.freeze({
   c_sharp: csharpResolver,
   go: goResolver,
   rust: rustResolver,
+  ruby: rubyResolver,
 });
