@@ -18,6 +18,7 @@ function sym(path, name, opts = {}) {
     parentId: opts.parentId ?? null,
     isExported: opts.isExported === undefined ? 1 : opts.isExported ? 1 : 0,
     startLine: opts.startLine ?? 1,
+    visibility: opts.visibility ?? null,
   };
 }
 
@@ -27,7 +28,7 @@ const res = (fromPath, toPath, importedNames, kind = 'static', specifier = toPat
 const file = (path, content = '', extra = {}) => ({ path, language: extra.language ?? langOf(path), content, isGenerated: extra.isGenerated ? 1 : 0 });
 function langOf(p) {
   const ext = p.slice(p.lastIndexOf('.'));
-  return { '.js': 'javascript', '.jsx': 'javascript', '.ts': 'typescript', '.tsx': 'tsx', '.py': 'python', '.go': 'go', '.rs': 'rust', '.java': 'java', '.cs': 'c_sharp', '.sql': 'sql', '.md': 'markdown', '.json': 'json' }[ext] ?? null;
+  return { '.js': 'javascript', '.jsx': 'javascript', '.ts': 'typescript', '.tsx': 'tsx', '.py': 'python', '.go': 'go', '.rs': 'rust', '.java': 'java', '.cs': 'c_sharp', '.rb': 'ruby', '.sql': 'sql', '.md': 'markdown', '.json': 'json' }[ext] ?? null;
 }
 
 /** Runs detectDeadCode; `readText` serves package.json contents from `manifests`. */
@@ -308,5 +309,93 @@ describe('detectDeadCode: generated and vendored files', () => {
       ['src/b.js', 'unreferenced_export'],
       ['src/b.js', 'unused_private'],
     ]);
+  });
+});
+
+describe('detectDeadCode: Ruby (RUBY-006)', () => {
+  /** A Ruby method symbol in class C. */
+  const method = (path, name, visibility, startLine, parentId = null) =>
+    sym(path, name, { kind: 'method', isExported: visibility === 'public', visibility, startLine, parentId, qualifiedName: `C#${name}` });
+
+  it('reports private methods whose name appears only at their definition; public methods with no caller are not reported', () => {
+    const content = [
+      'class C', // 1
+      '  def run', // 2
+      '    tidy', // 3
+      '    ready? && save!', // 4
+      '  end', // 5
+      '  def never_called_public; end', // 6
+      '  private', // 7
+      '  def tidy; end', // 8
+      '  def dead; end', // 9
+      '  def ready?; true; end', // 10
+      '  def save!; end', // 11
+      '  def stale?; end', // 12
+      '  def helper; end', // 13
+      '  private :helper', // 14
+      '  def initialize; end', // 15
+      '  def respond_to_missing?(n, p = false) = false', // 16
+      '  def in_text; end # in_text is mentioned here', // 17
+      'end',
+      "LABEL = 'in_text'",
+      '',
+    ].join('\n');
+    const files = [file('lib/app/c.rb', content)];
+    const c = sym('lib/app/c.rb', 'C', { kind: 'class' });
+    const symbols = [
+      c,
+      method('lib/app/c.rb', 'run', 'public', 2, c.id),
+      method('lib/app/c.rb', 'never_called_public', 'public', 6, c.id),
+      method('lib/app/c.rb', 'tidy', 'private', 8, c.id),
+      method('lib/app/c.rb', 'dead', 'private', 9, c.id),
+      method('lib/app/c.rb', 'ready?', 'private', 10, c.id),
+      method('lib/app/c.rb', 'save!', 'private', 11, c.id),
+      method('lib/app/c.rb', 'stale?', 'private', 12, c.id),
+      method('lib/app/c.rb', 'helper', 'private', 13, c.id),
+      method('lib/app/c.rb', 'initialize', 'private', 15, c.id),
+      method('lib/app/c.rb', 'respond_to_missing?', 'private', 16, c.id),
+      method('lib/app/c.rb', 'in_text', 'private', 17, c.id),
+    ];
+    const out = byReason(detect({ files, symbols, resolutions: [res('lib/app.rb', 'lib/app/c.rb', null, 'require_relative')] }), 'unused_private');
+    expect(names(out, symbols)).toEqual(['dead', 'stale?', 'helper', 'in_text']);
+  });
+
+  it('does not report protected methods, top-level functions or constants', () => {
+    const files = [file('lib/app/d.rb', 'class D\n  protected\n  def cmp; end\nend\ndef top_level; end\nH = ->(x) { x }\n')];
+    const symbols = [
+      sym('lib/app/d.rb', 'D', { kind: 'class' }),
+      method('lib/app/d.rb', 'cmp', 'protected', 3),
+      sym('lib/app/d.rb', 'top_level', { kind: 'function', isExported: false, startLine: 5 }),
+      sym('lib/app/d.rb', 'H', { kind: 'function', isExported: false, startLine: 6 }),
+    ];
+    expect(byReason(detect({ files, symbols }), 'unused_private')).toEqual([]);
+  });
+
+  it('reports unimported Ruby files, but not imported ones, tests, executables, gem entry files or Gemfile / Rakefile', () => {
+    const files = [
+      file('lib/mygem/orphan.rb', 'class Orphan; end\n'),
+      file('lib/mygem/used.rb', 'class Used; end\n'),
+      file('lib/mygem.rb', "require_relative 'mygem/used'\n"),
+      file('spec/used_spec.rb'),
+      file('test/test_used.rb'),
+      file('bin/console', 'require "mygem"\n', { language: 'ruby' }),
+      file('exe/mygem', 'require "mygem"\n', { language: 'ruby' }),
+      file('bin/setup.rb'),
+      file('Gemfile', "source 'https://rubygems.org'\n", { language: 'ruby' }),
+      file('Rakefile', 'task :default\n', { language: 'ruby' }),
+      file('lib/tasks/db.rake', 'task :seed\n', { language: 'ruby' }),
+      file('mygem.gemspec', 'Gem::Specification.new\n', { language: 'ruby' }),
+      file('config.ru', 'run App\n', { language: 'ruby' }),
+    ];
+    const resolutions = [res('lib/mygem.rb', 'lib/mygem/used.rb', null, 'require_relative', './mygem/used')];
+    const out = byReason(detect({ files, resolutions }), 'unimported_file');
+    expect(out.map((f) => f.path)).toEqual(['lib/mygem/orphan.rb']);
+  });
+
+  it('never reports unreferenced exports for Ruby (dispatch is too dynamic)', () => {
+    const files = [file('lib/mygem/a.rb', 'class A\n  def go; end\nend\n')];
+    const symbols = [sym('lib/mygem/a.rb', 'A', { kind: 'class' }), method('lib/mygem/a.rb', 'go', 'public', 2)];
+    const out = detect({ files, symbols });
+    expect(byReason(out, 'unreferenced_export')).toEqual([]);
   });
 });

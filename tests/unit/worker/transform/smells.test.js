@@ -1,4 +1,4 @@
-// Language smell rules (CQUAL-004, FR-045). Each rule runs against a positive
+// Language smell rules (CQUAL-004, FR-045; Ruby: RUBY-006, FR-182). Each rule runs against a positive
 // and a negative fixture in tests/fixtures/smells/: the positive fixture must
 // produce the rule at the listed lines, the negative one (near misses in
 // comments, strings and look-alike code) must not produce it at all.
@@ -27,6 +27,12 @@ const CASES = [
   { ruleId: 'java/empty-catch', base: 'empty-catch', ext: 'java', language: 'java', lines: [5] },
   { ruleId: 'csharp/generic-catch', base: 'generic-catch', ext: 'cs', language: 'c_sharp', lines: [4, 6] },
   { ruleId: 'csharp/empty-catch', base: 'empty-catch', ext: 'cs', language: 'c_sharp', lines: [4] },
+  { ruleId: 'ruby/rescue-exception', base: 'rescue-exception', ext: 'rb', language: 'ruby', lines: [3, 10] },
+  { ruleId: 'ruby/swallowed-rescue', base: 'swallowed-rescue', ext: 'rb', language: 'ruby', lines: [3, 8, 13, 16] },
+  { ruleId: 'ruby/string-eval', base: 'string-eval', ext: 'rb', language: 'ruby', lines: [1, 2, 3, 4, 8, 9, 10, 11] },
+  { ruleId: 'ruby/global-variable', base: 'global-variable', ext: 'rb', language: 'ruby', lines: [1, 3, 5] },
+  { ruleId: 'ruby/method-missing', base: 'method-missing', ext: 'rb', language: 'ruby', lines: [2] },
+  { ruleId: 'ruby/rubocop-disable', base: 'rubocop-disable', ext: 'rb', language: 'ruby', lines: [1, 3] },
 ];
 
 const run = (c, kind) => {
@@ -47,9 +53,15 @@ describe('smell rule registry', () => {
     }
   });
 
-  it('covers TS/JS, Python, Rust, Go, Java and C#', () => {
+  it('covers TS/JS, Python, Rust, Go, Java, C# and Ruby', () => {
     const langs = new Set(SMELL_RULES.flatMap((r) => r.languages));
-    for (const l of ['javascript', 'typescript', 'tsx', 'python', 'rust', 'go', 'java', 'c_sharp']) expect(langs.has(l), l).toBe(true);
+    for (const l of ['javascript', 'typescript', 'tsx', 'python', 'rust', 'go', 'java', 'c_sharp', 'ruby']) expect(langs.has(l), l).toBe(true);
+  });
+
+  it('counts # rubocop:disable like the @ts-ignore suppression (a warning per directive)', () => {
+    const ts = SMELL_RULES.find((r) => r.id === 'ts/ts-ignore');
+    const rb = SMELL_RULES.find((r) => r.id === 'ruby/rubocop-disable');
+    expect(rb.severity).toBe(ts.severity);
   });
 });
 

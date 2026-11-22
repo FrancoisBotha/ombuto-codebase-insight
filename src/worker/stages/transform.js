@@ -307,7 +307,7 @@ export function transformCommit(ctx) {
       INSERT INTO metric_duplication_instance (commit_sha, cluster_id, path, start_line, end_line)
       VALUES (?, ?, ?, ?, ?)`),
     symbolsInCommit: db.prepare(`
-      SELECT s.id, t.path, s.kind, s.name, s.qualified_name, s.parent_id, s.is_exported, s.start_line
+      SELECT s.id, t.path, s.kind, s.name, s.qualified_name, s.parent_id, s.is_exported, s.start_line, s.visibility
       FROM raw_symbol s
       JOIN raw_tree_entry t ON t.blob_sha = s.blob_sha
       WHERE t.commit_sha = ?
@@ -606,6 +606,7 @@ export function transformCommit(ctx) {
       parentId: s.parent_id,
       isExported: s.is_exported,
       startLine: s.start_line,
+      visibility: s.visibility,
     })),
     resolutions,
     paths: q.treePaths.pluck().all(commitSha),

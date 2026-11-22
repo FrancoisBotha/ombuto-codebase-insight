@@ -9,6 +9,18 @@
 // literal `${}` expressions are not tokenised (the template is masked as a
 // whole), and a single-line string that is not closed ends at the newline so
 // one odd token cannot mask the rest of the file.
+//
+// Ruby (RUBY-006) has its own scanner, maskRuby below: `#` line comments and
+// `=begin … =end` blocks are comments; quoted strings ('…', "…" and `…`,
+// which may span lines, with `#{}` interpolation skipped as part of the
+// string), %q %Q %w %W %i %I %r %s %x %() literals (bracket delimiters
+// nest), heredoc bodies (<<~ID, <<-ID, <<ID and quoted ids; several on one
+// line are read in order), regex literals and `?x` character literals are
+// blanked, and everything after an `__END__` line (the DATA section) is
+// blanked. `%`, `/` and bare `<<` only open a literal where an expression can
+// start (after an operator, a keyword or at the start of a line, or as the
+// first argument of a paren-less call: `puts %w[a]`), so `a % b`, `a / b`
+// and `x << y` stay code. A regex literal must close on its line.
 
 /** Comment and string syntax per language family. */
 const SYNTAX = Object.freeze({
@@ -20,6 +32,7 @@ const SYNTAX = Object.freeze({
   go: { line: '//', block: true, strings: ['"'], chars: true, raw: ['`'] },
   rust: { line: '//', block: true, strings: ['"'], rustChars: true, rustRaw: true },
   python: { line: '#', block: false, strings: ['"', "'"], triple: true },
+  ruby: { scanner: 'ruby' },
 });
 
 const CHAR_LITERAL = /'(?:\\(?:u\{[0-9a-fA-F]+\}|u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2}|[^\n])|[^\\'\n])'/y;
@@ -32,6 +45,7 @@ const CHAR_LITERAL = /'(?:\\(?:u\{[0-9a-fA-F]+\}|u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2}
 export function maskSource(text, language) {
   const syn = SYNTAX[language];
   if (!syn) return null;
+  if (syn.scanner === 'ruby') return maskRuby(text);
   const out = text.split('');
   const comments = [];
   const blank = (from, to) => {
@@ -152,6 +166,239 @@ export function maskSource(text, language) {
       blank(i + 1, j);
       i = text[j] === ch ? j + 1 : j;
       continue;
+    }
+
+    i++;
+  }
+
+  return { code: out.join(''), comments };
+}
+
+// --- Ruby -----------------------------------------------------------------------
+
+/** Keywords after which an expression (and so a literal) starts. */
+const RUBY_EXPR_KEYWORDS = new Set([
+  'if', 'unless', 'while', 'until', 'when', 'case', 'and', 'or', 'not', 'return', 'then', 'elsif', 'else', 'in', 'do',
+  'begin', 'yield', 'break', 'next', 'puts', 'print', 'p', 'raise',
+]);
+const RUBY_PAIRS = Object.freeze({ '(': ')', '[': ']', '{': '}', '<': '>' });
+/** %-literal types that interpolate `#{}` (no letter, %Q, %W, %I, %r, %x). */
+const RUBY_INTERP_PERCENT = new Set(['', 'Q', 'W', 'I', 'r', 'x']);
+const RUBY_PERCENT = /%([qQwWiIrsx]?)([^\w\s])/y;
+const RUBY_HEREDOC = /<<([~-]?)(["'`]?)([A-Za-z_]\w*)\2/y;
+
+/**
+ * True when a literal may start at `i`: at the start of a line, after an
+ * operator or opening bracket, after a keyword, or as the first argument of a
+ * paren-less call (`puts %w[a]`: a word, whitespace, and no space after).
+ */
+function rubyExprStart(text, i) {
+  let j = i - 1;
+  while (j >= 0 && (text[j] === ' ' || text[j] === '\t')) j--;
+  if (j < 0 || text[j] === '\n' || text[j] === '\r') return true;
+  const c = text[j];
+  let end = j;
+  if ((c === '?' || c === '!') && /\w/.test(text[j - 1] ?? '')) end = j - 1;
+  else if (!/\w/.test(c)) return !/[)\]}"'`]/.test(c);
+  let k = end;
+  while (k >= 0 && /\w/.test(text[k])) k--;
+  const word = text.slice(k + 1, end + 1);
+  if (/^\d/.test(word)) return false;
+  if (/[@$]/.test(text[k] ?? '')) return false; // @var / $var are values
+  if (text[k] !== '.' && RUBY_EXPR_KEYWORDS.has(word)) return true;
+  const spaced = j < i - 1;
+  return spaced && !/\s/.test(text[i + 1] ?? '');
+}
+
+/**
+ * Masks Ruby comments and strings; see the header comment.
+ *
+ * @param {string} text
+ * @returns {{code: string, comments: Array<{text: string, start: number}>}}
+ */
+function maskRuby(text) {
+  const n = text.length;
+  const out = text.split('');
+  const comments = [];
+  const blank = (from, to) => {
+    for (let k = from; k < to; k++) if (out[k] !== '\n' && out[k] !== '\r') out[k] = ' ';
+  };
+
+  /** Index just past the `}` closing a `#{` whose body starts at `j`. */
+  const skipInterpolation = (j) => {
+    let depth = 1;
+    while (j < n) {
+      const c = text[j];
+      if (c === '{') depth++;
+      else if (c === '}') {
+        if (--depth === 0) return j + 1;
+      } else if (c === '"' || c === '`' || c === "'") {
+        const close = scanDelimited(j + 1, c, c, c !== "'");
+        j = close < n ? close + 1 : n;
+        continue;
+      } else if (c === '\\') {
+        j += 2;
+        continue;
+      }
+      j++;
+    }
+    return n;
+  };
+
+  /**
+   * Index of the delimiter closing a literal whose body starts at `j`
+   * (`limit` when unterminated before it). Bracket pairs nest; `\` escapes;
+   * `#{}` is skipped whole.
+   */
+  function scanDelimited(j, open, close, interp, limit = n) {
+    let depth = 0;
+    while (j < limit) {
+      const c = text[j];
+      if (c === '\\') {
+        j += 2;
+        continue;
+      }
+      if (interp && c === '#' && text[j + 1] === '{') {
+        j = skipInterpolation(j + 2);
+        continue;
+      }
+      if (c === close && depth === 0) return j;
+      if (open !== close) {
+        if (c === open) depth++;
+        else if (c === close) depth--;
+      }
+      j++;
+    }
+    return limit;
+  }
+
+  /** Blanks the bodies of the pending heredocs, starting at line `j`; returns where code resumes. */
+  const pending = [];
+  const readHeredocs = (j) => {
+    for (const h of pending) {
+      const bodyStart = j;
+      let done = false;
+      while (j < n && !done) {
+        let lineEnd = text.indexOf('\n', j);
+        if (lineEnd === -1) lineEnd = n;
+        const line = text.slice(j, lineEnd).replace(/\r$/, '');
+        if ((h.indent ? line.trim() : line) === h.id) {
+          blank(bodyStart, j);
+          done = true;
+        }
+        j = lineEnd < n ? lineEnd + 1 : n;
+      }
+      if (!done) blank(bodyStart, n);
+    }
+    pending.length = 0;
+    return j;
+  };
+
+  let i = 0;
+  while (i < n) {
+    const ch = text[i];
+
+    if (ch === '\n') {
+      i++;
+      if (pending.length > 0) i = readHeredocs(i);
+      continue;
+    }
+
+    if (i === 0 || text[i - 1] === '\n') {
+      // =begin … =end block comments (both at the start of a line).
+      if (text.startsWith('=begin', i) && /^(?:\s|$)/.test(text.slice(i + 6, i + 7))) {
+        const m = /^=end(?=\s|$)/m.exec(text.slice(i + 6));
+        let end = n;
+        if (m) {
+          end = text.indexOf('\n', i + 6 + m.index);
+          if (end === -1) end = n;
+          if (text[end - 1] === '\r') end--;
+        }
+        comments.push({ text: text.slice(i, end), start: i });
+        blank(i, end);
+        i = end;
+        continue;
+      }
+      // __END__ alone on a line: the rest of the file is data.
+      if (/^__END__\r?(?:\n|$)/.test(text.slice(i, i + 9))) {
+        blank(i + 7, n);
+        break;
+      }
+    }
+
+    // Line comments.
+    if (ch === '#') {
+      let end = text.indexOf('\n', i);
+      if (end === -1) end = n;
+      comments.push({ text: text.slice(i, end), start: i });
+      blank(i, end);
+      i = end;
+      continue;
+    }
+
+    // Globals named by punctuation ($', $", $` …) are not string openers.
+    if (ch === '$' && /[^\w\s]/.test(text[i + 1] ?? '')) {
+      i += 2;
+      continue;
+    }
+
+    // Quoted strings (may span lines); "…" and `…` interpolate.
+    if (ch === '"' || ch === "'" || ch === '`') {
+      const close = scanDelimited(i + 1, ch, ch, ch !== "'");
+      blank(i + 1, close);
+      i = close < n ? close + 1 : n;
+      continue;
+    }
+
+    // ?x character literals (?# ?' ?" ?\n), not the ternary operator.
+    if (ch === '?' && rubyExprStart(text, i)) {
+      const c2 = text[i + 1] ?? '';
+      const len = c2 === '\\' ? 3 : 2;
+      if (c2 !== '' && !/\s/.test(c2) && !/\w/.test(text[i + len] ?? '')) {
+        blank(i + 1, i + len);
+        i += len;
+        continue;
+      }
+    }
+
+    // Heredocs: <<~ID / <<-ID anywhere, bare <<ID where an expression starts.
+    if (ch === '<' && text[i + 1] === '<') {
+      RUBY_HEREDOC.lastIndex = i;
+      const m = RUBY_HEREDOC.exec(text);
+      if (m && (m[1] !== '' || ((m[2] !== '' || /^[A-Z]/.test(m[3])) && rubyExprStart(text, i)))) {
+        pending.push({ id: m[3], indent: m[1] !== '' });
+        i += m[0].length;
+        continue;
+      }
+      i += 2;
+      continue;
+    }
+
+    // %-literals.
+    if (ch === '%' && rubyExprStart(text, i)) {
+      RUBY_PERCENT.lastIndex = i;
+      const m = RUBY_PERCENT.exec(text);
+      if (m && !(m[1] === '' && m[2] === '=')) {
+        const open = m[2];
+        const close = RUBY_PAIRS[open] ?? open;
+        const from = i + m[0].length;
+        const end = scanDelimited(from, open, close, RUBY_INTERP_PERCENT.has(m[1]));
+        blank(from, end);
+        i = end < n ? end + 1 : n;
+        continue;
+      }
+    }
+
+    // Regex literals, closed on the same line.
+    if (ch === '/' && rubyExprStart(text, i)) {
+      let nl = text.indexOf('\n', i);
+      if (nl === -1) nl = n;
+      const end = scanDelimited(i + 1, '/', '/', true, nl);
+      if (end < nl) {
+        blank(i + 1, end);
+        i = end + 1;
+        continue;
+      }
     }
 
     i++;

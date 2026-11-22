@@ -1,4 +1,4 @@
-// Language smell rules (CQUAL-004, FR-045). A registry with one rule per
+// Language smell rules (CQUAL-004, FR-045; Ruby: RUBY-006, FR-182). A registry with one rule per
 // smell; each rule has a rule_id (`<lang>/<name>`), the raw_blob.language ids
 // it applies to, a severity (info | warning | error) and a message, and finds
 // its smell in the source text. Transform writes each finding to metric_smell.
@@ -155,6 +155,119 @@ function emptyCatches(code, text) {
   return out;
 }
 
+// --- Ruby (RUBY-006, FR-182) ---------------------------------------------------------
+//
+// ruby/rescue-exception  a `rescue` whose class list names `Exception` (or
+//                        `::Exception`); `rescue_from` and `MyException` do not count.
+// ruby/swallowed-rescue  a bare `rescue` (no class, `=> e` allowed) whose body is
+//                        empty or only `nil`, and the modifier `x rescue nil`. As
+//                        for java/empty-catch, a body holding a comment documents
+//                        the intent and is not flagged.
+// ruby/string-eval       `eval` (bare, `Kernel.` or `binding.`) or any receiver's
+//                        `instance_eval` / `class_eval` / `module_eval` called with
+//                        an argument: Ruby evaluates that argument as code. The
+//                        block forms (`{ }`, `do`, `&blk`) are fine.
+// ruby/global-variable   `$name` other than Ruby's standard globals (RUBY_STD_GLOBALS);
+//                        punctuation globals ($!, $0, $1 …) are standard.
+// ruby/method-missing    `def method_missing` in a file with no `respond_to_missing?`.
+// ruby/rubocop-disable   a `# rubocop:disable` directive, counted like `@ts-ignore`.
+
+/** `rescue` as a keyword: not `.rescue`, `:rescue`, `@rescue`, `rescue?` or the hash key `rescue:`. */
+const RB_RESCUE = /(?<![\w.:@$])rescue\b(?![?!]|:(?!:))/g;
+const RB_STATEMENT_END = /(^|[;\n])[ \t]*(?:rescue|else|ensure|end)\b/;
+const RB_EVAL = /(?<![\w@$:])(?:((?:[A-Za-z_]\w*|\)|\])\s*&?\.\s*))?(eval|instance_eval|class_eval|module_eval)\b(?![?!=])/g;
+const RB_EVAL_RECEIVERS = new Set(['Kernel', 'binding', 'TOPLEVEL_BINDING']);
+const RB_NOT_ARGUMENT = new Set(['do', 'if', 'unless', 'while', 'until', 'and', 'or', 'then', 'end', 'rescue']);
+const RB_GLOBAL = /(?<![\w$@])\$([A-Za-z_]\w*)/g;
+/** Core and English.rb globals. */
+const RUBY_STD_GLOBALS = new Set([
+  'stdout', 'stderr', 'stdin', 'PROGRAM_NAME', 'LOAD_PATH', 'LOADED_FEATURES', 'DEBUG', 'VERBOSE', 'FILENAME', 'SAFE', 'KCODE',
+  'ERROR_INFO', 'ERROR_POSITION', 'FS', 'FIELD_SEPARATOR', 'OFS', 'OUTPUT_FIELD_SEPARATOR', 'RS', 'INPUT_RECORD_SEPARATOR',
+  'ORS', 'OUTPUT_RECORD_SEPARATOR', 'INPUT_LINE_NUMBER', 'NR', 'LAST_READ_LINE', 'DEFAULT_OUTPUT', 'DEFAULT_INPUT', 'PID',
+  'PROCESS_ID', 'CHILD_STATUS', 'LAST_MATCH_INFO', 'IGNORECASE', 'ARGV', 'MATCH', 'PREMATCH', 'POSTMATCH', 'LAST_PAREN_MATCH',
+  'CLASSPATH', 'JRUBY_VERSION',
+]);
+
+/** The rest of the line after `from`, up to a `;` or the newline. */
+function restOfStatement(code, from) {
+  const m = /^[^;\n]*/.exec(code.slice(from));
+  return { text: m[0], end: from + m[0].length };
+}
+
+function rubyRescueClasses(code) {
+  const out = [];
+  for (const m of code.matchAll(RB_RESCUE)) {
+    const { text } = restOfStatement(code, m.index + m[0].length);
+    const list = text.replace(/\bthen\b.*$/, '').replace(/=>.*$/, '');
+    if (list.split(',').some((t) => t.trim().replace(/^::/, '') === 'Exception')) out.push(m.index);
+  }
+  return out;
+}
+
+function rubySwallowedRescues(code, text) {
+  const out = [];
+  for (const m of code.matchAll(RB_RESCUE)) {
+    const lineStart = code.lastIndexOf('\n', m.index) + 1;
+    const before = code.slice(lineStart, m.index).trim();
+    const after = m.index + m[0].length;
+    const rest = restOfStatement(code, after);
+    if (before !== '' && !before.endsWith(';')) {
+      // Modifier form: `expr rescue nil`.
+      if (/^[ \t]*(?:nil)?[ \t)]*$/.test(rest.text)) out.push(m.index);
+      continue;
+    }
+    // Clause form: bare when nothing but `=> e` (and `then`) follows.
+    const header = rest.text.replace(/\bthen\b.*$/, '');
+    if (header.replace(/=>[ \t]*[A-Za-z_]\w*/, '').trim() !== '') continue;
+    const thenAt = rest.text.search(/\bthen\b/);
+    const bodyStart = thenAt === -1 ? rest.end + 1 : after + thenAt + 4;
+    const tail = code.slice(bodyStart);
+    const stop = RB_STATEMENT_END.exec(tail);
+    const bodyEnd = bodyStart + (stop ? stop.index + stop[1].length : tail.length);
+    const body = code.slice(bodyStart, bodyEnd).replace(/;/g, ' ').trim();
+    if (body !== '' && body !== 'nil') continue;
+    if (/#/.test(text.slice(bodyStart, bodyEnd))) continue; // a comment explains it
+    out.push(m.index);
+  }
+  return out;
+}
+
+function rubyStringEvals(code) {
+  const out = [];
+  for (const m of code.matchAll(RB_EVAL)) {
+    const receiver = m[1] ? m[1].replace(/\s*&?\.\s*$/, '') : '';
+    if (m[2] === 'eval' && receiver !== '' && !RB_EVAL_RECEIVERS.has(receiver)) continue;
+    const head = code.slice(Math.max(0, m.index - 8), m.index);
+    if (/\bdef[ \t]+$/.test(head)) continue;
+    const after = code.slice(m.index + m[0].length, m.index + m[0].length + 80);
+    let arg;
+    const paren = /^\(\s*(\S)/.exec(after);
+    if (paren) arg = paren[1];
+    else {
+      const bare = /^[ \t]+(\S+)/.exec(after);
+      if (!bare) continue;
+      const word = /^[A-Za-z_]\w*/.exec(bare[1]);
+      if (word && RB_NOT_ARGUMENT.has(word[0])) continue;
+      arg = bare[1][0];
+      if (!/["'`%<@$:\w]/.test(arg) || (arg === '<' && !/^<<[~-]?["'`\w]/.test(bare[1]))) continue;
+    }
+    if (arg === ')' || arg === '&' || arg === '{') continue;
+    out.push(m.index + (m[1]?.length ?? 0));
+  }
+  return out;
+}
+
+function rubyGlobals(code) {
+  const out = [];
+  for (const m of code.matchAll(RB_GLOBAL)) if (!RUBY_STD_GLOBALS.has(m[1])) out.push(m.index);
+  return out;
+}
+
+function rubyMethodMissing(code) {
+  if (/\brespond_to_missing\?/.test(code)) return [];
+  return offsetsOf(code, /\bdef[ \t]+(?:self[ \t]*\.[ \t]*)?method_missing\b/g);
+}
+
 const JAVA_GENERIC = new Set(['Exception', 'Throwable', 'java.lang.Exception', 'java.lang.Throwable']);
 const CS_GENERIC = new Set(['Exception', 'System.Exception', 'global::System.Exception']);
 
@@ -260,6 +373,48 @@ export const SMELL_RULES = Object.freeze([
     severity: 'warning',
     message: 'Empty catch block swallows the exception; handle it, log it or explain why it is ignored.',
     find: ({ code, text }) => emptyCatches(code, text),
+  },
+  {
+    id: 'ruby/rescue-exception',
+    languages: ['ruby'],
+    severity: 'warning',
+    message: '`rescue Exception` also catches SignalException, SystemExit and NoMemoryError; rescue StandardError or a specific class.',
+    find: ({ code }) => rubyRescueClasses(code),
+  },
+  {
+    id: 'ruby/swallowed-rescue',
+    languages: ['ruby'],
+    severity: 'warning',
+    message: 'Bare `rescue` with an empty or `nil` body swallows the error; handle it, log it or explain why it is ignored.',
+    find: ({ code, text }) => rubySwallowedRescues(code, text),
+  },
+  {
+    id: 'ruby/string-eval',
+    languages: ['ruby'],
+    severity: 'warning',
+    message: '`eval` / `instance_eval` with a string runs arbitrary code; use a block, `send` or `define_method` instead.',
+    find: ({ code }) => rubyStringEvals(code),
+  },
+  {
+    id: 'ruby/global-variable',
+    languages: ['ruby'],
+    severity: 'warning',
+    message: 'Global variable is shared mutable state; use a constant, configuration object or dependency injection.',
+    find: ({ code }) => rubyGlobals(code),
+  },
+  {
+    id: 'ruby/method-missing',
+    languages: ['ruby'],
+    severity: 'warning',
+    message: '`method_missing` without `respond_to_missing?` makes `respond_to?` and `method` lie; define both.',
+    find: ({ code }) => rubyMethodMissing(code),
+  },
+  {
+    id: 'ruby/rubocop-disable',
+    languages: ['ruby'],
+    severity: 'warning',
+    message: 'A `rubocop:disable` comment turns cops off; fix the offence where possible.',
+    find: ({ comments }) => commentOffsets(comments, /\brubocop[ \t]*:[ \t]*disable\b/),
   },
 ]);
 

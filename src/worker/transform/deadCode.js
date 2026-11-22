@@ -27,6 +27,18 @@
 //                        Rust `#[test]` functions and decorated Python
 //                        functions are runtime- or framework-invoked and skipped.
 //
+// Ruby (RUBY-006): unused_private and unimported_file only. Ruby dispatch is
+// too dynamic (send, method_missing, DSLs, duck typing) for a public method or
+// class with no caller to be called dead, so unreferenced_export is never
+// reported. unused_private covers methods with raw_symbol.visibility
+// 'private' whose name (without a trailing ? ! or =) occurs only once in the
+// file's code view, not counting `private :name` / `private_class_method
+// :name` arguments; initialize, method_missing, respond_to_missing? and the
+// other hooks Ruby itself calls are skipped, as are top-level `def`s and
+// constant lambdas (callable from anywhere). Ruby entry points for
+// unimported_file: bin/ and exe/ executables, a gem's lib/<name>.rb,
+// Gemfile / Rakefile / Guardfile-style files, *.gemspec, *.rake and config.ru.
+//
 // possible_dynamic_use is set on an unreferenced_export whose file is reached
 // by a dynamic import or require, a `*` re-export, or a whole-module import —
 // the cases where the name may well be used without being named.
@@ -43,14 +55,9 @@ import { dirOf, isInNodeModules, joinPath, parseJsonc } from './imports/pathUtil
 
 export const DEAD_CODE_REASONS = Object.freeze(['unreferenced_export', 'unimported_file', 'unused_private']);
 
-/** Languages whose files take part in file- and export-level findings: those with an import resolver. */
-const SOURCE_LANGUAGES = new Set(Object.keys(IMPORT_RESOLVERS));
-/**
- * Source languages with no unreferenced_export findings. Ruby has no export
- * keyword and a loaded constant is global, so an unnamed public class or
- * method is not evidence of dead code (epic 30: unimported files and unused
- * privates only).
- */
+/** Languages whose files take part in file- and export-level findings: those with an import resolver, and Ruby. */
+const SOURCE_LANGUAGES = new Set([...Object.keys(IMPORT_RESOLVERS), 'ruby']);
+/** Languages whose exports are never reported: dynamic dispatch makes "no caller" meaningless. */
 const NO_EXPORT_FINDINGS = new Set(['ruby']);
 const JS_FAMILY = new Set(['javascript', 'typescript', 'tsx']);
 /** Files in one folder share a package / namespace and reference each other without imports. */
@@ -166,6 +173,25 @@ const CONFIG_NAME_PATTERNS = Object.freeze([
 
 const GO_PACKAGE_MAIN = /^\s*package\s+main\b/m;
 
+/** Ruby tool files loaded by name. */
+const RUBY_TOOL_FILES = new Set(['gemfile', 'rakefile', 'guardfile', 'capfile', 'vagrantfile', 'brewfile', 'podfile', 'fastfile', 'dangerfile', 'berksfile', 'thorfile']);
+const RUBY_EXTENSIONS = /\.(rb|rake|gemspec|ru)$/i;
+
+/** The Ruby convention that makes `path` an entry point, or null. */
+function rubyEntryPoint(path, language) {
+  const base = baseOf(path);
+  const tool = RUBY_TOOL_FILES.has(base.toLowerCase());
+  if (language !== 'ruby' && !RUBY_EXTENSIONS.test(base) && !tool) return null;
+  if (tool) return 'Ruby tool file';
+  if (/\.gemspec$/i.test(base)) return 'gemspec';
+  if (/\.rake$/i.test(base)) return 'Rake task file';
+  if (/\.ru$/i.test(base)) return 'Rack config';
+  const segs = segmentsOf(path);
+  if (segs.length > 1 && (segs[0] === 'bin' || segs[0] === 'exe')) return 'Ruby executable';
+  if (segs.length === 2 && segs[0] === 'lib' && /\.rb$/i.test(base)) return 'gem entry file';
+  return null;
+}
+
 function baseOf(p) {
   return p.slice(p.lastIndexOf('/') + 1);
 }
@@ -179,13 +205,14 @@ function segmentsOf(p) {
 /**
  * The convention that makes `path` an entry point, config file or ambient
  * declaration file (a file nothing needs to import), or null. The content is
- * only consulted for Go's `package main`.
+ * only consulted for Go's `package main`; the language for Ruby's
+ * conventions (also applied to .rb / .rake / .gemspec / .ru paths).
  *
  * @param {string} path
- * @param {{content?: string|null, packageEntries?: Set<string>}} ctx
+ * @param {{content?: string|null, packageEntries?: Set<string>, language?: string|null}} ctx
  * @returns {string|null}
  */
-export function classifyEntryPoint(path, { content = null, packageEntries } = {}) {
+export function classifyEntryPoint(path, { content = null, packageEntries, language = null } = {}) {
   if (packageEntries?.has(path)) return 'package.json entry';
   const base = baseOf(path);
   const stem = stemOf(base);
@@ -200,7 +227,7 @@ export function classifyEntryPoint(path, { content = null, packageEntries } = {}
   }
   if (dirs.some((d) => d === 'app') && NEXT_APP_STEMS.has(stem)) return 'Next.js app-router file';
   if (path.endsWith('.go') && typeof content === 'string' && GO_PACKAGE_MAIN.test(content)) return 'Go main package';
-  return null;
+  return rubyEntryPoint(path, language);
 }
 
 const ENTRY_EXTENSIONS = ['.js', '.mjs', '.cjs', '.jsx', '.ts', '.tsx', '.mts', '.cts', '.d.ts'];
@@ -312,6 +339,29 @@ function isDecorated(lines, startLine) {
   return false;
 }
 
+/** Methods Ruby itself calls (object lifecycle, reflection hooks, conversions, marshalling). */
+const RUBY_RUNTIME_METHODS = new Set([
+  'initialize', 'initialize_copy', 'initialize_clone', 'initialize_dup', 'method_missing', 'respond_to_missing?',
+  'inherited', 'included', 'extended', 'prepended', 'method_added', 'method_removed', 'singleton_method_added',
+  'const_missing', 'coerce', 'to_s', 'to_str', 'to_ary', 'to_hash', 'to_proc', 'inspect', 'hash', 'eql?', 'each',
+  'marshal_dump', 'marshal_load', '_dump', '_load', 'encode_with', 'init_with',
+]);
+const RUBY_METHOD_NAME = /^[A-Za-z_]\w*[?!=]?$/;
+/** Visibility calls listing method names as symbols: `private :a, :b`. */
+const RUBY_VISIBILITY_CALL = /^[ \t]*(?:private|protected|public|private_class_method|public_class_method|module_function)[ \t(]+(:[A-Za-z_]\w*[?!=]?(?:[ \t]*,[ \t]*:[A-Za-z_]\w*[?!=]?)*)/gm;
+
+/** Name (without ? ! =) → how often it is listed in a visibility call; those mentions are not uses. */
+function rubyVisibilityMentions(code) {
+  const counts = new Map();
+  for (const m of code.matchAll(RUBY_VISIBILITY_CALL)) {
+    for (const sym of m[1].split(',')) {
+      const name = sym.trim().slice(1).replace(/[?!=]$/, '');
+      counts.set(name, (counts.get(name) ?? 0) + 1);
+    }
+  }
+  return counts;
+}
+
 // --- Detection ----------------------------------------------------------------------------
 
 /**
@@ -321,7 +371,8 @@ function isDecorated(lines, startLine) {
  * @param {Array<{path: string, language: string|null, content: string|null|undefined, isGenerated?: number|boolean}>} args.files
  *        the analysed (non-binary) files
  * @param {Array<{id: number, path: string, kind: string, name: string, qualifiedName?: string|null, parentId: number|null,
- *                isExported: number|boolean, startLine?: number}>} args.symbols   raw_symbol rows joined to their path
+ *                isExported: number|boolean, startLine?: number, visibility?: string|null}>} args.symbols
+ *        raw_symbol rows joined to their path (visibility: Ruby's unused_private)
  * @param {Array<{fromPath: string, toPath: string, kind: string, importedNames: string[]|null, specifier: string}>} args.resolutions
  *        resolveImportEdges' per-import resolutions
  * @param {Iterable<string>} args.paths   every path in the commit's tree (package.json discovery)
@@ -479,7 +530,7 @@ export function detectDeadCode({ files, symbols = [], resolutions = [], paths = 
     }
 
     // unimported_file
-    if (isSource && !isTestPath(f.path) && classifyEntryPoint(f.path, { content: f.content, packageEntries }) === null) {
+    if (isSource && !isTestPath(f.path) && classifyEntryPoint(f.path, { content: f.content, packageEntries, language: f.language }) === null) {
       const inb = inbound.get(f.path);
       if (!inb || (inb.namedBy.size === 0 && inb.whole.size === 0)) {
         findings.push({ path: f.path, symbolId: null, reason: 'unimported_file', possibleDynamicUse: 0 });
@@ -487,6 +538,18 @@ export function detectDeadCode({ files, symbols = [], resolutions = [], paths = 
     }
 
     // unused_private
+    if (f.language === 'ruby') {
+      let mentions = null;
+      for (const s of syms) {
+        if (s.kind !== 'method' || s.visibility !== 'private') continue;
+        if (RUBY_RUNTIME_METHODS.has(s.name) || !RUBY_METHOD_NAME.test(s.name)) continue;
+        const base = s.name.replace(/[?!=]$/, '');
+        mentions ??= rubyVisibilityMentions(codeOf(f.path));
+        if ((identifiersOf(f.path).get(base) ?? 0) - (mentions.get(base) ?? 0) > 1) continue;
+        findings.push({ path: f.path, symbolId: s.id, reason: 'unused_private', possibleDynamicUse: 0 });
+      }
+      continue;
+    }
     const lines = typeof f.content === 'string' ? f.content.split('\n') : [];
     for (const s of syms) {
       if (s.kind !== 'function' || s.isExported) continue;
