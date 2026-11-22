@@ -29,7 +29,7 @@ The header line gives the total files and lines, plus any binary or generated fi
 
 ### Why does the screen say "No analysed repository open"?
 
-No repository is open, or its analysis has not extracted any files yet. Open a repository from the Welcome screen, or wait for the **Extract files** stage on **Indexing** to finish.
+No repository is open, or its analysis has not extracted any files yet. Open a repository from the Welcome screen, or wait for the **Extract files** stage on **Analysis Pipeline** to finish.
 
 ### Why do some Language Units show a dash?
 

@@ -56,7 +56,7 @@ export const CONTEXT_LIMITS = Object.freeze({
 const TITLES = Object.freeze({
   overview: 'Overview',
   report: 'Share Report',
-  indexing: 'Indexing',
+  indexing: 'Analysis Pipeline',
   inventory: 'Size & Inventory',
   architecture: 'Architecture',
   complexity: 'Complexity',

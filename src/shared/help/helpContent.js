@@ -38,7 +38,7 @@ export const QA_MAX = 6;
 /** Each screen's title, as the sidebar (NAV) and the screens show it. */
 export const SCREEN_TITLES = Object.freeze({
   welcome: 'Welcome',
-  indexing: 'Indexing',
+  indexing: 'Analysis Pipeline',
   overview: 'Overview',
   inventory: 'Size & Inventory',
   architecture: 'Architecture',

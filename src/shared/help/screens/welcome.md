@@ -25,7 +25,7 @@ The left side has the ways to open a repository. The right side lists your **Rec
 
 - Click **Open Folder…**, or drop a folder on the drop zone, to open a new repository.
 - Click a row in **Recent Repositories** to reopen it.
-- If the repository already has a finished analysis for its current commit, the app goes straight to **Overview**. Otherwise it starts an analysis and shows **Indexing**.
+- If the repository already has a finished analysis for its current commit, the app goes straight to **Overview**. Otherwise it starts an analysis and shows **Analysis Pipeline**.
 - Use **Remove from recents** to drop a repository you no longer need from the list.
 
 ## Common questions
