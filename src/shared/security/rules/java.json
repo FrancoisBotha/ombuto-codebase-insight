@@ -1,0 +1,349 @@
+{
+  "$schema": "../catalogue.schema.json",
+  "catalogue": "java",
+  "version": 1,
+  "languages": ["java"],
+  "sources": [
+    {
+      "id": "spring-binding",
+      "framework": "spring",
+      "kind": "annotatedParameter",
+      "annotations": ["RequestParam", "PathVariable", "RequestBody", "RequestHeader", "CookieValue", "MatrixVariable", "RequestPart", "ModelAttribute"]
+    },
+    {
+      "id": "jaxrs-binding",
+      "framework": "jax-rs",
+      "kind": "annotatedParameter",
+      "annotations": ["QueryParam", "PathParam", "FormParam", "HeaderParam", "CookieParam", "MatrixParam", "BeanParam"]
+    },
+    {
+      "id": "servlet-request",
+      "framework": "servlet",
+      "kind": "member",
+      "patterns": [
+        "request.getParameter", "request.getParameterValues", "request.getParameterMap", "request.getHeader", "request.getHeaders",
+        "request.getQueryString", "request.getCookies", "request.getInputStream", "request.getReader", "request.getPathInfo",
+        "request.getRequestURI", "request.getPart", "request.getParts",
+        "req.getParameter", "req.getParameterValues", "req.getParameterMap", "req.getHeader", "req.getQueryString", "req.getCookies",
+        "req.getInputStream", "req.getReader", "req.getPathInfo", "req.getPart"
+      ]
+    }
+  ],
+  "sanitisers": [
+    { "id": "jooq-val", "name": "DSL.val", "cwe": ["CWE-89"] },
+    { "id": "jooq-param", "name": "DSL.param", "cwe": ["CWE-89"] },
+    { "id": "esapi-encode-sql", "name": "encodeForSQL", "cwe": ["CWE-89"] },
+    { "id": "esapi-encode-os", "name": "encodeForOS", "cwe": ["CWE-78"] },
+    { "id": "filename-utils-get-name", "name": "FilenameUtils.getName", "cwe": ["CWE-22"] },
+    { "id": "path-get-file-name", "name": "getFileName", "cwe": ["CWE-22"] },
+    { "id": "parse-int", "name": "Integer.parseInt" },
+    { "id": "parse-long", "name": "Long.parseLong" },
+    { "id": "uuid-from-string", "name": "UUID.fromString" }
+  ],
+  "rules": [
+    {
+      "id": "java-sql-string",
+      "language": "java",
+      "title": "SQL built from a string",
+      "cwe": ["CWE-89"],
+      "owasp": "A03",
+      "severity": "high",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "executeQuery", "executeUpdate", "executeLargeUpdate", "execute", "addBatch", "prepareStatement", "prepareCall",
+          "createQuery", "createNativeQuery", "createSQLQuery", "query", "queryForObject", "queryForList", "queryForMap",
+          "queryForRowSet", "update", "batchUpdate"
+        ],
+        "argument": {
+          "index": 0,
+          "predicate": ["interpolated", "source"],
+          "textPattern": "\\b(select\\s[\\s\\S]*\\sfrom|insert\\s+into|update\\s[\\s\\S]*\\sset|delete\\s+from|drop\\s+table|where\\s)"
+        }
+      },
+      "message": "An SQL or JPQL statement is assembled by string concatenation or String.format. Any value pasted in can change what the statement does.",
+      "fix": "Keep the SQL constant with ? (or :name) placeholders and bind the values: PreparedStatement.setString, JdbcTemplate query(sql, args), or Query.setParameter.",
+      "source": "Bandit B608 hardcoded_sql_expressions (idea ported to JDBC and JPA calls)",
+      "licence": "Apache-2.0",
+      "notes": "Parameterised APIs with a constant statement are not reported; jOOQ DSL.val / DSL.param on the path lower the confidence."
+    },
+    {
+      "id": "java-runtime-exec",
+      "language": "java",
+      "title": "Runtime.exec with a variable command",
+      "cwe": ["CWE-78"],
+      "owasp": "A03",
+      "severity": "high",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "call",
+        "callee": ["exec"],
+        "receiver": ["Runtime.getRuntime()", "java.lang.Runtime.getRuntime()", "runtime", "rt"],
+        "argument": { "index": 0, "predicate": ["nonliteral", "interpolated", "source"] }
+      },
+      "message": "Runtime.exec runs a command built from a variable. A single string is split on spaces, so a value with spaces or a crafted path can add arguments or run another program.",
+      "fix": "Run a fixed program with ProcessBuilder and pass each value as its own list element; check values against an allow-list.",
+      "source": "gosec G204 subprocess launched with variable (idea ported to Java)",
+      "licence": "Apache-2.0"
+    },
+    {
+      "id": "java-shell-command",
+      "language": "java",
+      "title": "Shell started with a variable command line",
+      "cwe": ["CWE-78"],
+      "owasp": "A03",
+      "severity": "high",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "query",
+        "textHint": "ProcessBuilder|command",
+        "query": "(object_creation_expression type: (type_identifier) @t (#eq? @t \"ProcessBuilder\") arguments: (argument_list . (string_literal) @sh (#match? @sh \"^.(/bin/|/usr/bin/)?(ba|z|da)?sh.$|^.cmd([.]exe)?.$|^.(powershell|pwsh)([.]exe)?.$\") . (string_literal) @flag (#match? @flag \"^.(-c|/c|/C|-Command).$\") . (_) @arg)) @hit\n(method_invocation name: (identifier) @m (#eq? @m \"command\") arguments: (argument_list . (string_literal) @sh (#match? @sh \"^.(/bin/|/usr/bin/)?(ba|z|da)?sh.$|^.cmd([.]exe)?.$|^.(powershell|pwsh)([.]exe)?.$\") . (string_literal) @flag (#match? @flag \"^.(-c|/c|/C|-Command).$\") . (_) @arg)) @hit",
+        "argumentCapture": "arg",
+        "predicate": ["nonliteral", "interpolated", "source"]
+      },
+      "message": "A ProcessBuilder runs sh -c (or cmd /c) with a command line built from a variable. The shell reads metacharacters in the value, so it can run extra commands.",
+      "fix": "Call the program directly with ProcessBuilder and pass each value as a separate argument, without a shell.",
+      "source": "Bandit B602 subprocess_popen_with_shell_equals_true (idea ported to ProcessBuilder)",
+      "licence": "Apache-2.0"
+    },
+    {
+      "id": "java-script-eval",
+      "language": "java",
+      "title": "Script engine evaluates a variable",
+      "cwe": ["CWE-94", "CWE-95"],
+      "owasp": "A03",
+      "severity": "high",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "call",
+        "callee": ["eval"],
+        "argument": { "index": 0, "predicate": ["nonliteral", "interpolated", "source"] }
+      },
+      "message": "A ScriptEngine (or ELProcessor) evaluates a string that is not a constant. If any part of it comes from outside, it runs as code inside the JVM.",
+      "fix": "Do not evaluate input as code. Keep scripts constant and pass data in through bindings, or use a fixed table of allowed operations.",
+      "source": "eslint-plugin-security detect-eval-with-expression (idea ported to javax.script)",
+      "licence": "Apache-2.0"
+    },
+    {
+      "id": "java-expression-injection",
+      "language": "java",
+      "title": "Expression language parsed from a variable",
+      "cwe": ["CWE-917", "CWE-94"],
+      "owasp": "A03",
+      "severity": "high",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "call",
+        "callee": ["parseExpression", "parseRaw"],
+        "argument": { "index": 0, "predicate": ["interpolated", "source"] }
+      },
+      "message": "A SpEL or OGNL expression is built from outside input. These expression languages can call methods and create objects, so a crafted expression runs code.",
+      "fix": "Keep expressions constant and pass values as variables of the evaluation context; use SimpleEvaluationContext for SpEL when the expression must vary.",
+      "source": "original (Spring Framework SpEL documentation; OWASP expression language injection)",
+      "licence": "original"
+    },
+    {
+      "id": "java-object-deserialise",
+      "language": "java",
+      "title": "Java serialisation reads untrusted data",
+      "cwe": ["CWE-502"],
+      "owasp": "A08",
+      "severity": "critical",
+      "baseConfidence": "low",
+      "matcher": {
+        "kind": "call",
+        "callee": ["ObjectInputStream", "XMLDecoder", "fromXML"],
+        "argument": { "index": 0, "predicate": ["nonliteral", "interpolated", "source"] },
+        "unlessFileTextPattern": "setObjectInputFilter|ObjectInputFilter\\.Config|allowTypes|addPermission"
+      },
+      "message": "ObjectInputStream, XMLDecoder and XStream build whatever classes the data names. Gadget chains in common libraries turn that into code execution for whoever controls the bytes.",
+      "fix": "Exchange data as JSON bound to concrete classes. If Java serialisation is unavoidable, install an ObjectInputFilter (or an XStream allow-list) that accepts only the expected classes.",
+      "source": "Bandit B301 pickle (unsafe deserialisation idea ported to Java)",
+      "licence": "Apache-2.0",
+      "notes": "Files that set an ObjectInputFilter or an XStream allow-list are skipped."
+    },
+    {
+      "id": "java-polymorphic-typing",
+      "language": "java",
+      "title": "Jackson polymorphic typing open to any class",
+      "cwe": ["CWE-502"],
+      "owasp": "A08",
+      "severity": "high",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "query",
+        "textHint": "DefaultTyping|JsonTypeInfo",
+        "query": "(method_invocation name: (identifier) @m (#match? @m \"^(enableDefaultTyping|enableDefaultTypingAsProperty)$\")) @hit\n(method_invocation name: (identifier) @m (#eq? @m \"activateDefaultTyping\") arguments: (argument_list . (_) @v (#match? @v \"LaissezFaireSubTypeValidator\"))) @hit\n(annotation name: (identifier) @a (#eq? @a \"JsonTypeInfo\") arguments: (annotation_argument_list (element_value_pair value: (field_access field: (identifier) @id (#match? @id \"^(CLASS|MINIMAL_CLASS)$\"))))) @hit"
+      },
+      "message": "Jackson is told to create whatever class the JSON names. Known gadget classes on the classpath then give an attacker code execution.",
+      "fix": "Use JsonTypeInfo.Id.NAME with registered subtypes, or activateDefaultTyping with a PolymorphicTypeValidator that allows only your own packages.",
+      "source": "original (Jackson polymorphic deserialisation advisories)",
+      "licence": "original"
+    },
+    {
+      "id": "java-path-traversal",
+      "language": "java",
+      "title": "File path taken from the request",
+      "cwe": ["CWE-22"],
+      "owasp": "A01",
+      "severity": "high",
+      "baseConfidence": "low",
+      "matcher": {
+        "kind": "query",
+        "textHint": "File|Paths|Path\\.of",
+        "query": "(object_creation_expression type: (type_identifier) @t (#match? @t \"^(File|FileInputStream|FileOutputStream|FileReader|FileWriter|RandomAccessFile|FileSystemResource)$\") arguments: (argument_list (_) @arg)) @hit\n(method_invocation object: (identifier) @o (#match? @o \"^(Paths|Path)$\") name: (identifier) @m (#match? @m \"^(get|of)$\") arguments: (argument_list (_) @arg)) @hit",
+        "argumentCapture": "arg",
+        "predicate": ["source"]
+      },
+      "message": "A file path includes a request value. Values such as ../ let a caller read or overwrite files outside the intended folder.",
+      "fix": "Keep only the file name (FilenameUtils.getName, Path.getFileName), or resolve and normalise the path and check it still starts with the base folder.",
+      "source": "gosec G304 file path provided as taint input (idea ported to Java)",
+      "licence": "Apache-2.0",
+      "notes": "Only request sources are reported: file APIs with a variable path are everywhere."
+    },
+    {
+      "id": "java-ssrf",
+      "language": "java",
+      "title": "Outbound request to a URL from the request",
+      "cwe": ["CWE-918"],
+      "owasp": "A10",
+      "severity": "high",
+      "baseConfidence": "low",
+      "matcher": {
+        "kind": "call",
+        "callee": ["URL", "URI", "HttpGet", "HttpPost", "HttpPut", "HttpDelete", "getForObject", "getForEntity", "postForObject", "postForEntity", "exchange"],
+        "argument": {
+          "index": 0,
+          "predicate": ["source"],
+          "unlessTextPattern": "^\"https?://[^/\"]+/"
+        }
+      },
+      "message": "The server fetches an address the caller chose. That lets a caller reach internal services or cloud metadata endpoints through the server.",
+      "fix": "Accept an id instead of a URL, or check the resolved host against an allow-list and block private and link-local addresses.",
+      "source": "gosec G107 url provided to HTTP request as taint input (idea ported to Java)",
+      "licence": "Apache-2.0",
+      "notes": "Only request sources are reported; a URL with a fixed scheme and host is not."
+    },
+    {
+      "id": "java-weak-hash",
+      "language": "java",
+      "title": "Weak hash algorithm",
+      "cwe": ["CWE-327", "CWE-328"],
+      "owasp": "A02",
+      "severity": "medium",
+      "baseConfidence": "low",
+      "matcher": {
+        "kind": "call",
+        "callee": ["getInstance"],
+        "receiver": ["MessageDigest", "java.security.MessageDigest"],
+        "argument": { "index": 0, "predicate": ["literal"], "textPattern": "^\"(MD2|MD4|MD5|SHA|SHA-?1)\"$" }
+      },
+      "message": "MD5 and SHA-1 are broken; they must not protect passwords, signatures or tokens.",
+      "fix": "Use SHA-256 or better; for passwords use a password hash (bcrypt, scrypt, Argon2 or PBKDF2).",
+      "source": "gosec G401 weak cryptographic primitive (idea ported to MessageDigest)",
+      "licence": "Apache-2.0"
+    },
+    {
+      "id": "java-weak-cipher",
+      "language": "java",
+      "title": "Weak cipher or ECB mode",
+      "cwe": ["CWE-327"],
+      "owasp": "A02",
+      "severity": "medium",
+      "baseConfidence": "low",
+      "matcher": {
+        "kind": "call",
+        "callee": ["getInstance"],
+        "receiver": ["Cipher", "javax.crypto.Cipher"],
+        "argument": {
+          "index": 0,
+          "predicate": ["literal"],
+          "textPattern": "^\"(DES|DESede|TripleDES|RC2|RC4|ARCFOUR|Blowfish)(/[^\"]*)?\"$|^\"[^\"]*/ECB/[^\"]*\"$|^\"AES\"$"
+        }
+      },
+      "message": "DES, 3DES, RC2, RC4 and Blowfish are broken or too weak, and ECB mode (the default for a bare \"AES\") shows patterns in the plaintext.",
+      "fix": "Use AES/GCM/NoPadding (or ChaCha20-Poly1305) with a random nonce per message.",
+      "source": "Error Prone InsecureCipherMode",
+      "licence": "Apache-2.0"
+    },
+    {
+      "id": "java-insecure-random",
+      "language": "java",
+      "title": "java.util.Random used for a secret",
+      "cwe": ["CWE-330"],
+      "owasp": "A02",
+      "severity": "medium",
+      "baseConfidence": "low",
+      "matcher": {
+        "kind": "call",
+        "callee": ["Random", "random", "randomAlphanumeric", "randomAlphabetic", "randomNumeric", "randomAscii"],
+        "context": { "namePattern": "token|secret|passw|nonce|salt|otp|csrf|session|api_?key|apikey|private_?key|credential|reset_?code|verif(y|ication)_?code" }
+      },
+      "message": "java.util.Random and Math.random are predictable. Tokens, passwords or keys made with them can be guessed.",
+      "fix": "Use java.security.SecureRandom for anything that must stay secret.",
+      "source": "gosec G404 insecure random number source (idea ported to java.util.Random)",
+      "licence": "Apache-2.0",
+      "notes": "Reported only when the value is named like a secret."
+    },
+    {
+      "id": "java-tls-disabled",
+      "language": "java",
+      "title": "TLS certificate or host name checks turned off",
+      "cwe": ["CWE-295"],
+      "owasp": "A07",
+      "severity": "high",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "query",
+        "textHint": "checkServerTrusted|HostnameVerifier|hostnameVerifier|ALLOW_ALL_HOSTNAME_VERIFIER|InsecureTrustManagerFactory|TrustAllStrategy|TrustSelfSignedStrategy|verify",
+        "query": "(method_declaration name: (identifier) @n (#eq? @n \"checkServerTrusted\") body: (block) @b (#match? @b \"^[{][ \\t\\r\\n]*[}]$\")) @hit\n(method_declaration type: (boolean_type) name: (identifier) @v (#eq? @v \"verify\") body: (block . (return_statement (true)) .)) @hit\n(method_invocation name: (identifier) @m (#match? @m \"^(setHostnameVerifier|setDefaultHostnameVerifier|hostnameVerifier|setSSLHostnameVerifier)$\") arguments: (argument_list (lambda_expression body: (true)))) @hit\n(object_creation_expression type: (type_identifier) @t (#match? @t \"^(NoopHostnameVerifier|TrustAllStrategy|TrustSelfSignedStrategy)$\")) @hit\n(field_access object: (identifier) @o (#match? @o \"^(NoopHostnameVerifier|SSLConnectionSocketFactory|InsecureTrustManagerFactory)$\") field: (identifier) @f (#match? @f \"^(INSTANCE|ALLOW_ALL_HOSTNAME_VERIFIER)$\")) @hit"
+      },
+      "message": "A trust manager that accepts every certificate, or a host name verifier that accepts every host, lets anyone on the network pose as the server and read or change the traffic.",
+      "fix": "Keep the default trust manager and host name verifier. For a private certificate authority, load it into a KeyStore and build the SSLContext from that.",
+      "source": "gosec G402 TLS InsecureSkipVerify (idea ported to JSSE trust managers)",
+      "licence": "Apache-2.0"
+    },
+    {
+      "id": "java-xxe",
+      "language": "java",
+      "title": "XML parser factory without external entities turned off",
+      "cwe": ["CWE-611"],
+      "owasp": "A05",
+      "severity": "high",
+      "baseConfidence": "low",
+      "matcher": {
+        "kind": "call",
+        "callee": ["newInstance", "newFactory", "newDefaultInstance", "newDefaultFactory"],
+        "receiver": ["DocumentBuilderFactory", "SAXParserFactory", "XMLInputFactory", "TransformerFactory", "SchemaFactory"],
+        "unlessFileTextPattern": "disallow-doctype-decl|external-general-entities|ACCESS_EXTERNAL_DTD|ACCESS_EXTERNAL_SCHEMA|SUPPORT_DTD|IS_SUPPORTING_EXTERNAL_ENTITIES"
+      },
+      "message": "The JDK XML parsers resolve DOCTYPEs and external entities by default. A crafted document can read local files or make the server send requests.",
+      "fix": "Turn DOCTYPEs off (setFeature(\"http://apache.org/xml/features/disallow-doctype-decl\", true)), or set ACCESS_EXTERNAL_DTD and ACCESS_EXTERNAL_SCHEMA to \"\" (SUPPORT_DTD false for StAX).",
+      "source": "Bandit B313-B320 xml parsers (XXE idea ported to JAXP)",
+      "licence": "Apache-2.0",
+      "notes": "Files that set any of the hardening features or attributes are skipped."
+    },
+    {
+      "id": "java-open-redirect",
+      "language": "java",
+      "title": "Redirect to a URL from the request",
+      "cwe": ["CWE-601"],
+      "owasp": "A01",
+      "severity": "medium",
+      "baseConfidence": "low",
+      "matcher": {
+        "kind": "query",
+        "textHint": "sendRedirect|redirect:|RedirectView|Location",
+        "query": "(method_invocation name: (identifier) @m (#eq? @m \"sendRedirect\") arguments: (argument_list . (_) @arg)) @hit\n(binary_expression left: (string_literal) @s (#match? @s \"^.redirect:\") right: (_) @arg) @hit\n(object_creation_expression type: (type_identifier) @t (#eq? @t \"RedirectView\") arguments: (argument_list . (_) @arg)) @hit\n(method_invocation name: (identifier) @m (#match? @m \"^(setHeader|addHeader)$\") arguments: (argument_list . (string_literal) @h (#match? @h \"^.Location.$\") . (_) @arg)) @hit",
+        "argumentCapture": "arg",
+        "predicate": ["source"]
+      },
+      "message": "The response redirects to an address taken from the request. Attackers use such links to send users to a look-alike site under your domain's name.",
+      "fix": "Redirect only to relative paths you build, or check the target against an allow-list of hosts.",
+      "source": "original (OWASP unvalidated redirects and forwards cheat sheet ideas)",
+      "licence": "original"
+    }
+  ],
+  "smellOverlap": []
+}

@@ -165,6 +165,7 @@
         },
         "requires": { "description": "Every option must be present (and match its value pattern).", "type": "array", "items": { "$ref": "#/$defs/option" } },
         "excludes": { "description": "No match when any of these options is present (and matches its value pattern).", "type": "array", "items": { "$ref": "#/$defs/option" } },
+        "unlessFileTextPattern": { "$ref": "#/$defs/unlessFileTextPattern" },
         "context": {
           "type": "object",
           "additionalProperties": false,
@@ -197,8 +198,13 @@
         },
         "capture": { "description": "Capture whose node is the finding's location (default `hit`).", "type": "string" },
         "argumentCapture": { "description": "Capture classified as the finding's argument.", "type": "string" },
-        "predicate": { "$ref": "#/$defs/argumentPredicate" }
+        "predicate": { "$ref": "#/$defs/argumentPredicate" },
+        "unlessFileTextPattern": { "$ref": "#/$defs/unlessFileTextPattern" }
       }
+    },
+    "unlessFileTextPattern": {
+      "description": "The rule does not run on a file whose text matches this pattern (case-sensitive), for example an XML parser factory hardened with setFeature elsewhere in the file.",
+      "$ref": "#/$defs/regexText"
     },
     "regexMatcher": {
       "description": "Line-level match, for config files only.",
@@ -225,14 +231,24 @@
         "id": { "type": "string", "pattern": "^[a-z0-9-]+$" },
         "framework": { "type": "string" },
         "kind": {
-          "description": "`member`: an expression starting with one of `patterns` (`req.query`). `parameterDefault`: a function parameter whose default is a call to one of `calls` (`Query()`). `routeParameter`: any parameter of a function with a decorator matching `decorator`.",
+          "description": "`member`: an expression starting with one of `patterns` (`req.query`). `parameterDefault`: a function parameter whose default is a call to one of `calls` (`Query()`). `routeParameter`: any parameter of a function with a decorator (Java annotation, C# attribute) matching `decorator`. `annotatedParameter` (Java, C#): a parameter carrying one of `annotations` (`RequestParam`, `FromQuery`).",
           "type": "string",
-          "enum": ["member", "parameterDefault", "routeParameter"]
+          "enum": ["member", "parameterDefault", "routeParameter", "annotatedParameter"]
         },
         "patterns": { "type": "array", "items": { "type": "string", "minLength": 1 } },
         "calls": { "type": "array", "items": { "type": "string", "minLength": 1 } },
         "decorator": { "$ref": "#/$defs/regexText" },
-        "exceptParameters": { "type": "array", "items": { "type": "string" } }
+        "annotations": {
+          "description": "For `annotatedParameter`: annotation / attribute names, last name only and without C#'s `Attribute` suffix.",
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "exceptParameters": { "type": "array", "items": { "type": "string" } },
+        "exceptAnnotations": {
+          "description": "For `routeParameter` (Java, C#): parameters carrying one of these annotations are not request values (`FromServices`).",
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        }
       }
     },
     "sanitiser": {

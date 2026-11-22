@@ -40,17 +40,25 @@
 // or callee names, or a query's `textHint`), so most files run few rules;
 // calls are collected with one native tree-sitter query instead of a JS walk.
 //
-// JS family (javascript, typescript, tsx), Python, Go and Rust (SECF-006);
-// other languages get their node vocabulary when their rule files land (epic
-// 29 ticket 4). Go: imports give each package its local name (`exec` →
-// `os/exec`), `fmt.Sprintf` and `+` build strings, and `:=`, `=`, `var` and
-// `const` bind names. Rust: `format!` builds strings, `Type::f` and generic
-// calls are callees with the path as receiver, `let` binds names; there is no
-// `use` tracking, so Rust rules don't name a module.
+// JS family (javascript, typescript, tsx), Python, Go, Rust, Java and C#.
+// Go: imports give each package its local name (`exec` → `os/exec`),
+// `fmt.Sprintf` and `+` build strings, and `:=`, `=`, `var` and `const` bind
+// names. Rust: `format!` builds strings, `Type::f` and generic calls are
+// callees with the path as receiver, `let` binds names; there is no `use`
+// tracking, so Rust rules don't name a module. Java and C# have no module
+// aliases: their rules name receivers (`MessageDigest`, `Process`) instead.
+// Their request sources also include parameters carrying a binding
+// annotation or attribute (`@RequestParam`, `[FromQuery]`, source kind
+// `annotatedParameter`) and every parameter of a method whose annotation
+// matches a `routeParameter` source (`[HttpGet]`). A rule may name
+// `unlessFileTextPattern`: it does not run on a file whose text matches (an
+// XML parser factory hardened elsewhere in the file).
 import { Query } from 'web-tree-sitter';
 import { createPathMatcher } from '../files/pathExclusions.js';
 
-const FAMILY = Object.freeze({ javascript: 'js', typescript: 'js', tsx: 'js', python: 'py', go: 'go', rust: 'rs' });
+const FAMILY = Object.freeze({
+  javascript: 'js', typescript: 'js', tsx: 'js', python: 'py', go: 'go', rust: 'rs', java: 'java', c_sharp: 'cs',
+});
 
 const NODES = {
   js: {
@@ -94,10 +102,120 @@ const NODES = {
     memberName: 'field',
     statementStop: new Set(['expression_statement', 'let_declaration', 'block', 'source_file', 'if_expression', 'for_expression', 'while_expression']),
   },
+  java: {
+    calls: new Set(['method_invocation', 'object_creation_expression']),
+    functions: new Set(['method_declaration', 'constructor_declaration', 'compact_constructor_declaration', 'lambda_expression']),
+    member: 'field_access',
+    memberObject: 'object',
+    memberName: 'field',
+    statementStop: new Set([
+      'expression_statement', 'local_variable_declaration', 'field_declaration', 'block', 'program', 'if_statement',
+      'for_statement', 'enhanced_for_statement', 'while_statement', 'class_body',
+    ]),
+  },
+  cs: {
+    calls: new Set(['invocation_expression', 'object_creation_expression']),
+    functions: new Set([
+      'method_declaration', 'constructor_declaration', 'local_function_statement', 'lambda_expression',
+      'anonymous_method_expression', 'accessor_declaration',
+    ]),
+    member: 'member_access_expression',
+    memberObject: 'expression',
+    memberName: 'name',
+    statementStop: new Set([
+      'expression_statement', 'local_declaration_statement', 'field_declaration', 'block', 'compilation_unit',
+      'if_statement', 'for_statement', 'foreach_statement', 'while_statement', 'declaration_list',
+    ]),
+  },
 };
 
 /** Index nodes and the field holding the indexed value (Rust's has no fields: first child). */
-const SUBSCRIPTS = { subscript_expression: 'object', subscript: 'value', index_expression: 'operand' };
+const SUBSCRIPTS = {
+  subscript_expression: 'object', subscript: 'value', index_expression: 'operand', array_access: 'array', element_access_expression: 'expression',
+};
+
+/** Type or callee text without generic arguments (`List<int>` → `List`). */
+function withoutTypeArguments(text) {
+  let out = text;
+  for (let prev = ''; prev !== out;) {
+    prev = out;
+    out = out.replace(/<[^<>]*>/g, '');
+  }
+  return out;
+}
+
+/** The identifier of a C# `generic_name` (`DeserializeObject<T>` → `DeserializeObject`), else the node's text. */
+function simpleName(node) {
+  if (!node) return null;
+  if (node.type === 'generic_name') return node.namedChildren.find((c) => c.type === 'identifier')?.text ?? null;
+  return node.text;
+}
+
+/** `new T(...)` in Java or C#: the type name, without generic arguments. */
+function constructedType(call, args) {
+  const type = withoutTypeArguments(call.childForFieldName('type')?.text ?? '');
+  return type ? { name: type.slice(type.lastIndexOf('.') + 1), receiver: null, calleeText: type, args } : null;
+}
+
+/**
+ * What a call node calls, in every family: `name` (the callee's last name),
+ * `receiver` (the node it is called on, or null), `calleeText` (receiver
+ * text and name, `Runtime.getRuntime().exec`), `args` (the argument list
+ * node) and, for JS and Python, `fn` (the callee node).
+ *
+ * @returns {{name: string|null, receiver: object|null, calleeText: string, args: object|null, fn?: object}|null}
+ */
+function callTarget(call, fam) {
+  const args = call.childForFieldName('arguments');
+  if (fam === 'java') {
+    if (call.type === 'object_creation_expression') return constructedType(call, args);
+    const name = call.childForFieldName('name')?.text;
+    if (!name) return null;
+    const obj = call.childForFieldName('object');
+    return { name, receiver: obj, calleeText: obj ? `${obj.text}.${name}` : name, args };
+  }
+  if (fam === 'cs') {
+    if (call.type === 'object_creation_expression') return constructedType(call, args);
+    const fn = call.childForFieldName('function');
+    if (!fn) return null;
+    if (fn.type === 'identifier' || fn.type === 'generic_name') {
+      const name = simpleName(fn);
+      return { name, receiver: null, calleeText: name, args };
+    }
+    let name = null;
+    let obj = null;
+    if (fn.type === 'member_access_expression') {
+      name = simpleName(fn.childForFieldName('name'));
+      obj = fn.childForFieldName('expression');
+    } else if (fn.type === 'conditional_access_expression') {
+      name = simpleName(fn.namedChildren.find((c) => c.type === 'member_binding_expression')?.childForFieldName('name'));
+      obj = fn.childForFieldName('condition');
+    }
+    return name && obj ? { name, receiver: obj, calleeText: `${obj.text}.${name}`, args } : null;
+  }
+  const fn = call.childForFieldName(call.type === 'new_expression' ? 'constructor' : 'function');
+  if (!fn) return null;
+  const nodes = NODES[fam];
+  if (fn.type === nodes.member) {
+    return { name: fn.childForFieldName(nodes.memberName)?.text ?? null, receiver: fn.childForFieldName(nodes.memberObject), calleeText: fn.text, args, fn };
+  }
+  return { name: fn.text, receiver: null, calleeText: fn.text, args, fn };
+}
+
+/** A call's argument expressions: comments dropped, C# `argument` wrappers unwrapped. */
+function callArguments(argsNode, fam) {
+  if (!argsNode) return [];
+  const out = [];
+  for (const a of argsNode.namedChildren) {
+    if (a.type === 'comment' || a.type === 'line_comment' || a.type === 'block_comment') continue;
+    if (fam === 'cs' && a.type === 'argument') {
+      // `name: value` puts the label first; the value is the last named child.
+      const value = a.namedChildren.at(-1);
+      if (value) out.push(value);
+    } else out.push(a);
+  }
+  return out;
+}
 
 const PREDICATE_ORDER = ['literal', 'nonliteral', 'interpolated', 'source'];
 
@@ -227,7 +345,12 @@ export function compileCatalogue(catalogue, grammars) {
   const defaultCalls = catalogue.sources.filter((s) => s.kind === 'parameterDefault').flatMap((s) => s.calls ?? []);
   const routeSources = catalogue.sources
     .filter((s) => s.kind === 'routeParameter' && s.decorator)
-    .map((s) => ({ decoratorRe: new RegExp(s.decorator), except: new Set(s.exceptParameters ?? []) }));
+    .map((s) => ({
+      decoratorRe: new RegExp(s.decorator),
+      except: new Set(s.exceptParameters ?? []),
+      exceptAnnotations: new Set(s.exceptAnnotations ?? []),
+    }));
+  const parameterAnnotations = new Set(catalogue.sources.filter((s) => s.kind === 'annotatedParameter').flatMap((s) => s.annotations ?? []));
 
   const rules = [];
   const callsByName = new Map();
@@ -238,7 +361,8 @@ export function compileCatalogue(catalogue, grammars) {
     else if (rule.matcher.kind === 'query') matcher = compileQueryMatcher(rule, catalogue, grammars);
     else if (rule.matcher.kind === 'regex') matcher = compileRegexMatcher(rule);
     else throw new Error(`security rule ${rule.id}: unknown matcher kind ${rule.matcher.kind}`);
-    const compiled = { rule, matcher, cwe: new Set(rule.cwe), hintRe: ruleHint(rule) };
+    const unless = rule.matcher.unlessFileTextPattern;
+    const compiled = { rule, matcher, cwe: new Set(rule.cwe), hintRe: ruleHint(rule), unlessFileRe: unless ? new RegExp(unless) : null };
     rules.push(compiled);
     if (matcher.kind === 'call') {
       if (matcher.callee.has('*')) wildcardCalls.push(compiled);
@@ -266,6 +390,7 @@ export function compileCatalogue(catalogue, grammars) {
     sourceRe,
     defaultCallRe: defaultCalls.length ? new RegExp(`(?<![\\w$])(?:${defaultCalls.map(escapeRegex).join('|')})\\s*\\(`) : null,
     routeSources,
+    parameterAnnotations,
     sanitisers: catalogue.sanitisers.map((s) => ({ name: s.name, prefix: s.prefix === true, cwe: s.cwe ? new Set(s.cwe) : null })),
   };
 }
@@ -282,7 +407,19 @@ function collectImports(root, fam) {
   const aliases = new Map();
   const names = new Map();
   const defined = new Set();
-  const addName = (local, module, imported) => {
+  if (fam === 'java' || fam === 'cs') {
+    // No module aliases; `defined` holds the file's own method names.
+    const stack = [root];
+    while (stack.length) {
+      const n = stack.pop();
+      if (n.type === 'method_declaration' || n.type === 'local_function_statement') {
+        const name = n.childForFieldName('name')?.text;
+        if (name) defined.add(name);
+      } else if (CONTAINERS.has(n.type)) for (const c of n.namedChildren) stack.push(c);
+    }
+    return { aliases, names, defined };
+  }
+  const addName =(local, module, imported) => {
     names.set(local, { module, imported });
     aliases.set(local, `${module}.${imported}`);
   };
@@ -376,6 +513,13 @@ function goImportSpecs(decl) {
   return out;
 }
 
+/** Java / C# declarations that hold methods. */
+const CONTAINERS = new Set([
+  'program', 'compilation_unit', 'class_declaration', 'class_body', 'declaration_list', 'interface_declaration',
+  'interface_body', 'record_declaration', 'struct_declaration', 'enum_declaration', 'enum_body',
+  'enum_body_declarations', 'namespace_declaration', 'file_scoped_namespace_declaration',
+]);
+
 /** `require('x')` (or `require('x').y`) → normalised module name, else null. */
 function requiredModule(node) {
   if (!node) return null;
@@ -401,10 +545,13 @@ function receiverModule(text, imports) {
 // --- argument evidence ----------------------------------------------------------------
 
 function isStringy(node, fam) {
+  if (!node) return false;
   const t = node.type;
   if (fam === 'js') return t === 'string' || t === 'template_string';
   if (fam === 'go') return t === 'interpreted_string_literal' || t === 'raw_string_literal';
   if (fam === 'rs') return t === 'string_literal' || t === 'raw_string_literal';
+  if (fam === 'java') return t === 'string_literal' || t === 'text_block';
+  if (fam === 'cs') return ['string_literal', 'verbatim_string_literal', 'raw_string_literal', 'interpolated_string_expression'].includes(t);
   return t === 'string' || t === 'concatenated_string';
 }
 
@@ -472,10 +619,26 @@ function pyStringInterpolated(node) {
   return node.namedChildren.some((c) => c.type === 'interpolation');
 }
 
-/** A template string / f-string whose every substitution is itself constant. */
+const INTERPOLATION_PARTS = new Set([
+  'format_specifier', 'type_conversion', 'interpolation_brace', 'interpolation_alignment_clause', 'interpolation_format_clause',
+]);
+
+/** Java / C# constant node types. */
+const LITERALS = {
+  java: new Set([
+    'string_literal', 'text_block', 'character_literal', 'decimal_integer_literal', 'hex_integer_literal', 'octal_integer_literal',
+    'binary_integer_literal', 'decimal_floating_point_literal', 'hex_floating_point_literal', 'true', 'false', 'null_literal', 'class_literal',
+  ]),
+  cs: new Set([
+    'string_literal', 'verbatim_string_literal', 'raw_string_literal', 'character_literal', 'integer_literal', 'real_literal',
+    'boolean_literal', 'null_literal',
+  ]),
+};
+
+/** A template string / f-string / C# `$"…"` whose every substitution is itself constant. */
 function substitutionsAllLiteral(node, fam, scope) {
   const subs = node.namedChildren.filter((c) => c.type === 'template_substitution' || c.type === 'interpolation');
-  return subs.every((s) => s.namedChildren.filter((c) => c.type !== 'format_specifier' && c.type !== 'type_conversion').every((c) => literalKind(c, fam, scope) === 'literal'));
+  return subs.every((s) => s.namedChildren.filter((c) => !INTERPOLATION_PARTS.has(c.type)).every((c) => literalKind(c, fam, scope) === 'literal'));
 }
 
 /**
@@ -490,8 +653,8 @@ function literalKind(node, fam, scope = null) {
   if (t === 'identifier') return scope?.literalNames.has(node.text) ? 'literal' : 'nonliteral';
   if (t === 'ternary_expression' || t === 'conditional_expression') {
     const [a, b, c] = node.namedChildren;
-    // JS: condition ? a : b; Python: a if condition else b.
-    const branches = t === 'ternary_expression' ? [b, c] : [a, c];
+    // JS, Java, C#: condition ? a : b; Python: a if condition else b.
+    const branches = fam === 'py' ? [a, c] : [b, c];
     const kinds = branches.map((x) => literalKind(x, fam, scope));
     if (kinds.every((k) => k === 'literal')) return 'literal';
     return kinds.includes('interpolated') ? 'interpolated' : 'nonliteral';
@@ -522,6 +685,15 @@ function literalKind(node, fam, scope = null) {
     }
     return 'nonliteral';
   }
+  if (fam === 'java' || fam === 'cs') {
+    if (LITERALS[fam].has(t)) return 'literal';
+    if (t === 'interpolated_string_expression') return substitutionsAllLiteral(node, fam, scope) ? 'literal' : 'interpolated';
+    if (t === 'binary_expression' && node.childForFieldName('operator')?.type === '+') {
+      return combine(node.childForFieldName('left'), node.childForFieldName('right'), fam, scope);
+    }
+    if (NODES[fam].calls.has(t)) return formatCallKind(node, fam, scope);
+    return 'nonliteral';
+  }
   if (['integer', 'float', 'true', 'false', 'none'].includes(t)) return 'literal';
   if (t === 'string') return pyStringInterpolated(node) && !substitutionsAllLiteral(node, fam, scope) ? 'interpolated' : 'literal';
   if (t === 'concatenated_string') return node.namedChildren.every((c) => literalKind(c, fam, scope) === 'literal') ? 'literal' : 'interpolated';
@@ -544,8 +716,28 @@ function combine(left, right, fam, scope, leftMustBeString = false) {
   return stringy(left, l) || stringy(right, r) ? 'interpolated' : 'nonliteral';
 }
 
-/** `'…'.format(x)`, `'…'.join(xs)`, `util.format('…', x)`: interpolated; otherwise nonliteral. */
-function formatCallKind(node, fam) {
+/** Java / C# string-building calls and the classes they are called on. */
+const FORMAT_CALLS = {
+  java: { names: new Set(['format', 'formatted', 'join', 'concat']), receivers: new Set(['String', 'MessageFormat', 'StringUtils']) },
+  cs: { names: new Set(['Format', 'Concat', 'Join']), receivers: new Set(['string', 'String', 'System.String']) },
+};
+
+/**
+ * `'…'.format(x)`, `'…'.join(xs)`, `util.format('…', x)`, Java
+ * `String.format("…", x)` / `"…".formatted(x)`, C# `string.Format("…", x)`:
+ * interpolated; otherwise nonliteral. Java and C# format calls whose every
+ * part is constant are literal.
+ */
+function formatCallKind(node, fam, scope = null) {
+  if (fam === 'java' || fam === 'cs') {
+    const target = callTarget(node, fam);
+    const f = FORMAT_CALLS[fam];
+    if (!target || !target.receiver || !f.names.has(target.name)) return 'nonliteral';
+    const onString = isStringy(target.receiver, fam);
+    if (!onString && !f.receivers.has(normaliseText(target.receiver.text))) return 'nonliteral';
+    const parts = [...(onString ? [target.receiver] : []), ...callArguments(target.args, fam)];
+    return parts.every((p) => literalKind(p, fam, scope) === 'literal') ? 'literal' : 'interpolated';
+  }
   const fn = node.childForFieldName('function');
   const nodes = NODES[fam];
   if (!fn || fn.type !== nodes.member) return 'nonliteral';
@@ -565,8 +757,16 @@ function valueIdentifiers(node, fam, out = new Set()) {
     out.add(node.text);
     return out;
   }
-  if (fam === 'py' && node.type === 'attribute') {
-    valueIdentifiers(node.childForFieldName('object'), fam, out);
+  if (fam !== 'js' && node.type === NODES[fam].member) {
+    const obj = node.childForFieldName(NODES[fam].memberObject);
+    if (obj) valueIdentifiers(obj, fam, out);
+    return out;
+  }
+  if (fam === 'java' && node.type === 'method_invocation') {
+    for (const f of ['object', 'arguments']) {
+      const c = node.childForFieldName(f);
+      if (c) valueIdentifiers(c, fam, out);
+    }
     return out;
   }
   if (fam === 'py' && node.type === 'keyword_argument') {
@@ -594,10 +794,21 @@ const PASS_THROUGH = {
     'to_string', 'to_owned', 'clone', 'as_str', 'into', 'trim', 'to_lowercase', 'to_uppercase', 'join', 'replace', 'as_ref',
     'unwrap', 'unwrap_or_default', 'expect', 'String::from', 'Path::new', 'PathBuf::from',
   ]),
+  java: new Set([
+    'String.valueOf', 'String.format', 'String.join', 'formatted', 'concat', 'toString', 'trim', 'strip', 'toLowerCase', 'toUpperCase',
+    'replace', 'replaceAll', 'substring', 'Paths.get', 'Path.of', 'resolve', 'normalize', 'URLDecoder.decode', 'File', 'URI', 'URL',
+    'URI.create', 'toURI', 'toPath',
+  ]),
+  cs: new Set([
+    'string.Format', 'String.Format', 'string.Concat', 'String.Concat', 'string.Join', 'String.Join', 'ToString', 'Trim', 'ToLower',
+    'ToUpper', 'ToLowerInvariant', 'ToUpperInvariant', 'Replace', 'Substring', 'Path.Combine', 'Path.Join', 'Path.GetFullPath',
+    'HttpUtility.UrlDecode', 'WebUtility.UrlDecode', 'Uri',
+  ]),
 };
 const STRING_PARTS = new Set([
   'string_fragment', 'string_content', 'escape_sequence', 'string_start', 'string_end', 'comment', 'regex',
   'interpreted_string_literal_content', 'raw_string_literal_content', 'line_comment', 'block_comment',
+  'multiline_string_fragment', 'string_literal_content', 'interpolation_start', 'interpolation_brace',
 ]);
 
 /**
@@ -617,17 +828,23 @@ function containsSource(node, catalogue, scope, fam) {
     return obj ? containsSource(obj, catalogue, scope, fam) : false;
   }
   if (nodes.calls.has(t)) {
-    const fn = node.childForFieldName(t === 'new_expression' ? 'constructor' : 'function');
-    if (!fn) return false;
-    // A method on a request value (`request.args.get('id')`, `req.query.id.trim()`).
-    if (fn.type === nodes.member && containsSource(fn, catalogue, scope, fam)) return true;
-    const name = fn.type === nodes.member ? fn.childForFieldName(nodes.memberName)?.text : fn.text;
-    const stringReceiver = fn.type === nodes.member && isStringy(fn.childForFieldName(nodes.memberObject), fam);
+    const target = callTarget(node, fam);
+    if (!target) return false;
+    const { name, receiver, calleeText, args } = target;
+    // A method on a request value (`request.args.get('id')`, `req.query.id.trim()`,
+    // Java `request.getParameter("id")`).
+    if (receiver) {
+      const onSource = target.fn
+        ? containsSource(target.fn, catalogue, scope, fam)
+        : Boolean(catalogue.sourceRe?.test(normaliseText(calleeText))) || containsSource(receiver, catalogue, scope, fam);
+      if (onSource) return true;
+    }
+    const stringReceiver = Boolean(receiver) && isStringy(receiver, fam);
     // A sanitiser keeps the provenance too: it lowers confidence, it doesn't erase the source.
-    const passes = PASS_THROUGH[fam].has(name) || PASS_THROUGH[fam].has(normaliseText(fn.text)) || stringReceiver
-      || isSanitiserCall(normaliseText(fn.text), catalogue, null, null);
+    const callee = normaliseText(withoutTypeArguments(calleeText));
+    const passes = PASS_THROUGH[fam].has(name) || PASS_THROUGH[fam].has(callee) || stringReceiver
+      || isSanitiserCall(callee, catalogue, null, null);
     if (!passes) return false;
-    const args = node.childForFieldName('arguments');
     return args ? args.namedChildren.some((a) => containsSource(a, catalogue, scope, fam)) : false;
   }
   if (nodes.functions.has(t)) return false;
@@ -660,8 +877,8 @@ function containsSanitiser(node, catalogue, scope, cwe, fam, imports) {
   while (stack.length) {
     const n = stack.pop();
     if (calls.has(n.type)) {
-      const fn = n.childForFieldName(n.type === 'new_expression' ? 'constructor' : 'function');
-      if (fn && isSanitiserCall(normaliseText(fn.text), catalogue, cwe, imports)) return true;
+      const target = callTarget(n, fam);
+      if (target && isSanitiserCall(normaliseText(withoutTypeArguments(target.calleeText)), catalogue, cwe, imports)) return true;
     }
     for (const c of n.namedChildren) stack.push(c);
   }
@@ -740,6 +957,60 @@ function routeParameterNames(fn, catalogue) {
   return out;
 }
 
+/** A variable declarator's value (C# gives it no field name). */
+function declaratorValue(d) {
+  const v = d.childForFieldName('value');
+  if (v) return v;
+  const kids = d.namedChildren.filter((c) => c.type !== 'bracketed_argument_list' && c.type !== 'comment');
+  return kids.length > 1 ? kids.at(-1) : null;
+}
+
+/** Annotation (Java) or attribute (C#) names on a declaration: last name only, without C#'s `Attribute` suffix. */
+function annotationNames(node, fam) {
+  const out = [];
+  const add = (nameNode) => {
+    if (!nameNode) return;
+    const text = withoutTypeArguments(nameNode.text);
+    const last = text.slice(text.lastIndexOf('.') + 1);
+    out.push(fam === 'cs' ? last.replace(/(?<=.)Attribute$/, '') : last);
+  };
+  if (fam === 'java') {
+    const mods = node.namedChildren.find((c) => c.type === 'modifiers');
+    for (const a of mods?.namedChildren ?? []) if (a.type === 'marker_annotation' || a.type === 'annotation') add(a.childForFieldName('name'));
+  } else {
+    for (const list of node.namedChildren) {
+      if (list.type !== 'attribute_list') continue;
+      for (const a of list.namedChildren) if (a.type === 'attribute') add(a.childForFieldName('name'));
+    }
+  }
+  return out;
+}
+
+/**
+ * Java / C# parameters that hold request values: those with a binding
+ * annotation (`@RequestParam`, `[FromQuery]`), and every parameter of a
+ * method whose annotation matches a routeParameter source (`[HttpGet]`),
+ * except listed names and parameters with an excepted annotation
+ * (`[FromServices]`).
+ */
+function annotatedParameterNames(fn, catalogue, fam) {
+  const out = new Set();
+  if (catalogue.parameterAnnotations.size === 0 && catalogue.routeSources.length === 0) return out;
+  const list = fn.childForFieldName('parameters');
+  if (!list) return out;
+  const methodAnnotations = fn.type === 'lambda_expression' ? [] : annotationNames(fn, fam);
+  const routes = catalogue.routeSources.filter((s) => methodAnnotations.some((a) => s.decoratorRe.test(a)));
+  for (const p of list.namedChildren) {
+    if (!['formal_parameter', 'spread_parameter', 'parameter'].includes(p.type)) continue;
+    const name = p.childForFieldName('name')?.text ?? p.namedChildren.filter((c) => c.type === 'identifier' || c.type === 'variable_declarator').at(-1)?.text;
+    if (!name) continue;
+    const anns = annotationNames(p, fam);
+    if (anns.some((a) => catalogue.parameterAnnotations.has(a))) out.add(name);
+    else if (routes.some((s) => !s.except.has(name) && !anns.some((a) => s.exceptAnnotations.has(a)))) out.add(name);
+  }
+  return out;
+}
+
 /** Every identifier in a function's parameter list (over-inclusive is safe: it only drops constants). */
 function parameterIdentifiers(fn) {
   const out = new Set();
@@ -796,13 +1067,16 @@ function buildScope(fn, ctx, parent) {
       }
     }
   }
+  if ((fam === 'java' || fam === 'cs') && !isModule) {
+    for (const n of annotatedParameterNames(fn, catalogue, fam)) scope.sourceNames.add(n);
+  }
   const assignments = [];
   const body = isModule ? fn : fn.childForFieldName('body');
   const stack = body ? [body] : [];
   const fns = NODES[fam].functions;
   while (stack.length) {
     const n = stack.pop();
-    if (n.type === 'variable_declarator') assignments.push([n.childForFieldName('name'), n.childForFieldName('value')]);
+    if (n.type === 'variable_declarator') assignments.push([n.childForFieldName('name'), declaratorValue(n)]);
     else if (fam === 'go') assignments.push(...goAssignments(n));
     else if (n.type === 'let_declaration') assignments.push([n.childForFieldName('pattern'), n.childForFieldName('value')]);
     else if (n.type === 'assignment_expression' || n.type === 'assignment' || n.type === 'compound_assignment_expr') {
@@ -848,6 +1122,11 @@ function scopeFor(node, ctx) {
 // --- call matching -------------------------------------------------------------------------
 
 function calleeParts(call, fam) {
+  if (fam === 'java' || fam === 'cs') {
+    const target = callTarget(call, fam);
+    if (!target || !target.name) return null;
+    return { name: target.name, receiver: target.receiver ? normaliseText(withoutTypeArguments(target.receiver.text)) : null };
+  }
   let fn = call.childForFieldName(call.type === 'new_expression' ? 'constructor' : 'function');
   // Rust `sqlx::query_as::<_, T>(…)`: the callee is inside the turbofish.
   if (fam === 'rs' && fn?.type === 'generic_function') fn = fn.childForFieldName('function');
@@ -906,7 +1185,7 @@ function contextNames(call, fam) {
     else if (t === 'pair') out.push(n.childForFieldName('key')?.text ?? '');
     else if (t === 'keyword_argument') out.push(n.childForFieldName('name')?.text ?? '');
     else if (t === 'public_field_definition' || t === 'field_definition') out.push(n.childForFieldName('name')?.text ?? n.childForFieldName('property')?.text ?? '');
-    else if (nodes.calls.has(t)) out.push(n.childForFieldName(t === 'new_expression' ? 'constructor' : 'function')?.text ?? '');
+    else if (nodes.calls.has(t)) out.push(callTarget(n, fam)?.calleeText ?? '');
     else if (t === 'return_statement' || t === 'return_expression' || (t === 'arrow_function' && n.childForFieldName('body')?.type !== 'statement_block')) {
       const fn = t === 'arrow_function' ? n : enclosingFunction(n, fam);
       let name = fn?.childForFieldName('name')?.text;
@@ -938,8 +1217,7 @@ function matchCall(call, parts, compiled, ctx) {
     const isGlobal = receiver === null && mod === null && m.globals.has(name);
     if (!isGlobal && (!mod || !m.module.has(normaliseModule(mod)))) return null;
   }
-  const argsNode = call.childForFieldName('arguments');
-  const args = argsNode ? argsNode.namedChildren.filter((a) => a.type !== 'comment') : [];
+  const args = callArguments(call.childForFieldName('arguments'), fam);
   if (m.requires.length || m.excludes.length || m.argument?.keyword) {
     const options = callOptions(args, fam);
     if (!m.requires.every((o) => optionHolds(options, o))) return null;
@@ -980,7 +1258,14 @@ function judgeArgument(arg, at, compiled, ctx) {
 // --- entry point ---------------------------------------------------------------------------
 
 /** Query source that captures every call node; a native query is cheaper than walking every node from JS. */
-const CALL_QUERY = { js: '[(call_expression) (new_expression)] @call', py: '(call) @call', go: '(call_expression) @call', rs: '(call_expression) @call' };
+const CALL_QUERY = {
+  js: '[(call_expression) (new_expression)] @call',
+  py: '(call) @call',
+  go: '(call_expression) @call',
+  rs: '(call_expression) @call',
+  java: '[(method_invocation) (object_creation_expression)] @call',
+  cs: '[(invocation_expression) (object_creation_expression)] @call',
+};
 
 function walkCalls(root, callQuery, visit) {
   for (const { node } of callQuery.captures(root)) visit(node);
@@ -1017,7 +1302,7 @@ export function matchSource({ catalogue, language, path, text, grammars = null, 
 
   const fam = FAMILY[language];
   const runsHere = Boolean(fam) && catalogue.languages.has(language);
-  const active = (list) => (runsHere ? list.filter((r) => !r.hintRe || r.hintRe.test(text)) : []);
+  const active = (list) => (runsHere ? list.filter((r) => (!r.hintRe || r.hintRe.test(text)) && !r.unlessFileRe?.test(text)) : []);
   const callRules = active(catalogue.callRules);
   const queryRules = active(catalogue.queryRules).filter((r) => r.matcher.queries.has(language));
   if (callRules.length || queryRules.length) {

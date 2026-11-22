@@ -1,0 +1,343 @@
+{
+  "$schema": "../catalogue.schema.json",
+  "catalogue": "csharp",
+  "version": 1,
+  "languages": ["c_sharp"],
+  "sources": [
+    {
+      "id": "aspnet-binding",
+      "framework": "asp.net core",
+      "kind": "annotatedParameter",
+      "annotations": ["FromQuery", "FromRoute", "FromForm", "FromBody", "FromHeader"]
+    },
+    {
+      "id": "aspnet-action-parameter",
+      "framework": "asp.net core mvc",
+      "kind": "routeParameter",
+      "decorator": "^(Http(Get|Post|Put|Patch|Delete|Head|Options)|Route|AcceptVerbs)$",
+      "exceptParameters": ["cancellationToken", "ct"],
+      "exceptAnnotations": ["FromServices", "FromKeyedServices"]
+    },
+    {
+      "id": "aspnet-request",
+      "framework": "asp.net",
+      "kind": "member",
+      "patterns": [
+        "Request.Query", "Request.QueryString", "Request.Form", "Request.Params", "Request.Headers", "Request.Cookies",
+        "Request.RouteValues", "Request.Body", "Request.Files", "Request.ServerVariables", "Request.RawUrl"
+      ]
+    }
+  ],
+  "sanitisers": [
+    { "id": "sql-parameter", "name": "SqlParameter", "cwe": ["CWE-89"] },
+    { "id": "npgsql-parameter", "name": "NpgsqlParameter", "cwe": ["CWE-89"] },
+    { "id": "mysql-parameter", "name": "MySqlParameter", "cwe": ["CWE-89"] },
+    { "id": "sqlite-parameter", "name": "SqliteParameter", "cwe": ["CWE-89"] },
+    { "id": "oracle-parameter", "name": "OracleParameter", "cwe": ["CWE-89"] },
+    { "id": "path-get-file-name", "name": "Path.GetFileName", "cwe": ["CWE-22"] },
+    { "id": "int-parse", "name": "int.Parse" },
+    { "id": "long-parse", "name": "long.Parse" },
+    { "id": "guid-parse", "name": "Guid.Parse" }
+  ],
+  "rules": [
+    {
+      "id": "cs-sql-string",
+      "language": "csharp",
+      "title": "SQL built from a string",
+      "cwe": ["CWE-89"],
+      "owasp": "A03",
+      "severity": "high",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "FromSqlRaw", "ExecuteSqlRaw", "ExecuteSqlRawAsync", "SqlQueryRaw", "SqlCommand", "NpgsqlCommand", "MySqlCommand",
+          "SqliteCommand", "OracleCommand", "OleDbCommand", "OdbcCommand", "Query", "QueryAsync", "QueryFirst",
+          "QueryFirstOrDefault", "QueryFirstOrDefaultAsync", "QuerySingle", "QuerySingleOrDefault", "QueryMultiple", "Execute",
+          "ExecuteAsync", "ExecuteScalar", "ExecuteScalarAsync", "ExecuteReader", "ExecuteReaderAsync"
+        ],
+        "argument": {
+          "index": 0,
+          "predicate": ["interpolated", "source"],
+          "textPattern": "\\b(select\\s[\\s\\S]*\\sfrom|insert\\s+into|update\\s[\\s\\S]*\\sset|delete\\s+from|drop\\s+table|where\\s)"
+        }
+      },
+      "message": "An SQL statement is assembled with string interpolation, + or string.Format and handed to ADO.NET, Dapper or EF Core raw SQL. Any value pasted in can change what the statement does.",
+      "fix": "Keep the SQL constant with @name placeholders and pass the values as parameters (SqlParameter, a Dapper parameter object), or use EF Core FromSqlInterpolated / ExecuteSqlInterpolated.",
+      "source": "Roslyn analyzers CA2100 and CA3001 (SQL injection)",
+      "licence": "MIT",
+      "notes": "FromSqlInterpolated and ExecuteSqlInterpolated turn interpolations into parameters and are not reported."
+    },
+    {
+      "id": "cs-sql-command-text",
+      "language": "csharp",
+      "title": "CommandText built from a string",
+      "cwe": ["CWE-89"],
+      "owasp": "A03",
+      "severity": "high",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "query",
+        "textHint": "CommandText",
+        "query": "(assignment_expression left: (member_access_expression name: (identifier) @p (#eq? @p \"CommandText\")) right: (_) @arg) @hit\n(assignment_expression left: (identifier) @p (#eq? @p \"CommandText\") right: (_) @arg) @hit",
+        "argumentCapture": "arg",
+        "predicate": ["interpolated", "source"]
+      },
+      "message": "A command's SQL text is built with interpolation or concatenation. Any value pasted in can change what the statement does.",
+      "fix": "Keep CommandText constant with @name placeholders and add each value with command.Parameters.Add (or AddWithValue).",
+      "source": "Roslyn analyzers CA2100 and CA3001 (SQL injection)",
+      "licence": "MIT"
+    },
+    {
+      "id": "cs-process-start",
+      "language": "csharp",
+      "title": "Process.Start with a variable program or command",
+      "cwe": ["CWE-78"],
+      "owasp": "A03",
+      "severity": "high",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "call",
+        "callee": ["Start"],
+        "receiver": ["Process", "System.Diagnostics.Process"],
+        "argument": { "index": 0, "predicate": ["nonliteral", "interpolated", "source"] }
+      },
+      "message": "Process.Start runs a program (or, with UseShellExecute, opens a document or URL) named by a variable. A caller who controls it chooses what runs.",
+      "fix": "Start a fixed program and pass values through ProcessStartInfo.ArgumentList, checking them against an allow-list.",
+      "source": "Roslyn analyzers CA3006 (process command injection)",
+      "licence": "MIT"
+    },
+    {
+      "id": "cs-process-start-info",
+      "language": "csharp",
+      "title": "ProcessStartInfo built from a variable command line",
+      "cwe": ["CWE-78"],
+      "owasp": "A03",
+      "severity": "high",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "query",
+        "textHint": "ProcessStartInfo|Arguments",
+        "query": "(object_creation_expression type: (identifier) @t (#eq? @t \"ProcessStartInfo\") arguments: (argument_list (argument (_) @arg))) @hit\n(object_creation_expression type: (identifier) @t (#eq? @t \"ProcessStartInfo\") initializer: (initializer_expression (assignment_expression left: (identifier) @p (#match? @p \"^(FileName|Arguments)$\") right: (_) @arg) @hit))\n(assignment_expression left: (member_access_expression name: (identifier) @p (#eq? @p \"Arguments\")) right: (_) @arg) @hit",
+        "argumentCapture": "arg",
+        "predicate": ["interpolated", "source"]
+      },
+      "message": "A process's command line is built from outside values. With cmd.exe or a shell as the program, metacharacters in the value run extra commands; otherwise they add arguments.",
+      "fix": "Use ProcessStartInfo.ArgumentList with one entry per value and a fixed program, and never pass values through cmd /c or sh -c.",
+      "source": "Roslyn analyzers CA3006 (process command injection)",
+      "licence": "MIT"
+    },
+    {
+      "id": "cs-code-eval",
+      "language": "csharp",
+      "title": "C# code compiled or evaluated from a variable",
+      "cwe": ["CWE-94", "CWE-95"],
+      "owasp": "A03",
+      "severity": "high",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "query",
+        "textHint": "CSharpScript|CompileAssemblyFromSource",
+        "query": "(invocation_expression function: (member_access_expression expression: (identifier) @r (#eq? @r \"CSharpScript\") name: (_) @m (#match? @m \"^(EvaluateAsync|RunAsync|Create)\")) arguments: (argument_list . (argument (_) @arg))) @hit\n(invocation_expression function: (member_access_expression name: (identifier) @m (#eq? @m \"CompileAssemblyFromSource\")) arguments: (argument_list (argument (_) @arg) .)) @hit",
+        "argumentCapture": "arg",
+        "predicate": ["nonliteral", "interpolated", "source"]
+      },
+      "message": "Roslyn scripting or CodeDOM compiles and runs a string that is not a constant. If any part of it comes from outside, it runs with the application's rights.",
+      "fix": "Do not compile input as code. Keep scripts constant and pass data in as globals, or use a fixed table of allowed operations.",
+      "source": "eslint-plugin-security detect-eval-with-expression (idea ported to Roslyn scripting)",
+      "licence": "Apache-2.0"
+    },
+    {
+      "id": "cs-insecure-deserialiser",
+      "language": "csharp",
+      "title": "Insecure .NET deserialiser",
+      "cwe": ["CWE-502"],
+      "owasp": "A08",
+      "severity": "critical",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "call",
+        "callee": ["BinaryFormatter", "SoapFormatter", "NetDataContractSerializer", "LosFormatter", "ObjectStateFormatter"]
+      },
+      "message": "BinaryFormatter and its relatives build whatever types the data names. Reading data someone else can write gives them code execution; Microsoft says not to use them at all.",
+      "fix": "Use System.Text.Json or XmlSerializer bound to concrete types (or DataContractSerializer with known types).",
+      "source": "Roslyn analyzers CA2300, CA2310 and CA2315 (insecure deserializers)",
+      "licence": "MIT"
+    },
+    {
+      "id": "cs-json-type-handling",
+      "language": "csharp",
+      "title": "JSON deserialisation that trusts type names",
+      "cwe": ["CWE-502"],
+      "owasp": "A08",
+      "severity": "high",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "query",
+        "textHint": "TypeNameHandling|SimpleTypeResolver",
+        "query": "(member_access_expression expression: (identifier) @e (#eq? @e \"TypeNameHandling\") name: (identifier) @n (#match? @n \"^(All|Auto|Objects|Arrays)$\")) @hit\n(object_creation_expression type: (identifier) @t (#eq? @t \"SimpleTypeResolver\")) @hit"
+      },
+      "message": "Json.NET TypeNameHandling (or JavaScriptSerializer with SimpleTypeResolver) creates the type named in the JSON. Known gadget types then give an attacker code execution.",
+      "fix": "Leave TypeNameHandling at None, or restrict types with a custom ISerializationBinder; prefer System.Text.Json polymorphism with registered derived types.",
+      "source": "Roslyn analyzers CA2321 and CA2326 (type name handling)",
+      "licence": "MIT"
+    },
+    {
+      "id": "cs-path-traversal",
+      "language": "csharp",
+      "title": "File path taken from the request",
+      "cwe": ["CWE-22"],
+      "owasp": "A01",
+      "severity": "high",
+      "baseConfidence": "low",
+      "matcher": {
+        "kind": "query",
+        "textHint": "File|Directory|PhysicalFile",
+        "query": "(invocation_expression function: (member_access_expression expression: (_) @r (#match? @r \"^(System[.]IO[.])?(File|Directory)$\") name: (identifier) @m (#match? @m \"^(ReadAllText|ReadAllBytes|ReadAllLines|ReadLines|OpenRead|OpenWrite|OpenText|Open|WriteAllText|WriteAllBytes|AppendAllText|Delete|Copy|Move|Create|CreateText|GetFiles|EnumerateFiles)$\")) arguments: (argument_list (argument (_) @arg))) @hit\n(object_creation_expression type: (identifier) @t (#match? @t \"^(FileStream|FileInfo|DirectoryInfo)$\") arguments: (argument_list (argument (_) @arg))) @hit\n(invocation_expression function: (identifier) @f (#eq? @f \"PhysicalFile\") arguments: (argument_list . (argument (_) @arg))) @hit",
+        "argumentCapture": "arg",
+        "predicate": ["source"]
+      },
+      "message": "A file path includes a request value. Values such as ..\\ let a caller read or overwrite files outside the intended folder.",
+      "fix": "Keep only the file name (Path.GetFileName), or build the full path with Path.GetFullPath and check it still starts with the base folder.",
+      "source": "Roslyn analyzers CA3003 (file path injection)",
+      "licence": "MIT",
+      "notes": "Only request sources are reported: file APIs with a variable path are everywhere."
+    },
+    {
+      "id": "cs-ssrf",
+      "language": "csharp",
+      "title": "Outbound request to a URL from the request",
+      "cwe": ["CWE-918"],
+      "owasp": "A10",
+      "severity": "high",
+      "baseConfidence": "low",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "GetAsync", "GetStringAsync", "GetStreamAsync", "GetByteArrayAsync", "GetFromJsonAsync", "PostAsync", "PostAsJsonAsync",
+          "PutAsync", "PatchAsync", "DeleteAsync", "DownloadString", "DownloadStringTaskAsync", "DownloadData", "DownloadFile", "Uri"
+        ],
+        "argument": {
+          "index": 0,
+          "predicate": ["source"],
+          "unlessTextPattern": "^\\$?@?\"https?://[^/\"{]+/"
+        }
+      },
+      "message": "The server fetches an address the caller chose. That lets a caller reach internal services or cloud metadata endpoints through the server.",
+      "fix": "Accept an id instead of a URL, or check the resolved host against an allow-list and block private and link-local addresses.",
+      "source": "gosec G107 url provided to HTTP request as taint input (idea ported to HttpClient)",
+      "licence": "Apache-2.0",
+      "notes": "Only request sources are reported; a URL with a fixed scheme and host is not."
+    },
+    {
+      "id": "cs-weak-hash",
+      "language": "csharp",
+      "title": "Weak hash algorithm",
+      "cwe": ["CWE-327", "CWE-328"],
+      "owasp": "A02",
+      "severity": "medium",
+      "baseConfidence": "low",
+      "matcher": {
+        "kind": "query",
+        "textHint": "MD5|SHA1|RIPEMD160",
+        "query": "(member_access_expression expression: (identifier) @r (#match? @r \"^(MD5|SHA1|RIPEMD160)$\") name: (identifier) @m (#match? @m \"^(Create|HashData|HashDataAsync)$\")) @hit\n(object_creation_expression type: (identifier) @t (#match? @t \"^(MD5CryptoServiceProvider|MD5Cng|SHA1CryptoServiceProvider|SHA1Managed|SHA1Cng|RIPEMD160Managed)$\")) @hit"
+      },
+      "message": "MD5 and SHA-1 are broken; they must not protect passwords, signatures or tokens.",
+      "fix": "Use SHA256 or better; for passwords use Rfc2898DeriveBytes.Pbkdf2 or a password-hashing library.",
+      "source": "Roslyn analyzers CA5350 and CA5351 (weak and broken cryptography)",
+      "licence": "MIT"
+    },
+    {
+      "id": "cs-weak-cipher",
+      "language": "csharp",
+      "title": "Weak cipher or ECB mode",
+      "cwe": ["CWE-327"],
+      "owasp": "A02",
+      "severity": "medium",
+      "baseConfidence": "low",
+      "matcher": {
+        "kind": "query",
+        "textHint": "DES|RC2|ECB",
+        "query": "(member_access_expression expression: (identifier) @r (#match? @r \"^(DES|TripleDES|RC2)$\") name: (identifier) @m (#eq? @m \"Create\")) @hit\n(object_creation_expression type: (identifier) @t (#match? @t \"^(DESCryptoServiceProvider|TripleDESCryptoServiceProvider|RC2CryptoServiceProvider)$\")) @hit\n(member_access_expression expression: (identifier) @c (#eq? @c \"CipherMode\") name: (identifier) @e (#eq? @e \"ECB\")) @hit"
+      },
+      "message": "DES, 3DES and RC2 are broken or too weak, and ECB mode shows patterns in the plaintext.",
+      "fix": "Use AesGcm (or Aes with CBC plus an HMAC) and a random nonce per message.",
+      "source": "Roslyn analyzers CA5351 and CA5358 (broken ciphers and unsafe cipher modes)",
+      "licence": "MIT"
+    },
+    {
+      "id": "cs-insecure-random",
+      "language": "csharp",
+      "title": "System.Random used for a secret",
+      "cwe": ["CWE-330"],
+      "owasp": "A02",
+      "severity": "medium",
+      "baseConfidence": "low",
+      "matcher": {
+        "kind": "call",
+        "callee": ["Random", "Next", "NextBytes", "NextInt64", "NextDouble"],
+        "context": { "namePattern": "token|secret|passw|nonce|salt|otp|csrf|session|api_?key|apikey|private_?key|credential|reset_?code|verif(y|ication)_?code" }
+      },
+      "message": "System.Random is predictable. Tokens, passwords or keys made with it can be guessed.",
+      "fix": "Use System.Security.Cryptography.RandomNumberGenerator (GetBytes, GetInt32) for anything that must stay secret.",
+      "source": "Roslyn analyzers CA5394 (insecure randomness)",
+      "licence": "MIT",
+      "notes": "Reported only when the value is named like a secret."
+    },
+    {
+      "id": "cs-tls-disabled",
+      "language": "csharp",
+      "title": "TLS certificate checks turned off",
+      "cwe": ["CWE-295"],
+      "owasp": "A07",
+      "severity": "high",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "query",
+        "textHint": "CertificateValidationCallback|CertificateCustomValidationCallback|DangerousAcceptAnyServerCertificateValidator",
+        "query": "(assignment_expression left: (_) @p (#match? @p \"(ServerCertificateValidationCallback|ServerCertificateCustomValidationCallback|RemoteCertificateValidationCallback)$\") right: (lambda_expression body: (boolean_literal) @b (#eq? @b \"true\"))) @hit\n(assignment_expression left: (_) @p (#match? @p \"(ServerCertificateValidationCallback|ServerCertificateCustomValidationCallback|RemoteCertificateValidationCallback)$\") right: (lambda_expression body: (block . (return_statement (boolean_literal) @b (#eq? @b \"true\")) .))) @hit\n(member_access_expression name: (identifier) @d (#eq? @d \"DangerousAcceptAnyServerCertificateValidator\")) @hit"
+      },
+      "message": "A certificate validation callback that always returns true lets anyone on the network pose as the server and read or change the traffic.",
+      "fix": "Remove the callback. For a private certificate authority, check the chain against that CA (X509ChainPolicy.CustomTrustStore) instead of accepting everything.",
+      "source": "Roslyn analyzers CA5359 (do not disable certificate validation)",
+      "licence": "MIT"
+    },
+    {
+      "id": "cs-xxe",
+      "language": "csharp",
+      "title": "XML parsing with DTDs or external resolution turned on",
+      "cwe": ["CWE-611"],
+      "owasp": "A05",
+      "severity": "high",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "query",
+        "textHint": "DtdProcessing|XmlUrlResolver|ProhibitDtd",
+        "query": "(member_access_expression expression: (identifier) @e (#eq? @e \"DtdProcessing\") name: (identifier) @n (#eq? @n \"Parse\")) @hit\n(object_creation_expression type: (identifier) @t (#eq? @t \"XmlUrlResolver\")) @hit\n(assignment_expression left: (_) @p (#match? @p \"(^|[.])ProhibitDtd$\") right: (boolean_literal) @f (#eq? @f \"false\")) @hit"
+      },
+      "message": "DTD processing or an XmlUrlResolver lets a crafted document pull in external entities, which can read local files or make the server send requests.",
+      "fix": "Keep DtdProcessing at Prohibit (or Ignore) and XmlResolver at null; on .NET Framework set them explicitly on XmlReaderSettings and XmlDocument.",
+      "source": "Roslyn analyzers CA3075 (insecure DTD processing)",
+      "licence": "MIT"
+    },
+    {
+      "id": "cs-open-redirect",
+      "language": "csharp",
+      "title": "Redirect to a URL from the request",
+      "cwe": ["CWE-601"],
+      "owasp": "A01",
+      "severity": "medium",
+      "baseConfidence": "low",
+      "matcher": {
+        "kind": "call",
+        "callee": ["Redirect", "RedirectPermanent", "RedirectPreserveMethod", "RedirectPermanentPreserveMethod", "RedirectResult"],
+        "argument": { "index": 0, "predicate": ["source"] }
+      },
+      "message": "The response redirects to an address taken from the request. Attackers use such links to send users to a look-alike site under your domain's name.",
+      "fix": "Use LocalRedirect (or check Url.IsLocalUrl first), or check the target against an allow-list of hosts.",
+      "source": "Roslyn analyzers CA3007 (open redirect)",
+      "licence": "MIT"
+    }
+  ],
+  "smellOverlap": []
+}

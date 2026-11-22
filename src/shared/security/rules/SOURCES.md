@@ -18,8 +18,10 @@ cases are copied. No Semgrep, CodeQL or Brakeman rules are used.
 | eslint-plugin-security | Node.js check ideas | Apache-2.0 | https://github.com/eslint-community/eslint-plugin-security |
 | ESLint | Core rule ideas (`no-implied-eval`) | MIT | https://github.com/eslint/eslint |
 | eslint-plugin-no-unsanitized | DOM HTML sink ideas | MPL-2.0 | https://github.com/mozilla/eslint-plugin-no-unsanitized |
-| gosec | Weak crypto and TLS check ideas; Go check ideas (G1xx–G5xx), also ported to Rust | Apache-2.0 | https://github.com/securego/gosec |
-| original | Our own rules, from vendor documentation (Node.js, React, Django, Flask, Jinja, the Rust standard library) and OWASP guidance (cheat sheets) | original | — |
+| gosec | Weak crypto and TLS check ideas; Go check ideas (G1xx–G5xx), also ported to Rust, Java and C# (subprocess, file path, URL and random source ideas) | Apache-2.0 | https://github.com/securego/gosec |
+| Error Prone | Java cipher mode check idea (InsecureCipherMode) | Apache-2.0 | https://github.com/google/error-prone |
+| Roslyn analyzers | .NET security check ideas (CA2100, CA2300–CA2326, CA3001–CA3007, CA3075, CA5350–CA5394) | MIT | https://github.com/dotnet/roslyn-analyzers |
+| original | Our own rules, from vendor documentation (Node.js, React, Django, Flask, Jinja, the Rust standard library, Spring, Jackson) and OWASP guidance (cheat sheets) | original | — |
 
 `original` means the rule is our own work; the documents it cites are
 background reading, not a source of rule text.
@@ -102,3 +104,43 @@ match the rule's `source` field exactly.
 | `rs-sql-format` | gosec G201/G202 (SQL string formatting; idea ported to Rust format!) | Apache-2.0 |
 | `rs-tls-disabled` | gosec G402 (TLS verification disabled; idea ported to reqwest, native-tls and openssl) | Apache-2.0 |
 | `rs-weak-hash` | gosec G401 (weak hash; idea ported to the md5, md4 and sha1 crates) | Apache-2.0 |
+
+### java
+
+| Rule | Source | Licence |
+|---|---|---|
+| `java-sql-string` | Bandit B608 hardcoded_sql_expressions (idea ported to JDBC and JPA calls) | Apache-2.0 |
+| `java-runtime-exec` | gosec G204 subprocess launched with variable (idea ported to Java) | Apache-2.0 |
+| `java-shell-command` | Bandit B602 subprocess_popen_with_shell_equals_true (idea ported to ProcessBuilder) | Apache-2.0 |
+| `java-script-eval` | eslint-plugin-security detect-eval-with-expression (idea ported to javax.script) | Apache-2.0 |
+| `java-expression-injection` | original (Spring Framework SpEL documentation; OWASP expression language injection) | original |
+| `java-object-deserialise` | Bandit B301 pickle (unsafe deserialisation idea ported to Java) | Apache-2.0 |
+| `java-polymorphic-typing` | original (Jackson polymorphic deserialisation advisories) | original |
+| `java-path-traversal` | gosec G304 file path provided as taint input (idea ported to Java) | Apache-2.0 |
+| `java-ssrf` | gosec G107 url provided to HTTP request as taint input (idea ported to Java) | Apache-2.0 |
+| `java-weak-hash` | gosec G401 weak cryptographic primitive (idea ported to MessageDigest) | Apache-2.0 |
+| `java-weak-cipher` | Error Prone InsecureCipherMode | Apache-2.0 |
+| `java-insecure-random` | gosec G404 insecure random number source (idea ported to java.util.Random) | Apache-2.0 |
+| `java-tls-disabled` | gosec G402 TLS InsecureSkipVerify (idea ported to JSSE trust managers) | Apache-2.0 |
+| `java-xxe` | Bandit B313-B320 xml parsers (XXE idea ported to JAXP) | Apache-2.0 |
+| `java-open-redirect` | original (OWASP unvalidated redirects and forwards cheat sheet ideas) | original |
+
+### csharp (C#)
+
+| Rule | Source | Licence |
+|---|---|---|
+| `cs-sql-string` | Roslyn analyzers CA2100 and CA3001 (SQL injection) | MIT |
+| `cs-sql-command-text` | Roslyn analyzers CA2100 and CA3001 (SQL injection) | MIT |
+| `cs-process-start` | Roslyn analyzers CA3006 (process command injection) | MIT |
+| `cs-process-start-info` | Roslyn analyzers CA3006 (process command injection) | MIT |
+| `cs-code-eval` | eslint-plugin-security detect-eval-with-expression (idea ported to Roslyn scripting) | Apache-2.0 |
+| `cs-insecure-deserialiser` | Roslyn analyzers CA2300, CA2310 and CA2315 (insecure deserializers) | MIT |
+| `cs-json-type-handling` | Roslyn analyzers CA2321 and CA2326 (type name handling) | MIT |
+| `cs-path-traversal` | Roslyn analyzers CA3003 (file path injection) | MIT |
+| `cs-ssrf` | gosec G107 url provided to HTTP request as taint input (idea ported to HttpClient) | Apache-2.0 |
+| `cs-weak-hash` | Roslyn analyzers CA5350 and CA5351 (weak and broken cryptography) | MIT |
+| `cs-weak-cipher` | Roslyn analyzers CA5351 and CA5358 (broken ciphers and unsafe cipher modes) | MIT |
+| `cs-insecure-random` | Roslyn analyzers CA5394 (insecure randomness) | MIT |
+| `cs-tls-disabled` | Roslyn analyzers CA5359 (do not disable certificate validation) | MIT |
+| `cs-xxe` | Roslyn analyzers CA3075 (insecure DTD processing) | MIT |
+| `cs-open-redirect` | Roslyn analyzers CA3007 (open redirect) | MIT |

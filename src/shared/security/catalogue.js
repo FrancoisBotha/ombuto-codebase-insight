@@ -79,6 +79,7 @@ function ruleRegexes(rule) {
   const m = rule.matcher ?? {};
   const out = [];
   const at = `rule ${rule.id}`;
+  if (m.unlessFileTextPattern) out.push([m.unlessFileTextPattern, '', `${at} matcher.unlessFileTextPattern`]);
   if (m.kind === 'regex') out.push([m.pattern, (m.flags ?? '').replace(/[gy]/g, ''), `${at} matcher.pattern`]);
   if (m.kind === 'query' && m.textHint) out.push([m.textHint, '', `${at} matcher.textHint`]);
   if (m.kind === 'call') {
