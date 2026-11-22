@@ -357,6 +357,42 @@ describe('Schema.ddl', () => {
     expect(db.prepare('PRAGMA index_info(ix_raw_security_match_blob)').all().map((i) => i.name)).toEqual(['blob_sha']);
   });
 
+  it('has metric_security_finding per commit with evidence, reach and suppression, indexed by (commit_sha, path) (SECF-007, NFR-057)', () => {
+    const cols = db.prepare('PRAGMA table_info(metric_security_finding)').all();
+    expect(cols.map((c) => c.name)).toEqual([
+      'id',
+      'commit_sha',
+      'path',
+      'start_line',
+      'end_line',
+      'rule_id',
+      'language',
+      'cwe',
+      'owasp',
+      'severity',
+      'confidence',
+      'evidence',
+      'entry_points_reached',
+      'reach',
+      'symbol_id',
+      'suppressed',
+      'suppression',
+    ]);
+    const c = Object.fromEntries(cols.map((x) => [x.name, x]));
+    expect(c.symbol_id.notnull).toBe(0);
+    expect(c.suppression.notnull).toBe(0); // NULL = not suppressed
+    for (const n of ['commit_sha', 'path', 'start_line', 'end_line', 'rule_id', 'language', 'cwe', 'owasp', 'severity', 'confidence', 'evidence', 'entry_points_reached', 'reach', 'suppressed']) {
+      expect(c[n].notnull, n).toBe(1);
+    }
+    const fks = db.prepare('PRAGMA foreign_key_list(metric_security_finding)').all();
+    expect(Object.fromEntries(fks.map((f) => [f.from, f.table]))).toEqual({ commit_sha: 'raw_snapshot', symbol_id: 'raw_symbol' });
+    expect(fks.find((f) => f.from === 'commit_sha').on_delete).toBe('CASCADE');
+    expect(fks.find((f) => f.from === 'symbol_id').on_delete).toBe('SET NULL');
+    const idx = db.prepare('PRAGMA index_list(metric_security_finding)').all().map((i) => i.name);
+    expect(idx).toContain('ix_metric_security_finding_commit');
+    expect(db.prepare('PRAGMA index_info(ix_metric_security_finding_commit)').all().map((i) => i.name)).toEqual(['commit_sha', 'path']);
+  });
+
   it('has metric_state_machine and metric_state_transition keyed by commit with an inferred flag (STAPI-003)', () => {
     const colsOf = (t) => db.prepare(`PRAGMA table_info(${t})`).all();
     const fksOf = (t) => db.prepare(`PRAGMA foreign_key_list(${t})`).all().map((f) => f.table).sort();

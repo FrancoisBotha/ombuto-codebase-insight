@@ -45,8 +45,9 @@ import Database from 'better-sqlite3';
  * 30: pipeline_run.stage_switches (PIPE-004). Migrated in place from 29 (MIGRATIONS below).
  * 31: raw_route_skip, metric_rails_app (RAILS-003). Migrated in place from 30.
  * 32: raw_security_match (SECF-003). Migrated in place from 31, from the statements in Schema.ddl.
+ * 33: metric_security_finding (SECF-007). Migrated in place from 32, from Schema.ddl.
  */
-export const SCHEMA_VERSION = 32;
+export const SCHEMA_VERSION = 33;
 
 /**
  * In-place migrations, keyed by the version they upgrade from. A writable
@@ -84,6 +85,8 @@ const MIGRATIONS = Object.freeze({
   // SECF-003: a new blob-keyed table. Its rows come from Extract files, and the
   // extractor version changed with it, so the next run re-parses every blob.
   31: (db, { ddl }) => createFromDdl(db, ddl, 'raw_security_match', ['ix_raw_security_match_blob']),
+  // SECF-007: a new per-commit table; Transform fills it on the next run.
+  32: (db, { ddl }) => createFromDdl(db, ddl, 'metric_security_finding', ['ix_metric_security_finding_commit']),
 });
 
 /**

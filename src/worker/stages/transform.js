@@ -160,11 +160,21 @@
 //      key keeps the rows, another snapshot with the same key has its rows
 //      copied. Counts and timing go out as `stats.flowReach` (FLOW-003,
 //      FR-168, FR-169, NFR-054).
+//   19. ranks the commit's raw_security_match rows by the evidence ladder
+//      (src/worker/transform/securityFindings.js, where the rules are
+//      documented) into metric_security_finding: the argument's evidence
+//      kind, step 18's reach of the enclosing function from production entry
+//      points (entry_points_reached, reach call | import | none) and a
+//      sanitiser one step down. Literal matches are dropped unless the rule
+//      asks for literals; inline-suppressed matches are kept with
+//      suppressed = 1. Excluded, generated and vendored files give no rows.
+//      Counts go out as `stats.security` when the commit has any matches
+//      (SECF-007, FR-175, FR-177).
 //
 // Reads raw_* only; never re-parses. Writes are idempotent: metric_file,
 // metric_ownership, metric_import_edge, metric_module, metric_module_edge,
 // metric_cycle, metric_cochange, metric_smell, metric_duplication_cluster,
-// metric_duplication_instance, metric_dead_code, metric_sql_*, metric_type_*, metric_infra_edge, metric_call_*, metric_state_*, metric_route_doc, metric_entry_point* and metric_flow_* rows for the commit
+// metric_duplication_instance, metric_dead_code, metric_sql_*, metric_type_*, metric_infra_edge, metric_call_*, metric_state_*, metric_route_doc, metric_entry_point*, metric_flow_* and metric_security_finding rows for the commit
 // are replaced wholesale and
 // metric_function rows are upserted
 // by symbol id (Extract files replaces a blob's symbols, which cascades its old
@@ -191,6 +201,7 @@ import { loadRouteDocs } from '../transform/routeDocs.js';
 import { loadEntryPoints } from '../transform/entryPoints.js';
 import { loadFlowReach } from '../transform/flowReach.js';
 import { loadRailsApps } from '../transform/railsAppRecord.js';
+import { loadSecurityFindings } from '../transform/securityFindings.js';
 
 const NO_HISTORY = Object.freeze({ churnCommits: null, churnLines: null, firstCommitAt: null, lastCommitAt: null });
 const NO_OWNERSHIP = Object.freeze({ owners: [], authorCount: null, busFactor: null, topOwnerId: null, topOwnerShare: null });
@@ -205,7 +216,7 @@ const NO_OWNERSHIP = Object.freeze({ owners: [], authorCount: null, busFactor: n
  * metric_type_ref_count + metric_infra_edge + metric_call_edge + metric_call_external + metric_call_count +
  * metric_call_file + metric_state_machine + metric_state_transition + metric_route_doc + metric_entry_point +
  * metric_entry_point_cap + metric_entry_point_user + metric_flow_entry_file + metric_flow_file +
- * metric_flow_input), the import resolution, SQL schema, entry point,
+ * metric_flow_input + metric_security_finding), the import resolution, SQL schema, entry point,
  * type, infrastructure, call, state machine and OpenAPI stats, and a
  * warning note when some local-looking
  * imports did not resolve.
@@ -405,6 +416,12 @@ export function transformCommit(ctx) {
     insertFlowInput: db.prepare(`
       INSERT INTO metric_flow_input (commit_sha, input_key, entry_points, entry_file_rows)
       VALUES (@commitSha, @inputKey, @entryPoints, @entryFileRows)`),
+    deleteSecurityFindings: db.prepare('DELETE FROM metric_security_finding WHERE commit_sha = ?'),
+    insertSecurityFinding: db.prepare(`
+      INSERT INTO metric_security_finding (commit_sha, path, start_line, end_line, rule_id, language, cwe, owasp, severity,
+        confidence, evidence, entry_points_reached, reach, symbol_id, suppressed, suppression)
+      VALUES (@commitSha, @path, @startLine, @endLine, @ruleId, @language, @cwe, @owasp, @severity,
+        @confidence, @evidence, @entryPointsReached, @reach, @symbolId, @suppressed, @suppression)`),
   };
 
   let rows = 0;
@@ -865,7 +882,28 @@ export function transformCommit(ctx) {
       (flow.mode === 'compute' ? '' : ' (unchanged inputs, reused)'),
   });
 
+  // 19. metric_security_finding, replaced wholesale: the evidence ladder.
+  progress({ done: total, total, unit: 'files', message: 'Ranking security findings' });
+  const security = loadSecurityFindings(db, { commitSha, isExcludedPath: runExcluded, catalogues: ctx.securityCatalogues ?? null });
+  q.deleteSecurityFindings.run(commitSha);
+  for (const f of security.findings) {
+    q.insertSecurityFinding.run({ commitSha, ...f });
+    rows++;
+  }
+  if (security.stats.matches > 0) {
+    const s = security.stats;
+    progress({
+      done: total,
+      total,
+      unit: 'files',
+      message:
+        `Found ${s.findings} security findings (${s.byConfidence.high} high, ${s.byConfidence.medium} medium, ${s.byConfidence.low} low confidence; ` +
+        `${s.reached} reached from entry points, ${s.suppressed} suppressed, ${s.droppedLiteral} literal matches dropped)`,
+    });
+  }
+
   const result = { rowsWritten: rows, stats: { imports: stats } };
+  if (security.stats.matches > 0) result.stats.security = security.stats;
   if (importDetails?.rails?.length > 0) result.stats.rails = importDetails.rails;
   if (flowStats.entryPoints > 0) result.stats.flowReach = flowStats;
   if (ep.total + entryPoints.user.length > 0) result.stats.entryPoints = ep;

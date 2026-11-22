@@ -1257,6 +1257,37 @@ CREATE TABLE metric_flow_input (
     PRIMARY KEY (commit_sha)
 );
 
+-- Security findings per commit (SECF-007, epic 29 FR-175 / FR-177, NFR-057):
+-- one row per raw_security_match of a commit file (a blob at two paths gives
+-- two rows), ranked by the evidence ladder in
+-- src/worker/transform/securityFindings.js, where the rules are documented.
+-- A literal-argument match is dropped unless its rule's predicate asks for
+-- literals. Reach comes from metric_flow_entry_file and strong
+-- metric_call_edge rows (epic 27): without them reach is none and
+-- confidence stops at a same-function request source. Generated, vendored
+-- and excluded files give no rows. Locations, rule ids and evidence kinds
+-- only, never source text.
+CREATE TABLE metric_security_finding (
+    id              INTEGER PRIMARY KEY,
+    commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
+    path            TEXT NOT NULL,
+    start_line      INTEGER NOT NULL,       -- 1-based, from raw_security_match
+    end_line        INTEGER NOT NULL,
+    rule_id         TEXT NOT NULL,          -- catalogue rule id (`js-child-process-exec`)
+    language        TEXT NOT NULL,          -- raw_blob.language; the rule's catalogue id when the blob has none (config files)
+    cwe             TEXT NOT NULL,          -- JSON array of the rule's CWE ids, e.g. ["CWE-89"]
+    owasp           TEXT NOT NULL,          -- OWASP Top 10 (2021) category A01 to A10
+    severity        TEXT NOT NULL,          -- low | medium | high | critical (the rule's)
+    confidence      TEXT NOT NULL,          -- low | medium | high (the evidence ladder)
+    evidence        TEXT NOT NULL,          -- JSON array of evidence kinds: pattern | literal | nonliteral | interpolated | source, then reach, then sanitiser
+    entry_points_reached INTEGER NOT NULL,  -- production entry points (every kind but test) reaching the enclosing function; 0 = none or no flow data
+    reach           TEXT NOT NULL,          -- call (a call walk reaches the function) | import (file-level only) | none
+    symbol_id       INTEGER REFERENCES raw_symbol(id) ON DELETE SET NULL,  -- enclosing symbol from raw_security_match; NULL = top level
+    suppressed      INTEGER NOT NULL DEFAULT 0,  -- 1 = suppressed, kept and counted
+    suppression     TEXT                    -- inline | repo; NULL when not suppressed
+);
+CREATE INDEX ix_metric_security_finding_commit ON metric_security_finding(commit_sha, path);
+
 CREATE TABLE metric_dependency (
     commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
     lockfile_path   TEXT NOT NULL,
