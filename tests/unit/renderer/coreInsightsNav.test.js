@@ -1,0 +1,70 @@
+// @vitest-environment happy-dom
+import { describe, it, expect, afterEach } from 'vitest';
+import { mount, shallowMount, flushPromises } from '@vue/test-utils';
+import { createPinia, setActivePinia } from 'pinia';
+import App from '../../../src/renderer/App.vue';
+import AppSidebar from '../../../src/renderer/components/shell/AppSidebar.vue';
+import { NAV } from '../../../src/renderer/lib/constants.js';
+import { palItems } from '../../../src/renderer/lib/palette.js';
+import { useInsightStore } from '../../../src/renderer/stores/insightStore.js';
+
+const ids = ['overview', 'inventory', 'hotspots', 'codemap', 'architecture', 'complexity', 'quality', 'deps', 'history', 'ask', 'diagrams', 'file', 'report', 'indexing'];
+const groups = ['c', 'c', 'c', 'c', 'a', 'a', 'a', 'a', 'h', 'u', 'u', 'u', 's', 'p'];
+let wrapper;
+afterEach(() => { wrapper?.unmount(); delete window.insight; });
+function setup() {
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  return { pinia, store: useInsightStore() };
+}
+
+describe('Core Insights navigation', () => {
+  it('pins every screen and group in sidebar order', () => {
+    expect(NAV.map((n) => [n.id, n.g])).toEqual(ids.map((id, i) => [id, groups[i]]));
+    expect([...new Set(NAV.map((n) => n.g))]).toEqual(['c', 'a', 'h', 'u', 's', 'p']);
+  });
+
+  it('shows Core Insights first under Repository using the existing group label style', () => {
+    const { pinia } = setup();
+    wrapper = mount(AppSidebar, { global: { plugins: [pinia] } });
+    const labels = wrapper.findAll('div').filter((n) => n.element.style.textTransform === 'uppercase');
+    expect(labels.map((n) => n.text())).toEqual(['Core Insights', 'Analyse', 'History', 'Understand', 'Share', 'Pipeline']);
+    expect(labels[0].element.style.padding).toBe('6px 16px 4px');
+    expect(labels[0].element.style.fontSize).toBe('0.6rem');
+    expect(labels.slice(1).every((n) => n.element.style.padding === '12px 16px 4px')).toBe(true);
+    expect(wrapper.get('[data-sidebar-repo-header]').element.compareDocumentPosition(labels[0].element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(wrapper.findAll('[data-nav]').map((n) => n.attributes('data-nav'))).toEqual(ids);
+  });
+
+  it('keeps the collapsed rail order and shortcut tooltips aligned', () => {
+    const { pinia, store } = setup();
+    store.setState({ collapsed: true });
+    wrapper = mount(AppSidebar, { global: { plugins: [pinia] } });
+    expect(wrapper.findAll('[data-nav]').map((n) => n.attributes('data-nav'))).toEqual(ids);
+    ids.slice(0, 9).forEach((id, i) => expect(wrapper.get(`[data-nav="${id}"]`).attributes('title')).toContain('⌘' + (i + 1)));
+    expect(wrapper.get('[data-nav="ask"]').attributes('title')).toContain('⌘J');
+    ['diagrams', 'file', 'report'].forEach((id) => expect(NAV.find((n) => n.id === id)).toMatchObject({ key: '', hint: '' }));
+    expect(wrapper.get('[data-nav="codemap"] .mdi-map-outline').exists()).toBe(true);
+  });
+
+  it('opens the nine ordered screens with Command numbers and retains Command J', async () => {
+    const { pinia, store } = setup();
+    window.insight = { getAppInfo: async () => ({ version: '1' }) };
+    wrapper = shallowMount(App, { global: { plugins: [pinia], directives: { hover: {} } } });
+    await flushPromises();
+    store.go('overview');
+    ids.slice(0, 9).forEach((id, i) => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: String(i + 1), metaKey: true }));
+      expect(store.scr).toBe(id);
+    });
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', metaKey: true }));
+    expect(store.scr).toBe('ask');
+  });
+
+  it('lists palette destinations and runs them in the new order', () => {
+    const { store } = setup();
+    const items = palItems(store).filter((n) => n.label?.startsWith('Go to ') && n.label !== 'Go to Settings');
+    expect(items.map((n) => n.label)).toEqual(['Overview', 'Size & Inventory', 'Hotspots', 'Code Map', 'Architecture', 'Complexity', 'Code Quality', 'Dependencies', 'Commit History', 'Ask the Codebase', 'Diagrams', 'Files', 'Share Report', 'Analysis Pipeline'].map((label) => 'Go to ' + label));
+    items.forEach((n, i) => { n.run(); expect(store.scr).toBe(ids[i]); });
+  });
+});

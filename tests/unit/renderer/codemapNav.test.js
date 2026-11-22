@@ -1,4 +1,4 @@
-// CMAP-004 (epic 26 §3 "Screen"): the Code Map sidebar entry after Diagrams,
+// CORNAV-001: the Code Map sidebar entry in Core Insights,
 // its screen id, the command palette entry and its location keys.
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -12,11 +12,12 @@ const { LOCATION_KEYS } = await import('../../../src/renderer/stores/navHistory.
 const { palItems } = await import('../../../src/renderer/lib/palette.js');
 
 describe('Code Map navigation', () => {
-  it('has a sidebar entry "Code Map" (mdi-graph-outline) right after Diagrams', () => {
+  it('has a sidebar entry "Code Map" (mdi-map-outline) right after Hotspots', () => {
     const i = NAV.findIndex((n) => n.id === 'codemap');
     expect(i).toBeGreaterThan(-1);
-    expect(NAV[i - 1].id).toBe('diagrams');
-    expect(NAV[i]).toMatchObject({ label: 'Code Map', icon: 'graph-outline', g: 'u' });
+    expect(i).toBe(3);
+    expect(NAV[i - 1].id).toBe('hotspots');
+    expect(NAV[i]).toMatchObject({ label: 'Code Map', icon: 'map-outline', g: 'c' });
   });
 
   it('renders CodeMapView for the screen id codemap', () => {

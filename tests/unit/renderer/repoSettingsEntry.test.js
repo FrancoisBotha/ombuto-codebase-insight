@@ -188,7 +188,7 @@ describe('Sidebar "Repository Settings" item (REPSET-003)', () => {
   beforeEach(setup);
   afterEach(teardown);
 
-  it('sits directly under the Repository header, before the Analyse group, as a board item', async () => {
+  it('sits directly under the Repository header, before the Core Insights group, as a board item', async () => {
     mountApp();
     await flushPromises();
     await openRepo();
@@ -203,7 +203,7 @@ describe('Sidebar "Repository Settings" item (REPSET-003)', () => {
     expect(block.exists()).toBe(true);
     const header = w.find('[data-sidebar-repo-header]').element.parentElement;
     expect(header.nextElementSibling).toBe(block.element);
-    expect(block.element.nextElementSibling.textContent).toMatch(/^\s*Analyse/);
+    expect(block.element.nextElementSibling.textContent).toMatch(/^\s*Core Insights/);
     // A 1px rgba(255,255,255,.06) rule under it.
     const rule = block.element.style;
     expect(rule.borderBottomWidth).toBe('1px');

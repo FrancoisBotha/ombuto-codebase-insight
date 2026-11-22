@@ -46,7 +46,8 @@ const nav = computed(() =>
   })),
 );
 const groups = computed(() => [
-  { label: 'Analyse', pad: '6px 16px 4px', items: nav.value.filter((n) => n.g === 'a') },
+  { label: 'Core Insights', pad: '6px 16px 4px', items: nav.value.filter((n) => n.g === 'c') },
+  { label: 'Analyse', pad: '12px 16px 4px', items: nav.value.filter((n) => n.g === 'a') },
   { label: 'History', pad: '12px 16px 4px', items: nav.value.filter((n) => n.g === 'h') },
   { label: 'Understand', pad: '12px 16px 4px', items: nav.value.filter((n) => n.g === 'u') },
   { label: 'Share', pad: '12px 16px 4px', items: nav.value.filter((n) => n.g === 's') },
