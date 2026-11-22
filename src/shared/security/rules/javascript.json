@@ -1,0 +1,306 @@
+{
+  "$schema": "../catalogue.schema.json",
+  "catalogue": "javascript",
+  "version": 1,
+  "languages": ["javascript", "typescript", "tsx"],
+  "sources": [
+    {
+      "id": "express-request",
+      "framework": "express",
+      "kind": "member",
+      "patterns": [
+        "req.query", "req.params", "req.body", "req.headers", "req.cookies", "req.url", "req.originalUrl", "req.file.originalname",
+        "request.query", "request.params", "request.body", "request.headers", "request.cookies", "request.url"
+      ]
+    },
+    {
+      "id": "koa-context",
+      "framework": "koa",
+      "kind": "member",
+      "patterns": ["ctx.query", "ctx.params", "ctx.request.body", "ctx.request.query", "ctx.request.files"]
+    },
+    {
+      "id": "browser-location",
+      "framework": "browser",
+      "kind": "member",
+      "patterns": ["location.search", "location.hash", "location.href", "document.URL", "document.referrer", "document.cookie", "window.name"]
+    }
+  ],
+  "sanitisers": [
+    { "id": "dompurify", "name": "DOMPurify.sanitize", "cwe": ["CWE-79"] },
+    { "id": "sanitize-prefix", "name": "sanitize", "prefix": true, "cwe": ["CWE-79"] },
+    { "id": "escape-html", "name": "escapeHtml", "cwe": ["CWE-79"] },
+    { "id": "escape", "name": "escape", "cwe": ["CWE-79", "CWE-89"] },
+    { "id": "sql-escape", "name": "escapeId", "cwe": ["CWE-89"] },
+    { "id": "shell-quote", "name": "quote", "cwe": ["CWE-78"] },
+    { "id": "basename", "name": "path.basename", "cwe": ["CWE-22"] },
+    { "id": "number", "name": "Number" },
+    { "id": "parse-int", "name": "parseInt" },
+    { "id": "encode-uri-component", "name": "encodeURIComponent", "cwe": ["CWE-79", "CWE-918"] }
+  ],
+  "rules": [
+    {
+      "id": "js-sql-string",
+      "language": "javascript",
+      "title": "SQL built from a string",
+      "cwe": ["CWE-89"],
+      "owasp": "A03",
+      "severity": "high",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "call",
+        "callee": ["query", "execute", "raw", "$queryRawUnsafe", "$executeRawUnsafe"],
+        "argument": {
+          "index": 0,
+          "predicate": ["interpolated", "source"],
+          "textPattern": "\\b(select\\s[\\s\\S]*\\sfrom|insert\\s+into|update\\s[\\s\\S]*\\sset|delete\\s+from|drop\\s+table|where\\s)"
+        }
+      },
+      "message": "An SQL statement is assembled by pasting values into the query text. Any value that reaches it from outside can change what the statement does.",
+      "fix": "Keep the SQL text constant and pass values as bound parameters (placeholders such as ? or $1), or use the query builder's parameter API.",
+      "source": "Bandit B608 hardcoded_sql_expressions (idea ported to JS query calls)",
+      "licence": "Apache-2.0"
+    },
+    {
+      "id": "js-child-process-exec",
+      "language": "javascript",
+      "title": "Shell command built from a variable",
+      "cwe": ["CWE-78"],
+      "owasp": "A03",
+      "severity": "high",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "call",
+        "callee": ["exec", "execSync"],
+        "module": ["child_process"],
+        "argument": { "index": 0, "predicate": ["nonliteral", "interpolated", "source"] }
+      },
+      "message": "child_process exec runs its argument through a shell. A command line that includes a variable lets that value add its own shell commands.",
+      "fix": "Use execFile or spawn with the program and its arguments as a separate array, and no shell.",
+      "source": "eslint-plugin-security detect-child-process",
+      "licence": "Apache-2.0"
+    },
+    {
+      "id": "js-child-process-shell",
+      "language": "javascript",
+      "title": "Process started through a shell",
+      "cwe": ["CWE-78"],
+      "owasp": "A03",
+      "severity": "high",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "call",
+        "callee": ["spawn", "spawnSync", "execFile", "execFileSync"],
+        "module": ["child_process", "cross-spawn"],
+        "requires": [{ "name": "shell", "valuePattern": "^(?!false$|undefined$|null$)" }],
+        "argument": { "index": 0, "predicate": ["nonliteral", "interpolated", "source"] }
+      },
+      "message": "The shell option makes spawn or execFile hand the command to a shell, so a variable in the command or its arguments can run extra commands.",
+      "fix": "Leave the shell option off and pass the arguments as an array; if a shell is truly needed, quote every value with a shell-quoting library.",
+      "source": "eslint-plugin-security detect-child-process; Bandit B602 (shell=True idea)",
+      "licence": "Apache-2.0"
+    },
+    {
+      "id": "js-eval",
+      "language": "javascript",
+      "title": "Code evaluated from a string",
+      "cwe": ["CWE-95"],
+      "owasp": "A03",
+      "severity": "high",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "call",
+        "callee": ["eval", "Function"],
+        "bare": true,
+        "argument": { "index": 0, "predicate": ["nonliteral", "interpolated", "source"] }
+      },
+      "message": "eval or new Function turns a string into running code. If any part of that string comes from outside, it can run whatever it likes with the app's rights.",
+      "fix": "Parse data with JSON.parse, look values up in a map, or call a fixed function instead of evaluating text.",
+      "source": "eslint-plugin-security detect-eval-with-expression",
+      "licence": "Apache-2.0"
+    },
+    {
+      "id": "js-unsafe-deserialise",
+      "language": "javascript",
+      "title": "Untrusted data deserialised with a code-running library",
+      "cwe": ["CWE-502"],
+      "owasp": "A08",
+      "severity": "critical",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "call",
+        "callee": ["unserialize", "deserialize", "parse"],
+        "module": ["node-serialize", "serialize-to-js", "cryo", "funcster"],
+        "argument": { "index": 0, "predicate": ["nonliteral", "interpolated", "source"] }
+      },
+      "message": "These serialisation libraries can rebuild functions from their input, so reading data from outside with them can run attacker code.",
+      "fix": "Exchange plain data with JSON.parse and validate its shape; never revive functions from input.",
+      "source": "original (node-serialize advisory CVE-2017-5941)",
+      "licence": "original"
+    },
+    {
+      "id": "js-path-traversal",
+      "language": "javascript",
+      "title": "File path taken from the request",
+      "cwe": ["CWE-22"],
+      "owasp": "A01",
+      "severity": "high",
+      "baseConfidence": "low",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "readFile", "readFileSync", "createReadStream", "writeFile", "writeFileSync", "createWriteStream",
+          "appendFile", "appendFileSync", "unlink", "unlinkSync", "rm", "rmSync", "readdir", "readdirSync", "sendFile", "download"
+        ],
+        "argument": { "index": 0, "predicate": ["source"] }
+      },
+      "message": "A file is opened with a path that includes a request value. Values such as ../ let a caller read or overwrite files outside the intended folder.",
+      "fix": "Resolve the path against a fixed base folder and reject it unless the result still starts with that folder; or map ids to file names on the server.",
+      "source": "eslint-plugin-security detect-non-literal-fs-filename",
+      "licence": "Apache-2.0",
+      "notes": "Only request sources are reported: a non-literal path alone is far too common to be useful (see docs/ScratchPad/secf-001-spike.md)."
+    },
+    {
+      "id": "js-inner-html",
+      "language": "javascript",
+      "title": "HTML written from a variable",
+      "cwe": ["CWE-79"],
+      "owasp": "A03",
+      "severity": "medium",
+      "baseConfidence": "low",
+      "reachPromotes": false,
+      "matcher": {
+        "kind": "query",
+        "textHint": "innerHTML|outerHTML|insertAdjacentHTML|document.write",
+        "query": "(assignment_expression left: (member_expression property: (property_identifier) @prop (#match? @prop \"^(innerHTML|outerHTML)$\")) right: (_) @arg) @hit\n(call_expression function: (member_expression property: (property_identifier) @fn (#eq? @fn \"insertAdjacentHTML\")) arguments: (arguments . (_) . (_) @arg)) @hit\n(call_expression function: (member_expression object: (identifier) @doc (#eq? @doc \"document\") property: (property_identifier) @fn (#match? @fn \"^(write|writeln)$\")) arguments: (arguments . (_) @arg)) @hit",
+        "argumentCapture": "arg",
+        "predicate": ["nonliteral", "interpolated", "source"]
+      },
+      "message": "Markup is built from a value and written straight into the page. If the value holds HTML from a user, the browser runs its scripts.",
+      "fix": "Set textContent instead, build elements with the DOM API, or pass the HTML through a sanitiser such as DOMPurify first.",
+      "source": "eslint-plugin-no-unsanitized (property and method rules)",
+      "licence": "MPL-2.0"
+    },
+    {
+      "id": "js-dangerously-set-html",
+      "language": "javascript",
+      "title": "React dangerouslySetInnerHTML from a variable",
+      "cwe": ["CWE-79"],
+      "owasp": "A03",
+      "severity": "medium",
+      "baseConfidence": "low",
+      "reachPromotes": false,
+      "matcher": {
+        "kind": "query",
+        "textHint": "dangerouslySetInnerHTML",
+        "languages": ["javascript", "tsx"],
+        "query": "(jsx_attribute (property_identifier) @attr (#eq? @attr \"dangerouslySetInnerHTML\") (jsx_expression (object (pair key: (property_identifier) @key (#eq? @key \"__html\") value: (_) @arg)))) @hit",
+        "argumentCapture": "arg",
+        "predicate": ["nonliteral", "interpolated", "source"]
+      },
+      "message": "dangerouslySetInnerHTML skips React's escaping. A value that is not cleaned first can carry script into the page.",
+      "fix": "Render the content as normal JSX text, or sanitise the HTML (for example with DOMPurify) right where it is passed in.",
+      "source": "original (React documentation on dangerouslySetInnerHTML)",
+      "licence": "original"
+    },
+    {
+      "id": "js-ssrf",
+      "language": "javascript",
+      "title": "Outbound request to a URL from the request",
+      "cwe": ["CWE-918"],
+      "owasp": "A10",
+      "severity": "high",
+      "baseConfidence": "low",
+      "matcher": {
+        "kind": "call",
+        "callee": ["fetch", "get", "post", "put", "patch", "delete", "head", "request", "axios", "got", "needle"],
+        "module": ["axios", "got", "node-fetch", "undici", "superagent", "needle", "http", "https", "request", "ky", "cross-fetch"],
+        "globals": ["fetch"],
+        "argument": {
+          "index": 0,
+          "predicate": ["source"],
+          "objectProperties": ["url", "uri", "href", "host", "hostname", "baseURL", "baseUrl", "origin"],
+          "unlessTextPattern": "^[`'\"]https?://[^/`'\"$]+/"
+        }
+      },
+      "message": "The server sends a request to an address the caller chose. That lets a caller reach internal services or cloud metadata endpoints through the server.",
+      "fix": "Accept an id instead of a URL, or check the host against an allow-list after resolving it, and block private and link-local addresses.",
+      "source": "original (OWASP SSRF prevention cheat sheet ideas)",
+      "licence": "original",
+      "notes": "Only request sources are reported; URLs built from configuration are the norm."
+    },
+    {
+      "id": "js-weak-hash",
+      "language": "javascript",
+      "title": "Weak hash or cipher algorithm",
+      "cwe": ["CWE-327", "CWE-328"],
+      "owasp": "A02",
+      "severity": "medium",
+      "baseConfidence": "low",
+      "matcher": {
+        "kind": "call",
+        "callee": ["createHash", "createHmac", "createCipheriv", "createDecipheriv", "createCipher", "createDecipher"],
+        "argument": { "index": 0, "predicate": ["literal"], "textPattern": "^['\"`](md2|md4|md5|sha1|sha-1|rmd160|ripemd160|des|des-[a-z0-9-]+|des3|rc2|rc4|bf|blowfish)[-'\"`]" }
+      },
+      "message": "MD5, SHA-1, DES, RC2, RC4 and Blowfish are broken or too weak to protect passwords, signatures or secrets.",
+      "fix": "Use SHA-256 or better for hashing, a password hash (bcrypt, scrypt, argon2) for passwords, and AES-GCM or ChaCha20-Poly1305 for encryption. A checksum that guards nothing can stay, with a suppression comment.",
+      "source": "Bandit B303/B324 (weak hash idea); gosec G401",
+      "licence": "Apache-2.0"
+    },
+    {
+      "id": "js-insecure-random",
+      "language": "javascript",
+      "title": "Math.random used for a secret",
+      "cwe": ["CWE-330"],
+      "owasp": "A02",
+      "severity": "medium",
+      "baseConfidence": "low",
+      "matcher": {
+        "kind": "call",
+        "callee": ["random"],
+        "receiver": ["Math"],
+        "context": { "namePattern": "token|secret|passw|nonce|salt|otp|csrf|session|api_?key|apikey|private_?key|credential|reset_?code|verif(y|ication)_?code" }
+      },
+      "message": "Math.random is predictable. Tokens, passwords, nonces or keys made with it can be guessed.",
+      "fix": "Use crypto.randomBytes, crypto.randomUUID or crypto.getRandomValues for anything that must stay secret.",
+      "source": "eslint-plugin-security detect-pseudoRandomBytes idea; Bandit B311",
+      "licence": "Apache-2.0",
+      "notes": "Reported only when the value is named like a secret; Math.random for jitter or UI ids is fine."
+    },
+    {
+      "id": "js-tls-disabled",
+      "language": "javascript",
+      "title": "TLS certificate checks turned off",
+      "cwe": ["CWE-295"],
+      "owasp": "A07",
+      "severity": "high",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "query",
+        "textHint": "rejectUnauthorized|strictSSL|NODE_TLS_REJECT_UNAUTHORIZED",
+        "query": "(pair key: [(property_identifier) (string)] @key (#match? @key \"^['\\\"]?(rejectUnauthorized|strictSSL)['\\\"]?$\") value: (false)) @hit\n(assignment_expression left: (member_expression property: (property_identifier) @p (#eq? @p \"NODE_TLS_REJECT_UNAUTHORIZED\")) right: (string) @v (#match? @v \"^['\\\"`]0['\\\"`]$\")) @hit\n(assignment_expression left: (subscript_expression index: (string) @p (#match? @p \"NODE_TLS_REJECT_UNAUTHORIZED\")) right: (string) @v (#match? @v \"^['\\\"`]0['\\\"`]$\")) @hit"
+      },
+      "message": "Turning off certificate checks lets anyone on the network pose as the server and read or change the traffic.",
+      "fix": "Leave rejectUnauthorized (and strictSSL) on. For a private certificate authority, pass its certificate with the ca option instead.",
+      "source": "original (Node.js tls documentation); gosec G402 idea",
+      "licence": "Apache-2.0"
+    }
+  ],
+  "smellOverlap": [
+    {
+      "smell": "ts/any",
+      "decision": "keep",
+      "reason": "A type-safety smell, not a security weakness: `any` alone does not let input reach a sink. No security rule reports it."
+    },
+    {
+      "smell": "ts/ts-ignore",
+      "decision": "keep",
+      "reason": "Silences type errors only; it is a code-quality signal with no security sink of its own."
+    },
+    {
+      "smell": "js/eslint-disable",
+      "decision": "keep",
+      "reason": "Counts lint opt-outs. The security catalogue does not read eslint directives (eslint-plugin-security rules are ported as catalogue rules instead), so nothing is reported twice."
+    }
+  ]
+}

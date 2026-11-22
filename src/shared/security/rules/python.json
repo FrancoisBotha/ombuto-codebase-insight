@@ -1,0 +1,331 @@
+{
+  "$schema": "../catalogue.schema.json",
+  "catalogue": "python",
+  "version": 1,
+  "languages": ["python"],
+  "sources": [
+    {
+      "id": "flask-request",
+      "framework": "flask",
+      "kind": "member",
+      "patterns": [
+        "request.args", "request.form", "request.values", "request.json", "request.get_json", "request.data",
+        "request.files", "request.cookies", "request.headers", "request.view_args"
+      ]
+    },
+    {
+      "id": "django-request",
+      "framework": "django",
+      "kind": "member",
+      "patterns": ["request.GET", "request.POST", "request.FILES", "request.COOKIES", "request.META", "request.body"]
+    },
+    {
+      "id": "starlette-request",
+      "framework": "fastapi",
+      "kind": "member",
+      "patterns": ["request.query_params", "request.path_params", "request.form", "request.json"]
+    },
+    {
+      "id": "fastapi-parameter-default",
+      "framework": "fastapi",
+      "kind": "parameterDefault",
+      "calls": ["Query", "Body", "Form", "Path", "Header", "Cookie", "File"]
+    },
+    {
+      "id": "route-parameter",
+      "framework": "fastapi / flask",
+      "kind": "routeParameter",
+      "decorator": "^(app|router|api|bp|blueprint|[a-z_]*_router|[a-z_]*_bp)\\.(get|post|put|patch|delete|route|api_route|websocket)$",
+      "exceptParameters": ["self", "cls", "request", "response", "background_tasks", "db", "session"]
+    }
+  ],
+  "sanitisers": [
+    { "id": "shlex-quote", "name": "shlex.quote", "cwe": ["CWE-78"] },
+    { "id": "pipes-quote", "name": "pipes.quote", "cwe": ["CWE-78"] },
+    { "id": "html-escape", "name": "html.escape", "cwe": ["CWE-79"] },
+    { "id": "markupsafe-escape", "name": "escape", "cwe": ["CWE-79"] },
+    { "id": "sanitize-prefix", "name": "sanitize", "prefix": true, "cwe": ["CWE-79"] },
+    { "id": "bleach-clean", "name": "bleach.clean", "cwe": ["CWE-79"] },
+    { "id": "secure-filename", "name": "secure_filename", "cwe": ["CWE-22"] },
+    { "id": "basename", "name": "os.path.basename", "cwe": ["CWE-22"] },
+    { "id": "int", "name": "int" },
+    { "id": "float", "name": "float" },
+    { "id": "uuid", "name": "uuid.UUID" }
+  ],
+  "rules": [
+    {
+      "id": "py-sql-string",
+      "language": "python",
+      "title": "SQL built from a string",
+      "cwe": ["CWE-89"],
+      "owasp": "A03",
+      "severity": "high",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "call",
+        "callee": ["execute", "executemany", "executescript", "raw", "text", "read_sql", "read_sql_query"],
+        "argument": {
+          "index": 0,
+          "predicate": ["interpolated", "source"],
+          "textPattern": "\\b(select\\s[\\s\\S]*\\sfrom|insert\\s+into|update\\s[\\s\\S]*\\sset|delete\\s+from|drop\\s+table|where\\s)"
+        }
+      },
+      "message": "An SQL statement is assembled with an f-string, % or .format. Any value pasted in can change what the statement does.",
+      "fix": "Keep the SQL constant and pass the values separately: cursor.execute(sql, params), or bound parameters with SQLAlchemy text().",
+      "source": "Bandit B608 hardcoded_sql_expressions",
+      "licence": "Apache-2.0"
+    },
+    {
+      "id": "py-subprocess-shell",
+      "language": "python",
+      "title": "Subprocess started through a shell with a variable command",
+      "cwe": ["CWE-78"],
+      "owasp": "A03",
+      "severity": "high",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "call",
+        "callee": ["run", "call", "check_call", "check_output", "Popen", "getoutput", "getstatusoutput"],
+        "module": ["subprocess"],
+        "requires": [{ "name": "shell", "valuePattern": "^(?!False$|None$|0$)" }],
+        "argument": { "index": 0, "predicate": ["nonliteral", "interpolated", "source"] }
+      },
+      "message": "With shell=True the command line goes to a shell. A variable in it can add its own commands.",
+      "fix": "Pass the program and arguments as a list and leave shell off; if a shell is needed, quote each value with shlex.quote.",
+      "source": "Bandit B602 subprocess_popen_with_shell_equals_true",
+      "licence": "Apache-2.0"
+    },
+    {
+      "id": "py-os-system",
+      "language": "python",
+      "title": "os.system or os.popen with a variable command",
+      "cwe": ["CWE-78"],
+      "owasp": "A03",
+      "severity": "high",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "call",
+        "callee": ["system", "popen"],
+        "module": ["os"],
+        "argument": { "index": 0, "predicate": ["nonliteral", "interpolated", "source"] }
+      },
+      "message": "os.system and os.popen always run their argument in a shell, so a variable in the command can run extra commands.",
+      "fix": "Use subprocess.run with a list of arguments and no shell.",
+      "source": "Bandit B605 start_process_with_a_shell",
+      "licence": "Apache-2.0"
+    },
+    {
+      "id": "py-eval",
+      "language": "python",
+      "title": "Code evaluated from a string",
+      "cwe": ["CWE-95"],
+      "owasp": "A03",
+      "severity": "high",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "call",
+        "callee": ["eval", "exec"],
+        "bare": true,
+        "argument": { "index": 0, "predicate": ["nonliteral", "interpolated", "source"] }
+      },
+      "message": "eval and exec run a string as Python code. If any part of it comes from outside, it can do anything the process can.",
+      "fix": "Use ast.literal_eval for literals, json.loads for data, or a lookup table of allowed operations.",
+      "source": "Bandit B307 eval",
+      "licence": "Apache-2.0"
+    },
+    {
+      "id": "py-pickle-load",
+      "language": "python",
+      "title": "Untrusted data unpickled",
+      "cwe": ["CWE-502"],
+      "owasp": "A08",
+      "severity": "critical",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "call",
+        "callee": ["load", "loads", "Unpickler"],
+        "module": ["pickle", "cPickle", "_pickle", "dill", "marshal", "shelve", "jsonpickle", "joblib"],
+        "argument": { "index": 0, "predicate": ["nonliteral", "interpolated", "source"] }
+      },
+      "message": "Unpickling runs code chosen by whoever wrote the data. Loading a pickle from a file, cache or request that someone else can write gives them code execution.",
+      "fix": "Store and exchange data as JSON (or another data-only format); only unpickle files the application itself wrote and protects.",
+      "source": "Bandit B301 pickle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "id": "py-yaml-load",
+      "language": "python",
+      "title": "YAML loaded with a loader that can build objects",
+      "cwe": ["CWE-502"],
+      "owasp": "A08",
+      "severity": "high",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "call",
+        "callee": ["load", "load_all", "unsafe_load", "unsafe_load_all"],
+        "module": ["yaml", "ruamel.yaml"],
+        "excludes": [{ "name": "Loader", "valuePattern": "(Safe|Base)Loader$" }],
+        "argument": { "index": 0, "predicate": ["nonliteral", "interpolated", "source"] }
+      },
+      "message": "yaml.load without a safe loader can create arbitrary Python objects from tags in the document, which can run code.",
+      "fix": "Use yaml.safe_load, or pass Loader=yaml.SafeLoader.",
+      "source": "Bandit B506 yaml_load",
+      "licence": "Apache-2.0"
+    },
+    {
+      "id": "py-path-traversal",
+      "language": "python",
+      "title": "File path taken from the request",
+      "cwe": ["CWE-22"],
+      "owasp": "A01",
+      "severity": "high",
+      "baseConfidence": "low",
+      "matcher": {
+        "kind": "call",
+        "callee": ["open", "send_file", "FileResponse"],
+        "argument": { "index": 0, "predicate": ["source"] }
+      },
+      "message": "A file is opened with a path that includes a request value. Values such as ../ let a caller read or overwrite files outside the intended folder.",
+      "fix": "Use werkzeug's secure_filename or send_from_directory, or resolve the path and check it is still inside the base folder before opening it.",
+      "source": "original (OWASP path traversal guidance)",
+      "licence": "original",
+      "notes": "Only request sources are reported: open() with a variable path is everywhere."
+    },
+    {
+      "id": "py-mark-safe",
+      "language": "python",
+      "title": "Variable marked as safe HTML",
+      "cwe": ["CWE-79"],
+      "owasp": "A03",
+      "severity": "medium",
+      "baseConfidence": "low",
+      "matcher": {
+        "kind": "call",
+        "callee": ["mark_safe", "Markup", "SafeString"],
+        "argument": { "index": 0, "predicate": ["interpolated", "source"] }
+      },
+      "message": "mark_safe and Markup tell the template engine not to escape a value. If the value holds user input, its HTML and scripts reach the page.",
+      "fix": "Let the template escape the value, or build the markup with format_html / Markup.format, which escape their arguments.",
+      "source": "Bandit B308 mark_safe and B703 django_mark_safe",
+      "licence": "Apache-2.0",
+      "notes": "A plain variable is not reported: in real code almost every Markup(value) / mark_safe(value) is template-engine plumbing; string building into markup is."
+    },
+    {
+      "id": "py-ssrf",
+      "language": "python",
+      "title": "Outbound request to a URL from the request",
+      "cwe": ["CWE-918"],
+      "owasp": "A10",
+      "severity": "high",
+      "baseConfidence": "low",
+      "matcher": {
+        "kind": "call",
+        "callee": ["get", "post", "put", "patch", "delete", "head", "request", "stream", "urlopen", "Request"],
+        "module": ["requests", "httpx", "urllib.request", "urllib2", "aiohttp"],
+        "argument": {
+          "index": 0,
+          "predicate": ["source"],
+          "unlessTextPattern": "^[fFrRbBuU]{0,2}['\"]https?://[^/'\"{]+/"
+        }
+      },
+      "message": "The server fetches an address the caller chose. That lets a caller reach internal services or cloud metadata endpoints through the server.",
+      "fix": "Accept an id instead of a URL, or check the resolved host against an allow-list and block private and link-local addresses.",
+      "source": "original (OWASP SSRF prevention cheat sheet ideas)",
+      "licence": "original",
+      "notes": "Only request sources are reported."
+    },
+    {
+      "id": "py-weak-hash",
+      "language": "python",
+      "title": "Weak hash algorithm",
+      "cwe": ["CWE-327", "CWE-328"],
+      "owasp": "A02",
+      "severity": "medium",
+      "baseConfidence": "low",
+      "matcher": {
+        "kind": "call",
+        "callee": ["md4", "md5", "sha1"],
+        "module": ["hashlib", "Crypto.Hash", "Cryptodome.Hash"],
+        "excludes": [{ "name": "usedforsecurity", "valuePattern": "^False$" }]
+      },
+      "message": "MD5 and SHA-1 are broken; they must not protect passwords, signatures or tokens.",
+      "fix": "Use hashlib.sha256 or better; for passwords use a password hash (bcrypt, scrypt, argon2). A checksum that guards nothing can say so with usedforsecurity=False.",
+      "source": "Bandit B324 hashlib",
+      "licence": "Apache-2.0"
+    },
+    {
+      "id": "py-insecure-random",
+      "language": "python",
+      "title": "random module used for a secret",
+      "cwe": ["CWE-330"],
+      "owasp": "A02",
+      "severity": "medium",
+      "baseConfidence": "low",
+      "matcher": {
+        "kind": "call",
+        "callee": ["random", "randint", "randrange", "choice", "choices", "getrandbits", "sample", "uniform"],
+        "module": ["random"],
+        "context": { "namePattern": "token|secret|passw|nonce|salt|otp|csrf|session|api_?key|apikey|private_?key|credential|reset_?code|verif(y|ication)_?code" }
+      },
+      "message": "The random module is predictable. Tokens, passwords or keys made with it can be guessed.",
+      "fix": "Use the secrets module (secrets.token_urlsafe, secrets.choice) for anything that must stay secret.",
+      "source": "Bandit B311 random",
+      "licence": "Apache-2.0",
+      "notes": "Reported only when the value is named like a secret."
+    },
+    {
+      "id": "py-tls-disabled",
+      "language": "python",
+      "title": "TLS certificate checks turned off",
+      "cwe": ["CWE-295"],
+      "owasp": "A07",
+      "severity": "high",
+      "baseConfidence": "medium",
+      "matcher": {
+        "kind": "query",
+        "textHint": "verify|_create_unverified_context|check_hostname",
+        "query": "(call arguments: (argument_list (keyword_argument name: (identifier) @k (#eq? @k \"verify\") value: (false)))) @hit\n(call function: (attribute attribute: (identifier) @f (#eq? @f \"_create_unverified_context\"))) @hit\n(assignment left: (attribute attribute: (identifier) @a (#eq? @a \"check_hostname\")) right: (false)) @hit"
+      },
+      "message": "Turning off certificate checks lets anyone on the network pose as the server and read or change the traffic.",
+      "fix": "Keep verify on. For a private certificate authority, pass its bundle path as verify='/path/ca.pem'.",
+      "source": "Bandit B501 request_with_no_cert_validation and B323 unverified_context",
+      "licence": "Apache-2.0"
+    },
+    {
+      "id": "py-django-debug",
+      "language": "python",
+      "title": "Django DEBUG left on in settings",
+      "cwe": ["CWE-489"],
+      "owasp": "A05",
+      "severity": "medium",
+      "baseConfidence": "low",
+      "matcher": {
+        "kind": "regex",
+        "pattern": "^\\s*DEBUG\\s*=\\s*True\\b",
+        "files": ["settings.py", "**/settings/*.py"]
+      },
+      "message": "DEBUG = True in a settings file shows stack traces, settings and SQL to anyone who triggers an error, if it reaches production.",
+      "fix": "Read DEBUG from the environment and default it to False.",
+      "source": "original (Django deployment checklist)",
+      "licence": "original"
+    }
+  ],
+  "smellOverlap": [
+    {
+      "smell": "py/bare-except",
+      "decision": "keep",
+      "reason": "Error-handling quality, not a security sink; no security rule reports swallowed exceptions."
+    },
+    {
+      "smell": "rust/unsafe",
+      "decision": "keep",
+      "reason": "Recorded here for the later Rust catalogue: the smell keeps flagging every unsafe block. Rust security rules (epic 29 ticket 4) report specific dangerous operations (transmute, raw-pointer slices, shell Command, SQL via format!) and must not add a bare `unsafe` rule."
+    },
+    {
+      "smell": "ruby/string-eval",
+      "decision": "move",
+      "securityRule": "rb-eval",
+      "reason": "Recorded here for the later Ruby catalogue: string eval is code injection (CWE-95). When the Ruby rule file lands (SECF-013) it adds rb-eval and the same ticket removes ruby/string-eval from smells.js, so the case is reported once."
+    }
+  ]
+}

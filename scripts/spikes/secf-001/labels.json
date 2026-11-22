@@ -1,0 +1,137 @@
+[
+  {
+    "repo": "longcli-bench",
+    "path": "tasks_long_cli/cs61_fa24_ants/cs61_fa24_ants/libs/click/_termui_impl.py",
+    "line": 388,
+    "ruleId": "py-os-system",
+    "verdict": "fp",
+    "vendored": true,
+    "reason": "Internal of a vendored third-party copy (libs/flask, libs/jinja2, libs/click, libs/werkzeug) that the path heuristics do not flag; promoted only because file-level reach marks the whole file reached from the app's routes. The argument is library-internal (compiled template code, PYTHONSTARTUP, pager command), not request data."
+  },
+  {
+    "repo": "longcli-bench",
+    "path": "tasks_long_cli/cs61_fa24_ants/cs61_fa24_ants/libs/click/_termui_impl.py",
+    "line": 460,
+    "ruleId": "py-os-system",
+    "verdict": "fp",
+    "vendored": true,
+    "reason": "Internal of a vendored third-party copy (libs/flask, libs/jinja2, libs/click, libs/werkzeug) that the path heuristics do not flag; promoted only because file-level reach marks the whole file reached from the app's routes. The argument is library-internal (compiled template code, PYTHONSTARTUP, pager command), not request data."
+  },
+  {
+    "repo": "longcli-bench",
+    "path": "tasks_long_cli/cs61_fa24_ants/cs61_fa24_ants/libs/click/_termui_impl.py",
+    "line": 499,
+    "ruleId": "py-os-system",
+    "verdict": "fp",
+    "vendored": true,
+    "reason": "Internal of a vendored third-party copy (libs/flask, libs/jinja2, libs/click, libs/werkzeug) that the path heuristics do not flag; promoted only because file-level reach marks the whole file reached from the app's routes. The argument is library-internal (compiled template code, PYTHONSTARTUP, pager command), not request data."
+  },
+  {
+    "repo": "longcli-bench",
+    "path": "tasks_long_cli/cs61_fa24_ants/cs61_fa24_ants/libs/click/_termui_impl.py",
+    "line": 604,
+    "ruleId": "py-os-system",
+    "verdict": "fp",
+    "vendored": true,
+    "reason": "Internal of a vendored third-party copy (libs/flask, libs/jinja2, libs/click, libs/werkzeug) that the path heuristics do not flag; promoted only because file-level reach marks the whole file reached from the app's routes. The argument is library-internal (compiled template code, PYTHONSTARTUP, pager command), not request data."
+  },
+  {
+    "repo": "longcli-bench",
+    "path": "tasks_long_cli/cs61_fa24_ants/cs61_fa24_ants/libs/click/_termui_impl.py",
+    "line": 613,
+    "ruleId": "py-os-system",
+    "verdict": "fp",
+    "vendored": true,
+    "reason": "Internal of a vendored third-party copy (libs/flask, libs/jinja2, libs/click, libs/werkzeug) that the path heuristics do not flag; promoted only because file-level reach marks the whole file reached from the app's routes. The argument is library-internal (compiled template code, PYTHONSTARTUP, pager command), not request data."
+  },
+  {
+    "repo": "longcli-bench",
+    "path": "tasks_long_cli/cs61_fa24_ants/cs61_fa24_ants/libs/flask/cli.py",
+    "line": 1005,
+    "ruleId": "py-eval",
+    "verdict": "fp",
+    "vendored": true,
+    "reason": "Internal of a vendored third-party copy (libs/flask, libs/jinja2, libs/click, libs/werkzeug) that the path heuristics do not flag; promoted only because file-level reach marks the whole file reached from the app's routes. The argument is library-internal (compiled template code, PYTHONSTARTUP, pager command), not request data."
+  },
+  {
+    "repo": "longcli-bench",
+    "path": "tasks_long_cli/cs61_fa24_ants/cs61_fa24_ants/libs/flask/config.py",
+    "line": 214,
+    "ruleId": "py-eval",
+    "verdict": "fp",
+    "vendored": true,
+    "reason": "Internal of a vendored third-party copy (libs/flask, libs/jinja2, libs/click, libs/werkzeug) that the path heuristics do not flag; promoted only because file-level reach marks the whole file reached from the app's routes. The argument is library-internal (compiled template code, PYTHONSTARTUP, pager command), not request data."
+  },
+  {
+    "repo": "longcli-bench",
+    "path": "tasks_long_cli/cs61_fa24_ants/cs61_fa24_ants/libs/jinja2/bccache.py",
+    "line": 71,
+    "ruleId": "py-pickle-load",
+    "verdict": "fp",
+    "vendored": true,
+    "reason": "Internal of a vendored third-party copy (libs/flask, libs/jinja2, libs/click, libs/werkzeug) that the path heuristics do not flag; promoted only because file-level reach marks the whole file reached from the app's routes. The argument is library-internal (compiled template code, PYTHONSTARTUP, pager command), not request data."
+  },
+  {
+    "repo": "longcli-bench",
+    "path": "tasks_long_cli/cs61_fa24_ants/cs61_fa24_ants/libs/jinja2/bccache.py",
+    "line": 77,
+    "ruleId": "py-pickle-load",
+    "verdict": "fp",
+    "vendored": true,
+    "reason": "Internal of a vendored third-party copy (libs/flask, libs/jinja2, libs/click, libs/werkzeug) that the path heuristics do not flag; promoted only because file-level reach marks the whole file reached from the app's routes. The argument is library-internal (compiled template code, PYTHONSTARTUP, pager command), not request data."
+  },
+  {
+    "repo": "longcli-bench",
+    "path": "tasks_long_cli/cs61_fa24_ants/cs61_fa24_ants/libs/jinja2/debug.py",
+    "line": 145,
+    "ruleId": "py-eval",
+    "verdict": "fp",
+    "vendored": true,
+    "reason": "Internal of a vendored third-party copy (libs/flask, libs/jinja2, libs/click, libs/werkzeug) that the path heuristics do not flag; promoted only because file-level reach marks the whole file reached from the app's routes. The argument is library-internal (compiled template code, PYTHONSTARTUP, pager command), not request data."
+  },
+  {
+    "repo": "longcli-bench",
+    "path": "tasks_long_cli/cs61_fa24_ants/cs61_fa24_ants/libs/jinja2/environment.py",
+    "line": 1222,
+    "ruleId": "py-eval",
+    "verdict": "fp",
+    "vendored": true,
+    "reason": "Internal of a vendored third-party copy (libs/flask, libs/jinja2, libs/click, libs/werkzeug) that the path heuristics do not flag; promoted only because file-level reach marks the whole file reached from the app's routes. The argument is library-internal (compiled template code, PYTHONSTARTUP, pager command), not request data."
+  },
+  {
+    "repo": "longcli-bench",
+    "path": "tasks_long_cli/cs61_fa24_ants/cs61_fa24_ants/libs/werkzeug/debug/console.py",
+    "line": 177,
+    "ruleId": "py-eval",
+    "verdict": "fp",
+    "vendored": true,
+    "reason": "Internal of a vendored third-party copy (libs/flask, libs/jinja2, libs/click, libs/werkzeug) that the path heuristics do not flag; promoted only because file-level reach marks the whole file reached from the app's routes. The argument is library-internal (compiled template code, PYTHONSTARTUP, pager command), not request data."
+  },
+  {
+    "repo": "longcli-bench",
+    "path": "tasks_long_cli/cs61_fa24_ants/cs61_fa24_ants/libs/werkzeug/routing/rules.py",
+    "line": 719,
+    "ruleId": "py-eval",
+    "verdict": "fp",
+    "vendored": true,
+    "reason": "Internal of a vendored third-party copy (libs/flask, libs/jinja2, libs/click, libs/werkzeug) that the path heuristics do not flag; promoted only because file-level reach marks the whole file reached from the app's routes. The argument is library-internal (compiled template code, PYTHONSTARTUP, pager command), not request data."
+  },
+  {
+    "repo": "longcli-bench",
+    "path": "tasks_long_cli/cs61_fa24_hw08/cs61_fa24_hw08/editor/web_server.py",
+    "line": 25,
+    "ruleId": "py-eval",
+    "verdict": "tp",
+    "vendored": false,
+    "reason": "eval() of a value read back from SQLite that the /process2 POST route stored from request.form (repr of the submitted lines); untrusted-origin data evaluated as code. Low exploitability as written (repr round-trips), but the weakness is real: ast.literal_eval is the fix."
+  },
+  {
+    "repo": "longcli-bench",
+    "path": "tasks_long_cli/cs61_fa24_scheme/cs61_fa24_scheme/editor/web_server.py",
+    "line": 25,
+    "ruleId": "py-eval",
+    "verdict": "tp",
+    "vendored": false,
+    "reason": "eval() of a value read back from SQLite that the /process2 POST route stored from request.form (repr of the submitted lines); untrusted-origin data evaluated as code. Low exploitability as written (repr round-trips), but the weakness is real: ast.literal_eval is the fix."
+  }
+]

@@ -1,0 +1,519 @@
+{
+  "ticket": "SECF-001",
+  "measuredOn": "2026-11-22",
+  "environment": "Node v24.22.3, win32 x64, AMD Ryzen 7 H 255 w/ Radeon 780M Graphics",
+  "catalogueVersions": {
+    "javascript": 1,
+    "python": 1
+  },
+  "ladder": "spike ladder (scripts/spikes/secf-001/ladder.mjs): same-function request source, or a non-literal argument in a file reached from a production entry point (file-level metric_flow_file.reach_prod), is high",
+  "precision": [
+    {
+      "repo": "LibreChat",
+      "head": "000349681",
+      "highFindings": 0,
+      "highFromSameFunctionSource": 0,
+      "highFromReach": 0,
+      "truePositives": 0,
+      "precision": null,
+      "vendoredHighs": 0,
+      "reachKnown": true,
+      "findings": []
+    },
+    {
+      "repo": "CTFd",
+      "head": "f9fa28b",
+      "highFindings": 0,
+      "highFromSameFunctionSource": 0,
+      "highFromReach": 0,
+      "truePositives": 0,
+      "precision": null,
+      "vendoredHighs": 0,
+      "reachKnown": true,
+      "findings": []
+    },
+    {
+      "repo": "redash",
+      "head": "f561a53",
+      "highFindings": 0,
+      "highFromSameFunctionSource": 0,
+      "highFromReach": 0,
+      "truePositives": 0,
+      "precision": null,
+      "vendoredHighs": 0,
+      "reachKnown": true,
+      "findings": []
+    },
+    {
+      "repo": "Resume-Matcher",
+      "head": "7719d1b",
+      "highFindings": 0,
+      "highFromSameFunctionSource": 0,
+      "highFromReach": 0,
+      "truePositives": 0,
+      "precision": null,
+      "vendoredHighs": 0,
+      "reachKnown": true,
+      "findings": []
+    },
+    {
+      "repo": "agents",
+      "head": "8a00727",
+      "highFindings": 0,
+      "highFromSameFunctionSource": 0,
+      "highFromReach": 0,
+      "truePositives": 0,
+      "precision": null,
+      "vendoredHighs": 0,
+      "reachKnown": true,
+      "findings": []
+    },
+    {
+      "repo": "longcli-bench",
+      "head": "2015f37",
+      "highFindings": 15,
+      "highFromSameFunctionSource": 0,
+      "highFromReach": 15,
+      "truePositives": 2,
+      "precision": 0.1333,
+      "vendoredHighs": 13,
+      "reachKnown": true,
+      "findings": [
+        {
+          "path": "tasks_long_cli/cs61_fa24_ants/cs61_fa24_ants/libs/click/_termui_impl.py",
+          "line": 388,
+          "ruleId": "py-os-system",
+          "argKind": "interpolated",
+          "reach": 4,
+          "verdict": "fp",
+          "reason": "Internal of a vendored third-party copy (libs/flask, libs/jinja2, libs/click, libs/werkzeug) that the path heuristics do not flag; promoted only because file-level reach marks the whole file reached from the app's routes. The argument is library-internal (compiled template code, PYTHONSTARTUP, pager command), not request data."
+        },
+        {
+          "path": "tasks_long_cli/cs61_fa24_ants/cs61_fa24_ants/libs/click/_termui_impl.py",
+          "line": 460,
+          "ruleId": "py-os-system",
+          "argKind": "interpolated",
+          "reach": 4,
+          "verdict": "fp",
+          "reason": "Internal of a vendored third-party copy (libs/flask, libs/jinja2, libs/click, libs/werkzeug) that the path heuristics do not flag; promoted only because file-level reach marks the whole file reached from the app's routes. The argument is library-internal (compiled template code, PYTHONSTARTUP, pager command), not request data."
+        },
+        {
+          "path": "tasks_long_cli/cs61_fa24_ants/cs61_fa24_ants/libs/click/_termui_impl.py",
+          "line": 499,
+          "ruleId": "py-os-system",
+          "argKind": "interpolated",
+          "reach": 4,
+          "verdict": "fp",
+          "reason": "Internal of a vendored third-party copy (libs/flask, libs/jinja2, libs/click, libs/werkzeug) that the path heuristics do not flag; promoted only because file-level reach marks the whole file reached from the app's routes. The argument is library-internal (compiled template code, PYTHONSTARTUP, pager command), not request data."
+        },
+        {
+          "path": "tasks_long_cli/cs61_fa24_ants/cs61_fa24_ants/libs/click/_termui_impl.py",
+          "line": 604,
+          "ruleId": "py-os-system",
+          "argKind": "nonliteral",
+          "reach": 4,
+          "verdict": "fp",
+          "reason": "Internal of a vendored third-party copy (libs/flask, libs/jinja2, libs/click, libs/werkzeug) that the path heuristics do not flag; promoted only because file-level reach marks the whole file reached from the app's routes. The argument is library-internal (compiled template code, PYTHONSTARTUP, pager command), not request data."
+        },
+        {
+          "path": "tasks_long_cli/cs61_fa24_ants/cs61_fa24_ants/libs/click/_termui_impl.py",
+          "line": 613,
+          "ruleId": "py-os-system",
+          "argKind": "nonliteral",
+          "reach": 4,
+          "verdict": "fp",
+          "reason": "Internal of a vendored third-party copy (libs/flask, libs/jinja2, libs/click, libs/werkzeug) that the path heuristics do not flag; promoted only because file-level reach marks the whole file reached from the app's routes. The argument is library-internal (compiled template code, PYTHONSTARTUP, pager command), not request data."
+        },
+        {
+          "path": "tasks_long_cli/cs61_fa24_ants/cs61_fa24_ants/libs/flask/cli.py",
+          "line": 1005,
+          "ruleId": "py-eval",
+          "argKind": "nonliteral",
+          "reach": 4,
+          "verdict": "fp",
+          "reason": "Internal of a vendored third-party copy (libs/flask, libs/jinja2, libs/click, libs/werkzeug) that the path heuristics do not flag; promoted only because file-level reach marks the whole file reached from the app's routes. The argument is library-internal (compiled template code, PYTHONSTARTUP, pager command), not request data."
+        },
+        {
+          "path": "tasks_long_cli/cs61_fa24_ants/cs61_fa24_ants/libs/flask/config.py",
+          "line": 214,
+          "ruleId": "py-eval",
+          "argKind": "nonliteral",
+          "reach": 4,
+          "verdict": "fp",
+          "reason": "Internal of a vendored third-party copy (libs/flask, libs/jinja2, libs/click, libs/werkzeug) that the path heuristics do not flag; promoted only because file-level reach marks the whole file reached from the app's routes. The argument is library-internal (compiled template code, PYTHONSTARTUP, pager command), not request data."
+        },
+        {
+          "path": "tasks_long_cli/cs61_fa24_ants/cs61_fa24_ants/libs/jinja2/bccache.py",
+          "line": 71,
+          "ruleId": "py-pickle-load",
+          "argKind": "nonliteral",
+          "reach": 4,
+          "verdict": "fp",
+          "reason": "Internal of a vendored third-party copy (libs/flask, libs/jinja2, libs/click, libs/werkzeug) that the path heuristics do not flag; promoted only because file-level reach marks the whole file reached from the app's routes. The argument is library-internal (compiled template code, PYTHONSTARTUP, pager command), not request data."
+        },
+        {
+          "path": "tasks_long_cli/cs61_fa24_ants/cs61_fa24_ants/libs/jinja2/bccache.py",
+          "line": 77,
+          "ruleId": "py-pickle-load",
+          "argKind": "nonliteral",
+          "reach": 4,
+          "verdict": "fp",
+          "reason": "Internal of a vendored third-party copy (libs/flask, libs/jinja2, libs/click, libs/werkzeug) that the path heuristics do not flag; promoted only because file-level reach marks the whole file reached from the app's routes. The argument is library-internal (compiled template code, PYTHONSTARTUP, pager command), not request data."
+        },
+        {
+          "path": "tasks_long_cli/cs61_fa24_ants/cs61_fa24_ants/libs/jinja2/debug.py",
+          "line": 145,
+          "ruleId": "py-eval",
+          "argKind": "nonliteral",
+          "reach": 4,
+          "verdict": "fp",
+          "reason": "Internal of a vendored third-party copy (libs/flask, libs/jinja2, libs/click, libs/werkzeug) that the path heuristics do not flag; promoted only because file-level reach marks the whole file reached from the app's routes. The argument is library-internal (compiled template code, PYTHONSTARTUP, pager command), not request data."
+        },
+        {
+          "path": "tasks_long_cli/cs61_fa24_ants/cs61_fa24_ants/libs/jinja2/environment.py",
+          "line": 1222,
+          "ruleId": "py-eval",
+          "argKind": "nonliteral",
+          "reach": 4,
+          "verdict": "fp",
+          "reason": "Internal of a vendored third-party copy (libs/flask, libs/jinja2, libs/click, libs/werkzeug) that the path heuristics do not flag; promoted only because file-level reach marks the whole file reached from the app's routes. The argument is library-internal (compiled template code, PYTHONSTARTUP, pager command), not request data."
+        },
+        {
+          "path": "tasks_long_cli/cs61_fa24_ants/cs61_fa24_ants/libs/werkzeug/debug/console.py",
+          "line": 177,
+          "ruleId": "py-eval",
+          "argKind": "nonliteral",
+          "reach": 4,
+          "verdict": "fp",
+          "reason": "Internal of a vendored third-party copy (libs/flask, libs/jinja2, libs/click, libs/werkzeug) that the path heuristics do not flag; promoted only because file-level reach marks the whole file reached from the app's routes. The argument is library-internal (compiled template code, PYTHONSTARTUP, pager command), not request data."
+        },
+        {
+          "path": "tasks_long_cli/cs61_fa24_ants/cs61_fa24_ants/libs/werkzeug/routing/rules.py",
+          "line": 719,
+          "ruleId": "py-eval",
+          "argKind": "nonliteral",
+          "reach": 4,
+          "verdict": "fp",
+          "reason": "Internal of a vendored third-party copy (libs/flask, libs/jinja2, libs/click, libs/werkzeug) that the path heuristics do not flag; promoted only because file-level reach marks the whole file reached from the app's routes. The argument is library-internal (compiled template code, PYTHONSTARTUP, pager command), not request data."
+        },
+        {
+          "path": "tasks_long_cli/cs61_fa24_hw08/cs61_fa24_hw08/editor/web_server.py",
+          "line": 25,
+          "ruleId": "py-eval",
+          "argKind": "nonliteral",
+          "reach": 3,
+          "verdict": "tp",
+          "reason": "eval() of a value read back from SQLite that the /process2 POST route stored from request.form (repr of the submitted lines); untrusted-origin data evaluated as code. Low exploitability as written (repr round-trips), but the weakness is real: ast.literal_eval is the fix."
+        },
+        {
+          "path": "tasks_long_cli/cs61_fa24_scheme/cs61_fa24_scheme/editor/web_server.py",
+          "line": 25,
+          "ruleId": "py-eval",
+          "argKind": "nonliteral",
+          "reach": 3,
+          "verdict": "tp",
+          "reason": "eval() of a value read back from SQLite that the /process2 POST route stored from request.form (repr of the submitted lines); untrusted-origin data evaluated as code. Low exploitability as written (repr round-trips), but the weakness is real: ast.literal_eval is the fix."
+        }
+      ]
+    }
+  ],
+  "precisionOverall": {
+    "highFindings": 15,
+    "truePositives": 2,
+    "precision": 0.1333,
+    "target": 0.8
+  },
+  "precisionExcludingVendored": {
+    "highFindings": 2,
+    "truePositives": 2,
+    "precision": 1,
+    "target": 0.8
+  },
+  "mediumLabelled": [],
+  "timing": {
+    "referenceRepo": "LibreChat",
+    "head": "000349681",
+    "files": 4519,
+    "lines": 1305443,
+    "runs": 3,
+    "matcherMs": 3042,
+    "parseSourceMs": 28472,
+    "extractFilesMs": 39374,
+    "extraPercent": 7.7,
+    "extraPercentOfParse": 10.7,
+    "targetPercent": 15,
+    "otherRepos": [
+      {
+        "repo": "CTFd",
+        "matcherMs": 181,
+        "parseSourceMs": 1763,
+        "extractFilesMs": 3192,
+        "extraPercentOfExtractFiles": 5.7,
+        "extraPercentOfParse": 10.2
+      },
+      {
+        "repo": "redash",
+        "matcherMs": 379,
+        "parseSourceMs": 3190,
+        "extractFilesMs": 5058,
+        "extraPercentOfExtractFiles": 7.5,
+        "extraPercentOfParse": 11.9
+      },
+      {
+        "repo": "Resume-Matcher",
+        "matcherMs": 82,
+        "parseSourceMs": 740,
+        "extractFilesMs": 1614,
+        "extraPercentOfExtractFiles": 5.1,
+        "extraPercentOfParse": 11.1
+      },
+      {
+        "repo": "agents",
+        "matcherMs": 324,
+        "parseSourceMs": 2235,
+        "extractFilesMs": 6215,
+        "extraPercentOfExtractFiles": 5.2,
+        "extraPercentOfParse": 14.5
+      },
+      {
+        "repo": "longcli-bench",
+        "matcherMs": 1094,
+        "parseSourceMs": 7722,
+        "extractFilesMs": 10585,
+        "extraPercentOfExtractFiles": 10.3,
+        "extraPercentOfParse": 14.2
+      }
+    ]
+  },
+  "corpus": [
+    {
+      "repo": "LibreChat",
+      "head": "000349681",
+      "files": 4519,
+      "lines": 1305443,
+      "findings": 18,
+      "byConfidence": {
+        "high": 0,
+        "medium": 6,
+        "low": 12
+      },
+      "byRule": {
+        "js-dangerously-set-html": {
+          "high": 0,
+          "medium": 0,
+          "low": 8
+        },
+        "js-insecure-random": {
+          "high": 0,
+          "medium": 0,
+          "low": 2
+        },
+        "js-child-process-exec": {
+          "high": 0,
+          "medium": 5,
+          "low": 0
+        },
+        "js-weak-hash": {
+          "high": 0,
+          "medium": 0,
+          "low": 2
+        },
+        "js-child-process-shell": {
+          "high": 0,
+          "medium": 1,
+          "low": 0
+        }
+      }
+    },
+    {
+      "repo": "CTFd",
+      "head": "f9fa28b",
+      "files": 483,
+      "lines": 73449,
+      "findings": 6,
+      "byConfidence": {
+        "high": 0,
+        "medium": 3,
+        "low": 3
+      },
+      "byRule": {
+        "py-weak-hash": {
+          "high": 0,
+          "medium": 0,
+          "low": 3
+        },
+        "js-inner-html": {
+          "high": 0,
+          "medium": 1,
+          "low": 0
+        },
+        "js-eval": {
+          "high": 0,
+          "medium": 2,
+          "low": 0
+        }
+      }
+    },
+    {
+      "repo": "redash",
+      "head": "f561a53",
+      "files": 970,
+      "lines": 121513,
+      "findings": 11,
+      "byConfidence": {
+        "high": 0,
+        "medium": 7,
+        "low": 4
+      },
+      "byRule": {
+        "js-insecure-random": {
+          "high": 0,
+          "medium": 0,
+          "low": 2
+        },
+        "py-eval": {
+          "high": 0,
+          "medium": 2,
+          "low": 0
+        },
+        "py-subprocess-shell": {
+          "high": 0,
+          "medium": 1,
+          "low": 0
+        },
+        "py-weak-hash": {
+          "high": 0,
+          "medium": 0,
+          "low": 1
+        },
+        "py-sql-string": {
+          "high": 0,
+          "medium": 1,
+          "low": 0
+        },
+        "js-dangerously-set-html": {
+          "high": 0,
+          "medium": 2,
+          "low": 1
+        },
+        "js-inner-html": {
+          "high": 0,
+          "medium": 1,
+          "low": 0
+        }
+      }
+    },
+    {
+      "repo": "Resume-Matcher",
+      "head": "7719d1b",
+      "files": 243,
+      "lines": 47547,
+      "findings": 1,
+      "byConfidence": {
+        "high": 0,
+        "medium": 0,
+        "low": 1
+      },
+      "byRule": {
+        "js-dangerously-set-html": {
+          "high": 0,
+          "medium": 0,
+          "low": 1
+        }
+      }
+    },
+    {
+      "repo": "agents",
+      "head": "8a00727",
+      "files": 1220,
+      "lines": 107378,
+      "findings": 6,
+      "byConfidence": {
+        "high": 0,
+        "medium": 5,
+        "low": 1
+      },
+      "byRule": {
+        "py-subprocess-shell": {
+          "high": 0,
+          "medium": 2,
+          "low": 0
+        },
+        "py-weak-hash": {
+          "high": 0,
+          "medium": 0,
+          "low": 1
+        },
+        "py-eval": {
+          "high": 0,
+          "medium": 3,
+          "low": 0
+        }
+      }
+    },
+    {
+      "repo": "longcli-bench",
+      "head": "2015f37",
+      "files": 1284,
+      "lines": 343504,
+      "findings": 114,
+      "byConfidence": {
+        "high": 15,
+        "medium": 63,
+        "low": 36
+      },
+      "byRule": {
+        "py-eval": {
+          "high": 0,
+          "medium": 20,
+          "low": 0
+        },
+        "py-insecure-random": {
+          "high": 0,
+          "medium": 0,
+          "low": 2
+        },
+        "py-sql-string": {
+          "high": 0,
+          "medium": 2,
+          "low": 0
+        },
+        "py-weak-hash": {
+          "high": 0,
+          "medium": 0,
+          "low": 33
+        },
+        "py-os-system": {
+          "high": 0,
+          "medium": 10,
+          "low": 0
+        },
+        "py-tls-disabled": {
+          "high": 0,
+          "medium": 3,
+          "low": 0
+        },
+        "py-pickle-load": {
+          "high": 0,
+          "medium": 10,
+          "low": 0
+        },
+        "py-mark-safe": {
+          "high": 0,
+          "medium": 0,
+          "low": 2
+        },
+        "js-inner-html": {
+          "high": 0,
+          "medium": 22,
+          "low": 0
+        },
+        "py-subprocess-shell": {
+          "high": 0,
+          "medium": 10,
+          "low": 0
+        }
+      }
+    }
+  ]
+}

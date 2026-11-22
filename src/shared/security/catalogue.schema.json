@@ -1,0 +1,261 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ombuto.dev/insight/security/catalogue.schema.json",
+  "title": "Insight security rule catalogue (one file per language family)",
+  "description": "Epic 29 §3. A rule file lists the languages it applies to, the request sources and sanitisers for those languages' frameworks, the rules, and the keep/move decisions for overlapping epic 7 smell rules. All rule text is written in our own words; each rule records where its idea came from and that source's licence (epic 29 §10).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["catalogue", "version", "languages", "sources", "sanitisers", "rules"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "catalogue": {
+      "description": "The catalogue id, also each rule's `language` (for example `javascript` covers TS, JS and TSX).",
+      "type": "string",
+      "pattern": "^[a-z_]+$"
+    },
+    "version": {
+      "description": "Bumped on any rule change; part of the extractor version (CDIAG-001).",
+      "type": "integer",
+      "minimum": 1
+    },
+    "languages": {
+      "description": "raw_blob.language ids this file's rules run on.",
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "pattern": "^[a-z_]+$" }
+    },
+    "sources": {
+      "description": "Request sources per framework. An argument that contains one is evidence kind `source`.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/source" }
+    },
+    "sanitisers": {
+      "description": "Calls that clean a value. A sanitiser on the argument's path lowers the finding's confidence by one step.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/sanitiser" }
+    },
+    "rules": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/rule" }
+    },
+    "smellOverlap": {
+      "description": "Decisions for epic 7 smell rules that touch security, so that no construct is reported by both a smell and a security rule.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/smellDecision" }
+    }
+  },
+  "$defs": {
+    "ruleId": {
+      "type": "string",
+      "pattern": "^[a-z]+-[a-z0-9]+(?:-[a-z0-9]+)*$"
+    },
+    "cwe": {
+      "type": "string",
+      "pattern": "^CWE-[0-9]+$"
+    },
+    "regexText": {
+      "description": "A JavaScript regular expression source (no slashes).",
+      "type": "string",
+      "minLength": 1
+    },
+    "rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "language", "title", "cwe", "owasp", "severity", "baseConfidence", "matcher", "message", "fix", "source", "licence"],
+      "properties": {
+        "id": { "$ref": "#/$defs/ruleId" },
+        "language": { "description": "The catalogue id this rule belongs to.", "type": "string", "pattern": "^[a-z_]+$" },
+        "title": { "type": "string", "minLength": 3 },
+        "cwe": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/cwe" } },
+        "owasp": {
+          "description": "OWASP Top 10 (2021) category, A01 to A10.",
+          "type": "string",
+          "enum": ["A01", "A02", "A03", "A04", "A05", "A06", "A07", "A08", "A09", "A10"]
+        },
+        "severity": { "type": "string", "enum": ["low", "medium", "high", "critical"] },
+        "baseConfidence": {
+          "description": "Confidence when there is no argument evidence (pattern-only matches and literal arguments).",
+          "type": "string",
+          "enum": ["low", "medium"]
+        },
+        "matcher": { "$ref": "#/$defs/matcher" },
+        "reachPromotes": {
+          "description": "Whether reach from a production entry point (epic 27) may raise a non-literal match to high confidence. Default true; false for sinks where reach says little about who controls the value (client-side HTML sinks). A same-function request source still makes the match high.",
+          "type": "boolean"
+        },
+        "message": { "description": "What is wrong, in plain words.", "type": "string", "minLength": 10 },
+        "fix": { "description": "What to do instead.", "type": "string", "minLength": 10 },
+        "source": { "description": "Where the idea came from (tool and check, or `original`).", "type": "string", "minLength": 3 },
+        "licence": { "description": "Licence of the source the idea came from.", "type": "string", "enum": ["Apache-2.0", "MIT", "MPL-2.0", "original"] },
+        "notes": { "type": "string" }
+      }
+    },
+    "matcher": {
+      "oneOf": [
+        { "$ref": "#/$defs/callMatcher" },
+        { "$ref": "#/$defs/queryMatcher" },
+        { "$ref": "#/$defs/regexMatcher" }
+      ]
+    },
+    "argumentPredicate": {
+      "description": "Argument kinds the rule reports. `literal`: a constant; `interpolated`: template literal, f-string, `+` concatenation or format call with a non-constant part; `source`: contains a request source; `nonliteral`: anything else.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "enum": ["literal", "nonliteral", "interpolated", "source"] }
+    },
+    "option": {
+      "description": "A keyword argument (Python) or options-object property (JS) and a pattern its value text must match.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "valuePattern": { "$ref": "#/$defs/regexText" }
+      }
+    },
+    "callMatcher": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "callee"],
+      "properties": {
+        "kind": { "const": "call" },
+        "callee": {
+          "description": "Function or method names (the last name of the callee). `*` matches any name.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "receiver": {
+          "description": "Glob patterns for the receiver's text (`res`, `*.db`, `urllib.request`). Omit to allow any receiver.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "module": {
+          "description": "Module names the callee must come from: the receiver is that module (or an alias of it), or a bare callee was imported from it.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "bare": { "description": "The callee is called without a receiver (`eval(x)`).", "type": "boolean" },
+        "globals": {
+          "description": "Callee names that also match as bare calls of a global, with no import (`fetch`), when `module` is set.",
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "argument": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["predicate"],
+          "properties": {
+            "index": { "description": "Zero-based positional argument.", "type": "integer", "minimum": 0 },
+            "keyword": { "description": "Keyword argument (Python) or options property (JS) instead of a position.", "type": "string" },
+            "predicate": { "$ref": "#/$defs/argumentPredicate" },
+            "textPattern": { "description": "The argument's text must also match this pattern (case-insensitive).", "$ref": "#/$defs/regexText" },
+            "unlessTextPattern": { "description": "No match when the argument's text matches this pattern (case-insensitive), for example a URL with a fixed scheme and host.", "$ref": "#/$defs/regexText" },
+            "objectProperties": {
+              "description": "When the argument is an object literal, classify only these properties' values (the strongest wins); no match when none is present.",
+              "type": "array",
+              "minItems": 1,
+              "items": { "type": "string", "minLength": 1 }
+            }
+          }
+        },
+        "requires": { "description": "Every option must be present (and match its value pattern).", "type": "array", "items": { "$ref": "#/$defs/option" } },
+        "excludes": { "description": "No match when any of these options is present (and matches its value pattern).", "type": "array", "items": { "$ref": "#/$defs/option" } },
+        "context": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["namePattern"],
+          "properties": {
+            "namePattern": {
+              "description": "A name around the call (assigned variable, property key, keyword, enclosing function) must match this pattern (case-insensitive).",
+              "$ref": "#/$defs/regexText"
+            }
+          }
+        }
+      }
+    },
+    "queryMatcher": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "query"],
+      "properties": {
+        "kind": { "const": "query" },
+        "query": { "description": "A tree-sitter query; one or more patterns.", "type": "string", "minLength": 3 },
+        "textHint": {
+          "description": "A fast whole-file pre-check: the query only runs on files whose text matches this pattern. It must match every file the query can match.",
+          "$ref": "#/$defs/regexText"
+        },
+        "languages": {
+          "description": "Run only on these languages of the catalogue (a JSX query does not compile for plain TypeScript).",
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "pattern": "^[a-z_]+$" }
+        },
+        "capture": { "description": "Capture whose node is the finding's location (default `hit`).", "type": "string" },
+        "argumentCapture": { "description": "Capture classified as the finding's argument.", "type": "string" },
+        "predicate": { "$ref": "#/$defs/argumentPredicate" }
+      }
+    },
+    "regexMatcher": {
+      "description": "Line-level match, for config files only.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "pattern", "files"],
+      "properties": {
+        "kind": { "const": "regex" },
+        "pattern": { "$ref": "#/$defs/regexText" },
+        "flags": { "type": "string", "pattern": "^[imsu]*$" },
+        "files": {
+          "description": "Path patterns (pathExclusions syntax) of the config files the rule reads.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "framework", "kind"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+        "framework": { "type": "string" },
+        "kind": {
+          "description": "`member`: an expression starting with one of `patterns` (`req.query`). `parameterDefault`: a function parameter whose default is a call to one of `calls` (`Query()`). `routeParameter`: any parameter of a function with a decorator matching `decorator`.",
+          "type": "string",
+          "enum": ["member", "parameterDefault", "routeParameter"]
+        },
+        "patterns": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "calls": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "decorator": { "$ref": "#/$defs/regexText" },
+        "exceptParameters": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "sanitiser": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+        "name": { "description": "Callee text (`shlex.quote`, `escape`); a dotted name also matches through an alias of its first part.", "type": "string", "minLength": 1 },
+        "prefix": { "description": "Also match any callee whose last name, or any variable whose name, starts with `name` (`sanitize` matches `sanitizeHtml` and `sanitizedMessage`).", "type": "boolean" },
+        "cwe": { "description": "Classes it cleans for; omit for all.", "type": "array", "items": { "$ref": "#/$defs/cwe" } }
+      }
+    },
+    "smellDecision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["smell", "decision", "reason"],
+      "properties": {
+        "smell": { "description": "Epic 7 smell rule id (src/worker/transform/smells.js).", "type": "string" },
+        "decision": { "type": "string", "enum": ["keep", "move"] },
+        "securityRule": { "description": "For `move`: the security rule that takes the case over.", "type": "string" },
+        "reason": { "type": "string" }
+      }
+    }
+  }
+}
