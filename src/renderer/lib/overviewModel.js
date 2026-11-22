@@ -4,6 +4,7 @@
 // renders. No DOM, no IPC, no Vue (tests/unit/renderer/overviewModel.test.js).
 import { languageColor, languageLabel } from './codeLanguage.js';
 import { HISTORY_UNAVAILABLE } from './historyModel.js';
+import { parseSecurityRef } from '../../shared/report/securityRef.js';
 
 /** Label for signals the analysis does not produce yet (FR-030). */
 export const NOT_ANALYSED = 'Not analysed';
@@ -211,6 +212,8 @@ export function scoreTooltip(overview) {
  * Package risks open Dependencies searched for the package. Secret risks
  * (epic 9, target kind 'secret', target_ref the finding id) open the
  * Dependencies screen's Secrets tab with that finding selected (`secretSel`).
+ * Security risks (epic 29, target kind 'security_finding') open Files at the
+ * finding's lines; the link carries `lines` for store.openFileAt.
  */
 export function riskLink(risk) {
   const ref = risk?.targetRef ?? null;
@@ -233,6 +236,15 @@ export function riskLink(risk) {
       return { id: 'deps', extra: { depQ: ref } };
     case 'secret':
       return { id: 'deps', extra: { depTab: 'secrets', secretSel: ref } };
+    case 'security_finding': {
+      // Security risks (epic 29, SECF-009, target_ref path:start-end) open
+      // Files at the finding's lines: `lines` tells the view to go through
+      // store.openFileAt (a fresh highlight key per click).
+      const at = parseSecurityRef(ref);
+      const p = at?.path ?? ref;
+      const link = { id: 'file', extra: { fsel: p, sel: p, ftab: 'metrics' } };
+      return at ? { ...link, lines: at } : link;
+    }
     default:
       return { id: 'hotspots', extra: {} };
   }

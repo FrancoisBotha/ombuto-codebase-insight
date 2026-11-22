@@ -39,6 +39,11 @@
 // provider-key rules, high (WARNING level) for entropy-only hits. Risk text
 // carries the stored masked preview only, never the value.
 //
+// Security (SECF-009, epic 29): risks of category 'security' targeting the
+// finding's lines (target_kind 'security_finding', target_ref
+// `path:start-end`): the top high-confidence, unsuppressed rows of
+// metric_security_finding, at the rule's severity. No sub-score.
+//
 // Ownership (OVHS-006, FR-150): the 'ownership' sub-score and the single-owner
 // risks are left out when ctx.ownershipRisks === false (the repo's
 // "single-owner risks" setting, resolved by the stage: 'auto' is off with at
@@ -63,6 +68,8 @@ import {
   structureScore,
 } from '../../shared/report/healthScore.js';
 import { SECRET_RULES, SEVERITY_ENTROPY } from '../../shared/secretRules.js';
+import { loadCatalogues } from '../../shared/security/catalogue.js';
+import { formatSecurityRef } from '../../shared/report/securityRef.js';
 import { churnComplexityScore, compareRankValues, hotspotReason } from '../../shared/history/hotspotMetrics.js';
 import { BAND_CUTOFFS, bandOf } from '../transform/complexityBands.js';
 import { orderNewestFirst } from '../transform/churn.js';
@@ -791,6 +798,78 @@ function secretRisks({ db, commitSha, secretScan }) {
   });
 }
 
+// --- Security risks (category 'security', SECF-009, epic 29) --------------------------
+
+/** Most security risks offered per commit, so other risks still make the list. */
+export const SECURITY_RISK_LIMIT = 5;
+
+/**
+ * Score base for security risks: below secrets (SECRET_RISK_SCORE, a committed
+ * secret ranks first within its severity) and above the other providers.
+ */
+const SECURITY_RISK_SCORE = 500;
+
+let securityRuleTitles = null;
+
+/** Rule title by rule id from the bundled catalogue (loaded once). */
+function securityRuleTitle(ruleId) {
+  securityRuleTitles ??= new Map(loadCatalogues().catalogues.flatMap((c) => c.rules.map((r) => [r.id, r.title])));
+  return securityRuleTitles.get(ruleId) ?? null;
+}
+
+function cweText(json) {
+  try {
+    const list = JSON.parse(json);
+    return Array.isArray(list) ? list.filter((c) => typeof c === 'string').join(', ') : '';
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Security risks: the SECURITY_RISK_LIMIT top high-confidence, unsuppressed
+ * rows of metric_security_finding, most severe first, then most production
+ * entry points reached, then path and line. Severity = the rule's severity.
+ * Targets the finding's lines (target_kind 'security_finding', target_ref
+ * `path:start-end`, src/shared/report/securityRef.js). Title and detail name
+ * the rule, CWE, location and evidence only, never source text (NFR-057).
+ */
+function securityRisks({ db, commitSha }) {
+  const rows = db
+    .prepare(
+      `SELECT path, start_line, end_line, rule_id, cwe, owasp, severity, entry_points_reached, reach
+         FROM metric_security_finding
+        WHERE commit_sha = ? AND confidence = 'high' AND suppressed = 0
+        ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END,
+                 entry_points_reached DESC, path, start_line, rule_id
+        LIMIT ?`,
+    )
+    .all(commitSha, SECURITY_RISK_LIMIT);
+  return rows.map((f, i) => {
+    const where = `${f.path}:${f.start_line}`;
+    const title = securityRuleTitle(f.rule_id) ?? f.rule_id;
+    const tags = [cweText(f.cwe), f.owasp ? `OWASP ${f.owasp}` : ''].filter(Boolean).join(', ');
+    const lines = f.end_line !== f.start_line ? `${where}-${f.end_line}` : where;
+    const reach =
+      f.entry_points_reached > 0
+        ? `reached from ${plural(f.entry_points_reached, 'production entry point')}`
+        : f.reach === 'import'
+          ? 'reached at file level only (import), no entry point call path'
+          : 'no entry point reaches it';
+    return {
+      category: 'security',
+      severity: SEVERITY_SET.has(f.severity) ? f.severity : 'medium',
+      score: SECURITY_RISK_SCORE - i,
+      title: `${title}: ${where}`,
+      detail: `Security rule ${f.rule_id}${tags ? ` (${tags})` : ''} matched at ${lines} with high confidence; ${reach}.`,
+      targetKind: 'security_finding',
+      targetRef: formatSecurityRef({ path: f.path, startLine: f.start_line, endLine: f.end_line }),
+    };
+  });
+}
+
+const SEVERITY_SET = new Set(['critical', 'high', 'medium', 'low']);
+
 /** Risk providers. */
 export const RISK_PROVIDERS = Object.freeze([
   Object.freeze({ id: 'complexity', collect: complexityRisks }),
@@ -803,4 +882,5 @@ export const RISK_PROVIDERS = Object.freeze([
   Object.freeze({ id: 'dependency_deprecated', collect: dependencyDeprecatedRisks }),
   Object.freeze({ id: 'dependency_license', collect: dependencyLicenseRisks }),
   Object.freeze({ id: 'secret', collect: secretRisks }),
+  Object.freeze({ id: 'security', collect: securityRisks }),
 ]);

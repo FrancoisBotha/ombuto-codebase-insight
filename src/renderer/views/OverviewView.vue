@@ -159,11 +159,14 @@ const topHot = computed(() =>
 );
 
 const shownRisks = computed(() => visibleRisks(res.value?.risks, { ownershipOff: ownershipOff.value }));
+// A link with `lines` (security findings) opens Files at those lines.
+const followRisk = (link) =>
+  link.lines ? store.openFileAt(link.lines.path, link.lines.startLine, link.lines.endLine) : store.go(link.id, link.extra);
 const risks = computed(() =>
   shownRisks.value.map((r) => {
     const sev = SEV[r.level] ?? SEV.info;
     const link = riskLink(r);
-    return { key: `${r.rank}-${r.title}`, ...sev, sev: sev.label, title: r.title, detail: r.detail, go: () => store.go(link.id, link.extra) };
+    return { key: `${r.rank}-${r.title}`, ...sev, sev: sev.label, title: r.title, detail: r.detail, go: () => followRisk(link) };
   }),
 );
 const riskSummary = computed(() => riskCounts(shownRisks.value));
@@ -176,7 +179,7 @@ const riskTrend = computed(() => {
   const row = (r, open) => {
     const sev = SEV[r.level] ?? SEV.info;
     const link = riskLink(r);
-    return { key: `${r.rank}-${r.title}`, ...sev, sev: sev.label, title: r.title, detail: r.detail, go: open ? () => store.go(link.id, link.extra) : undefined };
+    return { key: `${r.rank}-${r.title}`, ...sev, sev: sev.label, title: r.title, detail: r.detail, go: open ? () => followRisk(link) : undefined };
   };
   // Resolved risks no longer exist at this commit, so they open nothing.
   return { ...v, added: v.added.map((r) => row(r, true)), resolved: v.resolved.map((r) => row(r, false)) };

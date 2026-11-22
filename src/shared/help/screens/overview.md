@@ -18,13 +18,14 @@ Open **Overview** from **Core Insights**, the first sidebar group, or press ⌘1
 - **Hotspot Map · Churn × Complexity** is a treemap that fills the rest of the row next to the health score. Bigger tiles are bigger files. Colour runs from low to high hotspot score. The tiles are laid out again when you resize the window.
 - **Top Hotspots** lists the files ranked highest by churn and complexity, with the reason each is listed.
 - **Key Risks** lists the risks found at this commit, each with a **CRITICAL**, **WARNING** or **INFO** badge. The counts per level are in the panel header.
+- Security risks in **Key Risks** are the top security findings in the code that have high confidence and are not suppressed. Each names the rule, its CWE and the file and line. They rank with the other risks by severity, after committed secrets of the same severity.
 - **Since Last Snapshot** lists **New risks** and **Resolved** risks compared with the previous analysis. Resolved risks are struck through.
 - **Recent Activity · Last 14 Days** holds an AI summary of the recent commits. It shows the provider, model and commit it was written for.
 
 ## What to do next
 
 - Click a file in **Top Hotspots**, a tile in the **Hotspot Map · Churn × Complexity**, or **Open Hotspots →** on either card, to open **Hotspots**. A tile opens it with that file selected.
-- Click a risk in **Key Risks** or **New risks** to open the screen where it lives, such as **Files**, **Hotspots**, **Code Quality**, **Architecture** or **Dependencies**.
+- Click a risk in **Key Risks** or **New risks** to open the screen where it lives, such as **Files**, **Hotspots**, **Code Quality**, **Architecture** or **Dependencies**. A security risk opens **Files** with the finding's lines highlighted.
 - Click the **Dependencies** sub-score bar to open the **Dependencies** screen, or the **Secrets** bar to open its Secrets tab. Bars with an arrow open a screen.
 - Click **Generate** in **Recent Activity · Last 14 Days** to ask your AI provider for a summary. Use **Regenerate** to replace it. File chips in the summary open **Files**.
 - Click **Share** to open **Share Report**.

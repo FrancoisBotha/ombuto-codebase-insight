@@ -1379,12 +1379,12 @@ CREATE TABLE report_hotspot (
 CREATE TABLE report_risk (
     commit_sha      TEXT NOT NULL REFERENCES report_snapshot(commit_sha) ON DELETE CASCADE,
     rank            INTEGER NOT NULL,
-    category        TEXT NOT NULL,          -- complexity | ownership | structure | quality | dependency | secret
+    category        TEXT NOT NULL,          -- complexity | ownership | structure | quality | dependency | secret | security
     severity        TEXT NOT NULL,          -- low | medium | high | critical
     title           TEXT NOT NULL,
     detail          TEXT NOT NULL,
-    target_kind     TEXT NOT NULL,          -- file | module | package | secret | cycle
-    target_ref      TEXT NOT NULL,          -- path, module path, package@version or row id
+    target_kind     TEXT NOT NULL,          -- file | module | package | secret | cycle | security_finding
+    target_ref      TEXT NOT NULL,          -- path, module path, package@version, row id, or path:start-end (security_finding)
     PRIMARY KEY (commit_sha, rank)
 );
 
