@@ -36,6 +36,14 @@ export function createToolAccessStore({ store } = {}) {
   const getScopes = () => ({ [ALWAYS_ON_TOOL_SCOPE]: true, ...readToggles() });
 
   return {
+    /**
+     * Settings > AI tool access on/off (toolAccess.enabled, TOOLS-004). Off
+     * by default: anything but a stored `true` is off.
+     */
+    isEnabled() {
+      return readAccess().enabled === true;
+    },
+
     /** @returns {{metrics: true, raw: boolean, source: boolean, ai: boolean}} */
     getScopes,
 
