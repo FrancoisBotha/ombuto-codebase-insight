@@ -34,7 +34,11 @@
 //      unresolved counts for local-looking specifiers go out as
 //      `stats.imports` on STAGE_COMPLETED and, when any are unresolved, as the
 //      stage's warning note (src/worker/transform/importEdges.js) — no schema
-//      change (MODST-001, FR-035). With those edges it then fills
+//      change (MODST-001, FR-035). Ruby constant references resolve through
+//      Zeitwerk naming inside detected Rails apps (RAILS-002,
+//      src/worker/transform/imports/rubyConstants.js); their per-app resolved
+//      and unresolved counts go out as `stats.rails` when the commit has a
+//      Rails app. With those edges it then fills
 //      metric_file.has_test: 1 when a test file maps to the source file by
 //      naming convention or imports it, 0 otherwise, NULL for test, non-code,
 //      generated and vendored files (src/worker/transform/testMapping.js,
@@ -503,7 +507,7 @@ export function transformCommit(ctx) {
     kind: r.kind,
     importedNames: parseNames(r.imported_names),
   }));
-  const { edges, resolutions, stats } = resolveImportEdges({
+  const { edges, resolutions, stats, details: importDetails } = resolveImportEdges({
     paths: q.treePaths.pluck().all(commitSha),
     imports,
     readText: (p) => q.textAt.pluck().get(commitSha, p) ?? null,
@@ -850,6 +854,7 @@ export function transformCommit(ctx) {
   });
 
   const result = { rowsWritten: rows, stats: { imports: stats } };
+  if (importDetails?.rails?.length > 0) result.stats.rails = importDetails.rails;
   if (flowStats.entryPoints > 0) result.stats.flowReach = flowStats;
   if (ep.total + entryPoints.user.length > 0) result.stats.entryPoints = ep;
   if (schema.stats.statements > 0) result.stats.sql = schema.stats;

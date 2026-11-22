@@ -17,7 +17,16 @@
 // Besides the aggregated edges, the per-import `resolutions` (one per resolved
 // import and target, with the import's kind and imported names) are returned
 // for the dead-code detector (CQUAL-003), which needs to know *which* names
-// each edge carries and whether the target is taken whole or dynamically.
+// each edge carries and whether the target is taken whole or dynamically. A
+// resolver may return `importedNames` with its result to override the raw
+// import's (the Ruby constant resolver returns null: its raw importedNames are
+// the lexical nesting, not names, RAILS-002).
+//
+// A resolver may also have `summarize(ctx)`, returning an object of
+// language-specific counts that is merged into `details` (Ruby: `rails`, the
+// per-app constant counts, RAILS-002); `details` is left out when no resolver
+// reports anything. The transform stage sends them out as stats next to
+// `imports`.
 import { IMPORT_RESOLVERS } from './imports/index.js';
 
 /**
@@ -28,7 +37,8 @@ import { IMPORT_RESOLVERS } from './imports/index.js';
  * @param {Record<string, {createContext: Function, resolve: Function}>} [args.resolvers]
  * @returns {{edges: Array<{fromPath: string, toPath: string, importCount: number}>,
  *            resolutions: Array<{fromPath: string, toPath: string, kind: string, importedNames: string[]|null, specifier: string}>,
- *            stats: {resolved: number, unresolved: number}}}
+ *            stats: {resolved: number, unresolved: number},
+ *            details?: Record<string, unknown>}}
  */
 export function resolveImportEdges({ paths, imports, readText, resolvers = IMPORT_RESOLVERS }) {
   const pathSet = paths instanceof Set ? paths : new Set(paths);
@@ -51,6 +61,7 @@ export function resolveImportEdges({ paths, imports, readText, resolvers = IMPOR
     const targets = [...new Set(Array.isArray(out?.targets) ? out.targets : [])].filter((t) => pathSet.has(t));
     if (targets.length > 0) resolved++;
     else if (out?.inRepo) unresolved++;
+    const names = out && 'importedNames' in out ? out.importedNames : imp.importedNames;
     for (const to of targets) {
       if (to === imp.path) continue;
       const key = `${imp.path}\0${to}`;
@@ -59,7 +70,7 @@ export function resolveImportEdges({ paths, imports, readText, resolvers = IMPOR
         fromPath: imp.path,
         toPath: to,
         kind: imp.kind,
-        importedNames: Array.isArray(imp.importedNames) ? imp.importedNames : null,
+        importedNames: Array.isArray(names) ? names : null,
         specifier: imp.specifier,
       });
     }
@@ -71,7 +82,13 @@ export function resolveImportEdges({ paths, imports, readText, resolvers = IMPOR
       return { fromPath, toPath, importCount };
     })
     .sort((a, b) => cmp(a.fromPath, b.fromPath) || cmp(a.toPath, b.toPath));
-  return { edges, resolutions, stats: { resolved, unresolved } };
+  const details = {};
+  for (const [resolver, ctx] of contexts) {
+    if (typeof resolver.summarize === 'function') Object.assign(details, resolver.summarize(ctx));
+  }
+  const result = { edges, resolutions, stats: { resolved, unresolved } };
+  if (Object.keys(details).length > 0) result.details = details;
+  return result;
 }
 
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);

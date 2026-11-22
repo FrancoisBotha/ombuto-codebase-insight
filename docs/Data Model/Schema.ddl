@@ -687,7 +687,9 @@ CREATE TABLE metric_ownership (
     PRIMARY KEY (commit_sha, path, author_id)
 );
 
--- Imports resolved to files inside the repo.
+-- Imports resolved to files inside the repo. In detected Rails apps, Ruby
+-- constant references (raw_import kind constant) resolved by Zeitwerk naming
+-- count too (RAILS-002, src/worker/transform/imports/rubyConstants.js).
 CREATE TABLE metric_import_edge (
     commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
     from_path       TEXT NOT NULL,

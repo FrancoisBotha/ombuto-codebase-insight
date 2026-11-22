@@ -22,12 +22,15 @@
 // miss counts as unresolved. The repo root is left out of that test, so a
 // top-level folder (test/, spec/) never turns a gem ('test/unit') in-repo.
 //
-// kind 'constant' rows (constant references, RAILS-001) are never resolved
-// here: they are external (no edge, not counted) for every repo, so a
-// non-Rails Ruby repo's import graph stays require-only (epic 31 §10). Epic
-// 31's Zeitwerk resolver maps them to files inside the Rails app roots of
-// ./railsApps.js.
+// kind 'constant' rows (constant references, RAILS-001) go to the Zeitwerk
+// resolver of ./rubyConstants.js (RAILS-002, epic 31 FR-184): inside the
+// Rails apps ./railsApps.js detects they resolve to the file defining the
+// constant; unresolved ones (gems, stdlib) are external, not unresolved
+// imports, and are counted per app (summarize → `rails`). Outside every Rails
+// app they are external and not counted, so a non-Rails Ruby repo's import
+// graph stays require-only (epic 31 §10).
 import { dirOf, joinPath } from './pathUtils.js';
+import { createRailsConstantContext, railsConstantStats, resolveConstantRef } from './rubyConstants.js';
 
 const NOT_IN_REPO = Object.freeze({ inRepo: false, targets: [] });
 
@@ -83,7 +86,13 @@ export const rubyResolver = Object.freeze({
     for (const r of gemRoots) if (!roots.includes(r)) roots.push(r);
     // Roots that can make an unresolved name in-repo: everything but the repo root.
     const namespaceRoots = roots.filter((r) => r !== '');
-    return { paths, rbDirs, roots, namespaceRoots };
+    const rails = createRailsConstantContext({ paths, readText });
+    return { paths, rbDirs, roots, namespaceRoots, rails };
+  },
+
+  /** Per-app constant counts ({ rails: [{root, resolved, unresolved}] }), or {} without a Rails app. */
+  summarize(ctx) {
+    return ctx.rails.apps.length > 0 ? { rails: railsConstantStats(ctx.rails) } : {};
   },
 
   /**
@@ -94,8 +103,8 @@ export const rubyResolver = Object.freeze({
   resolve(imp, fromPath, ctx) {
     const specifier = String(imp.specifier ?? '').trim();
     const kind = String(imp.kind ?? 'require');
-    // Constant references (RAILS-001) are not file loads: no edge and not counted.
-    if (kind === 'constant') return NOT_IN_REPO;
+    // Constant references (RAILS-001): Zeitwerk naming inside Rails apps only.
+    if (kind === 'constant') return resolveConstantRef(imp, fromPath, ctx.rails);
     if (specifier === '' || specifier.startsWith('/') || specifier.startsWith('~') || /^[A-Za-z]:[\\/]/.test(specifier)) {
       return NOT_IN_REPO;
     }
