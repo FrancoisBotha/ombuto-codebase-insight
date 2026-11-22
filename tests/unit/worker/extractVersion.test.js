@@ -10,7 +10,7 @@ import path from 'node:path';
 import { openInsightDb, repoId } from '../../../src/shared/db/insightDb.js';
 import { WORKER_MSG } from '../../../src/shared/ipcChannels.js';
 import { runPipeline } from '../../../src/worker/stageRunner.js';
-import { EXTRACT_VERSION, EXTRACT_UPGRADE_REASON, storedExtractVersion } from '../../../src/worker/extractVersion.js';
+import { EXTRACT_VERSION, EXTRACTOR_VERSION, EXTRACT_UPGRADE_REASON, storedExtractVersion } from '../../../src/worker/extractVersion.js';
 import { extractVersionChanged, rebuildIfExtractVersionChanged } from '../../../src/worker/exclusionsRebuild.js';
 import { applyRunEvent, emptyRun } from '../../../src/renderer/lib/indexingModel.js';
 
@@ -63,7 +63,7 @@ describe('extractor version (FR-105)', () => {
     expect(storedExtractVersion(db)).toBeNull();
     const { result } = runAndCollect([blobStage()]);
     expect(result.status).toBe('done');
-    expect(storedExtractVersion(db)).toBe(String(EXTRACT_VERSION));
+    expect(storedExtractVersion(db)).toBe(EXTRACTOR_VERSION);
   });
 
   it('does not write extract_version when the run fails', () => {
@@ -74,7 +74,7 @@ describe('extractor version (FR-105)', () => {
 
   it('matching version: no rebuild, earlier rows kept, no reason on RUN_STARTED', () => {
     runAndCollect([blobStage('1'.repeat(40))]);
-    expect(storedExtractVersion(db)).toBe(String(EXTRACT_VERSION));
+    expect(storedExtractVersion(db)).toBe(EXTRACTOR_VERSION);
     expect(extractVersionChanged(db)).toBe(false);
     const { result, started } = runAndCollect([blobStage('2'.repeat(40))]);
     expect(result.status).toBe('done');
@@ -92,7 +92,7 @@ describe('extractor version (FR-105)', () => {
     expect(blobCount()).toBe(1);
     expect(db.prepare('SELECT COUNT(*) AS n FROM pipeline_run').get().n).toBe(1);
     expect(started.rebuildReason).toBe(EXTRACT_UPGRADE_REASON);
-    expect(storedExtractVersion(db)).toBe(String(EXTRACT_VERSION));
+    expect(storedExtractVersion(db)).toBe(EXTRACTOR_VERSION);
     // schema_meta itself survives the rebuild.
     expect(db.prepare("SELECT value FROM schema_meta WHERE key = 'repo_id'").get().value).toBe(repoId(repoPath));
   });

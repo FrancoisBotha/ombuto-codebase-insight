@@ -39,7 +39,7 @@
 // Likewise a run whose stored extractor version (schema_meta extract_version,
 // src/worker/extractVersion.js) differs from EXTRACT_VERSION, or is missing
 // on a database with earlier runs (FR-105); RUN_STARTED then carries
-// `rebuildReason`. A `done` run records EXTRACT_VERSION.
+// `rebuildReason`. A `done` run records EXTRACTOR_VERSION (EXTRACT_VERSION plus the security catalogue version).
 //
 // After a run whose stages all finished (status `done`), the snapshot
 // retention rule runs (src/worker/snapshotRetention.js, FR-088): earlier

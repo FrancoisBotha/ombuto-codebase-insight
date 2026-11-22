@@ -356,6 +356,29 @@ CREATE TABLE raw_status_assignment (
 );
 CREATE INDEX ix_raw_status_assignment_blob ON raw_status_assignment(blob_sha);
 
+-- Security rule matches in a blob (SECF-003, epic 29 FR-174 / FR-177,
+-- NFR-057). Extract files runs the bundled rule catalogue
+-- (src/shared/security/rules/<catalogue>.json, matcher.js) against each
+-- parsed blob: call and query rules for the blob's language, regex rules for
+-- config files by path. One row per match. Locations, rule ids and evidence
+-- kinds only, never source text; the UI reads lines from raw_blob_content.
+-- symbol_id is the innermost raw_symbol of the blob whose lines contain the
+-- match; NULL = top-level code. The catalogue version is part of the
+-- extractor version (src/worker/extractVersion.js), so a rule change
+-- re-matches every blob once.
+CREATE TABLE raw_security_match (
+    id              INTEGER PRIMARY KEY,
+    blob_sha        TEXT NOT NULL REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,
+    rule_id         TEXT NOT NULL,          -- catalogue rule id (`js-child-process-exec`, `py-sql-string`)
+    start_line      INTEGER NOT NULL,       -- 1-based first line of the matched call / node
+    end_line        INTEGER NOT NULL,       -- 1-based last line
+    symbol_id       INTEGER REFERENCES raw_symbol(id) ON DELETE SET NULL,  -- enclosing symbol, NULL = top level
+    arg_kind        TEXT,                   -- literal | nonliteral | interpolated | source; NULL = pattern-only match
+    sanitised       INTEGER NOT NULL DEFAULT 0,  -- 1 = a sanitiser sits on the argument's path
+    suppressed_inline INTEGER NOT NULL DEFAULT 0  -- 1 = `insight-ignore: <rule-id>` on the match's first line or the line above
+);
+CREATE INDEX ix_raw_security_match_blob ON raw_security_match(blob_sha);
+
 -- OpenAPI / Swagger files a blob holds (STAPI-007, epic 20 FR-142, NFR-040;
 -- rules in src/worker/parse/openapi.js). A candidate is a .yml / .yaml blob
 -- with `openapi:` or `swagger:` as a root key (read with the vendored

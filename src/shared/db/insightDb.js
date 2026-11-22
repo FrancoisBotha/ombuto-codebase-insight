@@ -44,8 +44,9 @@ import Database from 'better-sqlite3';
  * 29: metric_flow_entry_file, metric_flow_file, metric_flow_input (FLOW-003).
  * 30: pipeline_run.stage_switches (PIPE-004). Migrated in place from 29 (MIGRATIONS below).
  * 31: raw_route_skip, metric_rails_app (RAILS-003). Migrated in place from 30.
+ * 32: raw_security_match (SECF-003). Migrated in place from 31, from the statements in Schema.ddl.
  */
-export const SCHEMA_VERSION = 31;
+export const SCHEMA_VERSION = 32;
 
 /**
  * In-place migrations, keyed by the version they upgrade from. A writable
@@ -80,15 +81,46 @@ const MIGRATIONS = Object.freeze({
           unresolved_constant_count INTEGER NOT NULL,
           PRIMARY KEY (commit_sha, app_root)
       );`),
+  // SECF-003: a new blob-keyed table. Its rows come from Extract files, and the
+  // extractor version changed with it, so the next run re-parses every blob.
+  31: (db, { ddl }) => createFromDdl(db, ddl, 'raw_security_match', ['ix_raw_security_match_blob']),
 });
 
+/**
+ * The `CREATE TABLE <name> (...);` or `CREATE INDEX <name> ...;` statement
+ * from Schema.ddl, verbatim, so a migration never hand-copies DDL.
+ */
+export function ddlStatement(ddl, kind, name) {
+  // A table ends at the `);` line (column comments may hold `;`); an index is one line.
+  const re = kind === 'TABLE'
+    ? new RegExp(`^CREATE TABLE ${name} \\([\\s\\S]*?^\\);`, 'm')
+    : new RegExp(`^CREATE (?:UNIQUE )?INDEX ${name}\\b[^;\\n]*;`, 'm');
+  const m = re.exec(ddl);
+  if (!m) throw new Error(`insightDb: Schema.ddl has no ${kind} ${name}`);
+  return m[0];
+}
+
+/** Creates a table and its indexes from Schema.ddl unless the table already exists. */
+function createFromDdl(db, ddl, table, indexes = []) {
+  if (db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?").get(table)) return;
+  db.exec(ddlStatement(ddl, 'TABLE', table));
+  for (const ix of indexes) db.exec(ddlStatement(ddl, 'INDEX', ix));
+}
+
 /** Applies MIGRATIONS from `fromVersion` up; false when there is no in-place path. */
-function migrateInPlace(db, fromVersion) {
+function migrateInPlace(db, fromVersion, ddlPath) {
   let v = Number(fromVersion);
   if (!Number.isInteger(v) || v >= SCHEMA_VERSION) return false;
   for (let s = v; s < SCHEMA_VERSION; s++) if (typeof MIGRATIONS[s] !== 'function') return false;
+  let ddl = null;
+  const env = {
+    get ddl() {
+      if (ddl === null) ddl = fs.readFileSync(ddlPath, 'utf8');
+      return ddl;
+    },
+  };
   db.transaction(() => {
-    for (; v < SCHEMA_VERSION; v++) MIGRATIONS[v](db);
+    for (; v < SCHEMA_VERSION; v++) MIGRATIONS[v](db, env);
     db.prepare("UPDATE schema_meta SET value = ? WHERE key = 'schema_version'").run(String(SCHEMA_VERSION));
   })();
   return true;
@@ -270,7 +302,7 @@ export function openInsightDb(repoPath, options = {}) {
     const meta = readMeta(db);
     if (meta === null) {
       createSchema(db, { id, repoRoot, ddlPath });
-    } else if (meta.schema_version !== String(SCHEMA_VERSION) && !migrateInPlace(db, meta.schema_version)) {
+    } else if (meta.schema_version !== String(SCHEMA_VERSION) && !migrateInPlace(db, meta.schema_version, ddlPath)) {
       // insight.db holds only data derived from git, so an out-of-date file
       // with no in-place migration is discarded and rebuilt (OPINV-010).
       const found = meta.schema_version ?? 'none';

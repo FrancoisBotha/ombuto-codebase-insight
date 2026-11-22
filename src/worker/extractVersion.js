@@ -1,5 +1,11 @@
 // Extractor version (epic 17 FR-105, Architecture §3).
 //
+// What is stored is EXTRACTOR_VERSION: EXTRACT_VERSION plus the security rule
+// catalogue version (src/shared/security/catalogue.js, SECF-003), e.g.
+// `22+security:javascript@1+python@1:3f9c0a1b2c3d`. Extract files writes
+// raw_security_match from the catalogue, so any rule change (even one nobody
+// gave a new `version`) changes the stored value and re-matches every blob.
+//
 // Extraction is incremental: parsed rows are keyed by blob SHA and reused, so
 // an extractor that starts recording new facts would never see blobs it
 // already parsed. EXTRACT_VERSION is the one place that says what the
@@ -50,9 +56,28 @@
 // 22 = Rails routes (framework rails) in raw_route for the config/routes.rb of
 //      detected Rails app roots, and skipped dynamic routes in raw_route_skip
 //      (RAILS-003).
+// 23 = security rule matches in raw_security_match, and the catalogue version
+//      in the stored extractor version (SECF-003).
+import { loadCatalogues } from '../shared/security/catalogue.js';
 
 /** Version of what the extract stages write. Bump to force a full re-parse. */
-export const EXTRACT_VERSION = 22;
+export const EXTRACT_VERSION = 23;
+
+/** Version of the bundled security rule catalogue (every rule file's content). */
+export const SECURITY_CATALOGUE_VERSION = loadCatalogues().version;
+
+/**
+ * The stored extractor version for a given catalogue version.
+ *
+ * @param {string} catalogueVersion  from catalogue.js loadCatalogues().version
+ * @returns {string}
+ */
+export function extractorVersion(catalogueVersion = SECURITY_CATALOGUE_VERSION) {
+  return `${EXTRACT_VERSION}+security:${catalogueVersion}`;
+}
+
+/** What schema_meta `extract_version` must hold for blob rows to be reused. */
+export const EXTRACTOR_VERSION = extractorVersion(SECURITY_CATALOGUE_VERSION);
 
 /** schema_meta key holding the version the database was last analysed with. */
 export const EXTRACT_VERSION_KEY = 'extract_version';
@@ -73,12 +98,12 @@ export function storedExtractVersion(db) {
 }
 
 /**
- * Records EXTRACT_VERSION in schema_meta (after a successful analysis).
+ * Records EXTRACTOR_VERSION in schema_meta (after a successful analysis).
  *
  * @param {import('better-sqlite3').Database} db
  */
 export function recordExtractVersion(db) {
   db.prepare(
     'INSERT INTO schema_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
-  ).run(EXTRACT_VERSION_KEY, String(EXTRACT_VERSION));
+  ).run(EXTRACT_VERSION_KEY, EXTRACTOR_VERSION);
 }

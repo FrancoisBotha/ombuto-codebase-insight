@@ -332,6 +332,31 @@ describe('Schema.ddl', () => {
     expect(fks).toEqual(['raw_blob']);
   });
 
+  it('has raw_security_match keyed by blob with a nullable enclosing symbol and no source text (SECF-003, NFR-057)', () => {
+    const cols = db.prepare('PRAGMA table_info(raw_security_match)').all();
+    expect(cols.map((c) => c.name)).toEqual([
+      'id',
+      'blob_sha',
+      'rule_id',
+      'start_line',
+      'end_line',
+      'symbol_id',
+      'arg_kind',
+      'sanitised',
+      'suppressed_inline',
+    ]);
+    const c = Object.fromEntries(cols.map((x) => [x.name, x]));
+    expect(c.symbol_id.notnull).toBe(0);
+    expect(c.arg_kind.notnull).toBe(0); // NULL = pattern-only match
+    for (const n of ['blob_sha', 'rule_id', 'start_line', 'end_line', 'sanitised', 'suppressed_inline']) expect(c[n].notnull, n).toBe(1);
+    const fks = db.prepare('PRAGMA foreign_key_list(raw_security_match)').all();
+    expect(Object.fromEntries(fks.map((f) => [f.from, f.table]))).toEqual({ blob_sha: 'raw_blob', symbol_id: 'raw_symbol' });
+    expect(fks.find((f) => f.from === 'symbol_id').on_delete).toBe('SET NULL');
+    const idx = db.prepare('PRAGMA index_list(raw_security_match)').all().map((i) => i.name);
+    expect(idx).toContain('ix_raw_security_match_blob');
+    expect(db.prepare('PRAGMA index_info(ix_raw_security_match_blob)').all().map((i) => i.name)).toEqual(['blob_sha']);
+  });
+
   it('has metric_state_machine and metric_state_transition keyed by commit with an inferred flag (STAPI-003)', () => {
     const colsOf = (t) => db.prepare(`PRAGMA table_info(${t})`).all();
     const fksOf = (t) => db.prepare(`PRAGMA foreign_key_list(${t})`).all().map((f) => f.table).sort();

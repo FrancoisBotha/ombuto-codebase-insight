@@ -86,12 +86,23 @@
 //      that fails to parse as unparsed; neither is fatal. Generated or not,
 //      like SQL; Transform leaves generated and vendored paths out
 //      (STAPI-007, FR-142, NFR-040);
+//   4d. runs the security rule catalogue (src/shared/security/, epic 29) over
+//      each text, non-generated blob and writes raw_security_match: rule id,
+//      start / end line, the innermost enclosing raw_symbol (NULL at top
+//      level), the argument's evidence kind, a sanitised flag and the inline
+//      `insight-ignore: <rule-id>` suppression flag. Call and query rules run
+//      only on blobs that parsed cleanly (status `parsed`), for the catalogue
+//      that claims the blob's language; regex rules run on config files by
+//      path whatever the parse status. No source text is stored (NFR-057).
+//      The catalogue version is part of the extractor version
+//      (src/worker/extractVersion.js), so a rule change re-matches every blob
+//      once (SECF-003, FR-174, FR-177);
 //   5. writes one raw_tree_entry row per path → blob.
 //
 // Incremental extraction (epic 14 FR-087, TREND-001): a blob whose sha is
 // already in raw_blob is neither read with cat-file nor parsed again. Its
 // content is immutable, so its raw_blob, raw_blob_content, raw_symbol,
-// raw_function, raw_type_ref, raw_call, raw_route, raw_entry_point, raw_state_machine, raw_state_transition, raw_status_assignment, raw_import, raw_fingerprint, raw_todo, raw_sql_statement,
+// raw_function, raw_type_ref, raw_call, raw_route, raw_entry_point, raw_state_machine, raw_state_transition, raw_status_assignment, raw_security_match, raw_import, raw_fingerprint, raw_todo, raw_sql_statement,
 // raw_infra_node, raw_infra_link, raw_openapi_file and raw_openapi_operation rows still hold; the
 // new commit reuses them through its raw_tree_entry rows, and they count
 // towards rows_written exactly as a fresh parse would, so the figure matches a
@@ -131,6 +142,48 @@ import { extractInfra } from '../parse/infra.js';
 import { OPENAPI_MAX_BYTES, extractOpenApi } from '../parse/openapi.js';
 import { extractPackageJsonEntryPoints, extractGemspecEntryPoints } from '../parse/entryPoints/index.js';
 import { detectRailsApps } from '../transform/imports/railsApps.js';
+import { loadCatalogues } from '../../shared/security/catalogue.js';
+import { compileCatalogue, matchFile as defaultMatchFile } from '../../shared/security/matcher.js';
+
+/** The bundled rule catalogues, loaded once per worker. */
+let bundledCatalogues = null;
+
+/** Compiled bundled catalogues per grammar registry (tree-sitter queries belong to its languages). */
+const compiledByGrammars = new WeakMap();
+
+function compiledCatalogues(grammars, catalogues) {
+  if (catalogues) return catalogues.map((c) => compileCatalogue(c, grammars));
+  let compiled = compiledByGrammars.get(grammars);
+  if (!compiled) {
+    bundledCatalogues ??= loadCatalogues().catalogues;
+    compiled = bundledCatalogues.map((c) => compileCatalogue(c, grammars));
+    compiledByGrammars.set(grammars, compiled);
+  }
+  return compiled;
+}
+
+/**
+ * The innermost symbol whose lines contain [startLine, endLine] (the later,
+ * nested one on a tie), as an index into `symbols`, or null.
+ *
+ * @param {Array<{startLine: number, endLine: number}>} symbols
+ * @param {number} startLine
+ * @param {number} endLine
+ * @returns {number|null}
+ */
+export function enclosingSymbolIndex(symbols, startLine, endLine) {
+  let best = null;
+  let bestSpan = Infinity;
+  symbols.forEach((s, i) => {
+    if (s.startLine > startLine || s.endLine < endLine) return;
+    const span = s.endLine - s.startLine;
+    if (span <= bestSpan) {
+      best = i;
+      bestSpan = span;
+    }
+  });
+  return best;
+}
 
 const RUBY_SHEBANG = /^#!.*\bruby\b/;
 
@@ -293,7 +346,7 @@ function parseBlob(
 /**
  * Runs the Extract files stage for `ctx.commitSha` inside the transaction the
  * stage runner opened. Returns the number of rows written (tree entries +
- * blobs + content rows + symbols + functions + type references + call sites + routes + entry points + state machines and transitions + status assignments + imports + fingerprints +
+ * blobs + content rows + symbols + functions + type references + call sites + routes + entry points + state machines and transitions + status assignments + security matches + imports + fingerprints +
  * todos + SQL statements + infrastructure nodes and links + OpenAPI files and operations; fingerprint and TODO rows kept from an earlier run count too, so the
  * figure is stable across re-runs).
  *
@@ -304,7 +357,10 @@ function parseBlob(
  *          grammars?: import('../parse/grammarLoader.js').GrammarRegistry,
  *          extractors?: Record<string, object>,
  *          importExtractors?: Record<string, (root: object) => Array<object>>,
- *          openApiMaxBytes?: number}} [deps]
+ *          openApiMaxBytes?: number, securityCatalogues?: object[],
+ *          matchFile?: typeof defaultMatchFile}} [deps]
+ *   `securityCatalogues`: parsed rule catalogues (default: the bundled ones);
+ *   `matchFile`: the security matcher (tests wrap it to see which blobs run).
  * @returns {number}
  */
 export function runExtractFiles(ctx, deps = {}) {
@@ -319,6 +375,8 @@ export function runExtractFiles(ctx, deps = {}) {
     extractors: deps.extractors ?? EXTRACTORS,
     importExtractors: deps.importExtractors ?? IMPORT_EXTRACTORS,
   };
+  const matchFile = deps.matchFile ?? defaultMatchFile;
+  let security = null; // compiled on the first blob that needs it
   if (!SHA_RE.test(commitSha)) throw new Error(`extract_files: commitSha must be a full object sha (got ${commitSha})`);
 
   const q = {
@@ -420,6 +478,11 @@ export function runExtractFiles(ctx, deps = {}) {
     insertOpenApiOperation: db.prepare(`
       INSERT INTO raw_openapi_operation (blob_sha, method, path, operation_id, line)
       VALUES (@blobSha, @method, @path, @operationId, @line)`),
+    // Security matches are replaced wholesale per blob.
+    deleteSecurityMatches: db.prepare('DELETE FROM raw_security_match WHERE blob_sha = ?'),
+    insertSecurityMatch: db.prepare(`
+      INSERT INTO raw_security_match (blob_sha, rule_id, start_line, end_line, symbol_id, arg_kind, sanitised, suppressed_inline)
+      VALUES (@blobSha, @ruleId, @startLine, @endLine, @symbolId, @argKind, @sanitised, @suppressedInline)`),
     // Incremental extraction: a known blob's stored rows, counted as a fresh parse would write them.
     storedRows: db.prepare(`
       SELECT 1
@@ -434,6 +497,7 @@ export function runExtractFiles(ctx, deps = {}) {
         + (SELECT count(*) FROM raw_state_machine WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_state_transition WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_status_assignment WHERE blob_sha = @sha)
+        + (SELECT count(*) FROM raw_security_match WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_import WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_fingerprint WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_todo WHERE blob_sha = @sha)
@@ -608,6 +672,54 @@ export function runExtractFiles(ctx, deps = {}) {
     return assignments.length;
   };
 
+  /**
+   * Writes a blob's security matches (the caller has deleted its old ones) and
+   * returns the row count. `symbolIds` are the raw_symbol ids writeSymbols
+   * gave `parsed.symbols`, index for index.
+   */
+  const writeSecurityMatches = (blob, { text, language, isBinary, isGenerated: isGen, parsed, symbolIds }) => {
+    if (isBinary || isGen || text === null) return 0;
+    security ??= compiledCatalogues(parseDeps.grammars, deps.securityCatalogues);
+    // Call and query rules need a clean tree; regex rules (config files) only the path.
+    const matchLanguage = parsed.status === 'parsed' ? language : null;
+    let n = 0;
+    for (const catalogue of security) {
+      const runsHere = matchLanguage !== null && catalogue.languages.has(matchLanguage);
+      const regexPath = catalogue.regexRules.length
+        ? blob.paths.find((p) => catalogue.regexRules.some((r) => r.matcher.files(p)))
+        : undefined;
+      if (!runsHere && regexPath === undefined) continue;
+      let rows;
+      try {
+        rows = matchFile({
+          catalogue,
+          language: runsHere ? matchLanguage : null,
+          path: regexPath ?? blob.paths[0],
+          text,
+          grammars: parseDeps.grammars,
+        });
+      } catch {
+        // A blob the matcher chokes on gets no matches; it never stops the stage (NFR-007).
+        continue;
+      }
+      for (const m of rows) {
+        const idx = enclosingSymbolIndex(parsed.symbols, m.start_line, m.end_line);
+        q.insertSecurityMatch.run({
+          blobSha: blob.sha,
+          ruleId: m.rule_id,
+          startLine: m.start_line,
+          endLine: m.end_line,
+          symbolId: idx === null ? null : symbolIds[idx] ?? null,
+          argKind: m.arg_kind,
+          sanitised: m.sanitised,
+          suppressedInline: m.suppressed_inline,
+        });
+        n++;
+      }
+    }
+    return n;
+  };
+
   /** Writes a blob's imports in document order and returns the row count. */
   const writeImports = (blobSha, imports) => {
     q.deleteImports.run(blobSha);
@@ -626,15 +738,15 @@ export function runExtractFiles(ctx, deps = {}) {
   /**
    * Writes a blob's symbols (parents before children), their type references
    * and call sites, and the blob's routes and entry points (whose handler
-   * symbol index points into `symbols`), and returns the row count.
+   * symbol index points into `symbols`), and returns the row count. The new
+   * symbol ids are pushed onto `ids`, index for index with `symbols`.
    */
-  const writeSymbols = (blobSha, symbols, routes = [], entryPoints = []) => {
+  const writeSymbols = (blobSha, symbols, routes = [], entryPoints = [], ids = []) => {
     q.deleteEntryPoints.run(blobSha);
     q.deleteRoutes.run(blobSha);
     q.deleteCalls.run(blobSha);
     q.deleteTypeRefs.run(blobSha);
     q.deleteSymbols.run(blobSha);
-    const ids = [];
     let n = 0;
     for (const s of symbols) {
       const parentId = s.parentIndex === null ? null : ids[s.parentIndex];
@@ -801,8 +913,12 @@ export function runExtractFiles(ctx, deps = {}) {
         ? []
         : [...extractPackageJsonEntryPoints({ text, paths: b.paths }), ...extractGemspecEntryPoints({ text, paths: b.paths })];
       const entryPoints = [...(parsed.entryPoints ?? []), ...packageEntries];
-      rows += writeSymbols(b.sha, parsed.symbols, parsed.routes ?? [], entryPoints);
+      // Old matches go first: their symbol_id points at the symbols replaced next.
+      q.deleteSecurityMatches.run(b.sha);
+      const symbolIds = [];
+      rows += writeSymbols(b.sha, parsed.symbols, parsed.routes ?? [], entryPoints, symbolIds);
       rows += writeRouteSkips(b.sha, parsed.routeSkips ?? []);
+      rows += writeSecurityMatches(b, { text, language, isBinary, isGenerated: isGen, parsed, symbolIds });
       rows += writeStateMachines(b.sha, parsed.stateMachines ?? []);
       rows += writeStatusAssignments(b.sha, parsed.statusAssignments ?? []);
       rows += writeImports(b.sha, parsed.imports ?? []);
