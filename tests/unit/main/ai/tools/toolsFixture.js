@@ -1,0 +1,176 @@
+// Test helper (not a test): the fixture insight.db the Insight tools tests
+// run against (TOOLS-001). Built in a temp userData folder with the queries'
+// seeding helpers and the real Transform and Load reporting stages, then the
+// writer is closed so the tools open it through openToolsDb only.
+//
+// Two analysed commits: COMMIT_B first (small, no history), then COMMIT_A,
+// the latest analysed snapshot (history, blame, report, flow reach, a
+// dependency and a secret finding).
+import {
+  makeTempDb,
+  seedCommit,
+  seedHistory,
+  seedSymbol,
+  seedBlame,
+  seedMetrics,
+  seedReport,
+  fakeBlobSha,
+  COMMIT_A,
+  COMMIT_B,
+} from '../../queries/seedInsightDb.js';
+
+export { COMMIT_A, COMMIT_B };
+
+const DAY = 86_400;
+const T = 1_700_000_000;
+const H1 = '1'.repeat(40);
+const H2 = '2'.repeat(40);
+const H3 = '3'.repeat(40);
+
+/** The full secret in src/config.js. No tool result may contain it. */
+export const SECRET_VALUE = 'AKIAIOSFODNN7EXAMPLEKEY';
+export const SECRET_MASKED = 'AKIA***************KEY';
+
+const FILES_A = [
+  { path: 'src/app.js', lines: 10 },
+  { path: 'src/b.js', lines: 5 },
+  { path: 'src/c.js', lines: 3 },
+  { path: 'src/config.js', content: `export const key = '${SECRET_VALUE}';\n` },
+  { path: 'lib/util.js', lines: 4 },
+  { path: 'README.md', lines: 4 },
+];
+
+const FILES_B = [
+  { path: 'src/app.js', lines: 8 },
+  { path: 'README.md', lines: 2 },
+];
+
+const HTTP = 'http_route:src/app.js#list GET /items';
+const MAIN = 'main:src/app.js#<module>';
+const CLI = 'cli_command:lib/util.js:1';
+
+// [entry_id, kind, rule, label, path, line, source, reach_files]
+const ENTRIES = [
+  [HTTP, 'http_route', 'express', 'GET /items', 'src/app.js', 3, 'raw_route', 3],
+  [MAIN, 'main', 'package_json_main', 'src/app.js', 'src/app.js', 1, 'raw_entry_point', 3],
+  [CLI, 'cli_command', 'commander', 'util run', 'lib/util.js', 1, 'raw_entry_point', 1],
+];
+
+// [entry_id, path, level, strong, dominated_files]: b.js dominates c.js for both production entry points.
+const ENTRY_FILES = [
+  [HTTP, 'src/app.js', 'call', 1, 2],
+  [HTTP, 'src/b.js', 'call', 1, 1],
+  [HTTP, 'src/c.js', 'call', 1, 0],
+  [MAIN, 'src/app.js', 'call', 1, 2],
+  [MAIN, 'src/b.js', 'call', 1, 1],
+  [MAIN, 'src/c.js', 'call', 1, 0],
+  [CLI, 'lib/util.js', 'import', 1, 0],
+];
+
+// [path, reach_prod, reach_prod_weak, reach_test, chokepoint_count, by_kind, approximate]
+const FLOW_FILES = [
+  ['src/app.js', 2, 2, 0, 0, '{"http_route":1,"main":1}', 0],
+  ['src/b.js', 2, 2, 0, 2, '{"http_route":1,"main":1}', 0],
+  ['src/c.js', 2, 2, 0, 0, '{"http_route":1,"main":1}', 0],
+  ['lib/util.js', 1, 1, 0, 0, '{"cli_command":1}', 1],
+];
+
+function seedFlow(db, commitSha) {
+  for (const t of ['metric_flow_entry_file', 'metric_flow_file', 'metric_flow_input', 'metric_entry_point_cap', 'metric_entry_point_user', 'metric_entry_point']) {
+    db.prepare(`DELETE FROM ${t} WHERE commit_sha = ?`).run(commitSha);
+  }
+  const ep = db.prepare(
+    `INSERT INTO metric_entry_point (commit_sha, entry_id, kind, rule, label, path, line, symbol_id, source, reach_files)
+     VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`,
+  );
+  for (const e of ENTRIES) ep.run(commitSha, ...e);
+  const ef = db.prepare(
+    'INSERT INTO metric_flow_entry_file (commit_sha, entry_id, path, level, strong, dominated_files) VALUES (?, ?, ?, ?, ?, ?)',
+  );
+  for (const r of ENTRY_FILES) ef.run(commitSha, ...r);
+  const ff = db.prepare(
+    `INSERT INTO metric_flow_file (commit_sha, path, reach_prod, reach_prod_weak, reach_test, chokepoint_count, by_kind, approximate)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  for (const r of FLOW_FILES) ff.run(commitSha, ...r);
+}
+
+function seedDependencies(db, commitSha) {
+  const dep = db.prepare(
+    `INSERT INTO metric_dependency (commit_sha, lockfile_path, ecosystem, package, version, is_direct, is_dev, check_status,
+       latest_version, is_outdated, major_behind, is_deprecated, license, license_flag, advisory_count, max_severity)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  dep.run(commitSha, 'package-lock.json', 'npm', 'lodash', '4.17.20', 1, 0, 'checked', '4.17.21', 1, 0, 0, 'MIT', null, 1, 'high');
+  dep.run(commitSha, 'package-lock.json', 'npm', 'left-pad', '1.3.0', 0, 1, 'checked', '1.3.0', 0, 0, 1, 'WTFPL', null, 0, null);
+  dep.run(commitSha, 'package-lock.json', 'npm', 'react', '17.0.2', 1, 0, 'checked', '18.2.0', 1, 1, 0, 'MIT', null, 0, null);
+}
+
+function seedSecrets(db, commitSha) {
+  db.prepare(
+    `INSERT INTO metric_secret_finding (commit_sha, path, line, rule_id, masked_preview, entropy, first_seen_sha)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  ).run(commitSha, 'src/config.js', 1, 'aws-access-key', SECRET_MASKED, 4.2, H1);
+}
+
+/**
+ * Builds the fixture insight.db and closes the writer. Returns the repo and
+ * userData paths (for openToolsDb) and a cleanup function.
+ */
+export async function buildToolsFixture() {
+  const t = makeTempDb();
+  const { db } = t;
+
+  // Older snapshot first, so COMMIT_A is the latest analysed one.
+  const b = seedCommit(db, { commitSha: COMMIT_B, committedAt: T - 300 * DAY, analysedAt: T - 50, files: FILES_B });
+  seedSymbol(db, { blobSha: fakeBlobSha(`${COMMIT_B}:src/app.js`), kind: 'function', name: 'old', fn: { decisionPoints: 3 } });
+  await seedMetrics(db, COMMIT_B, { runId: b.runId });
+  await seedReport(db, COMMIT_B);
+
+  const { runId } = seedCommit(db, {
+    commitSha: COMMIT_A,
+    committedAt: T,
+    analysedAt: T + 100,
+    files: FILES_A,
+    stages: { extract_history: { status: 'done' }, load_reporting: { status: 'done' } },
+  });
+  const blob = (p) => fakeBlobSha(`${COMMIT_A}:${p}`);
+  seedSymbol(db, { blobSha: blob('src/app.js'), kind: 'function', name: 'easy', fn: { decisionPoints: 0 } });
+  seedSymbol(db, { blobSha: blob('src/app.js'), kind: 'function', name: 'hard', startLine: 3, fn: { decisionPoints: 25 } });
+  seedSymbol(db, { blobSha: blob('src/b.js'), kind: 'function', name: 'tiny', fn: { decisionPoints: 1 } });
+  seedSymbol(db, { blobSha: blob('lib/util.js'), kind: 'function', name: 'run', isExported: true, fn: { decisionPoints: 2 } });
+  seedHistory(db, [
+    {
+      sha: H1,
+      committedAt: T - 200 * DAY,
+      author: 'Ann',
+      subject: 'add',
+      files: [
+        { path: 'src/app.js', changeType: 'A', added: 10 },
+        { path: 'src/b.js', changeType: 'A', added: 5 },
+        { path: 'src/c.js', changeType: 'A', added: 3 },
+        { path: 'src/config.js', changeType: 'A', added: 1 },
+        { path: 'lib/util.js', changeType: 'A', added: 4 },
+        { path: 'README.md', changeType: 'A', added: 4 },
+      ],
+    },
+    { sha: H2, parents: [H1], committedAt: T - 100 * DAY, author: 'Cy', subject: 'fix: docs', files: [{ path: 'README.md', added: 1 }] },
+    { sha: H3, parents: [H2], committedAt: T - 30 * DAY, author: 'Bob', subject: 'fix: edit', files: [{ path: 'src/app.js', added: 4 }, { path: 'src/b.js', added: 1 }] },
+    { sha: COMMIT_A, parents: [H3], committedAt: T, author: 'Ann', subject: 'edit', files: [{ path: 'src/app.js', added: 1 }] },
+  ]);
+  seedBlame(db, COMMIT_A, 'src/app.js', [
+    { start: 1, count: 6, sha: H1 },
+    { start: 7, count: 4, sha: H3 },
+  ]);
+  seedBlame(db, COMMIT_A, 'src/b.js', [{ start: 1, count: 5, sha: H1 }]);
+  seedBlame(db, COMMIT_A, 'README.md', [{ start: 1, count: 4, sha: H2 }]);
+  db.prepare("INSERT INTO raw_todo (blob_sha, line, tag, text) VALUES (?, 2, 'TODO', 'split this')").run(blob('src/app.js'));
+  await seedMetrics(db, COMMIT_A, { runId });
+  await seedReport(db, COMMIT_A);
+  seedFlow(db, COMMIT_A);
+  seedDependencies(db, COMMIT_A);
+  seedSecrets(db, COMMIT_A);
+
+  db.close();
+  return { repoPath: t.repoPath, userDataPath: t.userDataPath, cleanup: t.cleanup };
+}
