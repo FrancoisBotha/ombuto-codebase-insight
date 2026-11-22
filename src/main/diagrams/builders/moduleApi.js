@@ -28,6 +28,15 @@
 // import and uses every exported symbol of the file. Imports from inside the
 // module are not consumers.
 //
+// Ruby (RUBY-005). Ruby has no export keyword and nests a gem's classes in
+// its namespace module, so the API lists every Ruby class and module of the
+// module's files (nested ones too, `class << self` left out), labelled by
+// qualified name (`Shop::Item`). A class reopened in several files is one row
+// (the first definition by path and line). Its type column (row.type) is its
+// heritage from raw_type_ref and its attr_* fields over every definition:
+// '< Base; mixin Priceable, Comparable; attr name, note' (null when it has
+// none), cut to SIGNATURE_MAX characters.
+//
 // Diagram (an Epic 17 box model): box 'api:<module>' with one row per symbol
 // and box 'consumer:<module>' per consumer with one 'uses' row per symbol it
 // uses (opening the first consumer file that imports it), an 'imports' edge
@@ -37,7 +46,7 @@
 // Cards: one per module with exported symbols, ordered by module path.
 import { moduleOf } from '../../../worker/transform/modules.js';
 import { note, plural, sourceAt, compareStrings } from '../../../shared/diagrams/diagramModel.js';
-import { API_SYMBOL_KINDS, shortSignature, signatureTail, isCallableKind } from '../../../shared/diagrams/moduleApiModel.js';
+import { API_SYMBOL_KINDS, SIGNATURE_MAX, clipText, shortSignature, signatureTail, isCallableKind } from '../../../shared/diagrams/moduleApiModel.js';
 
 /** Lines after the definition line searched for the parameter list. */
 export const PARAM_SCAN_LINES = 30;
@@ -93,27 +102,67 @@ export function paramText(content, line, name) {
   return null;
 }
 
-/** Every exported top-level symbol of the commit, grouped by module: Map<module, symbol[]>. */
+/**
+ * Every exported top-level symbol of the commit (and every Ruby class and
+ * module, once per qualified name and module), grouped by module:
+ * Map<module, symbol[]>. A Ruby row carries `rubyIds`, the symbol ids of all
+ * its definitions in the module.
+ */
 function loadExports(ctx) {
   const rows = ctx.db
     .prepare(
-      `SELECT s.id, s.kind, s.name, s.start_line, s.type_text, t.path, t.blob_sha, b.is_generated
+      `SELECT s.id, s.kind, s.name, s.qualified_name, s.start_line, s.type_text, t.path, t.blob_sha, b.is_generated, b.language
          FROM raw_tree_entry t
          JOIN raw_blob b ON b.blob_sha = t.blob_sha
          JOIN raw_symbol s ON s.blob_sha = t.blob_sha
-        WHERE t.commit_sha = ? AND s.is_exported = 1 AND s.parent_id IS NULL AND s.kind IN (${IN_KINDS})
+        WHERE t.commit_sha = ?
+          AND ((s.is_exported = 1 AND s.parent_id IS NULL AND s.kind IN (${IN_KINDS}))
+            OR (b.language = 'ruby' AND s.kind IN ('class', 'module') AND s.name NOT LIKE 'class <<%'))
         ORDER BY t.path, s.start_line, s.name, s.id`,
     )
     .all(ctx.commitSha);
   const byModule = new Map();
+  const rubyRows = new Map(); // module \0 kind \0 qualified name → row
   for (const r of rows) {
     if (r.is_generated || ctx.isGenerated(r.path) || !ctx.isIncluded(r.path)) continue;
     const m = moduleOf(r.path);
+    if (r.language === 'ruby' && (r.kind === 'class' || r.kind === 'module')) {
+      const qualified = r.qualified_name ?? r.name;
+      const k = `${m}\0${r.kind}\0${qualified}`;
+      const first = rubyRows.get(k);
+      if (first) {
+        first.rubyIds.push(r.id);
+        continue;
+      }
+      r.name = qualified;
+      r.rubyIds = [r.id];
+      rubyRows.set(k, r);
+    }
     const list = byModule.get(m) ?? [];
     list.push(r);
     byModule.set(m, list);
   }
   return byModule;
+}
+
+/** A Ruby class's or module's heritage text over all its definitions, or null (see the header). */
+function rubyHeritage(ctx, ids) {
+  const marks = ids.map(() => '?').join(', ');
+  const refs = ctx.db
+    .prepare(`SELECT kind, target_name FROM raw_type_ref WHERE symbol_id IN (${marks}) ORDER BY symbol_id, line, id`)
+    .all(...ids);
+  const fields = ctx.db
+    .prepare(`SELECT name FROM raw_symbol WHERE parent_id IN (${marks}) AND kind = 'field' ORDER BY parent_id, start_line, id`)
+    .all(...ids);
+  const unique = (list) => [...new Set(list)];
+  const parts = [];
+  const bases = unique(refs.filter((r) => r.kind === 'extends').map((r) => r.target_name));
+  const mixins = unique(refs.filter((r) => r.kind === 'mixin').map((r) => r.target_name));
+  const attrs = unique(fields.map((f) => f.name));
+  if (bases.length > 0) parts.push(`< ${bases.join(', ')}`);
+  if (mixins.length > 0) parts.push(`mixin ${mixins.join(', ')}`);
+  if (attrs.length > 0) parts.push(`attr ${attrs.join(', ')}`);
+  return parts.length > 0 ? clipText(parts.join('; '), SIGNATURE_MAX) : null;
 }
 
 /** Import edges into `files` from included files in other modules. */
@@ -203,7 +252,11 @@ function build(ctx, module, rows) {
     if (!contentOf.has(blob)) contentOf.set(blob, ctx.db.prepare('SELECT content FROM raw_blob_content WHERE blob_sha = ?').get(blob)?.content ?? null);
     return contentOf.get(blob);
   };
-  const symbols = rows.map((r) => symbolOf(r, isCallableKind(r.kind) ? content(r.blob_sha) : null));
+  const symbols = rows.map((r) => {
+    const s = symbolOf(r, isCallableKind(r.kind) ? content(r.blob_sha) : null);
+    if (r.rubyIds) s.tail = rubyHeritage(ctx, r.rubyIds) ?? '';
+    return s;
+  });
   const byFile = new Map();
   for (const s of symbols) {
     const list = byFile.get(s.file) ?? [];

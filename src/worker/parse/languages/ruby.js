@@ -21,9 +21,28 @@
 //              `proc { }`, `Proc.new { }`), its metrics from the lambda / block
 //   variable   any other constant assignment `FOO = …` / `Foo::BAR = …` in a
 //              class, module or file body → Owner::FOO
+//   field      each literal name of a receiverless `attr_reader` /
+//              `attr_writer` / `attr_accessor` in a class, module or constant's
+//              block → Owner#name (Owner.name inside `class << self`),
+//              RUBY-005. One field per name and owner (`attr_reader :x` after
+//              `attr_accessor :x` is not a second one); type_text is null (Ruby
+//              declares no types); visibility as for instance methods
+//              (sections, `private attr_reader :x`); exported when public.
 //   Not recorded: other blocks (their code counts towards the enclosing
-//   method), local variables, attr_* (class members come with RUBY-005),
-//   define_method with a computed name or without a literal block.
+//   method), local variables, instance variables, define_method with a
+//   computed name or without a literal block.
+//
+// Type references (raw_type_ref, RUBY-005, FR-181) on a class, module or
+// `class << self` symbol, target the constant path as written (`Base`,
+// `Billing::Base`, `::Base`), each kind and target once:
+//   extends    the superclass of `class X < Base`
+//   mixin      each constant argument of a receiverless `include` / `extend` /
+//              `prepend` statement in the body (also in the modifier forms
+//              `include X if y` / `unless`), paren-less or not
+//   Not recorded: a superclass or mixin that is not a constant (`Struct.new(…)`,
+//   `extend self`, `include Module.new`), mixins inside blocks or methods
+//   (`included do … end` is Rails, epic 31). Transform maps extends to an
+//   extends edge and mixin to an implements edge (src/worker/transform/typeEdges.js).
 //
 // visibility (methods only; null elsewhere). Instance methods (including
 // methods in `class << self` and define_method) follow, in order of
@@ -100,6 +119,8 @@
 //   not counted    when / in arms, case else, rescue's else, ensure, retry,
 //                  redo, next, break, in-pattern guards, `||=` / `&&=`.
 
+import { lineOfNode, uniqueRefs } from './typeRefs.js';
+
 const STRUCTURAL = new Set([
   'if',
   'unless',
@@ -134,6 +155,10 @@ const CLASS_VISIBILITIES = new Map([
 ]);
 const ALWAYS_PRIVATE = new Set(['initialize', 'initialize_copy', 'initialize_clone', 'initialize_dup', 'respond_to_missing?']);
 const LAMBDA_CALLS = new Set(['lambda', 'proc']);
+const ATTR_CALLS = new Set(['attr_reader', 'attr_writer', 'attr_accessor']);
+const MIXIN_CALLS = new Set(['include', 'extend', 'prepend']);
+const CONSTANT_NODES = new Set(['constant', 'scope_resolution']);
+const MODIFIER_NODES = new Set(['if_modifier', 'unless_modifier']);
 const DIRECTIVE = /^#\s*(?:!|-\*-|(?:frozen_string_literal|encoding|coding|warn_indent|shareable_constant_value|typed)\s*:|rubocop:)/i;
 const SINGLETON_Q = /^#<Class:(.*)>$/;
 
@@ -336,6 +361,61 @@ function lambdaNode(value) {
   return null;
 }
 
+// --- class members and type references (RUBY-005) ------------------------------
+
+/** A constant path as written (`Base`, `A::B`, `::Top`), or null for any other expression. */
+function constantPath(node) {
+  return node && CONSTANT_NODES.has(node.type) ? node.text : null;
+}
+
+/** The statements of a class / module / singleton-class body, with modifier forms (`include X if y`) unwrapped. */
+function* bodyStatements(node) {
+  const body = node.childForFieldName('body');
+  if (!body) return;
+  for (const stmt of body.namedChildren) {
+    yield MODIFIER_NODES.has(stmt.type) ? (stmt.childForFieldName('body') ?? stmt) : stmt;
+  }
+}
+
+/**
+ * Type references of a class, module or `class << self`: the superclass
+ * (extends) and every constant argument of a receiverless include / extend /
+ * prepend in its body (mixin), in source order, each kind and target once.
+ */
+function rubyTypeRefs(node) {
+  const out = [];
+  const superclass = node.childForFieldName('superclass');
+  const parent = superclass?.namedChildren[0] ?? null;
+  const base = constantPath(parent);
+  if (base) out.push({ kind: 'extends', target: base, line: lineOfNode(parent) });
+  for (const stmt of bodyStatements(node)) {
+    if (stmt.type !== 'call' || stmt.childForFieldName('receiver')) continue;
+    if (!MIXIN_CALLS.has(stmt.childForFieldName('method')?.text)) continue;
+    for (const arg of stmt.childForFieldName('arguments')?.namedChildren ?? []) {
+      const target = constantPath(arg);
+      if (target) out.push({ kind: 'mixin', target, line: lineOfNode(arg) });
+    }
+  }
+  return uniqueRefs(out);
+}
+
+/**
+ * A field for one literal name argument (`:x` / `"x"`) of a receiverless
+ * attr_reader / attr_writer / attr_accessor call in a class, module or
+ * `class << self` body. The call's visibility is the field's.
+ */
+function attrFieldDecl(node, parentSym) {
+  const args = node.parent;
+  const call = args?.parent;
+  if (args?.type !== 'argument_list' || call?.type !== 'call' || call.childForFieldName('receiver')) return null;
+  if (!ATTR_CALLS.has(call.childForFieldName('method')?.text)) return null;
+  if (!parentSym || !(METHOD_OWNERS.has(parentSym.kind) || singletonBase(parentSym) !== null)) return null;
+  const name = literalName(node);
+  if (!name) return null;
+  const { qualifiedName } = instanceMethod(parentSym, name);
+  return { kind: 'field', name, fnNode: null, qualifiedName, visibility: methodVisibility(call, name, false) };
+}
+
 function defineMethodDecl(node, parentSym) {
   const call = selfCallName(node);
   if (call !== 'define_method' && call !== 'define_singleton_method') return null;
@@ -519,7 +599,7 @@ export const rubySpec = Object.freeze({
       case 'class':
       case 'module': {
         const n = constantName(node.childForFieldName('name'));
-        return n ? { kind: node.type, name: n.name, fnNode: null, qualifiedName: nested(parentSym, n.path) } : null;
+        return n ? { kind: node.type, name: n.name, fnNode: null, qualifiedName: nested(parentSym, n.path), typeRefs: rubyTypeRefs(node) } : null;
       }
       case 'singleton_class': {
         const value = node.childForFieldName('value');
@@ -530,6 +610,7 @@ export const rubySpec = Object.freeze({
           fnNode: null,
           qualifiedName: `#<Class:${receiverBase(value, parentSym)}>`,
           singleton: true,
+          typeRefs: rubyTypeRefs(node),
         };
       }
       case 'assignment': {
@@ -541,6 +622,9 @@ export const rubySpec = Object.freeze({
       }
       case 'call':
         return defineMethodDecl(node, parentSym);
+      case 'simple_symbol':
+      case 'string':
+        return attrFieldDecl(node, parentSym);
       default:
         return null;
     }
@@ -549,7 +633,7 @@ export const rubySpec = Object.freeze({
   callSite,
 
   isExported(node, decl, owner) {
-    if (decl.kind === 'method') return decl.visibility === 'public';
+    if (decl.kind === 'method' || decl.kind === 'field') return decl.visibility === 'public';
     if (decl.kind === 'class' || decl.kind === 'module') return owner === null && !decl.singleton;
     return false;
   },

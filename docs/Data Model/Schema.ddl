@@ -149,7 +149,8 @@ CREATE INDEX ix_raw_symbol_name ON raw_symbol(name);
 
 -- Type references written in a symbol's declaration (CDIAG-003, FR-108):
 -- a class's or interface's extends / implements (embeds for Go struct
--- embedding), and every named type inside a field's or property's type
+-- embedding; mixin for Ruby include / extend / prepend, RUBY-005, whose
+-- superclass is extends), and every named type inside a field's or property's type
 -- (field_type) or a function's or method's return type (return_type). The
 -- target is the name as written ('Base', 'models.Auditable', 'JSX.Element'),
 -- without type arguments; builtins and type parameters are left out. Rules
@@ -159,7 +160,7 @@ CREATE TABLE raw_type_ref (
     id              INTEGER PRIMARY KEY,
     blob_sha        TEXT NOT NULL REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,
     symbol_id       INTEGER NOT NULL REFERENCES raw_symbol(id) ON DELETE CASCADE,  -- owning symbol
-    kind            TEXT NOT NULL,          -- extends | implements | embeds | field_type | return_type
+    kind            TEXT NOT NULL,          -- extends | implements | embeds | mixin | field_type | return_type
     target_name     TEXT NOT NULL,          -- as written
     line            INTEGER NOT NULL
 );
@@ -828,7 +829,8 @@ CREATE TABLE metric_sql_relation (
 -- resolution and kind-mapping rules are documented). from_symbol_id is the
 -- type that owns the reference (a field's or method's class); to_symbol_id
 -- the type it names. Kind: extends | implements | association (embeds map to
--- extends or implements, field and return types to association). Repeated
+-- extends or implements, Ruby mixins to implements, field and return types to
+-- association). Repeated
 -- references of one kind between two types are one row. References that
 -- resolve to no repo symbol are external: never stored as edges, only counted
 -- in metric_type_ref_count. A row goes with its symbols when Extract files

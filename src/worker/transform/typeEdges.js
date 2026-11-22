@@ -4,6 +4,10 @@
 // per-module counts of resolved and external references. The Transform stage
 // writes them to metric_type_edge and metric_type_ref_count.
 //
+// Types are symbols of kind class, interface, struct, enum and type, plus Ruby
+// modules (RUBY-005: a Ruby module is a mixin target and holds methods; the
+// `module` symbols of C# namespaces, TS namespaces and Rust mods are not types).
+//
 // Owner. An edge runs from the type that owns the reference:
 //   - a type symbol (class, interface, struct, enum, type) owns its own
 //     extends / implements / embeds (and any field_type on a type alias);
@@ -16,7 +20,9 @@
 //   - Anything else (a top-level function's return type, a nested function)
 //     is not a type relationship and is skipped: not resolved, not counted.
 //
-// Resolution. The target is the name as written. `::` is read as `.`, and
+// Resolution. The target is the name as written. `::` is read as `.` (in the
+// target and in qualified names, so Ruby's `Billing::Invoice` matches), a
+// leading `::` (Ruby's top-level constant) is dropped, and
 // leading Rust path keywords (crate, self, super) are dropped. A bare name
 // (`Base`) and a qualified name (`models.Base`) are looked up in order, and
 // the first step that has any candidate decides:
@@ -38,11 +44,17 @@
 // Candidates must be in the same language family (JS, JSX, TS and TSX are
 // one family). When a step has more than one candidate, top-level types are
 // preferred; if that still leaves more than one, the reference is external —
-// never guessed — and later steps are not tried.
+// never guessed — and later steps are not tried. Ruby candidates that all
+// share one qualified name are one class reopened in several files (or twice
+// in one), not a choice: the first definition (path, line, id) is the target.
+// The class diagram merges the reopened definitions by qualified name.
 //
 // Kinds (raw_type_ref.kind → metric_type_edge.kind, TYPE_EDGE_KIND_OF):
 //   extends      → extends
 //   implements   → implements      (also Rust `impl Trait for Type`)
+//   mixin        → implements      (Ruby include / extend / prepend, RUBY-005:
+//                  the class takes the module's methods, as from an interface
+//                  with a default implementation)
 //   embeds       → Go embedding: implements when a struct (or other
 //                  non-interface) embeds an interface — it satisfies that
 //                  interface through the embedded value — and extends
@@ -64,12 +76,15 @@
 import { moduleOf } from './modules.js';
 
 const TYPE_KINDS = new Set(['class', 'interface', 'struct', 'enum', 'type']);
+/** Whether a symbol is a type: one of TYPE_KINDS, or a Ruby module. */
+const isType = (s) => TYPE_KINDS.has(s.kind) || (s.kind === 'module' && s.language === 'ruby');
 const MEMBER_KINDS = new Set(['field', 'property', 'method']);
 
 /** raw_type_ref.kind → metric_type_edge.kind; embeds depends on the types (see embedsKind). */
 export const TYPE_EDGE_KIND_OF = Object.freeze({
   extends: 'extends',
   implements: 'implements',
+  mixin: 'implements',
   embeds: 'extends',
   field_type: 'association',
   return_type: 'association',
@@ -131,7 +146,7 @@ export function createTypeResolver({ symbols = [], resolutions = [] }) {
   const typesByName = new Map(); // family \0 name → types
   for (const s of symbols) {
     byId.set(s.id, s);
-    if (!TYPE_KINDS.has(s.kind)) continue;
+    if (!isType(s)) continue;
     push(typesByPath, s.path, s);
     push(typesByName, `${familyOf(s.language)}\0${s.name}`, s);
   }
@@ -140,19 +155,22 @@ export function createTypeResolver({ symbols = [], resolutions = [] }) {
 
   const isTopLevel = (s) => {
     const p = s.parentId === null || s.parentId === undefined ? null : byId.get(s.parentId);
-    return !p || !TYPE_KINDS.has(p.kind);
+    return !p || !isType(p);
   };
+  const firstDefinition = (a, b) => cmp(a.path, b.path) || a.startLine - b.startLine || a.id - b.id;
   /** One symbol, AMBIGUOUS, or null when there are no candidates. */
   const pick = (cands) => {
     const unique = [...new Map(cands.map((c) => [c.id, c])).values()];
     if (unique.length === 0) return null;
     if (unique.length === 1) return unique[0];
+    const qn = unique[0].qualifiedName;
+    if (qn && unique.every((c) => c.language === 'ruby' && c.qualifiedName === qn)) return unique.sort(firstDefinition)[0];
     const top = unique.filter(isTopLevel);
     return top.length === 1 ? top[0] : AMBIGUOUS;
   };
   const sameFamily = (a, family) => familyOf(a.language) === family;
   const qualifiedMatch = (s, dotted) => {
-    const qn = s.qualifiedName ?? s.name;
+    const qn = (s.qualifiedName ?? s.name).replace(/::/g, '.');
     return qn === dotted || qn.endsWith(`.${dotted}`);
   };
 
@@ -161,10 +179,10 @@ export function createTypeResolver({ symbols = [], resolutions = [] }) {
   const ownerOf = (sym) => {
     if (ownerCache.has(sym.id)) return ownerCache.get(sym.id);
     let owner = null;
-    if (TYPE_KINDS.has(sym.kind)) owner = sym;
+    if (isType(sym)) owner = sym;
     else if (MEMBER_KINDS.has(sym.kind)) {
       const parent = sym.parentId === null || sym.parentId === undefined ? null : byId.get(sym.parentId);
-      if (parent && TYPE_KINDS.has(parent.kind)) owner = parent;
+      if (parent && isType(parent)) owner = parent;
       else if (sym.kind === 'method') {
         const segs = String(sym.qualifiedName ?? '').split('.');
         const receiver = segs.length >= 2 ? segs[segs.length - 2] : null;

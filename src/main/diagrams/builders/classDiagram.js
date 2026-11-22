@@ -1,7 +1,8 @@
 // Class diagram builder (CDIAG-007, FR-112, FR-118): the type symbols of a
 // module, folder or file (raw_symbol kinds class, interface, struct, enum,
-// type) with their members, and the resolved type edges between them
-// (metric_type_edge, written by Transform, src/worker/transform/typeEdges.js).
+// type, and Ruby modules) with their members, and the resolved type edges
+// between them (metric_type_edge, written by Transform,
+// src/worker/transform/typeEdges.js).
 //
 //   box   one per type at a path, id 'type:<path>#<qualified name>' (a
 //         second type of that name in the file gets '@<line>'), ordered by
@@ -17,6 +18,14 @@
 //   notes edges_outside_scope (an edge with one end in the scope, the other
 //         a repo type outside it) and type_refs_unresolved (external type
 //         references, metric_type_ref_count, for module and folder scopes).
+// Ruby (RUBY-005). A Ruby class or module reopened in several files (or
+// twice in one) is one box per scope, merged by qualified name: the first
+// definition in the scope (path, line) gives the id, label and source, and
+// `class << X` (#<Class:X>) folds into X's box. Its rows are the members of
+// every definition, ordered by path then line, each kind and qualified name
+// once (`attr_reader :name` in both files is one row); its edges are merged
+// too (one edge per kind and pair of boxes, weights added), so neither types,
+// members nor edges are counted twice, also on the cards.
 // Generated or vendored files are left out. Cards: one per module (Epic 06
 // moduleOf) that has types.
 import { moduleOf } from '../../../worker/transform/modules.js';
@@ -27,18 +36,45 @@ const TYPE_KINDS = ['class', 'interface', 'struct', 'enum', 'type'];
 const MEMBER_KINDS = ['field', 'property', 'method'];
 const IN_TYPES = TYPE_KINDS.map((k) => `'${k}'`).join(', ');
 const IN_MEMBERS = MEMBER_KINDS.map((k) => `'${k}'`).join(', ');
+/** Type symbols: TYPE_KINDS, plus Ruby modules (C#, TS and Rust `module` symbols are namespaces, not types). */
+const TYPE_FILTER = `(s.kind IN (${IN_TYPES}) OR (s.kind = 'module' AND b.language = 'ruby'))`;
+const SINGLETON_Q = /^#<Class:(.*)>$/;
 
 const key = (symbolId, path) => `${symbolId}\u0000${path}`;
+
+/** The Ruby merge key of a type (its qualified name; X for `#<Class:X>`), or null for other languages. */
+function mergeKeyOf(r, qualified) {
+  if (r.language !== 'ruby') return null;
+  return `ruby\u0000${SINGLETON_Q.exec(qualified)?.[1] ?? qualified}`;
+}
+
+/** The box group of a type: Ruby types by qualified name, any other type on its own. */
+const groupOf = (t) => t.merge ?? t.id;
+
+/**
+ * Groups types into boxes, in order: Map<group, {rep, types}>. The
+ * representative is the group's first type that is not a `class << X`.
+ */
+function groupTypes(types) {
+  const groups = new Map();
+  for (const t of types) {
+    const g = groups.get(groupOf(t)) ?? { rep: null, types: [] };
+    groups.set(groupOf(t), g);
+    g.types.push(t);
+    if (!g.rep || (g.rep.singleton && !t.singleton)) g.rep = t;
+  }
+  return groups;
+}
 
 /** Every included type at the commit: Map<key, type>, with box ids assigned. */
 function loadTypes(ctx) {
   const rows = ctx.db
     .prepare(
-      `SELECT s.id, s.kind, s.name, s.qualified_name, s.start_line, t.path, b.is_generated
+      `SELECT s.id, s.kind, s.name, s.qualified_name, s.start_line, t.path, b.is_generated, b.language
          FROM raw_tree_entry t
          JOIN raw_blob b ON b.blob_sha = t.blob_sha
          JOIN raw_symbol s ON s.blob_sha = t.blob_sha
-        WHERE t.commit_sha = ? AND s.kind IN (${IN_TYPES})
+        WHERE t.commit_sha = ? AND ${TYPE_FILTER}
         ORDER BY t.path, s.start_line, s.id`,
     )
     .all(ctx.commitSha);
@@ -51,7 +87,16 @@ function loadTypes(ctx) {
     if (used.has(id)) id = `${id}@${r.start_line}`;
     for (let n = 2; used.has(id); n++) id = `type:${r.path}#${qualified}@${r.start_line}.${n}`;
     used.add(id);
-    types.set(key(r.id, r.path), { id, symbolId: r.id, path: r.path, kind: r.kind, label: r.name, line: r.start_line });
+    types.set(key(r.id, r.path), {
+      id,
+      symbolId: r.id,
+      path: r.path,
+      kind: r.kind,
+      label: r.name,
+      line: r.start_line,
+      merge: mergeKeyOf(r, qualified),
+      singleton: r.language === 'ruby' && SINGLETON_Q.test(qualified),
+    });
   }
   return types;
 }
@@ -85,73 +130,106 @@ function collect(ctx, scope) {
   const types = loadTypes(ctx);
   const inScope = scopeMatcher(scope);
   const shown = [...types.values()].filter((t) => inScope(t.path));
+  /** key(symbol, path) of every shown type → its box id. */
+  const boxOf = new Map();
+  /** symbol id → [{ type, boxId, merged, repPath }] */
   const shownBySymbol = new Map();
-  for (const t of shown) {
-    const list = shownBySymbol.get(t.symbolId) ?? [];
-    list.push(t);
-    shownBySymbol.set(t.symbolId, list);
-  }
-
   const boxes = new Map();
-  for (const t of shown) {
-    boxes.set(t.id, {
-      id: t.id,
-      label: t.label,
-      kind: t.kind,
-      stereotype: t.kind === 'class' ? null : t.kind,
-      source: sourceAt(t.path, t.line),
+  for (const { rep, types: members } of groupTypes(shown).values()) {
+    boxes.set(rep.id, {
+      id: rep.id,
+      label: rep.label,
+      kind: rep.kind,
+      stereotype: rep.kind === 'class' ? null : rep.kind,
+      source: sourceAt(rep.path, rep.line),
       size: 0,
       rows: [],
     });
+    for (const t of members) {
+      boxOf.set(key(t.symbolId, t.path), rep.id);
+      const list = shownBySymbol.get(t.symbolId) ?? [];
+      list.push({ type: t, boxId: rep.id, merged: t.merge !== null, repPath: rep.path });
+      shownBySymbol.set(t.symbolId, list);
+    }
   }
   if (shown.length > 0) {
     const members = ctx.db
       .prepare(
-        `SELECT m.id, m.parent_id, m.kind, m.name, m.visibility, m.type_text, m.start_line
+        `SELECT m.id, m.parent_id, m.kind, m.name, m.qualified_name, m.visibility, m.type_text, m.start_line
            FROM raw_symbol m
            JOIN raw_symbol p ON p.id = m.parent_id
-          WHERE p.kind IN (${IN_TYPES}) AND m.kind IN (${IN_MEMBERS})
+          WHERE p.kind IN (${IN_TYPES}, 'module') AND m.kind IN (${IN_MEMBERS})
             AND p.blob_sha IN (SELECT blob_sha FROM raw_tree_entry WHERE commit_sha = ?)
           ORDER BY m.start_line, m.id`,
       )
       .all(ctx.commitSha);
+    /** box id → Ruby member key (kind, qualified name) per row, for the merge below. */
+    const onceOf = new Map();
     for (const m of members) {
-      for (const t of shownBySymbol.get(m.parent_id) ?? []) {
-        const box = boxes.get(t.id);
-        box.rows.push({
-          id: `${t.id}.${m.kind}:${m.name}@${m.start_line}`,
+      for (const { type: t, boxId, merged, repPath } of shownBySymbol.get(m.parent_id) ?? []) {
+        const at = t.path === repPath ? `${m.start_line}` : `${t.path}:${m.start_line}`;
+        const row = {
+          id: `${boxId}.${m.kind}:${m.name}@${at}`,
           label: m.name,
           kind: m.kind,
           type: m.type_text ?? null,
           visibility: m.visibility ?? null,
           flags: [],
           source: sourceAt(t.path, m.start_line),
-        });
+        };
+        if (merged) onceOf.set(row, `${m.kind}\u0000${m.qualified_name ?? m.name}`);
+        boxes.get(boxId).rows.push(row);
       }
     }
+    for (const box of boxes.values()) {
+      // A merged box has rows from several files: by path, then line (a stable
+      // sort keeps one file's order); then a reopened Ruby class keeps the first
+      // row of each kind and qualified name.
+      box.rows.sort((a, b) => compareStrings(a.source.path, b.source.path) || a.source.line - b.source.line);
+      const seen = new Set();
+      box.rows = box.rows.filter((row) => {
+        const once = onceOf.get(row);
+        if (once === undefined) return true;
+        if (seen.has(once)) return false;
+        seen.add(once);
+        return true;
+      });
+    }
   }
-  for (const box of boxes.values()) box.size = box.rows.length;
+  for (const box of boxes.values()) {
+    box.size = box.rows.length;
+  }
 
   const edges = [];
-  let outside = 0;
+  const edgeById = new Map();
+  const outside = new Set();
   for (const e of loadEdges(ctx)) {
     const from = types.get(key(e.from_symbol_id, e.from_path));
     const to = types.get(key(e.to_symbol_id, e.to_path));
     if (!from || !to) continue;
-    const fromIn = boxes.has(from.id);
-    const toIn = boxes.has(to.id);
-    if (fromIn && toIn) {
-      edges.push({
-        id: `${e.kind}:${from.id}->${to.id}`,
-        from: from.id,
-        to: to.id,
+    const fromBox = boxOf.get(key(from.symbolId, from.path));
+    const toBox = boxOf.get(key(to.symbolId, to.path));
+    if (fromBox && toBox) {
+      const id = `${e.kind}:${fromBox}->${toBox}`;
+      const merged = edgeById.get(id);
+      if (merged) {
+        merged.weight += e.ref_count;
+        merged.attrs.refCount += e.ref_count;
+        continue;
+      }
+      const edge = {
+        id,
+        from: fromBox,
+        to: toBox,
         kind: e.kind,
         weight: e.ref_count,
         source: sourceAt(e.from_path, e.line),
         attrs: { refCount: e.ref_count },
-      });
-    } else if (fromIn || toIn) {
-      outside += 1;
+      };
+      edgeById.set(id, edge);
+      edges.push(edge);
+    } else if (fromBox || toBox) {
+      outside.add(fromBox ? `${e.kind}\u0000${fromBox}\u0000>${groupOf(to)}` : `${e.kind}\u0000${groupOf(from)}\u0000>${toBox}`);
     }
   }
 
@@ -164,7 +242,7 @@ function collect(ctx, scope) {
     edges,
     notes: [
       note('type_refs_unresolved', unresolved, `${plural(unresolved, 'type reference')} unresolved`),
-      note('edges_outside_scope', outside, `${plural(outside, 'relation')} outside this scope`),
+      note('edges_outside_scope', outside.size, `${plural(outside.size, 'relation')} outside this scope`),
     ],
     counts: { types: elements.length, edges: edges.length },
   };
@@ -176,20 +254,26 @@ export const classBuilder = {
   cards(ctx) {
     const types = loadTypes(ctx);
     const perModule = new Map();
-    const moduleOfType = new Map();
+    /** key(symbol, path) → { module, group } */
+    const placeOf = new Map();
     for (const [k, t] of types) {
       const m = moduleOf(t.path);
-      moduleOfType.set(k, m);
-      perModule.set(m, { types: (perModule.get(m)?.types ?? 0) + 1, edges: perModule.get(m)?.edges ?? 0 });
+      placeOf.set(k, { module: m, group: groupOf(t) });
+      const c = perModule.get(m) ?? { groups: new Set(), edges: new Set() };
+      perModule.set(m, c);
+      c.groups.add(groupOf(t));
     }
     for (const e of loadEdges(ctx)) {
-      const a = moduleOfType.get(key(e.from_symbol_id, e.from_path));
-      const b = moduleOfType.get(key(e.to_symbol_id, e.to_path));
-      if (a !== undefined && a === b) perModule.get(a).edges += 1;
+      const a = placeOf.get(key(e.from_symbol_id, e.from_path));
+      const b = placeOf.get(key(e.to_symbol_id, e.to_path));
+      if (a !== undefined && b !== undefined && a.module === b.module) {
+        perModule.get(a.module).edges.add(`${e.kind}\u0000${a.group}\u0000${b.group}`);
+      }
     }
     return [...perModule.keys()].sort(compareStrings).map((m) => {
       const scope = { kind: 'module', path: m };
-      return { type: 'class', scope, title: scopeTitle(scope), source: m, counts: perModule.get(m) };
+      const c = perModule.get(m);
+      return { type: 'class', scope, title: scopeTitle(scope), source: m, counts: { types: c.groups.size, edges: c.edges.size } };
     });
   },
 };

@@ -43,9 +43,11 @@
 // 18 = Ruby require_relative / require / load in raw_import (kinds
 //      require_relative, require, load) (RUBY-003).
 // 19 = Ruby call sites in raw_call (RUBY-004).
+// 20 = Ruby attr_* fields and superclass / include / extend / prepend type
+//      references in raw_symbol / raw_type_ref (RUBY-005).
 
 /** Version of what the extract stages write. Bump to force a full re-parse. */
-export const EXTRACT_VERSION = 19;
+export const EXTRACT_VERSION = 20;
 
 /** schema_meta key holding the version the database was last analysed with. */
 export const EXTRACT_VERSION_KEY = 'extract_version';

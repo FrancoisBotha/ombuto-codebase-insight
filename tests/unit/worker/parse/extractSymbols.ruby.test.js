@@ -83,6 +83,7 @@ describe('Ruby spec · golden fixture sample.rb (NFR-061)', () => {
         'Billing::TAGS',
         'Billing::KINDS',
         'Billing::Invoice',
+        'Billing::Invoice#total', // attr_reader field (RUBY-005)
         'Billing::Invoice.build',
         '#<Class:Billing::Invoice>',
         'Billing::Invoice.from_json',
@@ -181,6 +182,7 @@ describe('Ruby spec · golden fixture sample.rb (NFR-061)', () => {
       [
         'Billing',
         'Admin::UsersController',
+        'Billing::Invoice#total', // public attr_reader field (RUBY-005)
         'Billing::Invoice.build',
         'Billing::Invoice.from_json',
         'Billing::Invoice#sum',
