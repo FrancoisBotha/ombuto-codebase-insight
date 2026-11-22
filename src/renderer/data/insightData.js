@@ -777,6 +777,60 @@ export async function saveOwnershipRisks(value) {
   }
 }
 
+// --- Analysis Pipeline: per-repo stage switches (epic 32 FR-189, PIPE-005) ----
+
+/**
+ * The open repo's stage switches `{ [switchId]: boolean }` (PIPE-003 IPC), or
+ * null with no repo open, no bridge or an IPC error.
+ */
+export async function getAnalysisStages() {
+  const api = bridge()?.settings;
+  if (typeof api?.analysisStages !== 'function') return null;
+  try {
+    const value = await api.analysisStages();
+    return value !== null && typeof value === 'object' && !Array.isArray(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The global Settings that can switch a stage off (the registry's
+ * `globalSetting` keys): { secretScan, moduleSummaries, semanticSearch }, each
+ * a boolean, or null when main can't say (no bridge, an IPC error). Only
+ * `false` means "Off in Settings".
+ */
+export async function getStageGlobals() {
+  const api = bridge()?.settings;
+  const read = async (name) => {
+    if (typeof api?.[name] !== 'function') return null;
+    try {
+      const value = await api[name]();
+      return typeof value === 'boolean' ? value : null;
+    } catch {
+      return null;
+    }
+  };
+  const [secretScan, moduleSummaries, semanticSearch] = await Promise.all([read('secretScan'), read('moduleSummaries'), read('semanticSearch')]);
+  return { secretScan, moduleSummaries, semanticSearch };
+}
+
+/**
+ * Saves a patch of the open repo's stage switches. Resolves to
+ * { ok: true, switches } or { ok: false, message }. Does not start a run: it
+ * applies from the next analysis.
+ * @param {Record<string, boolean>} patch
+ */
+export async function saveAnalysisStages(patch) {
+  const api = bridge()?.settings;
+  if (typeof api?.setAnalysisStages !== 'function') return { ok: false, message: NO_BRIDGE };
+  try {
+    return (await api.setAnalysisStages(ipcPlain(patch))) ?? { ok: false, message: 'No response from the application.' };
+  } catch (err) {
+    return { ok: false, message: `Could not save the stage switches: ${err?.message ?? err}` };
+  }
+}
+
 // --- Repository Settings: user entry points (epic 27 FR-167, FLOW-005) --------
 
 // The shared entry rules (file path or path#symbol), for inline validation.

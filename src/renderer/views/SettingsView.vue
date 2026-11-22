@@ -15,7 +15,7 @@
 // persisted setting main's focus check reads (FR-091). Its last row is
 // Semantic search (epic 16 FR-100, SEMRET-007: components/settings/SemanticSearchSection.vue):
 // the switch, the embedding model's download state and the default retrieval mode.
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { usePrivacyStore } from '../stores/privacyStore.js';
 import {
@@ -90,6 +90,21 @@ loadProviderSettings();
 const privacy = usePrivacyStore();
 onMounted(() => privacy.start());
 onBeforeUnmount(() => privacy.stop());
+
+// --- Open at an option (epic 32 §6, PIPE-005) ---
+// `sfocus` names an option row by its data attribute (without `data-`), e.g.
+// the Analysis Pipeline's "Off in Settings" link sets 'semantic-search'. The
+// row scrolls into view once, then the request is cleared.
+function focusOption() {
+  const id = S.sfocus;
+  if (typeof id !== 'string' || !/^[a-z-]+$/.test(id)) return;
+  nextTick(() => {
+    document.querySelector(`[data-${id}]`)?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+    store.setState({ sfocus: null });
+  });
+}
+onMounted(focusOption);
+watch(() => S.sfocus, focusOption);
 watch(() => privacy.mode, (now, before) => { if (before) loadProviderSettings(); });
 const activeMode = computed(() => privacyModeFromState({ llm: S.llm, localProvider: localProvider.value, privacyMode: privacy.mode }));
 // The Local CLI pane reports the bypass setting as soon as it changes; main's

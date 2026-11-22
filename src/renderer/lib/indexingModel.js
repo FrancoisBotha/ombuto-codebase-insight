@@ -4,6 +4,7 @@
 // `run` object the views render. No DOM, no IPC, no Vue, so it is unit-tested
 // on its own (tests/unit/renderer/indexingModel.test.js).
 import { WORKER_MSG } from '../../shared/ipcChannels.js';
+import { parseStageSwitches } from './stageSwitchModel.js';
 
 /** Per-stage copy for the Indexing rows, keyed by pipeline_stage.stage. */
 export const STAGE_META = Object.freeze({
@@ -43,7 +44,8 @@ const FINISHED = new Set(['done', 'skipped', 'failed']);
 export function emptyRun() {
   // notice: why the run starts from an empty database (RUN_STARTED.rebuildReason,
   // FR-105), or null. durationMs: finished − started (epic 32 FR-188), null until known.
-  return { runId: null, commitSha: null, status: null, startedAt: null, finishedAt: null, durationMs: null, error: null, notice: null, stages: [], log: [] };
+  // stageSwitches: pipeline_run.stage_switches (epic 32 §7, PIPE-005), {} = all ran.
+  return { runId: null, commitSha: null, status: null, startedAt: null, finishedAt: null, durationMs: null, error: null, notice: null, stageSwitches: {}, stages: [], log: [] };
 }
 
 function newStage(id, label) {
@@ -98,6 +100,8 @@ export function runFromStatus(status) {
     durationMs: ms(status.durationMs),
     error: status.error ?? null,
     notice: null,
+    // pipeline_run.stage_switches, parsed when the status carries it (epic 32 §7).
+    stageSwitches: parseStageSwitches(status.stageSwitches ?? status.stage_switches),
     stages,
     log: [],
   };
@@ -230,6 +234,7 @@ export function withStatusTimes(run, status) {
     startedAt: status.startedAt ?? run.startedAt,
     finishedAt: status.finishedAt ?? run.finishedAt,
     durationMs: ms(status.durationMs) ?? run.durationMs,
+    stageSwitches: parseStageSwitches(status.stageSwitches ?? status.stage_switches),
     stages: run.stages.map((s) => {
       const st = byStage.get(s.id);
       return st && Number.isFinite(st.durationMs) ? { ...s, durationMs: st.durationMs } : s;

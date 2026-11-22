@@ -15,6 +15,14 @@
 // Embed code (epic 16 §6, SEMRET-007) is the optional embedding stage: chunk
 // progress while it runs, and the skip reason ("Semantic search is off" or
 // "Embedding model not downloaded") when skipped.
+// Stage switches (epic 32 FR-189, §6, PIPE-005): the independent stages carry
+// a per-repo on/off switch at the right end of the row (Dependencies & secrets
+// has two); the rest show mdi-lock-outline with the registry's reason. Extract
+// blame is off and locked with "Needs Extract history" while history is off,
+// and a stage whose global setting is off links "Off in Settings" with its
+// switch disabled. A change saves through the PIPE-003 IPC and reads "Applies
+// from the next run" until a run starts. A stage skipped as switched off reads
+// "Off for this repo" (plus "· results from <sha7>") in its unit label slot.
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
@@ -22,7 +30,8 @@ import { stageFraction, shortSha, formatRelative, formatDuration } from '../lib/
 import { historyIssue, HISTORY_UNAVAILABLE } from '../lib/historyModel.js';
 import { aiStageLabels } from '../lib/moduleSummaryModel.js';
 import { embedStageLabels } from '../lib/semanticSearchModel.js';
-import { getModuleSummaries } from '../data/insightData.js';
+import { getModuleSummaries, getAnalysisStages, saveAnalysisStages, getStageGlobals } from '../data/insightData.js';
+import { stageControls, offForRepoLabel, normaliseSwitches, OFF_IN_SETTINGS, PENDING_CHANGE_LINE } from '../lib/stageSwitchModel.js';
 import OmButton from '../components/ds/OmButton.vue';
 
 const store = useInsightStore();
@@ -32,6 +41,11 @@ const LOG_LINES = 8;
 /** The "Module summaries (LLM)" setting (null until main answers). */
 const summariesOn = ref(null);
 const now = ref(Date.now());
+/** The open repo's stage switches (every switch on until main answers). */
+const switches = ref(normaliseSwitches(null));
+/** Global Settings that can switch a stage off; null = unknown (never "Off in Settings"). */
+const globals = ref({ secretScan: null, moduleSummaries: null, semanticSearch: null });
+const savingSwitch = ref(false);
 let ticker = null;
 
 const STATUS = {
@@ -67,6 +81,27 @@ function runLine(run, running, at) {
   return 'last run ' + verb + (run.finishedAt ? ' ' + formatRelative(run.finishedAt, at) : '') + (took ? ' · took ' + took : '');
 }
 const rerun = () => repoStore.reanalyse();
+
+/** Saves one switch (PIPE-003 IPC); the change applies from the next run. */
+async function toggleSwitch(c) {
+  if (c.disabled || savingSwitch.value) return;
+  savingSwitch.value = true;
+  try {
+    const result = await saveAnalysisStages({ [c.id]: !c.on });
+    if (!result?.ok) {
+      store.toast(result?.message || 'Could not save the stage switch.');
+      return;
+    }
+    switches.value = normaliseSwitches(result.switches ?? { ...switches.value, [c.id]: !c.on });
+    repoStore.markStagesPending();
+  } finally {
+    savingSwitch.value = false;
+  }
+}
+/** "Off in Settings": Settings, scrolled to that option. */
+const openSettingsAt = (target) => store.go('settings', { ...target });
+const toggleStyle = (c) => ({ width: '34px', height: '18px', borderRadius: '999px', background: c.on ? 'var(--om-teal-btn)' : 'var(--om-gray-500)', position: 'relative', cursor: c.disabled ? 'not-allowed' : 'pointer', flexShrink: 0, opacity: c.disabled ? 0.45 : 1 });
+const knobStyle = (c) => ({ position: 'absolute', top: '2px', left: c.on ? '16px' : '2px', width: '14px', height: '14px', borderRadius: '50%', background: '#fff', transition: 'left .15s' });
 const idx = computed(() => {
   const run = repoStore.run;
   const pct = repoStore.progress * 100;
@@ -75,12 +110,16 @@ const idx = computed(() => {
     const st = STATUS[s.status] || STATUS.pending;
     const noHistory = s.id === 'extract_history' && issue !== null && s.status === 'skipped';
     const ai = aiStageLabels(s, { enabled: summariesOn.value }) ?? embedStageLabels(s);
+    const offLabel = offForRepoLabel(s, run.stageSwitches);
+    const controls = stageControls(s.id, { switches: switches.value, globals: globals.value });
     return {
       ...s,
       w: (stageFraction(s) * 100).toFixed(1) + '%',
       count: count(s),
-      unitLabel: ai ? ai.unitLabel : noHistory ? HISTORY_UNAVAILABLE : s.status === 'skipped' ? 'not built yet' : s.unit || '',
-      note: ai ? ai.note : (s.status === 'running' || (s.status === 'skipped' && !noHistory)) && s.message ? s.message : null,
+      unitLabel: offLabel ?? (ai ? ai.unitLabel : noHistory ? HISTORY_UNAVAILABLE : s.status === 'skipped' ? 'not built yet' : s.unit || ''),
+      note: offLabel ? null : ai ? ai.note : (s.status === 'running' || (s.status === 'skipped' && !noHistory)) && s.message ? s.message : null,
+      lock: controls.lock,
+      switches: controls.switches,
       duration: formatDuration(s.durationMs),
       icon: st.icon,
       iconFg: st.fg,
@@ -114,16 +153,19 @@ const FETCH_TIP = 'Codebase Insight never modifies your repository. Fetch the fu
 onMounted(() => {
   repoStore.ensureRun();
   getModuleSummaries().then((on) => { summariesOn.value = on; });
+  getAnalysisStages().then((v) => { if (v) switches.value = normaliseSwitches(v); });
+  getStageGlobals().then((g) => { globals.value = g; });
   ticker = setInterval(() => { now.value = Date.now(); }, 1000);
 });
 onBeforeUnmount(() => clearInterval(ticker));
 </script>
 
 <template>
-  <div style="display:flex;align-items:center;gap:12px;padding:12px 20px;border-bottom:1px solid var(--om-border);flex-shrink:0">
+  <div data-pipeline-header style="display:flex;align-items:center;gap:12px;padding:12px 20px;border-bottom:1px solid var(--om-border);flex-shrink:0">
     <div style="flex:1;display:flex;flex-direction:column;gap:2px">
       <div data-pipeline-title style="font-size:1.05rem;font-weight:600;color:var(--om-text-strong)">Analysis Pipeline</div>
       <div data-pipeline-sub style="font-family:var(--font-mono);font-size:.7rem;color:var(--om-text-muted)">{{ idx.sub }}</div>
+      <div v-if="repoStore.stagesPending" data-pending-change style="font-size:.7rem;color:var(--om-text-muted)">{{ PENDING_CHANGE_LINE }}</div>
     </div>
     <OmButton data-rerun variant="secondary" icon="refresh" :disabled="inFlight || repoStore.busy" title="Re-analyse  ⌘R" @click="rerun">Re-run</OmButton>
     <OmButton variant="secondary" icon="pause">Pause</OmButton>
@@ -149,10 +191,21 @@ onBeforeUnmount(() => clearInterval(ticker));
             <span v-if="s.error" data-stage-error style="font-size:.72rem;color:var(--om-danger);white-space:pre-wrap;word-break:break-word">{{ s.error }}</span>
             <div style="height:3px;border-radius:2px;background:var(--om-inset);overflow:hidden"><div :style="{ height: '100%', width: s.w, background: s.barFg }"></div></div>
           </div>
-          <div style="display:flex;flex-direction:column;align-items:flex-end;gap:2px;min-width:120px">
-            <span style="font-family:var(--font-mono);font-size:.82rem;color:var(--om-text-strong)">{{ s.count }}</span>
-            <span style="font-size:.65rem;color:var(--om-text-muted)">{{ s.unitLabel }}</span>
-            <span v-if="s.duration" data-stage-duration style="font-family:var(--font-mono);font-size:.65rem;color:var(--om-text-muted)" title="Duration">{{ s.duration }}</span>
+          <div data-stage-right style="display:flex;align-items:flex-start;gap:14px">
+            <div data-stage-controls style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;padding-top:1px">
+              <span v-if="s.lock" data-stage-lock class="mdi mdi-lock-outline" :title="s.lock" :aria-label="s.lock" style="font-size:.95rem;color:var(--om-gray-400)"></span>
+              <div v-for="c in s.switches" :key="c.id" style="display:flex;align-items:center;gap:8px">
+                <span v-if="s.switches.length > 1" style="font-size:.68rem;color:var(--om-text-muted)">{{ c.label }}</span>
+                <a v-if="c.offInSettings" :data-off-in-settings="c.id" href="#" style="font-size:.68rem;color:var(--om-teal);text-decoration:none;cursor:pointer" @click.prevent="openSettingsAt(c.settingsTarget)">{{ OFF_IN_SETTINGS }}</a>
+                <span v-if="c.lockReason" style="display:flex;align-items:center;gap:4px;font-size:.68rem;color:var(--om-text-muted)"><span :data-switch-lock="c.id" class="mdi mdi-lock-outline" :title="c.lockReason" style="color:var(--om-gray-400)"></span>{{ c.lockReason }}</span>
+                <div :data-stage-switch="c.id" role="switch" :aria-checked="String(c.on)" :aria-disabled="String(c.disabled)" :aria-label="c.label" :title="c.lockReason || (c.offInSettings ? OFF_IN_SETTINGS : c.label)" :style="toggleStyle(c)" @click="toggleSwitch(c)"><div :style="knobStyle(c)"></div></div>
+              </div>
+            </div>
+            <div style="display:flex;flex-direction:column;align-items:flex-end;gap:2px;min-width:120px">
+              <span data-stage-count style="font-family:var(--font-mono);font-size:.82rem;color:var(--om-text-strong)">{{ s.count }}</span>
+              <span data-stage-unit style="font-size:.65rem;color:var(--om-text-muted)">{{ s.unitLabel }}</span>
+              <span v-if="s.duration" data-stage-duration style="font-family:var(--font-mono);font-size:.65rem;color:var(--om-text-muted)" title="Duration">{{ s.duration }}</span>
+            </div>
           </div>
         </div>
       </div>

@@ -55,6 +55,12 @@ export const useRepoStore = defineStore('repo', () => {
    * user where they are.
    */
   const firstAnalysis = ref(false);
+  /**
+   * True from a stage switch change on the Analysis Pipeline screen until the
+   * next run starts (epic 32 §3, PIPE-005): "Applies from the next run".
+   */
+  const stagesPending = ref(false);
+  const markStagesPending = () => { stagesPending.value = true; };
   /** True from asking for a run until its RUN_STARTED (or end) arrives. */
   const starting = ref(false);
 
@@ -76,6 +82,8 @@ export const useRepoStore = defineStore('repo', () => {
     if (event.type === WORKER_MSG.RUN_STARTED || event.type === WORKER_MSG.RUN_COMPLETED || event.type === WORKER_MSG.RUN_FAILED) {
       starting.value = false;
     }
+    // The changed switches apply from this run on (PIPE-005).
+    if (event.type === WORKER_MSG.RUN_STARTED) stagesPending.value = false;
     if (event.type === WORKER_MSG.RUN_COMPLETED) {
       loadInfo();
       loadScore();
@@ -221,6 +229,7 @@ export const useRepoStore = defineStore('repo', () => {
       insight.setState(Object.fromEntries(REPO_KEYED_STATE.map((k) => [k, undefined])));
       // Kept Code Quality results (CQPERF-003) belong to the previous repo.
       useQualityStore().clear();
+      stagesPending.value = false;
     }
     repo.value = result.repo;
     run.value = result.status === 'ready' ? runFromStatus(result.run) : emptyRun();
@@ -327,7 +336,7 @@ export const useRepoStore = defineStore('repo', () => {
 
   return {
     repo, info, run, git, recents, openError, busy, score, recentScores, recentChanges,
-    firstAnalysis, starting,
+    firstAnalysis, starting, stagesPending, markStagesPending,
     gitMissing, canOpen, progress, exploring, ready, indexing, inFlight,
     start, stop, loadWelcome, loadInfo, loadScore, loadRecents, ensureRun, setOpened,
     openDialog, openPath, openDropped, refresh, reanalyse, remove,
