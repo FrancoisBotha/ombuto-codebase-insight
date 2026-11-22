@@ -175,7 +175,9 @@ CREATE INDEX ix_raw_type_ref_symbol ON raw_type_ref(symbol_id);
 -- (`this.repo`; NULL for a plain call). Calls whose callee has no name (an
 -- IIFE, a call of a call's result, a subscript) are skipped. Rules per
 -- language in src/worker/parse/languages/. Resolution to repo symbols is a
--- transform's job.
+-- transform's job. Ruby (RUBY-004) records two callees that are not the name
+-- as written: `send(:x)` / `public_send` / `__send__` with a literal name is
+-- a call to x, and `Foo.new` (kind new) is a call to initialize.
 CREATE TABLE raw_call (
     id              INTEGER PRIMARY KEY,
     blob_sha        TEXT NOT NULL REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,

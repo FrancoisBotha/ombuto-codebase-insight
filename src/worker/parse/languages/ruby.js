@@ -47,6 +47,32 @@
 // param_count: every parameter (`a, b = 1, *c, d:, **e, &f` is 6); a block's
 // or lambda's parameters for define_method and constant lambdas.
 //
+// CALL SITES (raw_call, RUBY-004 FR-181; the caller rules are in
+// src/worker/parse/extractSymbols.js: calls in class bodies and at the top
+// level have no caller and are skipped; calls in blocks belong to the method):
+//   call     a receiverless call, with or without parentheses or arguments
+//            (`apply(a)`, `apply a`, `log "x" if v`). A bare name (`discount`)
+//            is a call unless it is a local variable of the enclosing method
+//            (or class body / file): a parameter (its own, a block's or a
+//            lambda's), an assignment target, a rescue `=> e` or `for`
+//            variable, or a pattern binding anywhere in it (order-insensitive,
+//            so a variable is never read as a call). A default value
+//            (`def m(a = dflt)`) and string interpolation are calls too.
+//            `super`, `super(...)` and `super()` are a call named `super`
+//            (callEdges.js resolves it to the caller's own name on the
+//            ancestors).
+//   method   a call with a receiver as written (`self`, `@items`, `item`,
+//            `Pricing`, `Shop::Pricing.new`, `super` for a call on super's
+//            result); safe navigation `a&.b` is the same as `a.b`. A setter
+//            (`self.count = 1`) is `count=`; `self.count += 1` is `count`.
+//   new      `Foo.new`, `Foo::Bar.new`, `::Foo.new`, `self.new` and a bare
+//            `new`: callee `initialize`, receiver the constant (`self` / none).
+//            `new` on any other receiver (`klass.new`) is a plain method call.
+//   send / public_send / __send__ with a literal symbol or string first
+//   argument record that name as the callee (`send(:apply, 1)` → call apply,
+//   `h.send(:volume=)` → method volume= on h); a computed name stays `send`.
+//   Not recorded: operators, `[]`, `yield`, `a.()` (no method name).
+//
 // DECISION POINTS (cyclomatic complexity = decision_points + 1), one per node:
 //   if, elsif, unless, while, until, for, and the modifier forms if_modifier,
 //   unless_modifier, while_modifier, until_modifier
@@ -326,6 +352,150 @@ function defineMethodDecl(node, parentSym) {
   return { kind: 'method', name, fnNode: block, qualifiedName, visibility: methodVisibility(node, name, false) };
 }
 
+// --- call sites (RUBY-004) --------------------------------------------------------
+
+/** Nodes that start a new local-variable scope: their locals are not the enclosing method's. */
+const SCOPE_GATES = new Set(['method', 'singleton_method', 'class', 'module', 'singleton_class', 'program']);
+const PARAMETER_LISTS = new Set(['method_parameters', 'block_parameters', 'lambda_parameters']);
+const ASSIGNMENTS = new Set(['assignment', 'operator_assignment']);
+const SEND_METHODS = new Set(['send', 'public_send', '__send__']);
+/** Tree → Map<scope node id, Set of local variable names>. */
+const localsCache = new WeakMap();
+
+/** Every identifier a binding position (parameters, assignment targets, patterns) binds, into `out`. */
+function bindNames(node, out) {
+  if (!node || node.type === 'call') return; // `self.a, b = …`: a is a setter call, not a local
+  if (node.type === 'identifier') {
+    out.add(node.text);
+    return;
+  }
+  if (node.type === 'keyword_pattern') {
+    // `in { r: }` binds r; `in { r: Integer => n }` binds n through its value.
+    const value = node.childForFieldName('value');
+    if (value) bindNames(value, out);
+    else {
+      const key = node.childForFieldName('key');
+      if (key) out.add(key.text.replace(/:$/, ''));
+    }
+    return;
+  }
+  const name = node.childForFieldName('name');
+  if (name && name.type === 'identifier') {
+    // optional / keyword / splat / block parameters: the name, never the default value.
+    out.add(name.text);
+    return;
+  }
+  for (const c of node.namedChildren) bindNames(c, out);
+}
+
+/**
+ * Local variable names of a scope (a method body, a class body, the file):
+ * parameters (its own and its blocks' and lambdas'), assignment targets,
+ * rescue variables, `for` variables and pattern bindings anywhere in it,
+ * except inside nested scopes. Order-insensitive on purpose: a name assigned
+ * anywhere in the method is never read as a call.
+ */
+function localsOf(scope) {
+  const tree = scope.tree;
+  let perTree = localsCache.get(tree);
+  if (!perTree) {
+    perTree = new Map();
+    localsCache.set(tree, perTree);
+  }
+  let names = perTree.get(scope.id);
+  if (names) return names;
+  names = new Set();
+  const visit = (node) => {
+    for (const c of node.namedChildren) {
+      if (SCOPE_GATES.has(c.type)) continue;
+      if (PARAMETER_LISTS.has(c.type)) bindNames(c, names);
+      else if (ASSIGNMENTS.has(c.type)) {
+        const left = c.childForFieldName('left');
+        if (left && left.type !== 'call') bindNames(left, names);
+      } else if (c.type === 'exception_variable') bindNames(c, names);
+      else if (c.type === 'for') bindNames(c.childForFieldName('pattern'), names);
+      else if (c.type === 'in_clause') bindNames(c.childForFieldName('pattern'), names);
+      visit(c);
+    }
+  };
+  if (scope.type === 'method' || scope.type === 'singleton_method') bindNames(scope.childForFieldName('parameters'), names);
+  visit(scope);
+  perTree.set(scope.id, names);
+  return names;
+}
+
+function scopeOf(node) {
+  let p = node.parent;
+  while (p && !SCOPE_GATES.has(p.type)) p = p.parent;
+  return p;
+}
+
+const sameNode = (a, b) => Boolean(a && b) && a.startIndex === b.startIndex && a.endIndex === b.endIndex && a.type === b.type;
+
+/** A bare identifier that reads as a receiverless, argument-less call (`discount`), or null for a local variable or a name in a non-value position. */
+function bareCall(node) {
+  const p = node.parent;
+  if (!p) return null;
+  switch (p.type) {
+    case 'call':
+      if (sameNode(p.childForFieldName('method'), node)) return null; // the call records itself
+      break;
+    case 'method':
+    case 'singleton_method':
+    case 'alias':
+    case 'undef':
+    case 'setter':
+    case 'exception_variable':
+      return null;
+    default:
+      if (PARAMETER_LISTS.has(p.type) || p.type.endsWith('_parameter')) {
+        if (!sameNode(p.childForFieldName('value'), node)) return null;
+      }
+      if (ASSIGNMENTS.has(p.type) && sameNode(p.childForFieldName('left'), node)) return null;
+  }
+  const scope = scopeOf(node);
+  if (!scope || localsOf(scope).has(node.text)) return null;
+  if (node.text === 'new') return { calleeName: 'initialize', receiver: null, kind: 'new', nameNode: node };
+  return { calleeName: node.text, receiver: null, kind: 'call', nameNode: node };
+}
+
+/**
+ * The call site at `node` (RUBY-004, FR-181), or null. See CALL SITES in the
+ * header for what is recorded.
+ */
+function callSite(node) {
+  switch (node.type) {
+    case 'identifier':
+      return bareCall(node);
+    case 'super': {
+      const p = node.parent;
+      if (p?.type === 'call' && sameNode(p.childForFieldName('method'), node)) return null; // `super(...)`: the call records it
+      return { calleeName: 'super', receiver: null, kind: 'call', nameNode: node };
+    }
+    case 'call':
+      break;
+    default:
+      return null;
+  }
+  const method = node.childForFieldName('method');
+  if (!method) return null; // `a.()`
+  const receiver = node.childForFieldName('receiver');
+  if (method.type === 'super') return { calleeName: 'super', receiver: null, kind: 'call', nameNode: method };
+  if (method.type !== 'identifier' && method.type !== 'constant') return null;
+  const recv = receiver ? receiver.text : null;
+  const name = method.text;
+  if (name === 'new' && (!receiver || receiver.type === 'self' || receiver.type === 'constant' || receiver.type === 'scope_resolution')) {
+    return { calleeName: 'initialize', receiver: recv, kind: 'new', nameNode: method };
+  }
+  if (SEND_METHODS.has(name)) {
+    const target = literalName(node.childForFieldName('arguments')?.namedChildren[0]);
+    if (target) return { calleeName: target, receiver: recv, kind: recv === null ? 'call' : 'method', nameNode: method };
+  }
+  const p = node.parent;
+  const setter = p?.type === 'assignment' && sameNode(p.childForFieldName('left'), node);
+  return { calleeName: setter ? `${name}=` : name, receiver: recv, kind: recv === null ? 'call' : 'method', nameNode: method };
+}
+
 export const rubySpec = Object.freeze({
   id: 'ruby',
   decisionPoints: DECISION_POINTS,
@@ -375,6 +545,8 @@ export const rubySpec = Object.freeze({
         return null;
     }
   },
+
+  callSite,
 
   isExported(node, decl, owner) {
     if (decl.kind === 'method') return decl.visibility === 'public';

@@ -58,6 +58,32 @@
 // A type target is its constructor (`constructor`, `__init__`, a method
 // named as the type) when it has exactly one, else the type itself.
 //
+// Ruby (RUBY-004, FR-181) has its own rules (resolveRuby), keyed on the
+// qualified names of RUBY-002 (`A::B#m` instance, `A::B.m` singleton). A class
+// or module is every symbol with its qualified name, so a class reopened in
+// several files is one class; its ancestors are its metric_type_edge
+// supertypes. A method lookup takes the class's definitions, then its
+// ancestors, nearest first; two definitions at one level (a monkey patch)
+// stay unresolved.
+//   - Implicit receiver or `self`: the caller's class, instance methods from
+//     an instance method and singleton methods from a singleton method (and
+//     `class << self`); then, receiverless only, a top-level `def` in the same
+//     file or a required one. All exact (import for a required file).
+//   - `super` (any form): the caller's own name on the ancestors, exact.
+//   - `Const.m`: the constant found by lexical scope (the caller's namespace
+//     `A::B::Const`, then `A::Const`, then `Const`; `::Const` is top level),
+//     then its singleton method m (on a module also its instance method m:
+//     module_function / extend self).
+//   - `Const.new` (raw_call kind new, callee initialize): Const#initialize or
+//     an ancestor's, else the class itself; a bare `new` / `self.new` in a
+//     singleton method is the caller's class.
+//   Const targets are exact in the same file, import through a required file,
+//   else name_only. Anything else (a local, an instance variable, a call
+//   chain, a constant that is not a repo class or module: JSON, Kernel, a
+//   gem's) stays unresolved; there is no name-only guess (NFR-038). The
+//   classes and methods a lookup reads are deps (`r:` the files and blobs
+//   defining a qualified name).
+//
 // Kinds (metric_call_edge.resolution, CALL_RESOLUTIONS strongest first):
 //   exact           same file; this / self / super members; static calls on
 //                   a type in the same file; Java, C# and Go package scope
@@ -71,7 +97,8 @@
 // its blob, its resolved imports with their targets' blobs, and the blobs of
 // every file in its module. Facts read outside that set are recorded as
 // deps (`b:` a file's blob, `s:` a type's supertypes, `i:` an interface's
-// implementations, `t:` a member's resolved type) with their values. The
+// implementations, `t:` a member's resolved type, `r:` the files defining a
+// Ruby qualified name) with their values. The
 // loader reuses a file's rows from the latest earlier snapshot when blob, key
 // and every dep still match, and resolves only the other files.
 import crypto from 'node:crypto';
@@ -100,6 +127,10 @@ const CONSTRUCTOR_NAMES = new Set(['constructor', '__init__']);
 const RUST_PATH_KEYWORDS = new Set(['crate', 'self', 'super']);
 const TYPE_WRAPPERS = new Set(['Optional', 'Option', 'Box', 'Rc', 'Arc', 'Promise', 'Task', 'ValueTask', 'Result']);
 const NULLISH = new Set(['null', 'undefined', 'None', 'nil', 'void']);
+/** Ruby symbol kinds a constant can name (RUBY-004). */
+const RUBY_TYPE_KINDS = new Set(['class', 'module']);
+/** A Ruby constant path as a receiver: `Foo`, `Foo::Bar`, `::Foo`. */
+const RUBY_CONSTANT = /^(?:::)?[A-Z]\w*(?:::[A-Z]\w*)*$/;
 const IDENT = /^[A-Za-z_$][\w$]*/;
 const DOTTED_NAME = /^[A-Za-z_$][\w$]*(?:(?:\.|::)[A-Za-z_$][\w$]*)*$/;
 
@@ -495,6 +526,21 @@ export function createCallContext({ symbols = [], imports = [], resolutions = []
     push(supers, e.fromSymbolId, e.toSymbolId);
     push(subs, e.toSymbolId, e.fromSymbolId);
   }
+  // Ruby (RUBY-004): classes and modules by qualified name, with the methods
+  // they own (`A::B#m`, `A::B.m`), across every file that (re)opens them.
+  const rubyByOwner = new Map();
+  for (const s of symbols) {
+    if (s.language !== 'ruby' || !s.qualifiedName) continue;
+    if (RUBY_TYPE_KINDS.has(s.kind)) {
+      if (!s.qualifiedName.startsWith('#<')) push(rubyByOwner, s.qualifiedName, s);
+    } else if (CALLABLE_KINDS.has(s.kind)) {
+      const owner = rubyMethodRef(s).owner;
+      if (owner !== null) push(rubyByOwner, owner, s);
+    }
+  }
+  const rubyOwned = (q) => rubyByOwner.get(q) ?? [];
+  const rubyFact = (q) => [...new Set(rubyOwned(q).map((s) => `${s.path}\0${blobs.get(s.path) ?? ''}`))].sort(cmp).join('|');
+
   const resolutionsByFrom = new Map();
   for (const r of resolutions) push(resolutionsByFrom, r.fromPath, r);
   const importsByPath = new Map();
@@ -671,6 +717,7 @@ export function createCallContext({ symbols = [], imports = [], resolutions = []
     const kind = key.slice(0, 1);
     const rest = key.slice(2);
     if (kind === 'b') return blobs.get(rest) ?? '';
+    if (kind === 'r') return rubyFact(rest);
     const id = Number(rest);
     const sym = byId.get(id);
     if (kind === 's') return supersOf(id).join(',');
@@ -697,8 +744,13 @@ export function createCallContext({ symbols = [], imports = [], resolutions = []
     memberType,
     isTopLevel,
     noteBlob,
+    noteSupers,
     note,
     fact,
+    rubyOwned: (q) => {
+      note(`r:${q}`, rubyFact(q));
+      return rubyOwned(q);
+    },
     record: (map) => {
       rec = map;
     },
@@ -840,7 +892,154 @@ function constructorOf(ctx, t) {
 const done = (target, kind) => ({ target, kind });
 const UNRESOLVED = null;
 
+/**
+ * Owner and kind of a Ruby method from its qualified name (RUBY-002):
+ * `A::B#m` → instance method of A::B, `A::B.m` → singleton method of A::B.
+ * Functions (top-level `def`, constant lambdas) and `main.m` have no owner.
+ *
+ * @param {{kind: string, name: string, qualifiedName: string|null}} sym
+ * @returns {{owner: string|null, singleton: boolean, name: string}}
+ */
+export function rubyMethodRef(sym) {
+  const q = sym.qualifiedName ?? sym.name;
+  if (sym.kind === 'method') {
+    for (const [sep, singleton] of [
+      ['#', false],
+      ['.', true],
+    ]) {
+      const tail = `${sep}${sym.name}`;
+      if (q.length > tail.length && q.endsWith(tail)) {
+        const owner = q.slice(0, -tail.length);
+        return { owner: owner === 'main' ? null : owner, singleton, name: sym.name };
+      }
+    }
+  }
+  return { owner: null, singleton: false, name: sym.name };
+}
+
+/**
+ * A method `name` of the Ruby class / module `cls` (instance or singleton),
+ * looked up on every definition of the class (reopened ones included), then
+ * its in-repo ancestors (metric_type_edge), nearest first. Two definitions
+ * at one level (a monkey patch) are AMBIGUOUS. `skipSelf` starts at the
+ * ancestors (`super`).
+ */
+function rubyMember(ctx, cls, singleton, name, skipSelf = false) {
+  const sep = singleton ? '.' : '#';
+  const seen = new Set();
+  let level = [cls];
+  let first = true;
+  while (level.length > 0) {
+    const found = new Map();
+    const next = [];
+    for (const q of level) {
+      if (seen.has(q)) continue;
+      seen.add(q);
+      const owned = ctx.rubyOwned(q);
+      for (const s of owned) {
+        if (!(first && skipSelf) && CALLABLE_KINDS.has(s.kind) && s.qualifiedName === `${q}${sep}${name}`) found.set(`${s.id}\0${s.path}`, s);
+        if (!RUBY_TYPE_KINDS.has(s.kind)) continue;
+        ctx.noteSupers(s.id);
+        for (const id of ctx.supersOf(s.id)) {
+          const sup = ctx.byId.get(id);
+          if (sup?.qualifiedName) next.push(sup.qualifiedName);
+        }
+      }
+    }
+    if (found.size === 1) return [...found.values()][0];
+    if (found.size > 1) return AMBIGUOUS;
+    first = false;
+    level = [...new Set(next)].sort(cmp);
+  }
+  return null;
+}
+
+/** The qualified name of a Ruby constant as written in the caller, by lexical scope (`A::B` then `A` then top level), or null when the repo has no such class or module. */
+function rubyConstant(ctx, scope, text) {
+  const caller = scope.caller;
+  const ref = rubyMethodRef(caller);
+  let ns = ref.owner;
+  if (ns === null && caller.kind !== 'method') {
+    const q = caller.qualifiedName ?? caller.name;
+    const i = q.lastIndexOf('::');
+    ns = i === -1 ? null : q.slice(0, i);
+  }
+  const candidates = [];
+  if (text.startsWith('::')) candidates.push(text.slice(2));
+  else {
+    const segs = ns ? ns.split('::') : [];
+    for (let i = segs.length; i >= 0; i--) candidates.push([...segs.slice(0, i), text].join('::'));
+  }
+  for (const c of candidates) if (ctx.rubyOwned(c).some((s) => RUBY_TYPE_KINDS.has(s.kind))) return c;
+  return null;
+}
+
+/** How a Ruby target outside the caller's class was reached: same file, a required file, else name only. */
+function rubyHow(ctx, scope, target) {
+  if (target.path === scope.path) return 'exact';
+  return scope.info.importTargets.has(target.path) ? 'import' : 'name_only';
+}
+
+/** `Foo.new`: Foo#initialize (or an ancestor's), else the class itself. */
+function rubyNew(ctx, scope, cls, viaSelf) {
+  const how = (t) => (viaSelf ? 'exact' : rubyHow(ctx, scope, t));
+  const init = rubyMember(ctx, cls, false, 'initialize');
+  if (init === AMBIGUOUS) return UNRESOLVED;
+  if (init) return done(init, how(init));
+  const classes = ctx
+    .rubyOwned(cls)
+    .filter((s) => s.kind === 'class')
+    .sort((a, b) => (a.path === scope.path ? -1 : 0) - (b.path === scope.path ? -1 : 0) || cmp(a.path, b.path) || a.startLine - b.startLine);
+  return classes.length > 0 ? done(classes[0], how(classes[0])) : UNRESOLVED;
+}
+
+/** A receiverless call to a top-level `def` (a private method of Object): in the same file, else in a required file. */
+function rubyTopLevel(ctx, scope, name) {
+  const cands = (ctx.callablesByName.get(`ruby\0${name}`) ?? []).filter((s) => s.kind === 'function' && ctx.isTopLevel(s) && (s.qualifiedName ?? s.name) === name);
+  for (const inScope of [(s) => s.path === scope.path, (s) => scope.info.importTargets.has(s.path)]) {
+    const found = [...new Map(cands.filter(inScope).map((s) => [`${s.id}\0${s.path}`, s])).values()];
+    if (found.length === 1) return done(found[0], found[0].path === scope.path ? 'exact' : 'import');
+    if (found.length > 1) return UNRESOLVED;
+  }
+  return UNRESOLVED;
+}
+
+/**
+ * Ruby call resolution (RUBY-004, FR-181). See "Ruby" in the header.
+ */
+function resolveRuby(ctx, scope, call) {
+  const { owner, singleton, name: callerName } = rubyMethodRef(scope.caller);
+  const recv = call.receiver;
+  const name = call.calleeName;
+  const viaSelf = recv === null || recv === 'self';
+  if (call.kind === 'new') {
+    const cls = viaSelf ? (singleton ? owner : null) : RUBY_CONSTANT.test(recv) ? rubyConstant(ctx, scope, recv) : null;
+    return cls ? rubyNew(ctx, scope, cls, viaSelf) : UNRESOLVED;
+  }
+  if (recv === null && name === 'super') {
+    if (owner === null) return UNRESOLVED;
+    const m = rubyMember(ctx, owner, singleton, callerName, true);
+    return m && m !== AMBIGUOUS ? done(m, 'exact') : UNRESOLVED;
+  }
+  if (viaSelf) {
+    if (owner !== null) {
+      const m = rubyMember(ctx, owner, singleton, name);
+      if (m === AMBIGUOUS) return UNRESOLVED;
+      if (m) return done(m, 'exact');
+    }
+    return recv === null ? rubyTopLevel(ctx, scope, name) : UNRESOLVED;
+  }
+  if (!RUBY_CONSTANT.test(recv)) return UNRESOLVED; // a local, an instance variable, a call chain: unknown
+  const cls = rubyConstant(ctx, scope, recv);
+  if (!cls) return UNRESOLVED; // a constant outside the repo (JSON, Kernel, a gem's)
+  let m = rubyMember(ctx, cls, true, name);
+  // `Mod.f` on a module reaches its instance method f through module_function / extend self.
+  if (m === null && ctx.rubyOwned(cls).every((s) => s.kind !== 'class')) m = rubyMember(ctx, cls, false, name);
+  return m && m !== AMBIGUOUS ? done(m, rubyHow(ctx, scope, m)) : UNRESOLVED;
+}
+
 function resolveOne(ctx, scope, call) {
+  if (scope.family === 'ruby') return resolveRuby(ctx, scope, call);
   const segs = parseReceiver(call.receiver);
   const wantType = call.kind === 'new';
   if (segs !== null && segs.length === 0) return resolvePlain(ctx, scope, call.calleeName, wantType);
