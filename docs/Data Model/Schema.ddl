@@ -387,12 +387,21 @@ CREATE TABLE raw_function (
 );
 CREATE INDEX ix_raw_function_blob ON raw_function(blob_sha);
 
+-- Imports as written, one row per import statement (per language in
+-- src/worker/parse/imports/). Ruby constant references (RAILS-001, epic 31
+-- FR-184) are rows too, rather than a separate table: kind = 'constant',
+-- specifier the constant path as written ('User', 'Admin::UsersController',
+-- '::Foo'), and imported_names repurposed as the lexical nesting the
+-- reference appears in (Ruby's Module.nesting, innermost first, e.g.
+-- ["Admin::UsersController","Admin"]; [] at the top level). One row per
+-- specifier and nesting per blob, at its first line. Only epic 31's Zeitwerk
+-- resolver, inside detected Rails apps, turns them into metric_import_edge rows.
 CREATE TABLE raw_import (
     id              INTEGER PRIMARY KEY,
     blob_sha        TEXT NOT NULL REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,
-    specifier       TEXT NOT NULL,          -- as written: './util' | 'react' | 'java.util.List'
-    kind            TEXT NOT NULL,          -- static | dynamic | require | type_only | using | use | mod | extern_crate | require_relative | load (Ruby: require too)
-    imported_names  TEXT,                   -- JSON array of names; NULL = whole module
+    specifier       TEXT NOT NULL,          -- as written: './util' | 'react' | 'java.util.List' | Ruby constant 'Admin::Users'
+    kind            TEXT NOT NULL,          -- static | dynamic | require | type_only | using | use | mod | extern_crate | require_relative | load (Ruby: require too) | constant (Ruby constant reference)
+    imported_names  TEXT,                   -- JSON array of names; NULL = whole module; for kind constant, the JSON array nesting (innermost first)
     line            INTEGER NOT NULL
 );
 CREATE INDEX ix_raw_import_blob ON raw_import(blob_sha);

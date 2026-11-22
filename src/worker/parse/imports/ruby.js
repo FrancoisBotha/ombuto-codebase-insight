@@ -14,7 +14,21 @@
 // (File.expand_path(...), "#{__dir__}/x"), symbols and calls on other
 // receivers are skipped. Calls anywhere in the file count, including inside
 // methods, blocks, modifier if / unless and rescue / ensure. imported_names
-// is always NULL: a require loads the whole file.
+// is NULL for these: a require loads the whole file.
+//
+// After the requires come the file's constant references (RAILS-001, epic 31
+// FR-184; rubyConstantRefs in ../languages/ruby.js), one row per constant
+// path and nesting:
+//
+//   module Admin; class X < Base   'Base'   constant   ["Admin"]
+//   User.find(1)  (inside X)       'User'   constant   ["Admin::X","Admin"]
+//
+// specifier is the constant as written (`User`, `Admin::Users`, `::Foo`) and
+// importedNames the lexical nesting, innermost first ([] at the top level).
+// The Ruby import resolver gives kind 'constant' no edge (Zeitwerk resolution
+// is epic 31's Rails-only resolver), so non-Rails repos keep a require-only
+// import graph.
+import { rubyConstantRefs } from '../languages/ruby.js';
 
 const KINDS = new Set(['require_relative', 'require', 'load']);
 
@@ -36,10 +50,10 @@ function firstArgument(args) {
 }
 
 /**
- * Requires of a parsed Ruby tree, in document order.
+ * Requires of a parsed Ruby tree, in document order, then its constant references.
  *
  * @param {import('web-tree-sitter').Node} root
- * @returns {Array<{specifier: string, kind: string, importedNames: null, line: number}>}
+ * @returns {Array<{specifier: string, kind: string, importedNames: string[]|null, line: number}>}
  */
 export function extractRubyImports(root) {
   const out = [];
@@ -62,6 +76,9 @@ export function extractRubyImports(root) {
     }
     const children = node.namedChildren;
     for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
+  }
+  for (const ref of rubyConstantRefs(root)) {
+    out.push({ specifier: ref.specifier, kind: 'constant', importedNames: ref.nesting, line: ref.line });
   }
   return out;
 }

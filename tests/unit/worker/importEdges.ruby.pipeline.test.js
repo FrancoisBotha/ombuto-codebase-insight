@@ -93,10 +93,11 @@ describe('Ruby imports on the plain gem fixture', () => {
       post: () => {},
       startRun: { repoPath: fixture.dir, repoId: repoId(fixture.dir), headSha: fixture.headSha, branch: 'main' },
     });
-  const importsOf = (p) =>
+  // File loads only; the constant rows (RAILS-001) have their own test below.
+  const importsOf = (p, constants = false) =>
     db
-      .prepare('SELECT specifier, kind, imported_names, line FROM raw_import WHERE blob_sha = ? ORDER BY line, id')
-      .all(fixture.blobs.get(p))
+      .prepare(`SELECT specifier, kind, imported_names, line FROM raw_import WHERE blob_sha = ? AND (kind = 'constant') = ? ORDER BY line, id`)
+      .all(fixture.blobs.get(p), constants ? 1 : 0)
       .map((r) => [r.specifier, r.kind, r.imported_names, r.line]);
   const edges = () =>
     db
@@ -121,6 +122,15 @@ describe('Ruby imports on the plain gem fixture', () => {
     expect(importsOf('Rakefile')).toEqual([
       ['bundler/gem_tasks', 'require', null, 3],
       ['rspec/core/rake_task', 'require', null, 4],
+    ]);
+  });
+
+  it('Extract files writes constant references as kind constant with the JSON nesting (RAILS-001)', () => {
+    expect(run().status).toBe('done');
+    expect(importsOf('lib/acme_billing/cli.rb', true)).toEqual([
+      ['LoadError', 'constant', '[]', 9],
+      ['OptionParser', 'constant', '["AcmeBilling::CLI","AcmeBilling"]', 17],
+      ['Invoice', 'constant', '["AcmeBilling::CLI","AcmeBilling"]', 18],
     ]);
   });
 

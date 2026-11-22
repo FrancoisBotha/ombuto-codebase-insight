@@ -21,6 +21,12 @@
 // ('acme/missing' next to lib/acme/): that is the repo's own namespace, so a
 // miss counts as unresolved. The repo root is left out of that test, so a
 // top-level folder (test/, spec/) never turns a gem ('test/unit') in-repo.
+//
+// kind 'constant' rows (constant references, RAILS-001) are never resolved
+// here: they are external (no edge, not counted) for every repo, so a
+// non-Rails Ruby repo's import graph stays require-only (epic 31 §10). Epic
+// 31's Zeitwerk resolver maps them to files inside the Rails app roots of
+// ./railsApps.js.
 import { dirOf, joinPath } from './pathUtils.js';
 
 const NOT_IN_REPO = Object.freeze({ inRepo: false, targets: [] });
@@ -88,6 +94,8 @@ export const rubyResolver = Object.freeze({
   resolve(imp, fromPath, ctx) {
     const specifier = String(imp.specifier ?? '').trim();
     const kind = String(imp.kind ?? 'require');
+    // Constant references (RAILS-001) are not file loads: no edge and not counted.
+    if (kind === 'constant') return NOT_IN_REPO;
     if (specifier === '' || specifier.startsWith('/') || specifier.startsWith('~') || /^[A-Za-z]:[\\/]/.test(specifier)) {
       return NOT_IN_REPO;
     }

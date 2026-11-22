@@ -92,6 +92,14 @@
 //   `h.send(:volume=)` → method volume= on h); a computed name stays `send`.
 //   Not recorded: operators, `[]`, `yield`, `a.()` (no method name).
 //
+// CONSTANT REFERENCES (RAILS-001, epic 31 FR-184): rubyConstantRefs below
+// records every constant read (bare `User`, scoped `Admin::UsersController`,
+// top-level `::Foo`, superclasses and include / extend / prepend mixins) with
+// the lexical nesting it appears in. src/worker/parse/imports/ruby.js writes
+// them to raw_import with kind = 'constant' (the nesting in imported_names);
+// the Zeitwerk resolver (epic 31) turns them into edges inside detected Rails
+// apps only.
+//
 // DECISION POINTS (cyclomatic complexity = decision_points + 1), one per node:
 //   if, elsif, unless, while, until, for, and the modifier forms if_modifier,
 //   unless_modifier, while_modifier, until_modifier
@@ -574,6 +582,97 @@ function callSite(node) {
   const p = node.parent;
   const setter = p?.type === 'assignment' && sameNode(p.childForFieldName('left'), node);
   return { calleeName: setter ? `${name}=` : name, receiver: recv, kind: recv === null ? 'call' : 'method', nameNode: method };
+}
+
+// --- constant references (RAILS-001) ----------------------------------------------
+
+/** Whether a constant / scope_resolution node is a plain constant path (`A`, `A::B`, `::A::B`). */
+function isConstantPath(node) {
+  if (node.type === 'constant') return true;
+  if (node.type !== 'scope_resolution' || node.childForFieldName('name')?.type !== 'constant') return false;
+  const scope = node.childForFieldName('scope');
+  return !scope || isConstantPath(scope);
+}
+
+/** Whether a constant path at `node` is a reference rather than a name being defined or a method being called. */
+function isConstantReference(node) {
+  const p = node.parent;
+  if (!p) return true;
+  if (p.type === 'scope_resolution' && sameNode(p.childForFieldName('name'), node)) return false; // `obj.class::LIMIT`
+  if ((p.type === 'class' || p.type === 'module') && sameNode(p.childForFieldName('name'), node)) return false;
+  if (p.type === 'assignment' && sameNode(p.childForFieldName('left'), node)) return false;
+  if (p.type === 'operator_assignment' && sameNode(p.childForFieldName('left'), node)) return false;
+  if (p.type === 'call' && sameNode(p.childForFieldName('method'), node)) return false; // `Integer("3")`
+  return true;
+}
+
+/** The lexical qualified name a class / module opens, given the enclosing nesting (innermost first). */
+function lexicalName(nameNode, nesting) {
+  const text = nameNode.text.replace(/\s+/g, '');
+  if (text.startsWith('::')) return text.slice(2);
+  return nesting.length > 0 ? `${nesting[0]}::${text}` : text;
+}
+
+/**
+ * Constant references of a parsed Ruby file (RAILS-001, epic 31 FR-184), in
+ * document order. Each is { specifier, nesting, line }:
+ *   specifier  the constant path as written, whitespace removed: bare (`User`),
+ *              scoped (`Admin::UsersController`, `Foo::BAR`) or top-level
+ *              (`::Foo`); only the whole path, never its inner segments
+ *   nesting    Ruby's Module.nesting at the reference, innermost first, as
+ *              lexical qualified names: inside `module Admin; class Users`
+ *              ['Admin::Users', 'Admin']; inside a compact `class Admin::Users`
+ *              only ['Admin::Users'] (Admin is not searched, as in Ruby); a
+ *              `class ::Top` name is absolute; [] at the top level. A
+ *              superclass is evaluated outside its class (`module Admin; class
+ *              X < Base` → Base in ['Admin']); mixins (`include` / `extend` /
+ *              `prepend`) and everything in the body are inside it.
+ *              `class << self` does not change the nesting.
+ * Recorded wherever a constant is read: expressions, receivers (`User.find`),
+ * superclasses, mixins, rescue lists, patterns, `class << Foo`, default values.
+ * Not recorded: the name a class / module defines, a constant assignment's
+ * target (`FOO = 1`, `Foo::BAR = 1`), a constant used as a method name
+ * (`Integer("3")`), and a path whose base is not a constant
+ * (`obj.class::LIMIT`). Each specifier and nesting pair is recorded once per
+ * file, at its first line.
+ *
+ * @param {import('web-tree-sitter').Node} root
+ * @returns {Array<{specifier: string, nesting: string[], line: number}>}
+ */
+export function rubyConstantRefs(root) {
+  const out = [];
+  const seen = new Set();
+  const stack = [{ node: root, nesting: [] }];
+  while (stack.length > 0) {
+    const { node, nesting } = stack.pop();
+    const push = (children, n) => {
+      for (let i = children.length - 1; i >= 0; i--) if (children[i]) stack.push({ node: children[i], nesting: n });
+    };
+    if (node.type === 'class' || node.type === 'module') {
+      const nameNode = node.childForFieldName('name');
+      const inner = nameNode ? [lexicalName(nameNode, nesting), ...nesting] : nesting;
+      // Children in order; the superclass (and anything before the body) stays in the outer nesting.
+      const body = node.childForFieldName('body');
+      const kids = node.namedChildren.filter((c) => !sameNode(c, nameNode));
+      for (let i = kids.length - 1; i >= 0; i--) {
+        stack.push({ node: kids[i], nesting: sameNode(kids[i], body) ? inner : nesting });
+      }
+      continue;
+    }
+    if (CONSTANT_NODES.has(node.type) && isConstantPath(node)) {
+      if (isConstantReference(node)) {
+        const specifier = node.text.replace(/\s+/g, '');
+        const key = `${specifier}\0${nesting.join('\0')}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          out.push({ specifier, nesting, line: node.startPosition.row + 1 });
+        }
+      }
+      continue;
+    }
+    push(node.namedChildren, nesting);
+  }
+  return out;
 }
 
 export const rubySpec = Object.freeze({

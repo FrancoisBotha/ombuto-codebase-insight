@@ -25,7 +25,9 @@ beforeAll(async () => {
 const importsOf = (text) => {
   const result = parseSource({ language: 'ruby', text, grammars });
   expect(result.status, result.error ?? '').toBe('parsed');
-  return result.imports.map((i) => [i.specifier, i.kind, i.importedNames, i.line]);
+  // The file loads only; constant references (kind constant, RAILS-001) are
+  // covered by constantRefs.ruby.test.js.
+  return result.imports.filter((i) => i.kind !== 'constant').map((i) => [i.specifier, i.kind, i.importedNames, i.line]);
 };
 
 describe('Ruby import extractor registry', () => {
