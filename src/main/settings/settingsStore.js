@@ -6,7 +6,10 @@
 // Settings → Analysis git history range (epic 14 FR-092) and the "Auto
 // re-analyse on branch switch" switch (epic 14 FR-091) and the "Semantic
 // search" switch (epic 16 FR-101) and the default Ask retrieval mode (epic 16
-// FR-100, SEMRET-006), so all survive an app restart. `createSettingsStore` takes any object with
+// FR-100, SEMRET-006), so all survive an app restart. Since epic 33 (REPSET-001)
+// the Analysis keys mean "defaults for new repositories": each repo keeps its
+// own copy in repoPreferencesStore.js, seeded from these values when it is first
+// opened, and validated by this store's setters and getters. `createSettingsStore` takes any object with
 // `get`/`set` so unit tests can use an in-memory store; `openSettingsStore`
 // wires the real electron-store.
 

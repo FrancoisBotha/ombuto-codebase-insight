@@ -56,6 +56,9 @@ const IPC = {
   SETTINGS_OWNERSHIP_RISKS_SET: 'settings:ownership-risks:set',
   SETTINGS_ANALYSIS_STAGES_GET: 'settings:analysis-stages:get',
   SETTINGS_ANALYSIS_STAGES_SET: 'settings:analysis-stages:set',
+  SETTINGS_REPO_PREFERENCES_GET: 'settings:repo-preferences:get',
+  SETTINGS_REPO_PREFERENCES_SET: 'settings:repo-preferences:set',
+  SETTINGS_REPO_PREFERENCES_CURRENT: 'settings:repo-preferences:current',
   SETTINGS_ENTRY_POINTS_GET: 'settings:entry-points:get',
   SETTINGS_ENTRY_POINTS_SET: 'settings:entry-points:set',
   SETTINGS_HELP_PANEL_GET: 'settings:help-panel:get',
@@ -405,6 +408,9 @@ const IPC = {
  *   setOwnershipRisks: (value: 'auto'|boolean) => Promise<{ ok: true, setting: 'auto'|boolean } | { ok: false, message: string }>,
  *   analysisStages: () => Promise<Record<string, boolean>|null>,
  *   setAnalysisStages: (patch: Record<string, boolean>) => Promise<{ ok: true, switches: Record<string, boolean> } | { ok: false, message: string }>,
+ *   repoPreferences: (repoId: string) => Promise<object|null>,
+ *   setRepoPreferences: (repoId: string, patch: object) => Promise<{ ok: true, preferences: object } | { ok: false, message: string }>,
+ *   currentRepoPreferences: () => Promise<object|null>,
  *   helpPanel: () => Promise<{ open: boolean, width: number }>,
  *   setHelpPanel: (patch: { open?: boolean, width?: number }) => Promise<{ open: boolean, width: number }>,
  *   onlineLookups: () => Promise<boolean>,
@@ -735,6 +741,10 @@ const api = {
     // Pipeline stage switches for the open repo (epic 32 FR-189): { [switchId]: boolean }; applies from the next run.
     analysisStages: () => ipcRenderer.invoke(IPC.SETTINGS_ANALYSIS_STAGES_GET),
     setAnalysisStages: (patch) => ipcRenderer.invoke(IPC.SETTINGS_ANALYSIS_STAGES_SET, patch),
+    // Per-repo preferences (epic 33): title bar colour and the Analysis options; SET is a partial patch.
+    repoPreferences: (repoId) => ipcRenderer.invoke(IPC.SETTINGS_REPO_PREFERENCES_GET, repoId),
+    setRepoPreferences: (repoId, patch) => ipcRenderer.invoke(IPC.SETTINGS_REPO_PREFERENCES_SET, repoId, patch),
+    currentRepoPreferences: () => ipcRenderer.invoke(IPC.SETTINGS_REPO_PREFERENCES_CURRENT),
     // User entry points for the open repo (epic 27 FR-167): file paths or path#symbol; applies from the next run.
     entryPoints: () => ipcRenderer.invoke(IPC.SETTINGS_ENTRY_POINTS_GET),
     setEntryPoints: (entries) => ipcRenderer.invoke(IPC.SETTINGS_ENTRY_POINTS_SET, entries),

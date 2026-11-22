@@ -6,7 +6,8 @@
 // open(folder):
 //   1. validate the folder and resolve the git work-tree root;
 //   2. resolve HEAD (sha, branch, commit time) through the safe git runner;
-//   3. upsert the repo in recents;
+//   3. upsert the repo in recents, then seed its per-repo preferences from
+//      the new-repo defaults when it has none (epic 33, before any START_RUN);
 //   4. if the saved exclusions differ from those of the last completed run
 //      (any commit) → close main's handles, remove the repo's data folder and
 //      start a fresh run (rebuild: true);
@@ -94,6 +95,8 @@ export function findCompletedRunFor(repoRoot, headSha, opts = {}) {
  * @param {(msg: {repoPath: string, repoId: string, headSha: string, branch: string|null, committedAt: number|null,
  *               exclusions: string[]}) => (void|Promise<void>)} deps.startRun
  * @param {(repoId: string) => void} [deps.closeRepoHandles]  closes every insight.db handle main holds for the repo
+ * @param {(repoId: string) => unknown} [deps.seedPreferences]  copies the new-repo defaults to a repo with no
+ *        stored preferences (epic 33 REPSET-001); called on every open, before any startRun
  * @param {typeof removeRepoData} [deps.removeData]
  * @param {typeof defaultRunGit} [deps.runGit]
  * @param {typeof openInsightDb} [deps.openDb]
@@ -104,6 +107,7 @@ export function createRepoOpener({
   userDataPath,
   startRun,
   closeRepoHandles = () => {},
+  seedPreferences = () => {},
   removeData = removeRepoData,
   runGit = defaultRunGit,
   openDb = openInsightDb,
@@ -214,6 +218,9 @@ export function createRepoOpener({
 
       const id = computeRepoId(root);
       const entry = recents.upsert({ path: root, repoId: id });
+      // A first open copies the new-repo defaults now, so the first run's
+      // flags (online lookups, module summaries, …) already follow them.
+      seedPreferences(id);
       const repo = describe(root, id, head, entry);
       current = repo;
 

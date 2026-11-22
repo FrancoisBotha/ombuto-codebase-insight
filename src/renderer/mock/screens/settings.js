@@ -21,6 +21,7 @@ export const SETTINGS_NEVER = ['The full repository or any file not cited','File
 /** [id, label, icon] */
 export const SETTINGS_THEMES = [['light','Light','white-balance-sunny'],['dark','Dark','weather-night']];
 
-export const SETTINGS_SWATCHES = ['#d32f2f','#c2185b','#7b1fa2','#303f9f','#1976d2','#0097a7','#00796b','#388e3c','#e64a19','#5d4037','#880e4f','#512da8','#1a237e','#0288d1','#1b5e20','#827717','#f57c00','#455a64','#263238','#616161'];
+// One list with main's per-repo preferences validation (epic 33 REPSET-001).
+export { SETTINGS_SWATCHES } from '../../../shared/settings/titleBarSwatches.js';
 
 export const SETTINGS_KEYS = [['Command palette','⌘K'],['Go to section','⌘1 – ⌘9'],['Ask the codebase','⌘J'],['Re-analyse','⌘R'],['Toggle drawer','⌘B'],['Open repository','⌘O'],['Settings','⌘,']];

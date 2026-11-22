@@ -22,6 +22,8 @@ import { openOwnershipRisksStore } from './settings/ownershipRisksStore.js';
 import { createOwnershipRisksHandlers } from './settings/ownershipRisksIpc.js';
 import { openAnalysisStagesStore } from './settings/analysisStagesStore.js';
 import { createAnalysisStagesHandlers } from './settings/analysisStagesIpc.js';
+import { openRepoPreferencesStore, newRepoDefaults, migrateRepoPreferences } from './settings/repoPreferencesStore.js';
+import { createRepoPreferencesHandlers } from './settings/repoPreferencesIpc.js';
 import { openEntryPointsStore } from './settings/entryPointsStore.js';
 import { createEntryPointsHandlers, readAppliedUserEntryPoints } from './settings/entryPointsIpc.js';
 import { openHelpPanelStore } from './settings/helpPanelStore.js';
@@ -108,6 +110,9 @@ let ownershipRisks = null;
 let ownershipRisksHandlers = null;
 let analysisStages = null;
 let analysisStagesHandlers = null;
+/** Per-repo title bar colour and Analysis options and their GET / SET / CURRENT handlers (epic 33 REPSET-001). */
+let repoPreferences = null;
+let repoPreferencesHandlers = null;
 /** Per-repo user entry points (file or path#symbol) and their GET / SET handlers (epic 27 FR-167, FLOW-002). */
 let entryPoints = null;
 let entryPointsHandlers = null;
@@ -294,6 +299,8 @@ ipcMain.handle(IPC.RECENTS_REMOVE, async (_e, repoId) => {
   if (opener.current()?.repoId === repoId) opener.close();
   try {
     await recents.remove(repoId, (entry) => removeRepoData(entry.repoId));
+    // Its preferences go with it (epic 33 §7); reopening it seeds from the defaults again.
+    repoPreferences?.remove(repoId);
     return { ok: true, recents: recents.list() };
   } catch (err) {
     return { ok: false, message: `Could not delete the repository data: ${err?.message ?? err}`, recents: recents.list() };
@@ -738,6 +745,17 @@ ipcMain.handle(IPC.SETTINGS_OWNERSHIP_RISKS_SET, (_e, value) => ownershipRisksHa
 ipcMain.handle(IPC.SETTINGS_ANALYSIS_STAGES_GET, () => analysisStagesHandlers.get());
 
 ipcMain.handle(IPC.SETTINGS_ANALYSIS_STAGES_SET, (_e, patch) => analysisStagesHandlers.set(patch));
+
+// --- Settings: per-repo preferences (epic 33 §7, REPSET-001) -------------------
+// Title bar colour and the Analysis options, keyed by repoId. A repo with
+// nothing stored resolves to the new-repo defaults (the Settings values). SET
+// is a partial patch validated as the Settings values are; it only saves.
+
+ipcMain.handle(IPC.SETTINGS_REPO_PREFERENCES_GET, (_e, repoId) => repoPreferencesHandlers.get(repoId));
+
+ipcMain.handle(IPC.SETTINGS_REPO_PREFERENCES_SET, (_e, repoId, patch) => repoPreferencesHandlers.set(repoId, patch));
+
+ipcMain.handle(IPC.SETTINGS_REPO_PREFERENCES_CURRENT, () => repoPreferencesHandlers.current());
 
 // --- Settings: the open repo's user entry points (epic 27 FR-167, FLOW-002) ----
 // File paths or path#symbol, keyed by repoId. GET adds how the head commit's
@@ -1209,6 +1227,19 @@ app.whenReady().then(async () => {
   configureInsightDb({ userDataPath });
   recents = await openRecentsStore();
   settings = await openSettingsStore();
+  // Per-repo preferences (epic 33): the Settings values are now the defaults
+  // for new repositories. The one-time migration gives every recent repo the
+  // current global values (NFR-064) before any repo can be opened.
+  repoPreferences = await openRepoPreferencesStore({ defaults: () => newRepoDefaults(settings) });
+  try {
+    migrateRepoPreferences({ repoPreferences, recents });
+  } catch (err) {
+    console.error(`[insight] repo preferences migration failed: ${err?.message ?? err}`);
+  }
+  repoPreferencesHandlers = createRepoPreferencesHandlers({
+    repoPreferences,
+    currentRepo: () => opener?.current() ?? null,
+  });
   exclusions = await openExclusionsStore();
   exclusionsHandlers = createExclusionsHandlers({
     exclusions,
@@ -1270,6 +1301,9 @@ app.whenReady().then(async () => {
     recents,
     exclusions,
     userDataPath,
+    // A repo opened for the first time copies the new-repo defaults before its
+    // first START_RUN (epic 33 §10); a repo with values keeps them.
+    seedPreferences: (repoId) => repoPreferences.seed(repoId),
     // Every run carries the current online dependency lookups (FR-054),
     // secret scan (FR-060), the repo's single-owner risks (FR-150),
     // module summaries (FR-079), history range

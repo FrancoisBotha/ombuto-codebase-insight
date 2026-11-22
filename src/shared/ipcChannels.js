@@ -108,6 +108,18 @@
 //                     run; unknown ids are rejected, Extract history off stores Extract blame off):
 //                     { ok: true, switches } | { ok: false, message }
 //
+// Epic 33 per-repo preferences (REPSET-001; stored in main's electron-store
+// keyed by repoId, never in insight.db; see src/main/settings/repoPreferencesIpc.js).
+// Preferences: { titleBarColor: swatch hex | null, historyRange, onlineDependencyLookups,
+// secretScan, moduleSummaries, autoReanalyseOnBranchSwitch, semanticSearch,
+// defaultRetrievalMode }, validated as the Settings values are. A repo with nothing
+// stored resolves to the new-repo defaults (the Settings values), which it copies
+// when first opened:
+//   SETTINGS_REPO_PREFERENCES_GET (repoId) → that repo's preferences, or null for a missing repoId
+//   SETTINGS_REPO_PREFERENCES_SET (repoId, patch: any subset of the keys) → saves it (applies from
+//                     the next run): { ok: true, preferences } | { ok: false, message }
+//   SETTINGS_REPO_PREFERENCES_CURRENT → the open repo's preferences, or null when no repo is open
+//
 // Epic 27 user entry points (FLOW-002, FR-167; per repo, stored in main's
 // electron-store keyed by repoId; see src/main/settings/entryPointsIpc.js).
 // Each entry is a file path or path#symbol. Main reads the list at each run
@@ -659,6 +671,9 @@ export const IPC = Object.freeze({
   SETTINGS_OWNERSHIP_RISKS_SET: 'settings:ownership-risks:set',
   SETTINGS_ANALYSIS_STAGES_GET: 'settings:analysis-stages:get',
   SETTINGS_ANALYSIS_STAGES_SET: 'settings:analysis-stages:set',
+  SETTINGS_REPO_PREFERENCES_GET: 'settings:repo-preferences:get',
+  SETTINGS_REPO_PREFERENCES_SET: 'settings:repo-preferences:set',
+  SETTINGS_REPO_PREFERENCES_CURRENT: 'settings:repo-preferences:current',
   SETTINGS_ENTRY_POINTS_GET: 'settings:entry-points:get',
   SETTINGS_ENTRY_POINTS_SET: 'settings:entry-points:set',
   SETTINGS_HELP_PANEL_GET: 'settings:help-panel:get',
