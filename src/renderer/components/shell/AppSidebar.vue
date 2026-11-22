@@ -5,6 +5,7 @@ import { useInsightStore } from '../../stores/insightStore.js';
 import { useRepoStore } from '../../stores/repoStore.js';
 import { NAV } from '../../lib/constants.js';
 import { formatRelative, shortSha } from '../../lib/indexingModel.js';
+import RepoColorDot from './RepoColorDot.vue';
 
 const store = useInsightStore();
 const repoStore = useRepoStore();
@@ -90,6 +91,8 @@ const switcherRows = computed(() => {
         id: e.repoId,
         name: e.displayName || e.path,
         path: e.path,
+        // Epic 33 FR-191: the repo's title bar colour as a dot; null shows none.
+        color: repoStore.recentColors[e.repoId] ?? null,
         when: e.lastAnalysedAt ? 'Analysed ' + formatRelative(e.lastAnalysedAt) : 'Not analysed yet',
         current,
         disabled,
@@ -208,6 +211,7 @@ onBeforeUnmount(closeSwitcher);
         <span :class="'mdi ' + (r.current ? 'mdi-check' : 'mdi-source-repository')" :style="{ color: r.current ? 'var(--om-mint)' : 'var(--om-text-muted)', fontSize: '1rem' }"></span>
         <span style="flex:1;min-width:0;display:flex;flex-direction:column">
           <span style="display:flex;align-items:center;gap:6px;min-width:0">
+            <RepoColorDot :color="r.color" />
             <span style="font-family:var(--font-mono);font-size:.78rem;color:var(--om-text-strong);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ r.name }}</span>
             <span v-if="r.current" style="font-size:.6rem;padding:0 5px;border-radius:999px;background:var(--om-tone-neutral-bg);color:var(--om-tone-neutral-fg)">Current</span>
           </span>

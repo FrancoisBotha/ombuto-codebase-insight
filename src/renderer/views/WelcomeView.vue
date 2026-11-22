@@ -2,12 +2,14 @@
 // Welcome screen (prototype lines 134–180) on real data (epic 1 FR-001..FR-003):
 // native folder dialog, drop zone, git check and recents from the preload bridge,
 // with each recent's real health score chip (epic 5 FR-032) and what changed at
-// its last analysis, e.g. "1 new critical" (epic 14 FR-090).
+// its last analysis, e.g. "1 new critical" (epic 14 FR-090), and its title bar
+// colour as a dot left of the name (epic 33 FR-191).
 import { computed, onMounted } from 'vue';
 import { useRepoStore } from '../stores/repoStore.js';
 import { formatRelative } from '../lib/indexingModel.js';
 import { changeStatus } from '../lib/trendModel.js';
 import OmButton from '../components/ds/OmButton.vue';
+import RepoColorDot from '../components/shell/RepoColorDot.vue';
 import logoUrl from '../assets/logo.svg';
 
 const repoStore = useRepoStore();
@@ -27,6 +29,8 @@ const recents = computed(() =>
     id: e.repoId,
     name: e.displayName || e.path,
     path: e.path,
+    // Epic 33 FR-191: the repo's title bar colour as a dot; null shows none.
+    color: repoStore.recentColors[e.repoId] ?? null,
     lang: '',
     chip: chipFor(repoStore.recentScores[e.repoId]),
     change: changeStatus(repoStore.recentChanges[e.repoId]),
@@ -87,7 +91,7 @@ onMounted(() => repoStore.loadWelcome());
             <div v-if="r.chip" data-score-chip :data-tone="r.chip.tone" :style="{ width: '40px', height: '40px', borderRadius: '999px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--font-mono)', fontSize: '.8rem', fontWeight: 600, background: r.chip.bg, color: r.chip.fg }" title="Health score">{{ r.chip.text }}</div>
             <div v-else aria-hidden="true"></div>
             <div style="min-width:0;display:flex;flex-direction:column;gap:2px">
-              <div style="display:flex;align-items:center;gap:8px"><span style="font-size:.88rem;font-weight:600;color:var(--om-text-strong)">{{ r.name }}</span><span v-if="r.lang" style="font-size:.65rem;padding:0 6px;border-radius:999px;background:var(--om-tone-neutral-bg);color:var(--om-tone-neutral-fg)">{{ r.lang }}</span></div>
+              <div style="display:flex;align-items:center;gap:8px"><RepoColorDot :color="r.color" /><span style="font-size:.88rem;font-weight:600;color:var(--om-text-strong)">{{ r.name }}</span><span v-if="r.lang" style="font-size:.65rem;padding:0 6px;border-radius:999px;background:var(--om-tone-neutral-bg);color:var(--om-tone-neutral-fg)">{{ r.lang }}</span></div>
               <span style="font-family:var(--font-mono);font-size:.7rem;color:var(--om-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ r.path }}</span>
             </div>
             <div style="display:flex;flex-direction:column;align-items:flex-end;gap:2px">

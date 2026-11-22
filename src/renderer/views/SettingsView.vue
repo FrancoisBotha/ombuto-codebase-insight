@@ -19,7 +19,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useInsightStore } from '../stores/insightStore.js';
 import { usePrivacyStore } from '../stores/privacyStore.js';
 import {
-  SETTINGS_THEMES, SETTINGS_SWATCHES, SETTINGS_KEYS,
+  SETTINGS_THEMES, SETTINGS_KEYS,
   getOnlineLookups, saveOnlineLookups, getSecretScan, saveSecretScan, fetchProviderSettings, saveProviderSettings,
   getModuleSummaries, saveModuleSummaries, fetchModuleSummaryEstimate,
   getAutoReanalyse, saveAutoReanalyse, getHistoryRange, saveHistoryRange, HISTORY_RANGE_OPTIONS, fetchOverview,
@@ -324,9 +324,6 @@ const st = computed(() => {
       const on = id === theme;
       return { id, l, ic, fg: on ? '#fff' : 'var(--om-text-muted)', bg: on ? 'var(--om-blue-action)' : 'transparent', pick: () => store.setState({ theme: id }) };
     }),
-    swatches: SETTINGS_SWATCHES.map((col) => ({ c: col, ring: S.tbColor === col ? '0 0 0 2px var(--om-card), 0 0 0 4px var(--om-text-strong)' : 'none', pick: () => store.setState({ tbColor: col }) })),
-    tbReset: () => store.setState({ tbColor: null }),
-    tbResetRing: !S.tbColor ? '0 0 0 2px var(--om-card), 0 0 0 4px var(--om-text-strong)' : 'none',
     keys: SETTINGS_KEYS.map(([l, k]) => ({ l, k })),
   };
 });
@@ -422,17 +419,11 @@ const knobStyle = (t) => ({ position: 'absolute', top: '2px', left: t.kl, width:
           <div style="width:40px;height:40px;border-radius:6px;background:var(--om-tone-blue-bg);display:flex;align-items:center;justify-content:center;flex-shrink:0"><span class="mdi mdi-palette-outline" style="font-size:1.2rem;color:var(--om-tone-blue-fg)"></span></div>
           <div style="display:flex;flex-direction:column;gap:3px"><span style="font-size:.95rem;font-weight:600;color:var(--om-text-strong)">Appearance</span><span style="font-size:.76rem;color:var(--om-text-muted)">Customize the look and feel of the app</span></div>
         </div>
-        <div style="display:flex;align-items:center;gap:16px;padding:14px 16px;border-bottom:1px solid var(--om-border)">
+        <!-- Theme is app-wide. The title bar colour is per repository, in Repository Settings (epic 33 FR-191). -->
+        <div style="display:flex;align-items:center;gap:16px;padding:14px 16px">
           <div style="flex:1;display:flex;flex-direction:column;gap:3px;min-width:0"><span style="font-size:.84rem;font-weight:600;color:var(--om-text-strong)">Theme</span><span style="font-size:.74rem;color:var(--om-text-muted)">Switch between light and dark mode</span></div>
           <div style="display:flex;border:1px solid var(--om-border);border-radius:6px;overflow:hidden">
             <button v-for="t in st.themes" :key="t.id" @click="t.pick" :style="{ display: 'flex', alignItems: 'center', gap: '7px', border: 'none', fontFamily: 'inherit', fontSize: '.8rem', fontWeight: 500, padding: '7px 16px', cursor: 'pointer', color: t.fg, background: t.bg, transition: 'background-color .15s' }"><span :class="'mdi mdi-' + t.ic"></span>{{ t.l }}</button>
-          </div>
-        </div>
-        <div style="display:flex;align-items:center;gap:16px;padding:14px 16px;flex-wrap:wrap">
-          <div style="flex:1;display:flex;flex-direction:column;gap:3px;min-width:220px"><span style="font-size:.84rem;font-weight:600;color:var(--om-text-strong)">Title Bar Color</span><span style="font-size:.74rem;color:var(--om-text-muted)">Tint the window title bar to tell multiple instances apart</span></div>
-          <div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end">
-            <button @click="st.tbReset" title="Default" :style="{ width: '26px', height: '26px', borderRadius: '4px', border: '1px dashed var(--om-gray-400)', background: 'transparent', color: 'var(--om-text-muted)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: st.tbResetRing }"><span class="mdi mdi-close"></span></button>
-            <button v-for="c in st.swatches" :key="c.c" @click="c.pick" :title="c.c" v-hover="'transform:scale(1.08)'" :style="{ width: '26px', height: '26px', borderRadius: '4px', border: 'none', background: c.c, cursor: 'pointer', boxShadow: c.ring, transition: 'transform .12s' }"></button>
           </div>
         </div>
       </div>

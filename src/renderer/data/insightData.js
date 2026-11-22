@@ -793,6 +793,40 @@ export async function saveOwnershipRisks(value) {
   }
 }
 
+// --- Repository Settings: per-repo preferences (epic 33 FR-191, REPSET-004) ---
+
+/**
+ * A repo's preferences (REPSET-001 IPC): `{ titleBarColor, historyRange, … }`,
+ * or null without a bridge, a repoId or on an IPC error.
+ * @param {string} repoId
+ */
+export async function getRepoPreferences(repoId) {
+  const api = bridge()?.settings;
+  if (typeof api?.repoPreferences !== 'function' || typeof repoId !== 'string' || !repoId) return null;
+  try {
+    const value = await api.repoPreferences(repoId);
+    return value !== null && typeof value === 'object' && !Array.isArray(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Saves a partial patch of a repo's preferences in main. Resolves to
+ * { ok: true, preferences } or { ok: false, message }. Never starts a run.
+ * @param {string} repoId
+ * @param {object} patch  e.g. { titleBarColor: '#d32f2f' | null }
+ */
+export async function saveRepoPreferences(repoId, patch) {
+  const api = bridge()?.settings;
+  if (typeof api?.setRepoPreferences !== 'function') return { ok: false, message: NO_BRIDGE };
+  try {
+    return (await api.setRepoPreferences(repoId, patch)) ?? { ok: false, message: 'No response from the application.' };
+  } catch (err) {
+    return { ok: false, message: `Could not save the repository settings: ${err?.message ?? err}` };
+  }
+}
+
 // --- Analysis Pipeline: per-repo stage switches (epic 32 FR-189, PIPE-005) ----
 
 /**

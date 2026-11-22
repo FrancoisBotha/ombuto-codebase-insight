@@ -30,6 +30,9 @@ const LATE_KEYS = [
   'cli', 'cxF', 'cxSel', 'cxTh', 'fsel', 'gMain', 'gsel', 'mdlg', 'mfilter', 'mq', 'msort',
   'orCleared', 'orDefault', 'orInput', 'orModels', 'orVals', 'ptab', 'qtab', 'tbColor', 'tg',
   'topen', 'tq', 'unitLang', 'stab',
+  // `tbColor` (above) is no longer a free choice: epic 33 FR-191 (REPSET-004)
+  // derives it from the open repo's saved titleBarColor (repoStore sets it on
+  // open, switch and a Repository Settings pick); null is the default title bar.
   // Not from the prototype: the palette's Files group, filled from files:search (FR-008).
   'palFiles',
   // Not from the prototype: the function lines Files scrolls to and highlights (FR-017).

@@ -8,7 +8,7 @@ Settings holds the app-wide options. They apply to every repository you open. Th
 - **Outbound Guard**: checks every request to a remote provider before it leaves your machine.
 - **What was sent**: a log of every request sent to a remote AI provider.
 - **Analysis**: what the next analysis reads and computes.
-- **Appearance**: theme and title bar colour.
+- **Appearance**: the theme, for the whole app. The title bar colour is set per repository, in **Repository Settings**.
 - **Keyboard**: the main shortcuts.
 
 Settings for a single repository, such as **Ignored Paths**, are not here. They are in **Repository Settings**, which opens when you click the repository name in the title bar.

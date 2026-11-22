@@ -15,7 +15,7 @@ import { useQualityStore } from './qualityStore.js';
 import {
   checkGit, listRecents, removeRecent, openRepoDialog, openRepoPath, openDroppedFolder,
   refreshRepo, reanalyseRepo, getRepoInfo, getRunStatus, onRunEvent, getHealthScore, getChangeSummary,
-  onHeadChanged,
+  onHeadChanged, getRepoPreferences, saveRepoPreferences,
 } from '../data/insightData.js';
 import { emptyRun, runFromStatus, applyRunEvent, overallProgress, canExplore, readyItems, withStatusTimes } from '../lib/indexingModel.js';
 import { historyIssue } from '../lib/historyModel.js';
@@ -49,6 +49,11 @@ export const useRepoStore = defineStore('repo', () => {
   const recentScores = ref({});
   /** repoId → ChangeSummary|null for the recents (Welcome "1 new critical", epic 14 FR-090). */
   const recentChanges = ref({});
+  /**
+   * repoId → title bar colour (a swatch hex) or null for the recents: the
+   * switcher and Welcome dots (epic 33 FR-191, REPSET-004).
+   */
+  const recentColors = ref({});
   /**
    * True from opening a repo without a snapshot until its first run completes
    * (epic 32 FR-188): only that run lands on Overview; a re-run leaves the
@@ -165,7 +170,56 @@ export const useRepoStore = defineStore('repo', () => {
     recents.value = (await listRecents()) || [];
     loadRecentScores(recents.value);
     loadRecentChanges(recents.value);
+    loadRecentColors(recents.value);
     return recents.value;
+  }
+
+  /** Each recent's title bar colour (switcher and Welcome dots); null without one. */
+  async function loadRecentColors(list) {
+    const entries = await Promise.all(list.map(async (e) => [e.repoId, (await getRepoPreferences(e.repoId))?.titleBarColor ?? null]));
+    recentColors.value = Object.fromEntries(entries);
+    return recentColors.value;
+  }
+
+  // --- Title bar colour (epic 33 FR-191, REPSET-004) ---------------------------
+  // insightStore's tbColor is derived from the open repo's saved titleBarColor:
+  // set on open, on a switch (and so after a restart, which opens the repo
+  // again) and on a Repository Settings pick; null gives the default title bar.
+
+  function applyTitleBarColor(color) {
+    insight.setState({ tbColor: typeof color === 'string' && color ? color : null });
+  }
+
+  /** Reads the open repo's titleBarColor and applies it to the title bar. */
+  async function loadTitleBarColor() {
+    const repoId = repo.value?.repoId ?? null;
+    if (!repoId) {
+      applyTitleBarColor(null);
+      return null;
+    }
+    const prefs = await getRepoPreferences(repoId);
+    // A switch while the query was in flight: the answer is for the old repo.
+    if ((repo.value?.repoId ?? null) !== repoId) return null;
+    const color = prefs?.titleBarColor ?? null;
+    applyTitleBarColor(color);
+    return color;
+  }
+
+  /**
+   * Repository Settings → Appearance: saves `color` (a swatch hex, or null for
+   * none) as the open repo's titleBarColor and tints the title bar at once.
+   * Resolves to the IPC result; a refusal leaves the title bar unchanged.
+   */
+  async function setTitleBarColor(color) {
+    const repoId = repo.value?.repoId ?? null;
+    if (!repoId) return { ok: false, message: 'No repository is open.' };
+    const value = color ?? null;
+    const result = await saveRepoPreferences(repoId, { titleBarColor: value });
+    if (!result?.ok) return result;
+    const saved = result.preferences?.titleBarColor !== undefined ? result.preferences.titleBarColor : value;
+    recentColors.value = { ...recentColors.value, [repoId]: saved ?? null };
+    if ((repo.value?.repoId ?? null) === repoId) applyTitleBarColor(saved);
+    return result;
   }
 
   /** Each recent's latest health score (Welcome chips); null without a snapshot. */
@@ -235,7 +289,7 @@ export const useRepoStore = defineStore('repo', () => {
     run.value = result.status === 'ready' ? runFromStatus(result.run) : emptyRun();
     firstAnalysis.value = result.status !== 'ready';
     starting.value = result.status !== 'ready';
-    await Promise.all([loadInfo(), loadScore()]);
+    await Promise.all([loadInfo(), loadScore(), loadTitleBarColor()]);
     // Epic 23 FR-157: history covers the open repo only; Back never crosses repos.
     insight.clearHistory();
     insight.go(result.status === 'ready' ? 'overview' : 'indexing');
@@ -325,6 +379,8 @@ export const useRepoStore = defineStore('repo', () => {
         firstAnalysis.value = false;
         starting.value = false;
         useQualityStore().clear();
+        // Epic 33 FR-191: no repo open, so the default title bar.
+        applyTitleBarColor(null);
         // Epic 23 FR-157: the open repo closed, so its history goes with it.
         insight.clearHistory();
       }
@@ -335,10 +391,10 @@ export const useRepoStore = defineStore('repo', () => {
   }
 
   return {
-    repo, info, run, git, recents, openError, busy, score, recentScores, recentChanges,
+    repo, info, run, git, recents, openError, busy, score, recentScores, recentChanges, recentColors,
     firstAnalysis, starting, stagesPending, markStagesPending,
     gitMissing, canOpen, progress, exploring, ready, indexing, inFlight,
-    start, stop, loadWelcome, loadInfo, loadScore, loadRecents, ensureRun, setOpened,
+    start, stop, loadWelcome, loadInfo, loadScore, loadRecents, loadTitleBarColor, setTitleBarColor, ensureRun, setOpened,
     openDialog, openPath, openDropped, refresh, reanalyse, remove,
   };
 });

@@ -5,9 +5,10 @@
 // sidebar item under the Repository header, the repo name in the title bar,
 // the "Repository settings" palette entry and store.openRepoSettings()
 // callers. It uses the Settings screen's card layout and width. The header
-// names the repo and its full path. Cards, in order: Appearance and Analysis
-// (slots that later epic 33 tickets fill), then Ignored Paths, Risks and
-// Entry points, moved from the panel unchanged.
+// names the repo and its full path. Cards, in order: Appearance (the per-repo
+// title bar colour, REPSET-004) and Analysis (a slot a later epic 33 ticket
+// fills), then Ignored Paths, Risks and Entry points, moved from the panel
+// unchanged.
 // Ignored Paths (epic 15 FR-096): moved from the app-wide Settings → Analysis
 // section with unchanged behaviour.
 // Risks (epic 5 FR-150, OVHS-007): the switch "Count single-owner files as
@@ -28,6 +29,7 @@ import {
 import { OWNERSHIP_RISKS_AUTO, ownershipRisksStatus, resolveOwnershipRisks } from '../../shared/report/ownershipRisks.js';
 import OmButton from '../components/ds/OmButton.vue';
 import EntryPointsSection from '../components/settings/EntryPointsSection.vue';
+import TitleBarSwatches from '../components/settings/TitleBarSwatches.vue';
 
 const store = useInsightStore();
 const repoStore = useRepoStore();
@@ -187,6 +189,26 @@ const ownershipKnobStyle = computed(() => ({
   position: 'absolute', top: '2px', left: ownershipOn.value ? '16px' : '2px', width: '14px', height: '14px', borderRadius: '50%', background: '#fff', transition: 'left .15s',
 }));
 
+// --- Appearance: title bar colour (epic 33 FR-191, REPSET-004) ---
+// The open repo's saved colour is insightStore's tbColor (repoStore applies it
+// on open and switch). A pick saves it through the REPSET-001 IPC and tints the
+// title bar at once (TitleBar's .2s background transition).
+const titleBarColor = computed(() => store.state.tbColor ?? null);
+const colorSaving = ref(false);
+const colorError = ref(null);
+async function pickColor(color) {
+  if (!hasRepo.value || colorSaving.value) return;
+  colorSaving.value = true;
+  colorError.value = null;
+  try {
+    const result = await repoStore.setTitleBarColor(color);
+    if (!result?.ok) colorError.value = result?.message || 'Could not save the title bar colour.';
+  } finally {
+    colorSaving.value = false;
+  }
+}
+watch(() => repoStore.repo?.repoId ?? null, () => { colorError.value = null; });
+
 /** "Re-analyse now": the same run as ⌘R, which goes to Indexing. */
 const reanalyse = () => repoStore.refresh();
 
@@ -207,12 +229,19 @@ const HEADING_STYLE = 'font-size:.66rem;font-weight:600;text-transform:uppercase
         </div>
       </div>
       <div style="display:flex;flex-direction:column;gap:12px">
-        <!-- Appearance and Analysis: slots that later epic 33 tickets fill (the title bar colour; the per-repo Analysis rows). -->
+        <!-- Appearance: the per-repo title bar colour (REPSET-004). Analysis: a slot a later epic 33 ticket fills (the per-repo Analysis rows). -->
         <div data-repo-settings-section="appearance">
           <div style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px">
             <div style="padding:12px 14px;display:flex;flex-direction:column;gap:8px">
               <span data-repo-settings-heading :style="HEADING_STYLE">Appearance</span>
-              <slot name="appearance"><span style="font-size:.7rem;color:var(--om-text-muted)">How this repository looks in the app. The theme is app-wide, in Settings.</span></slot>
+              <div data-repo-title-bar-color style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">
+                <div style="flex:1;display:flex;flex-direction:column;gap:3px;min-width:220px">
+                  <span style="font-size:.84rem;font-weight:600;color:var(--om-text-strong)">Title bar colour</span>
+                  <span style="font-size:.74rem;color:var(--om-text-muted)">Tint the title bar while this repository is open, to tell repositories apart. The theme is app-wide, in Settings.</span>
+                </div>
+                <TitleBarSwatches :model-value="titleBarColor" :disabled="!hasRepo || colorSaving" @pick="pickColor" />
+              </div>
+              <span v-if="colorError" data-tb-color-error style="font-size:.68rem;color:var(--om-danger)">{{ colorError }}</span>
             </div>
           </div>
         </div>
