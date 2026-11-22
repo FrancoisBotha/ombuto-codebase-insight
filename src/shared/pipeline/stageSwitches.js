@@ -12,35 +12,31 @@
 //
 // Independence audit (PIPE-001, 2026-11-22), against the stages' real SQL
 // reads in src/worker/stages/*, the modules they import, and
-// src/worker/report/providers.js. The disagreements below are raised as
-// PIPE-008 (and in the PIPE-001 ticket notes); none is changed here:
+// src/worker/report/providers.js. The three disagreements it raised were
+// resolved by PIPE-008:
 // - extract_history reads only raw_commit / raw_author / raw_commit_file /
 //   raw_snapshot and its own earlier pipeline_run + pipeline_stage rows (the
-//   incremental "known tips"). Independent. DISAGREES with epic §3 on what
-//   happens downstream: historyAvailable() (src/worker/transform/churn.js)
-//   returns false whenever this run's extract_history stage is not 'done',
-//   and also when the analysed commit is not in raw_commit. So with history
-//   off, Transform drops churn and co-change (loadFileChurn, cochange.js)
-//   instead of using the history up to the last run, and extract_blame
-//   skips itself. The worker ticket must treat "Off for this repo" as
-//   history available from raw_commit, or the epic text must change.
+//   incremental "known tips"). Independent. historyAvailable()
+//   (src/worker/transform/churn.js) counts a stage skipped with "Off for
+//   this repo" as history available when the analysed commit is in
+//   raw_commit, so Transform keeps churn and co-change from the history up
+//   to the last run (PIPE-008).
 // - extract_blame reads raw_tree_entry, raw_blob, raw_blame_range,
 //   raw_commit and this run's extract_history pipeline_stage row. Needs
 //   extract_history, as the epic says.
 // - deps_secrets reads only raw_* rows (lockfiles, blob content, tree
 //   entries, packages, advisories; raw_blame_range optionally for
-//   first_seen_sha). Independent. DISAGREES on Reporting: providers.js drops
-//   the secrets sub-score and secret risks when ctx.secretScan === false, so
-//   carried findings would not reach the report unless the worker passes
-//   secretScan true when the findings were carried. scanSecrets also deletes
+//   first_seen_sha). Independent. providers.js drops the secrets sub-score
+//   and secret risks when ctx.secretScan === false (Settings off); Load
+//   reporting passes secretScan true when ctx.secretFindingsCarried, so
+//   carried findings reach the report (PIPE-008). scanSecrets also deletes
 //   the commit's findings before checking ctx.secretScan (epic §1 already
 //   notes this). Dependencies read from metric_dependency(_advisory) in
 //   providers.js need no flag.
 // - ai_enrichment reads metric_module in the worker; main's summary service
 //   (src/main/ai/moduleSummaries.js) also reads metric_file and
 //   metric_module_edge. All are Transform output (always runs), so it is
-//   still independent; the epic's "reads only metric_module" is narrower
-//   than the code. ai_module_summary is read only by main and the screens.
+//   still independent; epic §3 now says so (PIPE-008). ai_module_summary is read only by main and the screens.
 // - embed_code reads raw_tree_entry, raw_blob, raw_blob_content,
 //   raw_symbol, raw_function and raw_code_chunk. Independent, as the epic
 //   says. providers.js reads neither its nor ai_enrichment's output.

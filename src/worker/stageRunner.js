@@ -58,7 +58,9 @@
 // and its run is never called, so its delete-then-insert step does not run
 // and none of its rows change. deps_secrets has two switches: it is skipped
 // only when both are off, and otherwise gets ctx.dependenciesSwitch /
-// ctx.secretScanSwitch (false = that part is skipped, not cleared). Just
+// ctx.secretScanSwitch (false = that part is skipped, not cleared). Stages
+// also get ctx.secretFindingsCarried, true once the secret findings were
+// carried to this commit (PIPE-008), so Load reporting reports them. Just
 // before Load reporting (or at the end, if it is not registered) the
 // carry-forward step copies commit-keyed results of switched-off stages to
 // the new commit (src/worker/carryForward.js). pipeline_run.stage_switches
@@ -411,6 +413,10 @@ export function runPipeline({ db, stages, post = () => {}, startRun, requestAi =
         // Settings is not "off" here: the global secretScan keeps its behaviour.
         dependenciesSwitch: !isRepoOff('dependencies'),
         secretScanSwitch: !isRepoOff('secret_scan'),
+        // Secret findings carried forward to this commit (PIPE-008): Load
+        // reporting reports them like scanned ones. Read when the stage
+        // starts, so it reflects the carry-forward step that just ran.
+        secretFindingsCarried: stageSwitches.secret_scan?.state === SWITCH_STATE.CARRIED,
         ownershipRisks,
         moduleSummaries,
         historyMonths,

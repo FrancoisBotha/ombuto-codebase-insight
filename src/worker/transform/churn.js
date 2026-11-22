@@ -22,6 +22,14 @@
 // commits carry no file rows (git log shows no diff for merges), so they do
 // not count. Pure apart from `loadFileChurn`, which reads raw_* only.
 
+/**
+ * pipeline_stage.error for a stage switched off for this repo. Same text as
+ * OFF_FOR_REPO_REASON in src/shared/pipeline/stageSwitches.js (the PIPE-008
+ * tests check they match). Not imported: that registry names ai_* tables, and
+ * Load reporting's modules must not (NFR-021).
+ */
+const OFF_FOR_REPO_REASON = 'Off for this repo';
+
 /** Change types that mean "this path did not exist before this commit". */
 const STARTS_FILE = new Set(['A', 'C']);
 
@@ -153,6 +161,12 @@ export function computeChurn(headPaths, commitsNewestFirst, onTouch) {
  * failed stage means shallow or unreadable history, even if an earlier run
  * left raw_commit rows behind).
  *
+ * One exception (epic 32 §3, PIPE-008): a stage skipped with "Off for this
+ * repo" did not look at git at all, so the commits an earlier run extracted
+ * are still the history. It counts as available when the commit is in
+ * raw_commit, and churn, co-change and hotspots use the history up to the
+ * last time Extract history ran.
+ *
  * @param {import('better-sqlite3').Database} db
  * @param {string} commitSha
  * @param {number|null|undefined} runId
@@ -160,8 +174,9 @@ export function computeChurn(headPaths, commitsNewestFirst, onTouch) {
  */
 export function historyAvailable(db, commitSha, runId) {
   if (runId !== null && runId !== undefined) {
-    const stage = db.prepare("SELECT status FROM pipeline_stage WHERE run_id = ? AND stage = 'extract_history'").get(runId);
-    if (stage && stage.status !== 'done') return false;
+    const stage = db.prepare("SELECT status, error FROM pipeline_stage WHERE run_id = ? AND stage = 'extract_history'").get(runId);
+    const switchedOff = stage?.status === 'skipped' && stage.error === OFF_FOR_REPO_REASON;
+    if (stage && stage.status !== 'done' && !switchedOff) return false;
   }
   return db.prepare('SELECT 1 FROM raw_commit WHERE sha = ?').get(commitSha) !== undefined;
 }

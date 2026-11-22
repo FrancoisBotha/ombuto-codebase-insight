@@ -163,7 +163,7 @@ function validateHotspot(providerId, h) {
  * uses the defaults.
  *
  * @param {{db: import('better-sqlite3').Database, commitSha: string, secretScan?: boolean,
- *          ownershipRisks?: 'auto'|boolean,
+ *          secretFindingsCarried?: boolean, ownershipRisks?: 'auto'|boolean,
  *          progress?: (p: {done?: number, total?: number, unit?: string, message?: string}) => void}} ctx
  * @param {{subscoreProviders?: ReadonlyArray<object>, riskProviders?: ReadonlyArray<object>,
  *          hotspotProvider?: object, riskLimit?: number,
@@ -227,6 +227,9 @@ export function runLoadReporting(ctx, options = {}) {
   const ranked = hotspots.map((h, i) => Object.freeze({ ...h, rank: i + 1 }));
   // secretScan: the run's "Secret scan" setting (FR-060); only an explicit
   // false means off, so the secret sub-score is left out ("Not analysed").
+  // Findings carried forward while the repo's Secret scan switch is off
+  // (ctx.secretFindingsCarried, epic 32 §3, PIPE-008) are reported like
+  // scanned ones. Carrying never happens while Settings has the scan off.
   // ownershipRisks: the repo's "single-owner risks" setting (OVHS-006,
   // FR-150), 'auto' resolved from the authors in the history window; when
   // false there are no ownership risks and no ownership sub-score.
@@ -239,7 +242,7 @@ export function runLoadReporting(ctx, options = {}) {
     commitSha,
     files,
     hotspots: ranked,
-    secretScan: ctx.secretScan !== false,
+    secretScan: ctx.secretScan !== false || ctx.secretFindingsCarried === true,
     ownershipRisks: ownership.counted,
   };
 

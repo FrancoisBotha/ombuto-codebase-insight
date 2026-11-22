@@ -86,7 +86,7 @@ again.
     | Transform structure & history | No | It builds every `metric_*` table that Reporting and the screens read. |
     | Dependencies & secrets | **Yes, as two switches:** Dependencies and Secret scan | It reads only `raw_*` rows (lockfiles, blob content, tree entries, and blame optionally, for `first_seen_sha`). Nothing reads its output except Reporting, which already copes with no dependencies or findings. |
     | Load reporting | No | It builds the snapshot (`report_*`) that every screen reads. |
-    | AI enrichment | **Yes** | It reads only `metric_module` (from Transform). Its output, `ai_module_summary`, is read only by the screens. |
+    | AI enrichment | **Yes** | It reads only Transform output: `metric_module` in the worker, and also `metric_file` and `metric_module_edge` in main's summary service. Transform always runs. Its output, `ai_module_summary`, is read only by the screens. |
     | Embed code | **Yes** | It reads only `raw_*` rows. Its vectors (`raw_code_chunk`) are keyed by blob and model, so they stay valid for unchanged files. |
 
   - **Off never removes data.**
