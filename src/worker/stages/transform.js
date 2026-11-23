@@ -204,6 +204,8 @@ import { loadRouteDocs } from '../transform/routeDocs.js';
 import { loadEntryPoints } from '../transform/entryPoints.js';
 import { loadFlowReach } from '../transform/flowReach.js';
 import { loadRailsApps } from '../transform/railsAppRecord.js';
+import { detectRailsApps } from '../transform/imports/railsApps.js';
+import { railsCallbackMethodNames } from '../transform/railsCallbacks.js';
 import { loadSecurityFindings } from '../transform/securityFindings.js';
 
 const NO_HISTORY = Object.freeze({ churnCommits: null, churnLines: null, firstCommitAt: null, lastCommitAt: null });
@@ -369,8 +371,8 @@ export function transformCommit(ctx) {
     deleteCallCounts: db.prepare('DELETE FROM metric_call_count WHERE commit_sha = ?'),
     deleteCallFiles: db.prepare('DELETE FROM metric_call_file WHERE commit_sha = ?'),
     insertCallEdge: db.prepare(`
-      INSERT INTO metric_call_edge (commit_sha, from_symbol_id, to_symbol_id, call_count, resolution, from_path, to_path, line)
-      VALUES (@commitSha, @fromSymbolId, @toSymbolId, @callCount, @resolution, @fromPath, @toPath, @line)`),
+      INSERT INTO metric_call_edge (commit_sha, from_symbol_id, to_symbol_id, call_count, resolution, from_path, to_path, line, via)
+      VALUES (@commitSha, @fromSymbolId, @toSymbolId, @callCount, @resolution, @fromPath, @toPath, @line, @via)`),
     insertCallExternal: db.prepare(`
       INSERT INTO metric_call_external (commit_sha, from_symbol_id, package, call_count, from_path, line)
       VALUES (@commitSha, @fromSymbolId, @package, @callCount, @fromPath, @line)`),
@@ -550,6 +552,11 @@ export function transformCommit(ctx) {
     constantStats: importDetails?.rails ?? [],
   });
   rows += railsApps.length;
+  // The app roots themselves, for the Rails callback edges and dead-code allowances (RAILS-006).
+  const railsAppRoots = detectRailsApps({
+    paths: q.treePaths.pluck().all(commitSha),
+    readText: (p) => q.textAt.pluck().get(commitSha, p) ?? null,
+  });
 
   // 5b. metric_file.has_test from test naming conventions and test imports.
   const hasTest = mapTestsToSources({
@@ -647,6 +654,8 @@ export function transformCommit(ctx) {
     resolutions,
     paths: q.treePaths.pluck().all(commitSha),
     readText: (p) => q.textAt.pluck().get(commitSha, p) ?? null,
+    // RAILS-006: methods Rails callbacks and validations name are possible dynamic use.
+    callbackNamesOf: railsCallbackMethodNames({ apps: railsAppRoots, files }),
   });
   q.deleteDeadCode.run(commitSha);
   for (const d of deadCode) {
@@ -732,13 +741,13 @@ export function transformCommit(ctx) {
   // 14. metric_call_edge, metric_call_external, metric_call_count and
   // metric_call_file, replaced wholesale (unchanged files reuse earlier rows).
   progress({ done: total, total, unit: 'files', message: 'Resolving call sites' });
-  const callGraph = loadCallEdges(db, { commitSha, resolutions, typeEdges: types.edges, isExcludedPath: isGeneratedPath });
+  const callGraph = loadCallEdges(db, { commitSha, resolutions, typeEdges: types.edges, isExcludedPath: isGeneratedPath, railsApps: railsAppRoots });
   q.deleteCallEdges.run(commitSha);
   q.deleteCallExternals.run(commitSha);
   q.deleteCallCounts.run(commitSha);
   q.deleteCallFiles.run(commitSha);
   for (const e of callGraph.edges) {
-    q.insertCallEdge.run({ commitSha, ...e });
+    q.insertCallEdge.run({ commitSha, ...e, via: e.via ?? null });
     rows++;
   }
   for (const x of callGraph.externals) {

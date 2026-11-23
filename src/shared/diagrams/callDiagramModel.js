@@ -56,7 +56,8 @@ export const PARTICIPANT_MODES = Object.freeze(['auto', 'file']);
 
 /**
  * Edge style per resolution kind (epic 19 §6): solid for exact and import,
- * dashed for typed receiver, dotted for name only and external calls.
+ * dashed for typed receiver, dotted for name only and external calls. Rails
+ * callback and lifecycle edges (RAILS-006) are weak: dotted like name only.
  */
 export const CALL_EDGE_STYLES = Object.freeze({
   exact: 'solid',
@@ -64,6 +65,8 @@ export const CALL_EDGE_STYLES = Object.freeze({
   typed_receiver: 'dashed',
   name_only: 'dotted',
   external: 'dotted',
+  callback: 'dotted',
+  lifecycle: 'dotted',
 });
 
 export const isCallDiagramType = (type) => typeof type === 'string' && CALL_DIAGRAM_TYPES.includes(type);

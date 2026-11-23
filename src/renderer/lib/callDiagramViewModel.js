@@ -47,6 +47,8 @@ export const RESOLUTION_LABELS = Object.freeze({
   typed_receiver: 'typed receiver',
   name_only: 'name only',
   external: 'external package',
+  callback: 'framework callback (weak)',
+  lifecycle: 'model lifecycle (weak)',
 });
 
 /** The call graph legend: one entry per edge style. */

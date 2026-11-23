@@ -982,6 +982,20 @@ CREATE TABLE metric_infra_edge (
 --   name_only       exactly one repo function of that name in scope (same
 --                   folder, then the module); never a guess between several
 --                   (NFR-038)
+-- Rails framework edges (RAILS-006, epic 31 FR-186), inside detected Rails
+-- app roots only, with no raw_call behind them (call_count 1). Both are weak:
+-- flow reach walks them with name_only edges (flowReach.js), and the call
+-- graph draws them in the weak (dotted) style with via as the tooltip:
+--   callback        a controller action to a before_action / after_action /
+--                   around_action method that applies to it (only: / except:,
+--                   skip_*_action, inherited from repo superclasses and
+--                   concerns)
+--   lifecycle       a model's <lifecycle> node, which is the model's class
+--                   symbol (from_symbol_id), to a method named by an Active
+--                   Record callback or validation (before_save :x,
+--                   after_commit :y, validate :z, if: / unless: conditions)
+-- A framework edge is never stored where a call edge joins the same two
+-- symbols, and is recomputed on every run.
 -- Repeated calls from one function to another are one row with call_count,
 -- the strongest kind and the first line. Recursion is a self-edge. Calls that
 -- resolve to nothing are counted in metric_call_count, never stored as
@@ -991,13 +1005,14 @@ CREATE TABLE metric_infra_edge (
 -- its resolution read has changed (metric_call_file, NFR-037).
 CREATE TABLE metric_call_edge (
     commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
-    from_symbol_id  INTEGER NOT NULL REFERENCES raw_symbol(id) ON DELETE CASCADE,  -- calling function / method / property
+    from_symbol_id  INTEGER NOT NULL REFERENCES raw_symbol(id) ON DELETE CASCADE,  -- calling function / method / property; a model class for lifecycle
     to_symbol_id    INTEGER NOT NULL REFERENCES raw_symbol(id) ON DELETE CASCADE,  -- called function / method, or a type for a constructor call with no constructor symbol
-    call_count      INTEGER NOT NULL,       -- raw_call rows behind the edge
-    resolution      TEXT NOT NULL,          -- exact | import | typed_receiver | name_only (strongest of the calls)
+    call_count      INTEGER NOT NULL,       -- raw_call rows behind the edge (1 for callback / lifecycle)
+    resolution      TEXT NOT NULL,          -- exact | import | typed_receiver | name_only (strongest of the calls) | callback | lifecycle (weak Rails framework edges, RAILS-006)
     from_path       TEXT NOT NULL,          -- file of from_symbol_id
     to_path         TEXT NOT NULL,          -- file of to_symbol_id
-    line            INTEGER NOT NULL,       -- first call's line in from_path
+    line            INTEGER NOT NULL,       -- first call's line in from_path (callback / lifecycle: the declaration's line when it is in from_path, else from_symbol_id's first line)
+    via             TEXT,                   -- callback / lifecycle: the declaration as written, e.g. 'before_action :authenticate', 'validate :email_domain_allowed'; NULL for calls
     PRIMARY KEY (commit_sha, from_symbol_id, to_symbol_id)
 );
 CREATE INDEX ix_metric_call_edge_to ON metric_call_edge(commit_sha, to_symbol_id);

@@ -180,7 +180,8 @@ function edgeStyle(type, e, focusIds) {
   if (type === 'call_graph') {
     const resolution = typeof a.resolution === 'string' ? a.resolution : e.kind === 'external' ? 'external' : 'name_only';
     const style = Object.hasOwn(CALL_EDGE_DASH, a.style) ? a.style : 'dotted';
-    return { ...base, dash: CALL_EDGE_DASH[style], resolution, style, source: e.source && typeof e.source.path === 'string' ? { ...e.source } : null };
+    const via = typeof a.via === 'string' && a.via !== '' ? a.via : null;
+    return { ...base, dash: CALL_EDGE_DASH[style], resolution, style, via, source: e.source && typeof e.source.path === 'string' ? { ...e.source } : null };
   }
   return base;
 }
@@ -312,7 +313,9 @@ export function buildGraphView(model, layout) {
       facts[0] = `test ${st.label || 'link'}`;
     } else if (type === 'call_graph') {
       facts[0] = RESOLUTION_LABELS[st.resolution] ?? st.resolution;
-      if (Number.isFinite(Number(e.weight)) && e.weight !== null) facts.push(s(Number(e.weight), 'call'));
+      // A Rails callback / lifecycle edge (RAILS-006) is named by its declaration: 'before_action :authenticate'.
+      if (st.via) facts.unshift(st.via);
+      else if (Number.isFinite(Number(e.weight)) && e.weight !== null) facts.push(s(Number(e.weight), 'call'));
       if (st.source) facts.push(`${st.source.path}${Number.isInteger(st.source.line) ? `:${st.source.line}` : ''}`);
     } else if (Number.isFinite(Number(e.weight)) && e.weight !== null) {
       facts.push(s(Number(e.weight), 'import'));

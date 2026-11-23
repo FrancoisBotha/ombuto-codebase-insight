@@ -48,8 +48,9 @@ import Database from 'better-sqlite3';
  * 33: metric_security_finding (SECF-007). Migrated in place from 32, from Schema.ddl.
  * 34: Investigate's tool-call steps table, the answer mode column and the tool guard request kind (TOOLS-007).
  *     Migrated in place from 33 by adding what Schema.ddl has and the database lacks.
+ * 35: metric_call_edge.via, callback / lifecycle edges (RAILS-006). Migrated in place from 34.
  */
-export const SCHEMA_VERSION = 34;
+export const SCHEMA_VERSION = 35;
 
 /**
  * In-place migrations, keyed by the version they upgrade from. A writable
@@ -93,6 +94,11 @@ const MIGRATIONS = Object.freeze({
   // both taken from Schema.ddl so this shared module names no ai_* table (NFR-018). The new
   // guard request kind needs no change: the column is plain TEXT.
   33: (db, { ddl }) => addMissingFromDdl(db, ddl),
+  // RAILS-006: metric_call_edge.via, NULL on existing rows (Transform adds the callback / lifecycle edges on the next run).
+  34: (db) => {
+    const cols = db.prepare("SELECT name FROM pragma_table_info('metric_call_edge')").pluck().all();
+    if (!cols.includes('via')) db.exec('ALTER TABLE metric_call_edge ADD COLUMN via TEXT');
+  },
 });
 
 /** A column line of a create-table block as an ADD COLUMN definition, or null for a table constraint. */

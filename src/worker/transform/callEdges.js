@@ -93,6 +93,33 @@
 //                   interface-to-implementation step)
 //   name_only       exactly one candidate in scope, nothing else known
 //
+// Rails framework edges (RAILS-006, epic 31 FR-186; railsCallbackEdges): Rails
+// calls these methods, so there is no raw_call behind them. Both kinds are
+// weak (flowReach.js STRONG_RESOLUTIONS leaves them out) and carry the
+// declaration as written in metric_call_edge.via ('before_action
+// :authenticate'). Only for classes declared inside a detected Rails app root
+// (imports/railsApps.js); declarations come from railsCallbacks.js.
+//   callback   from every public instance method (action) of a controller to
+//              each before_action / after_action / around_action method that
+//              applies to it. The controller's callbacks are its repo
+//              superclass's (metric_type_edge extends, recursively), then its
+//              mixins' (implements: a concern's `included do` declarations),
+//              then its own, in source order: a later declaration of the same
+//              callback replaces the earlier one; only: / except: limit the
+//              actions; skip_before_action (and skip_after / skip_around)
+//              removes it, or with only: / except: narrows it. The callback
+//              method is looked up like a self call (rubyMember: the class,
+//              then its ancestors).
+//   lifecycle  from a model's synthetic <lifecycle> node, the model's class
+//              symbol (its first definition), to each method named by an
+//              Active Record callback or validation (before_save :x,
+//              after_commit :y, validate :z, and if: / unless: conditions),
+//              inherited and mixed-in ones included.
+// A framework edge between two methods that already have a call edge is
+// dropped (the call edge stays); call_count is 1, line is the declaration's
+// line when it is in from_path, else the action's first line. Framework edges
+// are recomputed on every run, never reused from an earlier snapshot.
+//
 // Incremental (NFR-037). Each caller file gets an input key (callInputKeys):
 // its blob, its resolved imports with their targets' blobs, and the blobs of
 // every file in its module. Facts read outside that set are recorded as
@@ -104,9 +131,13 @@
 import crypto from 'node:crypto';
 import { createTypeResolver } from './typeEdges.js';
 import { moduleOf } from './modules.js';
+import { parseRailsCallbacks, callbackTiming } from './railsCallbacks.js';
+import { detectRailsApps, railsAppOf } from './imports/railsApps.js';
 
 /** metric_call_edge.resolution values, strongest first. */
 export const CALL_RESOLUTIONS = Object.freeze(['exact', 'import', 'typed_receiver', 'name_only']);
+/** metric_call_edge.resolution values of Rails framework edges (RAILS-006): weak, with no raw_call behind them. */
+export const FRAMEWORK_RESOLUTIONS = Object.freeze(['callback', 'lifecycle']);
 const RANK = new Map(CALL_RESOLUTIONS.map((k, i) => [k, i]));
 
 const TYPE_KINDS = new Set(['class', 'interface', 'struct', 'enum', 'type']);
@@ -954,6 +985,163 @@ function rubyMember(ctx, cls, singleton, name, skipSelf = false) {
   return null;
 }
 
+/** Whether a controller callback entry applies to the action `name` (its only: / except: filters, skips included). */
+const appliesTo = (entry, name) => entry.filters.every((f) => (f.only ? f.only.has(name) : !f.except.has(name)));
+
+/**
+ * Rails framework call edges (RAILS-006, FR-186): `callback` edges from
+ * controller actions to their before / after / around_action methods and
+ * `lifecycle` edges from each model's class symbol (its <lifecycle> node) to
+ * its callback and validation methods. See "Rails framework edges" above.
+ *
+ * @param {ReturnType<typeof createCallContext>} ctx  built over `symbols` and `typeEdges`
+ * @param {{symbols: Array<{id: number, path: string, language: string|null, kind: string, name: string,
+ *            qualifiedName: string|null, startLine: number, endLine?: number, visibility?: string|null}>,
+ *          typeEdges: Array<{fromSymbolId: number, toSymbolId: number, kind: string, line?: number}>,
+ *          apps: import('./imports/railsApps.js').RailsApp[],
+ *          textOf: (path: string) => string|null}} args
+ * @returns {Array<{fromSymbolId: number, toSymbolId: number, callCount: number, resolution: string,
+ *                  fromPath: string, toPath: string, line: number, via: string}>} sorted by from, to
+ */
+export function railsCallbackEdges(ctx, { symbols = [], typeEdges = [], apps = [], textOf = () => null }) {
+  if (apps.length === 0) return [];
+  const inApp = (p) => railsAppOf(p, apps) !== null;
+  const rubyByPath = new Map();
+  for (const s of symbols) if (s.language === 'ruby' && s.qualifiedName && inApp(s.path)) push(rubyByPath, s.path, s);
+
+  // Declarations by the qualified name of the class / module whose body holds them.
+  const declsByOwner = new Map();
+  for (const path of [...rubyByPath.keys()].sort(cmp)) {
+    const decls = parseRailsCallbacks(textOf(path));
+    if (decls.length === 0) continue;
+    const syms = rubyByPath.get(path);
+    const scopes = syms.filter((s) => RUBY_TYPE_KINDS.has(s.kind) && !s.qualifiedName.startsWith('#<'));
+    const bodies = syms.filter((s) => CALLABLE_KINDS.has(s.kind));
+    const endOf = (s) => s.endLine ?? s.startLine;
+    for (const d of decls) {
+      if (bodies.some((b) => b.startLine < d.line && d.line <= endOf(b))) continue; // inside a method: not a class-level declaration
+      let owner = null;
+      for (const s of scopes) {
+        if (s.startLine > d.line || d.line > endOf(s)) continue;
+        if (!owner || endOf(s) - s.startLine < endOf(owner) - owner.startLine) owner = s;
+      }
+      if (owner) push(declsByOwner, owner.qualifiedName, { ...d, path });
+    }
+  }
+  if (declsByOwner.size === 0) return [];
+
+  // Superclass (extends) and mixins (implements, in source order) by qualified name.
+  const superOf = new Map();
+  const mixinsOf = new Map();
+  for (const e of [...typeEdges].sort((a, b) => (a.line ?? 0) - (b.line ?? 0) || a.toSymbolId - b.toSymbolId)) {
+    if (e.kind !== 'extends' && e.kind !== 'implements') continue;
+    const from = ctx.byId.get(e.fromSymbolId);
+    const to = ctx.byId.get(e.toSymbolId);
+    if (from?.language !== 'ruby' || !from.qualifiedName || !to?.qualifiedName || from.qualifiedName === to.qualifiedName) continue;
+    if (e.kind === 'extends') {
+      if (!superOf.has(from.qualifiedName)) superOf.set(from.qualifiedName, new Set());
+      superOf.get(from.qualifiedName).add(to.qualifiedName);
+    } else {
+      const list = mixinsOf.get(from.qualifiedName) ?? [];
+      if (!list.includes(to.qualifiedName)) list.push(to.qualifiedName);
+      mixinsOf.set(from.qualifiedName, list);
+    }
+  }
+  /** A class's own declarations after its mixins' (recursively), in order. */
+  const declsOf = (q, seen = new Set()) => {
+    if (seen.has(q)) return [];
+    seen.add(q);
+    return [...(mixinsOf.get(q) ?? []).flatMap((m) => declsOf(m, seen)), ...(declsByOwner.get(q) ?? [])];
+  };
+
+  /** Effective { controller, model } callbacks of a class: its superclass's, then its own declarations applied. */
+  const chains = new Map();
+  const chainOf = (q, visiting = new Set()) => {
+    if (chains.has(q)) return chains.get(q);
+    if (visiting.has(q)) return { controller: [], model: [] };
+    visiting.add(q);
+    const supers = [...(superOf.get(q) ?? [])];
+    const base = supers.length === 1 ? chainOf(supers[0], visiting) : { controller: [], model: [] };
+    let controller = base.controller;
+    const model = [...base.model];
+    for (const d of declsOf(q)) {
+      if (d.kind === 'controller') {
+        const timing = callbackTiming(d.macro);
+        const filters = [];
+        if (d.only) filters.push({ only: new Set(d.only) });
+        if (d.except) filters.push({ except: new Set(d.except) });
+        for (const name of d.methods) {
+          controller = controller.filter((e) => e.cond || e.timing !== timing || e.name !== name);
+          controller.push({ timing, name, via: `${d.macro} :${name}`, path: d.path, line: d.line, filters, cond: false });
+        }
+        d.conditions.forEach((name, i) => {
+          controller.push({ timing, name, via: `${d.macro} ${d.conditionKeys?.[i] ?? 'if'}: :${name}`, path: d.path, line: d.line, filters, cond: true });
+        });
+      } else if (d.kind === 'skip') {
+        const timing = callbackTiming(d.macro);
+        for (const name of d.methods) {
+          const hit = (e) => !e.cond && e.timing === timing && e.name === name;
+          if (!d.only && !d.except) {
+            controller = controller.filter((e) => !hit(e));
+            continue;
+          }
+          const narrow = [];
+          if (d.only) narrow.push({ except: new Set(d.only) });
+          if (d.except) narrow.push({ only: new Set(d.except) });
+          controller = controller.map((e) => (hit(e) ? { ...e, filters: [...e.filters, ...narrow] } : e));
+        }
+      } else {
+        for (const name of d.methods) model.push({ name, via: `${d.macro} :${name}`, path: d.path, line: d.line });
+        d.conditions.forEach((name, i) => model.push({ name, via: `${d.macro} ${d.conditionKeys?.[i] ?? 'if'}: :${name}`, path: d.path, line: d.line }));
+      }
+    }
+    visiting.delete(q);
+    const out = { controller, model };
+    chains.set(q, out);
+    return out;
+  };
+
+  const visibilityOf = new Map(symbols.map((s) => [s.id, s.visibility ?? null]));
+  const classes = new Map(); // qualified name → first definition inside an app
+  for (const s of symbols) {
+    if (s.language !== 'ruby' || s.kind !== 'class' || !s.qualifiedName || s.qualifiedName.startsWith('#<') || !inApp(s.path)) continue;
+    const prev = classes.get(s.qualifiedName);
+    if (!prev || cmp(s.path, prev.path) < 0 || (s.path === prev.path && s.startLine < prev.startLine)) classes.set(s.qualifiedName, s);
+  }
+  const edges = new Map();
+  const add = (from, to, entry, resolution) => {
+    if (!to || to === AMBIGUOUS || to.id === from.id) return;
+    const key = `${from.id}\0${to.id}`;
+    if (edges.has(key)) return;
+    edges.set(key, {
+      fromSymbolId: from.id,
+      toSymbolId: to.id,
+      callCount: 1,
+      resolution,
+      fromPath: from.path,
+      toPath: to.path,
+      line: entry.path === from.path ? entry.line : from.startLine,
+      via: entry.via,
+    });
+  };
+  for (const q of [...classes.keys()].sort(cmp)) {
+    const { controller, model } = chainOf(q);
+    if (controller.length > 0) {
+      const actions = ctx
+        .rubyOwned(q)
+        .filter((s) => s.kind === 'method' && s.qualifiedName === `${q}#${s.name}` && inApp(s.path) && visibilityOf.get(s.id) === 'public')
+        .sort((a, b) => cmp(a.path, b.path) || a.startLine - b.startLine);
+      for (const action of actions) {
+        for (const entry of controller) {
+          if (appliesTo(entry, action.name)) add(action, rubyMember(ctx, q, false, entry.name), entry, 'callback');
+        }
+      }
+    }
+    for (const entry of model) add(classes.get(q), rubyMember(ctx, q, false, entry.name), entry, 'lifecycle');
+  }
+  return [...edges.values()].sort((a, b) => a.fromSymbolId - b.fromSymbolId || a.toSymbolId - b.toSymbolId);
+}
+
 /** The qualified name of a Ruby constant as written in the caller, by lexical scope (`A::B` then `A` then top level), or null when the repo has no such class or module. */
 function rubyConstant(ctx, scope, text) {
   const caller = scope.caller;
@@ -1295,17 +1483,17 @@ function nameOnly(ctx, scope, name, want) {
  *          isExcludedPath?: (path: string) => boolean}} opts
  * @returns {{edges: object[], externals: object[], counts: object[],
  *            files: Array<{path: string, blobSha: string, inputKey: string, deps: string}>,
- *            stats: {calls: number, resolved: number, external: number, unresolved: number, edges: number,
+ *            stats: {calls: number, resolved: number, external: number, unresolved: number, edges: number, frameworkEdges: number,
  *                    files: number, recomputedFiles: number, reusedFiles: number}}}
  */
-export function loadCallEdges(db, { commitSha, resolutions = [], typeEdges = [], isExcludedPath = () => false }) {
+export function loadCallEdges(db, { commitSha, resolutions = [], typeEdges = [], isExcludedPath = () => false, railsApps = null }) {
   const blobs = new Map();
   for (const r of db.prepare('SELECT path, blob_sha FROM raw_tree_entry WHERE commit_sha = ? ORDER BY path').all(commitSha)) {
     if (!isExcludedPath(r.path)) blobs.set(r.path, r.blob_sha);
   }
   const symbols = db
     .prepare(
-      `SELECT s.id, t.path, b.language, s.kind, s.name, s.qualified_name, s.parent_id, s.start_line, s.type_text
+      `SELECT s.id, t.path, b.language, s.kind, s.name, s.qualified_name, s.parent_id, s.start_line, s.end_line, s.visibility, s.type_text
        FROM raw_tree_entry t
        JOIN raw_blob b ON b.blob_sha = t.blob_sha
        JOIN raw_symbol s ON s.blob_sha = t.blob_sha
@@ -1323,6 +1511,8 @@ export function loadCallEdges(db, { commitSha, resolutions = [], typeEdges = [],
       qualifiedName: r.qualified_name,
       parentId: r.parent_id,
       startLine: r.start_line,
+      endLine: r.end_line,
+      visibility: r.visibility,
       typeText: r.type_text,
     }));
   const imports = db
@@ -1346,13 +1536,14 @@ export function loadCallEdges(db, { commitSha, resolutions = [], typeEdges = [],
     }));
   const included = resolutions.filter((r) => blobs.has(r.fromPath) && blobs.has(r.toPath));
   const contentOf = db.prepare('SELECT content FROM raw_blob_content WHERE blob_sha = ?').pluck();
+  const textOf = (p) => (blobs.has(p) ? contentOf.get(blobs.get(p)) ?? null : null);
   const ctx = createCallContext({
     symbols,
     imports,
     resolutions: included,
     typeEdges,
     blobs,
-    textOf: (p) => (blobs.has(p) ? contentOf.get(blobs.get(p)) ?? null : null),
+    textOf,
   });
 
   const callerFiles = db
@@ -1382,8 +1573,11 @@ export function loadCallEdges(db, { commitSha, resolutions = [], typeEdges = [],
       prev.set(r.path, { blobSha: r.blob_sha, inputKey: r.input_key, deps: r.deps, edges: [], externals: [], counts: [] });
     }
     for (const r of db
-      .prepare('SELECT from_symbol_id, to_symbol_id, call_count, resolution, from_path, to_path, line FROM metric_call_edge WHERE commit_sha = ?')
-      .all(prevCommit)) {
+      .prepare(
+        `SELECT from_symbol_id, to_symbol_id, call_count, resolution, from_path, to_path, line FROM metric_call_edge
+         WHERE commit_sha = ? AND resolution NOT IN (${FRAMEWORK_RESOLUTIONS.map(() => '?').join(', ')})`,
+      )
+      .all(prevCommit, ...FRAMEWORK_RESOLUTIONS)) {
       prev.get(r.from_path)?.edges.push({
         fromSymbolId: r.from_symbol_id,
         toSymbolId: r.to_symbol_id,
@@ -1462,6 +1656,21 @@ export function loadCallEdges(db, { commitSha, resolutions = [], typeEdges = [],
     out.counts.push(...result.counts);
     out.files.push({ path: file.path, blobSha: file.blob_sha, inputKey, deps: result.deps });
   }
+  // Rails framework edges (RAILS-006), recomputed every run; a call edge between the same two methods wins.
+  const treeBlob = db.prepare('SELECT blob_sha FROM raw_tree_entry WHERE commit_sha = ? AND path = ?').pluck();
+  const apps =
+    railsApps ??
+    detectRailsApps({
+      paths: db.prepare('SELECT path FROM raw_tree_entry WHERE commit_sha = ? ORDER BY path').pluck().all(commitSha),
+      readText: (p) => {
+        const blob = treeBlob.get(commitSha, p);
+        return blob ? contentOf.get(blob) ?? null : null;
+      },
+    });
+  const called = new Set(out.edges.map((e) => `${e.fromSymbolId}\0${e.toSymbolId}`));
+  const framework = railsCallbackEdges(ctx, { symbols, typeEdges, apps, textOf }).filter((e) => !called.has(`${e.fromSymbolId}\0${e.toSymbolId}`));
+  out.edges.push(...framework);
+
   let calls = 0;
   let resolved = 0;
   let external = 0;
@@ -1480,6 +1689,7 @@ export function loadCallEdges(db, { commitSha, resolutions = [], typeEdges = [],
       external,
       unresolved,
       edges: out.edges.length,
+      frameworkEdges: framework.length,
       files: callerFiles.length,
       recomputedFiles: recomputed,
       reusedFiles: reused,

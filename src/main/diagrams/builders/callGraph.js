@@ -20,8 +20,11 @@
 //   edge  'calls:<from>-><to>', kind 'calls' ('external' to a package),
 //         weight the call count, source the first call site { path, line };
 //         attrs resolution (exact | import | typed_receiver | name_only |
-//         external), style (CALL_EDGE_STYLES: solid | dashed | dotted) and
-//         callCount. Edges are the ones walked: out of the function and its
+//         callback | lifecycle | external), style (CALL_EDGE_STYLES: solid |
+//         dashed | dotted), callCount and, for Rails callback / lifecycle
+//         edges (RAILS-006), via: the declaration ('before_action :authenticate').
+//         A model class that is the source of lifecycle edges is labelled
+//         '<Model> <lifecycle>'. Edges are the ones walked: out of the function and its
 //         callees, into it and its callers.
 //   notes calls_unresolved ('12 of 87 calls unresolved', the shown
 //         functions' own calls) and depth ('depth 2').
@@ -40,6 +43,7 @@ function build(ctx, scope, options) {
 
   const nodes = new Map(); // id -> { fn, hop, direction }
   const edges = new Map();
+  const lifecycleNodes = new Set();
   const visit = (fn, hop, direction) => {
     const id = nodeId(fn);
     const seen = nodes.get(id);
@@ -61,7 +65,7 @@ function build(ctx, scope, options) {
       kind: e.resolution === 'external' ? 'external' : 'calls',
       weight: e.callCount,
       source: sourceAt(e.path, e.line),
-      attrs: { resolution: e.resolution, style: CALL_EDGE_STYLES[e.resolution] ?? 'dotted', callCount: e.callCount },
+      attrs: { resolution: e.resolution, style: CALL_EDGE_STYLES[e.resolution] ?? 'dotted', callCount: e.callCount, ...(e.via ? { via: e.via } : {}) },
     });
   };
 
@@ -75,6 +79,7 @@ function build(ctx, scope, options) {
         for (const e of next(fn)) {
           if (direction === 'callee') addEdge(nodeId(fn), nodeId(e.fn), e);
           else addEdge(nodeId(e.fn), nodeId(fn), e);
+          if (e.resolution === 'lifecycle') lifecycleNodes.add(direction === 'callee' ? nodeId(fn) : nodeId(e.fn));
           if (visit(e.fn, hop, direction)) {
             out.push(e.fn);
             if (direction === 'callee' && hop < depth) expanded.push(e.fn);
@@ -96,7 +101,7 @@ function build(ctx, scope, options) {
     unresolved += c.unresolved;
     elements.push({
       id,
-      label: n.fn.qualifiedName,
+      label: lifecycleNodes.has(id) ? `${n.fn.qualifiedName} <lifecycle>` : n.fn.qualifiedName,
       kind: n.fn.kind,
       source: sourceAt(n.fn.path, n.fn.startLine),
       ref: { kind: 'function', path: n.fn.path, name: n.fn.qualifiedName, line: n.fn.startLine },

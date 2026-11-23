@@ -110,7 +110,8 @@ function build(ctx, scope, options) {
       const calleeKey = functionKey(callee);
       const to = participantOf(callee);
       const recursive = stack.has(calleeKey);
-      let label = data.callLabel(fn, step.line, callee.name);
+      // A Rails callback edge (RAILS-006) has no call site: it is labelled with its declaration.
+      let label = step.edge.via ?? data.callLabel(fn, step.line, callee.name);
       if (callCount > 1) {
         label += ` ×${callCount}`;
         repeated += callCount - 1;

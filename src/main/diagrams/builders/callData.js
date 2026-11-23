@@ -56,11 +56,11 @@ export function createCallData(ctx) {
     'SELECT id, blob_sha, parent_id, kind, name, qualified_name, start_line, end_line, type_text FROM raw_symbol WHERE id = ?',
   );
   const outStmt = db.prepare(
-    `SELECT to_symbol_id, call_count, resolution, from_path, to_path, line FROM metric_call_edge
+    `SELECT to_symbol_id, call_count, resolution, from_path, to_path, line, via FROM metric_call_edge
       WHERE commit_sha = ? AND from_symbol_id = ? AND from_path = ?`,
   );
   const inStmt = db.prepare(
-    `SELECT from_symbol_id, call_count, resolution, from_path, to_path, line FROM metric_call_edge
+    `SELECT from_symbol_id, call_count, resolution, from_path, to_path, line, via FROM metric_call_edge
       WHERE commit_sha = ? AND to_symbol_id = ? AND to_path = ?`,
   );
   const extStmt = db.prepare(
@@ -116,14 +116,14 @@ export function createCallData(ctx) {
     outStmt
       .all(commitSha, fn.symbolId, fn.path)
       .filter((r) => ctx.isIncluded(r.to_path))
-      .map((r) => ({ fn: fnAt(r.to_symbol_id, r.to_path), callCount: r.call_count, resolution: r.resolution, path: r.from_path, line: r.line }))
+      .map((r) => ({ fn: fnAt(r.to_symbol_id, r.to_path), callCount: r.call_count, resolution: r.resolution, via: r.via ?? null, path: r.from_path, line: r.line }))
       .filter((e) => e.fn)
       .sort(byLineThenKey);
   const edgeIn = (fn) =>
     inStmt
       .all(commitSha, fn.symbolId, fn.path)
       .filter((r) => ctx.isIncluded(r.from_path))
-      .map((r) => ({ fn: fnAt(r.from_symbol_id, r.from_path), callCount: r.call_count, resolution: r.resolution, path: r.from_path, line: r.line }))
+      .map((r) => ({ fn: fnAt(r.from_symbol_id, r.from_path), callCount: r.call_count, resolution: r.resolution, via: r.via ?? null, path: r.from_path, line: r.line }))
       .filter((e) => e.fn)
       .sort((a, b) => compareStrings(functionKey(a.fn), functionKey(b.fn)) || a.line - b.line);
 
