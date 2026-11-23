@@ -53,7 +53,11 @@ A module is a folder. Files directly at the repository root belong to a module s
 
 The graph only shows imports the analysis could resolve to a file in the repository. The legend at the bottom left shows the share of in-repo imports that were unresolved.
 
-Ruby imports come from `require_relative`, `require` and `load`, resolved against the file's folder, `lib/` and the gemspec's require paths. A plain gem draws a full graph. A Rails app loads most of its code by constant name instead, so its graph looks sparse until Rails conventions (epic 31) are added.
+Ruby imports come from `require_relative`, `require` and `load`, resolved against the file's folder, `lib/` and the gemspec's require paths. A plain gem draws a full graph. A Rails app loads most of its code by constant name instead. Its edges come from constant references, as the next question explains.
+
+### How does a Rails app get its import edges?
+
+Rails loads code by constant name with Zeitwerk, not with `require`. Inside each detected Rails app, Insight reads constant references, such as `User`, `Admin::UsersController`, superclasses and mixins. It maps them to files the way Zeitwerk does by default. `Admin::UsersController` is `admin/users_controller.rb` under any `app/*` folder (`app/models`, `app/controllers`, `app/services`, concerns included), or under `lib` when `config/application.rb` adds it literally. Inside `module Admin`, `User` tries `Admin::User` first, then `User`. Acronyms come from a literal `inflect.acronym "API"` in `config/initializers/inflections.rb`. Each resolved reference is an import edge, so cycles, fan-in and file dependencies cover Rails code. References to gems and the standard library are left out. Non-default Zeitwerk setups, such as custom inflectors, collapsed folders other than `concerns` or folders added at runtime, stay unresolved and are counted on the Analysis Pipeline screen. They are never guessed.
 
 ### Why does C4 · Containers say "No AI provider is set up"?
 

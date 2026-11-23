@@ -899,7 +899,7 @@
     "id": "flow_reach",
     "name": "Flow reach",
     "short": "How many production entry points reach this file through the call graph. A lower bound: some paths are invisible.",
-    "long": "For each entry point (HTTP route, CLI command, main, job, message, IPC or event handler, public API, user entry point) Insight walks forward over the call graph from its handler and counts the files it reaches. The headline number uses strong edges only (exact, import or typed-receiver calls); the count with name-only edges, which match a call by its name alone, is shown separately. Tests are counted apart: they say whether a file is exercised, not what depends on it. Reach is a lower bound: dynamic dispatch, dependency injection, reflection and event buses can hide paths the graph cannot see.",
+    "long": "For each entry point (HTTP route, CLI command, main, job, message, IPC or event handler, public API, user entry point) Insight walks forward over the call graph from its handler and counts the files it reaches. The headline number uses strong edges only (exact, import or typed-receiver calls); the count with weak edges (name-only calls, which match a call by its name alone, and Rails callback and lifecycle edges) is shown separately. Tests are counted apart: they say whether a file is exercised, not what depends on it. Reach is a lower bound: dynamic dispatch, dependency injection, reflection and event buses can hide paths the graph cannot see.",
     "computedFrom": ["src/worker/transform/flowReach.js", "src/main/queries/flowQueries.js", "metric_flow_file.reach_prod", "metric_flow_file.reach_prod_weak", "metric_flow_file.reach_test", "metric_flow_entry_file"],
     "formula": "production entry points whose strong reach includes the file",
     "direction": "higher_worse",
@@ -921,7 +921,7 @@
     "id": "entry_point",
     "name": "Entry point",
     "short": "Where a flow starts: an HTTP route, CLI command, main, job, message or IPC/event handler, public API, test or one you added.",
-    "long": "Entry points are found by rules per language and framework: program mains, HTTP routes, CLI commands, scheduled jobs and message consumers, IPC and event handlers. Exported functions with no caller in the repo that nothing else reaches are public API entry points, capped at 500 per repo (the largest by reach are kept, and the cap is shown). Test functions are test entry points and are counted separately. You can add your own (a file or path#symbol) in Repository Settings. Entry points reached only through dependency injection or reflection may be missed.",
+    "long": "Entry points are found by rules per language and framework: program mains, HTTP routes, CLI commands, scheduled jobs and message consumers, IPC and event handlers. Exported functions with no caller in the repo that nothing else reaches are public API entry points, capped at 500 per repo (the largest by reach are kept, and the cap is shown). Test functions are test entry points and are counted separately. In a detected Rails app, each config/routes.rb route is an HTTP route whose handler is the controller action (inherited actions included), jobs and Sidekiq workers (perform) are jobs, mailer methods are events, Action Cable channel methods are messages and config/initializers files are mains. You can add your own (a file or path#symbol) in Repository Settings. Entry points reached only through dependency injection or reflection may be missed.",
     "computedFrom": ["src/worker/transform/entryPoints.js", "src/main/queries/flowQueries.js", "metric_entry_point", "metric_entry_point_cap", "metric_entry_point_user"],
     "direction": "neutral",
     "thresholds": [],
@@ -936,6 +936,36 @@
     "direction": "neutral",
     "thresholds": [],
     "screens": ["hotspots", "file"]
+  },
+  {
+    "id": "weak_callback_edge",
+    "name": "Weak callback edge",
+    "short": "A Rails controller callback as a call edge: from each action a before_action, after_action or around_action applies to, to the callback method.",
+    "long": "Rails calls controller callbacks itself, so there is no call in the code. In a detected Rails app, Insight adds a weak edge from every action a callback applies to (before_action :authenticate, honouring only: / except: and skip_before_action, and callbacks declared in repo superclasses such as ApplicationController and in concerns) to the callback method. It is weak, like a name-only call: flow reach follows it in the count with weak edges, never the headline number, and a file reached only that way is approximate. The call graph draws it in the weak (dotted) style, with the declaration, e.g. \"before_action :authenticate\", as the tooltip.",
+    "computedFrom": ["src/worker/transform/callEdges.js", "src/worker/transform/railsCallbacks.js", "metric_call_edge.resolution", "metric_call_edge.via"],
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["hotspots", "file", "diagrams"]
+  },
+  {
+    "id": "lifecycle_node",
+    "name": "<lifecycle> node",
+    "short": "A Rails model's lifecycle: the source of weak edges to the methods its callbacks and validations name, such as before_save :x or validate :y.",
+    "long": "Active Record runs model callbacks and validations itself (before_save :normalise, after_commit :notify, validate :email_domain_allowed, including if: / unless: conditions). In a detected Rails app, each model's <lifecycle> node, which is the model class, has a weak lifecycle edge to every method they name. Those methods are never reported as dead code. The call graph draws lifecycle edges in the weak (dotted) style, with the declaration as the tooltip.",
+    "computedFrom": ["src/worker/transform/callEdges.js", "src/worker/transform/railsCallbacks.js", "metric_call_edge.resolution", "metric_call_edge.via"],
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["hotspots", "file", "diagrams"]
+  },
+  {
+    "id": "rails_autoload_edge",
+    "name": "Rails autoload edge",
+    "short": "An import edge in a Rails app from a constant reference (User → app/models/user.rb), resolved by Zeitwerk's default naming rules.",
+    "long": "Rails loads code by constant name, not require. In a detected Rails app, constant references (bare, scoped, superclasses and mixins) are resolved the way Zeitwerk does by default: every app/* folder (concerns included) and literal lib autoload paths are roots, Admin::UsersController maps to admin/users_controller.rb, lexical nesting is tried first and acronyms come from a literal inflect.acronym. Each resolved reference counts as an import, so module edges, cycles and fan-in cover Rails code. Gems and the standard library are left out. Non-default Zeitwerk setups (custom inflectors, other collapsed folders, runtime push_dir) are unresolved and counted on the Analysis Pipeline screen, never guessed.",
+    "computedFrom": ["src/worker/transform/imports/rubyConstants.js", "src/worker/transform/imports/railsApps.js", "metric_import_edge", "metric_rails_app.unresolved_constant_count"],
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["architecture"]
   },
   {
     "id": "tool_call",

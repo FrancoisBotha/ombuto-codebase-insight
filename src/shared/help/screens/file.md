@@ -18,6 +18,7 @@ Open **Files** from **Codebase**, the second sidebar group, or press ⌘6 (Ctrl+
 - **History tab.** **Commits per Month** bars, then the commits that touched the file with hash, author, date and lines changed. A commit made under an older name shows that name.
 - **Dependencies tab.** **Imports** lists the repository files this file imports. **Imported By** lists the files that import it. A **CYCLE** badge marks entries whose module is in an import cycle.
 - **Flows tab.** "Reached by N of M entry points", then the entry points that reach the file, grouped by kind: **HTTP routes**, **CLI commands**, **Mains**, **Jobs and messages**, **IPC and events**, **Public API** and **User**. Each row shows the label and the handler's path and line. A branch icon marks an entry point this file is a chokepoint for. **Tests** that reach the file are listed last, collapsed. A muted "approximate" note means part of the reach comes from imports or name-only calls.
+- *Rails apps on the Flows tab.* In a detected Rails app, each route in `config/routes.rb` (and the files it pulls in with `draw`) is listed under **HTTP routes**, for example `GET /users/:id` with the controller action `UsersController#show` as its handler. An action inherited from a superclass in the repo counts too. Jobs and Sidekiq workers (`perform`) and Action Cable channel methods are listed under **Jobs and messages**, mailer methods under **IPC and events**, and each `config/initializers` file under **Mains**. Callbacks are weak edges: a `before_action :authenticate` links each action it applies to, including those inherited from `ApplicationController`, to the callback method. Model callbacks and validations such as `before_save :normalise` are weak edges from the model's `<lifecycle>` node, so those methods are never reported as dead code. A file reached only through weak edges is marked "approximate".
 - **Summary tab.** The AI summary of the file's module, labelled with the provider, model, commit and date.
 
 ## What to do next
@@ -59,10 +60,6 @@ Binary files can't be viewed. A file that is not tracked at HEAD, or whose conte
 
 Flow reach is a lower bound. Insight follows the calls and imports it can resolve. Dynamic dispatch, dependency injection, reflection and event buses can hide paths. An entry point Insight does not detect can be added in **Repository Settings** under **Entry points**.
 
-### Does the code pane hide secrets?
+### Does the code pane hide secrets, and does a file without Security markers have no weaknesses?
 
-No. The code pane shows the file as committed. Only the finding panel masks the secret value.
-
-### Does a file without Security markers have no weaknesses?
-
-No. The security scan is heuristic: it matches known risky patterns and can miss real problems. No markers means no known pattern matched, not that the file is secure. Findings you have suppressed are also not marked.
+No to both. The code pane shows the file as committed. Only the finding panel masks the secret value. The security scan is heuristic: it matches known risky patterns and can miss real problems. No markers means no known pattern matched, not that the file is secure. Findings you have suppressed are also not marked.

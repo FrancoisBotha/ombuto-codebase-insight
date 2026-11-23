@@ -24,14 +24,19 @@
 // with its switch disabled. A change saves through the PIPE-003 IPC and reads "Applies
 // from the next run" until a run starts. A stage skipped as switched off reads
 // "Off for this repo" (plus "· results from <sha7>") in its unit label slot.
-import { computed, onMounted, onBeforeUnmount, ref } from 'vue';
+// Rails note (epic 31 §6, RAILS-009): one line per Rails app detected in the
+// open commit, "Rails app detected at <root> · N routes (M skipped as dynamic)
+// · K constants unresolved", from the Rails detection record
+// (metric_rails_app). Re-read when a run finishes; absent for non-Rails repos.
+import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
 import { stageFraction, shortSha, formatRelative, formatDuration } from '../lib/indexingModel.js';
 import { historyIssue, HISTORY_UNAVAILABLE } from '../lib/historyModel.js';
 import { aiStageLabels } from '../lib/moduleSummaryModel.js';
 import { embedStageLabels } from '../lib/semanticSearchModel.js';
-import { getModuleSummaries, getAnalysisStages, saveAnalysisStages, getStageGlobals } from '../data/insightData.js';
+import { getModuleSummaries, getAnalysisStages, saveAnalysisStages, getStageGlobals, getRailsApps } from '../data/insightData.js';
+import { railsNotes } from '../lib/railsNoteModel.js';
 import { stageControls, offForRepoLabel, normaliseSwitches, OFF_IN_SETTINGS, PENDING_CHANGE_LINE } from '../lib/stageSwitchModel.js';
 import OmButton from '../components/ds/OmButton.vue';
 
@@ -47,6 +52,10 @@ const switches = ref(normaliseSwitches(null));
 /** The repo's Analysis options that can switch a stage off; null = unknown (never "Off in Repository Settings"). */
 const globals = ref({ secretScan: null, moduleSummaries: null, semanticSearch: null });
 const savingSwitch = ref(false);
+/** The open commit's detected Rails apps ([] for a non-Rails repo). */
+const railsApps = ref([]);
+const railsNoteRows = computed(() => railsNotes(railsApps.value));
+const loadRailsApps = () => getRailsApps().then((apps) => { railsApps.value = apps; });
 let ticker = null;
 
 const STATUS = {
@@ -156,9 +165,14 @@ onMounted(() => {
   getModuleSummaries().then((on) => { summariesOn.value = on; });
   getAnalysisStages().then((v) => { if (v) switches.value = normaliseSwitches(v); });
   getStageGlobals().then((g) => { globals.value = g; });
+  loadRailsApps();
   ticker = setInterval(() => { now.value = Date.now(); }, 1000);
 });
 onBeforeUnmount(() => clearInterval(ticker));
+// A finished run (or another open commit) may detect different Rails apps.
+watch(() => [repoStore.run.status, repoStore.run.commitSha, repo.value?.headSha], (now, before) => {
+  if (now.some((v, i) => v !== before[i]) && repoStore.run.status !== 'running') loadRailsApps();
+});
 </script>
 
 <template>
@@ -176,6 +190,12 @@ onBeforeUnmount(() => clearInterval(ticker));
       <div v-if="idx.notice" data-rebuild-notice style="display:flex;gap:10px;align-items:flex-start;padding:10px 14px;background:var(--om-card);border:1px solid var(--om-border);border-radius:8px">
         <span class="mdi mdi-information-outline" style="font-size:1.05rem;color:var(--om-teal)"></span>
         <span style="font-size:.78rem;color:var(--om-text-value);line-height:1.5">{{ idx.notice }}</span>
+      </div>
+      <div v-if="railsNoteRows.length" data-rails-note style="display:flex;gap:10px;align-items:flex-start;padding:10px 14px;background:var(--om-card);border:1px solid var(--om-border);border-radius:8px">
+        <span class="mdi mdi-train" style="font-size:1.05rem;color:var(--om-teal)"></span>
+        <div style="display:flex;flex-direction:column;gap:2px;min-width:0">
+          <span v-for="r in railsNoteRows" :key="r.root" :data-rails-app="r.root" style="font-size:.78rem;color:var(--om-text-value);line-height:1.5;word-break:break-word">{{ r.text }}</span>
+        </div>
       </div>
       <div style="display:flex;flex-direction:column;gap:6px">
         <div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Overall</span><span data-overall style="font-family:var(--font-mono);font-size:.8rem;color:var(--om-text-strong)">{{ idx.pct }}%</span></div>

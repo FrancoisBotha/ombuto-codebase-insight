@@ -19,6 +19,7 @@ const IPC = {
   RECENTS_REMOVE: 'recents:remove',
   RUN_STATUS: 'pipeline:status',
   RUN_ORIGIN: 'pipeline:origin',
+  RUN_RAILS_APPS: 'pipeline:rails-apps',
   RUN_EVENT: 'pipeline:event',
   REPO_REFRESH: 'repo:refresh',
   REPO_INFO: 'repo:info',
@@ -350,7 +351,7 @@ const IPC = {
  *   score: (repoId?: string) => Promise<HealthScore|null>,
  * }} repo
  * @property {{ list: () => Promise<RecentEntry[]>, remove: (repoId: string) => Promise<{ ok: boolean, message?: string, recents: RecentEntry[] }> }} recents
- * @property {{ status: () => Promise<RunStatus|null>, origin: () => Promise<object|null>, onEvent: (cb: (event: RunEvent) => void) => () => void }} run
+ * @property {{ status: () => Promise<RunStatus|null>, origin: () => Promise<object|null>, railsApps: () => Promise<object[]|null>, onEvent: (cb: (event: RunEvent) => void) => () => void }} run
  * @property {{
  *   summary: (options?: { largestLimit?: number, folderDepth?: number, folderLimit?: number }) => Promise<object|null>,
  *   symbols: (options?: { largestLimit?: number }) => Promise<InventorySymbols|null>,
@@ -654,6 +655,8 @@ const api = {
     status: () => ipcRenderer.invoke(IPC.RUN_STATUS),
     // Origin notes (epic 32 PIPE-006): the open commit's run stage_switches, origin dates, index coverage.
     origin: () => ipcRenderer.invoke(IPC.RUN_ORIGIN),
+    // Rails detection record (epic 31 §6, RAILS-009): the Indexing "Rails app detected at <root>" note.
+    railsApps: () => ipcRenderer.invoke(IPC.RUN_RAILS_APPS),
     /** Subscribe to worker events; returns an unsubscribe function. */
     onEvent: (callback) => {
       const listener = (_event, payload) => callback(payload);

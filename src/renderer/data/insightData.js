@@ -117,6 +117,23 @@ export async function getRunOrigin() {
   }
 }
 
+/**
+ * Epic 31 §6 (RAILS-009): the open commit's Rails detection record, one entry
+ * per detected app ({ root, routeCount, skippedRouteCount,
+ * unresolvedConstantCount, ... }). [] for a non-Rails repo, with no repo, no
+ * bridge or on an IPC error.
+ */
+export async function getRailsApps() {
+  const api = bridge()?.run;
+  if (typeof api?.railsApps !== 'function') return [];
+  try {
+    const value = await api.railsApps();
+    return Array.isArray(value) ? value : [];
+  } catch {
+    return [];
+  }
+}
+
 /** FR-006: subscribe to worker run events; returns an unsubscribe function. */
 export const onRunEvent = (callback) => bridge()?.run?.onEvent(callback) ?? (() => {});
 

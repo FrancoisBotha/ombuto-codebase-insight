@@ -13,6 +13,10 @@
 //                       code was off, the index coverage, for the screens' origin notes (epic 32,
 //                       PIPE-006; src/main/queries/originQueries.js): { runId, commitSha,
 //                       stageSwitches, commits: { [sha]: committedAt }, embedCoverage } | null
+//   RUN_RAILS_APPS    → the open commit's Rails detection record (metric_rails_app) for the Indexing
+//                       note (epic 31 §6, RAILS-009; src/main/queries/railsQueries.js): [{ root,
+//                       detectedVia, routeCount, skippedRouteCount, resolvedConstantCount,
+//                       unresolvedConstantCount }], [] for a non-Rails repo
 //   RUN_EVENT         main → renderer push (webContents.send) of worker events
 //   REPO_REFRESH      → full re-run of the current repo
 //   REPO_INFO         → name, path, branch, HEAD sha, analysed time, file count
@@ -689,6 +693,7 @@ export const IPC = Object.freeze({
   RECENTS_REMOVE: 'recents:remove',
   RUN_STATUS: 'pipeline:status',
   RUN_ORIGIN: 'pipeline:origin',
+  RUN_RAILS_APPS: 'pipeline:rails-apps',
   RUN_EVENT: 'pipeline:event',
   REPO_REFRESH: 'repo:refresh',
   REPO_INFO: 'repo:info',

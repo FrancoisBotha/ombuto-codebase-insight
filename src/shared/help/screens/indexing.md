@@ -20,6 +20,7 @@ The analysis is a fixed set of stages. Each stage reads one kind of data, such a
 - A changed switch applies from the next run. Until then the header reads **Applies from the next run**.
 - The dark box under the stages is the event log. It shows the newest events with a timestamp, and **No run in progress** at rest.
 - Sometimes a note at the top explains why the run starts from an empty database, for example because the path exclusions changed.
+- In a Rails repository, a note at the top reads "Rails app detected at <root> · N routes (M skipped as dynamic) · K constants unresolved" for each Rails app found. Routes built in loops, from variables or behind ENV conditions are skipped as dynamic. Unresolved constants are references Insight could not map to a file, such as gems, the standard library or non-default Zeitwerk setups. Repositories without Rails show no note.
 - **Start exploring now** shows while a run is in flight. It lists screens that unlock as stages finish. A lock icon means the screen is still waiting. The state on the right reads **Partial** while the run continues, then **Ready**. It reads **Skipped** or **Failed** if the stage that feeds it did not finish.
 
 ## What to do next
