@@ -8,6 +8,14 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 // Keep in sync with src/shared/ipcChannels.js (a sandboxed preload cannot import ESM).
 // tests/unit/preload/preloadBridge.test.js fails if the two drift.
 const IPC = {
+  EGRESS_STATS: 'egress:stats',
+  EGRESS_DESTINATIONS: 'egress:destinations',
+  EGRESS_DESTINATION: 'egress:destination',
+  EGRESS_PACKAGES: 'egress:packages',
+  EGRESS_DECLARED: 'egress:declared',
+  EGRESS_ALLOWLIST_GET: 'egress:allowlist:get',
+  EGRESS_ALLOWLIST_ADD: 'egress:allowlist:add',
+  EGRESS_ALLOWLIST_REMOVE: 'egress:allowlist:remove',
   APP_INFO: 'app:info',
   WINDOW_MINIMIZE: 'window:minimize',
   WINDOW_TOGGLE_MAXIMIZE: 'window:toggle-maximize',
@@ -622,6 +630,16 @@ function subscribe(channel, callback) {
 
 /** @type {InsightApi} */
 const api = {
+  egress: {
+    stats: () => ipcRenderer.invoke(IPC.EGRESS_STATS),
+    destinations: (filters) => filters === undefined ? ipcRenderer.invoke(IPC.EGRESS_DESTINATIONS) : ipcRenderer.invoke(IPC.EGRESS_DESTINATIONS, filters),
+    destination: (key) => ipcRenderer.invoke(IPC.EGRESS_DESTINATION, key),
+    packages: () => ipcRenderer.invoke(IPC.EGRESS_PACKAGES),
+    declared: () => ipcRenderer.invoke(IPC.EGRESS_DECLARED),
+    allowlist: () => ipcRenderer.invoke(IPC.EGRESS_ALLOWLIST_GET),
+    addExpected: (entry) => ipcRenderer.invoke(IPC.EGRESS_ALLOWLIST_ADD, entry),
+    removeExpected: (entry) => ipcRenderer.invoke(IPC.EGRESS_ALLOWLIST_REMOVE, entry),
+  },
   getAppInfo: () => ipcRenderer.invoke(IPC.APP_INFO),
   window: {
     minimize: () => ipcRenderer.send(IPC.WINDOW_MINIMIZE),

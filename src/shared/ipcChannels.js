@@ -681,7 +681,23 @@
 //                     2,048 characters, no credentials) are opened; anything else is rejected and nothing is
 //                     opened. codes: bad_request, too_long, invalid_url, scheme_not_allowed,
 //                     credentials_not_allowed, open_failed                                      (FR-172)
+// EGRESS_STATS ? External Service Calls query / expected-services operation.
+// EGRESS_DESTINATIONS ? External Service Calls query / expected-services operation.
+// EGRESS_DESTINATION ? External Service Calls query / expected-services operation.
+// EGRESS_PACKAGES ? External Service Calls query / expected-services operation.
+// EGRESS_DECLARED ? External Service Calls query / expected-services operation.
+// EGRESS_ALLOWLIST_GET ? External Service Calls query / expected-services operation.
+// EGRESS_ALLOWLIST_ADD ? External Service Calls query / expected-services operation.
+// EGRESS_ALLOWLIST_REMOVE ? External Service Calls query / expected-services operation.
 export const IPC = Object.freeze({
+  EGRESS_STATS: 'egress:stats',
+  EGRESS_DESTINATIONS: 'egress:destinations',
+  EGRESS_DESTINATION: 'egress:destination',
+  EGRESS_PACKAGES: 'egress:packages',
+  EGRESS_DECLARED: 'egress:declared',
+  EGRESS_ALLOWLIST_GET: 'egress:allowlist:get',
+  EGRESS_ALLOWLIST_ADD: 'egress:allowlist:add',
+  EGRESS_ALLOWLIST_REMOVE: 'egress:allowlist:remove',
   APP_INFO: 'app:info',
   WINDOW_MINIMIZE: 'window:minimize',
   WINDOW_TOGGLE_MAXIMIZE: 'window:toggle-maximize',

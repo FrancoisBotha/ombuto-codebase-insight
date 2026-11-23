@@ -28,6 +28,9 @@ import { createAnalysisStagesHandlers } from './settings/analysisStagesIpc.js';
 import { openRepoPreferencesStore, newRepoDefaults, migrateRepoPreferences } from './settings/repoPreferencesStore.js';
 import { createRepoPreferencesHandlers } from './settings/repoPreferencesIpc.js';
 import { runFlagsFor } from './settings/repoRunFlags.js';
+import { openEgressAllowlistStore } from './settings/egressAllowlistStore.js';
+import { createEgressAllowlistHandlers } from './settings/egressAllowlistIpc.js';
+import { getEgressStats, getEgressDestinations, getEgressDestination, getEgressPackages, getEgressDeclared } from './queries/egressQueries.js';
 import { openEntryPointsStore } from './settings/entryPointsStore.js';
 import { createEntryPointsHandlers, readAppliedUserEntryPoints } from './settings/entryPointsIpc.js';
 import { openSecuritySuppressionsStore } from './settings/securitySuppressionsStore.js';
@@ -129,6 +132,9 @@ let analysisStagesHandlers = null;
 /** Per-repo title bar colour and Analysis options and their GET / SET / CURRENT handlers (epic 33 REPSET-001). */
 let repoPreferences = null;
 let repoPreferencesHandlers = null;
+/** Per-repo expected external services, applied at query time (EGRS-004). */
+let egressAllowlist = null;
+let egressAllowlistHandlers = null;
 /** Per-repo user entry points (file or path#symbol) and their GET / SET handlers (epic 27 FR-167, FLOW-002). */
 let entryPoints = null;
 let entryPointsHandlers = null;
@@ -688,6 +694,14 @@ ipcMain.handle(IPC.FLOW_REACH, (_e, filePath) => {
 
 ipcMain.handle(IPC.FLOW_REACH_LIST, () => query((db, repo) => listFlowReach(db, repo.headSha)));
 
+ipcMain.handle(IPC.EGRESS_STATS, () => query((db, repo) => getEgressStats(db, repo.headSha, egressAllowlist.get(repo.repoId))));
+ipcMain.handle(IPC.EGRESS_DESTINATIONS, (_e, filters) => query((db, repo) => getEgressDestinations(db, repo.headSha, egressAllowlist.get(repo.repoId), filters)));
+ipcMain.handle(IPC.EGRESS_DESTINATION, (_e, key) => query((db, repo) => getEgressDestination(db, repo.headSha, key, egressAllowlist.get(repo.repoId))));
+ipcMain.handle(IPC.EGRESS_PACKAGES, () => query((db, repo) => getEgressPackages(db, repo.headSha)));
+ipcMain.handle(IPC.EGRESS_DECLARED, () => query((db, repo) => getEgressDeclared(db, repo.headSha)));
+ipcMain.handle(IPC.EGRESS_ALLOWLIST_GET, () => egressAllowlistHandlers.get());
+ipcMain.handle(IPC.EGRESS_ALLOWLIST_ADD, (_e, entry) => egressAllowlistHandlers.add(entry));
+ipcMain.handle(IPC.EGRESS_ALLOWLIST_REMOVE, (_e, entry) => egressAllowlistHandlers.remove(entry));
 ipcMain.handle(IPC.FLOW_ENTRY_POINTS, () => query((db, repo) => getEntryPoints(db, repo.headSha)));
 
 /**
@@ -1381,6 +1395,8 @@ app.whenReady().then(async () => {
     // The AI narrative's stored text or state (SHARE-006), once the AI services are up.
     narrative: (db, repo, choice) => reportNarrativeHandlers?.forModel(db, repo, choice) ?? null,
   });
+  egressAllowlist = await openEgressAllowlistStore();
+  egressAllowlistHandlers = createEgressAllowlistHandlers({ allowlist: egressAllowlist, currentRepo: () => opener?.current() ?? null });
   entryPoints = await openEntryPointsStore();
   entryPointsHandlers = createEntryPointsHandlers({
     entryPoints,
