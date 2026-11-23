@@ -12,10 +12,12 @@
 // Epic 36 (TOOLS-008, FR-202, FR-203, §6): the "Investigate with tools" switch
 // beside the provider badge (off by default, remembered per repo, disabled
 // with the provider's reason), and each investigate answer's Steps list.
-import { computed, ref, watch, nextTick, onMounted } from 'vue';
+import { computed, ref, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
 import { useAskStore } from '../stores/askStore.js';
+import { usePrivacyStore } from '../stores/privacyStore.js';
+import { useHelpStore } from '../stores/helpStore.js';
 import OmButton from '../components/ds/OmButton.vue';
 import CodeView from '../components/CodeView.vue';
 import AskAnswerBlock from '../components/AskAnswerBlock.vue';
@@ -25,12 +27,17 @@ import {
   shortModelName, SMALL_MODEL_ID, guardBlockCopy, modeOptions, modeLabel, answerSource, snippetRow,
 } from '../lib/askModel.js';
 import { answerGuardLogId } from '../lib/guardLogModel.js';
-import { stepView, stepCitationChip } from '../lib/investigateModel.js';
+import {
+  stepView, stepCitationChip, showLocalModelNotice, lacksValidatedLineCitation,
+  LOCAL_MODEL_NOTICE, INVESTIGATE_HELP_SECTION,
+} from '../lib/investigateModel.js';
 
 const store = useInsightStore();
 const S = store.state;
 const repoStore = useRepoStore();
 const ask = useAskStore();
+const privacy = usePrivacyStore();
+const help = useHelpStore();
 const chat = ref(null);
 
 // FR-066: a question pre-filled and scoped to a file by Files, Hotspots or ⌘J.
@@ -44,7 +51,11 @@ watch(
   { immediate: true },
 );
 
-onMounted(() => ask.open());
+onMounted(() => {
+  ask.open();
+  privacy.start();
+});
+onBeforeUnmount(() => privacy.stop());
 
 const repoName = computed(() => repoStore.repo?.name || 'this repository');
 const subline = computed(() => {
@@ -95,6 +106,8 @@ const msgs = computed(() =>
       investigate: m.mode === 'investigate',
       toolSteps: m.status === 'done' ? (m.toolSteps ?? []).map(stepView) : [],
       stepChips: m.status === 'done' ? (m.stepCitations ?? []).map(stepCitationChip) : [],
+      // TOOLS-010: no validated line citation — the user should check the Steps.
+      noLineCitations: lacksValidatedLineCitation(m),
     };
   }),
 );
@@ -120,6 +133,14 @@ const askAgainWith = (m, mode) => {
 // Investigate with tools (TOOLS-008): the switch, and a step opening its related screen.
 const inv = computed(() => ask.investigate);
 const toggleInvestigate = () => ask.setInvestigate(!inv.value.on);
+// TOOLS-010: local embedded / loopback Ollama, from the provider badge's mode
+// (or the provider id when the badge has not arrived). Not the model name.
+const localNotice = computed(() => showLocalModelNotice({
+  investigateOn: inv.value.on,
+  privacyMode: privacy.mode,
+  settings: ask.settings,
+}));
+const openInvestigateHelp = () => help.openSection(INVESTIGATE_HELP_SECTION);
 const openStep = (screen) => { if (screen) store.go(screen.id, screen.extra ?? {}); };
 const previewSnippet = (s) => ask.pickCite({ path: s.path, startLine: s.startLine, endLine: s.endLine, isValid: true });
 
@@ -253,6 +274,10 @@ watch(
         <div v-if="ask.scope" data-test="ask-scope" style="display:flex;align-items:center;gap:6px;align-self:flex-start;font-family:var(--font-mono);font-size:.66rem;padding:2px 4px 2px 8px;border-radius:999px;background:var(--om-tone-blue-bg);color:var(--om-tone-blue-fg)">
           <span class="mdi mdi-file-code-outline"></span><span>{{ ask.scope.path }}</span>
           <button data-test="ask-scope-clear" title="Ask about the whole repository" @click="clearScope" style="border:none;background:transparent;color:inherit;cursor:pointer;padding:0 2px;font-size:.8rem;line-height:1"><span class="mdi mdi-close"></span></button>
+        </div>
+        <div v-if="localNotice" data-test="ask-local-notice" role="note" style="display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border-radius:6px;border:1px solid var(--om-warning);background:var(--om-tone-yellow-bg);font-size:.72rem;line-height:1.45;color:var(--om-text-value)">
+          <span class="mdi mdi-information-outline" aria-hidden="true" style="color:var(--om-warning);font-size:.95rem;flex-shrink:0"></span>
+          <span style="flex:1;min-width:0">{{ LOCAL_MODEL_NOTICE }} <a data-test="ask-local-notice-more" :data-help-screen="'ask'" :data-help-section="INVESTIGATE_HELP_SECTION" href="#investigate-with-tools" @click.prevent="openInvestigateHelp" style="color:var(--om-teal);white-space:nowrap">Learn more</a></span>
         </div>
         <div style="display:flex;align-items:flex-end;gap:8px;background:var(--om-surface);border:1px solid var(--om-border);border-radius:6px;padding:8px 8px 8px 12px">
           <textarea data-test="ask-input" :value="ask.input" @input="onInput" @keydown="onKey" rows="2" placeholder="Ask about the code…" style="flex:1;resize:none;border:none;outline:none;background:transparent;color:var(--om-text);font-family:inherit;font-size:.84rem;line-height:1.5"></textarea>

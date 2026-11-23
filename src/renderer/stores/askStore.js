@@ -14,13 +14,14 @@
 // when the provider can't call tools), investigate: true on startAsk, the
 // streamed 'step' events and each investigate answer's tool steps.
 import { defineStore } from 'pinia';
-import { computed, reactive, ref } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import {
   startAsk, cancelAsk, onAskEvent, fetchAskHistory, fetchModels, fetchProviderSettings,
   downloadModel, selectModel, onModelDownloadEvent, fetchFileContent, fetchGuardLogIdForAnswer,
   fetchRetrievalModes, askAgain, fetchInvestigateSupport,
 } from '../data/insightData.js';
 import { useRepoStore } from './repoStore.js';
+import { usePrivacyStore } from './privacyStore.js';
 import { investigateSwitch, rememberedInvestigate, rememberInvestigate } from '../lib/investigateModel.js';
 import {
   answerMessage, errorMessage, userMessage, historyToMessages, modelPill, needsModelDownload,
@@ -103,6 +104,20 @@ export const useAskStore = defineStore('ask', () => {
     settings.value = s;
     models.value = m;
   }
+
+  // TOOLS-010: the provider badge's privacy mode changes as soon as the user
+  // switches provider. Re-read settings and tool support so the reliability
+  // notice and the Investigate switch follow without reopening Ask.
+  const privacy = usePrivacyStore();
+  watch(
+    () => privacy.mode,
+    (mode, prev) => {
+      if (!mode || !prev) return;
+      if (mode.mode === prev.mode && mode.provider === prev.provider && mode.remote === prev.remote) return;
+      void refreshProvider();
+      void refreshInvestigateSupport();
+    },
+  );
 
   /** Called when Ask opens: subscribes once, reloads the provider and the stored answers (FR-064). */
   async function open() {

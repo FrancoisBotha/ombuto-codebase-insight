@@ -14,6 +14,8 @@ export const useHelpStore = defineStore('help', () => {
   const tab = ref('about');
   /** { id, key }: the metric to scroll to; `key` changes on every request. */
   const focus = ref(null);
+  /** { id, key }: a help heading to scroll to (TOOLS-010, the Investigate section). */
+  const sectionFocus = ref(null);
   let touched = false;
   let focusSeq = 0;
 
@@ -52,9 +54,18 @@ export const useHelpStore = defineStore('help', () => {
   /** MetricTip "More in help": open on About, scrolled to the metric. */
   function openAt(metricId) {
     setTab('about');
+    sectionFocus.value = null;
     focus.value = typeof metricId === 'string' && metricId ? { id: metricId, key: ++focusSeq } : null;
     setOpen(true);
   }
 
-  return { open, width, tab, focus, load, setOpen, toggle, setTab, resize, commitWidth, openAt };
+  /** Open About scrolled to a heading in the current screen's help (TOOLS-010). */
+  function openSection(heading) {
+    setTab('about');
+    focus.value = null;
+    sectionFocus.value = typeof heading === 'string' && heading ? { id: heading, key: ++focusSeq } : null;
+    setOpen(true);
+  }
+
+  return { open, width, tab, focus, sectionFocus, load, setOpen, toggle, setTab, resize, commitWidth, openAt, openSection };
 });

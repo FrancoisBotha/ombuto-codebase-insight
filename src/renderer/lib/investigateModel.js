@@ -1,10 +1,81 @@
 // View-model helpers for Ask's Investigate with tools mode (epic 36 TOOLS-008,
-// FR-202, FR-203, §6). Pure functions only (plus the per-repo switch memory in
-// localStorage); stores/askStore.js, views/AskView.vue and
-// components/AskAnswerBlock.vue use them.
+// FR-202, FR-203, §6; TOOLS-010 reliability notice and line-citation chip).
+// Pure functions only (plus the per-repo switch memory in localStorage);
+// stores/askStore.js, views/AskView.vue and components/AskAnswerBlock.vue use them.
 
 /** The switch's tooltip (epic 36 §6). */
 export const INVESTIGATE_TOOLTIP = "The model chooses which queries to run, up to 8 steps. Slower, and it uses more of the model's context.";
+
+// --- local-model reliability (TOOLS-010) ---------------------------------------
+
+/** The Ask help heading Learn more opens. */
+export const INVESTIGATE_HELP_SECTION = 'Investigate with tools';
+
+/**
+ * The notice under the Investigate switch, and the "Choosing a model"
+ * paragraph in ask.md. One string so the help and the UI agree.
+ */
+export const LOCAL_MODEL_NOTICE = 'Local models are unreliable at multi-step investigations: they may call the wrong tools or draw wrong conclusions, and may not cite lines. Check the Steps and citations. For complex questions use a stronger model: a hosted provider, or Claude Code with the Insight MCP server.';
+
+/** The muted chip under an Investigate answer that has no validated line citation. */
+export const NO_LINE_CITATIONS_CHIP = 'No line citations: verify against the Steps';
+
+/**
+ * Kind of each provider id. These are the ids the provider badge is built from
+ * (the provider registry: PROVIDER_IDS / PROVIDER_BADGES). Model names are not
+ * keys and are never read. 'local' is embedded or loopback Ollama. A
+ * non-loopback Ollama endpoint is remote even though its id is ollama (the
+ * badge then reads "Remote · Ollama"). 'cli' runs on this machine but sends
+ * the prompt to its own provider, so it is not a local model.
+ */
+export const PROVIDER_KIND = Object.freeze({
+  embedded: 'local',
+  ollama: 'local',
+  openrouter: 'remote',
+  direct: 'remote',
+  'cli:claude': 'cli',
+  'cli:codex': 'cli',
+  'cli:gemini': 'cli',
+});
+
+/** The badge text for Ollama on a non-loopback endpoint. Mirrors REMOTE_OLLAMA_BADGE. */
+const REMOTE_OLLAMA_BADGE = 'Remote · Ollama';
+
+/** Privacy modes the provider badge treats as a local model. Mirrors PRIVACY_MODES. */
+const LOCAL_PRIVACY_MODES = new Set(['local_embedded', 'local_ollama']);
+
+/**
+ * True when the active provider is a local model (embedded, or Ollama on this
+ * machine). Uses the privacy mode the provider badge shows when main has
+ * published it, otherwise the provider id from PROVIDER_KIND plus the Ollama
+ * remote flag the badge is built from. Never the model name.
+ * @param {{privacyMode?: object|null, settings?: object|null}} [source]
+ */
+export function isLocalModelProvider({ privacyMode = null, settings = null } = {}) {
+  const mode = privacyMode?.mode;
+  if (typeof mode === 'string' && mode !== '') return LOCAL_PRIVACY_MODES.has(mode);
+  const id = settings?.activeProvider;
+  if (typeof id !== 'string' || PROVIDER_KIND[id] !== 'local') return false;
+  if (id === 'ollama' && (settings?.ollama?.remote === true || settings?.badge === REMOTE_OLLAMA_BADGE)) return false;
+  return true;
+}
+
+/** The reliability notice is shown only with Investigate on and a local model provider. */
+export function showLocalModelNotice({ investigateOn = false, privacyMode = null, settings = null } = {}) {
+  return investigateOn === true && isLocalModelProvider({ privacyMode, settings });
+}
+
+/**
+ * An Investigate answer with no validated line citation (isValid). Step
+ * citations do not count: they are data claims, not lines. Streaming and
+ * non-Investigate answers are not flagged.
+ * @param {{mode?: string, status?: string, citations?: object[]}} answer
+ */
+export function lacksValidatedLineCitation(answer) {
+  if (answer?.mode !== 'investigate' || answer?.status !== 'done') return false;
+  const citations = Array.isArray(answer.citations) ? answer.citations : [];
+  return !citations.some((c) => c?.isValid === true);
+}
 
 const UNSUPPORTED = 'The active provider does not support tool calls.';
 

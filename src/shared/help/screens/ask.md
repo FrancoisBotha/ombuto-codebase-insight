@@ -25,6 +25,8 @@ The **Investigate with tools** switch sits beside the provider pill. It is off b
 - *Privacy with a remote provider.* With OpenRouter, the Direct API or a remote Ollama, every tool result passes the outbound guard before it is sent, just as Ask's snippets do. Each step then shows a guard chip: **Sent** (sent unchanged), **Redacted** (parts were redacted) or **Withheld** (blocked: the model only saw "[withheld by the outbound guard]"). Each check is logged in **What was sent** with the kind `tool`. Local providers send nothing, so they show no chip.
 - *The source scope.* With **source** on, `read_file` can send any file of the analysed commit to a remote model. That is more of your code than Ask's snippets. To keep file contents back, turn off **source** in Settings → AI tool access: then `read_file`, `search_code` and `run_sql` on `raw_file_content` refuse. The scopes apply here and to external agents using the MCP server.
 
+**Choosing a model.** Local models are unreliable at multi-step investigations: they may call the wrong tools or draw wrong conclusions, and may not cite lines. Check the Steps and citations. For complex questions use a stronger model: a hosted provider, or Claude Code with the Insight MCP server.
+
 ## What to do next
 
 - Type a question in the box and press Enter, or click **Ask**. Shift+Enter adds a new line. Click **Stop** to stop an answer being written. A stopped answer is not saved.

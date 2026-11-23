@@ -29,19 +29,29 @@ watch(
   () => store.scr,
   () => {
     help.focus = null;
+    help.sectionFocus = null;
     if (body.value) body.value.scrollTop = 0;
   },
 );
 
-// Deep link: scroll to the focused metric once it is rendered.
+/** A rendered help heading whose text is `id` (### headings inside a section). */
+function sectionHeading(id) {
+  const nodes = body.value?.querySelectorAll('[data-md="heading"]') ?? [];
+  for (const n of nodes) if ((n.textContent || '').trim() === id) return n;
+  return null;
+}
+
+// Deep link: scroll to the focused metric, or to a section heading, once rendered.
 watch(
-  () => [help.focus?.key, help.tab],
+  () => [help.focus?.key, help.sectionFocus?.key, help.tab, store.scr],
   async () => {
-    const id = help.focus?.id;
-    if (!id || help.tab !== 'about') return;
+    if (help.tab !== 'about') return;
+    const metricId = help.focus?.id;
+    const sectionId = help.sectionFocus?.id;
+    if (!metricId && !sectionId) return;
     await nextTick();
     // Glossary ids are snake_case, safe inside the attribute selector.
-    const el = body.value?.querySelector(`[data-help-metric="${id}"]`);
+    const el = metricId ? body.value?.querySelector(`[data-help-metric="${metricId}"]`) : sectionHeading(sectionId);
     el?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
   },
   { immediate: true, flush: 'post' },

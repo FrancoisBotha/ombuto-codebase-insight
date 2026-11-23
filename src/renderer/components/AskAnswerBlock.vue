@@ -12,6 +12,7 @@
 // screen where there is one (emitted as open-step).
 import AskMarkdown from './AskMarkdown.vue';
 import { SEMANTIC_MARKER } from '../lib/askModel.js';
+import { NO_LINE_CITATIONS_CHIP } from '../lib/investigateModel.js';
 
 defineProps({
   m: { type: Object, required: true },
@@ -44,6 +45,7 @@ const marker = SEMANTIC_MARKER;
     <span v-if="!m.streaming && m.fallback" style="display:flex;align-items:center;gap:6px;font-size:.68rem;color:var(--om-text-muted)"><span class="mdi mdi-information-outline"></span><span data-test="ask-fallback">{{ m.fallback }}</span></span>
     <AskMarkdown v-if="m.text" :text="m.text" />
     <span v-if="m.stopped" style="font-size:.68rem;color:var(--om-text-muted)"><span class="mdi mdi-stop-circle-outline"></span> Stopped — this partial answer was not saved.</span>
+    <span v-if="m.noLineCitations" data-test="ask-no-line-citations" style="display:inline-flex;align-self:flex-start;align-items:center;gap:4px;font-size:.62rem;font-weight:500;padding:1px 8px;border-radius:999px;background:var(--om-inset);color:var(--om-text-muted);border:1px solid var(--om-border)">{{ NO_LINE_CITATIONS_CHIP }}</span>
     <details v-if="m.toolSteps && m.toolSteps.length" data-test="ask-steps" style="font-size:.7rem;color:var(--om-text-value);border:1px solid var(--om-border);border-radius:6px;padding:6px 10px;background:var(--om-card)">
       <summary style="cursor:pointer;font-size:.68rem;font-weight:600;color:var(--om-text-label)"><span class="mdi mdi-tools"></span> Steps · {{ m.toolSteps.length }} {{ m.toolSteps.length === 1 ? 'step' : 'steps' }}</summary>
       <ol style="list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:8px">
