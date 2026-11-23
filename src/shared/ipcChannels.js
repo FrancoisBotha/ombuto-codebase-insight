@@ -122,6 +122,8 @@
 //                     (paths resolved by main; src/main/settings/toolAccessSnippets.js)
 //   TOOL_ACCESS_RECENT_CALLS → { entries: [{ time, caller, tool, rows, truncated, status,
 //                       durationMs }] (the last 50 of userData/tool-calls.jsonl, newest first), limit: 50 }
+//   TOOL_ACCESS_TOOLS → { tools: [{ name, description, scope, rowCap, inputSchema }] }: every tool
+//                       in the registry, whatever the scopes (Settings > MCP lists them, TOOLS-009)
 //
 // Epic 32 pipeline stage switches (PIPE-003, FR-189; per repo, stored in main's
 // electron-store keyed by repoId, never in insight.db; see
@@ -753,6 +755,7 @@ export const IPC = Object.freeze({
   TOOL_ACCESS_SET: 'toolAccess:set',
   TOOL_ACCESS_SNIPPETS: 'toolAccess:snippets',
   TOOL_ACCESS_RECENT_CALLS: 'toolAccess:recentCalls',
+  TOOL_ACCESS_TOOLS: 'toolAccess:tools',
   SETTINGS_ANALYSIS_STAGES_GET: 'settings:analysis-stages:get',
   SETTINGS_ANALYSIS_STAGES_SET: 'settings:analysis-stages:set',
   SETTINGS_REPO_PREFERENCES_GET: 'settings:repo-preferences:get',

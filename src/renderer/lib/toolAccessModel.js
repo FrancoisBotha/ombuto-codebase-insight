@@ -1,5 +1,6 @@
-// View-model for Settings > AI tool access (epic 36 §6, TOOLS-005). Pure
-// functions: the scope rows and the "Recent tool calls" table rows.
+// View-model for Settings > MCP (epic 36 §6, TOOLS-005, TOOLS-009). Pure
+// functions: the scope rows, the "Recent tool calls" table rows and the
+// "Available tools" table rows (from each registry tool's input schema).
 
 const DASH = '—';
 const pad = (n) => String(n).padStart(2, '0');
@@ -36,4 +37,61 @@ export function toolCallRows(entries) {
     status: e?.status || DASH,
     statusTone: STATUS_TONES[e?.status] ?? 'neutral',
   }));
+}
+
+const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+/** A JSON-schema property's type as shown in the table: "string", "integer", "string[]". */
+function argType(p) {
+  if (p?.type === 'array') return `${p.items?.type ?? 'any'}[]`;
+  return typeof p?.type === 'string' ? p.type : 'any';
+}
+
+/** What a property accepts beyond its type: the enum values, or a numeric range / length cap. */
+function argAllowed(p) {
+  if (Array.isArray(p?.enum)) return p.enum.map(String).join(', ');
+  const min = Number.isFinite(p?.minimum) ? p.minimum : null;
+  const max = Number.isFinite(p?.maximum) ? p.maximum : null;
+  if (min !== null && max !== null) return `${min} to ${max}`;
+  if (min !== null) return `at least ${min}`;
+  if (max !== null) return `at most ${max}`;
+  if (Number.isFinite(p?.maxLength)) return `up to ${p.maxLength} characters`;
+  return '';
+}
+
+/**
+ * The arguments of one tool from its input schema, required ones first, each
+ * as { name, type, required, allowed, description }.
+ * @param {object} schema  the tool's JSON-schema inputSchema
+ */
+export function toolArgRows(schema) {
+  const props = isPlainObject(schema?.properties) ? schema.properties : {};
+  const required = new Set(Array.isArray(schema?.required) ? schema.required : []);
+  return Object.entries(props)
+    .map(([name, p]) => ({ name, type: argType(p), required: required.has(name), allowed: argAllowed(p), description: typeof p?.description === 'string' ? p.description : '' }))
+    .sort((a, b) => Number(b.required) - Number(a.required));
+}
+
+const SCOPE_LABELS = Object.freeze(Object.fromEntries(SCOPE_ROWS.map((s) => [s.id, s.label])));
+
+/**
+ * Rows for the "Available tools" table: every registry tool in registry order,
+ * marked off when its scope is turned off (metrics is always on).
+ * @param {Array<{name: string, description: string, scope: string, rowCap?: number, inputSchema?: object}>} tools
+ * @param {{metrics?: boolean, raw?: boolean, source?: boolean, ai?: boolean}} [scopes]
+ */
+export function availableToolRows(tools, scopes = {}) {
+  if (!Array.isArray(tools)) return [];
+  return tools
+    .filter((t) => typeof t?.name === 'string' && t.name)
+    .map((t) => ({
+      key: t.name,
+      name: t.name,
+      description: typeof t.description === 'string' ? t.description : '',
+      scope: t.scope,
+      scopeLabel: SCOPE_LABELS[t.scope] ?? t.scope ?? DASH,
+      maxRows: Number.isFinite(t.rowCap) ? String(t.rowCap) : DASH,
+      args: toolArgRows(t.inputSchema),
+      off: t.scope !== 'metrics' && scopes?.[t.scope] === false,
+    }));
 }

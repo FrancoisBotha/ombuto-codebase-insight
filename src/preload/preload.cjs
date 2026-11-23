@@ -69,6 +69,7 @@ const IPC = {
   TOOL_ACCESS_SET: 'toolAccess:set',
   TOOL_ACCESS_SNIPPETS: 'toolAccess:snippets',
   TOOL_ACCESS_RECENT_CALLS: 'toolAccess:recentCalls',
+  TOOL_ACCESS_TOOLS: 'toolAccess:tools',
   SETTINGS_ANALYSIS_STAGES_GET: 'settings:analysis-stages:get',
   SETTINGS_ANALYSIS_STAGES_SET: 'settings:analysis-stages:set',
   SETTINGS_REPO_PREFERENCES_GET: 'settings:repo-preferences:get',
@@ -465,6 +466,7 @@ const IPC = {
  *   set: (patch: { enabled?: boolean, scopes?: { raw?: boolean, source?: boolean, ai?: boolean } }) => Promise<{ ok: true, enabled: boolean, scopes: object } | { ok: false, message: string }>,
  *   snippets: () => Promise<object|null>,
  *   recentCalls: () => Promise<{ entries: object[], limit: number }>,
+ *   tools: () => Promise<{ tools: Array<{ name: string, description: string, scope: string, rowCap: number, inputSchema: object }> }>,
  * }} toolAccess  Settings > AI tool access (epic 36 TOOLS-005); shapes in src/shared/ipcChannels.js
  * @property {{
  *   list: () => Promise<ModelList>,
@@ -846,6 +848,7 @@ const api = {
     set: (patch) => ipcRenderer.invoke(IPC.TOOL_ACCESS_SET, patch),
     snippets: () => ipcRenderer.invoke(IPC.TOOL_ACCESS_SNIPPETS),
     recentCalls: () => ipcRenderer.invoke(IPC.TOOL_ACCESS_RECENT_CALLS),
+    tools: () => ipcRenderer.invoke(IPC.TOOL_ACCESS_TOOLS),
   },
   // Local models (epic 10 FR-061). Download by registry id; progress arrives
   // on onDownloadEvent, in the window that asked.

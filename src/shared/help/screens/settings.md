@@ -2,15 +2,16 @@
 
 ## What this screen shows
 
-Settings holds the app-wide options. They apply to every repository you open. The **General** tab has these sections:
+Settings holds the app-wide options. They apply to every repository you open. There are three tabs: **General**, **Prompts** and **MCP**. The **General** tab has these sections:
 
 - **LLM Provider**: which AI model the app uses for summaries, Q&A, tours and explanations. Deterministic analysis never uses an LLM.
 - **Outbound Guard**: checks every request to a remote provider before it leaves your machine.
 - **What was sent**: a log of every request sent to a remote AI provider.
-- **AI tool access**: whether external AI agents may query what the app has learned, through a local MCP server, and what they may read.
 - **Defaults for new repositories**: the Analysis options a repository starts with. A repository copies them the first time it is opened. Changing a default later never changes an existing repository.
 - **Appearance**: the theme, for the whole app.
 - **Keyboard**: the main shortcuts.
+
+The **Prompts** tab shows every AI prompt and lets you edit its instructions. The **MCP** tab is for external AI agents: how to connect one to the app's local MCP server, **AI tool access** (whether agents may query what the app has learned, and what they may read) and the **Available tools** they can call.
 
 Settings for a single repository are not here. Its own Analysis options, **Ignored Paths**, **Risks** and **Entry points** are in **Repository Settings**. Open it from the sidebar item under the repository name, or click the repository name in the title bar.
 
@@ -43,7 +44,9 @@ Saved edits apply to the **next request**. Stored answers, explanations, summari
 - **source**: file contents and the full-text index (read_file, search_code). A remote model sees this code, so turn it off to keep code out.
 - **ai**: stored AI answers, summaries and diagrams, and outbound guard decisions. Results are labelled model-generated.
 
-**Connect an external agent** has a tab each for Claude Code, Codex and Cursor. Each shows a command and a config snippet for the open repository, with its paths filled in. Each repository is its own MCP server. **Recent tool calls** lists the last 50 calls from tool-calls.jsonl in the app's data folder: **Time**, **Caller**, **Tool**, **Rows**, **Duration** and **Status**. Arguments are logged, never file contents.
+**Connect an external agent** has a tab each for Claude Code, Codex and Cursor. Each shows a command and a config snippet for the open repository. Each repository is its own MCP server. **Recent tool calls** lists the last 50 calls from tool-calls.jsonl: **Time**, **Caller**, **Tool**, **Rows**, **Duration** and **Status**. Arguments are logged, never file contents.
+
+**Available tools** shows each tool's **Scope**, **Arguments** and **Max rows**. Agents can't see **scope off** tools.
 
 ### Keyboard shortcuts
 
@@ -65,7 +68,7 @@ Ask the Codebase keeps ⌘J. Diagrams is in **Understand** and has no number sho
 - Under **Defaults for new repositories**, choose the values a newly opened repository starts with, for example turn **Online dependency lookups** or **Scan for secrets** off so a new repository's first analysis already runs without them.
 - To change the open repository's own Analysis options, use **Repository Settings** instead.
 - For **Semantic search**, **Download** the **Embedding model**. The model is shared by all repositories.
-- To let Claude Code, Codex or Cursor query this repository, turn on **Allow AI tools to query this app's data**, pick the agent under **Connect an external agent**, then **Copy** the command into a terminal (or the config into the named file) and restart the agent. Click **Refresh** under **Recent tool calls** to see its calls.
+- To let Claude Code, Codex or Cursor query this repository, open the **MCP** tab and follow **Set it up**: turn on **Allow AI tools to query this app's data**, pick the agent under **Connect an external agent**, then **Copy** the command into a terminal (or the config into the named file) and restart the agent. Click **Refresh** under **Recent tool calls** to see its calls.
 - Under **Appearance**, pick "Light" or "Dark" for **Theme**.
 
 ## Common questions

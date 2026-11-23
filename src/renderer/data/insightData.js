@@ -1683,6 +1683,12 @@ export const fetchRecentToolCalls = async () => {
   return Array.isArray(res?.entries) ? res.entries : [];
 };
 
+/** Every tool the MCP server can offer, with scope, row cap and input schema ([] when none or no bridge). TOOLS-009. */
+export const fetchAvailableTools = async () => {
+  const res = await aiCall('toolAccess', 'tools', [], null);
+  return Array.isArray(res?.tools) ? res.tools : [];
+};
+
 /** Copies text (a setup snippet) to the clipboard through main, like Copy Mermaid. Resolves to true on success. */
 export const copyText = (text) => copyDiagramText(text);
 

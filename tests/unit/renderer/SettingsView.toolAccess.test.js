@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-// TOOLS-005 (epic 36 §3.5 / §6, FR-201, NFR-070): Settings > General > AI
-// tool access. The "Allow AI tools to query this app's data" switch (off by
+// TOOLS-005 (epic 36 §3.5 / §6, FR-201, NFR-070): Settings > MCP > AI
+// tool access (on the General tab until TOOLS-009 moved it to MCP). The "Allow AI tools to query this app's data" switch (off by
 // default), the four scope checkboxes (metrics fixed on), the read-only note,
 // "Connect an external agent" (Claude Code / Codex / Cursor, the command and
 // config snippet for the open repo from main, each with Copy) and "Recent
@@ -43,6 +43,7 @@ function makeBridge({ enabled = false, scopes = { metrics: true, raw: true, sour
       }),
       snippets: vi.fn(async () => snippets),
       recentCalls: vi.fn(async () => ({ entries: calls })),
+      tools: vi.fn(async () => ({ tools: [] })),
     },
   };
   window.insight = b;
@@ -53,7 +54,7 @@ let pinia;
 let wrapper;
 
 async function mountSettings() {
-  useInsightStore().go('settings');
+  useInsightStore().go('settings', { stab: 'mcp' });
   wrapper = mount(SettingsView, { global: { plugins: [pinia], directives: { hover: {} }, stubs: { Teleport: true } } });
   await flushPromises();
   return wrapper;
@@ -73,10 +74,11 @@ describe('Settings → AI tool access (TOOLS-005)', () => {
     delete window.insight;
   });
 
-  it('is on the General tab with the switch off, four scopes (metrics fixed on) and the read-only note', async () => {
+  it('is on the MCP tab with the switch off, four scopes (metrics fixed on) and the read-only note', async () => {
     makeBridge();
     await mountSettings();
-    expect(wrapper.find('#settings-panel-general [data-tool-access]').exists()).toBe(true);
+    expect(wrapper.find('#settings-panel-mcp [data-tool-access]').exists()).toBe(true);
+    expect(wrapper.find('#settings-panel-general [data-tool-access]').exists()).toBe(false);
     expect(section().text()).toContain('AI tool access');
     const sw = wrapper.find('[data-tool-access-enabled]');
     expect(sw.attributes('aria-label')).toBe("Allow AI tools to query this app's data");

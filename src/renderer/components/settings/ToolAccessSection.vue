@@ -1,5 +1,5 @@
 <script setup>
-// Settings > General > AI tool access (epic 36 §3.4 / §3.5 / §6, FR-201,
+// Settings > MCP > AI tool access (moved from General by TOOLS-009) (epic 36 §3.4 / §3.5 / §6, FR-201,
 // NFR-070, TOOLS-005). The "Allow AI tools to query this app's data" switch
 // (off by default), the four scopes (metrics fixed on), "Connect an external
 // agent" (Claude Code / Codex / Cursor: the command and config snippet for the
@@ -7,7 +7,7 @@
 // (the last 50 entries of userData/tool-calls.jsonl, loaded each time the
 // section opens). Data: fetchToolAccess / saveToolAccess /
 // fetchToolAccessSnippets / fetchRecentToolCalls. View-model: lib/toolAccessModel.js.
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../../stores/insightStore.js';
 import { fetchToolAccess, saveToolAccess, fetchToolAccessSnippets, fetchRecentToolCalls, copyText } from '../../data/insightData.js';
 import { SCOPE_ROWS, toolCallRows } from '../../lib/toolAccessModel.js';
@@ -17,6 +17,8 @@ import OmButton from '../ds/OmButton.vue';
 const SWITCH_LABEL = "Allow AI tools to query this app's data";
 const NOTE = "Tools can only read. They can't change your analysis or your repo.";
 
+// TOOLS-009: the MCP tab's Available tools table follows the switch and scopes.
+const emit = defineEmits(['change']);
 const store = useInsightStore();
 
 const access = ref({ enabled: false, scopes: { metrics: true, raw: true, source: true, ai: true } });
@@ -29,6 +31,7 @@ const callsLoading = ref(true);
 const agents = computed(() => snippets.value?.agents ?? []);
 const agent = computed(() => agents.value.find((a) => a.id === agentId.value) ?? agents.value[0] ?? null);
 const rows = computed(() => toolCallRows(calls.value));
+watch(access, (v) => emit('change', { enabled: v.enabled, scopes: { ...v.scopes } }), { deep: true, immediate: true });
 
 function applyResult(res) {
   if (res?.ok) {

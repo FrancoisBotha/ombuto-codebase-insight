@@ -10,8 +10,11 @@
 //                           Cursor setup for the open repo (toolAccessSnippets.js)
 //   recentCalls             IPC.TOOL_ACCESS_RECENT_CALLS: the last 50 calls of
 //                           userData/tool-calls.jsonl (src/mcp/callLog.js)
+//   tools                   IPC.TOOL_ACCESS_TOOLS: every registry tool with its
+//                           scope and input schema, for Settings > MCP (TOOLS-009)
 import { buildAgentSnippets } from './toolAccessSnippets.js';
 import { readRecentCalls, RECENT_CALLS_LIMIT } from '../../mcp/callLog.js';
+import { TOOL_SCOPES } from '../../shared/settings/toolScopes.js';
 
 const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const SET_KEYS = new Set(['enabled', 'scopes']);
@@ -22,8 +25,9 @@ const SET_KEYS = new Set(['enabled', 'scopes']);
  * @param {() => ({path: string, name?: string}|null)} [deps.currentRepo]  the open repo
  * @param {() => {platform: string, electronPath: string, serverPath: string, userDataPath: string}} [deps.paths]
  * @param {() => string|null} [deps.userDataPath]  where tool-calls.jsonl lives
+ * @param {(scopes?: Iterable<string>) => object[]} [deps.listTools]  the registry's listTools (src/main/ai/tools/registry.js)
  */
-export function createToolAccessHandlers({ toolAccess, currentRepo = () => null, paths = null, userDataPath = () => null } = {}) {
+export function createToolAccessHandlers({ toolAccess, currentRepo = () => null, paths = null, userDataPath = () => null, listTools = null } = {}) {
   if (!toolAccess || typeof toolAccess.getScopes !== 'function' || typeof toolAccess.setScopes !== 'function') {
     throw new TypeError('createToolAccessHandlers needs the tool access store');
   }
@@ -86,6 +90,23 @@ export function createToolAccessHandlers({ toolAccess, currentRepo = () => null,
     /** @returns {{entries: ReturnType<typeof readRecentCalls>, limit: number}} */
     recentCalls() {
       return { entries: readRecentCalls({ userDataPath: userDataPath(), limit: RECENT_CALLS_LIMIT }), limit: RECENT_CALLS_LIMIT };
+    },
+    /**
+     * Every tool the MCP server can offer, in registry order, whatever the
+     * scopes: Settings marks the ones whose scope is off.
+     * @returns {{tools: Array<{name: string, description: string, scope: string, rowCap: number, inputSchema: object}>}}
+     */
+    tools() {
+      if (typeof listTools !== 'function') return { tools: [] };
+      return {
+        tools: listTools(TOOL_SCOPES).map((t) => ({
+          name: t.name,
+          description: t.description,
+          scope: t.scope,
+          rowCap: t.rowCap,
+          inputSchema: t.inputSchema,
+        })),
+      };
     },
   };
 }

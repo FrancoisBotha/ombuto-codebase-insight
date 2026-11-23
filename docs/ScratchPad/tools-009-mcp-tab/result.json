@@ -1,0 +1,97 @@
+{
+  "enable": {
+    "ok": true,
+    "enabled": true,
+    "scopes": {
+      "metrics": true,
+      "raw": true,
+      "source": false,
+      "ai": true
+    }
+  },
+  "tabs": [
+    "General",
+    "Prompts",
+    "MCP"
+  ],
+  "steps": 5,
+  "tools": [
+    {
+      "name": "get_overview",
+      "off": false
+    },
+    {
+      "name": "list_hotspots",
+      "off": false
+    },
+    {
+      "name": "get_file_insights",
+      "off": false
+    },
+    {
+      "name": "list_entry_points",
+      "off": false
+    },
+    {
+      "name": "list_chokepoints",
+      "off": false
+    },
+    {
+      "name": "list_risks",
+      "off": false
+    },
+    {
+      "name": "list_dependencies",
+      "off": false
+    },
+    {
+      "name": "list_quality_findings",
+      "off": false
+    },
+    {
+      "name": "describe_schema",
+      "off": false
+    },
+    {
+      "name": "run_sql",
+      "off": false
+    },
+    {
+      "name": "list_modules",
+      "off": false
+    },
+    {
+      "name": "list_symbols",
+      "off": false
+    },
+    {
+      "name": "get_callers",
+      "off": false
+    },
+    {
+      "name": "get_callees",
+      "off": false
+    },
+    {
+      "name": "get_history",
+      "off": false
+    },
+    {
+      "name": "search_code",
+      "off": true
+    },
+    {
+      "name": "read_file",
+      "off": true
+    },
+    {
+      "name": "list_ai_outputs",
+      "off": false
+    },
+    {
+      "name": "list_guard_log",
+      "off": false
+    }
+  ],
+  "generalHasSection": false
+}

@@ -23,6 +23,7 @@ import { createOwnershipRisksHandlers } from './settings/ownershipRisksIpc.js';
 import { openToolAccessStore } from './settings/toolAccessStore.js';
 import { createToolAccessHandlers } from './settings/toolAccessIpc.js';
 import { createScopedTools } from './ai/tools/scopedTools.js';
+import { listTools } from './ai/tools/registry.js';
 import { openAnalysisStagesStore } from './settings/analysisStagesStore.js';
 import { createAnalysisStagesHandlers } from './settings/analysisStagesIpc.js';
 import { openRepoPreferencesStore, newRepoDefaults, migrateRepoPreferences } from './settings/repoPreferencesStore.js';
@@ -832,6 +833,8 @@ ipcMain.handle(IPC.TOOL_ACCESS_SNIPPETS, () => toolAccessHandlers.snippets());
 
 ipcMain.handle(IPC.TOOL_ACCESS_RECENT_CALLS, () => toolAccessHandlers.recentCalls());
 
+ipcMain.handle(IPC.TOOL_ACCESS_TOOLS, () => toolAccessHandlers.tools());
+
 // --- Settings: the open repo's pipeline stage switches (epic 32 FR-189, PIPE-003) ----
 // { [switchId]: boolean }, keyed by repoId (every switch on when nothing is
 // stored). SET only saves; the switches are read at each run start and sent
@@ -1377,6 +1380,7 @@ app.whenReady().then(async () => {
       userDataPath,
     }),
     userDataPath: () => userDataPath,
+    listTools,
   });
   insightTools = createScopedTools({ scopes: () => toolAccess.enabledScopes() });
   analysisStages = await openAnalysisStagesStore();
