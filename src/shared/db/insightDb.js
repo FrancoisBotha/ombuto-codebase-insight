@@ -49,8 +49,9 @@ import Database from 'better-sqlite3';
  * 34: Investigate's tool-call steps table, the answer mode column and the tool guard request kind (TOOLS-007).
  *     Migrated in place from 33 by adding what Schema.ddl has and the database lacks.
  * 35: metric_call_edge.via, callback / lifecycle edges (RAILS-006). Migrated in place from 34.
+ * 36: raw_egress_literal (EGRS-002). Migrated in place from 35 using Schema.ddl.
  */
-export const SCHEMA_VERSION = 35;
+export const SCHEMA_VERSION = 36;
 
 /**
  * In-place migrations, keyed by the version they upgrade from. A writable
@@ -60,6 +61,8 @@ export const SCHEMA_VERSION = 35;
  * database matching Schema.ddl; any other version mismatch still rebuilds.
  */
 const MIGRATIONS = Object.freeze({
+  // EGRS-002: blob-keyed, sanitised destination evidence.
+  35: (db, { ddl }) => createFromDdl(db, ddl, 'raw_egress_literal', []),
   // PIPE-004: old runs read as '{}', meaning every stage ran.
   29: (db) => db.exec("ALTER TABLE pipeline_run ADD COLUMN stage_switches TEXT NOT NULL DEFAULT '{}'"),
   // RAILS-003: two new tables, as in Schema.ddl (EXTRACT_VERSION 22 re-parses the repo to fill them).

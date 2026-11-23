@@ -66,7 +66,8 @@ import { loadCatalogues } from '../shared/security/catalogue.js';
 import { loadCatalogues as loadEgressCatalogues } from '../shared/egress/catalogue.js';
 
 /** Version of what the extract stages write. Bump to force a full re-parse. */
-export const EXTRACT_VERSION = 25;
+// 26 = blob-keyed destination literals (EGRS-002).
+export const EXTRACT_VERSION = 26;
 
 /** Version of the bundled security rule catalogue (every rule file's content). */
 export const SECURITY_CATALOGUE_VERSION = loadCatalogues().version;

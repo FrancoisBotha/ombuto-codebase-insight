@@ -98,6 +98,17 @@ CREATE TABLE raw_blob (
     parse_error     TEXT
 );
 
+-- Static destination evidence, sanitised before persistence (EGRS-002).
+CREATE TABLE raw_egress_literal (
+    blob_sha        TEXT NOT NULL REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,
+    line            INTEGER NOT NULL,
+    kind            TEXT NOT NULL CHECK (kind IN ('url', 'host', 'ip', 'env_name', 'config_key', 'csp')),
+    value           TEXT NOT NULL,
+    host            TEXT,
+    is_local        INTEGER NOT NULL DEFAULT 0 CHECK (is_local IN (0, 1)),
+    PRIMARY KEY (blob_sha, line, kind, value)
+);
+
 -- File content, used for FTS and the file view. Text blobs only.
 CREATE TABLE raw_blob_content (
     blob_sha        TEXT PRIMARY KEY REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,

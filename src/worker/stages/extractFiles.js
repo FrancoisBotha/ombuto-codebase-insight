@@ -142,6 +142,7 @@ import { EXTRACTORS } from '../parse/languages/index.js';
 import { parseSource } from '../parse/extractSymbols.js';
 import { IMPORT_EXTRACTORS } from '../parse/imports/index.js';
 import { extractSqlDdl } from '../parse/sqlDdl.js';
+import { extractEgressLiterals as defaultExtractEgressLiterals } from '../egress/literals.js';
 import { extractInfra } from '../parse/infra.js';
 import { OPENAPI_MAX_BYTES, extractOpenApi } from '../parse/openapi.js';
 import { extractPackageJsonEntryPoints, extractGemspecEntryPoints } from '../parse/entryPoints/index.js';
@@ -386,10 +387,14 @@ export function runExtractFiles(ctx, deps = {}) {
     importExtractors: deps.importExtractors ?? IMPORT_EXTRACTORS,
   };
   const matchFile = deps.matchFile ?? defaultMatchFile;
+  const extractEgressLiterals = deps.extractEgressLiterals ?? defaultExtractEgressLiterals;
   let security = null; // compiled on the first blob that needs it
   if (!SHA_RE.test(commitSha)) throw new Error(`extract_files: commitSha must be a full object sha (got ${commitSha})`);
 
   const q = {
+    deleteEgress: db.prepare('DELETE FROM raw_egress_literal WHERE blob_sha = ?'),
+    insertEgress: db.prepare(`INSERT INTO raw_egress_literal (blob_sha, line, kind, value, host, is_local)
+      VALUES (@blobSha, @line, @kind, @value, @host, @is_local)`),
     deleteTree: db.prepare('DELETE FROM raw_tree_entry WHERE commit_sha = ?'),
     insertTree: db.prepare('INSERT INTO raw_tree_entry (commit_sha, path, blob_sha) VALUES (?, ?, ?)'),
     upsertBlob: db.prepare(`
@@ -496,6 +501,7 @@ export function runExtractFiles(ctx, deps = {}) {
     // Incremental extraction: a known blob's stored rows, counted as a fresh parse would write them.
     storedRows: db.prepare(`
       SELECT 1
+        + (SELECT count(*) FROM raw_egress_literal WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_blob_content WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_symbol WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_function WHERE blob_sha = @sha)
@@ -976,6 +982,12 @@ export function runExtractFiles(ctx, deps = {}) {
       rows += writeSqlStatements(b.sha, language, text);
       rows += writeInfra(b.sha, b.paths, text);
       rows += writeOpenApi(b.sha, b.paths, text);
+      q.deleteEgress.run(b.sha);
+      if (!isBinary && !isGen) {
+        const literals = extractEgressLiterals({ text, paths: b.paths });
+        for (const literal of literals) q.insertEgress.run({ blobSha: b.sha, ...literal });
+        rows += literals.length;
+      }
       if (quality || parsed.status !== 'parsed') {
         rows += writeQuality(b.sha, parsed.fingerprints ?? [], parsed.todos ?? []);
       } else {
