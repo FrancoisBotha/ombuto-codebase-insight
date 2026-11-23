@@ -1,5 +1,6 @@
 // Test map builder (STAPI-005, epic 20 FR-139). Reads existing tables only:
-// metric_file (language, is_test, has_test), metric_import_edge, and
+// metric_file (language, is_test, has_test), metric_import_edge,
+// metric_rails_app (app roots for the Rails rules), and
 // raw_blob.is_generated through the analysed tree. Test-to-source links come
 // from the Epic 07 mapping rules (src/worker/transform/testMapping.js
 // testSourceLinks), so a source file has_test = 1 exactly when a link reaches
@@ -73,7 +74,13 @@ function loadLinks(ctx, files) {
     .prepare('SELECT from_path AS fromPath, to_path AS toPath FROM metric_import_edge WHERE commit_sha = ?')
     .all(ctx.commitSha)
     .filter((e) => included.has(e.fromPath) && included.has(e.toPath));
-  return testSourceLinks({ files: files.map((f) => ({ path: f.path, language: f.language, isGenerated: f.isGenerated })), importEdges });
+  // The commit's detected Rails app roots (metric_rails_app), so the Rails rules match has_test.
+  const railsAppRoots = ctx.db.prepare('SELECT app_root FROM metric_rails_app WHERE commit_sha = ?').pluck().all(ctx.commitSha);
+  return testSourceLinks({
+    files: files.map((f) => ({ path: f.path, language: f.language, isGenerated: f.isGenerated })),
+    importEdges,
+    railsAppRoots,
+  });
 }
 
 const sharedNotes = (tested, analysable, notAnalysed) => [

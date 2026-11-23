@@ -42,7 +42,8 @@
 //      make up metric_rails_app, one row per detected app root (RAILS-003,
 //      src/worker/transform/railsAppRecord.js). With those edges it then fills
 //      metric_file.has_test: 1 when a test file maps to the source file by
-//      naming convention or imports it, 0 otherwise, NULL for test, non-code,
+//      naming convention (Rails spec / test paths inside those app roots,
+//      RAILS-008) or imports it, 0 otherwise, NULL for test, non-code,
 //      generated and vendored files (src/worker/transform/testMapping.js,
 //      where the mapping rules are documented; CQUAL-005, FR-046);
 //   6. builds the module graph from those edges (src/worker/transform/modules.js):
@@ -562,6 +563,7 @@ export function transformCommit(ctx) {
   const hasTest = mapTestsToSources({
     files: files.map((f) => ({ path: f.path, language: f.language, isGenerated: f.is_generated === 1 })),
     importEdges: edges,
+    railsAppRoots: railsApps.map((a) => a.appRoot),
   });
   for (const [path, value] of hasTest) {
     if (value !== null) q.updateHasTest.run(value, commitSha, path);

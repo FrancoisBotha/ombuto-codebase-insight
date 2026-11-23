@@ -48,6 +48,19 @@
 //   require_relative / require from a test file that resolved to a repo
 //   file maps by import (rule 2).
 //
+//   Rails (RAILS-008, epic 31 FR-187). Inside a detected Rails app root
+//   (railsAppRoots, from ./imports/railsApps.js; the deepest root holding the
+//   test), paths are taken relative to that root and a Ruby test maps by its
+//   exact path instead of rule 1:
+//     spec/<type>/<ns...>/x_spec.rb, test/<type>/<ns...>/x_test.rb
+//         → app/<type>/<ns...>/x.rb, for any app subfolder type (models,
+//           controllers, jobs, mailers, services, ...)
+//     spec/requests/<ns...>/x_spec.rb, test/integration/<ns...>/x_test.rb
+//         → app/controllers/<ns...>/x_controller.rb
+//   (spec/requests/users_spec.rb → app/controllers/users_controller.rb). Only
+//   a file that exists in the same app counts; a Rails test with no such file
+//   falls back to rule 1, and imports (rule 2) still apply.
+//
 // Ruby test definitions (rubyTestDefinitions, used for the test entry points
 // in entryPoints.js): RSpec / Minitest-spec examples `it`, `specify` and
 // `example` (with a literal description, or none: `it { ... }`), Rails /
@@ -159,6 +172,46 @@ export function testSubjectOf(testPath) {
   return { stem: stem.toLowerCase(), dirs };
 }
 
+/** Request / integration test folders whose tests cover a controller. */
+const CONTROLLER_TEST_DIRS = Object.freeze({ spec: 'requests', test: 'integration' });
+const RAILS_TEST_SUFFIX = Object.freeze({ spec: '_spec.rb', test: '_test.rb' });
+
+/** The deepest Rails app root holding a path ('' = repo root), or null. */
+function railsRootOf(filePath, roots) {
+  let best = null;
+  for (const root of roots) {
+    const inside = root === '' || filePath.startsWith(`${root}/`);
+    if (inside && (best === null || root.length > best.length)) best = root;
+  }
+  return best;
+}
+
+/**
+ * The app file a Rails test maps to by path (see the header), or null when
+ * the test is outside every app root or not under spec/<type> / test/<type>.
+ *
+ * @param {string} testPath
+ * @param {string[]} roots  detected Rails app roots
+ * @returns {string|null}
+ */
+export function railsTestSubjectPath(testPath, roots) {
+  const root = railsRootOf(testPath, roots);
+  if (root === null) return null;
+  const rel = segmentsOf(root === '' ? testPath : testPath.slice(root.length + 1));
+  if (rel.length < 3) return null;
+  const [top, type] = rel;
+  const suffix = RAILS_TEST_SUFFIX[top];
+  const base = rel.at(-1);
+  if (!suffix || !base.endsWith(suffix) || base.length === suffix.length) return null;
+  const name = base.slice(0, -suffix.length);
+  const ns = rel.slice(2, -1);
+  const appRel =
+    type === CONTROLLER_TEST_DIRS[top]
+      ? ['app', 'controllers', ...ns, `${name}_controller.rb`]
+      : ['app', type, ...ns, `${name}.rb`];
+  return (root === '' ? [] : [root]).concat(appRel).join('/');
+}
+
 /**
  * Every test-to-source link under the rules in this module's header: which
  * test file maps to which source file by naming convention (byName) and / or
@@ -168,10 +221,11 @@ export function testSubjectOf(testPath) {
  * the source files some link reaches (mapTestsToSources).
  *
  * @param {{files: Array<{path: string, language: string|null, isGenerated?: boolean|number}>,
- *          importEdges?: Array<{fromPath: string, toPath: string}>}} input
+ *          importEdges?: Array<{fromPath: string, toPath: string}>,
+ *          railsAppRoots?: string[]}} input  railsAppRoots: detected Rails app roots ('' = repo root)
  * @returns {Array<{testPath: string, sourcePath: string, byName: boolean, byImport: boolean}>}
  */
-export function testSourceLinks({ files, importEdges = [] }) {
+export function testSourceLinks({ files, importEdges = [], railsAppRoots = [] }) {
   const sources = new Set();
   const sourcesByStem = new Map(); // `${family}\0${stem}` -> [{ path, dirs }]
   const tests = [];
@@ -196,8 +250,15 @@ export function testSourceLinks({ files, importEdges = [] }) {
     return l;
   };
 
-  // 1. Naming convention.
+  // 1. Naming convention (Rails tests inside an app root by their exact path first).
   for (const t of tests) {
+    if (railsAppRoots.length > 0 && t.language === 'ruby') {
+      const subject = railsTestSubjectPath(t.path, railsAppRoots);
+      if (subject !== null && sources.has(subject)) {
+        link(t.path, subject).byName = true;
+        continue;
+      }
+    }
     const { stem, dirs } = testSubjectOf(t.path);
     const candidates = sourcesByStem.get(`${familyOf(t.language)}\0${stem}`);
     if (!candidates) continue;
@@ -222,13 +283,14 @@ export function testSourceLinks({ files, importEdges = [] }) {
  * this module's header; 1 means some testSourceLinks link reaches the file.
  *
  * @param {{files: Array<{path: string, language: string|null, isGenerated?: boolean|number}>,
- *          importEdges?: Array<{fromPath: string, toPath: string}>}} input
+ *          importEdges?: Array<{fromPath: string, toPath: string}>,
+ *          railsAppRoots?: string[]}} input
  * @returns {Map<string, 0|1|null>}
  */
-export function mapTestsToSources({ files, importEdges = [] }) {
+export function mapTestsToSources({ files, importEdges = [], railsAppRoots = [] }) {
   const result = new Map();
   for (const f of files) result.set(f.path, isSourceFile(f) ? 0 : null);
-  for (const l of testSourceLinks({ files, importEdges })) result.set(l.sourcePath, 1);
+  for (const l of testSourceLinks({ files, importEdges, railsAppRoots })) result.set(l.sourcePath, 1);
   return result;
 }
 
