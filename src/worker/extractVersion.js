@@ -1,7 +1,7 @@
 // Extractor version (epic 17 FR-105, Architecture §3).
 //
 // What is stored is EXTRACTOR_VERSION: EXTRACT_VERSION plus the security rule
-// catalogue version (src/shared/security/catalogue.js, SECF-003), e.g.
+// and egress catalogue versions (SECF-003, EGRS-001), e.g.
 // `22+security:javascript@1+python@1:3f9c0a1b2c3d`. Extract files writes
 // raw_security_match from the catalogue, so any rule change (even one nobody
 // gave a new `version`) changes the stored value and re-matches every blob.
@@ -63,21 +63,24 @@
 // 25 = Rails initializer entry points (rule rails_initializer, with a synthetic
 //      `__main__` caller) in raw_entry_point (RAILS-007).
 import { loadCatalogues } from '../shared/security/catalogue.js';
+import { loadCatalogues as loadEgressCatalogues } from '../shared/egress/catalogue.js';
 
 /** Version of what the extract stages write. Bump to force a full re-parse. */
 export const EXTRACT_VERSION = 25;
 
 /** Version of the bundled security rule catalogue (every rule file's content). */
 export const SECURITY_CATALOGUE_VERSION = loadCatalogues().version;
+export const EGRESS_CATALOGUE_VERSION = loadEgressCatalogues().version;
 
 /**
  * The stored extractor version for a given catalogue version.
  *
  * @param {string} catalogueVersion  from catalogue.js loadCatalogues().version
+ * @param {string} egressVersion  from egress/catalogue.js loadCatalogues().version
  * @returns {string}
  */
-export function extractorVersion(catalogueVersion = SECURITY_CATALOGUE_VERSION) {
-  return `${EXTRACT_VERSION}+security:${catalogueVersion}`;
+export function extractorVersion(catalogueVersion = SECURITY_CATALOGUE_VERSION, egressVersion = EGRESS_CATALOGUE_VERSION) {
+  return `${EXTRACT_VERSION}+security:${catalogueVersion}+egress:${egressVersion}`;
 }
 
 /** What schema_meta `extract_version` must hold for blob rows to be reused. */

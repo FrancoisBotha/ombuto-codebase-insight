@@ -1,0 +1,734 @@
+{
+  "catalogue": "packages",
+  "version": 1,
+  "packages": [
+    {
+      "id": "axios",
+      "name": "axios",
+      "capability": "http",
+      "service": "HTTP",
+      "initPhonesHome": false,
+      "source": "https://axios-http.com/docs/intro"
+    },
+    {
+      "id": "got",
+      "name": "got",
+      "capability": "http",
+      "service": "HTTP",
+      "initPhonesHome": false,
+      "source": "https://github.com/sindresorhus/got"
+    },
+    {
+      "id": "node-fetch",
+      "name": "node-fetch",
+      "capability": "http",
+      "service": "HTTP",
+      "initPhonesHome": false,
+      "source": "https://github.com/node-fetch/node-fetch"
+    },
+    {
+      "id": "undici",
+      "name": "undici",
+      "capability": "http",
+      "service": "HTTP",
+      "initPhonesHome": false,
+      "source": "https://undici.nodejs.org/"
+    },
+    {
+      "id": "requests",
+      "name": "requests",
+      "capability": "http",
+      "service": "HTTP",
+      "initPhonesHome": false,
+      "source": "https://requests.readthedocs.io/"
+    },
+    {
+      "id": "httpx",
+      "name": "httpx",
+      "capability": "http",
+      "service": "HTTP",
+      "initPhonesHome": false,
+      "source": "https://www.python-httpx.org/"
+    },
+    {
+      "id": "aiohttp",
+      "name": "aiohttp",
+      "capability": "http",
+      "service": "HTTP",
+      "initPhonesHome": false,
+      "source": "https://docs.aiohttp.org/"
+    },
+    {
+      "id": "com.squareup.okhttp3:okhttp",
+      "name": "com.squareup.okhttp3:okhttp",
+      "capability": "http",
+      "service": "HTTP",
+      "initPhonesHome": false,
+      "source": "https://square.github.io/okhttp/"
+    },
+    {
+      "id": "okhttp",
+      "name": "okhttp",
+      "capability": "http",
+      "service": "HTTP",
+      "initPhonesHome": false,
+      "source": "https://square.github.io/okhttp/"
+    },
+    {
+      "id": "reqwest",
+      "name": "reqwest",
+      "capability": "http",
+      "service": "HTTP",
+      "initPhonesHome": false,
+      "source": "https://docs.rs/reqwest/"
+    },
+    {
+      "id": "faraday",
+      "name": "faraday",
+      "capability": "http",
+      "service": "HTTP",
+      "initPhonesHome": false,
+      "source": "https://lostisland.github.io/faraday/"
+    },
+    {
+      "id": "httparty",
+      "name": "httparty",
+      "capability": "http",
+      "service": "HTTP",
+      "initPhonesHome": false,
+      "source": "https://github.com/jnunemaker/httparty"
+    },
+    {
+      "id": "pg",
+      "name": "pg",
+      "capability": "db",
+      "service": "PostgreSQL",
+      "initPhonesHome": false,
+      "source": "https://www.postgresql.org/docs/current/client-interfaces.html"
+    },
+    {
+      "id": "psycopg",
+      "name": "psycopg",
+      "capability": "db",
+      "service": "PostgreSQL",
+      "initPhonesHome": false,
+      "source": "https://www.postgresql.org/docs/current/client-interfaces.html"
+    },
+    {
+      "id": "psycopg2",
+      "name": "psycopg2",
+      "capability": "db",
+      "service": "PostgreSQL",
+      "initPhonesHome": false,
+      "source": "https://www.postgresql.org/docs/current/client-interfaces.html"
+    },
+    {
+      "id": "psycopg2-binary",
+      "name": "psycopg2-binary",
+      "capability": "db",
+      "service": "PostgreSQL",
+      "initPhonesHome": false,
+      "source": "https://www.postgresql.org/docs/current/client-interfaces.html"
+    },
+    {
+      "id": "org.postgresql:postgresql",
+      "name": "org.postgresql:postgresql",
+      "capability": "db",
+      "service": "PostgreSQL",
+      "initPhonesHome": false,
+      "source": "https://www.postgresql.org/docs/current/client-interfaces.html"
+    },
+    {
+      "id": "Npgsql",
+      "name": "Npgsql",
+      "capability": "db",
+      "service": "PostgreSQL",
+      "initPhonesHome": false,
+      "source": "https://www.postgresql.org/docs/current/client-interfaces.html"
+    },
+    {
+      "id": "tokio-postgres",
+      "name": "tokio-postgres",
+      "capability": "db",
+      "service": "PostgreSQL",
+      "initPhonesHome": false,
+      "source": "https://www.postgresql.org/docs/current/client-interfaces.html"
+    },
+    {
+      "id": "mysql",
+      "name": "mysql",
+      "capability": "db",
+      "service": "MySQL",
+      "initPhonesHome": false,
+      "source": "https://dev.mysql.com/doc/connectors/en/"
+    },
+    {
+      "id": "mysql2",
+      "name": "mysql2",
+      "capability": "db",
+      "service": "MySQL",
+      "initPhonesHome": false,
+      "source": "https://dev.mysql.com/doc/connectors/en/"
+    },
+    {
+      "id": "mysql-connector-python",
+      "name": "mysql-connector-python",
+      "capability": "db",
+      "service": "MySQL",
+      "initPhonesHome": false,
+      "source": "https://dev.mysql.com/doc/connectors/en/"
+    },
+    {
+      "id": "MySqlConnector",
+      "name": "MySqlConnector",
+      "capability": "db",
+      "service": "MySQL",
+      "initPhonesHome": false,
+      "source": "https://dev.mysql.com/doc/connectors/en/"
+    },
+    {
+      "id": "mongodb",
+      "name": "mongodb",
+      "capability": "db",
+      "service": "MongoDB",
+      "initPhonesHome": false,
+      "source": "https://www.mongodb.com/docs/drivers/"
+    },
+    {
+      "id": "mongoose",
+      "name": "mongoose",
+      "capability": "db",
+      "service": "MongoDB",
+      "initPhonesHome": false,
+      "source": "https://www.mongodb.com/docs/drivers/"
+    },
+    {
+      "id": "pymongo",
+      "name": "pymongo",
+      "capability": "db",
+      "service": "MongoDB",
+      "initPhonesHome": false,
+      "source": "https://www.mongodb.com/docs/drivers/"
+    },
+    {
+      "id": "MongoDB.Driver",
+      "name": "MongoDB.Driver",
+      "capability": "db",
+      "service": "MongoDB",
+      "initPhonesHome": false,
+      "source": "https://www.mongodb.com/docs/drivers/"
+    },
+    {
+      "id": "redis",
+      "name": "redis",
+      "capability": "db",
+      "service": "Redis",
+      "initPhonesHome": false,
+      "source": "https://redis.io/docs/latest/develop/clients/"
+    },
+    {
+      "id": "ioredis",
+      "name": "ioredis",
+      "capability": "db",
+      "service": "Redis",
+      "initPhonesHome": false,
+      "source": "https://redis.io/docs/latest/develop/clients/"
+    },
+    {
+      "id": "StackExchange.Redis",
+      "name": "StackExchange.Redis",
+      "capability": "db",
+      "service": "Redis",
+      "initPhonesHome": false,
+      "source": "https://redis.io/docs/latest/develop/clients/"
+    },
+    {
+      "id": "amqplib",
+      "name": "amqplib",
+      "capability": "queue",
+      "service": "RabbitMQ",
+      "initPhonesHome": false,
+      "source": "https://www.rabbitmq.com/client-libraries"
+    },
+    {
+      "id": "pika",
+      "name": "pika",
+      "capability": "queue",
+      "service": "RabbitMQ",
+      "initPhonesHome": false,
+      "source": "https://www.rabbitmq.com/client-libraries"
+    },
+    {
+      "id": "RabbitMQ.Client",
+      "name": "RabbitMQ.Client",
+      "capability": "queue",
+      "service": "RabbitMQ",
+      "initPhonesHome": false,
+      "source": "https://www.rabbitmq.com/client-libraries"
+    },
+    {
+      "id": "kafkajs",
+      "name": "kafkajs",
+      "capability": "queue",
+      "service": "Kafka",
+      "initPhonesHome": false,
+      "source": "https://kafka.apache.org/documentation/"
+    },
+    {
+      "id": "kafka-python",
+      "name": "kafka-python",
+      "capability": "queue",
+      "service": "Kafka",
+      "initPhonesHome": false,
+      "source": "https://kafka.apache.org/documentation/"
+    },
+    {
+      "id": "confluent-kafka",
+      "name": "confluent-kafka",
+      "capability": "queue",
+      "service": "Kafka",
+      "initPhonesHome": false,
+      "source": "https://kafka.apache.org/documentation/"
+    },
+    {
+      "id": "org.apache.kafka:kafka-clients",
+      "name": "org.apache.kafka:kafka-clients",
+      "capability": "queue",
+      "service": "Kafka",
+      "initPhonesHome": false,
+      "source": "https://kafka.apache.org/documentation/"
+    },
+    {
+      "id": "bull",
+      "name": "bull",
+      "capability": "queue",
+      "service": "Redis queues",
+      "initPhonesHome": false,
+      "source": "https://docs.bullmq.io/"
+    },
+    {
+      "id": "bullmq",
+      "name": "bullmq",
+      "capability": "queue",
+      "service": "Redis queues",
+      "initPhonesHome": false,
+      "source": "https://docs.bullmq.io/"
+    },
+    {
+      "id": "aws-sdk",
+      "name": "aws-sdk",
+      "capability": "cloud",
+      "service": "AWS",
+      "initPhonesHome": false,
+      "source": "https://aws.amazon.com/developer/tools/"
+    },
+    {
+      "id": "@aws-sdk/*",
+      "name": "@aws-sdk/*",
+      "capability": "cloud",
+      "service": "AWS",
+      "initPhonesHome": false,
+      "source": "https://aws.amazon.com/developer/tools/"
+    },
+    {
+      "id": "boto3",
+      "name": "boto3",
+      "capability": "cloud",
+      "service": "AWS",
+      "initPhonesHome": false,
+      "source": "https://aws.amazon.com/developer/tools/"
+    },
+    {
+      "id": "botocore",
+      "name": "botocore",
+      "capability": "cloud",
+      "service": "AWS",
+      "initPhonesHome": false,
+      "source": "https://aws.amazon.com/developer/tools/"
+    },
+    {
+      "id": "software.amazon.awssdk:s3",
+      "name": "software.amazon.awssdk:s3",
+      "capability": "cloud",
+      "service": "AWS",
+      "initPhonesHome": false,
+      "source": "https://aws.amazon.com/developer/tools/"
+    },
+    {
+      "id": "@azure/*",
+      "name": "@azure/*",
+      "capability": "cloud",
+      "service": "Azure",
+      "initPhonesHome": false,
+      "source": "https://learn.microsoft.com/en-us/azure/developer/"
+    },
+    {
+      "id": "azure-core",
+      "name": "azure-core",
+      "capability": "cloud",
+      "service": "Azure",
+      "initPhonesHome": false,
+      "source": "https://learn.microsoft.com/en-us/azure/developer/"
+    },
+    {
+      "id": "azure-identity",
+      "name": "azure-identity",
+      "capability": "cloud",
+      "service": "Azure",
+      "initPhonesHome": false,
+      "source": "https://learn.microsoft.com/en-us/azure/developer/"
+    },
+    {
+      "id": "Azure.Identity",
+      "name": "Azure.Identity",
+      "capability": "cloud",
+      "service": "Azure",
+      "initPhonesHome": false,
+      "source": "https://learn.microsoft.com/en-us/azure/developer/"
+    },
+    {
+      "id": "@google-cloud/*",
+      "name": "@google-cloud/*",
+      "capability": "cloud",
+      "service": "Google Cloud",
+      "initPhonesHome": false,
+      "source": "https://cloud.google.com/apis/docs/cloud-client-libraries"
+    },
+    {
+      "id": "google-cloud-storage",
+      "name": "google-cloud-storage",
+      "capability": "cloud",
+      "service": "Google Cloud",
+      "initPhonesHome": false,
+      "source": "https://cloud.google.com/apis/docs/cloud-client-libraries"
+    },
+    {
+      "id": "google-cloud-bigquery",
+      "name": "google-cloud-bigquery",
+      "capability": "cloud",
+      "service": "Google Cloud",
+      "initPhonesHome": false,
+      "source": "https://cloud.google.com/apis/docs/cloud-client-libraries"
+    },
+    {
+      "id": "googleapis",
+      "name": "googleapis",
+      "capability": "cloud",
+      "service": "Google Cloud",
+      "initPhonesHome": false,
+      "source": "https://cloud.google.com/apis/docs/cloud-client-libraries"
+    },
+    {
+      "id": "openai",
+      "name": "openai",
+      "capability": "cloud",
+      "service": "OpenAI",
+      "initPhonesHome": false,
+      "source": "https://github.com/openai/openai-node"
+    },
+    {
+      "id": "@anthropic-ai/sdk",
+      "name": "@anthropic-ai/sdk",
+      "capability": "cloud",
+      "service": "Anthropic",
+      "initPhonesHome": false,
+      "source": "https://github.com/anthropics/anthropic-sdk-typescript"
+    },
+    {
+      "id": "anthropic",
+      "name": "anthropic",
+      "capability": "cloud",
+      "service": "Anthropic",
+      "initPhonesHome": false,
+      "source": "https://github.com/anthropics/anthropic-sdk-typescript"
+    },
+    {
+      "id": "@google/generative-ai",
+      "name": "@google/generative-ai",
+      "capability": "cloud",
+      "service": "Google Gemini",
+      "initPhonesHome": false,
+      "source": "https://ai.google.dev/gemini-api/docs/libraries"
+    },
+    {
+      "id": "@google/genai",
+      "name": "@google/genai",
+      "capability": "cloud",
+      "service": "Google Gemini",
+      "initPhonesHome": false,
+      "source": "https://ai.google.dev/gemini-api/docs/libraries"
+    },
+    {
+      "id": "google-genai",
+      "name": "google-genai",
+      "capability": "cloud",
+      "service": "Google Gemini",
+      "initPhonesHome": false,
+      "source": "https://ai.google.dev/gemini-api/docs/libraries"
+    },
+    {
+      "id": "cohere-ai",
+      "name": "cohere-ai",
+      "capability": "cloud",
+      "service": "Cohere",
+      "initPhonesHome": false,
+      "source": "https://docs.cohere.com/docs/libraries"
+    },
+    {
+      "id": "cohere",
+      "name": "cohere",
+      "capability": "cloud",
+      "service": "Cohere",
+      "initPhonesHome": false,
+      "source": "https://docs.cohere.com/docs/libraries"
+    },
+    {
+      "id": "@huggingface/inference",
+      "name": "@huggingface/inference",
+      "capability": "cloud",
+      "service": "Hugging Face",
+      "initPhonesHome": false,
+      "source": "https://huggingface.co/docs/huggingface.js/inference/README"
+    },
+    {
+      "id": "huggingface-hub",
+      "name": "huggingface-hub",
+      "capability": "cloud",
+      "service": "Hugging Face",
+      "initPhonesHome": false,
+      "source": "https://huggingface.co/docs/huggingface.js/inference/README"
+    },
+    {
+      "id": "stripe",
+      "name": "stripe",
+      "capability": "http",
+      "service": "Stripe",
+      "initPhonesHome": false,
+      "source": "https://docs.stripe.com/sdks"
+    },
+    {
+      "id": "nodemailer",
+      "name": "nodemailer",
+      "capability": "email",
+      "service": "SMTP",
+      "initPhonesHome": false,
+      "source": "https://nodemailer.com/"
+    },
+    {
+      "id": "@sendgrid/mail",
+      "name": "@sendgrid/mail",
+      "capability": "email",
+      "service": "SendGrid",
+      "initPhonesHome": false,
+      "source": "https://www.twilio.com/docs/sendgrid"
+    },
+    {
+      "id": "sendgrid",
+      "name": "sendgrid",
+      "capability": "email",
+      "service": "SendGrid",
+      "initPhonesHome": false,
+      "source": "https://www.twilio.com/docs/sendgrid"
+    },
+    {
+      "id": "@sentry/*",
+      "name": "@sentry/*",
+      "capability": "telemetry",
+      "service": "Sentry",
+      "initPhonesHome": true,
+      "source": "https://docs.sentry.io/platforms/"
+    },
+    {
+      "id": "sentry-sdk",
+      "name": "sentry-sdk",
+      "capability": "telemetry",
+      "service": "Sentry",
+      "initPhonesHome": true,
+      "source": "https://docs.sentry.io/platforms/"
+    },
+    {
+      "id": "@segment/*",
+      "name": "@segment/*",
+      "capability": "telemetry",
+      "service": "Segment",
+      "initPhonesHome": true,
+      "source": "https://segment.com/docs/connections/sources/catalog/libraries/"
+    },
+    {
+      "id": "analytics-node",
+      "name": "analytics-node",
+      "capability": "telemetry",
+      "service": "Segment",
+      "initPhonesHome": true,
+      "source": "https://segment.com/docs/connections/sources/catalog/libraries/"
+    },
+    {
+      "id": "analytics-python",
+      "name": "analytics-python",
+      "capability": "telemetry",
+      "service": "Segment",
+      "initPhonesHome": true,
+      "source": "https://segment.com/docs/connections/sources/catalog/libraries/"
+    },
+    {
+      "id": "posthog-js",
+      "name": "posthog-js",
+      "capability": "telemetry",
+      "service": "PostHog",
+      "initPhonesHome": true,
+      "source": "https://posthog.com/docs/libraries"
+    },
+    {
+      "id": "posthog-node",
+      "name": "posthog-node",
+      "capability": "telemetry",
+      "service": "PostHog",
+      "initPhonesHome": true,
+      "source": "https://posthog.com/docs/libraries"
+    },
+    {
+      "id": "posthog",
+      "name": "posthog",
+      "capability": "telemetry",
+      "service": "PostHog",
+      "initPhonesHome": true,
+      "source": "https://posthog.com/docs/libraries"
+    },
+    {
+      "id": "mixpanel",
+      "name": "mixpanel",
+      "capability": "telemetry",
+      "service": "Mixpanel",
+      "initPhonesHome": true,
+      "source": "https://docs.mixpanel.com/docs/tracking-methods/sdks"
+    },
+    {
+      "id": "mixpanel-browser",
+      "name": "mixpanel-browser",
+      "capability": "telemetry",
+      "service": "Mixpanel",
+      "initPhonesHome": true,
+      "source": "https://docs.mixpanel.com/docs/tracking-methods/sdks"
+    },
+    {
+      "id": "@datadog/*",
+      "name": "@datadog/*",
+      "capability": "telemetry",
+      "service": "Datadog",
+      "initPhonesHome": true,
+      "source": "https://docs.datadoghq.com/tracing/trace_collection/"
+    },
+    {
+      "id": "dd-trace",
+      "name": "dd-trace",
+      "capability": "telemetry",
+      "service": "Datadog",
+      "initPhonesHome": true,
+      "source": "https://docs.datadoghq.com/tracing/trace_collection/"
+    },
+    {
+      "id": "datadog",
+      "name": "datadog",
+      "capability": "telemetry",
+      "service": "Datadog",
+      "initPhonesHome": true,
+      "source": "https://docs.datadoghq.com/tracing/trace_collection/"
+    },
+    {
+      "id": "newrelic",
+      "name": "newrelic",
+      "capability": "telemetry",
+      "service": "New Relic",
+      "initPhonesHome": true,
+      "source": "https://docs.newrelic.com/docs/apm/agents/"
+    },
+    {
+      "id": "@newrelic/*",
+      "name": "@newrelic/*",
+      "capability": "telemetry",
+      "service": "New Relic",
+      "initPhonesHome": true,
+      "source": "https://docs.newrelic.com/docs/apm/agents/"
+    },
+    {
+      "id": "@bugsnag/*",
+      "name": "@bugsnag/*",
+      "capability": "telemetry",
+      "service": "Bugsnag",
+      "initPhonesHome": true,
+      "source": "https://docs.bugsnag.com/platforms/"
+    },
+    {
+      "id": "bugsnag",
+      "name": "bugsnag",
+      "capability": "telemetry",
+      "service": "Bugsnag",
+      "initPhonesHome": true,
+      "source": "https://docs.bugsnag.com/platforms/"
+    },
+    {
+      "id": "electron-updater",
+      "name": "electron-updater",
+      "capability": "update",
+      "service": "Electron updates",
+      "initPhonesHome": true,
+      "source": "https://www.electron.build/auto-update.html"
+    },
+    {
+      "id": "react-ga",
+      "name": "react-ga",
+      "capability": "telemetry",
+      "service": "Google Analytics",
+      "initPhonesHome": true,
+      "source": "https://developers.google.com/analytics/devguides/collection"
+    },
+    {
+      "id": "react-ga4",
+      "name": "react-ga4",
+      "capability": "telemetry",
+      "service": "Google Analytics",
+      "initPhonesHome": true,
+      "source": "https://developers.google.com/analytics/devguides/collection"
+    },
+    {
+      "id": "universal-analytics",
+      "name": "universal-analytics",
+      "capability": "telemetry",
+      "service": "Google Analytics",
+      "initPhonesHome": true,
+      "source": "https://developers.google.com/analytics/devguides/collection"
+    },
+    {
+      "id": "analytics.js",
+      "name": "analytics.js",
+      "capability": "telemetry",
+      "service": "Google Analytics",
+      "initPhonesHome": true,
+      "source": "https://developers.google.com/analytics/devguides/collection"
+    },
+    {
+      "id": "gtag.js",
+      "name": "gtag.js",
+      "capability": "telemetry",
+      "service": "Google Analytics",
+      "initPhonesHome": true,
+      "source": "https://developers.google.com/analytics/devguides/collection"
+    },
+    {
+      "id": "vue-gtag",
+      "name": "vue-gtag",
+      "capability": "telemetry",
+      "service": "Google Analytics",
+      "initPhonesHome": true,
+      "source": "https://developers.google.com/analytics/devguides/collection"
+    },
+    {
+      "id": "@analytics/google-analytics",
+      "name": "@analytics/google-analytics",
+      "capability": "telemetry",
+      "service": "Google Analytics",
+      "initPhonesHome": true,
+      "source": "https://developers.google.com/analytics/devguides/collection"
+    }
+  ]
+}

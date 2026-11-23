@@ -1,0 +1,71 @@
+{
+  "catalogue": "java",
+  "version": 1,
+  "languages": [
+    "java"
+  ],
+  "apis": [
+    {
+      "id": "java-http",
+      "capability": "http",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "newHttpClient",
+          "newBuilder",
+          "send",
+          "sendAsync"
+        ],
+        "module": [
+          "java.net.http.HttpClient"
+        ]
+      },
+      "source": "https://docs.oracle.com/en/java/javase/21/docs/api/java.net.http/java/net/http/HttpClient.html"
+    },
+    {
+      "id": "java-url",
+      "capability": "http",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "openConnection",
+          "openStream"
+        ],
+        "module": [
+          "java.net.URL"
+        ]
+      },
+      "source": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/net/URL.html"
+    },
+    {
+      "id": "java-socket",
+      "capability": "socket",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "Socket",
+          "connect"
+        ],
+        "module": [
+          "java.net.Socket"
+        ]
+      },
+      "source": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/net/Socket.html"
+    }
+  ],
+  "identities": [
+    {
+      "id": "java-host",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "getLocalHost"
+        ],
+        "module": [
+          "java.net.InetAddress"
+        ]
+      },
+      "source": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/net/InetAddress.html"
+    }
+  ]
+}

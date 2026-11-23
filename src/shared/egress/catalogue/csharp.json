@@ -1,0 +1,89 @@
+{
+  "catalogue": "csharp",
+  "version": 1,
+  "languages": [
+    "csharp"
+  ],
+  "apis": [
+    {
+      "id": "cs-http",
+      "capability": "http",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "HttpClient",
+          "GetAsync",
+          "GetStringAsync",
+          "GetByteArrayAsync",
+          "GetStreamAsync",
+          "PostAsync",
+          "PutAsync",
+          "PatchAsync",
+          "DeleteAsync",
+          "Send",
+          "SendAsync"
+        ],
+        "module": [
+          "System.Net.Http.HttpClient"
+        ]
+      },
+      "source": "https://learn.microsoft.com/en-us/dotnet/api/system.net.http.httpclient"
+    },
+    {
+      "id": "cs-web",
+      "capability": "http",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "WebClient",
+          "DownloadString",
+          "DownloadStringTaskAsync",
+          "DownloadData",
+          "DownloadDataTaskAsync",
+          "DownloadFile",
+          "DownloadFileTaskAsync",
+          "UploadString",
+          "UploadData",
+          "OpenRead"
+        ],
+        "module": [
+          "System.Net.WebClient"
+        ]
+      },
+      "source": "https://learn.microsoft.com/en-us/dotnet/api/system.net.webclient"
+    },
+    {
+      "id": "cs-tcp",
+      "capability": "socket",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "TcpClient",
+          "Connect",
+          "ConnectAsync"
+        ],
+        "module": [
+          "System.Net.Sockets.TcpClient"
+        ]
+      },
+      "source": "https://learn.microsoft.com/en-us/dotnet/api/system.net.sockets.tcpclient"
+    }
+  ],
+  "identities": [
+    {
+      "id": "cs-identity",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "MachineName",
+          "UserName",
+          "UserDomainName"
+        ],
+        "module": [
+          "System.Environment"
+        ]
+      },
+      "source": "https://learn.microsoft.com/en-us/dotnet/api/system.environment"
+    }
+  ]
+}

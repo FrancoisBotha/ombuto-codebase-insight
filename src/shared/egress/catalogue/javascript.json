@@ -1,0 +1,327 @@
+{
+  "catalogue": "javascript",
+  "version": 1,
+  "languages": [
+    "javascript",
+    "typescript",
+    "tsx",
+    "jsx"
+  ],
+  "apis": [
+    {
+      "id": "js-fetch",
+      "capability": "http",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "fetch"
+        ],
+        "globals": [
+          "fetch"
+        ]
+      },
+      "source": "https://developer.mozilla.org/en-US/docs/Web/API/fetch"
+    },
+    {
+      "id": "js-XMLHttpRequest",
+      "capability": "http",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "XMLHttpRequest"
+        ],
+        "globals": [
+          "XMLHttpRequest"
+        ]
+      },
+      "source": "https://developer.mozilla.org/en-US/docs/Web/API/XMLHttpRequest"
+    },
+    {
+      "id": "js-WebSocket",
+      "capability": "websocket",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "WebSocket"
+        ],
+        "globals": [
+          "WebSocket"
+        ]
+      },
+      "source": "https://developer.mozilla.org/en-US/docs/Web/API/WebSocket"
+    },
+    {
+      "id": "js-EventSource",
+      "capability": "http",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "EventSource"
+        ],
+        "globals": [
+          "EventSource"
+        ]
+      },
+      "source": "https://developer.mozilla.org/en-US/docs/Web/API/EventSource"
+    },
+    {
+      "id": "js-beacon",
+      "capability": "http",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "sendBeacon"
+        ],
+        "receiver": [
+          "navigator",
+          "window.navigator",
+          "globalThis.navigator"
+        ]
+      },
+      "source": "https://developer.mozilla.org/en-US/docs/Web/API/Navigator/sendBeacon"
+    },
+    {
+      "id": "js-http",
+      "capability": "http",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "request",
+          "get"
+        ],
+        "module": [
+          "http",
+          "https"
+        ]
+      },
+      "source": "https://nodejs.org/api/http.html"
+    },
+    {
+      "id": "js-net",
+      "capability": "socket",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "connect",
+          "createConnection"
+        ],
+        "module": [
+          "net"
+        ]
+      },
+      "source": "https://nodejs.org/api/net.html"
+    },
+    {
+      "id": "js-tls",
+      "capability": "socket",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "connect"
+        ],
+        "module": [
+          "tls"
+        ]
+      },
+      "source": "https://nodejs.org/api/tls.html"
+    },
+    {
+      "id": "js-dgram",
+      "capability": "socket",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "createSocket"
+        ],
+        "module": [
+          "dgram"
+        ]
+      },
+      "source": "https://nodejs.org/api/dgram.html"
+    },
+    {
+      "id": "js-dgram-socket",
+      "capability": "socket",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "send",
+          "connect"
+        ],
+        "module": [
+          "dgram.Socket"
+        ]
+      },
+      "source": "https://nodejs.org/api/dgram.html"
+    },
+    {
+      "id": "js-dns",
+      "capability": "dns",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "lookup",
+          "lookupService",
+          "resolve",
+          "resolve4",
+          "resolve6",
+          "resolveAny",
+          "resolveCaa",
+          "resolveCname",
+          "resolveMx",
+          "resolveNaptr",
+          "resolveNs",
+          "resolvePtr",
+          "resolveSoa",
+          "resolveSrv",
+          "resolveTxt",
+          "reverse"
+        ],
+        "module": [
+          "dns",
+          "dns/promises",
+          "dns.Resolver",
+          "dns.promises",
+          "dns.promises.Resolver"
+        ]
+      },
+      "source": "https://nodejs.org/api/dns.html"
+    },
+    {
+      "id": "js-exec",
+      "capability": "exec_net",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "exec",
+          "execSync",
+          "execFile",
+          "execFileSync",
+          "spawn",
+          "spawnSync"
+        ],
+        "module": [
+          "child_process"
+        ],
+        "argument": {
+          "index": 0,
+          "predicate": "literal",
+          "textPattern": "^(?:[^\\s]*[/\\\\])?(?:curl|wget)(?:\\.exe)?(?:\\s|$)"
+        }
+      },
+      "source": "https://nodejs.org/api/child_process.html"
+    },
+    {
+      "id": "electron-net",
+      "capability": "http",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "request",
+          "fetch"
+        ],
+        "module": [
+          "electron.net"
+        ]
+      },
+      "source": "https://www.electronjs.org/docs/latest/api/net"
+    },
+    {
+      "id": "electron-browser",
+      "capability": "open_browser",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "openExternal"
+        ],
+        "module": [
+          "electron.shell"
+        ]
+      },
+      "source": "https://www.electronjs.org/docs/latest/api/shell"
+    },
+    {
+      "id": "electron-update",
+      "capability": "update",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "checkForUpdates",
+          "checkForUpdatesAndNotify",
+          "downloadUpdate"
+        ],
+        "module": [
+          "electron.autoUpdater",
+          "electron-updater.autoUpdater"
+        ]
+      },
+      "source": "https://www.electronjs.org/docs/latest/api/auto-updater"
+    }
+  ],
+  "identities": [
+    {
+      "id": "js-os",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "hostname",
+          "userInfo",
+          "homedir",
+          "networkInterfaces"
+        ],
+        "module": [
+          "os"
+        ]
+      },
+      "source": "https://nodejs.org/api/os.html"
+    },
+    {
+      "id": "js-machine-id",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "machineId",
+          "machineIdSync"
+        ],
+        "module": [
+          "node-machine-id"
+        ]
+      },
+      "source": "https://github.com/automation-stack/node-machine-id"
+    },
+    {
+      "id": "js-user-agent",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "userAgent",
+          "platform",
+          "language",
+          "languages"
+        ],
+        "receiver": [
+          "navigator",
+          "window.navigator",
+          "globalThis.navigator"
+        ]
+      },
+      "source": "https://developer.mozilla.org/en-US/docs/Web/API/Navigator"
+    },
+    {
+      "id": "js-persisted-uuid",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "v1",
+          "v4",
+          "v7"
+        ],
+        "module": [
+          "uuid"
+        ]
+      },
+      "source": "https://github.com/uuidjs/uuid",
+      "requiresPersistence": true
+    }
+  ]
+}

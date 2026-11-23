@@ -1,0 +1,156 @@
+{
+  "catalogue": "python",
+  "version": 1,
+  "languages": [
+    "python"
+  ],
+  "apis": [
+    {
+      "id": "py-urllib",
+      "capability": "http",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "urlopen",
+          "urlretrieve",
+          "Request"
+        ],
+        "module": [
+          "urllib.request"
+        ]
+      },
+      "source": "https://docs.python.org/3/library/urllib.request.html"
+    },
+    {
+      "id": "py-http",
+      "capability": "http",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "HTTPConnection",
+          "HTTPSConnection",
+          "request",
+          "connect"
+        ],
+        "module": [
+          "http.client",
+          "http.client.HTTPConnection",
+          "http.client.HTTPSConnection"
+        ]
+      },
+      "source": "https://docs.python.org/3/library/http.client.html"
+    },
+    {
+      "id": "py-socket",
+      "capability": "socket",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "socket",
+          "create_connection",
+          "connect",
+          "connect_ex",
+          "send",
+          "sendall",
+          "sendto"
+        ],
+        "module": [
+          "socket",
+          "socket.socket"
+        ]
+      },
+      "source": "https://docs.python.org/3/library/socket.html"
+    },
+    {
+      "id": "py-dns",
+      "capability": "dns",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "getaddrinfo",
+          "gethostbyname",
+          "gethostbyname_ex",
+          "gethostbyaddr"
+        ],
+        "module": [
+          "socket"
+        ]
+      },
+      "source": "https://docs.python.org/3/library/socket.html"
+    },
+    {
+      "id": "py-smtp",
+      "capability": "email",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "SMTP",
+          "SMTP_SSL",
+          "connect",
+          "sendmail",
+          "send_message"
+        ],
+        "module": [
+          "smtplib",
+          "smtplib.SMTP",
+          "smtplib.SMTP_SSL"
+        ]
+      },
+      "source": "https://docs.python.org/3/library/smtplib.html"
+    }
+  ],
+  "identities": [
+    {
+      "id": "py-host",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "node"
+        ],
+        "module": [
+          "platform"
+        ]
+      },
+      "source": "https://docs.python.org/3/library/platform.html"
+    },
+    {
+      "id": "py-user",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "getuser"
+        ],
+        "module": [
+          "getpass"
+        ]
+      },
+      "source": "https://docs.python.org/3/library/getpass.html"
+    },
+    {
+      "id": "py-home",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "expanduser"
+        ],
+        "module": [
+          "os.path"
+        ]
+      },
+      "source": "https://docs.python.org/3/library/os.path.html"
+    },
+    {
+      "id": "py-mac",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "getnode"
+        ],
+        "module": [
+          "uuid"
+        ]
+      },
+      "source": "https://docs.python.org/3/library/uuid.html"
+    }
+  ]
+}

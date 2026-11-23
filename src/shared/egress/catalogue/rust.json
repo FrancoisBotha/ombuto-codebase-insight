@@ -1,0 +1,56 @@
+{
+  "catalogue": "rust",
+  "version": 1,
+  "languages": [
+    "rust"
+  ],
+  "apis": [
+    {
+      "id": "rs-tcp",
+      "capability": "socket",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "connect",
+          "connect_timeout"
+        ],
+        "module": [
+          "std::net::TcpStream"
+        ]
+      },
+      "source": "https://doc.rust-lang.org/std/net/struct.TcpStream.html"
+    },
+    {
+      "id": "rs-udp",
+      "capability": "socket",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "bind",
+          "connect",
+          "send",
+          "send_to"
+        ],
+        "module": [
+          "std::net::UdpSocket"
+        ]
+      },
+      "source": "https://doc.rust-lang.org/std/net/struct.UdpSocket.html"
+    },
+    {
+      "id": "rs-dns",
+      "capability": "dns",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "to_socket_addrs"
+        ],
+        "module": [
+          "std::net::ToSocketAddrs"
+        ]
+      },
+      "source": "https://doc.rust-lang.org/std/net/trait.ToSocketAddrs.html"
+    }
+  ],
+  "identities": []
+}

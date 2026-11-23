@@ -1,0 +1,110 @@
+{
+  "catalogue": "go",
+  "version": 1,
+  "languages": [
+    "go"
+  ],
+  "apis": [
+    {
+      "id": "go-http",
+      "capability": "http",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "Get",
+          "Head",
+          "Post",
+          "PostForm",
+          "NewRequest",
+          "NewRequestWithContext"
+        ],
+        "module": [
+          "net/http"
+        ]
+      },
+      "source": "https://pkg.go.dev/net/http"
+    },
+    {
+      "id": "go-http-client",
+      "capability": "http",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "Do",
+          "Get",
+          "Head",
+          "Post",
+          "PostForm"
+        ],
+        "module": [
+          "net/http.Client"
+        ]
+      },
+      "source": "https://pkg.go.dev/net/http#Client"
+    },
+    {
+      "id": "go-net",
+      "capability": "socket",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "Dial",
+          "DialTimeout",
+          "DialTCP",
+          "DialUDP",
+          "DialIP",
+          "DialUnix"
+        ],
+        "module": [
+          "net",
+          "net.Dialer"
+        ]
+      },
+      "source": "https://pkg.go.dev/net"
+    },
+    {
+      "id": "go-smtp",
+      "capability": "email",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "SendMail",
+          "Dial",
+          "NewClient"
+        ],
+        "module": [
+          "net/smtp"
+        ]
+      },
+      "source": "https://pkg.go.dev/net/smtp"
+    }
+  ],
+  "identities": [
+    {
+      "id": "go-host",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "Hostname"
+        ],
+        "module": [
+          "os"
+        ]
+      },
+      "source": "https://pkg.go.dev/os"
+    },
+    {
+      "id": "go-user",
+      "matcher": {
+        "kind": "call",
+        "callee": [
+          "Current"
+        ],
+        "module": [
+          "os/user"
+        ]
+      },
+      "source": "https://pkg.go.dev/os/user"
+    }
+  ]
+}
