@@ -11,6 +11,38 @@ export const SUGGESTION_PREFIX = '💡 Suggestion:';
 /** What the help chatbot must say when the material does not answer the question. */
 export const CANNOT_ANSWER = "I can't answer that from this screen's help or data.";
 
+/** What an Investigate answer must say when the tool results do not answer the question (TOOLS-007). */
+export const INVESTIGATE_CANNOT_ANSWER = "I can't answer that from the Insight tool results.";
+
+/** What a tool result blocked by the outbound guard is replaced with before it is sent (TOOLS-007). */
+export const WITHHELD_BY_GUARD = '[withheld by the outbound guard]';
+
+/** The strict step citation of an Investigate data claim (TOOLS-007). */
+export const STEP_CITATION_FORMAT = '[step:N]';
+export const STEP_CITATION_EXAMPLE = '[step:2]';
+
+/** Why the Investigate loop stopped calling tools, as the model is told it. */
+export const INVESTIGATE_BOUND_REASONS = Object.freeze({
+  calls: 'the limit of {max} tool calls is reached',
+  time: 'the time limit for tool calls is reached',
+  budget: 'the tool-output budget for this model is used up',
+});
+
+/** Investigate: the bound reason sentence, `{max}` filled in. */
+export function renderBoundReason(bound, values = {}) {
+  const text = INVESTIGATE_BOUND_REASONS[bound] ?? INVESTIGATE_BOUND_REASONS.calls;
+  return text.replace('{max}', String(values.maxToolCalls ?? 8));
+}
+
+/** Investigate: one step's summary, e.g. "list_chokepoints returned 14 rows (truncated)". */
+export function renderStepSummary(_v, values = {}) {
+  const tool = String(values.tool ?? '');
+  if (values.status === 'withheld') return `${tool}: the result was withheld by the outbound guard`;
+  if (values.status !== 'ok') return `${tool} failed (${values.status ?? 'error'})`;
+  const n = Number.isInteger(values.rows) ? values.rows : 0;
+  return `${tool} returned ${n} ${n === 1 ? 'row' : 'rows'}${values.truncated ? ' (truncated)' : ''}`;
+}
+
 /** The source markers a help answer cites. */
 export const SOURCE_MARKERS = Object.freeze({
   help: '[help]',

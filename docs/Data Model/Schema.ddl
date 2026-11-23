@@ -1397,7 +1397,7 @@ CREATE TABLE guard_log (
     created_at      INTEGER NOT NULL,
     provider        TEXT NOT NULL,          -- openrouter | anthropic | openai | cli:claude | cli:codex | cli:gemini | ollama
     model           TEXT,
-    request_kind    TEXT NOT NULL,          -- ask | explain | summary | diagram | help | codemap
+    request_kind    TEXT NOT NULL,          -- ask | explain | summary | diagram | help | codemap | tool (an Investigate tool result, TOOLS-007)
     payload_sha256  TEXT NOT NULL,
     payload_bytes   INTEGER NOT NULL,
     findings        TEXT NOT NULL,          -- JSON array of {tier, rule, action, span, message}; never the flagged text
@@ -1453,7 +1453,25 @@ CREATE TABLE ai_answer (
     model           TEXT NOT NULL,
     created_at      INTEGER NOT NULL,
     guard_log_id    INTEGER REFERENCES guard_log(id),
-    retrieval_mode  TEXT NOT NULL DEFAULT 'lexical' CHECK (retrieval_mode IN ('lexical', 'semantic', 'hybrid'))  -- the Ask retrieval mode the answer used (SEMRET-005); answers from before epic 16 read as lexical
+    retrieval_mode  TEXT NOT NULL DEFAULT 'lexical' CHECK (retrieval_mode IN ('lexical', 'semantic', 'hybrid')),  -- the Ask retrieval mode the answer used (SEMRET-005); answers from before epic 16 read as lexical; investigate answers retrieve nothing and store lexical
+    mode            TEXT NOT NULL DEFAULT 'ask' CHECK (mode IN ('ask', 'investigate'))  -- ask: fixed retrieval; investigate: the model called Insight tools, its steps are in ai_tool_call (TOOLS-007)
+);
+
+-- The tool calls (steps) of an Investigate answer (epic 36 TOOLS-007), in call order.
+CREATE TABLE ai_tool_call (
+    answer_id       INTEGER NOT NULL REFERENCES ai_answer(id) ON DELETE CASCADE,
+    seq             INTEGER NOT NULL,       -- the step number, 1-based; the answer cites it as [step:N]
+    tool            TEXT NOT NULL,          -- the tool name the model called (unknown names are kept)
+    args_json       TEXT NOT NULL,          -- the arguments as the model sent them, JSON
+    status          TEXT NOT NULL CHECK (status IN ('ok', 'error', 'timeout', 'rejected', 'withheld')),
+    rows            INTEGER,                -- result rows; NULL when the call returned no rows (error, timeout, rejected)
+    truncated       INTEGER NOT NULL DEFAULT 0,  -- 1 when the tool capped its rows or the tool-output budget cut the result
+    result_json     TEXT,                   -- the tool's result (or error) as returned, capped; JSON
+    guard_decision  TEXT CHECK (guard_decision IN ('sent', 'redacted', 'withheld')),  -- the outbound guard on the result; NULL for local providers (no guard)
+    guard_log_id    INTEGER REFERENCES guard_log(id),  -- the guard_log row (request_kind tool) of the result; NULL for local providers
+    duration_ms     INTEGER NOT NULL,
+    created_at      INTEGER NOT NULL,
+    PRIMARY KEY (answer_id, seq)
 );
 
 -- Citations in an answer, checked against real lines in raw_* before storing.

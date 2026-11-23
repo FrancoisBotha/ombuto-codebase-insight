@@ -88,7 +88,10 @@ export const CLI_TEST_PROMPT = composePrompt('cli.connectionTest')[0].content;
 export const CLI_TEST_TIMEOUT_MS = 60_000;
 
 /** guard_log.request_kind values. */
-export const REQUEST_KINDS = Object.freeze(['ask', 'explain', 'summary', 'diagram', 'help']);
+export const REQUEST_KINDS = Object.freeze(['ask', 'explain', 'summary', 'diagram', 'help', 'tool']);
+
+/** What guardText() decided for one text (an Investigate tool result, TOOLS-007). */
+export const TEXT_GUARD_DECISIONS = Object.freeze({ SENT: 'sent', REDACTED: 'redacted', WITHHELD: 'withheld' });
 
 const A = GUARD_LOG_ACTIONS;
 const DECISION_RANK = Object.freeze({ send: 0, redact: 1, warn: 2, block: 3 });
@@ -108,9 +111,16 @@ export function serializePayload(messages) {
 
 const sha256 = (text) => crypto.createHash('sha256').update(text, 'utf8').digest('hex');
 
+// Tool-call turns (TOOLS-006/007) keep their fields; the guard checks content only.
+const TOOL_FIELDS = ['toolCalls', 'toolCallId', 'name'];
+
 function normalizeMessages(messages) {
   if (!Array.isArray(messages)) return [];
-  return messages.map((m) => ({ role: String(m?.role ?? 'user'), content: typeof m?.content === 'string' ? m.content : String(m?.content ?? '') }));
+  return messages.map((m) => {
+    const out = { role: String(m?.role ?? 'user'), content: typeof m?.content === 'string' ? m.content : String(m?.content ?? '') };
+    for (const key of TOOL_FIELDS) if (m?.[key] !== undefined) out[key] = m[key];
+    return out;
+  });
 }
 
 /** Runs the guard on every message; throws on anything unexpected so the caller fails closed. */
@@ -200,6 +210,85 @@ function guardedProvider({ client, db, guardSettings, requestKind, confirm, askB
     async supportsTools(opts) {
       if (typeof client.supportsTools !== 'function') return { supported: false, reason: 'This provider does not support tool calls.' };
       return client.supportsTools(opts);
+    },
+
+    /**
+     * The guard node for one piece of outbound text that is not a whole
+     * request: an Investigate tool result (TOOLS-007, request kind 'tool').
+     * Runs the same checks as generate() — deny list, secrets, PII and the
+     * local-LLM tier when it is on — and writes one guard_log row. Never asks
+     * the user: a block, or a check that fails (fails closed), withholds the
+     * text; a warn finding redacts every flagged span; a redact finding
+     * redacts as generate() does. Never throws for a guard decision.
+     * With log 'blocked' (Investigate's question check, which sends nothing
+     * itself: the generate() that follows logs the request) a row is written
+     * only when the text is withheld, and guardLogId is null otherwise.
+     *
+     * @param {{text: string, requestKind?: string, signal?: AbortSignal, log?: 'always'|'blocked'}} opts
+     * @returns {Promise<{decision: 'sent'|'redacted'|'withheld', text: string|null, guardLogId: number|null, action: string, reason: string}>}
+     */
+    async guardText({ text, requestKind: kind = 'tool', signal, log: logMode = 'always' } = {}) {
+      if (!REQUEST_KINDS.includes(kind)) throw new TypeError(`requestKind must be one of ${REQUEST_KINDS.join(', ')}`);
+      const { provider: providerId, model } = client.describe();
+      const original = [{ role: 'user', content: typeof text === 'string' ? text : String(text ?? '') }];
+      const log = (action, payloadMessages, findings, keepText = false) => {
+        if (logMode === 'blocked' && (action === A.SENT || action === A.REDACTED)) return null;
+        const payload = serializePayload(payloadMessages);
+        return insertGuardLog(db, {
+          createdAt: now(),
+          provider: providerId,
+          model,
+          requestKind: kind,
+          payloadSha256: sha256(payload),
+          payloadBytes: Buffer.byteLength(payload, 'utf8'),
+          findings: findings.map(logFinding),
+          action,
+          sentText: keepText ? payload : null,
+        });
+      };
+      const withheld = (action, findings, reason) => ({
+        decision: TEXT_GUARD_DECISIONS.WITHHELD,
+        text: null,
+        guardLogId: log(action, original, findings),
+        action,
+        reason,
+      });
+
+      let checked;
+      let keepFullSentText = false;
+      let llmTier;
+      try {
+        const settings = guardSettings.getGuardSettings();
+        keepFullSentText = settings?.keepFullSentText === true;
+        llmTier = activeLlmTier(guardSettings);
+        checked = checkMessages(original, settings, guard);
+      } catch {
+        return withheld(A.FAILED_CLOSED, [], 'The outbound guard could not check this result, so it was not sent.');
+      }
+      if (llmTier) {
+        try {
+          if (typeof llm.resolveProvider !== 'function') throw new LlmGuardFailure(LLM_GUARD_FAILURES.NO_PROVIDER);
+          const local = llm.resolveProvider({ provider: llmTier.llmTierProvider, model: llmTier.llmTierModel });
+          const outcome = await runLlmGuard({ provider: local, messages: original, action: llmTier.llmTierAction, timeoutMs: llm.timeoutMs, signal, clock: llm.clock });
+          checked = mergeLlmFindings(checked, original, outcome.findings);
+        } catch (err) {
+          const failure = err instanceof LlmGuardFailure ? err : new LlmGuardFailure(LLM_GUARD_FAILURES.NO_PROVIDER);
+          return withheld(A.FAILED_CLOSED, checked.findings, failure.reason);
+        }
+      }
+      const { decision, reason, findings, redacted, allRedacted } = checked;
+      if (decision === 'block') return withheld(A.BLOCKED, findings, reason || 'Blocked, not sent.');
+      if (decision === 'send') {
+        return { decision: TEXT_GUARD_DECISIONS.SENT, text: original[0].content, guardLogId: log(A.SENT, original, findings, keepFullSentText), action: A.SENT, reason };
+      }
+      const toSend = decision === 'warn' ? allRedacted : redacted;
+      return {
+        decision: TEXT_GUARD_DECISIONS.REDACTED,
+        text: toSend[0].content,
+        guardLogId: log(A.REDACTED, toSend, findings, keepFullSentText),
+        action: A.REDACTED,
+        reason: 'Sent with redaction.',
+      };
     },
 
     generate({ messages, stream = true, signal, ...rest } = {}) {
@@ -514,7 +603,7 @@ export function createGuardedSend({
      *
      * @param {object} opts
      * @param {import('better-sqlite3').Database} opts.db  the repo's writable insight.db (guard_log is written there)
-     * @param {'ask'|'explain'|'summary'|'diagram'|'help'} [opts.requestKind]
+     * @param {'ask'|'explain'|'summary'|'diagram'|'help'|'tool'} [opts.requestKind]
      * @param {(request: object) => Promise<'send_redacted'|'send_anyway'|'cancel'>} [opts.confirm]
      * @param {string} [opts.repoPath]  the repo root (default: getRepoPath()); a CLI's cwd in bypass mode
      */

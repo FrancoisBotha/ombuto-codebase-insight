@@ -16,39 +16,76 @@
 // ai_citation.leg (SEMRET-006, FR-103) is the retrieval leg of the snippets a
 // citation overlaps: 'lexical', 'semantic' or 'lexical+semantic'; NULL when it
 // overlaps none (or for citations stored before epic 16).
+//
+// mode (epic 36 TOOLS-007, FR-202) is 'ask' for the fixed-retrieval Ask graph
+// and 'investigate' for the tool-calling graph (../investigateGraph.js); old
+// answers read as 'ask'. An investigate answer's steps are stored with it, in
+// the same transaction, in ai_tool_call (one row per tool call, in order). They
+// are written here, on the AI service's writer, never on the tools' read-only
+// connection (epic 36 §3.1).
 
 const RETRIEVAL_MODES = ['lexical', 'semantic', 'hybrid'];
+export const ANSWER_MODES = Object.freeze(['ask', 'investigate']);
+export const TOOL_CALL_STATUSES = Object.freeze(['ok', 'error', 'timeout', 'rejected', 'withheld']);
+const GUARD_DECISIONS = ['sent', 'redacted', 'withheld'];
 const CITATION_LEGS = ['lexical', 'semantic', 'lexical+semantic'];
 
 /**
  * @param {import('better-sqlite3').Database} db
  * @param {{commitSha: string, question: string, answerMd: string, provider: string, model: string,
- *          createdAt: number, guardLogId?: number|null, retrievalMode?: 'lexical'|'semantic'|'hybrid',
+ *          createdAt: number, guardLogId?: number|null, retrievalMode?: 'lexical'|'semantic'|'hybrid', mode?: 'ask'|'investigate',
  *          citations: Array<{ordinal: number, path: string, blobSha: string|null, startLine: number, endLine: number, isValid: boolean,
- *                            leg?: 'lexical'|'semantic'|'lexical+semantic'|null}>}} answer
+ *                            leg?: 'lexical'|'semantic'|'lexical+semantic'|null}>,
+ *          toolCalls?: Array<{seq: number, tool: string, args: unknown, status: string, rows?: number|null, truncated?: boolean,
+ *                             resultJson?: string|null, guardDecision?: string|null, guardLogId?: number|null,
+ *                             durationMs: number, createdAt: number}>}} answer
  * @returns {number} the ai_answer id
  */
 export function insertAnswer(db, answer) {
-  const { commitSha, question, answerMd, provider, model, createdAt, guardLogId = null, citations = [] } = answer;
+  const { commitSha, question, answerMd, provider, model, createdAt, guardLogId = null, citations = [], toolCalls = [] } = answer;
   const retrievalMode = answer.retrievalMode ?? 'lexical';
+  const mode = answer.mode ?? 'ask';
   if (!provider || !model) throw new TypeError('insertAnswer: provider and model are required');
   if (!RETRIEVAL_MODES.includes(retrievalMode)) {
     throw new TypeError(`insertAnswer: retrievalMode must be one of ${RETRIEVAL_MODES.join(', ')}`);
   }
+  if (!ANSWER_MODES.includes(mode)) throw new TypeError(`insertAnswer: mode must be one of ${ANSWER_MODES.join(', ')}`);
+  if (mode !== 'investigate' && toolCalls.length > 0) throw new TypeError('insertAnswer: only investigate answers have tool calls');
   const insertAnswerStmt = db.prepare(
-    `INSERT INTO ai_answer (commit_sha, question, answer_md, provider, model, created_at, guard_log_id, retrieval_mode)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO ai_answer (commit_sha, question, answer_md, provider, model, created_at, guard_log_id, retrieval_mode, mode)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  const insertToolCall = db.prepare(
+    `INSERT INTO ai_tool_call (answer_id, seq, tool, args_json, status, rows, truncated, result_json, guard_decision, guard_log_id, duration_ms, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   const insertCitation = db.prepare(
     `INSERT INTO ai_citation (answer_id, ordinal, path, blob_sha, start_line, end_line, is_valid, leg)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   return db.transaction(() => {
-    const id = Number(insertAnswerStmt.run(commitSha, question, answerMd, provider, model, createdAt, guardLogId, retrievalMode).lastInsertRowid);
+    const id = Number(insertAnswerStmt.run(commitSha, question, answerMd, provider, model, createdAt, guardLogId, retrievalMode, mode).lastInsertRowid);
     for (const c of citations) {
       if (!c.blobSha) continue;
       const leg = CITATION_LEGS.includes(c.leg) ? c.leg : null;
       insertCitation.run(id, c.ordinal, c.path, c.blobSha, c.startLine, c.endLine, c.isValid ? 1 : 0, leg);
+    }
+    for (const t of toolCalls) {
+      if (!TOOL_CALL_STATUSES.includes(t.status)) throw new TypeError(`insertAnswer: tool call status must be one of ${TOOL_CALL_STATUSES.join(', ')}`);
+      insertToolCall.run(
+        id,
+        t.seq,
+        String(t.tool ?? ''),
+        typeof t.args === 'string' ? JSON.stringify(t.args) : JSON.stringify(t.args ?? {}),
+        t.status,
+        Number.isInteger(t.rows) ? t.rows : null,
+        t.truncated ? 1 : 0,
+        typeof t.resultJson === 'string' ? t.resultJson : null,
+        GUARD_DECISIONS.includes(t.guardDecision) ? t.guardDecision : null,
+        Number.isInteger(t.guardLogId) ? t.guardLogId : null,
+        Math.max(0, Math.round(t.durationMs ?? 0)),
+        t.createdAt,
+      );
     }
     return id;
   })();
@@ -56,7 +93,7 @@ export function insertAnswer(db, answer) {
 
 const ANSWER_COLUMNS = `id, commit_sha AS commitSha, question, answer_md AS answerMd, provider, model,
        created_at AS createdAt, guard_log_id AS guardLogId,
-       COALESCE(retrieval_mode, 'lexical') AS retrievalMode`;
+       COALESCE(retrieval_mode, 'lexical') AS retrievalMode, COALESCE(mode, 'ask') AS mode`;
 
 function withCitations(db, answers) {
   const citationsStmt = db.prepare(
@@ -100,4 +137,31 @@ export function getAnswer(db, id) {
   if (!Number.isInteger(id)) return null;
   const row = db.prepare(`SELECT ${ANSWER_COLUMNS} FROM ai_answer WHERE id = ?`).get(id);
   return row ? withCitations(db, [row])[0] : null;
+}
+
+/**
+ * The steps of an investigate answer in order (TOOLS-007): [] for an Ask
+ * answer. args and result are parsed back from their JSON.
+ *
+ * @param {import('better-sqlite3').Database} db
+ * @param {number} answerId
+ */
+export function listToolCalls(db, answerId) {
+  if (!Number.isInteger(answerId)) return [];
+  const parse = (text) => {
+    if (typeof text !== 'string') return null;
+    try {
+      return JSON.parse(text);
+    } catch {
+      return text;
+    }
+  };
+  return db
+    .prepare(
+      `SELECT seq, tool, args_json AS argsJson, status, rows, truncated, result_json AS resultJson,
+              guard_decision AS guardDecision, guard_log_id AS guardLogId, duration_ms AS durationMs, created_at AS createdAt
+       FROM ai_tool_call WHERE answer_id = ? ORDER BY seq`,
+    )
+    .all(answerId)
+    .map(({ argsJson, resultJson, truncated, ...t }) => ({ ...t, truncated: truncated === 1, args: parse(argsJson), result: parse(resultJson) }));
 }

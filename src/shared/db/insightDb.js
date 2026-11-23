@@ -46,8 +46,10 @@ import Database from 'better-sqlite3';
  * 31: raw_route_skip, metric_rails_app (RAILS-003). Migrated in place from 30.
  * 32: raw_security_match (SECF-003). Migrated in place from 31, from the statements in Schema.ddl.
  * 33: metric_security_finding (SECF-007). Migrated in place from 32, from Schema.ddl.
+ * 34: Investigate's tool-call steps table, the answer mode column and the tool guard request kind (TOOLS-007).
+ *     Migrated in place from 33 by adding what Schema.ddl has and the database lacks.
  */
-export const SCHEMA_VERSION = 33;
+export const SCHEMA_VERSION = 34;
 
 /**
  * In-place migrations, keyed by the version they upgrade from. A writable
@@ -87,7 +89,42 @@ const MIGRATIONS = Object.freeze({
   31: (db, { ddl }) => createFromDdl(db, ddl, 'raw_security_match', ['ix_raw_security_match_blob']),
   // SECF-007: a new per-commit table; Transform fills it on the next run.
   32: (db, { ddl }) => createFromDdl(db, ddl, 'metric_security_finding', ['ix_metric_security_finding_commit']),
+  // TOOLS-007: a new AI-layer table and a new column with a default (old answers read as 'ask'),
+  // both taken from Schema.ddl so this shared module names no ai_* table (NFR-018). The new
+  // guard request kind needs no change: the column is plain TEXT.
+  33: (db, { ddl }) => addMissingFromDdl(db, ddl),
 });
+
+/** A column line of a create-table block as an ADD COLUMN definition, or null for a table constraint. */
+function columnDefinition(line) {
+  const def = line.replace(/\s--.*$/, '').trim().replace(/,$/, '').trim();
+  if (def === '' || /^(?:PRIMARY\s+KEY|UNIQUE|FOREIGN\s+KEY|CHECK|CONSTRAINT)\b/i.test(def)) return null;
+  return def;
+}
+
+/**
+ * Brings a database up to Schema.ddl additively: creates each table (with its
+ * indexes) that the database lacks, and adds each column a table lacks, from
+ * the statements in the file. Columns added this way need a default or must
+ * be nullable (SQLite's ADD COLUMN rules).
+ */
+export function addMissingFromDdl(db, ddl) {
+  const exists = db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?");
+  for (const m of ddl.matchAll(/^CREATE TABLE (\w+) \(\r?\n([\s\S]*?)^\);/gm)) {
+    const [, table, body] = m;
+    if (!exists.get(table)) {
+      db.exec(ddlStatement(ddl, 'TABLE', table));
+      for (const ix of ddl.matchAll(new RegExp(`^CREATE (?:UNIQUE )?INDEX (\\w+) ON ${table}\\(`, 'gm'))) db.exec(ddlStatement(ddl, 'INDEX', ix[1]));
+      continue;
+    }
+    const have = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name));
+    for (const line of body.split(/\r?\n/)) {
+      const def = columnDefinition(line);
+      const name = def?.match(/^(\w+)/)?.[1];
+      if (name && !have.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${def}`);
+    }
+  }
+}
 
 /**
  * The `CREATE TABLE <name> (...);` or `CREATE INDEX <name> ...;` statement
