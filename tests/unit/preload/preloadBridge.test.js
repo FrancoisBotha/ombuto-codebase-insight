@@ -279,6 +279,30 @@ describe('preload bridge', () => {
     expect(main).toContain('ipcMain.handle(IPC.FLOW_ENTRY_POINTS');
   });
 
+  it('routes the epic 29 security findings queries to their channels, passing options only when given (SECF-010)', async () => {
+    for (const fn of ['stats', 'findings', 'finding', 'fileLines']) expect(typeof api.security[fn]).toBe('function');
+    await api.security.stats();
+    await api.security.findings();
+    await api.security.findings({ severity: 'high', suppressed: true, limit: 50 });
+    await api.security.finding(7);
+    await api.security.fileLines('src/users.js');
+    expect(invoke.mock.calls).toEqual([
+      [IPC.SECURITY_STATS],
+      [IPC.SECURITY_FINDINGS],
+      [IPC.SECURITY_FINDINGS, { severity: 'high', suppressed: true, limit: 50 }],
+      [IPC.SECURITY_FINDING, 7],
+      [IPC.SECURITY_FILE_LINES, 'src/users.js'],
+    ]);
+  });
+
+  it('registers main handlers for the epic 29 security findings channels (SECF-010)', () => {
+    const main = fs.readFileSync(MAIN, 'utf8');
+    expect(main).toContain('ipcMain.handle(IPC.SECURITY_STATS');
+    expect(main).toContain('ipcMain.handle(IPC.SECURITY_FINDINGS,');
+    expect(main).toContain('ipcMain.handle(IPC.SECURITY_FINDING,');
+    expect(main).toContain('ipcMain.handle(IPC.SECURITY_FILE_LINES');
+  });
+
   it('routes the Complexity thresholds setting to main (FR-014)', async () => {
     expect(typeof api.settings.thresholds).toBe('function');
     expect(typeof api.settings.setThresholds).toBe('function');

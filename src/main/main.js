@@ -68,6 +68,7 @@ import { getQualityStats, getDuplication, getDeadCode, getSmells, getDocsTodos, 
 import { getDependencySummary, getDependencies, getDependencyAdvisories, getDependencyUsage } from './queries/dependencyQueries.js';
 import { getSecretFindings, getFileSecretLines } from './queries/secretQueries.js';
 import { getFlowReach, listFlowReach, getEntryPoints } from './queries/flowQueries.js';
+import { getSecurityStats, getSecurityFindings, getSecurityFinding, getFileSecurityLines } from './queries/securityQueries.js';
 import { createDiagramHandlers } from './diagrams/diagramIpc.js';
 import { createDiagramExportHandlers } from './diagrams/diagramExportIpc.js';
 import { createModelDownloader } from './models/modelDownloader.js';
@@ -630,6 +631,44 @@ ipcMain.handle(IPC.SECRET_LIST, (_e, options) =>
 ipcMain.handle(IPC.SECRET_FILE_LINES, (_e, filePath) => {
   requireString(filePath, 'path');
   return query((db, repo) => getFileSecretLines(db, repo.headSha, filePath));
+});
+
+// --- Security findings: Security screen and Files gutter (epic 29) -------------
+// Read-only over metric_security_finding for the analysed commit. Null without
+// a repo or insight.db; zero counts / empty lists before Transform has run.
+
+/** A security filter value: a non-empty string or a list of them; anything else is dropped. */
+function securityFilter(value) {
+  if (typeof value === 'string') return value === '' ? undefined : value;
+  if (!Array.isArray(value)) return undefined;
+  const list = value.filter((v) => typeof v === 'string' && v !== '');
+  return list.length > 0 ? list : undefined;
+}
+
+ipcMain.handle(IPC.SECURITY_STATS, () => query((db, repo) => getSecurityStats(db, repo.headSha)));
+
+ipcMain.handle(IPC.SECURITY_FINDINGS, (_e, options) =>
+  query((db, repo) =>
+    getSecurityFindings(db, repo.headSha, {
+      severity: securityFilter(options?.severity),
+      confidence: securityFilter(options?.confidence),
+      cwe: securityFilter(options?.cwe),
+      language: securityFilter(options?.language),
+      rule: securityFilter(options?.rule),
+      suppressed: options?.suppressed === true || options?.suppressed === 'all' ? options.suppressed : false,
+      limit: optionalLimit(options?.limit),
+    }),
+  ),
+);
+
+ipcMain.handle(IPC.SECURITY_FINDING, (_e, id) => {
+  if (!Number.isInteger(id) || id < 1) throw new TypeError('id must be a positive integer');
+  return query((db, repo) => getSecurityFinding(db, repo.headSha, id));
+});
+
+ipcMain.handle(IPC.SECURITY_FILE_LINES, (_e, filePath) => {
+  requireString(filePath, 'path');
+  return query((db, repo) => getFileSecurityLines(db, repo.headSha, filePath));
 });
 
 // --- Flow reach: Flows panel, Hotspots column, entry points (epic 27 FR-167 to FR-169) ---

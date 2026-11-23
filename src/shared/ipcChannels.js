@@ -211,6 +211,25 @@
 //   SECRET_FILE_LINES (path: string) → { path, lines: [{ line, ruleId, ruleLabel, severity, tone,
 //                     maskedPreview }] } for the Files gutter (FR-059)
 //
+// Epic 29 security findings channels (read-only, over metric_security_finding
+// with the rule text from the bundled catalogue and reach from metric_entry_point /
+// metric_flow_entry_file / metric_call_edge; see src/main/queries/securityQueries.js).
+// Suppressed findings are kept and counted, hidden by default. Null without a
+// repo or insight.db; zero counts / empty lists before Transform has run:
+//   SECURITY_STATS      → { commitSha, total, suppressed, bySeverity: { critical, high, medium, low },
+//                       byConfidence: { high, medium, low }, byCwe: [{ cwe, count }],
+//                       byLanguage: [{ language, count }] } (unsuppressed counts)
+//   SECURITY_FINDINGS   ({ severity, confidence, cwe, language, rule (each a value or a list),
+//                       suppressed (false | true | 'all'), limit }) → { commitSha, total, findings: [{ id,
+//                       ruleId, title, language, path, startLine, endLine, cwe: string[], owasp, severity,
+//                       confidence, evidence: string[], entryPointsReached, reach, symbolId, suppressed,
+//                       suppression }] }, by confidence then severity, then path / line
+//   SECURITY_FINDING    (id: number) → the finding plus { message, fix, owaspName, symbol: { id, name,
+//                       qualifiedName, kind, startLine, endLine } | null, entryPoints: [{ entryId, kind,
+//                       rule, label, path, line, reach ('call'|'import') }] }, or null for an unknown id
+//   SECURITY_FILE_LINES (path: string) → { path, suppressed, lines: [{ id, line, startLine, endLine,
+//                       ruleId, title, severity, confidence }] } for the Files gutter
+//
 // Epic 27 flow reach channels (read-only, over metric_entry_point /
 // metric_flow_entry_file / metric_flow_file / metric_entry_point_cap /
 // metric_entry_point_user; see src/main/queries/flowQueries.js). Tests are
@@ -742,6 +761,10 @@ export const IPC = Object.freeze({
   FLOW_REACH: 'flow:reach',
   FLOW_REACH_LIST: 'flow:reach-list',
   FLOW_ENTRY_POINTS: 'flow:entry-points',
+  SECURITY_STATS: 'security:stats',
+  SECURITY_FINDINGS: 'security:findings',
+  SECURITY_FINDING: 'security:finding',
+  SECURITY_FILE_LINES: 'security:fileLines',
   MODELS_LIST: 'models:list',
   MODEL_DOWNLOAD: 'models:download',
   MODEL_DOWNLOAD_EVENT: 'models:download-event',

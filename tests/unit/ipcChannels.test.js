@@ -61,6 +61,19 @@ describe('ipcChannels', () => {
     expect(text).toMatch(/START_RUN \{[^}]*onlineLookups/);
   });
 
+  it('defines the epic 29 security findings channels, documented in the header (SECF-010)', async () => {
+    expect(IPC.SECURITY_STATS).toBe('security:stats');
+    expect(IPC.SECURITY_FINDINGS).toBe('security:findings');
+    expect(IPC.SECURITY_FINDING).toBe('security:finding');
+    expect(IPC.SECURITY_FILE_LINES).toBe('security:fileLines');
+    const fs = await import('node:fs');
+    const text = fs.readFileSync(new URL('../../src/shared/ipcChannels.js', import.meta.url), 'utf8');
+    const header = text.slice(0, text.indexOf('export const IPC'));
+    for (const key of ['SECURITY_STATS', 'SECURITY_FINDINGS', 'SECURITY_FINDING', 'SECURITY_FILE_LINES']) {
+      expect(header).toMatch(new RegExp(`^//\\s+${key}\\b`, 'm'));
+    }
+  });
+
   it('defines the settings channels for the secret scan switch (epic 9 FR-060), documented in the header', async () => {
     expect(IPC.SETTINGS_SECRET_SCAN_GET).toBe('settings:secret-scan:get');
     expect(IPC.SETTINGS_SECRET_SCAN_SET).toBe('settings:secret-scan:set');

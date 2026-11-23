@@ -1431,6 +1431,50 @@ export const fetchSecretFindings = (options) =>
 export const fetchFileSecretLines = (filePath) =>
   typeof filePath === 'string' && filePath !== '' ? secretsCall('fileLines', filePath) : Promise.resolve(null);
 
+// --- Security findings: read-only IPC (epic 29) ---------------------------------
+// The Security screen (stat strip, findings table, detail panel) and the Files
+// security gutter. Each call resolves to null when the bridge is absent or the
+// query fails; before Transform has run, main answers zero counts and empty
+// lists.
+
+async function securityCall(name, ...args) {
+  const fn = bridge()?.security?.[name];
+  if (typeof fn !== 'function') return null;
+  try {
+    return (await fn(...args)) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Unsuppressed counts by severity, confidence, CWE and language, plus the suppressed count, or null. */
+export const fetchSecurityStats = () => securityCall('stats');
+
+/**
+ * The findings table, by confidence then severity, or null. Suppressed
+ * findings are hidden unless `suppressed` is true (only them) or 'all'.
+ * @param {{severity?: string|string[], confidence?: string|string[], cwe?: string|string[],
+ *          language?: string|string[], rule?: string|string[], suppressed?: boolean|'all', limit?: number}} [options]
+ */
+export const fetchSecurityFindings = (options) =>
+  options === undefined ? securityCall('findings') : securityCall('findings', options);
+
+/**
+ * One finding's detail (rule message, fix, CWE, OWASP, evidence, symbol and
+ * reaching entry points), or null (also for an id that is not a positive integer).
+ * @param {number} id
+ */
+export const fetchSecurityFinding = (id) =>
+  Number.isInteger(id) && id > 0 ? securityCall('finding', id) : Promise.resolve(null);
+
+/**
+ * One file's unsuppressed finding lines for the gutter, with its suppressed
+ * count, or null (also for an empty path).
+ * @param {string} filePath
+ */
+export const fetchFileSecurityLines = (filePath) =>
+  typeof filePath === 'string' && filePath !== '' ? securityCall('fileLines', filePath) : Promise.resolve(null);
+
 // --- Flow reach: read-only IPC (epic 27 FR-167 to FR-169) ----------------------
 // The file view's Flows panel, the Hotspots Flow reach column and the entry
 // point list. Tests are counted apart from production entry points; weak and

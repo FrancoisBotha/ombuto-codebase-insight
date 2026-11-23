@@ -91,6 +91,10 @@ const IPC = {
   FLOW_REACH: 'flow:reach',
   FLOW_REACH_LIST: 'flow:reach-list',
   FLOW_ENTRY_POINTS: 'flow:entry-points',
+  SECURITY_STATS: 'security:stats',
+  SECURITY_FINDINGS: 'security:findings',
+  SECURITY_FINDING: 'security:finding',
+  SECURITY_FILE_LINES: 'security:fileLines',
   MODELS_LIST: 'models:list',
   MODEL_DOWNLOAD: 'models:download',
   MODEL_DOWNLOAD_EVENT: 'models:download-event',
@@ -409,6 +413,14 @@ const IPC = {
  *   fileLines: (path: string) => Promise<object|null>,
  * }} secrets  Secret findings (epic 9), masked previews only; the shapes are documented in src/main/queries/secretQueries.js
  * @property {{
+ *   stats: () => Promise<object|null>,
+ *   findings: (options?: { severity?: string|string[], confidence?: string|string[], cwe?: string|string[],
+ *                          language?: string|string[], rule?: string|string[], suppressed?: boolean|'all',
+ *                          limit?: number }) => Promise<object|null>,
+ *   finding: (id: number) => Promise<object|null>,
+ *   fileLines: (path: string) => Promise<object|null>,
+ * }} security  Security findings (epic 29); the shapes are documented in src/main/queries/securityQueries.js
+ * @property {{
  *   thresholds: () => Promise<'10/20'|'15/30'>,
  *   setThresholds: (preset: '10/20'|'15/30') => Promise<'10/20'|'15/30'>,
  *   exclusions: () => Promise<ExclusionsState|null>,
@@ -712,6 +724,14 @@ const api = {
   secrets: {
     list: (options) => (options === undefined ? ipcRenderer.invoke(IPC.SECRET_LIST) : ipcRenderer.invoke(IPC.SECRET_LIST, options)),
     fileLines: (filePath) => ipcRenderer.invoke(IPC.SECRET_FILE_LINES, filePath),
+  },
+  // Security findings (epic 29): read-only; options are passed only when given.
+  security: {
+    stats: () => ipcRenderer.invoke(IPC.SECURITY_STATS),
+    findings: (options) =>
+      options === undefined ? ipcRenderer.invoke(IPC.SECURITY_FINDINGS) : ipcRenderer.invoke(IPC.SECURITY_FINDINGS, options),
+    finding: (id) => ipcRenderer.invoke(IPC.SECURITY_FINDING, id),
+    fileLines: (filePath) => ipcRenderer.invoke(IPC.SECURITY_FILE_LINES, filePath),
   },
   // Flow reach (epic 27 FR-168 / FR-169): read-only; plain objects.
   flow: {
