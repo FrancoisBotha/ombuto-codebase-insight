@@ -212,7 +212,8 @@ describe('External Service Calls: detail panel', () => {
     const mark = d.get('[data-test="eg-mark-expected"]');
     const explain = d.get('[data-test="eg-explain"]');
     expect(mark.attributes('disabled')).toBeUndefined(); // enabled by EGRS-006
-    expect(explain.attributes('disabled')).toBeDefined();
+    // Explain is live since EGRS-007 (tests/unit/renderer/egressExplain.test.js).
+    expect(explain.attributes('disabled')).toBeUndefined();
     await site.get('[data-test="eg-site-open"]').trigger('click');
     expect(store.scr).toBe('file');
     expect(store.state.fsel).toBe('src/sentry.js');

@@ -14,6 +14,12 @@
 //                                 up to the analysed commit; the result lists
 //                                 the analysed files the summary names, for
 //                                 the Overview's file chips
+//   explainEgress(destinationKey) an External Service Calls destination
+//                                 (epic 35 EGRS-007): each call site's code
+//                                 (±15 lines), the destination evidence and
+//                                 when it runs; the answer has four sections
+//                                 (service, why, data sent, trigger), returned
+//                                 as `sections` (shared/egress/explainSections.js)
 //
 // Results are cached in ai_explanation per (commit_sha, target_kind,
 // target_ref): a cached row is returned without an AI request; { regenerate:
@@ -32,18 +38,21 @@
 // is written, and AI text never replaces report_hotspot.reason (NFR-021).
 // Repo content can carry prompt injection, so the system prompt tells the
 // model that snippets are data. The wording lives in the prompt registry
-// ('explain.system', 'explain.hotspot', 'explain.commit', 'explain.activity';
+// ('explain.system', 'explain.hotspot', 'explain.commit', 'explain.activity',
+// 'explain.egress';
 // ./prompts/promptRegistry.js); this module only gathers the facts.
 import { assertProvider } from './providers/provider.js';
 import { composePrompt } from './prompts/promptRegistry.js';
 import { SUGGESTION_PREFIX } from './prompts/promptFormat.js';
 import { isGuardedProvider } from './guard/guardedSend.js';
 import { estimateTokens } from './retrieval.js';
+import { getEgressDestination } from '../queries/egressQueries.js';
+import { normaliseEgressExplanation, parseEgressExplanation } from '../../shared/egress/explainSections.js';
 
-export const TARGET_KINDS = Object.freeze({ HOTSPOT: 'hotspot', COMMIT: 'commit', RISK: 'risk', ACTIVITY: 'activity' });
+export const TARGET_KINDS = Object.freeze({ HOTSPOT: 'hotspot', COMMIT: 'commit', RISK: 'risk', ACTIVITY: 'activity', EGRESS: 'egress' });
 
 /** guard_log.request_kind for each target kind handled here. */
-export const EXPLANATION_REQUEST_KINDS = Object.freeze({ hotspot: 'explain', commit: 'explain', activity: 'summary' });
+export const EXPLANATION_REQUEST_KINDS = Object.freeze({ hotspot: 'explain', commit: 'explain', activity: 'summary', egress: 'explain' });
 
 export const ACTIVITY_WINDOW_DEFAULT = '14d';
 export const MAX_ACTIVITY_DAYS = 365;
@@ -59,6 +68,10 @@ export const FALLBACK_HEAD_LINES = 40;
 export const SNIPPET_CONTEXT_LINES = 2;
 export const MAX_ACTIVITY_COMMITS = 100;
 export const MAX_FILES_PER_COMMIT = 20;
+/** Lines of code before and after an egress call site (epic 35: ±15). */
+export const EGRESS_CONTEXT_LINES = 15;
+export const MAX_EGRESS_SITES = 12;
+export const MAX_DESTINATION_KEY_CHARS = 2048;
 
 const DAY = 86_400;
 
@@ -159,6 +172,40 @@ export function referencedPaths(text, paths) {
     }
   }
   return hits.sort((a, b) => a.at - b.at).map((h) => h.path);
+}
+
+const RUNS_WHEN_TEXT = Object.freeze({
+  startup: 'at start-up (reachable from a main, Electron main or module top level)',
+  background: 'in the background (reachable from a timer, scheduled job or worker)',
+  user: 'on a user action (reachable from a UI, IPC, CLI or HTTP handler)',
+  unknown: 'unknown (no entry point found that reaches it)',
+});
+const runsWhenText = (w) => RUNS_WHEN_TEXT[w] ?? String(w);
+
+/** A destination key as stored in ai_explanation.target_ref, or null when it is not one. */
+export function normaliseDestinationKey(key) {
+  if (typeof key !== 'string') return null;
+  const ref = key.trim();
+  return ref === '' || ref.length > MAX_DESTINATION_KEY_CHARS ? null : ref;
+}
+
+/** One line per distinct piece of evidence for a destination's call sites. */
+function egressEvidence(sites) {
+  const out = [];
+  const add = (line) => {
+    if (!out.includes(line)) out.push(line);
+  };
+  for (const s of sites) {
+    const e = s.evidence ?? {};
+    const at = `${s.path}:${s.line}`;
+    if (e.source === 'literal') add(`- literal at ${at}`);
+    else if (e.source === 'constant') add(`- a constant in the same function or module as ${at}`);
+    else if (e.source === 'config') add(`- a config key, for the call at ${at}`);
+    else if (e.source === 'env') add(`- from the environment variable ${e.envName ?? '(unnamed)'} at ${at} (its value is never read)`);
+    else add(`- dynamic: the call at ${at} builds its destination at runtime`);
+    for (const l of e.literalCandidates ?? []) add(`- ${l.kind} \`${l.value}\` at ${l.path}:${l.line}`);
+  }
+  return out.length ? out : ['- none found'];
 }
 
 // --- the service ---------------------------------------------------------------
@@ -394,7 +441,46 @@ export function createExplanationService({ db, commitSha, getProvider, now = () 
     return explanationMessages('explain.activity', { commits: lines.join('\n'), days });
   }
 
+  // --- egress destination ---------------------------------------------------------
+
+  function egressMessages(destinationKey) {
+    const d = getEgressDestination(db, commitSha, destinationKey, []);
+    if (!d) throw new ExplanationError(`${destinationKey} is not a destination of the analysed commit.`, 'not_found');
+    const sites = d.sites.slice(0, MAX_EGRESS_SITES);
+    const contents = new Map();
+    const contentOf = (p) => {
+      if (!contents.has(p)) contents.set(p, fileContent.get(commitSha, p)?.content ?? null);
+      return contents.get(p);
+    };
+    const candidates = sites.map((s) => {
+      const content = contentOf(s.path);
+      const slice = content === null ? null : sliceLines(content, s.line - EGRESS_CONTEXT_LINES, s.line + EGRESS_CONTEXT_LINES);
+      return slice ? { path: s.path, ...slice, label: `${s.api} call at line ${s.line}, runs ${runsWhenText(s.runsWhen)}` } : null;
+    });
+    const snippets = pack(candidates, snippetBudget);
+
+    const lines = [
+      `Destination: ${destinationKey}`,
+      d.host ? `Host: ${d.host}${d.isLocal ? ' (local / loopback)' : ''}` : null,
+      `Service label: ${d.serviceLabel ?? 'none in the catalogue'}`,
+      d.package ? `Package: ${d.package}` : null,
+      `Capabilities: ${d.capabilities.join(', ') || 'unknown'}`,
+      `Confidence: ${d.confidence ?? 'unknown'}`,
+      `When it runs: ${d.runsWhen.length ? d.runsWhen.map(runsWhenText).join('; ') : 'unknown'}`,
+      d.installedUnseen ? 'Installed: the package is in the lockfile and sends on initialisation, but no call site was found.' : null,
+      `Call sites (${d.sites.length}${d.sites.length > sites.length ? `, the first ${sites.length} shown` : ''}):`,
+      ...sites.map((s) => `- ${s.path}:${s.line} ${s.api}${s.package ? ` (${s.package})` : ''}, ${s.capability}, runs ${runsWhenText(s.runsWhen)}`),
+      'Evidence for the destination:',
+      ...egressEvidence(sites),
+      'Entry points that reach the call sites:',
+      ...(d.entryPoints.length ? d.entryPoints.map((e) => `- ${e.label} (${e.kind}) at ${e.path}:${e.line}`) : ['- none found']),
+      `Identity reads near the call sites: ${d.identityReads.length ? d.identityReads.join(', ') : 'none found'}`,
+    ];
+    return explanationMessages('explain.egress', { facts: lines.filter((l) => l !== null).join('\n'), snippets });
+  }
+
   const withFiles = (r) => ({ ...r, files: referencedPaths(r.bodyMd, treePaths()) });
+  const withSections = (r) => ({ ...r, sections: parseEgressExplanation(r.bodyMd) });
 
   return {
     commitSha,
@@ -422,6 +508,18 @@ export function createExplanationService({ db, commitSha, getProvider, now = () 
       return Promise.resolve().then(() => {
         const { ref, days } = parseWindow(window);
         return run(TARGET_KINDS.ACTIVITY, ref, () => activityMessages(days), { regenerate, signal, decorate: withFiles });
+      });
+    },
+
+    /**
+     * FR-198 (epic 35 EGRS-007): Explain an External Service Calls destination, cached per commit
+     * and destination key. `sections` holds { service, purpose, data, trigger }.
+     */
+    explainEgress(destinationKey, { regenerate = false, signal } = {}) {
+      return Promise.resolve().then(() => {
+        const ref = normaliseDestinationKey(destinationKey);
+        if (ref === null) throw new ExplanationError('explainEgress needs a destination key.', 'bad_request');
+        return run(TARGET_KINDS.EGRESS, ref, () => egressMessages(ref), { regenerate, signal, finish: normaliseEgressExplanation, decorate: withSections });
       });
     },
   };

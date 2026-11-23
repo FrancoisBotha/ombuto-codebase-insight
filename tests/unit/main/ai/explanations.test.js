@@ -162,7 +162,7 @@ describe('ai/explanations', () => {
     expect(typeof s.explainCommit).toBe('function');
     expect(typeof s.summariseActivity).toBe('function');
     expect(ACTIVITY_WINDOW_DEFAULT).toBe('14d');
-    expect(EXPLANATION_REQUEST_KINDS).toEqual({ hotspot: 'explain', commit: 'explain', activity: 'summary' });
+    expect(EXPLANATION_REQUEST_KINDS).toEqual({ hotspot: 'explain', commit: 'explain', activity: 'summary', egress: 'explain' });
   });
 
   describe('hotspot', () => {

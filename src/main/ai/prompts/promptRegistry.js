@@ -51,6 +51,7 @@ import {
   truncationLine,
 } from './promptFormat.js';
 import { CODEMAP_BLOCKS, CODEMAP_JSON_SCHEMA } from '../codemap/codemapSchema.js';
+import { EGRESS_EXPLAIN_SECTIONS } from '../../../shared/egress/explainSections.js';
 
 export const PART_KINDS = Object.freeze({ EDITABLE: 'editable', LOCKED: 'locked', PLACEHOLDER: 'placeholder' });
 
@@ -241,8 +242,8 @@ const EXPLAIN_SYSTEM = {
   id: 'explain.system',
   title: 'AI explanations',
   flow: 'explain',
-  usedBy: ['Hotspots', 'Commit History', 'Overview'],
-  description: 'The system prompt for hotspot, commit and recent-activity explanations.',
+  usedBy: ['Hotspots', 'Commit History', 'Overview', 'External Service Calls'],
+  description: 'The system prompt for hotspot, commit, recent-activity and external destination explanations.',
   role: 'system',
   sep: '\n',
   parts: [
@@ -314,6 +315,35 @@ const EXPLAIN_ACTIVITY = {
       'Summarise the recent activity of the last {days} days in a short paragraph or a few bullets: the main areas of work and notable changes. ' +
         'Name files by their exact path as shown, in backticks.',
       { tokens: { days: { label: 'number of days' } } },
+    ),
+  ],
+};
+
+// Explain a destination (epic 35 EGRS-007, FR-198): the call sites' code, the
+// destination evidence and when it runs, answered in four fixed sections.
+const EXPLAIN_EGRESS = {
+  id: 'explain.egress',
+  title: 'Explain an external destination',
+  flow: 'explain',
+  usedBy: ['External Service Calls'],
+  description: 'The request for Explain on a destination in External Service Calls, after the explanation system prompt.',
+  role: 'user',
+  sep: '\n\n',
+  parts: [
+    placeholder('facts', 'destination facts', 'The destination, its service label and capabilities, the evidence for it, when its call sites run, the entry points that reach them and identity reads.', {
+      render: asText,
+    }),
+    ...explanationSnippetParts(),
+    editable(
+      'ask',
+      'Explain this external destination for a developer checking what the code sends outside the machine: which service it is, why the code calls it, ' +
+        'what data appears to be sent (name the fields or variables you can see in the snippets) and what triggers the call (start-up, a timer or a user action, and from where). ' +
+        'Base every point on the facts and snippets; when they do not show something, say "Not clear from the code."',
+    ),
+    locked(
+      'format',
+      `Answer in Markdown with exactly these four sections, in this order, each heading on its own line: ${EGRESS_EXPLAIN_SECTIONS.map((s) => `"### ${s.heading}"`).join(', ')}. Keep each section to a few sentences.`,
+      'Fixed: the app splits the answer into these four sections.',
     ),
   ],
 };
@@ -787,6 +817,7 @@ export const PROMPTS = Object.freeze(
     EXPLAIN_HOTSPOT,
     EXPLAIN_COMMIT,
     EXPLAIN_ACTIVITY,
+    EXPLAIN_EGRESS,
     SUMMARY_SYSTEM,
     DIAGRAM_SYSTEM,
     ...['sequence', 'c4', 'domain', 'annotation', 'question'].map(diagramTask),

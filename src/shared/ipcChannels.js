@@ -366,10 +366,12 @@
 // with code 'bad_request'|'no_repo'|'no_database'|'busy'|'not_found'|'guard_blocked'|
 // 'guard_failed_closed'|'cancelled'|'provider_failed' (plus providerCode)|'empty_answer'|
 // 'model_not_downloaded'|'no_ollama_model'|'remote_unavailable'|'provider_changed':
-//   EXPLANATION_GET   ({ kind: 'hotspot'|'commit'|'activity', target }) → the cached explanation for the open
+//   EXPLANATION_GET   ({ kind: 'hotspot'|'commit'|'activity'|'egress', target }) → the cached explanation for the open
 //                     commit, no AI request: { ok: true, explanation: { kind, target, bodyMd, provider, model,
-//                     commitSha, createdAt, guardLogId, cached, files? (activity: analysed paths it names) } | null }
-//                     | { ok: false, code, message }; target is a path, a commit sha or a window ('14d' default) (FR-081)
+//                     commitSha, createdAt, guardLogId, cached, files? (activity: analysed paths it names),
+//                     sections? (egress: { service, purpose, data, trigger }) } | null }
+//                     | { ok: false, code, message }; target is a path, a commit sha, a window ('14d' default)
+//                     or an egress destination key (FR-081, FR-198)
 //   EXPLANATION_GENERATE ({ kind, target, regenerate? }) → { ok: true, explanation } | { ok: false, code, message,
 //                     guardLogId }; the cached one unless regenerate; a guard confirmation goes to this window
 //                     (GUARD_DECISION_EVENT)                                              (FR-076, FR-077, FR-078)

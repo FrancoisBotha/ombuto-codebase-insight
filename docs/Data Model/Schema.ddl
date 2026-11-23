@@ -1587,8 +1587,8 @@ CREATE TABLE ai_citation (
 CREATE TABLE ai_explanation (
     id              INTEGER PRIMARY KEY,
     commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
-    target_kind     TEXT NOT NULL,          -- hotspot | commit | risk | activity
-    target_ref      TEXT NOT NULL,          -- path, commit sha, risk rank, or for activity the window in days such as 14d
+    target_kind     TEXT NOT NULL,          -- hotspot | commit | risk | activity | egress
+    target_ref      TEXT NOT NULL,          -- path, commit sha, risk rank, for activity the window in days such as 14d, or for egress the destination_key (EGRS-007)
     provider        TEXT NOT NULL,
     model           TEXT NOT NULL,
     created_at      INTEGER NOT NULL,

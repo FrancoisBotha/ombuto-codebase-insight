@@ -111,8 +111,8 @@ describe('explanation IPC handlers (AIEXP-003)', () => {
     t.cleanup();
   });
 
-  it('exposes the three explanation kinds', () => {
-    expect(EXPLANATION_KINDS).toEqual(['hotspot', 'commit', 'activity']);
+  it('exposes the explanation kinds (egress since EGRS-007)', () => {
+    expect(EXPLANATION_KINDS).toEqual(['hotspot', 'commit', 'activity', 'egress']);
   });
 
   // --- get cached explanation ----------------------------------------------------

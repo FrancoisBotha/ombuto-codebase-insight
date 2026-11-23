@@ -14,8 +14,10 @@
 //   destination and service label, capability chips, sites, when-it-runs
 //   badges, confidence and flags. Clicking a row opens the detail panel: call
 //   sites with snippets and Open in Files, the evidence, the entry points that
-//   reach it, identity reads, flag reasons, Mark as expected and the Explain
-//   placeholder.
+//   reach it, identity reads, flag reasons, Mark as expected and Explain
+//   (EGRS-007): an AI explanation of the destination (kind egress) in four
+//   sections, with loading and error states; a cached one is shown as soon
+//   as the destination opens.
 // - Expected services (EGRS-006, epic 35 §3): Mark as expected adds the host,
 //   or the env var name for a "from X" destination, to the repo's allowlist
 //   (expectedServicesStore, shared with the Repository Settings card). Expected
@@ -24,7 +26,7 @@
 //   saved change just re-runs the egress:* queries: no re-analysis.
 // Location state (navHistory.js): egSel (the open destination), egTab (the
 // tab) and egF (the filters).
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref, shallowRef, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
 import { useHelpStore } from '../stores/helpStore.js';
@@ -32,7 +34,10 @@ import { useExpectedServicesStore } from '../stores/expectedServicesStore.js';
 import OmBadge from '../components/ds/OmBadge.vue';
 import {
   fetchEgressStats, fetchEgressDestinations, fetchEgressDestination, fetchEgressPackages, fetchEgressDeclared, fetchFileContent,
+  fetchExplanation, generateExplanation, regenerateExplanation,
 } from '../data/insightData.js';
+import { createHotspotExplainer } from '../lib/explainModel.js';
+import { EGRESS_EXPLANATION_KIND, egressExplainBlock } from '../lib/egressExplainModel.js';
 import {
   EGRESS_COLUMNS, EGRESS_TABS, EGRESS_FILTERS, LOWER_BOUND_NOTE,
   destinationRow, groupDestinations, filterDestinations, filterOptions, statStrip, siteRow, identityText,
@@ -168,6 +173,20 @@ async function unmark(d) {
   markError.value = message;
 }
 const unmarkRow = (r) => unmark(list.value.find((d) => d.destinationKey === r.key));
+
+// --- Explain (EGRS-007) ------------------------------------------------------------
+
+const explainState = shallowRef({ status: 'idle', explanation: null, error: null });
+const explainer = createHotspotExplainer({
+  fetchCached: (key) => fetchExplanation(EGRESS_EXPLANATION_KIND, key),
+  generate: (key) => generateExplanation(EGRESS_EXPLANATION_KIND, key),
+  regenerate: (key) => regenerateExplanation(EGRESS_EXPLANATION_KIND, key),
+  onChange: (st) => { explainState.value = st; },
+});
+watch(() => S.egSel, (key) => explainer.select(typeof key === 'string' && key ? key : null), { immediate: true });
+const X = computed(() => egressExplainBlock(explainState.value));
+const explain = () => explainer.explain();
+const reExplain = () => explainer.regenerate();
 const openInFiles = (x) => store.openFileAt(x.path, x.line, x.line);
 
 // --- Packages, Declared ----------------------------------------------------------
@@ -299,7 +318,21 @@ const SECTION_LABEL = { flagged: 'Possible phoning home', rest: 'Other destinati
             <button v-else data-test="eg-mark-expected" class="om-btn om-btn--secondary" :disabled="!markEntry || expected.saving"
               :title="markTitle"
               @click="markExpected" :style="{ fontSize: '.72rem', padding: '4px 10px', opacity: markEntry ? 1 : 0.6, cursor: markEntry ? 'pointer' : 'default' }"><span class="mdi mdi-check-circle-outline"></span>Mark as expected</button>
-            <button data-test="eg-explain" class="om-btn om-btn--secondary" disabled title="Coming soon: AI explains what this call sends and when" style="font-size:.72rem;padding:4px 10px;opacity:.6;cursor:default"><span class="mdi mdi-creation-outline"></span>Explain</button>
+            <button data-test="eg-explain" class="om-btn om-btn--secondary" :disabled="X.loading" :aria-busy="String(X.loading)" title="AI explains which service this is, why the code calls it, what it sends and what triggers it" @click="X.done ? reExplain() : explain()" style="font-size:.72rem;padding:4px 10px"><span :class="'mdi ' + (X.loading ? 'mdi-loading mdi-spin' : 'mdi-creation-outline')"></span>{{ X.done ? 'Regenerate' : 'Explain' }}</button>
+          </div>
+
+          <div v-if="!X.idle" data-part="explain" data-test="eg-explain-block" style="display:flex;flex-direction:column;gap:8px;border:1px solid var(--om-border);border-radius:6px;padding:10px 12px;background:var(--om-inset)">
+            <div :style="label"><span class="mdi mdi-creation-outline"></span> AI explanation</div>
+            <div v-if="X.loading" data-test="eg-explain-loading" role="status" style="display:flex;align-items:center;gap:8px;font-size:.74rem;color:var(--om-text-muted)"><span class="mdi mdi-loading mdi-spin" style="color:var(--om-teal)"></span>Explaining this destination…</div>
+            <div v-if="X.error" data-test="eg-explain-error" role="alert" style="font-size:.74rem;color:var(--om-warning)"><span class="mdi mdi-alert-circle-outline"></span> {{ X.error }}</div>
+            <template v-if="X.done">
+              <div v-for="sec in X.sections" :key="sec.key" data-test="eg-explain-section" :data-k="sec.key" style="display:flex;flex-direction:column;gap:2px">
+                <div style="font-size:.72rem;font-weight:600;color:var(--om-text-strong)">{{ sec.heading }}</div>
+                <div :style="{ fontSize: '.74rem', lineHeight: 1.5, whiteSpace: 'pre-wrap', color: sec.text ? 'var(--om-text-value)' : 'var(--om-text-muted)' }">{{ sec.text ?? 'Not given in the answer.' }}</div>
+              </div>
+              <div v-if="X.fallback" data-test="eg-explain-fallback" style="font-size:.74rem;line-height:1.5;white-space:pre-wrap;color:var(--om-text-value)">{{ X.fallback }}</div>
+              <div data-test="eg-explain-meta" style="font-family:var(--font-mono);font-size:.62rem;color:var(--om-text-muted)">{{ X.meta.line }}</div>
+            </template>
           </div>
 
           <div v-if="markError" data-test="eg-mark-error" style="font-size:.68rem;color:var(--om-danger)">{{ markError }}</div>

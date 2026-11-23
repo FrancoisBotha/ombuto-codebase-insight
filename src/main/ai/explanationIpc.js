@@ -1,5 +1,6 @@
 // Handlers behind the epic 12 IPC channels (AIEXP-003): AI explanations
-// (hotspot, commit, recent activity), module summaries and the "Module
+// (hotspot, commit, recent activity and, since epic 35 EGRS-007, an egress
+// destination, whose view adds its four `sections`), module summaries and the "Module
 // summaries (LLM)" setting. Pure of Electron: main injects the open repo, a
 // writable insight.db opener, the provider resolver (aiHandlers.resolveProvider),
 // the guard decision broker, the settings store and the AIEXP-002 module
@@ -31,12 +32,14 @@ import {
   MAX_ACTIVITY_DAYS,
   TARGET_KINDS,
   createExplanationService as defaultCreateService,
+  normaliseDestinationKey,
   referencedPaths,
 } from './explanations.js';
 import { findModuleSummary } from './moduleSummaries.js';
+import { parseEgressExplanation } from '../../shared/egress/explainSections.js';
 
 /** The explanation kinds the renderer can ask for. */
-export const EXPLANATION_KINDS = Object.freeze([TARGET_KINDS.HOTSPOT, TARGET_KINDS.COMMIT, TARGET_KINDS.ACTIVITY]);
+export const EXPLANATION_KINDS = Object.freeze([TARGET_KINDS.HOTSPOT, TARGET_KINDS.COMMIT, TARGET_KINDS.ACTIVITY, TARGET_KINDS.EGRESS]);
 
 /** Codes passed through as they are; any other generation failure becomes provider_failed. */
 const KNOWN_CODES = new Set([
@@ -87,6 +90,10 @@ function normaliseTarget(kind, target) {
     if (typeof target !== 'string' || !/^[0-9a-f]{4,64}$/i.test(target.trim())) return fail('bad_request', 'A commit explanation needs a commit sha.');
     return { ok: true, ref: target.trim().toLowerCase() };
   }
+  if (kind === TARGET_KINDS.EGRESS) {
+    const ref = normaliseDestinationKey(target);
+    return ref === null ? fail('bad_request', 'An egress explanation needs a destination key.') : { ok: true, ref };
+  }
   const window = target === undefined || target === null ? ACTIVITY_WINDOW_DEFAULT : target;
   const m = typeof window === 'string' ? /^([1-9]\d{0,2})d$/.exec(window.trim()) : null;
   const days = m ? Number(m[1]) : NaN;
@@ -110,6 +117,8 @@ function explanationView(row, kind, ref) {
     cached: row.cached === true,
   };
   if (Array.isArray(row.files)) view.files = row.files.filter((f) => typeof f === 'string');
+  // Egress (EGRS-007): the four sections { service, purpose, data, trigger }.
+  if (view.kind === TARGET_KINDS.EGRESS) view.sections = parseEgressExplanation(row.bodyMd);
   return view;
 }
 
@@ -283,6 +292,7 @@ export function createExplanationHandlers({
             let out;
             if (kind === TARGET_KINDS.HOTSPOT) out = await service.explainHotspot(target.ref, opts);
             else if (kind === TARGET_KINDS.COMMIT) out = await service.explainCommit(target.ref, opts);
+            else if (kind === TARGET_KINDS.EGRESS) out = await service.explainEgress(target.ref, opts);
             else out = await service.summariseActivity(target.ref, opts);
             if (out?.cancelled) {
               return fail('cancelled', 'Cancelled. Nothing was sent.', { guardLogId: Number.isInteger(out.guardLogId) ? out.guardLogId : null });

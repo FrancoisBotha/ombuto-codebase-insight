@@ -30,7 +30,8 @@ The list is a lower bound. URLs built at runtime, reflection, native code and ca
 - Click **Open in Files** to open a call site's file at its line.
 - Click **Mark as expected** on a destination the code is meant to call. Its host, or the environment variable name for a "from" destination, is added to this repository's expected services. The row moves into the **Expected** section and its flags clear at once, without re-analysis. Click **Unmark** on an expected row to flag it again.
 - Manage the expected services, including patterns such as `*.amazonaws.com`, in the **Expected external services** card in Repository Settings.
-- **Explain** is coming in a later update. The **Audit** tab will hold the phone-home audit.
+- Click **Explain** in the details to ask the AI provider about the destination. The answer has four parts: the service, why the code calls it, what data appears to be sent and what triggers it. The request includes the code around each call site (15 lines either side), the evidence and when the calls run. It goes through the outbound guard, and the answer is saved for this commit. **Regenerate** asks again. You can edit the prompt in Settings → Prompts.
+- The **Audit** tab will hold the phone-home audit.
 - After changing the code, click **Re-analyse** to update the list.
 
 ## Common questions
