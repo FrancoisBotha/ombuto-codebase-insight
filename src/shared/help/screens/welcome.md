@@ -9,9 +9,9 @@ The left side has the ways to open a repository. The right side lists your **Rec
 After you open a repository, the top of the sidebar, under the repository name, shows **Repository Settings**, then **Analysis Pipeline**. Below them, the sidebar groups appear in this order:
 
 - **Core Insights**: Overview, Size & Inventory, Hotspots, Code Map
+- **Codebase**: Commit History, Files
 - **Analyse**: Architecture, Complexity, Code Quality, Dependencies
-- **History**: Commit History
-- **Understand**: Ask the Codebase, Diagrams, Files
+- **Understand**: Ask the Codebase, Diagrams
 - **Share**: Share Report
 
 The first nine screens have number shortcuts. See **Settings** → **Keyboard** for the mapping.

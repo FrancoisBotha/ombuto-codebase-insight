@@ -8,8 +8,9 @@ import { NAV } from '../../../src/renderer/lib/constants.js';
 import { palItems } from '../../../src/renderer/lib/palette.js';
 import { useInsightStore } from '../../../src/renderer/stores/insightStore.js';
 
-const ids = ['overview', 'inventory', 'hotspots', 'codemap', 'architecture', 'complexity', 'quality', 'deps', 'history', 'ask', 'diagrams', 'file', 'report', 'indexing'];
-const groups = ['c', 'c', 'c', 'c', 'a', 'a', 'a', 'a', 'h', 'u', 'u', 'u', 's', 'r'];
+// CORNAV-003: the Codebase group (g 'b': Commit History, Files) follows Core Insights.
+const ids = ['overview', 'inventory', 'hotspots', 'codemap', 'history', 'file', 'architecture', 'complexity', 'quality', 'deps', 'ask', 'diagrams', 'report', 'indexing'];
+const groups = ['c', 'c', 'c', 'c', 'b', 'b', 'a', 'a', 'a', 'a', 'u', 'u', 's', 'r'];
 // PIPE-009: Analysis Pipeline (g 'r') renders in the Repository block, only with a repo open.
 const grouped = ids.slice(0, -1);
 let wrapper;
@@ -23,19 +24,31 @@ function setup() {
 describe('Core Insights navigation', () => {
   it('pins every screen and group in sidebar order', () => {
     expect(NAV.map((n) => [n.id, n.g])).toEqual(ids.map((id, i) => [id, groups[i]]));
-    expect([...new Set(NAV.map((n) => n.g))]).toEqual(['c', 'a', 'h', 'u', 's', 'r']);
+    expect([...new Set(NAV.map((n) => n.g))]).toEqual(['c', 'b', 'a', 'u', 's', 'r']);
   });
 
   it('shows Core Insights first under Repository using the existing group label style', () => {
     const { pinia } = setup();
     wrapper = mount(AppSidebar, { global: { plugins: [pinia] } });
     const labels = wrapper.findAll('div').filter((n) => n.element.style.textTransform === 'uppercase');
-    expect(labels.map((n) => n.text())).toEqual(['Core Insights', 'Analyse', 'History', 'Understand', 'Share']);
+    expect(labels.map((n) => n.text())).toEqual(['Core Insights', 'Codebase', 'Analyse', 'Understand', 'Share']);
     expect(labels[0].element.style.padding).toBe('6px 16px 4px');
     expect(labels[0].element.style.fontSize).toBe('0.6rem');
     expect(labels.slice(1).every((n) => n.element.style.padding === '12px 16px 4px')).toBe(true);
     expect(wrapper.get('[data-sidebar-repo-header]').element.compareDocumentPosition(labels[0].element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(wrapper.findAll('[data-nav]').map((n) => n.attributes('data-nav'))).toEqual(grouped);
+  });
+
+  it('groups Commit History then Files under Codebase, and leaves Understand with Ask and Diagrams', () => {
+    expect(NAV.filter((n) => n.g === 'b').map((n) => n.id)).toEqual(['history', 'file']);
+    expect(NAV.filter((n) => n.g === 'u').map((n) => n.id)).toEqual(['ask', 'diagrams']);
+    expect(NAV.some((n) => n.g === 'h')).toBe(false);
+    const { pinia } = setup();
+    wrapper = mount(AppSidebar, { global: { plugins: [pinia] } });
+    const labels = wrapper.findAll('div').filter((n) => n.element.style.textTransform === 'uppercase').map((n) => n.text());
+    expect(labels).not.toContain('History');
+    expect(labels.indexOf('Codebase')).toBe(labels.indexOf('Core Insights') + 1);
+    expect(labels.indexOf('Analyse')).toBe(labels.indexOf('Codebase') + 1);
   });
 
   it('keeps the collapsed rail order and shortcut tooltips aligned', () => {
@@ -45,7 +58,10 @@ describe('Core Insights navigation', () => {
     expect(wrapper.findAll('[data-nav]').map((n) => n.attributes('data-nav'))).toEqual(grouped);
     ids.slice(0, 9).forEach((id, i) => expect(wrapper.get(`[data-nav="${id}"]`).attributes('title')).toContain('⌘' + (i + 1)));
     expect(wrapper.get('[data-nav="ask"]').attributes('title')).toContain('⌘J');
-    ['diagrams', 'file', 'report'].forEach((id) => expect(NAV.find((n) => n.id === id)).toMatchObject({ key: '', hint: '' }));
+    expect(wrapper.get('[data-nav="history"]').attributes('title')).toBe('Commit History  ⌘5');
+    expect(wrapper.get('[data-nav="file"]').attributes('title')).toBe('Files  ⌘6');
+    expect(wrapper.get('[data-nav="quality"]').attributes('title')).toBe('Code Quality  ⌘9');
+    ['deps', 'diagrams', 'report'].forEach((id) => expect(NAV.find((n) => n.id === id)).toMatchObject({ key: '', hint: '' }));
     expect(wrapper.get('[data-nav="codemap"] .mdi-map-outline').exists()).toBe(true);
   });
 
@@ -66,7 +82,7 @@ describe('Core Insights navigation', () => {
   it('lists palette destinations and runs them in the new order', () => {
     const { store } = setup();
     const items = palItems(store).filter((n) => n.label?.startsWith('Go to ') && n.label !== 'Go to Settings');
-    expect(items.map((n) => n.label)).toEqual(['Overview', 'Size & Inventory', 'Hotspots', 'Code Map', 'Architecture', 'Complexity', 'Code Quality', 'Dependencies', 'Commit History', 'Ask the Codebase', 'Diagrams', 'Files', 'Share Report', 'Analysis Pipeline'].map((label) => 'Go to ' + label));
+    expect(items.map((n) => n.label)).toEqual(['Overview', 'Size & Inventory', 'Hotspots', 'Code Map', 'Commit History', 'Files', 'Architecture', 'Complexity', 'Code Quality', 'Dependencies', 'Ask the Codebase', 'Diagrams', 'Share Report', 'Analysis Pipeline'].map((label) => 'Go to ' + label));
     items.forEach((n, i) => { n.run(); expect(store.scr).toBe(ids[i]); });
   });
 });

@@ -6,7 +6,7 @@ Files lets you read any file in the open repository as it was at the analysed co
 
 The screen has three parts: the **Explorer** tree on the left, the read-only code pane in the middle and a tabbed side panel on the right.
 
-Open **Files** from **Understand** in the sidebar. Files has no number shortcut.
+Open **Files** from **Codebase**, the second sidebar group, or press ⌘6 (Ctrl+6 on Windows/Linux).
 
 ## How to read it
 

@@ -93,7 +93,7 @@ describe('NAV: the Analysis Pipeline entry', () => {
     expect(['pipe', 'cogs']).toContain(last.icon);
     expect(NAV[NAV.length - 2].id).toBe('report');
     expect(NAV.slice(0, 9).map((n) => n.key)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9']);
-    expect(NAV.slice(0, 9).map((n) => n.id)).toEqual(['overview', 'inventory', 'hotspots', 'codemap', 'architecture', 'complexity', 'quality', 'deps', 'history']);
+    expect(NAV.slice(0, 9).map((n) => n.id)).toEqual(['overview', 'inventory', 'hotspots', 'codemap', 'history', 'file', 'architecture', 'complexity', 'quality']);
   });
 
   it('navigation history titles the indexing screen "Analysis Pipeline"', () => {

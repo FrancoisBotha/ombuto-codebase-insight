@@ -5,12 +5,13 @@ const screens = new URL('../../../../src/shared/help/screens/', import.meta.url)
 const readHelp = (id) => fs.readFileSync(new URL(`${id}.md`, screens), 'utf8');
 const groups = [
   ['Core Insights', 'Overview, Size & Inventory, Hotspots, Code Map'],
+  ['Codebase', 'Commit History, Files'],
   ['Analyse', 'Architecture, Complexity, Code Quality, Dependencies'],
-  ['History', 'Commit History'],
-  ['Understand', 'Ask the Codebase, Diagrams, Files'],
+  ['Understand', 'Ask the Codebase, Diagrams'],
   ['Share', 'Share Report'],
 ];
-const numbered = ['Overview', 'Size & Inventory', 'Hotspots', 'Code Map', 'Architecture', 'Complexity', 'Code Quality', 'Dependencies', 'Commit History'];
+// CORNAV-003: Codebase (Commit History, Files) follows Core Insights, so Dependencies loses its number.
+const numbered = ['Overview', 'Size & Inventory', 'Hotspots', 'Code Map', 'Commit History', 'Files', 'Architecture', 'Complexity', 'Code Quality'];
 
 describe('sidebar navigation help', () => {
   it('introduces all sidebar groups in their displayed order', () => {
@@ -21,6 +22,8 @@ describe('sidebar navigation help', () => {
     // PIPE-009: no Pipeline group; Analysis Pipeline sits under Repository Settings.
     expect(welcome).not.toContain('Pipeline: Analysis Pipeline');
     expect(welcome).toMatch(/Repository Settings, then Analysis Pipeline/);
+    expect(welcome).not.toMatch(/\bHistory: /);
+    expect(welcome).not.toMatch(/Understand: [^\n]*Files/);
   });
 
   it('locates each Core Insights screen in the first group with its new shortcut', () => {
@@ -32,12 +35,19 @@ describe('sidebar navigation help', () => {
     }
   });
 
-  it('directs Diagrams and Files users to Understand without a number shortcut', () => {
-    for (const id of ['diagrams', 'file']) {
+  it('directs Diagrams users to Understand without a number shortcut', () => {
+    const help = readHelp('diagrams');
+    expect(help).toContain('Understand');
+    expect(help).toContain('no number shortcut');
+    expect(help).not.toMatch(/⌘\s*[1-9]|Ctrl\+\s*[1-9]/);
+  });
+
+  it('locates Commit History and Files in Codebase with their new shortcuts', () => {
+    for (const [id, n] of [['history', 5], ['file', 6]]) {
       const help = readHelp(id);
-      expect(help).toContain('Understand');
-      expect(help).toContain('no number shortcut');
-      expect(help).not.toMatch(/⌘\s*[1-9]|Ctrl\+\s*[1-9]/);
+      expect(help).toContain('**Codebase**');
+      expect(help.match(/⌘[1-9]/g)).toEqual([`⌘${n}`]);
+      expect(help).not.toMatch(/(?:from|in|under) (?:the )?\*\*(?:Understand|History)\*\*/);
     }
   });
 
@@ -48,5 +58,7 @@ describe('sidebar navigation help', () => {
       expect(settings).toContain(`⌘${index + 1} ${label}`);
     }
     expect(settings).toContain('⌘J');
+    expect(settings).toMatch(/Dependencies[^.\n]*no number shortcut/);
+    expect(settings).not.toMatch(/⌘\d Dependencies|History: ⌘/);
   });
 });

@@ -50,10 +50,10 @@ Saved edits apply to the **next request**. Stored answers, explanations, summari
 The **Keyboard** section lists "Go to section ⌘1 – ⌘9". These shortcuts follow the sidebar order (use Ctrl instead of ⌘ on Windows/Linux):
 
 - Core Insights: ⌘1 Overview, ⌘2 Size & Inventory, ⌘3 Hotspots, ⌘4 Code Map.
-- Analyse: ⌘5 Architecture, ⌘6 Complexity, ⌘7 Code Quality, ⌘8 Dependencies.
-- History: ⌘9 Commit History.
+- Codebase: ⌘5 Commit History, ⌘6 Files.
+- Analyse: ⌘7 Architecture, ⌘8 Complexity, ⌘9 Code Quality. Dependencies, the last screen in Analyse, has no number shortcut.
 
-Ask the Codebase keeps ⌘J. Diagrams and Files are in **Understand** and have no number shortcut. Share Report and Analysis Pipeline also have no number shortcut.
+Ask the Codebase keeps ⌘J. Diagrams is in **Understand** and has no number shortcut. Share Report and Analysis Pipeline also have no number shortcut.
 
 ## What to do next
 

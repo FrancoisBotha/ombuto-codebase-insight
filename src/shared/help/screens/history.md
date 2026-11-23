@@ -6,6 +6,8 @@ Commit History shows how the open repository has been worked on. It reads the co
 
 From top to bottom you see a strip of team statistics, a 26-week activity heatmap, insight cards and a git graph of the commits. Select a commit to see its details in the inspector on the right.
 
+Open **Commit History** from **Codebase**, the second sidebar group, or press ⌘5 (Ctrl+5 on Windows/Linux).
+
 ## How to read it
 
 - *Stat strip.* The commit count for the recent window (for example **Commits · 90d**) with the change against the window before it, then **Active Authors**, **Merged PRs · est.**, **Reverts**, **Avg Size** and **Off-Hours**. Merged PRs is an estimate, because git does not record pull requests.
