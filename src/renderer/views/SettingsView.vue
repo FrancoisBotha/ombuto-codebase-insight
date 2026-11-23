@@ -40,12 +40,14 @@ import EmbeddingModelSection from '../components/settings/EmbeddingModelSection.
 import OmButton from '../components/ds/OmButton.vue';
 import OmBadge from '../components/ds/OmBadge.vue';
 import PromptsTab from '../components/settings/PromptsTab.vue';
+import DatabasesTab from '../components/settings/DatabasesTab.vue';
 
 const store = useInsightStore();
 const repoStore = useRepoStore();
 const S = store.state;
-// Settings tabs (PROMPT-002, TOOLS-009); the stab location key picks one, General by default.
-const SETTINGS_TABS = Object.freeze([['general', 'General'], ['prompts', 'Prompts'], ['mcp', 'MCP']]);
+// Settings tabs (PROMPT-002, TOOLS-009, DBTAB-003). stab is a navigation-history
+// location (epic 23), so 'databases' is restored by Back and Forward.
+const SETTINGS_TABS = Object.freeze([['general', 'General'], ['prompts', 'Prompts'], ['mcp', 'MCP'], ['databases', 'Databases']]);
 const settingsTab = computed(() => (SETTINGS_TABS.some(([id]) => id === S.stab) ? S.stab : 'general'));
 
 // --- LLM Provider (epic 10 FR-061, FR-067, FR-098, FR-099; epic 11 FR-068, FR-069) ---
@@ -206,6 +208,7 @@ const st = computed(() => {
       </div>
       <div v-if="settingsTab === 'prompts'" id="settings-panel-prompts" role="tabpanel" aria-labelledby="settings-tab-prompts"><PromptsTab /></div>
       <div v-if="settingsTab === 'mcp'" id="settings-panel-mcp" role="tabpanel" aria-labelledby="settings-tab-mcp"><McpTab /></div>
+      <div v-if="settingsTab === 'databases'" id="settings-panel-databases" role="tabpanel" aria-labelledby="settings-tab-databases"><DatabasesTab /></div>
       <div v-show="settingsTab === 'general'" id="settings-panel-general" role="tabpanel" aria-labelledby="settings-tab-general" style="display:flex;flex-direction:column;gap:28px">
       <div style="display:flex;flex-direction:column;gap:12px">
         <div style="display:flex;flex-direction:column;gap:2px"><span style="font-size:.95rem;font-weight:600;color:var(--om-text-strong)">LLM Provider</span><span style="font-size:.76rem;color:var(--om-text-muted)">Used for summaries, Q&amp;A, tours and explanations. Deterministic analysis never uses an LLM.</span></div>
