@@ -711,6 +711,17 @@
 //   EGRESS_AUDIT_STATUS → { ok: true, running, run }
 //   EGRESS_AUDIT_LATEST → { ok: true, audit } | { ok: false, code, message }: the analysed commit's newest audit
 //   EGRESS_AUDIT_EVENT main → every window: { type: started | progress | done | failed | cancelled | timeout, run }
+//
+// Epic 37 database inventory channels (DBTAB-001; src/main/repo/databaseInventory.js). Read-only: they never
+// open a database for writing, migrate it or create a file (NFR-071).
+//   DATABASES_LIST ({ withStats?: boolean }) → { ok: true, databases, totals: { count, databaseBytes, modelsBytes } }
+//                     | { ok: false, message }. One row per <userData>/repos/<32-hex id> folder, largest first:
+//                     { repoId, name, path, tracked, folderExists, isOpen, isRunning, dataDir, dbPath, sizeBytes,
+//                     statsLoaded, snapshotCount, runCount, lastRunFinishedAt, schemaVersion, extractorVersion,
+//                     state: current | migrates_on_open | rebuilds_on_next_run | unreadable, reason: { kind:
+//                     'schema' | 'extractor', from, to } | null, error }. Without withStats the statistics are
+//                     null (statsLoaded false), so the list never waits on a large file.
+//   DATABASES_STATS (repoId) → { ok: true, database } (one row with its statistics) | { ok: false, message }
 export const IPC = Object.freeze({
   EGRESS_STATS: 'egress:stats',
   EGRESS_DESTINATIONS: 'egress:destinations',
@@ -735,6 +746,8 @@ export const IPC = Object.freeze({
   REPO_OPEN_PATH: 'repo:open-path',
   RECENTS_LIST: 'recents:list',
   RECENTS_REMOVE: 'recents:remove',
+  DATABASES_LIST: 'databases:list',
+  DATABASES_STATS: 'databases:stats',
   RUN_STATUS: 'pipeline:status',
   RUN_ORIGIN: 'pipeline:origin',
   RUN_RAILS_APPS: 'pipeline:rails-apps',

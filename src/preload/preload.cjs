@@ -31,6 +31,8 @@ const IPC = {
   REPO_OPEN_PATH: 'repo:open-path',
   RECENTS_LIST: 'recents:list',
   RECENTS_REMOVE: 'recents:remove',
+  DATABASES_LIST: 'databases:list',
+  DATABASES_STATS: 'databases:stats',
   RUN_STATUS: 'pipeline:status',
   RUN_ORIGIN: 'pipeline:origin',
   RUN_RAILS_APPS: 'pipeline:rails-apps',
@@ -367,6 +369,7 @@ const IPC = {
  *   score: (repoId?: string) => Promise<HealthScore|null>,
  * }} repo
  * @property {{ list: () => Promise<RecentEntry[]>, remove: (repoId: string) => Promise<{ ok: boolean, message?: string, recents: RecentEntry[] }> }} recents
+ * @property {{ list: (options?: { withStats?: boolean }) => Promise<object>, stats: (repoId: string) => Promise<object> }} databases
  * @property {{ status: () => Promise<RunStatus|null>, origin: () => Promise<object|null>, railsApps: () => Promise<object[]|null>, onEvent: (cb: (event: RunEvent) => void) => () => void }} run
  * @property {{
  *   summary: (options?: { largestLimit?: number, folderDepth?: number, folderLimit?: number }) => Promise<object|null>,
@@ -688,6 +691,12 @@ const api = {
   recents: {
     list: () => ipcRenderer.invoke(IPC.RECENTS_LIST),
     remove: (repoId) => ipcRenderer.invoke(IPC.RECENTS_REMOVE, repoId),
+  },
+  // Settings → Databases (epic 37 DBTAB-001): the read-only inventory of <userData>/repos.
+  // list() returns folders and sizes at once; stats(repoId) fills one row's statistics.
+  databases: {
+    list: (options) => ipcRenderer.invoke(IPC.DATABASES_LIST, options && typeof options === 'object' ? { withStats: options.withStats === true } : {}),
+    stats: (repoId) => ipcRenderer.invoke(IPC.DATABASES_STATS, repoId),
   },
   run: {
     status: () => ipcRenderer.invoke(IPC.RUN_STATUS),

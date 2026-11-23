@@ -15,6 +15,7 @@ import { IPC, WORKER_MSG } from '../shared/ipcChannels.js';
 import { checkGit } from '../shared/git/checkGit.js';
 import { configureInsightDb, openInsightDb, removeRepoData } from '../shared/db/insightDb.js';
 import { openRecentsStore } from './repo/recentsStore.js';
+import { listDatabases, databaseStats } from './repo/databaseInventory.js';
 import { openSettingsStore } from './settings/settingsStore.js';
 import { openExclusionsStore } from './settings/exclusionsStore.js';
 import { createExclusionsHandlers } from './settings/exclusionsIpc.js';
@@ -333,6 +334,35 @@ ipcMain.handle(IPC.RECENTS_REMOVE, async (_e, repoId) => {
     return { ok: true, recents: recents.list() };
   } catch (err) {
     return { ok: false, message: `Could not delete the repository data: ${err?.message ?? err}`, recents: recents.list() };
+  }
+});
+
+// --- Settings → Databases: the read-only inventory (epic 37, DBTAB-001) ----------
+
+// Never opens a database for writing, migrates it or creates a file (NFR-071).
+function databaseInventoryContext() {
+  return {
+    userDataPath: app.getPath('userData'),
+    recents: recents?.list() ?? [],
+    isOpen: (repoId) => opener?.current()?.repoId === repoId,
+    isRunning: (repoId) => Boolean(workerManager?.isRunning(repoId)),
+  };
+}
+
+ipcMain.handle(IPC.DATABASES_LIST, async (_e, options) => {
+  try {
+    const withStats = options !== null && typeof options === 'object' && options.withStats === true;
+    return { ok: true, ...(await listDatabases({ ...databaseInventoryContext(), withStats })) };
+  } catch (err) {
+    return { ok: false, message: `Could not list the databases: ${err?.message ?? err}` };
+  }
+});
+
+ipcMain.handle(IPC.DATABASES_STATS, async (_e, repoId) => {
+  try {
+    return { ok: true, database: await databaseStats({ ...databaseInventoryContext(), repoId: requireString(repoId, 'repoId') }) };
+  } catch (err) {
+    return { ok: false, message: `Could not read the database: ${err?.message ?? err}` };
   }
 });
 

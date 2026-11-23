@@ -166,11 +166,24 @@ function createFromDdl(db, ddl, table, indexes = []) {
   for (const ix of indexes) db.exec(ddlStatement(ddl, 'INDEX', ix));
 }
 
-/** Applies MIGRATIONS from `fromVersion` up; false when there is no in-place path. */
-function migrateInPlace(db, fromVersion, ddlPath) {
-  let v = Number(fromVersion);
+/**
+ * Whether a writable open of a database stored at `fromVersion` would migrate
+ * it in place (true) rather than rebuild it. False for the current version,
+ * newer versions and anything that isn't an integer. Used by the read-only
+ * database inventory (DBTAB-001) to say what the next open will do.
+ */
+export function canMigrateInPlace(fromVersion) {
+  const v = Number(fromVersion);
+  if (fromVersion === null || fromVersion === undefined || fromVersion === '') return false;
   if (!Number.isInteger(v) || v >= SCHEMA_VERSION) return false;
   for (let s = v; s < SCHEMA_VERSION; s++) if (typeof MIGRATIONS[s] !== 'function') return false;
+  return true;
+}
+
+/** Applies MIGRATIONS from `fromVersion` up; false when there is no in-place path. */
+function migrateInPlace(db, fromVersion, ddlPath) {
+  if (!canMigrateInPlace(fromVersion)) return false;
+  let v = Number(fromVersion);
   let ddl = null;
   const env = {
     get ddl() {
