@@ -12,6 +12,7 @@ After you open a repository, the top of the sidebar, under the repository name, 
 - **Codebase**: Commit History, Files
 - **Analyse**: Architecture, Complexity, Code Quality, Dependencies
 - **Understand**: Ask the Codebase, Diagrams
+- **Security**: Security, External Service Calls
 - **Share**: Share Report
 
 The first nine screens have number shortcuts. See **Settings** → **Keyboard** for the mapping.

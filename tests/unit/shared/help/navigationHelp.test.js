@@ -8,6 +8,8 @@ const groups = [
   ['Codebase', 'Commit History, Files'],
   ['Analyse', 'Architecture, Complexity, Code Quality, Dependencies'],
   ['Understand', 'Ask the Codebase, Diagrams'],
+  // EGRS-005: the Security group, after Understand and before Share.
+  ['Security', 'Security, External Service Calls'],
   ['Share', 'Share Report'],
 ];
 // CORNAV-003: Codebase (Commit History, Files) follows Core Insights, so Dependencies loses its number.

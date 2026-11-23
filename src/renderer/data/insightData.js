@@ -1492,6 +1492,42 @@ export const fetchSecurityFinding = (id) =>
 export const fetchFileSecurityLines = (filePath) =>
   typeof filePath === 'string' && filePath !== '' ? securityCall('fileLines', filePath) : Promise.resolve(null);
 
+// --- External service calls: read-only IPC (epic 35 FR-197) --------------------
+// The External Service Calls screen (stat strip, destinations, detail, Packages
+// and Declared tabs), from the EGRS-004 egress:* queries. Phone-home flags come
+// computed by main with the repo's expected-services allowlist applied. Each
+// call resolves to null when the bridge is absent or the query fails.
+
+async function egressCall(name, ...args) {
+  const fn = bridge()?.egress?.[name];
+  if (typeof fn !== 'function') return null;
+  try {
+    return (await fn(...args)) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** { destinations, callSites, phoneHomeFlags, telemetrySdks, dynamicCount, lastAudit }, or null. */
+export const fetchEgressStats = () => egressCall('stats');
+
+/** Every destination at the analysed commit, with its flag and reasons, or null. */
+export const fetchEgressDestinations = () => egressCall('destinations');
+
+/**
+ * One destination with its call sites, evidence, reaching entry points and
+ * identity reads, or null (also for an empty key).
+ * @param {string} key  the destination key
+ */
+export const fetchEgressDestination = (key) =>
+  typeof key === 'string' && key !== '' ? egressCall('destination', key) : Promise.resolve(null);
+
+/** Network-capable lockfile packages with a used / installed-but-unseen state, or null. */
+export const fetchEgressPackages = () => egressCall('packages');
+
+/** Declared services: infrastructure, CSP entries and endpoint-like env names, or null. */
+export const fetchEgressDeclared = () => egressCall('declared');
+
 // --- Flow reach: read-only IPC (epic 27 FR-167 to FR-169) ----------------------
 // The file view's Flows panel, the Hotspots Flow reach column and the entry
 // point list. Tests are counted apart from production entry points; weak and

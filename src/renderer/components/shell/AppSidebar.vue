@@ -52,6 +52,8 @@ const groups = computed(() => [
   { label: 'Codebase', pad: '12px 16px 4px', items: nav.value.filter((n) => n.g === 'b') },
   { label: 'Analyse', pad: '12px 16px 4px', items: nav.value.filter((n) => n.g === 'a') },
   { label: 'Understand', pad: '12px 16px 4px', items: nav.value.filter((n) => n.g === 'u') },
+  // EGRS-005 (epic 35): Security (epic 29's Security screen and External Service Calls).
+  { label: 'Security', pad: '12px 16px 4px', items: nav.value.filter((n) => n.g === 'x') },
   { label: 'Share', pad: '12px 16px 4px', items: nav.value.filter((n) => n.g === 's') },
 ]);
 // PIPE-009: Analysis Pipeline (NAV group 'r') is not a sidebar group; it sits in

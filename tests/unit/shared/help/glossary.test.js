@@ -77,8 +77,8 @@ describe('metrics.json (NFR-041 coverage)', () => {
     expect(validateGlossary(metrics, ctx)).toEqual([]);
   });
 
-  it('knows the 18 screens (epic 21 plus Code Map, Repository Settings and Security), including every sidebar screen', () => {
-    expect(SCREEN_IDS).toHaveLength(18);
+  it('knows the 19 screens (epic 21 plus Code Map, Repository Settings, Security and External Service Calls), including every sidebar screen', () => {
+    expect(SCREEN_IDS).toHaveLength(19);
     for (const n of NAV) expect(SCREEN_IDS).toContain(n.id);
     for (const s of ['welcome', 'indexing', 'settings', 'repo-settings']) expect(SCREEN_IDS).toContain(s);
   });

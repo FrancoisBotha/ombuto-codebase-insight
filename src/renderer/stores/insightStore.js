@@ -62,6 +62,10 @@ const LATE_KEYS = [
   // Not from the prototype: the Security screen's filters { severity, confidence,
   // cwe, language, rule, suppressed } and the open finding id (epic 29 FR-176).
   'secF', 'secSel',
+  // Not from the prototype: the External Service Calls screen's selected
+  // destination key, its tab and its filters { capability, runsWhen, flagged }
+  // (epic 35 FR-197, EGRS-005).
+  'egSel', 'egTab', 'egF',
 ];
 
 // The prototype's dev-only "Tweaks" props. In dev builds they can be set with

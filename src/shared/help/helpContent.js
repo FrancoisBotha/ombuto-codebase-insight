@@ -46,6 +46,7 @@ export const SCREEN_TITLES = Object.freeze({
   quality: 'Code Quality',
   deps: 'Dependencies',
   security: 'Security',
+  external: 'External Service Calls',
   hotspots: 'Hotspots',
   history: 'Commit History',
   ask: 'Ask the Codebase',
