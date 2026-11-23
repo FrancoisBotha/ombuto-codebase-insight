@@ -108,22 +108,24 @@ describe('Repository Settings → Ignored Paths (EXCL-009)', () => {
 
   // REPSET-007: Appearance moved from the top to the bottom.
   // SECF-008: Suppressions sits between Entry points and Appearance.
-  it('cards come in order ANALYSIS, IGNORED PATHS, RISKS, ENTRY POINTS, SUPPRESSIONS, APPEARANCE', async () => {
+  // EGRS-006: Expected external services sits between Suppressions and Appearance.
+  it('cards come in order ANALYSIS, IGNORED PATHS, RISKS, ENTRY POINTS, SUPPRESSIONS, EXPECTED EXTERNAL SERVICES, APPEARANCE', async () => {
     window.insight = makeBridge();
     const w = await mountPanel();
     const sections = w.findAll('[data-repo-settings-section]');
-    expect(sections.map((s) => s.attributes('data-repo-settings-section'))).toEqual(['analysis', 'ignored', 'risks', 'entry-points', 'suppressions', 'appearance']);
+    expect(sections.map((s) => s.attributes('data-repo-settings-section'))).toEqual(['analysis', 'ignored', 'risks', 'entry-points', 'suppressions', 'expected-services', 'appearance']);
     // Each card's first line is its heading, shown uppercase (CSS text-transform).
     const headings = sections.map((s) => s.find('[data-repo-settings-heading], [data-entry-points] > div > *'));
     // (The ENTRY POINTS heading is a MetricTip; its tooltip text follows the label.)
-    expect(headings.map((h) => h.text().trim().toUpperCase().replace(/^(ENTRY POINTS).*$/s, '$1'))).toEqual(['ANALYSIS', 'IGNORED PATHS', 'RISKS', 'ENTRY POINTS', 'SUPPRESSIONS', 'APPEARANCE']);
+    expect(headings.map((h) => h.text().trim().toUpperCase().replace(/^(ENTRY POINTS).*$/s, '$1'))).toEqual(['ANALYSIS', 'IGNORED PATHS', 'RISKS', 'ENTRY POINTS', 'SUPPRESSIONS', 'EXPECTED EXTERNAL SERVICES', 'APPEARANCE']);
     for (const h of headings) expect(h.attributes('style')).toContain('text-transform: uppercase');
     // The moved cards keep their content.
     expect(sections[1].find('[data-ignored-input]').exists()).toBe(true);
     expect(sections[2].find('[data-ownership-risks]').exists()).toBe(true);
     expect(sections[3].find('[data-entry-points]').exists()).toBe(true);
     expect(sections[4].find('[data-security-suppressions]').exists()).toBe(true);
-    expect(sections[5].find('[data-repo-title-bar-color]').exists()).toBe(true);
+    expect(sections[5].find('[data-expected-services]').exists()).toBe(true);
+    expect(sections[6].find('[data-repo-title-bar-color]').exists()).toBe(true);
   });
 
   it('Appearance is the last card, after Entry points (REPSET-007)', async () => {

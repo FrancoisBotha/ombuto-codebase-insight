@@ -14,14 +14,21 @@
 //   destination and service label, capability chips, sites, when-it-runs
 //   badges, confidence and flags. Clicking a row opens the detail panel: call
 //   sites with snippets and Open in Files, the evidence, the entry points that
-//   reach it, identity reads, flag reasons, and the Mark as expected and
-//   Explain placeholders.
+//   reach it, identity reads, flag reasons, Mark as expected and the Explain
+//   placeholder.
+// - Expected services (EGRS-006, epic 35 §3): Mark as expected adds the host,
+//   or the env var name for a "from X" destination, to the repo's allowlist
+//   (expectedServicesStore, shared with the Repository Settings card). Expected
+//   rows and an expected destination's panel offer Unmark, which removes the
+//   entries that match it. Main applies the allowlist at query time, so every
+//   saved change just re-runs the egress:* queries: no re-analysis.
 // Location state (navHistory.js): egSel (the open destination), egTab (the
 // tab) and egF (the filters).
 import { computed, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
 import { useHelpStore } from '../stores/helpStore.js';
+import { useExpectedServicesStore } from '../stores/expectedServicesStore.js';
 import OmBadge from '../components/ds/OmBadge.vue';
 import {
   fetchEgressStats, fetchEgressDestinations, fetchEgressDestination, fetchEgressPackages, fetchEgressDeclared, fetchFileContent,
@@ -29,12 +36,13 @@ import {
 import {
   EGRESS_COLUMNS, EGRESS_TABS, EGRESS_FILTERS, LOWER_BOUND_NOTE,
   destinationRow, groupDestinations, filterDestinations, filterOptions, statStrip, siteRow, identityText,
-  packageRows, declaredGroups, normaliseTab, capabilityLabel,
+  packageRows, declaredGroups, normaliseTab, capabilityLabel, expectedEntryFor, matchingEntries,
 } from '../lib/egressModel.js';
 
 const store = useInsightStore();
 const repo = useRepoStore();
 const help = useHelpStore();
+const expected = useExpectedServicesStore();
 const S = store.state;
 
 // --- data ----------------------------------------------------------------------
@@ -57,9 +65,9 @@ async function load() {
   loaded.value = true;
 }
 
-onMounted(load);
+onMounted(() => { load(); expected.load(); });
 // Re-read when another repository opens or a run finishes.
-watch(() => [repo.repo?.repoId, repo.run?.status], () => load());
+watch(() => [repo.repo?.repoId, repo.run?.status], () => { load(); expected.load(); });
 
 const unavailable = computed(() => loaded.value && !stats.value);
 const strip = computed(() => statStrip(stats.value));
@@ -131,6 +139,35 @@ const D = computed(() => {
   };
 });
 const closeDetail = () => store.setState({ egSel: null });
+
+// --- expected services: mark, un-mark (EGRS-006) ----------------------------------
+
+const markError = ref(null);
+// A saved change here or in Repository Settings: flags are recomputed by the next query.
+watch(() => expected.version, () => { load(); loadDetail(S.egSel); });
+watch(() => S.egSel, () => { markError.value = null; });
+const markEntry = computed(() => (detail.value ? expectedEntryFor(detail.value) : null));
+const markTitle = computed(() => {
+  const e = markEntry.value;
+  if (!e) return 'A dynamic destination cannot be marked as expected';
+  return `Add ${e.kind === 'env' ? 'the environment variable ' : ''}${e.value} to this repository's expected services`;
+});
+async function markExpected() {
+  const entry = markEntry.value;
+  if (!entry || expected.saving) return;
+  markError.value = await expected.add(entry);
+}
+/** Removes every allowlist entry that makes `d` (a raw destination) expected. */
+async function unmark(d) {
+  if (!d || expected.saving) return;
+  const found = matchingEntries(d, expected.entries);
+  const own = expectedEntryFor(d);
+  const targets = found.length ? found : own ? [own] : [];
+  let message = null;
+  for (const e of targets) message = (await expected.remove({ kind: e.kind, value: e.value })) || message;
+  markError.value = message;
+}
+const unmarkRow = (r) => unmark(list.value.find((d) => d.destinationKey === r.key));
 const openInFiles = (x) => store.openFileAt(x.path, x.line, x.line);
 
 // --- Packages, Declared ----------------------------------------------------------
@@ -226,6 +263,7 @@ const SECTION_LABEL = { flagged: 'Possible phoning home', rest: 'Other destinati
                   <span style="display:flex;align-items:center;gap:4px;flex-wrap:wrap">
                     <span v-if="r.flagged" data-test="eg-flag-icon" class="mdi mdi-alert-outline" style="color:var(--om-warning);font-size:.9rem" title="Possible phoning home"></span>
                     <span v-for="x in r.reasons" :key="x" data-test="eg-reason" :style="reasonChip">{{ x }}</span>
+                    <button v-if="r.expected" data-test="eg-unmark" type="button" class="om-ghost-icon" :disabled="expected.saving" title="Unmark as expected: flag this destination again if it phones home" @click.stop="unmarkRow(r)" @keydown.enter.stop style="font-size:.66rem;color:var(--om-text-muted);padding:0 4px"><span class="mdi mdi-close-circle-outline"></span> Unmark</button>
                   </span>
                 </div>
               </template>
@@ -257,9 +295,14 @@ const SECTION_LABEL = { flagged: 'Possible phoning home', rest: 'Other destinati
           </div>
 
           <div data-part="actions" style="display:flex;gap:8px">
-            <button data-test="eg-mark-expected" class="om-btn om-btn--secondary" disabled title="Coming soon: mark this destination as an expected service" style="font-size:.72rem;padding:4px 10px;opacity:.6;cursor:default"><span class="mdi mdi-check-circle-outline"></span>Mark as expected</button>
+            <button v-if="D.expected" data-test="eg-unmark" class="om-btn om-btn--secondary" :disabled="expected.saving" title="Remove this destination from the expected services; its flags come back" @click="unmark(detail)" style="font-size:.72rem;padding:4px 10px"><span class="mdi mdi-close-circle-outline"></span>Unmark as expected</button>
+            <button v-else data-test="eg-mark-expected" class="om-btn om-btn--secondary" :disabled="!markEntry || expected.saving"
+              :title="markTitle"
+              @click="markExpected" :style="{ fontSize: '.72rem', padding: '4px 10px', opacity: markEntry ? 1 : 0.6, cursor: markEntry ? 'pointer' : 'default' }"><span class="mdi mdi-check-circle-outline"></span>Mark as expected</button>
             <button data-test="eg-explain" class="om-btn om-btn--secondary" disabled title="Coming soon: AI explains what this call sends and when" style="font-size:.72rem;padding:4px 10px;opacity:.6;cursor:default"><span class="mdi mdi-creation-outline"></span>Explain</button>
           </div>
+
+          <div v-if="markError" data-test="eg-mark-error" style="font-size:.68rem;color:var(--om-danger)">{{ markError }}</div>
 
           <div data-part="evidence" style="display:flex;flex-direction:column;gap:6px">
             <div :style="label">Evidence</div>

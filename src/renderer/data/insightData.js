@@ -1737,3 +1737,26 @@ export const fetchLatestCodemap = () => aiCall('codemap', 'latest', [], failure)
 export const fetchCodemapStale = () => aiCall('codemap', 'stale', [], failure);
 /** CODEMAP_EVENT subscription; returns the unsubscribe. */
 export const onCodemapEvent = (callback) => bridge()?.codemap?.onEvent?.(callback) ?? (() => {});
+
+// --- Expected external services: the per-repo allowlist (epic 35 §3, EGRS-006) --
+// Entries are { kind: 'host' | 'env', value }. Main validates and saves them
+// (EGRS-004); add and remove resolve to { ok, entries } or { ok: false, message }.
+
+/** The open repo's expected services, or null (no bridge, no repository). */
+export const fetchEgressAllowlist = () => egressCall('allowlist');
+
+async function egressMutate(name, entry) {
+  const fn = bridge()?.egress?.[name];
+  if (typeof fn !== 'function') return { ok: false, message: NO_BRIDGE };
+  try {
+    return (await fn(entry)) ?? { ok: false, message: 'Could not save the expected services.' };
+  } catch (e) {
+    return { ok: false, message: e?.message || 'Could not save the expected services.' };
+  }
+}
+
+/** Adds { kind, value } to the open repo's expected services. */
+export const addExpectedService = (entry) => egressMutate('addExpected', entry);
+
+/** Removes { kind, value } from the open repo's expected services. */
+export const removeExpectedService = (entry) => egressMutate('removeExpected', entry);

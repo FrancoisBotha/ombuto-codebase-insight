@@ -260,3 +260,55 @@ export function declaredGroups(declared) {
     })),
   })).filter((g) => g.rows.length);
 }
+
+// --- expected services (EGRS-006, epic 35 §3) ------------------------------------
+// Entries are { kind: 'host' | 'env', value }, saved by main's per-repo
+// allowlist store (EGRS-004), which validates again. Flags are computed at
+// query time, so a change shows on the next egress:* query without a re-run.
+
+const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const HOST_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+const IPV4 = /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/;
+const IPV6 = /^\[?[0-9a-f]*:[0-9a-f:.]*\]?$/;
+export const EXPECTED_INPUT_ERROR =
+  'Enter a host such as api.github.com, a pattern such as *.amazonaws.com, or an environment variable name such as API_URL.';
+
+/**
+ * Reads what the user typed in the Expected external services card. An
+ * identifier with an underscore or a capital letter is an environment variable
+ * name; anything else is a host or *.domain pattern (lower-cased).
+ * @returns {{ok: true, entry: {kind: 'host'|'env', value: string}} | {ok: false, message: string}}
+ */
+export function parseExpectedInput(text) {
+  const raw = String(text ?? '').trim();
+  if (!raw) return { ok: false, message: EXPECTED_INPUT_ERROR };
+  if (ENV_NAME.test(raw) && /[A-Z_]/.test(raw)) return { ok: true, entry: { kind: 'env', value: raw } };
+  const value = raw.toLowerCase().replace(/\.$/, '');
+  const wild = value.startsWith('*.');
+  const host = wild ? value.slice(2) : value;
+  const ip = IPV4.test(host) || (host.includes(':') && IPV6.test(host));
+  const ok = host && host.length <= 253 && (ip ? !wild : host.split('.').every((l) => HOST_LABEL.test(l)));
+  return ok ? { ok: true, entry: { kind: 'host', value } } : { ok: false, message: EXPECTED_INPUT_ERROR };
+}
+
+/** The allowlist entry "Mark as expected" adds: the host, the env var name for "from X", or null (dynamic). */
+export function expectedEntryFor(d) {
+  const key = String(d?.destinationKey ?? d?.key ?? '');
+  if (key === 'dynamic') return null;
+  if (key.startsWith('from ')) {
+    const name = d.envNames?.[0] || key.slice(5);
+    return name ? { kind: 'env', value: name } : null;
+  }
+  const host = String(d?.host || key).toLowerCase().replace(/\.$/, '');
+  return host ? { kind: 'host', value: host } : null;
+}
+
+/** The entries that make a destination expected (main's isExpectedDestination rule). */
+export function matchingEntries(d, entries) {
+  const host = d?.host ? String(d.host).toLowerCase().replace(/\.$/, '') : null;
+  const envNames = Array.isArray(d?.envNames) ? d.envNames : [];
+  return (Array.isArray(entries) ? entries : []).filter((e) => e?.kind === 'env' ? envNames.includes(e.value)
+    : e?.kind === 'host' && host && (String(e.value).startsWith('*.')
+      ? host.endsWith(e.value.slice(1)) && host.length > e.value.length - 1
+      : host === e.value));
+}

@@ -28,7 +28,9 @@ The list is a lower bound. URLs built at runtime, reflection, native code and ca
 - Use the capability, when it runs and flagged filters to narrow the list.
 - Click a row to open its details: the call sites with their code, the evidence for the destination, the entry points that reach it, identity reads and the flag reasons.
 - Click **Open in Files** to open a call site's file at its line.
-- **Mark as expected** and **Explain** are coming in a later update. The **Audit** tab will hold the phone-home audit.
+- Click **Mark as expected** on a destination the code is meant to call. Its host, or the environment variable name for a "from" destination, is added to this repository's expected services. The row moves into the **Expected** section and its flags clear at once, without re-analysis. Click **Unmark** on an expected row to flag it again.
+- Manage the expected services, including patterns such as `*.amazonaws.com`, in the **Expected external services** card in Repository Settings.
+- **Explain** is coming in a later update. The **Audit** tab will hold the phone-home audit.
 - After changing the code, click **Re-analyse** to update the list.
 
 ## Common questions

@@ -211,7 +211,7 @@ describe('External Service Calls: detail panel', () => {
     expect(d.findAll('[data-test="eg-detail-reason"]').map((c) => c.text())).toEqual(['start-up', 'telemetry', 'identity reads']);
     const mark = d.get('[data-test="eg-mark-expected"]');
     const explain = d.get('[data-test="eg-explain"]');
-    expect(mark.attributes('disabled')).toBeDefined();
+    expect(mark.attributes('disabled')).toBeUndefined(); // enabled by EGRS-006
     expect(explain.attributes('disabled')).toBeDefined();
     await site.get('[data-test="eg-site-open"]').trigger('click');
     expect(store.scr).toBe('file');

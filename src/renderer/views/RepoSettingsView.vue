@@ -30,6 +30,9 @@
 // Suppressions (epic 29 FR-177, SECF-008): the repo's security suppression
 // rules, a rule id and an optional path glob; a change offers "Re-analyse
 // now" the same way (components/settings/SecuritySuppressionsSection.vue).
+// Expected external services (epic 35 §3, EGRS-006): the repo's allowlist of
+// host patterns and environment variable names, after Suppressions; changes
+// apply at once (components/settings/ExpectedServicesSection.vue).
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
@@ -41,6 +44,7 @@ import { languageSegments } from '../lib/overviewModel.js';
 import OmButton from '../components/ds/OmButton.vue';
 import EntryPointsSection from '../components/settings/EntryPointsSection.vue';
 import SecuritySuppressionsSection from '../components/settings/SecuritySuppressionsSection.vue';
+import ExpectedServicesSection from '../components/settings/ExpectedServicesSection.vue';
 import TitleBarSwatches from '../components/settings/TitleBarSwatches.vue';
 import AnalysisOptions from '../components/settings/AnalysisOptions.vue';
 
@@ -334,6 +338,10 @@ const HEADING_STYLE = 'font-size:.66rem;font-weight:600;text-transform:uppercase
         <!-- Suppressions: the repo's security suppression rules (SECF-008, epic 29 FR-177), a card with its SUPPRESSIONS heading. -->
         <div data-repo-settings-section="suppressions">
           <SecuritySuppressionsSection @reanalyse="reanalyse" />
+        </div>
+        <!-- Expected external services: the repo's allowlist for the External Service Calls screen (EGRS-006, epic 35 §3). -->
+        <div data-repo-settings-section="expected-services">
+          <ExpectedServicesSection />
         </div>
         <!-- Appearance: the per-repo title bar colour (REPSET-004), last since REPSET-007. The column's 12px gap spaces it from Suppressions. -->
         <div data-repo-settings-section="appearance">
