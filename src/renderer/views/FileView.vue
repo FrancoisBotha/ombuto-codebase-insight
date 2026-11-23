@@ -22,6 +22,13 @@
 // Files at a finding's line from the Secrets tab) shows a finding panel with
 // the rule and the masked preview only; the code pane itself still shows the
 // file as committed. Files without findings get no secret gutter.
+// Security findings (epic 29 FR-176, SECF-012) come from security:fileLines: a
+// shield marker in its own gutter beside the secret markers, coloured by the
+// line's worst severity. Clicking a marker (or opening Files at a finding's
+// lines, from Security or Overview's risks) opens a finding panel with title,
+// severity, confidence, the evidence ladder, CWE / OWASP and fix (from
+// security:finding) and "Open in Security". Files without findings get no
+// security gutter (lib/securityGutterModel.js).
 // The Summary tab shows the AI summary of the file's module (epic 12 FR-080)
 // with provider, model, commit and date and Regenerate, or a Generate action
 // when the module has none (components/ModuleSummaryBlock.vue).
@@ -58,7 +65,7 @@ import ExternalLinkDialog from '../components/ExternalLinkDialog.vue';
 import OriginNote from '../components/OriginNote.vue';
 import {
   fetchFileTree, fetchFileContent, fetchFileMetrics, fetchFileHistory, fetchHistoryStatus, fetchBlameStrip, fetchFileDependencies, fetchFileSecretLines,
-  getExclusions, setExclusions, createPathMatcher, openExternalLink,
+  fetchFileSecurityLines, fetchSecurityFinding, getExclusions, setExclusions, createPathMatcher, openExternalLink,
 } from '../data/insightData.js';
 import { linkTarget, repoFileSet } from '../lib/markdownLinks.js';
 import { fileDependencyView } from '../lib/structureModel.js';
@@ -68,6 +75,9 @@ import { lineHeatFn, DEFAULT_HEAT_THRESHOLDS } from '../lib/complexityHeat.js';
 import { BLAME_AGE_BUCKETS, blameLineFn, blameStripNote } from '../lib/ownershipModel.js';
 import { SEV } from '../lib/constants.js';
 import { secretLineFn, secretPanelView } from '../lib/secretGutterModel.js';
+import {
+  securityLineFn, securityPanelView, SECURITY_SEVERITY, SECURITY_MARKER_ICON, SECURITY_SCREEN, SECURITY_SEL_KEY,
+} from '../lib/securityGutterModel.js';
 import { functionAtLine, callGraphScope } from '../lib/callGraphEntryModel.js';
 
 const NOT_YET = 'Not analysed yet';
@@ -140,6 +150,13 @@ const secretHover = ref(null);
 const secretPick = ref(null);
 /** fhl key whose opened-line finding panel was closed. */
 const secretDismissed = ref(null);
+/** security:fileLines answer for the open file's security gutter. */
+const securityAnswer = ref(null);
+/** Security marker line clicked (sticky), and the fhl key whose opened-lines panel was closed. */
+const securityPick = ref(null);
+const securityDismissed = ref(null);
+/** security:finding answers by finding id for the open file (null = failed). */
+const securityDetails = ref({});
 const loading = ref(false);
 /** files:history answer for the History tab, and history:status beside it. */
 const history = ref(null);
@@ -157,11 +174,13 @@ watch(
     const s = ++seq;
     secretHover.value = null;
     secretPick.value = null;
-    if (!fp) { file.value = null; metrics.value = null; blameStrip.value = null; deps.value = null; secretAnswer.value = null; loading.value = false; return; }
+    securityPick.value = null;
+    securityDetails.value = {};
+    if (!fp) { file.value = null; metrics.value = null; blameStrip.value = null; deps.value = null; secretAnswer.value = null; securityAnswer.value = null; loading.value = false; return; }
     loading.value = true;
-    const [res, m, b, d, sl] = await Promise.all([
+    const [res, m, b, d, sl, sec] = await Promise.all([
       fetchFileContent(fp), fetchFileMetrics(fp), fetchBlameStrip(fp).catch(() => null), fetchFileDependencies(fp),
-      fetchFileSecretLines(fp).catch(() => null),
+      fetchFileSecretLines(fp).catch(() => null), fetchFileSecurityLines(fp).catch(() => null),
     ]);
     if (s !== seq) return;
     file.value = res;
@@ -169,6 +188,7 @@ watch(
     blameStrip.value = b;
     deps.value = d;
     secretAnswer.value = sl;
+    securityAnswer.value = sec;
     loading.value = false;
   },
   { immediate: true },
@@ -233,6 +253,46 @@ const secretPanel = computed(() => {
 const onSecretHover = (line) => { secretHover.value = line; };
 const onSecretSelect = (line) => { secretPick.value = secretPick.value === line ? null : line; };
 const closeSecretPanel = () => { secretPick.value = null; secretHover.value = null; secretDismissed.value = hl.value.key; };
+
+/** Security gutter (SECF-012): (lineNo) => { severity, fg, tip, findings } for the open file, null without findings. */
+const security = computed(() => securityLineFn(securityAnswer.value, S.fsel));
+const securityLegend = ['critical', 'high', 'medium', 'low'].map((k) => ({ label: SECURITY_SEVERITY[k].label, fg: SECURITY_SEVERITY[k].fg }));
+/** The marked line whose panel shows: the clicked marker, else the line of a finding Files was opened at. */
+const securityLine = computed(() => {
+  const fn = security.value;
+  if (!fn) return null;
+  if (securityPick.value != null) return fn(securityPick.value) ? securityPick.value : null;
+  const h = hl.value;
+  if (!h.a || h.key === securityDismissed.value) return null;
+  const mark = fn(h.a);
+  return mark && mark.findings.some((f) => (f.startLine ?? f.line) === h.a && (f.endLine ?? f.line) === h.b) ? h.a : null;
+});
+const securityPanel = computed(() => {
+  const line = securityLine.value;
+  return line ? securityPanelView(security.value(line), line, securityDetails.value) : null;
+});
+// Load the detail (evidence, fix, CWE / OWASP) of each finding in the open panel once.
+watch(
+  () => (securityPanel.value ? securityPanel.value.findings.map((f) => f.id).join(',') : ''),
+  async (ids) => {
+    if (!ids) return;
+    const fp = S.fsel;
+    const want = ids.split(',').map(Number).filter((id) => !Object.prototype.hasOwnProperty.call(securityDetails.value, id));
+    if (!want.length) return;
+    const got = await Promise.all(want.map((id) => fetchSecurityFinding(id).catch(() => null)));
+    if (S.fsel !== fp) return;
+    securityDetails.value = { ...securityDetails.value, ...Object.fromEntries(want.map((id, i) => [id, got[i] ?? null])) };
+  },
+  { immediate: true },
+);
+const onSecuritySelect = (line) => {
+  const open = securityLine.value === line;
+  securityPick.value = null;
+  if (open) securityDismissed.value = hl.value.key;
+  else securityPick.value = line;
+};
+const closeSecurityPanel = () => { securityPick.value = null; securityDismissed.value = hl.value.key; };
+const openInSecurity = (id) => store.go(SECURITY_SCREEN, { [SECURITY_SEL_KEY]: id });
 
 const fl = computed(() => {
   const fp = S.fsel || '';
@@ -511,6 +571,7 @@ const collapseAll = () => store.setState({ topen: Object.fromEntries(allDirs(tre
             <span data-test="heat-legend" style="display:flex;align-items:center;gap:5px"><span style="width:12px;height:6px;border-radius:1px;background:#b8553c"></span>Complexity per line</span>
             <span data-test="blame-legend" style="display:flex;align-items:center;gap:5px">Blame age <span v-for="b in blameLegend.swatches" :key="b.color" data-test="blame-swatch" :title="b.tip" :style="{ width: '6px', height: '10px', background: b.color }"></span> new → old<template v-if="blameLegend.note"> · <span :title="blameLegend.note === '—' ? 'No blame for this file (binary, generated, empty, or blame failed)' : undefined">{{ blameLegend.note }}</span></template></span>
             <span v-if="secrets" data-test="secret-legend" style="display:flex;align-items:center;gap:5px">Secret <span v-for="t in secretLegend" :key="t.label" :title="t.label" :style="{ display: 'flex', alignItems: 'center', gap: '2px', color: t.fg }"><span :class="'mdi ' + t.icon"></span></span></span>
+            <span v-if="security" data-test="security-legend" style="display:flex;align-items:center;gap:5px">Security <span v-for="t in securityLegend" :key="t.label" :title="t.label" :style="{ display: 'flex', alignItems: 'center', color: t.fg }"><span :class="'mdi ' + SECURITY_MARKER_ICON"></span></span></span>
             </template>
             <div v-if="md.show" data-test="fl-fview" role="group" aria-label="Markdown view" style="margin-left:auto;flex-shrink:0;display:flex;gap:2px;padding:1px;border-radius:5px;background:var(--om-inset);border:1px solid var(--om-border)">
               <button v-for="m in md.modes" :key="m.id" :data-test="'fl-fview-' + m.id" :aria-pressed="String(m.on)" :title="m.tip" @click="m.pick" :style="{ display: 'flex', alignItems: 'center', gap: '4px', border: 'none', fontFamily: 'inherit', fontSize: '.64rem', fontWeight: 500, padding: '2px 8px', borderRadius: '4px', cursor: 'pointer', background: m.bg, color: m.fg, whiteSpace: 'nowrap' }"><span :class="'mdi ' + m.icon"></span>{{ m.label }}</button>
@@ -527,8 +588,38 @@ const collapseAll = () => store.setState({ topen: Object.fromEntries(allDirs(tre
           </div>
           <div v-else style="flex:1;min-height:0;display:flex;flex-direction:column;font-family:var(--font-mono);font-size:.74rem;line-height:1.7">
             <div style="flex:1;min-height:0;position:relative">
-              <CodeView variant="file" :code="fl.code" :start="1" :language="fl.lang" :heat="heat" :blame="blame" :secrets="secrets" :hl-a="hl.a" :hl-b="hl.b" :hl-key="hl.key" @secret-hover="onSecretHover" @secret-select="onSecretSelect" @cursor-line="onCursorLine" />
-              <div v-if="secretPanel" data-test="secret-panel" :data-line="secretPanel.line" style="position:absolute;top:8px;right:16px;z-index:5;width:320px;max-width:calc(100% - 32px);display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:6px;background:var(--om-dialog);border:1px solid var(--om-border);box-shadow:0 4px 20px rgba(0,0,0,.5);font-family:var(--font-sans)">
+              <CodeView variant="file" :code="fl.code" :start="1" :language="fl.lang" :heat="heat" :blame="blame" :secrets="secrets" :security="security" :hl-a="hl.a" :hl-b="hl.b" :hl-key="hl.key" @secret-hover="onSecretHover" @secret-select="onSecretSelect" @security-select="onSecuritySelect" @cursor-line="onCursorLine" />
+              <div v-if="secretPanel || securityPanel" style="position:absolute;top:8px;right:16px;z-index:5;width:340px;max-width:calc(100% - 32px);max-height:calc(100% - 16px);overflow:auto;display:flex;flex-direction:column;gap:8px;font-family:var(--font-sans)">
+              <div v-if="securityPanel" data-test="security-panel" :data-line="securityPanel.line" style="display:flex;flex-direction:column;gap:10px;padding:10px 12px;border-radius:6px;background:var(--om-dialog);border:1px solid var(--om-border);box-shadow:0 4px 20px rgba(0,0,0,.5)">
+                <div style="display:flex;align-items:center;gap:8px">
+                  <span style="flex:1;font-size:.62rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Security · line {{ securityPanel.line }}</span>
+                  <button data-test="security-panel-close" class="om-ghost-icon" title="Close" @click="closeSecurityPanel" style="padding:1px;font-size:.85rem;color:var(--om-text-muted)"><span class="mdi mdi-close"></span></button>
+                </div>
+                <div v-for="f in securityPanel.findings" :key="f.key" data-test="security-finding" :data-id="f.id" style="display:flex;flex-direction:column;gap:6px">
+                  <span style="font-size:.78rem;font-weight:500;color:var(--om-text-strong);line-height:1.4">{{ f.title }}</span>
+                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                    <OmBadge kind="flag" :tone="f.tone">{{ f.severityLabel }}</OmBadge>
+                    <span data-test="security-confidence" style="font-size:.68rem;color:var(--om-text-value)">{{ f.confidenceLabel }}</span>
+                    <span style="font-family:var(--font-mono);font-size:.62rem;color:var(--om-text-muted)">{{ f.lines }}</span>
+                  </div>
+                  <span v-if="f.loading" style="font-size:.68rem;color:var(--om-text-muted)">Loading finding…</span>
+                  <span v-else-if="f.unavailable" style="font-size:.68rem;color:var(--om-text-muted)">Finding detail unavailable.</span>
+                  <template v-else>
+                    <span v-if="f.message" style="font-size:.7rem;color:var(--om-text-value);line-height:1.5">{{ f.message }}</span>
+                    <div v-if="f.evidence.length" data-test="security-evidence" style="display:flex;flex-direction:column;gap:2px">
+                      <span style="font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Evidence</span>
+                      <span v-for="e in f.evidence" :key="e" style="font-size:.68rem;color:var(--om-text-value);line-height:1.5">· {{ e }}</span>
+                    </div>
+                    <span v-if="f.cwe || f.owasp" style="font-family:var(--font-mono);font-size:.62rem;color:var(--om-text-muted)">{{ [f.cwe, f.owasp].filter(Boolean).join(' · ') }}</span>
+                    <div v-if="f.fix" data-test="security-fix" style="display:flex;flex-direction:column;gap:2px">
+                      <span style="font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Fix</span>
+                      <span style="font-size:.7rem;color:var(--om-text-value);line-height:1.5">{{ f.fix }}</span>
+                    </div>
+                  </template>
+                  <button data-test="security-panel-open" class="om-btn om-btn--secondary" title="Show this finding on the Security screen" @click="openInSecurity(f.id)" style="align-self:flex-start"><span class="mdi mdi-shield-search"></span>Open in Security</button>
+                </div>
+              </div>
+              <div v-if="secretPanel" data-test="secret-panel" :data-line="secretPanel.line" style="display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:6px;background:var(--om-dialog);border:1px solid var(--om-border);box-shadow:0 4px 20px rgba(0,0,0,.5)">
                 <div style="display:flex;align-items:center;gap:8px">
                   <span style="flex:1;font-size:.62rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Secret · line {{ secretPanel.line }}</span>
                   <button data-test="secret-panel-close" class="om-ghost-icon" title="Close" @click="closeSecretPanel" style="padding:1px;font-size:.85rem;color:var(--om-text-muted)"><span class="mdi mdi-close"></span></button>
@@ -537,6 +628,7 @@ const collapseAll = () => store.setState({ topen: Object.fromEntries(allDirs(tre
                   <div style="display:flex;align-items:center;gap:8px"><OmBadge kind="flag" :tone="f.tone">{{ f.label }}</OmBadge><span style="font-size:.76rem;color:var(--om-text-strong)">{{ f.rule }}</span></div>
                   <code style="font-family:var(--font-mono);font-size:.7rem;color:var(--om-text-value);background:var(--om-inset);border-radius:3px;padding:3px 6px;word-break:break-all">{{ f.preview }}</code>
                 </div>
+              </div>
               </div>
             </div>
           </div>

@@ -5,7 +5,8 @@
 //  - variant "file": line numbers + per-line complexity heat bar + blame-age strip,
 //                    plus the same range highlight for a function's lines (FR-017)
 //                    and, when the file has any, a secret-finding marker gutter
-//                    (epic 9 FR-059). The document itself is never masked.
+//                    (epic 9 FR-059), and beside it a security-finding marker
+//                    gutter (epic 29, SECF-012). The document itself is never masked.
 // Token colours follow the prototype's tokenizer (keywords blue, types yellow,
 // strings green, numbers orange, comments muted). See docs/Architecture/prototype-port.md.
 import { onMounted, onBeforeUnmount, ref, watch } from 'vue';
@@ -15,6 +16,7 @@ import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { tags as t } from '@lezer/highlight';
 import { languageExtension } from '../lib/codeLanguage.js';
 import { heatBarStyle } from '../lib/complexityHeat.js';
+import { SECURITY_MARKER_ICON } from '../lib/securityGutterModel.js';
 
 const props = defineProps({
   code: { type: String, default: '' },
@@ -31,15 +33,18 @@ const props = defineProps({
   blame: { type: Function, default: null },
   /** (lineNo) => { tone, fg, tip } | null for the secret-finding gutter (variant "file", lib/secretGutterModel.js secretLineFn); null = no gutter. */
   secrets: { type: Function, default: null },
+  /** (lineNo) => { severity, fg, tip } | null for the security-finding gutter (variant "file", lib/securityGutterModel.js securityLineFn); null = no gutter. */
+  security: { type: Function, default: null },
   /** raw_blob.language id (see lib/codeLanguage.js); unknown ids render as plain text. */
   language: { type: String, default: 'typescript' },
 });
 
 /**
  * secret-hover: line number under the pointer, or null on leave. secret-select: the clicked marker's line.
+ * security-select: the clicked security marker's line (SECF-012).
  * cursor-line: the line (document numbering) the cursor moved to, by click or keyboard (CALLG-009).
  */
-const emit = defineEmits(['secret-hover', 'secret-select', 'cursor-line']);
+const emit = defineEmits(['secret-hover', 'secret-select', 'security-select', 'cursor-line']);
 
 const host = ref(null);
 let view = null;
@@ -113,6 +118,24 @@ class SecretMarker extends GutterMarker {
   }
 }
 
+// Security-finding marker (SECF-012): a shield in its own gutter beside the
+// secret markers, coloured by the line's worst severity; a click reports the
+// line so the caller can open its finding panel.
+class SecurityMarker extends GutterMarker {
+  constructor(mark, line) { super(); this.mark = mark; this.line = line; }
+  eq(o) { return o.line === this.line && o.mark.severity === this.mark.severity && o.mark.tip === this.mark.tip; }
+  toDOM() {
+    const el = document.createElement('span');
+    el.className = 'cv-security-mark mdi ' + SECURITY_MARKER_ICON;
+    el.dataset.severity = this.mark.severity;
+    el.dataset.line = String(this.line);
+    el.style.color = this.mark.fg;
+    el.title = this.mark.tip;
+    el.addEventListener('click', (e) => { e.stopPropagation(); emit('security-select', this.line); });
+    return el;
+  }
+}
+
 function lineNo(view, pos) {
   return view.state.doc.lineAt(pos).number + props.start - 1;
 }
@@ -161,6 +184,9 @@ const theme = (variant) =>
     '.cm-gutter.cv-secret': { width: '16px' },
     '.cv-secret .cm-gutterElement': { display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0' },
     '.cv-secret-mark': { fontSize: '.78rem', lineHeight: '1', cursor: 'pointer' },
+    '.cm-gutter.cv-security': { width: '16px' },
+    '.cv-security .cm-gutterElement': { display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0' },
+    '.cv-security-mark': { fontSize: '.78rem', lineHeight: '1', cursor: 'pointer' },
     '.cm-gutter.cv-age': { width: '4px', marginRight: '12px' },
     '.cv-age .cm-gutterElement': { padding: '0' },
     '.cv-age-bar': { display: 'block', width: '4px', height: '100%' },
@@ -182,6 +208,16 @@ function extensions() {
           const n = lineNo(v, line.from);
           const mark = props.secrets(n);
           return mark ? new SecretMarker(mark, n) : null;
+        },
+      })]
+      : []),
+    ...(props.variant === 'file' && props.security
+      ? [gutter({
+        class: 'cv-security',
+        lineMarker: (v, line) => {
+          const n = lineNo(v, line.from);
+          const mark = props.security(n);
+          return mark ? new SecurityMarker(mark, n) : null;
         },
       })]
       : []),
@@ -224,7 +260,7 @@ function mount() {
 }
 
 onMounted(mount);
-watch(() => [props.code, props.start, props.hlA, props.hlB, props.hlKey, props.heat, props.blame, props.secrets, props.variant, props.language], mount);
+watch(() => [props.code, props.start, props.hlA, props.hlB, props.hlKey, props.heat, props.blame, props.secrets, props.security, props.variant, props.language], mount);
 onBeforeUnmount(() => view?.destroy());
 </script>
 

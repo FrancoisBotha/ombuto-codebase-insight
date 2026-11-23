@@ -12,8 +12,8 @@ Open **Files** from **Codebase**, the second sidebar group, or press ⌘6 (Ctrl+
 
 - **Explorer.** The folder tree of the analysed files, with the file count at the bottom. Binary and generated files are shown in a muted colour.
 - **Header.** The file's folder and name, then its lines, language and size. A **CYCLE** badge means the file's module is part of an import cycle.
-- *Code pane gutters.* **Complexity per line** colours each line by the complexity of the function it is in, warmer for more complex. The warning and critical levels follow the thresholds chosen on the Complexity screen. **Blame age** colours each line by when it was last changed, from new to old. If a file has secret findings, a **Secret** marker appears on each finding line.
-- *Markdown files.* A **Formatted** / **Raw** switch sits in the code pane's legend bar. Markdown files open in **Formatted**, which shows the document with headings, lists, tables, code blocks and links. **Raw** shows the source with line numbers. Complexity heat, blame age, secret markers and go to line (⌘G) work only in **Raw**, so **Formatted** hides their legends. Your last choice carries to the next Markdown file you open, and Back and Forward restore it. Opening a file at a line, for example from a TODO or a secret finding, always shows **Raw** so the lines can be highlighted. Formatted Markdown loads nothing: images show as a placeholder with their alt text and source, and raw HTML shows as plain text.
+- *Code pane gutters.* **Complexity per line** colours each line by the complexity of the function it is in, warmer for more complex. The warning and critical levels follow the thresholds chosen on the Complexity screen. **Blame age** colours each line by when it was last changed, from new to old. If a file has secret findings, a **Secret** marker appears on each finding line. If it has security findings, a shield-shaped **Security** marker appears in its own column next to the secret markers, on the first line of each finding. Its colour shows the worst severity on that line: red for critical, orange for high, yellow for medium and blue for low. Suppressed findings get no marker.
+- *Markdown files.* A **Formatted** / **Raw** switch sits in the code pane's legend bar. Markdown files open in **Formatted**, which shows the document with headings, lists, tables, code blocks and links. **Raw** shows the source with line numbers. Complexity heat, blame age, secret and security markers and go to line (⌘G) work only in **Raw**, so **Formatted** hides their legends. Your last choice carries to the next Markdown file you open, and Back and Forward restore it. Opening a file at a line, for example from a TODO, a secret finding or a security finding, always shows **Raw** so the lines can be highlighted. Formatted Markdown loads nothing: images show as a placeholder with their alt text and source, and raw HTML shows as plain text.
 - **Metrics tab.** The **LOC**, **Functions**, **Complexity** and **Max CC** tiles, then one row per function with **Function**, **Lines**, **Cyclomatic** and **Cog** (cognitive complexity). **MI**, **Halstead**, **Ret** and **Cov** are not measured yet and show "—".
 - **History tab.** **Commits per Month** bars, then the commits that touched the file with hash, author, date and lines changed. A commit made under an older name shows that name.
 - **Dependencies tab.** **Imports** lists the repository files this file imports. **Imported By** lists the files that import it. A **CYCLE** badge marks entries whose module is in an import cycle.
@@ -34,6 +34,7 @@ Open **Files** from **Codebase**, the second sidebar group, or press ⌘6 (Ctrl+
 - To add entry points Insight does not detect, open **Repository Settings** and add a file or path#symbol under **Entry points**, then click **Re-analyse now**.
 - On the **Summary** tab, click **Generate** to write a module summary with the active AI provider, or **Regenerate** to replace one.
 - Hover or click a **Secret** marker to see the rule and a masked preview of the finding.
+- Click a **Security** marker to open its finding panel: the title, severity, confidence, the evidence behind the confidence (for example "A request source is in the same function" or "Reached by 4 production entry points"), the CWE and OWASP ids and the suggested fix. Click **Open in Security** to see the finding on the Security screen. Click the marker again, or the close icon, to close the panel. When you open a file from a security finding, Files scrolls to and highlights the finding's lines and opens its panel.
 - Hover a folder and click the **Exclude from analysis** icon, or right-click the folder, to leave it out of future analyses. Then click **Re-analyse now** in the message that appears.
 
 ## Common questions
@@ -61,3 +62,7 @@ Flow reach is a lower bound. Insight follows the calls and imports it can resolv
 ### Does the code pane hide secrets?
 
 No. The code pane shows the file as committed. Only the finding panel masks the secret value.
+
+### Does a file without Security markers have no weaknesses?
+
+No. The security scan is heuristic: it matches known risky patterns and can miss real problems. No markers means no known pattern matched, not that the file is secure. Findings you have suppressed are also not marked.
