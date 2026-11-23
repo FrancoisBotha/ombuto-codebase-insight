@@ -77,8 +77,8 @@ describe('metrics.json (NFR-041 coverage)', () => {
     expect(validateGlossary(metrics, ctx)).toEqual([]);
   });
 
-  it('knows the 17 screens (epic 21 plus Code Map and Repository Settings), including every sidebar screen', () => {
-    expect(SCREEN_IDS).toHaveLength(17);
+  it('knows the 18 screens (epic 21 plus Code Map, Repository Settings and Security), including every sidebar screen', () => {
+    expect(SCREEN_IDS).toHaveLength(18);
     for (const n of NAV) expect(SCREEN_IDS).toContain(n.id);
     for (const s of ['welcome', 'indexing', 'settings', 'repo-settings']) expect(SCREEN_IDS).toContain(s);
   });
@@ -95,8 +95,12 @@ describe('metrics.json (NFR-041 coverage)', () => {
     }
   });
 
+  it('has the Security screen entries confidence, evidence and cwe (SECF-011)', () => {
+    for (const id of ['confidence', 'evidence', 'cwe']) expect(entry(id).screens).toContain('security');
+  });
+
   it('lists every metric-bearing screen at least once', () => {
-    for (const s of ['overview', 'inventory', 'architecture', 'complexity', 'quality', 'deps', 'hotspots', 'history', 'diagrams', 'file', 'report', 'welcome']) {
+    for (const s of ['overview', 'inventory', 'architecture', 'complexity', 'quality', 'deps', 'hotspots', 'history', 'diagrams', 'file', 'report', 'welcome', 'security']) {
       expect(metricsForScreen(s).length, s).toBeGreaterThan(0);
     }
   });

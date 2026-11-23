@@ -956,5 +956,56 @@
     "direction": "neutral",
     "thresholds": [],
     "screens": ["settings"]
+  },
+  {
+    "id": "security_findings",
+    "name": "Security findings",
+    "short": "Likely security weaknesses in the code at this commit, by severity. Suppressed findings are not counted here.",
+    "long": "Each finding is a match of a bundled per-language security rule (SQL, command or code injection, unsafe deserialisation, path traversal, XSS, SSRF, weak crypto, insecure randomness, disabled TLS checks, XXE, open redirects). Severity comes from the rule. The scan is heuristic: no findings does not prove the code is safe.",
+    "computedFrom": ["src/shared/security/matcher.js", "src/worker/transform/securityFindings.js", "src/main/queries/securityQueries.js", "metric_security_finding.severity"],
+    "direction": "higher_worse",
+    "thresholds": [],
+    "screens": ["security"]
+  },
+  {
+    "id": "confidence",
+    "name": "Confidence",
+    "short": "How much evidence backs a security finding: low (a pattern-only signal), medium (a non-literal argument) or high (a request source or reach from entry points).",
+    "long": "Low: the pattern matched with no other evidence, or the argument is a literal the rule still reports. Medium: the sink's argument is not a literal, or is built by interpolation or concatenation. High: the argument is a request source in the same function, or production entry points reach the enclosing function through calls. A sanitiser on the path lowers the confidence one step. Findings are listed high confidence first.",
+    "computedFrom": ["src/worker/transform/securityFindings.js", "metric_security_finding.confidence"],
+    "formula": "pattern or literal → low; non-literal or interpolated → medium; request source, or non-literal reached from a production entry point → high; sanitiser → one step lower",
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["security"]
+  },
+  {
+    "id": "evidence",
+    "name": "Evidence",
+    "short": "Why a finding was reported: the kinds of evidence the analysis found, such as a request source or reach by entry points.",
+    "long": "The evidence kinds are pattern (a match only), literal, nonliteral, interpolated, source (a request object such as req.query or request.args in the same function), reach (production entry points reach the function) and sanitiser (a sanitiser lowers the confidence). Reach counts the production entry points (routes, CLIs, jobs) whose call or import paths reach the finding.",
+    "computedFrom": ["src/worker/transform/securityFindings.js", "metric_security_finding.evidence", "metric_security_finding.entry_points_reached"],
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["security"]
+  },
+  {
+    "id": "cwe",
+    "name": "CWE",
+    "short": "The MITRE Common Weakness Enumeration id of the weakness, for example CWE-89 (SQL injection).",
+    "long": "Every security rule names one or more CWE ids and an OWASP Top 10 (2021) category, for example A03 Injection. Use them to look up the weakness class and its standard fixes.",
+    "computedFrom": ["src/shared/security/catalogue.js", "metric_security_finding.cwe", "metric_security_finding.owasp"],
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["security"]
+  },
+  {
+    "id": "security_suppressed",
+    "name": "Suppressed",
+    "short": "Security findings hidden by an insight-ignore comment or a repo rule. Show them with the Suppressed filter.",
+    "long": "A finding is suppressed inline by an insight-ignore: <rule-id> comment on its line or the line above, or by a repo rule (a rule id and an optional path glob) in Repository Settings → Suppressions. Suppressed findings are kept and counted, with their reason, but left out of the other counts.",
+    "computedFrom": ["src/shared/security/suppressionRules.js", "metric_security_finding.suppressed", "metric_security_finding.suppression"],
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["security"]
   }
 ]

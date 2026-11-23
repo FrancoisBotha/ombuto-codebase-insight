@@ -60,6 +60,7 @@ describe('LOCATION_KEYS', () => {
     expect(LOCATION_KEYS.history).toEqual(expect.arrayContaining(['gsel', 'gfocus']));
     expect(LOCATION_KEYS.complexity).toEqual(expect.arrayContaining(['cxSel', 'cxF']));
     expect(LOCATION_KEYS.quality).toEqual(expect.arrayContaining(['qtab']));
+    expect(LOCATION_KEYS.security).toEqual(expect.arrayContaining(['secSel', 'secF']));
   });
 
   it('never includes one-shot or transient keys', () => {

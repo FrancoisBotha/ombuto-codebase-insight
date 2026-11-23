@@ -59,6 +59,9 @@ const LATE_KEYS = [
   // 'formatted' or 'raw' (epic 28 FR-172). Unset means Formatted. Session
   // only: the last choice carries to the next Markdown file opened.
   'fview',
+  // Not from the prototype: the Security screen's filters { severity, confidence,
+  // cwe, language, rule, suppressed } and the open finding id (epic 29 FR-176).
+  'secF', 'secSel',
 ];
 
 // The prototype's dev-only "Tweaks" props. In dev builds they can be set with

@@ -30,6 +30,7 @@ import ArchitectureView from './views/ArchitectureView.vue';
 import ComplexityView from './views/ComplexityView.vue';
 import QualityView from './views/QualityView.vue';
 import DepsView from './views/DepsView.vue';
+import SecurityView from './views/SecurityView.vue';
 import HotspotsView from './views/HotspotsView.vue';
 import HistoryView from './views/HistoryView.vue';
 import AskView from './views/AskView.vue';
@@ -50,7 +51,7 @@ const onOpenHelp = (e) => help.openAt(e?.detail?.metricId);
 
 const VIEWS = {
   welcome: WelcomeView, indexing: IndexingView, overview: OverviewView, inventory: InventoryView,
-  architecture: ArchitectureView, complexity: ComplexityView, quality: QualityView, deps: DepsView,
+  architecture: ArchitectureView, complexity: ComplexityView, quality: QualityView, deps: DepsView, security: SecurityView,
   hotspots: HotspotsView, history: HistoryView, ask: AskView, diagrams: DiagramsView, codemap: CodeMapView,
   file: FileView, report: ReportView, settings: SettingsView, 'repo-settings': RepoSettingsView,
 };

@@ -9,8 +9,8 @@ import { palItems } from '../../../src/renderer/lib/palette.js';
 import { useInsightStore } from '../../../src/renderer/stores/insightStore.js';
 
 // CORNAV-003: the Codebase group (g 'b': Commit History, Files) follows Core Insights.
-const ids = ['overview', 'inventory', 'hotspots', 'codemap', 'history', 'file', 'architecture', 'complexity', 'quality', 'deps', 'ask', 'diagrams', 'report', 'indexing'];
-const groups = ['c', 'c', 'c', 'c', 'b', 'b', 'a', 'a', 'a', 'a', 'u', 'u', 's', 'r'];
+const ids = ['overview', 'inventory', 'hotspots', 'codemap', 'history', 'file', 'architecture', 'complexity', 'quality', 'deps', 'security', 'ask', 'diagrams', 'report', 'indexing'];
+const groups = ['c', 'c', 'c', 'c', 'b', 'b', 'a', 'a', 'a', 'a', 'a', 'u', 'u', 's', 'r'];
 // PIPE-009: Analysis Pipeline (g 'r') renders in the Repository block, only with a repo open.
 const grouped = ids.slice(0, -1);
 let wrapper;
@@ -61,8 +61,9 @@ describe('Core Insights navigation', () => {
     expect(wrapper.get('[data-nav="history"]').attributes('title')).toBe('Commit History  ⌘5');
     expect(wrapper.get('[data-nav="file"]').attributes('title')).toBe('Files  ⌘6');
     expect(wrapper.get('[data-nav="quality"]').attributes('title')).toBe('Code Quality  ⌘9');
-    ['deps', 'diagrams', 'report'].forEach((id) => expect(NAV.find((n) => n.id === id)).toMatchObject({ key: '', hint: '' }));
+    ['deps', 'security', 'diagrams', 'report'].forEach((id) => expect(NAV.find((n) => n.id === id)).toMatchObject({ key: '', hint: '' }));
     expect(wrapper.get('[data-nav="codemap"] .mdi-map-outline').exists()).toBe(true);
+    expect(wrapper.get('[data-nav="security"] .mdi-shield-alert-outline').exists()).toBe(true);
   });
 
   it('opens the nine ordered screens with Command numbers and retains Command J', async () => {
@@ -82,7 +83,7 @@ describe('Core Insights navigation', () => {
   it('lists palette destinations and runs them in the new order', () => {
     const { store } = setup();
     const items = palItems(store).filter((n) => n.label?.startsWith('Go to ') && n.label !== 'Go to Settings');
-    expect(items.map((n) => n.label)).toEqual(['Overview', 'Size & Inventory', 'Hotspots', 'Code Map', 'Commit History', 'Files', 'Architecture', 'Complexity', 'Code Quality', 'Dependencies', 'Ask the Codebase', 'Diagrams', 'Share Report', 'Analysis Pipeline'].map((label) => 'Go to ' + label));
+    expect(items.map((n) => n.label)).toEqual(['Overview', 'Size & Inventory', 'Hotspots', 'Code Map', 'Commit History', 'Files', 'Architecture', 'Complexity', 'Code Quality', 'Dependencies', 'Security', 'Ask the Codebase', 'Diagrams', 'Share Report', 'Analysis Pipeline'].map((label) => 'Go to ' + label));
     items.forEach((n, i) => { n.run(); expect(store.scr).toBe(ids[i]); });
   });
 });
