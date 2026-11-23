@@ -208,6 +208,13 @@ export const cancelAsk = (requestId) => aiCall('ask', 'cancel', [requestId], fal
 /** FR-064: previous answers for the open repo, newest first ([] when unavailable). */
 export const fetchAskHistory = (options) => aiCall('ask', 'history', options === undefined ? [] : [options], []);
 
+/**
+ * FR-203 (epic 36 TOOLS-008): whether the active provider and model take tool calls, for the
+ * Investigate with tools switch: { supported, reason }. Unknown (no bridge, a failed call) reads unsupported.
+ */
+export const fetchInvestigateSupport = () =>
+  aiCall('ask', 'investigateSupport', [], (err) => ({ supported: false, reason: err?.message ?? 'Investigate with tools is not available here.' }));
+
 /** FR-063 / FR-065: subscribe to Ask events for this window; returns an unsubscribe function. */
 export const onAskEvent = (callback) => bridge()?.ask?.onEvent?.(callback) ?? (() => {});
 

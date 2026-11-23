@@ -30,6 +30,10 @@ const STEP_LABELS = Object.freeze({
   validating: 'Checking citations against the indexed lines',
   retrying: 'No citation checked out — asking again with a correction',
   storing: 'Saving the answer',
+  // Investigate with tools (epic 36 TOOLS-008): the Investigate graph's node steps.
+  checking: 'Checking the question',
+  calling_tools: 'Running the tools',
+  limit_reached: 'Limit reached: answering with what it has',
 });
 
 const FALLBACK_NOTICE = "Semantic search isn't available. Searching by words (Lexical) instead.";
@@ -241,7 +245,9 @@ export const answerMessage = (over = {}) => ({
   filesRead: null, linesRead: null, provider: null, model: null, guardLogId: null, fromHistory: false,
   // Epic 16: the retrieval mode used, the retrieved snippets (fresh answers), the lexical-fallback
   // notice (FR-102) and, for "Ask again with…" (FR-104), the message id of the answer it re-runs.
-  retrievalMode: 'lexical', snippets: [], fallback: null, againOf: null, ...over,
+  retrievalMode: 'lexical', snippets: [], fallback: null, againOf: null,
+  // Epic 36 (TOOLS-008): 'investigate' answers carry their tool steps and [step:N] citations.
+  mode: 'ask', toolSteps: [], stepCitations: [], turn: 1, ...over,
 });
 
 /** The AI eyebrow's provider and model: "On-device" · "Qwen2.5-Coder 3B" (the model id when the registry doesn't know it). */
@@ -269,6 +275,7 @@ export function historyToMessages(history) {
       status: 'done', question: a.question ?? '', text: a.answerMd ?? '', citations: a.citations ?? [], provider: a.provider, model: a.model,
       answerId: a.id, guardLogId: a.guardLogId ?? null, fromHistory: true,
       retrievalMode: RETRIEVAL_MODES.includes(a.retrievalMode) ? a.retrievalMode : 'lexical',
+      mode: a.mode === 'investigate' ? 'investigate' : 'ask', toolSteps: Array.isArray(a.steps) ? a.steps : [],
     }),
   ]);
 }

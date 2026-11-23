@@ -172,6 +172,7 @@ const IPC = {
   SETTINGS_RETRIEVAL_MODE_SET: 'settings:retrieval-mode:set',
   ASK_RETRIEVAL_MODES: 'ask:retrieval-modes',
   ASK_AGAIN: 'ask:again',
+  ASK_INVESTIGATE_SUPPORT: 'ask:investigate-support',
   DIAGRAMS_LIST: 'diagrams:list',
   DIAGRAMS_GET: 'diagrams:get',
   DIAGRAMS_EXPORT: 'diagrams:export',
@@ -554,7 +555,8 @@ const IPC = {
  *                             estimatedPromptTokens: number, estimatedOutputTokens: number }>,
  * }} moduleSummaries  Module summaries (epic 12 FR-079, FR-080)
  * @property {{
- *   start: (request: { question: string, scope?: { path: string, mode?: 'restrict'|'boost' }, retrievalMode?: RetrievalMode })
+ *   start: (request: { question: string, scope?: { path: string, mode?: 'restrict'|'boost' }, retrievalMode?: RetrievalMode,
+ *                      investigate?: boolean })
  *     => Promise<{ ok: true, requestId: string, retrievalMode: RetrievalMode } | { ok: false, code: string, message: string }>,
  *   cancel: (requestId: string) => Promise<boolean>,
  *   history: (options?: { limit?: number }) => Promise<object[]|null>,
@@ -562,6 +564,7 @@ const IPC = {
  *   retrievalModes: () => Promise<RetrievalModes>,
  *   again: (request: { answerId: number, retrievalMode: RetrievalMode })
  *     => Promise<{ ok: true, requestId: string, retrievalMode: RetrievalMode, sourceAnswerId: number } | { ok: false, code: string, message: string }>,
+ *   investigateSupport: () => Promise<{ supported: boolean, reason: string|null }>,
  * }} ask  Ask the Codebase (epic 10 FR-063, FR-064; retrieval modes epic 16 FR-104); events go to the window that started the Ask
  */
 /**
@@ -943,6 +946,9 @@ const api = {
     // in another mode as a new answer (events on onEvent).
     retrievalModes: () => ipcRenderer.invoke(IPC.ASK_RETRIEVAL_MODES),
     again: (request) => ipcRenderer.invoke(IPC.ASK_AGAIN, request),
+    // Investigate with tools (epic 36 FR-203): whether the active provider takes
+    // tool calls, with the reason when not. start takes investigate: true.
+    investigateSupport: () => ipcRenderer.invoke(IPC.ASK_INVESTIGATE_SUPPORT),
   },
   // In-app help (epic 21 HELP-007): a plain screen descriptor in, the screen
   // summary main builds from the query modules out (NFR-042).

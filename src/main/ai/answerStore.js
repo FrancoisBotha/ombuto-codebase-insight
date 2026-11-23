@@ -100,15 +100,25 @@ function withCitations(db, answers) {
     `SELECT ordinal, path, blob_sha AS blobSha, start_line AS startLine, end_line AS endLine, is_valid AS isValid, leg
      FROM ai_citation WHERE answer_id = ? ORDER BY ordinal`,
   );
-  return answers.map((a) => ({
-    ...a,
-    citations: citationsStmt.all(a.id).map((c) => ({ ...c, isValid: c.isValid === 1 })),
-  }));
+  return answers.map((a) => {
+    const out = { ...a, citations: citationsStmt.all(a.id).map((c) => ({ ...c, isValid: c.isValid === 1 })) };
+    // An investigate answer reloads with its steps (TOOLS-008), for Ask's Steps list.
+    if (a.mode === 'investigate') out.steps = listToolCalls(db, a.id).map((t) => ({ ...t, label: toolStepLabel(t) }));
+    return out;
+  });
+}
+
+/** "Step 2 · list_chokepoints · 14 rows", as the Investigate graph labels its steps. */
+function toolStepLabel({ seq, tool, status, rows }) {
+  const what = status === 'ok' ? `${rows ?? 0} ${rows === 1 ? 'row' : 'rows'}` : status;
+  return `Step ${seq} · ${tool} · ${what}`;
 }
 
 /**
  * The Ask history for the repo (the database is per repo), newest first,
  * each answer with its citations in order (each with its retrieval leg).
+ * Investigate answers also carry their steps (listToolCalls, each with its
+ * "Step N · tool · rows" label).
  *
  * @param {import('better-sqlite3').Database} db
  * @param {{commitSha?: string, limit?: number}} [opts]  commitSha: only answers about that commit

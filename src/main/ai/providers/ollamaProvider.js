@@ -44,6 +44,14 @@ export const OLLAMA_TEST_STATUS = Object.freeze({
  */
 export const OLLAMA_CONTEXT_SIZE = 4096;
 
+/**
+ * The context a chat with tools runs with (Investigate, epic 36 TOOLS-008).
+ * The Insight tool definitions alone are about 3,300 tokens, so at 4,096 Ollama
+ * silently cut the start of the prompt (the system prompt) once a tool result
+ * arrived. Only requests that carry tools use it; plain chats keep 4,096.
+ */
+export const OLLAMA_TOOLS_CONTEXT_SIZE = 16384;
+
 /** How long test() and listModels() wait for /api/tags before giving up. */
 export const DEFAULT_TAGS_TIMEOUT_MS = 5000;
 
@@ -363,7 +371,7 @@ export function createOllamaProvider({
         }
 
         const options = {
-          num_ctx: OLLAMA_CONTEXT_SIZE,
+          num_ctx: withTools ? OLLAMA_TOOLS_CONTEXT_SIZE : OLLAMA_CONTEXT_SIZE,
           ...(Number.isFinite(maxTokens) ? { num_predict: maxTokens } : {}),
           ...(Number.isFinite(temperature) ? { temperature } : {}),
         };

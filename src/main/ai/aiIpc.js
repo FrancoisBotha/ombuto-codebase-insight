@@ -57,6 +57,16 @@
 //   falls back to Lexical itself when it can't search by meaning. askAgain
 //   re-runs a stored answer's question in another mode as a new answer.
 //   MODELS_LIST also lists the embedding models with their download state.
+// - Investigate with tools (epic 36 TOOLS-008, FR-202, FR-203): ASK_START with
+//   investigate: true runs the Investigate graph (./investigateGraph.js) instead
+//   of the Ask graph, with the registry as main scopes it and the tools'
+//   read-only connection context (injected investigateTools(repo)). The answer
+//   and its steps are stored on the Ask's writable connection by the graph; the
+//   done result's steps get their stored result rows (readToolCalls), for the
+//   Steps list's result table. A remote provider is the guarded wrapper, so
+//   every tool result passes its guard node. investigateSupport() answers the
+//   active provider's supportsTools() (the guarded send path's for a remote or
+//   CLI provider), or the reason it can't answer yet, without sending anything.
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { IPC } from '../../shared/ipcChannels.js';
@@ -64,7 +74,7 @@ import { findModel, modelFilename } from '../models/modelRegistry.js';
 import { MODEL_STATE } from '../models/modelStore.js';
 import { PROVIDER_BADGES, PROVIDER_IDS, REMOTE_OLLAMA_BADGE } from './providers/provider.js';
 import { isCliProviderId } from './providers/cli/cliTemplates.js';
-import { OLLAMA_TEST_STATUS, validateOllamaEndpoint } from './providers/ollamaProvider.js';
+import { OLLAMA_TEST_STATUS, OLLAMA_TOOLS_CONTEXT_SIZE, validateOllamaEndpoint } from './providers/ollamaProvider.js';
 import {
   ACTIVE_PROVIDERS,
   DIRECT_ACTIVE_PROVIDER,
@@ -74,8 +84,10 @@ import {
 } from '../settings/providerSettingsStore.js';
 import { KEY_PROVIDERS } from '../settings/apiKeyStore.js';
 import { runAsk as defaultRunAsk } from './askGraph.js';
+import { runInvestigate as defaultRunInvestigate } from './investigateGraph.js';
+import { listToolCalls } from './answerStore.js';
 import { NODE_STEPS } from './askNodes/context.js';
-import { createSnippetBudgeter, DEFAULT_SNIPPET_BUDGET } from './snippetBudget.js';
+import { createSnippetBudgeter, DEFAULT_SNIPPET_BUDGET, sizeSnippetBudget } from './snippetBudget.js';
 import { RETRIEVAL_MODES, isRetrievalMode } from './semanticRetrieval.js';
 
 /** The default snippet budget in prompt tokens (NFR-028, revised by ASK-001); the per-Ask budget never exceeds it. */
@@ -156,6 +168,12 @@ function redact(text, hidden) {
  * @param {(repo: object) => import('better-sqlite3').Database} deps.openAskDb  a writable insight.db; closed after each Ask
  * @param {(options: {limit?: number}) => object[] | null} deps.readHistory      the open repo's answers, newest first
  * @param {typeof defaultRunAsk} [deps.runAsk]
+ * @param {typeof defaultRunInvestigate} [deps.runInvestigate]  the Investigate graph (TOOLS-008)
+ * @param {(repo: object) => ({tools: {listTools: Function, callTool: Function}, toolsCtx: object}) | null} [deps.investigateTools]
+ *        the registry scoped by Settings > AI tool access and callTool's ctx (the tools' read-only connection,
+ *        never the Ask's writer); without it Investigate is unavailable
+ * @param {(db: import('better-sqlite3').Database, answerId: number) => object[]} [deps.readToolCalls]
+ *        a stored answer's steps with their results (default answerStore.listToolCalls)
  * @param {(provider: object, ask: {question: string}) => number | Promise<number>} [deps.tokenBudget]
  *        the snippet budget for an Ask, sized to the provider's context and prompt throughput (ASK-011)
  * @param {() => string} [deps.newRequestId]
@@ -189,6 +207,9 @@ export function createAiHandlers({
   openAskDb,
   readHistory,
   runAsk = defaultRunAsk,
+  runInvestigate = defaultRunInvestigate,
+  investigateTools = null,
+  readToolCalls = listToolCalls,
   tokenBudget = createSnippetBudgeter(),
   newRequestId = () => `ask-${crypto.randomUUID()}`,
   defer = (fn) => setImmediate(fn),
@@ -654,7 +675,11 @@ export function createAiHandlers({
     if (mode !== undefined && mode !== null && !isRetrievalMode(mode)) {
       return fail('bad_request', `The retrieval mode must be one of ${RETRIEVAL_MODES.join(', ')}.`);
     }
-    return { ok: true, question, scope, retrievalMode: mode ?? null };
+    const investigate = request.investigate;
+    if (investigate !== undefined && investigate !== null && typeof investigate !== 'boolean') {
+      return fail('bad_request', '"Investigate with tools" must be true or false.');
+    }
+    return { ok: true, question, scope, retrievalMode: mode ?? null, investigate: investigate === true };
   }
 
   const remoteActive = () => {
@@ -804,19 +829,82 @@ export function createAiHandlers({
   }
 
   /** Starts an Ask (ASK_START and ASK_AGAIN): one at a time, events to `sender` only. */
-  function beginAsk(sender, repo, { question, scope, retrievalMode }) {
+  function beginAsk(sender, repo, { question, scope, retrievalMode, investigate = false }) {
     if (asks.size > 0) return fail('busy', 'An answer is already being written. Stop it or wait for it to finish.');
+    if (investigate && typeof investigateTools !== 'function') {
+      return fail('investigate_unavailable', 'Investigate with tools is not available. Ask without it.');
+    }
     const chosen = activeProvider();
     if (!chosen.ok) return chosen;
     const mode = retrievalMode ?? retrievalModes().defaultMode;
-    const semantic = semanticFor(repo);
+    const semantic = investigate ? null : semanticFor(repo);
 
     watch(sender);
     const requestId = newRequestId();
     const entry = { senderId: sender?.id, sender, controller: new AbortController(), ended: false, detached: false };
     asks.set(requestId, entry);
-    defer(() => runOne(requestId, entry, repo, question, scope, chosen, { retrievalMode: mode, semantic }));
-    return { ok: true, requestId, retrievalMode: mode };
+    defer(() => runOne(requestId, entry, repo, question, scope, chosen, { retrievalMode: mode, semantic, investigate }));
+    return investigate ? { ok: true, requestId, retrievalMode: mode, mode: 'investigate' } : { ok: true, requestId, retrievalMode: mode };
+  }
+
+  /** The done result's steps with their stored result rows (the Steps list's table); unchanged when unreadable. */
+  function withStepResults(db, result) {
+    if (!result || !Number.isInteger(result.answerId) || !Array.isArray(result.steps)) return result;
+    let stored = [];
+    try {
+      stored = readToolCalls(db, result.answerId) ?? [];
+    } catch {
+      return result;
+    }
+    const bySeq = new Map(stored.map((t) => [t.seq, t]));
+    return { ...result, steps: result.steps.map((s) => (bySeq.has(s.seq) ? { ...s, result: bySeq.get(s.seq).result ?? null } : s)) };
+  }
+
+  /**
+   * The tool-output budget: Ollama runs tool chats with OLLAMA_TOOLS_CONTEXT_SIZE, so its budget
+   * is sized from that context less the tool definitions; other providers keep the Ask budget.
+   */
+  function investigateBudget(provider, tools, question, askBudget) {
+    let id = null;
+    try {
+      id = provider.describe()?.provider ?? null;
+    } catch {
+      id = null;
+    }
+    if (id !== PROVIDER_IDS.OLLAMA) return Math.floor(askBudget);
+    let defsTokens = 0;
+    try {
+      defsTokens = Math.ceil(JSON.stringify(tools.listTools() ?? []).length / 4);
+    } catch {
+      defsTokens = 0;
+    }
+    const sized = sizeSnippetBudget({ contextSize: Math.max(1024, OLLAMA_TOOLS_CONTEXT_SIZE - defsTokens), question });
+    return Math.max(1, Math.floor(sized.contextLimit ?? sized.tokenBudget));
+  }
+
+  /** Runs the Investigate graph for runOne: its events go out as they come, the done result with the step results. */
+  async function runInvestigateOne(db, provider, repo, question, budget, entry, emit) {
+    const scoped = investigateTools(repo);
+    if (!scoped?.tools) {
+      emit({ type: 'error', error: { code: 'investigate_unavailable', message: 'Investigate with tools is not available. Ask without it.' } });
+      return;
+    }
+    const outcome = await runInvestigate({
+      db,
+      provider,
+      question,
+      commitSha: repo.headSha,
+      tools: scoped.tools,
+      toolsCtx: scoped.toolsCtx ?? {},
+      tokenBudget: investigateBudget(provider, scoped.tools, question, budget),
+      signal: entry.controller.signal,
+      onEvent: (event) => emit(event.type === 'done' ? { ...event, result: withStepResults(db, event.result) } : event),
+    });
+    if (!entry.ended) {
+      if (outcome?.status === 'error') emit({ type: 'error', error: outcome.error ?? { code: 'investigate_failed', message: 'Investigate failed.' } });
+      else if (outcome?.status === 'done') emit({ type: 'done', result: withStepResults(db, outcome) });
+      else emit({ type: 'cancelled' });
+    }
   }
 
   async function runOne(requestId, entry, repo, question, scope, chosen, retrieval = {}) {
@@ -869,6 +957,10 @@ export function createAiHandlers({
       let budget = tokenBudget(provider, { question });
       if (typeof budget?.then === 'function') budget = await budget;
       if (!Number.isFinite(budget) || budget <= 0) budget = DEFAULT_SNIPPET_BUDGET;
+      if (retrieval.investigate) {
+        await runInvestigateOne(db, provider, repo, question, budget, entry, emit);
+        return;
+      }
       const outcome = await runAsk({
         db,
         provider,
@@ -1182,6 +1274,31 @@ export function createAiHandlers({
 
     /** ASK_RETRIEVAL_MODES: model downloaded, vectors present, each mode's availability (with reasons) and the effective default. */
     retrievalModes,
+
+    /**
+     * ASK_INVESTIGATE_SUPPORT (TOOLS-008, FR-203) -> { supported, reason }: whether the active provider
+     * and model take tool calls, for Ask's Investigate switch; reason (the provider's) says why not.
+     * Sends no code or question. Never rejects.
+     */
+    async investigateSupport() {
+      const no = (reason) => ({ supported: false, reason: String(reason || 'This provider does not support tool calls.') });
+      if (typeof investigateTools !== 'function') return no('Investigate with tools is not available in this build.');
+      try {
+        const chosen = activeProvider();
+        if (!chosen.ok) return no(chosen.message);
+        let support;
+        if (chosen.remote) {
+          if (typeof guardedSend?.supportsTools !== 'function') return no();
+          support = await guardedSend.supportsTools();
+        } else {
+          if (typeof chosen.provider?.supportsTools !== 'function') return no();
+          support = await chosen.provider.supportsTools();
+        }
+        return support?.supported === true ? { supported: true, reason: null } : no(support?.reason);
+      } catch (err) {
+        return no(messageOf(err));
+      }
+    },
 
     // --- Settings → Analysis → Semantic search (SEMRET-006, FR-100) -----------------
 

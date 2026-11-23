@@ -35,6 +35,19 @@ const errorResult = (status, code, message, field) => ({
   resultText: JSON.stringify({ error: field === undefined ? { code, message } : { code, message, field } }),
 });
 
+/**
+ * Models send "" for an optional string they mean to leave out (get_history's
+ * path, TOOLS-008). An empty string for an optional argument that can't be
+ * empty (minLength > 0) is treated as not given; required ones are still checked.
+ */
+function dropEmptyOptionals(schema, args) {
+  const required = new Set(Array.isArray(schema?.required) ? schema.required : []);
+  for (const [key, value] of Object.entries(args)) {
+    if (value !== '' || required.has(key)) continue;
+    if ((schema?.properties?.[key]?.minLength ?? 0) > 0) delete args[key];
+  }
+}
+
 /** Parses, checks and runs one call. Never throws. */
 async function runOne(call, ctx) {
   const { name } = call;
@@ -44,12 +57,20 @@ async function runOne(call, ctx) {
     if (scope) return errorResult('rejected', 'scope_off', `${name} is not available: the ${scope} scope is turned off in Settings`);
     return errorResult('error', 'unknown_tool', `Unknown tool ${JSON.stringify(name)}: it is not one of the offered tools`);
   }
-  const args = call.arguments ?? {};
-  if (typeof args !== 'object' || Array.isArray(args)) {
+  const raw = call.arguments ?? {};
+  if (typeof raw !== 'object' || Array.isArray(raw)) {
     return errorResult('error', 'invalid_argument', '(arguments): must be a JSON object', '(arguments)');
   }
+  // Investigate always reads the current analysed commit; a `commit` the model sends is ignored (TOOLS-008).
+  const { commit: _commit, ...args } = raw;
+  dropEmptyOptionals(tool.inputSchema, args);
   const problem = checkArgs(tool.inputSchema, args);
-  if (problem) return errorResult('error', 'invalid_argument', problem.message, problem.field);
+  if (problem) {
+    // Name what the tool does take, so the model can fix the call (TOOLS-008: models invented filters).
+    const accepted = Object.keys(tool.inputSchema?.properties ?? {}).filter((k) => k !== 'commit');
+    const message = /: unknown argument$/.test(problem.message) ? `${problem.message}; ${name} takes: ${accepted.join(', ') || 'no arguments'}` : problem.message;
+    return errorResult('error', 'invalid_argument', message, problem.field);
+  }
 
   let r;
   try {

@@ -994,6 +994,8 @@ ipcMain.handle(IPC.SETTINGS_RETRIEVAL_MODE_GET, () => aiHandlers.defaultRetrieva
 ipcMain.handle(IPC.SETTINGS_RETRIEVAL_MODE_SET, (_e, mode) => aiHandlers.setDefaultRetrievalMode(mode));
 ipcMain.handle(IPC.ASK_RETRIEVAL_MODES, () => aiHandlers.retrievalModes());
 ipcMain.handle(IPC.ASK_AGAIN, (e, request) => aiHandlers.askAgain(e.sender, request));
+// Investigate with tools (epic 36 TOOLS-008, FR-203): whether the active provider takes tool calls.
+ipcMain.handle(IPC.ASK_INVESTIGATE_SUPPORT, () => aiHandlers.investigateSupport());
 
 // --- Remote AI with the outbound guard (epic 11 GUARD-005) ----------------------
 // Keys go in and never come back: key status is booleans only (NFR-020). The
@@ -1215,6 +1217,17 @@ async function createAiServices(userDataPath) {
     embed: (texts) => inferenceClient.embed(texts),
     countVectors: (repo, modelId) => query((db) => countSnapshotVectors(db, { commitSha: repo.headSha, modelId })) ?? 0,
     readAnswer: (answerId) => query((db) => getAnswer(db, answerId)) ?? null,
+    // Investigate with tools (epic 36 TOOLS-008): the registry scoped by
+    // Settings > AI tool access (read on every call), run on the tools' own
+    // read-only connection opened per call from the repo path, never the Ask's
+    // writer. The steps and answer are stored by the graph on the Ask's db.
+    investigateTools: (repo) =>
+      insightTools
+        ? {
+            tools: insightTools,
+            toolsCtx: { repoPath: repo.path, userDataPath, ownershipRisksSetting: ownershipRisks?.get(repo.repoId) ?? 'auto' },
+          }
+        : null,
     // Provider readiness for the title bar (epic 21 HELP-010): a local CLI is ready once
     // detected, from the CLI handlers' cached detection (created below).
     detectCli: async (id) => {

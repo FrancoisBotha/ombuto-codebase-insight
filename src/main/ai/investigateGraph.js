@@ -2,11 +2,12 @@
 // LangGraph.js. Ask's opt-in "Investigate with tools" mode: the model calls
 // the Insight tools (./tools/registry.js) in a bounded loop.
 //
-//   guardQuestion → buildPrompt → generate ─┬─ no tool calls ───────────→ validate → store → END
+//   guardQuestion → buildPrompt → generate ─┬─ no tool calls ───────────→ validate ─┬─→ store → END
 //                                    ↑      ├─ tool calls ─→ runTools ─┬─ under the bounds ─┘ (back to generate)
 //                                    │      │                          └─ at a bound ─→ limit ─┐
 //                                    │      └─ tool calls at a bound ─→ limit ─────────────────┤
 //                                    └──────────────────── final generate (answer now) ←───────┘
+//   validate → retry → final generate: once, when no citation of an answer built on steps is valid (TOOLS-008).
 //   generate / runTools → END when cancelled.
 //
 // This is the deliberate exception to Architecture §3's "the model never
@@ -29,7 +30,9 @@
 // Citations: code claims cite [path:line] (checked as in Ask); data claims
 // cite [step:N], valid when step N exists and any path cited with it appears
 // in its result or in the commit's files. Unsupported claims are marked
-// unverified (./investigateCitations.js).
+// unverified (./investigateCitations.js). As in Ask, an answer built on tool
+// steps with no valid citation is re-asked once (./investigateNodes/retry.js,
+// TOOLS-008); the second answer is stored either way.
 //
 // Events (streamInvestigate yields them; runInvestigate passes them to onEvent):
 //   { type: 'node', node, step, turn }     a thinking step (INVESTIGATE_STEPS); limit adds { bound }
@@ -51,13 +54,14 @@ import { buildPromptNode } from './investigateNodes/prompt.js';
 import { generateNode, afterGenerate } from './investigateNodes/generate.js';
 import { runToolsNode, afterTools, publicStep } from './investigateNodes/runTools.js';
 import { limitNode, validateNode, storeNode } from './investigateNodes/finish.js';
+import { retryNode, afterValidate } from './investigateNodes/retry.js';
 
 export { INVESTIGATE_STEPS };
 
 /** The loop's bounds (NFR-069). */
 export const INVESTIGATE_LIMITS = Object.freeze({ maxToolCalls: 8, maxDurationMs: 120_000 });
 
-export const INVESTIGATE_NODES = Object.freeze(['guardQuestion', 'buildPrompt', 'generate', 'runTools', 'limit', 'validate', 'store']);
+export const INVESTIGATE_NODES = Object.freeze(['guardQuestion', 'buildPrompt', 'generate', 'runTools', 'limit', 'validate', 'retry', 'store']);
 
 let graphPromise = null;
 
@@ -83,6 +87,8 @@ function compile({ Annotation, StateGraph, START, END }) {
     stepCitations: last(),
     claims: last(),
     unverified: last(),
+    lineHints: last(),
+    retried: last(),
     answerId: last(),
   });
   const routes = (fn) => (s, config) => {
@@ -96,6 +102,7 @@ function compile({ Annotation, StateGraph, START, END }) {
     .addNode('runTools', runToolsNode)
     .addNode('limit', limitNode)
     .addNode('validate', validateNode)
+    .addNode('retry', retryNode)
     .addNode('store', storeNode)
     .addEdge(START, 'guardQuestion')
     .addEdge('guardQuestion', 'buildPrompt')
@@ -103,7 +110,8 @@ function compile({ Annotation, StateGraph, START, END }) {
     .addConditionalEdges('generate', routes(afterGenerate), ['validate', 'limit', 'runTools', END])
     .addConditionalEdges('runTools', routes(afterTools), ['limit', 'generate', END])
     .addEdge('limit', 'generate')
-    .addEdge('validate', 'store')
+    .addConditionalEdges('validate', afterValidate, ['retry', 'store'])
+    .addEdge('retry', 'generate')
     .addEdge('store', END)
     .compile();
 }
@@ -147,6 +155,13 @@ function registryTools(scopes) {
     listTools: () => registryListTools(scopes),
     callTool: (name, args, ctx = {}) => registryCallTool(name, args, { ...ctx, scopes }),
   };
+}
+
+/** A tool's argument schema without the `commit` property. */
+function withoutCommit(schema) {
+  if (!schema?.properties || !('commit' in schema.properties)) return schema;
+  const { commit: _commit, ...properties } = schema.properties;
+  return { ...schema, properties, ...(Array.isArray(schema.required) ? { required: schema.required.filter((r) => r !== 'commit') } : {}) };
 }
 
 const positiveInt = (n, d) => (Number.isFinite(n) && n > 0 ? Math.floor(n) : d);
@@ -207,7 +222,9 @@ export async function* streamInvestigate(opts) {
   const offeredList = tools.listTools();
   const offered = new Map(offeredList.map((t) => [t.name, t]));
   const known = new Map(registryListTools(SCOPES).map((t) => [t.name, t.scope]));
-  const toolDefs = offeredList.map((t) => ({ name: t.name, description: t.description, parameters: t.inputSchema }));
+  // Investigate answers about the current analysed commit, so the model is not offered `commit`
+  // (TOOLS-008: models filled it with "latest", "HEAD" or "", failing every call); runTools drops it.
+  const toolDefs = offeredList.map((t) => ({ name: t.name, description: t.description, parameters: withoutCommit(t.inputSchema) }));
   const toolOutputBudget = positiveInt(opts.tokenBudget, 0) || positiveInt(await createSnippetBudgeter()(provider, { question }), 1);
 
   const graph = await getInvestigateGraph();
@@ -232,7 +249,7 @@ export async function* streamInvestigate(opts) {
   try {
     const stream = await graph.stream(input, {
       streamMode: ['custom', 'updates'],
-      recursionLimit: 4 * limits.maxToolCalls + 20,
+      recursionLimit: 4 * limits.maxToolCalls + 24,
       ...(signal ? { signal } : {}),
       configurable: { investigate: context },
     });

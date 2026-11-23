@@ -12,6 +12,7 @@ export const INVESTIGATE_STEPS = Object.freeze({
   runTools: 'calling_tools',
   limit: 'limit_reached',
   validate: 'validating',
+  retry: 'retrying',
   store: 'storing',
 });
 

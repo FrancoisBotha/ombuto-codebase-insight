@@ -1,9 +1,9 @@
 # Epic 36: Insight Tools (Read-Only Tool Surface for AI)
 
-Status: TICKETS
+Status: IMPLEMENTED (closeout TOOLS-008, 2026-11-23). The Ollama working increment is met: gpt-oss:20b on Ollama (Vulkan on the closeout machine's Radeon 780M iGPU) answered correctly with a validated step citation and three validated line citations (§14).
 Owner: human
 Created: 2026-11-22
-Last Updated: 2026-11-22
+Last Updated: 2026-11-23
 Depends On: epic_10_ASK_THE_CODEBASE, epic_11_OUTBOUND_GUARD, epic_25_PROMPTS_IN_SETTINGS, epic_27_FLOW_REACH_AND_CHOKEPOINTS
 
 ---
@@ -266,7 +266,7 @@ tools" (decided 2026-11-22, see §4 there).
   - in Investigate, every tool result sent to a remote provider passes the
     guard node, and blocked results are logged in `guard_log`;
   - the scopes apply to both callers.
-- NFR-071: Curated tools agree with the screens. Known-answer tests on the
+- NFR-072: Curated tools agree with the screens. Known-answer tests on the
   fixture database compare `get_overview`, `list_hotspots`,
   `list_chokepoints` and `get_file_insights` with the query modules the
   screens use, field for field.
@@ -316,20 +316,25 @@ tools" (decided 2026-11-22, see §4 there).
   exception. §4 records the decision.
 
 ## 9. Acceptance Criteria
-- [ ] Every curated tool and `run_sql` run against the fixture database and
+- [x] Every curated tool and `run_sql` run against the fixture database and
       return the documented shapes; the known-answer tests match the screens.
-- [ ] The NFR-068 adversarial suite passes, and the database hash is
+- [x] The NFR-068 adversarial suite passes, and the database hash is
       unchanged after the full suite.
-- [ ] Claude Code, with the MCP server configured for jefffinance, lists the
+- [x] Claude Code, with the MCP server configured for jefffinance, lists the
       tools and answers a chokepoint question. Turning the setting off makes
       the server refuse calls. Calls appear in the log.
-- [ ] Investigate on Ollama answers the working-increment question with
+- [x] Investigate on Ollama answers the working-increment question with
       validated step and line citations. On a remote provider (OpenRouter,
       if a key is available) the guard chips show and `guard_log` has `tool`
-      rows.
-- [ ] Turning off the `source` scope makes `read_file`, `search_code` and
-      `run_sql` on `raw_file_content` refuse, in both callers.
-- [ ] The Investigate switch is disabled, with the reason, on a provider
+      rows. **Met** (§14): gpt-oss:20b on Ollama, running on the iGPU,
+      answered correctly ("no file matches": both chokepoints are reached by
+      tests) with `[step:1]` and three validated line citations (answer 41,
+      `docs/ScratchPad/tools-008-e2e/12-…`, `13-…`). No OpenRouter key
+      was available, so the remote half was not run (unit tests cover it).
+- [x] Turning off the `source` scope makes `read_file`, `search_code` and
+      `run_sql` on `raw_file_content` (the table is `raw_blob_content`)
+      refuse, in both callers.
+- [x] The Investigate switch is disabled, with the reason, on a provider
       without tool support.
 
 ## 10. Risks & Unknowns
@@ -366,3 +371,84 @@ tools" (decided 2026-11-22, see §4 there).
   provider tool support → Investigate graph → Ask UI and closeout.
 - The MCP server and Investigate share the registry. Callers differ only in
   how they're scoped, logged and guarded.
+
+## 14. Closeout (TOOLS-008, 2026-11-23)
+Recorded in `docs/ScratchPad/tools-008-e2e/README.md`, with screenshots and
+raw results.
+
+- **Ask UI.** The switch, the streamed "Step N · tool · rows" lines, the Steps
+  list (tool, arguments, rows, result table, open-screen link) and the
+  disabled state with the provider's reason all work in the running app.
+- **Claude Code + MCP:** pass. It answered the working-increment question
+  from six tool calls ("no file matches": the two chokepoints have tests and
+  last changed in May 2026). With `source` off, `read_file` is not listed
+  and `run_sql` on `raw_blob_content` is refused. `insight.db` SHA-256 and
+  mtime were unchanged.
+- **Source scope in Investigate:** with `source` off, `read_file` and
+  `search_code` return `scope_off` and `run_sql` on `raw_blob_content` is
+  rejected naming the scope, through the same scoped registry; hash unchanged.
+- **Investigate on Ollama: not met.** The machine runs Ollama on CPU only.
+  - At `num_ctx` 4,096 the tool definitions (~3,300 tokens) left no room, and
+    Ollama cut the system prompt. Tool chats now run at 16,384
+    (`OLLAMA_TOOLS_CONTEXT_SIZE`), and the budget is sized from it.
+  - Models filled the optional `commit` argument with "latest", "HEAD" or
+    "". Investigate no longer offers `commit`, and ignores it.
+  - After both fixes, gpt-oss:20b called valid tools but hit the bounds: CPU
+    turns took minutes, and `describe_schema` (88 rows) used the whole
+    budget. qwen2.5 1.5B called `list_chokepoints` correctly and answered in
+    34 s, but without citations.
+  - Follow-ups: rerun on a GPU or with a remote provider, and consider a
+    compact `describe_schema` result.
+- **Investigate on Ollama, retry: partly met.** 25 more runs with qwen2.5
+  1.5B, 3B and 7B, and qwen2.5-coder 7B, led to five fixes:
+  - The system prompt states today's date.
+  - When no file matches, the model is asked for a cited answer instead of
+    CANNOT_ANSWER.
+  - Like Ask, Investigate asks once more (`investigate.retry`) when an
+    answer built on steps has no valid citation.
+  - `""` for an optional argument that can't be empty counts as not given.
+  - An unknown-argument error lists the arguments the tool takes.
+
+  Results:
+  - **qwen2.5 7B, correct answer:** "no recent changes to chokepoints
+    without tests" (the latest commit is from May 2026). Three validated
+    step citations; stored as `investigate` with two `ai_tool_call` rows.
+  - **qwen2.5 7B, another run:** step and line citations all validated, but
+    its claims were wrong.
+  - In that retry, no local run gave a correct answer with a validated line
+    citation.
+  - **Timing:** the 2-minute bound is checked between turns, so on CPU one
+    turn can run past it (141–432 s per question). Follow-up: bound the
+    turn, or warn when Ollama runs on the CPU.
+- **Investigate on Ollama, second retry: met.** Two changes, then runs on a
+  second Ollama server with Vulkan on the Radeon 780M iGPU (prompt processing
+  about 6× faster than on the CPU):
+  - The default instructions ask for a `[path:start-end]` citation for each
+    file the answer names, from the lines a result gives (startLine and
+    endLine, a function's lines, an entry point's line).
+  - The retry also fires when an answer names files, cites no lines, and the
+    results give lines for those files. It lists those lines
+    (`investigateLineHints`). The lines come only from what was sent to the
+    model, so a withheld step gives none.
+
+  Results (`results.json` → `retry-2026-11-23-gpu`):
+  - **gpt-oss:20b, met (`retry11-g2`, 193 s):** "There are no chokepoint
+    files in this repository that both have no tests reaching them, and
+    have been changed in the last month", because both chokepoints are
+    reached by tests (`reachTest` 4 and 46). That is correct. Citations: `[step:1]`,
+    `[src/jefffinance/__main__.py:1]`, `[tests/test_smoke.py:8]` and
+    `[tests/test_geometry_persistence.py:31]`, all valid; the lines are
+    the cited entry points. Stored as answer 41, mode `investigate`, one
+    `ai_tool_call` row. `insight.db` hash unchanged.
+  - The other runs: gpt-oss was often correct with step citations only, or
+    misread the question. qwen3 8B (thinking off) and qwen2.5 7B were mostly
+    correct or CANNOT_ANSWER. On the CPU, qwen3 8B with thinking hit the
+    2-minute bound before its first call. A 13k-token turn passed the
+    client's 300 s fetch headers timeout and was reported as "not
+    reachable" (follow-up). One gpt-oss run ran out of iGPU memory.
+- **Embedded default model (Qwen2.5-Coder 3B): documented limit.** The system
+  prompt plus tool definitions don't fit its context. node-llama-cpp fails
+  with "The default context shift strategy did not return a history that fits
+  the context size". Investigate needs a larger model, as §10 expected.
+- **OpenRouter:** not run, because no key was available. Guard chips and
+  `guard_log` `tool` rows are covered by unit tests only.

@@ -1,0 +1,109 @@
+{
+ "source_on_question": [
+  {
+   "tool_use": "ToolSearch",
+   "input": {
+    "query": "select:mcp__insight__list_chokepoints,mcp__insight__get_history,mcp__insight__describe_schema,mcp__insight__run_sql,mcp__insight__get_file_insights",
+    "max_results": 5
+   }
+  },
+  {
+   "tool_result": "[{'type': 'tool_reference', 'tool_name': 'mcp__insight__list_chokepoints'}, {'type': 'tool_reference', 'tool_name': 'mcp__insight__get_history'}, {'type': 'tool_reference', 'tool_name': 'mcp__insight__describe_schema'}, {'type': 'tool_reference', 'tool_name': 'mcp__insight__run_sql'}, {'type': 'tool_reference', 'tool_name': 'mcp__insight__get_file_insights'}]"
+  },
+  {
+   "tool_use": "mcp__insight__list_chokepoints",
+   "input": {
+    "limit": 200
+   }
+  },
+  {
+   "tool_use": "mcp__insight__describe_schema",
+   "input": {}
+  },
+  {
+   "tool_result": "[{'type': 'text', 'text': '{\"commit\":\"788b35a80f3c31eb2eafa72c1e9d2d3e3247c89b\",\"rows\":[{\"path\":\"src/jefffinance/main.py\",\"reachProd\":2,\"reachProdWeak\":2,\"reachTest\":4,\"totalProd\":61,\"chokepointCount\":1,\"byKind\":{\"main\":2},\"approximate\":true,\"entryPoints\":[{\"entryId\":\"main:src/jefffinance/__main__.py#__main__\",\"kind\":\"main\",\"rule\":\"python_main_module\",\"label\":\"__main__.py\",\"path\":\"src/jefffinance/__main__.py\",\"line\":1,\"symbolId\":1071,\"chokepoint\":true,\"level\":\"call\",\"strong\":true,\"dominatedFiles\":39},{\"entryId\":\"test:tests/test_smoke.py#test_package_import\",\"kind\":\"test\",\"rule\":\"test_function\""
+  },
+  {
+   "tool_result": "Error: result (122,259 characters across 1 line) exceeds maximum allowed tokens. Output has been saved to C:\\Users\\Francois\\.claude\\projects\\C--tmp-tools008-e2e-claude-cwd\\c8951c7d-7a59-402e-b2d2-100dc4b3e9b4\\tool-results\\mcp-insight-describe_schema-1795404955049-iadwtu.txt.\nFormat: Plain text\nSearch within the file for specific content, and use jq if the content is JSON.\nREQUIREMENTS FOR SUMMARIZATION/ANALYSIS/REVIEW:\n- You MUST read the content from the file at C:\\Users\\Francois\\.claude\\projects\\C--tmp-tools008-e2e-claude-cwd\\c8951c7d-7a59-402e-b2d2-100dc4b3e9b4\\tool-results\\mcp-insight-desc"
+  },
+  {
+   "tool_use": "mcp__insight__get_file_insights",
+   "input": {
+    "path": "src/jefffinance/main.py"
+   }
+  },
+  {
+   "tool_result": "[{'type': 'text', 'text': '{\"commit\":\"788b35a80f3c31eb2eafa72c1e9d2d3e3247c89b\",\"rows\":[{\"path\":\"src/jefffinance/main.py\",\"metrics\":{\"commitSha\":\"788b35a80f3c31eb2eafa72c1e9d2d3e3247c89b\",\"path\":\"src/jefffinance/main.py\",\"file\":{\"language\":\"python\",\"modulePath\":\"src/jefffinance\",\"lines\":206,\"loc\":146,\"functionCount\":6,\"complexitySum\":19,\"complexityMax\":6,\"complexityAvg\":3.1666666666666665,\"isTest\":false},\"functions\":[{\"symbolId\":1689,\"name\":\"_get_log_directory\",\"qualifiedName\":\"_get_log_directory\",\"kind\":\"function\",\"startLine\":39,\"endLine\":48,\"lines\":10,\"cyclomatic\":3,\"cognitive\":3,\"maxNesting"
+  },
+  {
+   "tool_use": "mcp__insight__get_file_insights",
+   "input": {
+    "path": "src/jefffinance/ui/main_window.py"
+   }
+  },
+  {
+   "tool_result": "[{'type': 'text', 'text': '{\"commit\":\"788b35a80f3c31eb2eafa72c1e9d2d3e3247c89b\",\"rows\":[{\"path\":\"src/jefffinance/ui/main_window.py\",\"metrics\":{\"commitSha\":\"788b35a80f3c31eb2eafa72c1e9d2d3e3247c89b\",\"path\":\"src/jefffinance/ui/main_window.py\",\"file\":{\"language\":\"python\",\"modulePath\":\"src/jefffinance/ui\",\"lines\":655,\"loc\":500,\"functionCount\":28,\"complexitySum\":129,\"complexityMax\":30,\"complexityAvg\":4.607142857142857,\"isTest\":false},\"functions\":[{\"symbolId\":1975,\"name\":\"_create_tray_icon_pixmap\",\"qualifiedName\":\"_create_tray_icon_pixmap\",\"kind\":\"function\",\"startLine\":54,\"endLine\":71,\"lines\":18,\"cy"
+  },
+  {
+   "tool_use": "mcp__insight__get_history",
+   "input": {
+    "path": "src/jefffinance/main.py",
+    "limit": 20
+   }
+  },
+  {
+   "tool_result": "[{'type': 'text', 'text': '{\"commit\":\"788b35a80f3c31eb2eafa72c1e9d2d3e3247c89b\",\"rows\":[{\"sha\":\"3f80011ccaace67f208538c555e4d43a2b527f60\",\"committedAt\":1777689798,\"authoredAt\":1777689798,\"author\":\"Jeff 4k\",\"subject\":\"import statement from browser fixes\",\"linesAdded\":580,\"linesDeleted\":85,\"filesChanged\":11,\"isMerge\":false,\"files\":[{\"path\":\"src/jefffinance/main.py\",\"oldPath\":null,\"changeType\":\"M\",\"linesAdded\":24,\"linesDeleted\":0}]},{\"sha\":\"49242961549619de36dae6ae4405a8b82b438672\",\"committedAt\":1771925241,\"authoredAt\":1771925241,\"author\":\"Jeff 4k\",\"subject\":\"ad-hoc commit\",\"linesAdded\":1560,\"lin"
+  },
+  {
+   "tool_use": "mcp__insight__get_history",
+   "input": {
+    "path": "src/jefffinance/ui/main_window.py",
+    "limit": 20
+   }
+  },
+  {
+   "tool_result": "[{'type': 'text', 'text': '{\"commit\":\"788b35a80f3c31eb2eafa72c1e9d2d3e3247c89b\",\"rows\":[{\"sha\":\"788b35a80f3c31eb2eafa72c1e9d2d3e3247c89b\",\"committedAt\":1777690217,\"authoredAt\":1777690217,\"author\":\"Jeff 4k\",\"subject\":\"install locally basic script\",\"linesAdded\":82,\"linesDeleted\":14,\"filesChanged\":3,\"isMerge\":false,\"files\":[{\"path\":\"src/jefffinance/ui/main_window.py\",\"oldPath\":null,\"changeType\":\"M\",\"linesAdded\":2,\"linesDeleted\":14}]},{\"sha\":\"3f80011ccaace67f208538c555e4d43a2b527f60\",\"committedAt\":1777689798,\"authoredAt\":1777689798,\"author\":\"Jeff 4k\",\"subject\":\"import statement from browser fixes\""
+  },
+  {
+   "result": "**No files match.** The repo has only two chokepoints, both have tests, and neither changed in November 2026. All three conditions fail.\n\n**1. Chokepoints (`list_chokepoints`, limit 200).** The tool returned `total: 2, truncated: false`, so these are the only two:\n- `src/jefffinance/main.py`. It dominates both `main` entry points and has `reachTest: 4`.\n- `src/jefffinance/ui/main_window.py`. Its `chokepointCount` is 2 and it has `reachTest: 46`.\n\n**2. Tests (`get_file_insights` on each file).** Both files report `\"tests\": {\"isTest\": false, \"hasTest\": true}`, and the hotspot rows also say `\"hasTest\": true`.\n- `main.py` is reached by 4 tests in `tests/test_smoke.py`, such as `test_main_module_import`. All of them only import the module, so in practice its only tests are smoke tests.\n- `main_window.py` is reached by 46 tests that call into it, in files like `tests/test_geometry_persistence.py`, `tests/test_scheduled_backup.py`, `tests/test_main_window.py` and `tests/test_system_tray.py`.\n\n**3. Changes this month (`get_history` on each file).** I converted the Unix timestamps to dates myself.\n- `main_window.py`: the latest commit is `788b35a` (\"install locally basic script\"), `committedAt: 1777690217`, which is about **2 May 2026**. That is also the analysed snapshot's HEAD commit.\n- `main.py`: the latest commit is `3f80011` (\"import statement from browser fixes\"), `committedAt: 1777689798`, also about **2 May 2026**.\n- The 26-week churn timeline from `get_file_insights` shows no commits after the week ending 1777690217.\n\nSo nothing has changed since early May, and November 2026 has no changes at all. The analysed snapshot itself is from May. If the repo has newer commits, the analysis would need to be rerun on them before this question can be answered for the current code.\n\n`main.py` comes closest to qualifying because only import-level smoke tests reach it. If you want, I can query for files the tool marks as \"weakly tested\" (for example, only smoke tests reach them) instead of files with no tests at all.",
+   "num_turns": 8
+  }
+ ],
+ "source_off": [
+  {
+   "tool_use": "ToolSearch",
+   "input": {
+    "query": "select:mcp__insight__run_sql,mcp__insight__read_file",
+    "max_results": 5
+   }
+  },
+  {
+   "tool_result": "[{'type': 'tool_reference', 'tool_name': 'mcp__insight__run_sql'}]"
+  },
+  {
+   "tool_use": "ToolSearch",
+   "input": {
+    "query": "+insight read file source",
+    "max_results": 5
+   }
+  },
+  {
+   "tool_result": "[{'type': 'tool_reference', 'tool_name': 'mcp__insight__get_file_insights'}, {'type': 'tool_reference', 'tool_name': 'mcp__insight__describe_schema'}, {'type': 'tool_reference', 'tool_name': 'mcp__insight__run_sql'}, {'type': 'tool_reference', 'tool_name': 'mcp__insight__get_callees'}, {'type': 'tool_reference', 'tool_name': 'mcp__insight__get_callers'}]"
+  },
+  {
+   "tool_use": "mcp__insight__run_sql",
+   "input": {
+    "sql": "SELECT blob_sha, content FROM raw_blob_content LIMIT 1"
+   }
+  },
+  {
+   "tool_result": "rejected: table raw_blob_content needs the source scope, which is turned off in Settings"
+  },
+  {
+   "result": "Neither call returned any data.\n\n**1) `read_file` for `pyproject.toml` lines 1-5: not called.** The insight MCP server doesn't offer a `read_file` tool. I loaded its tool list and searched it, and the closest match was `get_file_insights`, which returns file metrics, not file contents. So there's no output to report for this call.\n\n**2) `run_sql` with `SELECT blob_sha, content FROM raw_blob_content LIMIT 1`: rejected.** The tool returned this error:\n\n```\nrejected: table raw_blob_content needs the source scope, which is turned off in Settings\n```\n\nNo rows came back.\n\nBoth results point the same way: access to source contents seems to be turned off for this insight server. That would explain both the missing `read_file` tool and the blocked `raw_blob_content` table. To get either result, turn on the source scope in Ombuto Codebase Insight's Settings and run the calls again.",
+   "num_turns": 4
+  }
+ ],
+ "hash_before": "09e6ed944983a842360b3a08de4f5b93f52177e59f5a1962790ca9b9b7bc0458 */c/tmp/tools008-e2e/userData/repos/10cc20130bbfd110dfdf0e5f24586230/insight.db\ne9d1da1f3d8fc107dcf340f4f741e1223d379d656c2929c2c9c1e3c7000973f4 */c/tmp/tools008-e2e/userData/repos/10cc20130bbfd110dfdf0e5f24586230/insight.db-wal\n1795403552\n",
+ "hash_after": "09e6ed944983a842360b3a08de4f5b93f52177e59f5a1962790ca9b9b7bc0458 */c/tmp/tools008-e2e/userData/repos/10cc20130bbfd110dfdf0e5f24586230/insight.db\ne9d1da1f3d8fc107dcf340f4f741e1223d379d656c2929c2c9c1e3c7000973f4 */c/tmp/tools008-e2e/userData/repos/10cc20130bbfd110dfdf0e5f24586230/insight.db-wal\n1795403552\n"
+}

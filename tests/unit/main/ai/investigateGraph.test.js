@@ -218,7 +218,7 @@ describe('Investigate graph', () => {
   it('counts one call per turn up to 8, then asks for the answer', async () => {
     const c = connections();
     try {
-      const provider = fakeToolProvider((i) => ({ text: i >= 8 ? 'Done.' : '', toolCalls: [call(`c${i}`, 'get_overview')] }));
+      const provider = fakeToolProvider((i) => ({ text: i >= 8 ? 'Done [step:1].' : '', toolCalls: [call(`c${i}`, 'get_overview')] }));
       const r = await runInvestigate({ db: c.writer, provider, question: 'Overview?', commitSha: COMMIT_A, toolsCtx: { db: c.tools }, tokenBudget: 100_000 });
       expect(r.status).toBe('done');
       expect(r.steps).toHaveLength(8);

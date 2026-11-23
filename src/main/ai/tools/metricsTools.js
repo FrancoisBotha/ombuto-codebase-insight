@@ -1,4 +1,4 @@
-// The curated metrics tools (TOOLS-001, epic 36 §3.2, FR-199, NFR-071).
+// The curated metrics tools (TOOLS-001, epic 36 §3.2, FR-199, NFR-072).
 //
 // Each tool answers exactly what its screen shows: the handler calls the
 // src/main/queries/ function that screen's IPC handler calls (see main.js)

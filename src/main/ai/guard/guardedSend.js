@@ -555,6 +555,26 @@ export function createGuardedSend({
     },
 
     /**
+     * Whether the active remote provider and model take tool calls (TOOLS-008,
+     * FR-203), for Ask's Investigate switch: { supported, reason }. Needs no
+     * database and sends no code or question. Never throws.
+     *
+     * @param {{signal?: AbortSignal}} [opts]
+     */
+    async supportsTools(opts) {
+      const kind = remoteKind();
+      if (!kind) return { supported: false, reason: 'No remote provider is active.' };
+      try {
+        const client = buildClient(kind);
+        if (typeof client.supportsTools !== 'function') return { supported: false, reason: 'This provider does not support tool calls.' };
+        const r = await client.supportsTools(opts);
+        return { supported: r?.supported === true, reason: r?.supported === true ? null : String(r?.reason || 'This provider does not support tool calls.') };
+      } catch (err) {
+        return { supported: false, reason: err?.message ?? String(err) };
+      }
+    },
+
+    /**
      * OpenRouter's model list for the model picker (GUARD-005, FR-068), fetched
      * with the stored key. Sends no code or question, so there is nothing to
      * guard; the key stays in the request header. Throws a ProviderError.

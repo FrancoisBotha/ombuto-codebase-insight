@@ -9,6 +9,9 @@
 // each answer's mode chip, "Ask again with…" re-runs shown side by side with
 // the answer they re-run, and the "Found by meaning" marker on semantic-leg
 // snippets and citations.
+// Epic 36 (TOOLS-008, FR-202, FR-203, §6): the "Investigate with tools" switch
+// beside the provider badge (off by default, remembered per repo, disabled
+// with the provider's reason), and each investigate answer's Steps list.
 import { computed, ref, watch, nextTick, onMounted } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
@@ -22,6 +25,7 @@ import {
   shortModelName, SMALL_MODEL_ID, guardBlockCopy, modeOptions, modeLabel, answerSource, snippetRow,
 } from '../lib/askModel.js';
 import { answerGuardLogId } from '../lib/guardLogModel.js';
+import { stepView, stepCitationChip } from '../lib/investigateModel.js';
 
 const store = useInsightStore();
 const S = store.state;
@@ -87,6 +91,10 @@ const msgs = computed(() =>
       foot: m.status === 'done' ? groundingFooter(m) : '',
       // FR-074: remote answers link to their guard log entry; local answers have none.
       sentLogId: answerGuardLogId(m),
+      // Epic 36 (TOOLS-008): an investigate answer's Steps list and [step:N] chips.
+      investigate: m.mode === 'investigate',
+      toolSteps: m.status === 'done' ? (m.toolSteps ?? []).map(stepView) : [],
+      stepChips: m.status === 'done' ? (m.stepCitations ?? []).map(stepCitationChip) : [],
     };
   }),
 );
@@ -109,6 +117,10 @@ const askAgainWith = (m, mode) => {
   const source = ask.messages.find((x) => x.id === m.id);
   if (source) ask.askAgainWith(source, mode);
 };
+// Investigate with tools (TOOLS-008): the switch, and a step opening its related screen.
+const inv = computed(() => ask.investigate);
+const toggleInvestigate = () => ask.setInvestigate(!inv.value.on);
+const openStep = (screen) => { if (screen) store.go(screen.id, screen.extra ?? {}); };
 const previewSnippet = (s) => ask.pickCite({ path: s.path, startLine: s.startLine, endLine: s.endLine, isValid: true });
 
 const empty = computed(() => ask.messages.length === 0);
@@ -144,16 +156,19 @@ watch(
 <template>
   <div style="flex:1;min-height:0;display:flex">
     <div style="flex:1.15;min-width:0;display:flex;flex-direction:column;min-height:0">
-      <div style="display:flex;align-items:center;gap:12px;padding:12px 20px;border-bottom:1px solid var(--om-border)">
-        <div style="display:flex;flex-direction:column;gap:2px;margin-right:auto;min-width:0">
-          <div style="font-size:1.05rem;font-weight:600;color:var(--om-text-strong)">Ask the Codebase</div>
+      <div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:12px 20px;border-bottom:1px solid var(--om-border)">
+        <div style="display:flex;flex-direction:column;gap:2px;margin-right:auto;min-width:0;flex:1 1 220px">
+          <div style="font-size:1.05rem;font-weight:600;color:var(--om-text-strong);white-space:nowrap">Ask the Codebase</div>
           <div style="font-family:var(--font-mono);font-size:.7rem;color:var(--om-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ subline }}</div>
           <OriginNote kind="index" />
         </div>
-        <div data-test="ask-mode-control" role="group" aria-label="Retrieval mode" style="display:flex;align-items:center;border:1px solid var(--om-border);border-radius:999px;overflow:hidden;flex-shrink:0">
-          <button v-for="o in modes" :key="o.mode" data-test="ask-mode-seg" :data-mode="o.mode" :aria-pressed="String(o.on)" :disabled="o.disabled" :title="o.tip" @click="pickMode(o)" :style="{ border: 'none', fontFamily: 'var(--font-mono)', fontSize: '.66rem', padding: '2px 9px', background: o.on ? 'var(--om-mint-tint-strong)' : 'transparent', color: o.disabled ? 'var(--om-text-placeholder)' : o.on ? 'var(--om-mint)' : 'var(--om-text-label)', cursor: o.disabled ? 'not-allowed' : 'pointer' }">{{ o.label }}</button>
+        <div data-test="ask-provider-group" style="display:flex;align-items:center;gap:8px;flex-shrink:0">
+          <div data-test="ask-mode-control" role="group" aria-label="Retrieval mode" style="display:flex;align-items:center;border:1px solid var(--om-border);border-radius:999px;overflow:hidden;flex-shrink:0">
+            <button v-for="o in modes" :key="o.mode" data-test="ask-mode-seg" :data-mode="o.mode" :aria-pressed="String(o.on)" :disabled="o.disabled" :title="o.tip" @click="pickMode(o)" :style="{ border: 'none', fontFamily: 'var(--font-mono)', fontSize: '.66rem', padding: '2px 9px', background: o.on ? 'var(--om-mint-tint-strong)' : 'transparent', color: o.disabled ? 'var(--om-text-placeholder)' : o.on ? 'var(--om-mint)' : 'var(--om-text-label)', cursor: o.disabled ? 'not-allowed' : 'pointer' }">{{ o.label }}</button>
+          </div>
+          <button data-test="ask-investigate" type="button" role="switch" :aria-checked="String(inv.on)" :disabled="inv.disabled" :title="inv.tip" @click="toggleInvestigate" :style="{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0, border: '1px solid var(--om-border)', borderRadius: '999px', background: inv.on ? 'var(--ai-bg)' : 'transparent', fontFamily: 'inherit', fontSize: '.68rem', padding: '2px 9px 2px 4px', color: inv.disabled ? 'var(--om-text-placeholder)' : inv.on ? 'var(--ai)' : 'var(--om-text-label)', cursor: inv.disabled ? 'not-allowed' : 'pointer', whiteSpace: 'nowrap' }"><span aria-hidden="true" :style="{ width: '22px', height: '12px', borderRadius: '999px', position: 'relative', background: inv.on ? 'var(--ai)' : 'var(--om-border)', transition: 'background .15s' }"><span :style="{ position: 'absolute', top: '2px', left: inv.on ? '12px' : '2px', width: '8px', height: '8px', borderRadius: '50%', background: 'var(--om-card)', transition: 'left .15s' }"></span></span><span class="mdi mdi-tools"></span>Investigate with tools</button>
+          <span data-test="ask-model-pill" style="display:flex;align-items:center;gap:5px;font-family:var(--font-mono);font-size:.68rem;padding:2px 8px;border-radius:999px;background:var(--om-mint-tint);color:var(--om-mint);white-space:nowrap"><span class="mdi mdi-laptop"></span>{{ ask.pill }}</span>
         </div>
-        <span data-test="ask-model-pill" style="display:flex;align-items:center;gap:5px;font-family:var(--font-mono);font-size:.68rem;padding:2px 8px;border-radius:999px;background:var(--om-mint-tint);color:var(--om-mint);white-space:nowrap"><span class="mdi mdi-laptop"></span>{{ ask.pill }}</span>
       </div>
       <div ref="chat" style="flex:1;min-height:0;overflow:auto;padding:20px;display:flex;flex-direction:column;gap:18px">
         <div v-if="showFirstRun" data-test="ask-first-run" style="display:flex;flex-direction:column;gap:10px;padding:12px 14px;border:1px dashed var(--ai-line);background:var(--ai-bg);border-radius:6px;max-width:560px;align-self:center;width:100%">
@@ -186,9 +201,9 @@ watch(
             <span v-if="m.scope" style="font-family:var(--font-mono);font-size:.62rem;color:var(--om-text-muted)"><span class="mdi mdi-file-code-outline"></span> {{ m.scope.path }}</span>
           </div>
           <div v-else-if="m.kind === 'compare'" data-test="ask-compare" :style="{ display: 'grid', gridTemplateColumns: 'repeat(' + m.answers.length + ', minmax(0, 1fr))', gap: '12px', alignItems: 'start' }">
-            <AskAnswerBlock v-for="a in m.answers" :key="a.id" :m="a" compare @sent="openSent" @again="(mode) => askAgainWith(a, mode)" @snippet="previewSnippet" />
+            <AskAnswerBlock v-for="a in m.answers" :key="a.id" :m="a" compare @sent="openSent" @again="(mode) => askAgainWith(a, mode)" @snippet="previewSnippet" @open-step="openStep" />
           </div>
-          <AskAnswerBlock v-else-if="m.kind === 'ai'" :m="m" @sent="openSent" @again="(mode) => askAgainWith(m, mode)" @snippet="previewSnippet" />
+          <AskAnswerBlock v-else-if="m.kind === 'ai'" :m="m" @sent="openSent" @again="(mode) => askAgainWith(m, mode)" @snippet="previewSnippet" @open-step="openStep" />
           <div v-else-if="m.kind === 'error'" data-test="ask-error" :data-kind="m.errorKind" :data-code="m.code" style="display:flex;flex-direction:column;gap:10px;padding:12px 14px;border:1px solid var(--om-tone-red-border);background:var(--om-tone-red-bg);border-radius:6px;max-width:520px">
             <div style="display:flex;gap:8px;align-items:flex-start">
               <span :class="'mdi ' + (m.errorKind === 'ollama' ? 'mdi-lan-disconnect' : m.errorKind === 'blocked' ? 'mdi-shield-off-outline' : m.errorKind === 'no_model' ? 'mdi-download-outline' : m.errorKind === 'generic' ? 'mdi-alert-circle-outline' : 'mdi-memory')" style="color:var(--om-tone-red-fg);font-size:1rem"></span>

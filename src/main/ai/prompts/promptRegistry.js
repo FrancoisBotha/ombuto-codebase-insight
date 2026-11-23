@@ -198,7 +198,19 @@ const INVESTIGATE_SYSTEM = {
       AI_OUTPUTS_REASON,
       { role: 'system', sep: '\n' },
     ),
-    editable('instructions', 'Use as few tool calls as the question needs, then answer in Markdown and be concise.', { role: 'system', sep: '\n' }),
+    // TOOLS-008: questions say "this month" or "recently"; without the date the model can't resolve them.
+    locked('today', 'Today is {today}.', 'Fixed: the app fills in the current date so the model can resolve "this month" and "recently".', {
+      role: 'system',
+      sep: '\n',
+      when: truthy('today'),
+      tokens: { today: { label: 'today\'s date (YYYY-MM-DD)' } },
+      note: 'Sent with the date of the run.',
+    }),
+    editable(
+      'instructions',
+      'Use as few tool calls as the question needs, then answer in Markdown and be concise. To check several facts about candidate files, list the candidates with one tool, then call get_file_insights on each (its tests, churn, last change and functions with their lines). For each file you name, also cite its lines as [path:start-end], using lines a result gives for it: a row\'s startLine and endLine, a function\'s lines, or an entry point\'s line. If no file matches what the question asks for, say so and cite the steps that show it.',
+      { role: 'system', sep: '\n' },
+    ),
     locked('cannotAnswer', `If the tool results do not answer the question, say exactly: "${INVESTIGATE_CANNOT_ANSWER}"`, CANNOT_REASON, { role: 'system', sep: '\n' }),
     locked('questionLabel', 'Question:', FRAME_REASON, { role: 'user', sep: '\n\n' }),
     placeholder('question', 'question', 'The question as typed.', { role: 'user', sep: ' ', render: asText }),
@@ -226,7 +238,7 @@ const INVESTIGATE_STEP_RESULT = {
       render: asText,
     }),
     locked('stepCitation', `Cite this result as [step:{seq}].`, STEP_REASON, { when: isStep, tokens: { seq: { label: 'step number' } }, note: 'Sent with every tool result.' }),
-    editable('next', 'Call another tool if you need more data; otherwise answer the question.', {
+    editable('next', 'Call another tool if you need more data. If a call failed, fix its arguments and call it again. Otherwise answer the question.', {
       when: (values) => isStep(values) && !values?.bound,
       note: 'Sent with a tool result while more calls are allowed.',
     }),
@@ -234,6 +246,47 @@ const INVESTIGATE_STEP_RESULT = {
       when: truthy('bound'),
       tokens: { boundReason: { label: 'why the loop stopped', render: (_v, values) => renderBoundReason(values?.bound, values) } },
       note: 'Sent once when the loop reaches its call, time or tool-output bound.',
+    }),
+  ],
+};
+
+// TOOLS-008: as Ask does (ask.retry), Investigate re-asks once when an answer built on tool steps has no valid citation.
+const INVESTIGATE_RETRY = {
+  id: 'investigate.retry',
+  title: 'Ask the Codebase: Investigate retry',
+  flow: 'ask',
+  usedBy: ['Ask the Codebase (Investigate with tools)'],
+  description: 'Sent once when an Investigate answer has no valid citation, or names files without citing the lines the results give for them.',
+  role: 'user',
+  sep: '\n',
+  parts: [
+    locked('invalidCitations', 'None of your citations checked out: {invalid}.', CITATION_REASON, {
+      when: has('invalid'),
+      tokens: { invalid: { label: 'the invalid citations', render: (v) => list(v).join(', ') } },
+      note: 'Sent when the answer cited steps or lines that do not check out.',
+    }),
+    locked('noCitations', 'Your answer had no citations.', CITATION_REASON, {
+      when: (v) => hasNo('invalid')(v) && hasNo('lineHints')(v),
+      note: 'Sent when the answer had no citation.',
+    }),
+    // TOOLS-008: answers named the files and cited the steps, but no lines.
+    locked('missingLines', 'Your answer named files without citing their lines. Lines the results give for them: {lineHints}.', CITATION_REASON, {
+      when: has('lineHints'),
+      tokens: { lineHints: { label: 'the lines the results give for the files named', render: (v) => list(v).join('; ') } },
+      note: 'Sent when the answer cited no lines, for the files it named that the results give lines for.',
+    }),
+    editable('instruction', 'Answer again with the same facts, and cite every claim.'),
+    locked(
+      'format',
+      `Cite what a tool result shows with its step, in the format ${STEP_CITATION_FORMAT}, and code with the exact lines, in the format ${CITATION_FORMAT}, using the paths and line numbers the results give. The steps you can cite:`,
+      STEP_REASON,
+    ),
+    placeholder('steps', 'the steps', 'One line per step: its citation, tool and row count or status.', {
+      optional: true,
+      render: (v) =>
+        list(v)
+          .map((s) => `[step:${s.seq}] ${s.tool}, ${s.status === 'ok' ? `${s.rows} ${s.rows === 1 ? 'row' : 'rows'}` : s.status}`)
+          .join('\n'),
     }),
   ],
 };
@@ -911,6 +964,7 @@ export const PROMPTS = Object.freeze(
     ASK_RETRY,
     INVESTIGATE_SYSTEM,
     INVESTIGATE_STEP_RESULT,
+    INVESTIGATE_RETRY,
     EXPLAIN_SYSTEM,
     EXPLAIN_HOTSPOT,
     EXPLAIN_COMMIT,

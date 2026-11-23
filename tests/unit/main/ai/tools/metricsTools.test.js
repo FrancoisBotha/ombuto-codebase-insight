@@ -1,4 +1,4 @@
-// The curated metrics tools (TOOLS-001, epic 36 §3.2, FR-199, NFR-071) on
+// The curated metrics tools (TOOLS-001, epic 36 §3.2, FR-199, NFR-072) on
 // the fixture insight.db. Each tool reuses the src/main/queries/ module its
 // screen uses, so the known-answer tests compare the tool's rows with that
 // module's answer field for field. Results are { rows, total, truncated }
@@ -45,7 +45,7 @@ describe('curated metrics tools', () => {
     }
   });
 
-  describe('get_overview (NFR-071)', () => {
+  describe('get_overview (NFR-072)', () => {
     it('equals the Overview queries field for field', async () => {
       const r = await call('get_overview');
       expect(r.total).toBe(1);
@@ -74,7 +74,7 @@ describe('curated metrics tools', () => {
     });
   });
 
-  describe('list_hotspots (NFR-071)', () => {
+  describe('list_hotspots (NFR-072)', () => {
     it('equals the Hotspots ranking field for field', async () => {
       const r = await call('list_hotspots');
       const screen = getHotspots(db, COMMIT_A).files;
@@ -98,7 +98,7 @@ describe('curated metrics tools', () => {
     });
   });
 
-  describe('get_file_insights (NFR-071)', () => {
+  describe('get_file_insights (NFR-072)', () => {
     it('equals the file screens field for field', async () => {
       const r = await call('get_file_insights', { path: 'src/app.js' });
       expect(r.total).toBe(1);
@@ -143,7 +143,7 @@ describe('curated metrics tools', () => {
     });
   });
 
-  describe('list_chokepoints (NFR-071)', () => {
+  describe('list_chokepoints (NFR-072)', () => {
     it('lists the chokepoint files from flow reach with the entry points they dominate', async () => {
       const r = await call('list_chokepoints');
       const files = listFlowReach(db, COMMIT_A).files.filter((f) => f.chokepointCount > 0);

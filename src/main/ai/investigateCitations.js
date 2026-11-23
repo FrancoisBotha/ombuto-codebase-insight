@@ -15,7 +15,7 @@
 // that carries a citation is verified when at least one of its citations is
 // valid; a claim whose citations are all invalid is marked unverified, as Ask
 // keeps invalid citations marked invalid. Read-only.
-import { normaliseCitationPath, parseCitations, validateCitationList } from './citations.js';
+import { formatCitation, normaliseCitationPath, parseCitations, validateCitationList } from './citations.js';
 
 const STEP_RE = /\[\s*steps?\s*[:#]?\s*(\d+(?:\s*,\s*(?:steps?\s*[:#]?\s*)?\d+)*)\s*\]/gi;
 // A repo path with an extension (src/a.js, Makefile.am), as the tool results give them.
@@ -141,4 +141,64 @@ export function validateInvestigateCitations(db, { answer, commitSha, steps = []
 
   const unverified = !citations.some((c) => c.isValid) && !stepCitations.some((c) => c.isValid);
   return { citations, stepCitations, claims, unverified };
+}
+
+const MAX_HINTS_PER_FILE = 3;
+const MAX_HINTS = 12;
+
+/**
+ * Each object in a result that gives lines: {path, startLine, endLine, label, about}. path is the object's own path or
+ * the nearest one above it; about is the outermost path above it (its row's: a chokepoint for its entry points).
+ */
+function linesIn(node, path, about, out) {
+  if (Array.isArray(node)) {
+    for (const item of node) linesIn(item, path, about, out);
+    return out;
+  }
+  if (node === null || typeof node !== 'object') return out;
+  const own = typeof node.path === 'string' && node.path !== '' ? node.path : path;
+  const row = about ?? own;
+  const start = Number.isInteger(node.startLine) ? node.startLine : Number.isInteger(node.line) ? node.line : null;
+  if (own && start !== null && start > 0) {
+    const end = Number.isInteger(node.endLine) && node.endLine >= start ? node.endLine : start;
+    const label = typeof node.name === 'string' ? node.name : typeof node.label === 'string' ? node.label : null;
+    out.push({ path: own, startLine: start, endLine: end, label, about: row });
+  }
+  for (const value of Object.values(node)) if (value !== null && typeof value === 'object') linesIn(value, own, row, out);
+  return out;
+}
+
+/**
+ * The line citations an answer could add for the files it names (TOOLS-008): for each named file, the lines a step's
+ * result gives for it, its own (a finding's startLine and endLine, a function's lines) or those of its row (an entry
+ * point a chokepoint dominates). Only lines whose path was sent to the model count, so a withheld step gives none.
+ *
+ * @param {string} answer
+ * @param {Array<{seq: number, resultJson?: string|null, sentText?: string|null}>} steps
+ * @returns {string[]} e.g. '[src/app.js:3] (GET /items, step 1)'
+ */
+export function investigateLineHints(answer, steps = []) {
+  const named = pathsIn(withoutStepCitations(typeof answer === 'string' ? answer : ''));
+  if (named.length === 0) return [];
+  const matches = (p) => named.find((n) => p === n || p.endsWith(`/${n}`)) ?? null;
+  const perFile = new Map();
+  const hints = new Map();
+  for (const step of steps) {
+    const sent = typeof step.sentText === 'string' ? step.sentText : '';
+    let result;
+    try {
+      result = JSON.parse(step.resultJson ?? '');
+    } catch {
+      continue;
+    }
+    for (const l of linesIn(result, null, null, [])) {
+      const file = matches(l.path) ?? matches(l.about);
+      if (file === null || !sent.includes(l.path)) continue;
+      const cite = formatCitation(l);
+      if (hints.has(cite) || (perFile.get(file) ?? 0) >= MAX_HINTS_PER_FILE || hints.size >= MAX_HINTS) continue;
+      perFile.set(file, (perFile.get(file) ?? 0) + 1);
+      hints.set(cite, `${cite} (${l.label ? `${l.label}, ` : ''}step ${step.seq})`);
+    }
+  }
+  return [...hints.values()];
 }

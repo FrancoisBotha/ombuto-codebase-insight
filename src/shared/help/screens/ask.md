@@ -15,6 +15,16 @@ Answers you have asked before reload when you come back to this screen. An answe
 - **Footer.** "Grounded in N files · M lines read" tells you how much code backs the answer. Always verify before acting.
 - *Preview pane.* The cited file with the cited lines highlighted.
 
+### Investigate with tools
+
+The **Investigate with tools** switch sits beside the provider pill. It is off by default, and Ask remembers it for each repository. With it off, Ask works as described above.
+
+- *What it does.* With it on, the model chooses which queries to run against what Insight has stored about this repository: metrics, hotspots, chokepoints, history, the call graph and, with the **source** scope, file contents. It runs them as read-only tools: they can't change your analysis or your repo. While it works you see each step stream in, such as "Step 2 · list_chokepoints · 14 rows".
+- *Steps.* The answer has a **Steps** list above its citations. Each step shows the tool, its arguments and the number of rows. Expand **Result** to see the rows as the tool returned them. A step about a file or a screen has a link that opens it in Files, Hotspots, Overview and so on. Claims about data cite the step they came from, such as `[step:2]`, and code claims cite lines as usual. Both are checked, and a crossed-out chip didn't check out. If none of an answer's citations check out, Ask asks the model once more, as it does without tools. A checked citation shows that the step or lines exist and hold the files named; it doesn't prove the model read them correctly, so open the step to confirm.
+- *Bounds.* The model can make at most 8 tool calls and has 2 minutes. The tool results also have a budget sized to the model's context. When it reaches a bound, it is told to answer with what it has. Investigate is slower than Ask and uses more of the model's context, so small models may do it badly; a larger model helps.
+- *Privacy with a remote provider.* With OpenRouter, the Direct API or a remote Ollama, every tool result passes the outbound guard before it is sent, just as Ask's snippets do. Each step then shows a guard chip: **Sent** (sent unchanged), **Redacted** (parts were redacted) or **Withheld** (blocked: the model only saw "[withheld by the outbound guard]"). Each check is logged in **What was sent** with the kind `tool`. Local providers send nothing, so they show no chip.
+- *The source scope.* With **source** on, `read_file` can send any file of the analysed commit to a remote model. That is more of your code than Ask's snippets. To keep file contents back, turn off **source** in Settings → AI tool access: then `read_file`, `search_code` and `run_sql` on `raw_file_content` refuse. The scopes apply here and to external agents using the MCP server.
+
 ## What to do next
 
 - Type a question in the box and press Enter, or click **Ask**. Shift+Enter adds a new line. Click **Stop** to stop an answer being written. A stopped answer is not saved.
@@ -42,6 +52,10 @@ Ollama is the active provider, but nothing answered at its endpoint. Start it wi
 ### Why was my question blocked?
 
 The outbound guard refused the request, or could not check it. Nothing was sent. The message gives the reason. Change the guard settings or the question, then ask again.
+
+### Why is **Investigate with tools** disabled?
+
+The active provider or model can't call tools. Hover the switch for the reason. Ollama needs a model that lists tool support, and the built-in model must support function calls. The local CLI providers can't call Insight's tools from inside the app: connect the CLI to the Insight MCP server in Settings → AI tool access instead.
 
 ### Why can't I see the cited lines?
 

@@ -9,13 +9,19 @@
 // a per-question mode override sent with startAsk, askAgain for "Ask again
 // with…" (the new answer sits beside the one it re-runs), and each answer's
 // retrieval mode, snippets (with their leg) and lexical-fallback notice.
+// Epic 36 (TOOLS-008, FR-202, FR-203): the "Investigate with tools" switch
+// (remembered per repo; disabled with the reason from fetchInvestigateSupport
+// when the provider can't call tools), investigate: true on startAsk, the
+// streamed 'step' events and each investigate answer's tool steps.
 import { defineStore } from 'pinia';
 import { computed, reactive, ref } from 'vue';
 import {
   startAsk, cancelAsk, onAskEvent, fetchAskHistory, fetchModels, fetchProviderSettings,
   downloadModel, selectModel, onModelDownloadEvent, fetchFileContent, fetchGuardLogIdForAnswer,
-  fetchRetrievalModes, askAgain,
+  fetchRetrievalModes, askAgain, fetchInvestigateSupport,
 } from '../data/insightData.js';
+import { useRepoStore } from './repoStore.js';
+import { investigateSwitch, rememberedInvestigate, rememberInvestigate } from '../lib/investigateModel.js';
 import {
   answerMessage, errorMessage, userMessage, historyToMessages, modelPill, needsModelDownload,
   defaultModel, findModel, SMALL_MODEL_ID, effectiveMode, askAgainModes, stepLabel,
@@ -42,6 +48,12 @@ export const useAskStore = defineStore('ask', () => {
   const retrievalModes = ref(null);
   /** The mode chosen on the control for the next question; null = the effective default. */
   const modeOverride = ref(null);
+  /** ASK_INVESTIGATE_SUPPORT: { supported, reason } for the active provider; null until checked. */
+  const investigateSupport = ref(null);
+  /** The switch as the user left it for the open repo (remembered per repo). */
+  const investigateWanted = ref(false);
+  const repoStore = useRepoStore();
+  const repoId = () => repoStore.repo?.repoId ?? null;
   const preview = reactive({ path: '', startLine: 0, endLine: 0, code: '', language: null, loading: false, missing: false, key: 0 });
 
   let unsubAsk = null;
@@ -52,6 +64,21 @@ export const useAskStore = defineStore('ask', () => {
   const noModel = computed(() => needsModelDownload({ settings: settings.value, models: models.value }));
   /** The mode the control shows: the override while it's available, else the effective default. */
   const mode = computed(() => effectiveMode(retrievalModes.value, modeOverride.value));
+  /** The switch: { on, disabled, tip }; on only while the provider supports tools. */
+  const investigate = computed(() => investigateSwitch(investigateSupport.value, investigateWanted.value));
+
+  async function refreshInvestigateSupport() {
+    investigateSupport.value = await fetchInvestigateSupport();
+  }
+
+  /** Turns Investigate with tools on or off for the open repo (ignored while disabled). */
+  function setInvestigate(on) {
+    if (investigate.value.disabled) return false;
+    investigateWanted.value = on === true;
+    rememberInvestigate(repoId(), investigateWanted.value);
+    return true;
+  }
+
   const lastAnswer = computed(() => [...messages.value].reverse().find((m) => m.kind === 'ai' && m.status === 'done') ?? null);
 
   async function refreshRetrievalModes() {
@@ -67,7 +94,9 @@ export const useAskStore = defineStore('ask', () => {
 
   /** The modes an answer can be asked again with (none while an answer is being written). */
   const againModes = (answer) =>
-    busy.value || !Number.isSafeInteger(answer?.answerId) ? [] : askAgainModes(retrievalModes.value, answer.retrievalMode);
+    busy.value || !Number.isSafeInteger(answer?.answerId) || answer?.mode === 'investigate'
+      ? []
+      : askAgainModes(retrievalModes.value, answer.retrievalMode);
 
   async function refreshProvider() {
     const [s, m] = await Promise.all([fetchProviderSettings(), fetchModels()]);
@@ -81,8 +110,11 @@ export const useAskStore = defineStore('ask', () => {
     if (!unsubDownload) unsubDownload = onModelDownloadEvent(onDownloadEvent);
     const historyP = fetchAskHistory({ limit: HISTORY_LIMIT });
     const modesP = refreshRetrievalModes();
+    investigateWanted.value = rememberedInvestigate(repoId());
+    const supportP = refreshInvestigateSupport();
     await refreshProvider();
     await modesP;
+    await supportP;
     const history = await historyP;
     if (!busy.value) {
       // Errors and stopped answers aren't stored; keep them only until the next reopen.
@@ -113,14 +145,31 @@ export const useAskStore = defineStore('ask', () => {
           answer.attempt = ev.attempt ?? answer.attempt + 1;
           answer.text = '';
         }
+        // Investigate: each model turn writes its text again.
+        if ((ev.turn ?? 1) > answer.turn) {
+          answer.turn = ev.turn;
+          answer.text = '';
+        }
         const label = stepLabel(ev.step, ev);
         answer.steps.push({ node: ev.node, step: ev.step, attempt: ev.attempt ?? 1, label, done: false });
         if (ev.step === 'lexical_fallback') answer.fallback = label;
         break;
       }
+      case 'step': {
+        // Investigate (TOOLS-008): a finished tool call, streamed as "Step N · tool · rows".
+        const step = ev.step ?? {};
+        for (const s of answer.steps) s.done = true;
+        answer.steps.push({ node: 'runTools', step: 'tool_step', label: step.label || stepLabel('tool_step', step), done: true });
+        answer.toolSteps.push(step);
+        break;
+      }
       case 'token': {
         if ((ev.attempt ?? 1) > answer.attempt) {
           answer.attempt = ev.attempt;
+          answer.text = '';
+        }
+        if ((ev.turn ?? 1) > answer.turn) {
+          answer.turn = ev.turn;
           answer.text = '';
         }
         answer.text += ev.token ?? '';
@@ -132,6 +181,9 @@ export const useAskStore = defineStore('ask', () => {
           status: 'done', text: r.answer ?? answer.text, citations: r.citations ?? [], filesRead: r.filesRead ?? null,
           linesRead: r.linesRead ?? null, provider: r.provider ?? null, model: r.model ?? null, answerId: r.answerId,
           retrievalMode: r.retrievalMode ?? answer.retrievalMode, snippets: Array.isArray(r.snippets) ? r.snippets : [],
+          mode: r.mode === 'investigate' ? 'investigate' : answer.mode,
+          toolSteps: Array.isArray(r.steps) ? r.steps : answer.toolSteps,
+          stepCitations: Array.isArray(r.stepCitations) ? r.stepCitations : [],
         });
         running.value = null;
         const cite = answer.citations.find((c) => c.isValid);
@@ -184,6 +236,9 @@ export const useAskStore = defineStore('ask', () => {
     const override = modeOverride.value && modeOverride.value === mode.value ? modeOverride.value : null;
     const request = s ? { question: text, scope: s } : { question: text };
     if (override) request.retrievalMode = override;
+    // Only a switch that is on (so the provider supports tools) asks for Investigate.
+    const investigating = investigate.value.on === true;
+    if (investigating) request.investigate = true;
     try {
       const res = await startAsk(request);
       if (!res?.ok) {
@@ -191,7 +246,7 @@ export const useAskStore = defineStore('ask', () => {
         if (res?.code === 'model_not_downloaded') await refreshProvider();
         return false;
       }
-      const answer = reactive(answerMessage({ question: text, retrievalMode: res.retrievalMode ?? mode.value }));
+      const answer = reactive(answerMessage({ question: text, retrievalMode: res.retrievalMode ?? mode.value, mode: investigating ? 'investigate' : 'ask' }));
       messages.value.push(answer);
       running.value = { requestId: res.requestId, answer: messages.value[messages.value.length - 1], question: text, scope: s };
       return true;
@@ -316,7 +371,7 @@ export const useAskStore = defineStore('ask', () => {
 
   return {
     messages, running, starting, busy, settings, models, input, scope, download, preview, pill, noModel, lastAnswer,
-    retrievalModes, modeOverride, mode,
+    retrievalModes, modeOverride, mode, investigate, investigateSupport, setInvestigate, refreshInvestigateSupport,
     open, close, ask, send, stop, retry, pickCite, isPreviewed, downloadDefault, useSmallerModel, prefill, refreshProvider,
     refreshRetrievalModes, setMode, againModes, askAgainWith,
   };

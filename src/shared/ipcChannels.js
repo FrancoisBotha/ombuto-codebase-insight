@@ -304,6 +304,14 @@
 //                     { requestId, type: 'done', result } | { requestId, type: 'cancelled' } |
 //                     { requestId, type: 'error', error: { code, message } }                 (FR-063, FR-065)
 //   ASK_CANCEL        (requestId) → boolean; only the window that started the Ask can stop it
+//   ASK_START also takes investigate: true (epic 36 TOOLS-008, FR-202): the Investigate graph runs
+//                     instead (the reply adds mode: 'investigate'); events add { type: 'step', step:
+//                     { seq, tool, args, status, rows, truncated, guardDecision, guardLogId, durationMs,
+//                     label: 'Step 2 · list_chokepoints · 14 rows' } } and the done result has mode,
+//                     stepCitations and steps (each with its stored result). investigate_unavailable
+//                     when main has no tools wired
+//   ASK_INVESTIGATE_SUPPORT → { supported, reason }: whether the active provider and model take tool
+//                     calls (FR-203); reason says why not, for the disabled Investigate switch
 //   ASK_HISTORY       ({ limit }) → the open repo's stored answers with citations, newest first, or
 //                     null with no repo open                                                   (FR-064)
 //
@@ -868,6 +876,7 @@ export const IPC = Object.freeze({
   SETTINGS_RETRIEVAL_MODE_SET: 'settings:retrieval-mode:set',
   ASK_RETRIEVAL_MODES: 'ask:retrieval-modes',
   ASK_AGAIN: 'ask:again',
+  ASK_INVESTIGATE_SUPPORT: 'ask:investigate-support',
   DIAGRAMS_LIST: 'diagrams:list',
   DIAGRAMS_GET: 'diagrams:get',
   DIAGRAMS_EXPORT: 'diagrams:export',
