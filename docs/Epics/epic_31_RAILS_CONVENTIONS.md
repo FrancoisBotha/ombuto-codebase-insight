@@ -1,6 +1,6 @@
 # Epic 31: Rails Conventions (Autoloading, Routes and Framework Callbacks)
 
-Status: NEW
+Status: TICKETS
 Owner: human
 Created: 2026-11-22
 Last Updated: 2026-11-22

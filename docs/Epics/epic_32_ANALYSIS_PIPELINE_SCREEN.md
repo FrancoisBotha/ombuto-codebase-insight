@@ -1,9 +1,9 @@
 # Epic 32: Analysis Pipeline Screen
 
-Status: NEW
+Status: TICKETS
 Owner: human
 Created: 2026-11-22
-Last Updated: 2026-11-22
+Last Updated: 2026-11-23
 Depends On: epic_01_OPEN_AND_INVENTORY, epic_14_FAST_REANALYSIS_AND_TRENDS
 
 ---
