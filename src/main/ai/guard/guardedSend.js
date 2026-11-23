@@ -88,7 +88,7 @@ export const CLI_TEST_PROMPT = composePrompt('cli.connectionTest')[0].content;
 export const CLI_TEST_TIMEOUT_MS = 60_000;
 
 /** guard_log.request_kind values. */
-export const REQUEST_KINDS = Object.freeze(['ask', 'explain', 'summary', 'diagram', 'help', 'tool']);
+export const REQUEST_KINDS = Object.freeze(['ask', 'explain', 'summary', 'diagram', 'help', 'tool', 'egress_audit']);
 
 /** What guardText() decided for one text (an Investigate tool result, TOOLS-007). */
 export const TEXT_GUARD_DECISIONS = Object.freeze({ SENT: 'sent', REDACTED: 'redacted', WITHHELD: 'withheld' });

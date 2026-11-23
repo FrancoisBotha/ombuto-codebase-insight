@@ -1494,7 +1494,7 @@ CREATE TABLE guard_log (
     created_at      INTEGER NOT NULL,
     provider        TEXT NOT NULL,          -- openrouter | anthropic | openai | cli:claude | cli:codex | cli:gemini | ollama
     model           TEXT,
-    request_kind    TEXT NOT NULL,          -- ask | explain | summary | diagram | help | codemap | tool (an Investigate tool result, TOOLS-007)
+    request_kind    TEXT NOT NULL,          -- ask | explain | summary | diagram | help | codemap | tool (an Investigate tool result, TOOLS-007) | egress_audit (EGRS-008)
     payload_sha256  TEXT NOT NULL,
     payload_bytes   INTEGER NOT NULL,
     findings        TEXT NOT NULL,          -- JSON array of {tier, rule, action, span, message}; never the flagged text
@@ -1528,6 +1528,24 @@ CREATE TABLE ai_code_map (
     guard_log_id    INTEGER REFERENCES guard_log(id)
 );
 CREATE INDEX ix_ai_code_map_commit_created ON ai_code_map(commit_sha, created_at);
+
+-- Phone-home audits (EGRS-008, epic 35 §3 and §7): one row per run, on demand.
+-- Each claim cites path:line and carries the verdict the app gave it against
+-- the code and the static inventory. Only verified claims change a destination
+-- (at read time); nothing outside ai_* references this table.
+CREATE TABLE ai_egress_audit (
+    id              INTEGER PRIMARY KEY,
+    commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
+    provider        TEXT NOT NULL,          -- llm:<provider id> (the LLM provider) | cli:claude | cli:gemini
+    model           TEXT NOT NULL,
+    created_at      INTEGER NOT NULL,       -- unix seconds
+    status          TEXT NOT NULL CHECK (status IN ('ok', 'failed')),
+    summary_md      TEXT NOT NULL,          -- the model's summary; the error of a failed run
+    claims_json     TEXT NOT NULL,          -- JSON array of claims {type, cite, path, line, destination, host, literal, api, statement, verdict, reason}; '[]' for failed runs
+    raw_output      TEXT,                   -- retained for failed runs only
+    guard_log_id    INTEGER REFERENCES guard_log(id)  -- NULL for a local LLM provider
+);
+CREATE INDEX ix_ai_egress_audit_commit ON ai_egress_audit(commit_sha, created_at);
 
 CREATE TABLE ai_module_summary (
     id              INTEGER PRIMARY KEY,

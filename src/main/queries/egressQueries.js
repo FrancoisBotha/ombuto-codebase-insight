@@ -83,14 +83,13 @@ export function getEgressDeclared(db, commitSha) {
     .map(r => ({ source: r.source, name: r.name, path: r.path, line: r.line, detail: json(r.detail, {}), flagged: false, reasons: [] }));
 }
 
-export function getEgressStats(db, commitSha, allowlist = []) {
+/**
+ * The stat strip. `lastAudit` is the newest phone-home audit's date and result,
+ * read by the AI layer (src/main/ai/egress/egressAuditStore.js egressAuditSummary)
+ * and passed in, so this module names no AI table (NFR-018); null when none.
+ */
+export function getEgressStats(db, commitSha, allowlist = [], { lastAudit = null } = {}) {
   const destinations = getEgressDestinations(db, commitSha, allowlist);
-  // The audit ticket owns this table. Until it lands, there has been no audit.
-  let lastAudit = null;
-  if (db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ai_egress_audit'").get()) {
-    const row = db.prepare('SELECT created_at, summary_md, provider, model FROM ai_egress_audit WHERE commit_sha = ? ORDER BY created_at DESC LIMIT 1').get(commitSha);
-    if (row) lastAudit = { createdAt: row.created_at, summaryMd: row.summary_md, provider: row.provider, model: row.model };
-  }
   const telemetry = new Set(getEgressPackages(db, commitSha).filter(r => r.capabilities.includes('telemetry')).map(r => r.package));
   for (const r of db.prepare("SELECT DISTINCT package FROM metric_egress_site WHERE commit_sha = ? AND capability = 'telemetry' AND package IS NOT NULL").all(commitSha)) telemetry.add(r.package);
   for (const r of destinations) if (r.package && r.capabilities.includes('telemetry')) telemetry.add(r.package);

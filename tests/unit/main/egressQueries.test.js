@@ -69,11 +69,11 @@ describe('egress read queries', () => {
     db.exec(`INSERT INTO metric_egress_declared VALUES ('c', 'csp', 'https://example.com', 'index.html', 1, '{}')`);
     expect(getEgressDeclared(db, 'c')[0]).toMatchObject({ source: 'csp', detail: {}, flagged: false });
   });
-  it('returns all stat strip fields and the latest audit when the later audit table exists', () => {
+  it('returns all stat strip fields, with the last audit the AI layer passes in (no AI table read here)', () => {
     destination('dynamic', { host: null }); site('dynamic');
     expect(getEgressStats(db, 'c')).toMatchObject({ destinations: 1, callSites: 1, phoneHomeFlags: 1, telemetrySdks: 1, dynamicCount: 1, lastAudit: null });
-    db.exec("CREATE TABLE ai_egress_audit (commit_sha TEXT, created_at INTEGER, summary_md TEXT, provider TEXT, model TEXT); INSERT INTO ai_egress_audit VALUES ('c', 10, 'old', 'local', 'm'), ('c', 20, 'latest', 'local', 'm'), ('other', 30, 'wrong commit', 'local', 'm')");
-    expect(getEgressStats(db, 'c').lastAudit).toMatchObject({ createdAt: 20, summaryMd: 'latest' });
+    const lastAudit = { createdAt: 20, status: 'ok', verified: 2, unverified: 1, rejected: 0 };
+    expect(getEgressStats(db, 'c', [], { lastAudit }).lastAudit).toEqual(lastAudit);
   });
   it('serves the stat strip under 300ms for an in-memory snapshot with 3,000 files (NFR-067)', () => {
     db.transaction(() => {

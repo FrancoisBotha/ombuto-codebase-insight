@@ -16,6 +16,12 @@ const IPC = {
   EGRESS_ALLOWLIST_GET: 'egress:allowlist:get',
   EGRESS_ALLOWLIST_ADD: 'egress:allowlist:add',
   EGRESS_ALLOWLIST_REMOVE: 'egress:allowlist:remove',
+  EGRESS_AUDIT_PREFLIGHT: 'egress:audit:preflight',
+  EGRESS_AUDIT_START: 'egress:audit:start',
+  EGRESS_AUDIT_CANCEL: 'egress:audit:cancel',
+  EGRESS_AUDIT_STATUS: 'egress:audit:status',
+  EGRESS_AUDIT_LATEST: 'egress:audit:latest',
+  EGRESS_AUDIT_EVENT: 'egress:audit:event',
   APP_INFO: 'app:info',
   WINDOW_MINIMIZE: 'window:minimize',
   WINDOW_TOGGLE_MAXIMIZE: 'window:toggle-maximize',
@@ -641,6 +647,15 @@ const api = {
     allowlist: () => ipcRenderer.invoke(IPC.EGRESS_ALLOWLIST_GET),
     addExpected: (entry) => ipcRenderer.invoke(IPC.EGRESS_ALLOWLIST_ADD, entry),
     removeExpected: (entry) => ipcRenderer.invoke(IPC.EGRESS_ALLOWLIST_REMOVE, entry),
+    // Phone-home audit (EGRS-008): preflight for the confirmation dialog, one run per repo, its events.
+    audit: {
+      preflight: () => ipcRenderer.invoke(IPC.EGRESS_AUDIT_PREFLIGHT),
+      start: (request) => ipcRenderer.invoke(IPC.EGRESS_AUDIT_START, request ?? null),
+      cancel: () => ipcRenderer.invoke(IPC.EGRESS_AUDIT_CANCEL),
+      status: () => ipcRenderer.invoke(IPC.EGRESS_AUDIT_STATUS),
+      latest: () => ipcRenderer.invoke(IPC.EGRESS_AUDIT_LATEST),
+      onEvent: (callback) => subscribe(IPC.EGRESS_AUDIT_EVENT, callback),
+    },
   },
   getAppInfo: () => ipcRenderer.invoke(IPC.APP_INFO),
   window: {

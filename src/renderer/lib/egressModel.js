@@ -8,6 +8,7 @@
 // Phone-home flags are computed by main at query time with the allowlist
 // applied; this module only presents them.
 import { codeLines } from './securityModel.js';
+import { auditResultText } from './egressAuditModel.js';
 
 /** When a site runs, in display order, with its OmBadge tone (§6). */
 export const RUNS_WHEN = Object.freeze({
@@ -101,6 +102,8 @@ export function destinationRow(d) {
     installedUnseen,
     note: installedUnseen ? INSTALLED_UNSEEN_NOTE : null,
     envNames: Array.isArray(d.envNames) ? d.envNames : [],
+    // EGRS-008: a host only a verified phone-home audit claim gives; the name stays the inventory's.
+    resolved: d.aiResolved?.host ? { host: d.aiResolved.host, cite: d.aiResolved.cite ?? null, label: 'AI-resolved' } : null,
   };
 }
 
@@ -156,6 +159,7 @@ export function statStrip(stats) {
   const n = (v) => String(Number(v) || 0);
   const audit = stats.lastAudit;
   const date = audit ? auditDate(audit.createdAt) : null;
+  const result = auditResultText(audit);
   return [
     { k: 'destinations', l: 'destinations', v: n(stats.destinations) },
     { k: 'callSites', l: 'call sites', v: n(stats.callSites) },
@@ -163,8 +167,11 @@ export function statStrip(stats) {
     { k: 'telemetrySdks', l: 'telemetry SDKs', v: n(stats.telemetrySdks) },
     { k: 'dynamic', l: 'dynamic', v: n(stats.dynamicCount) },
     {
-      k: 'lastAudit', l: 'last audit', v: audit ? date || 'done' : 'never', mono: !audit,
-      tip: audit ? ['Phone-home audit' + (date ? ' on ' + date : ''), audit.summaryMd].filter(Boolean).join(': ') : 'No phone-home audit has run on this commit.',
+      k: 'lastAudit', l: 'last audit', v: audit ? date || 'done' : 'never', mono: !audit, result: result || null,
+      warn: audit?.status === 'failed',
+      tip: audit
+        ? ['Phone-home audit' + (date ? ' on ' + date : '') + (result ? ' (' + result + ')' : ''), audit.status === 'failed' ? null : audit.summaryMd].filter(Boolean).join(': ')
+        : 'No phone-home audit has run on this commit.',
     },
   ];
 }

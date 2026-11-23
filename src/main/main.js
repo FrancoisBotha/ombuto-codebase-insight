@@ -99,6 +99,8 @@ import { createGuardDecisionBroker } from './ai/guard/guardDecisions.js';
 import { createGuardHandlers } from './ai/guard/guardIpc.js';
 import { createCliHandlers } from './ai/cliIpc.js';
 import { createCodemapHandlers } from './ai/codemap/codemapIpc.js';
+import { createEgressAuditHandlers } from './ai/egress/egressAuditIpc.js';
+import { getLatestOkEgressAudit, applyAuditToDestinations, applyAuditToDestination, egressAuditSummary } from './ai/egress/egressAuditStore.js';
 import { detectClis } from './ai/providers/cli/cliDetect.js';
 import { createHelpHandlers } from './help/helpIpc.js';
 import { attachNavCommands } from './navCommands.js';
@@ -176,6 +178,7 @@ let helpAskHandlers = null;
 let reportNarrativeHandlers = null;
 // The code map runs (epic 26 CMAP-002), created with the AI services.
 let codemapHandlers = null;
+let egressAuditHandlers = null;
 /** HEAD-change check on window focus (epic 14 TREND-005, FR-091). */
 let headMonitor = null;
 
@@ -695,14 +698,29 @@ ipcMain.handle(IPC.FLOW_REACH, (_e, filePath) => {
 
 ipcMain.handle(IPC.FLOW_REACH_LIST, () => query((db, repo) => listFlowReach(db, repo.headSha)));
 
-ipcMain.handle(IPC.EGRESS_STATS, () => query((db, repo) => getEgressStats(db, repo.headSha, egressAllowlist.get(repo.repoId))));
-ipcMain.handle(IPC.EGRESS_DESTINATIONS, (_e, filters) => query((db, repo) => getEgressDestinations(db, repo.headSha, egressAllowlist.get(repo.repoId), filters)));
-ipcMain.handle(IPC.EGRESS_DESTINATION, (_e, key) => query((db, repo) => getEgressDestination(db, repo.headSha, key, egressAllowlist.get(repo.repoId))));
+// Only the verified claims of the commit's newest phone-home audit change a destination (EGRS-008): aiResolved.
+const latestEgressAudit = (db, repo) => {
+  try {
+    return getLatestOkEgressAudit(db, repo.headSha);
+  } catch {
+    return null; // an older database without the audit table
+  }
+};
+ipcMain.handle(IPC.EGRESS_STATS, () => query((db, repo) => getEgressStats(db, repo.headSha, egressAllowlist.get(repo.repoId), { lastAudit: egressAuditSummary(db, repo.headSha) })));
+ipcMain.handle(IPC.EGRESS_DESTINATIONS, (_e, filters) => query((db, repo) => applyAuditToDestinations(getEgressDestinations(db, repo.headSha, egressAllowlist.get(repo.repoId), filters), latestEgressAudit(db, repo))));
+ipcMain.handle(IPC.EGRESS_DESTINATION, (_e, key) => query((db, repo) => applyAuditToDestination(getEgressDestination(db, repo.headSha, key, egressAllowlist.get(repo.repoId)), latestEgressAudit(db, repo))));
 ipcMain.handle(IPC.EGRESS_PACKAGES, () => query((db, repo) => getEgressPackages(db, repo.headSha)));
 ipcMain.handle(IPC.EGRESS_DECLARED, () => query((db, repo) => getEgressDeclared(db, repo.headSha)));
 ipcMain.handle(IPC.EGRESS_ALLOWLIST_GET, () => egressAllowlistHandlers.get());
 ipcMain.handle(IPC.EGRESS_ALLOWLIST_ADD, (_e, entry) => egressAllowlistHandlers.add(entry));
 ipcMain.handle(IPC.EGRESS_ALLOWLIST_REMOVE, (_e, entry) => egressAllowlistHandlers.remove(entry));
+// The phone-home audit (EGRS-008): logic in src/main/ai/egress/egressAuditIpc.js.
+const EGRESS_AUDIT_NOT_READY = { ok: false, code: 'not_ready', message: 'The AI services are not ready yet.' };
+ipcMain.handle(IPC.EGRESS_AUDIT_PREFLIGHT, () => egressAuditHandlers?.preflight() ?? EGRESS_AUDIT_NOT_READY);
+ipcMain.handle(IPC.EGRESS_AUDIT_START, (e, request) => egressAuditHandlers?.start(request, { sender: e.sender }) ?? EGRESS_AUDIT_NOT_READY);
+ipcMain.handle(IPC.EGRESS_AUDIT_CANCEL, () => egressAuditHandlers?.cancel() ?? EGRESS_AUDIT_NOT_READY);
+ipcMain.handle(IPC.EGRESS_AUDIT_STATUS, () => egressAuditHandlers?.status() ?? { ok: true, running: false, run: null });
+ipcMain.handle(IPC.EGRESS_AUDIT_LATEST, () => egressAuditHandlers?.latest() ?? EGRESS_AUDIT_NOT_READY);
 ipcMain.handle(IPC.FLOW_ENTRY_POINTS, () => query((db, repo) => getEntryPoints(db, repo.headSha)));
 
 /**
@@ -1243,6 +1261,45 @@ async function createAiServices(userDataPath) {
     getExclusions: (repoId) => exclusions?.get(repoId) ?? [],
     emit: (event) => broadcast(IPC.CODEMAP_EVENT, event),
   });
+  // The phone-home audit (epic 35 EGRS-008): a CLI agent with the code map's
+  // read-only template, or the LLM provider through the outbound guard
+  // (request kind egress_audit). Stored by the AI layer on a writable
+  // connection that stays open for the run.
+  egressAuditHandlers = createEgressAuditHandlers({
+    currentRepo: () => opener?.current() ?? null,
+    readDb: (fn) => query((db) => fn(db)),
+    withWriteDb: async (repo, fn) => {
+      if (!sessionDb()) throw new Error('no analysis data yet');
+      const db = openInsightDb(repo.path);
+      try {
+        return await fn(db);
+      } finally {
+        db.close();
+      }
+    },
+    detectClis: async () => {
+      const detected = await cliHandlers?.detect();
+      return detected?.ok === true ? detected.clis : [];
+    },
+    providerSettings,
+    guardSettings,
+    keyStore,
+    llmStatus: () => {
+      const status = aiHandlers.providerStatus();
+      if (!status?.ok) return status ?? { ok: false };
+      if (status.remote) {
+        const d = guardedSend.describe() ?? {};
+        return { ok: true, remote: true, provider: d.provider, model: d.model, badge: d.badge };
+      }
+      const local = aiHandlers.resolveProvider({});
+      const d = local?.ok ? local.provider.describe?.() ?? {} : {};
+      return { ok: true, remote: d.remote === true, provider: d.provider, model: d.model, badge: d.badge };
+    },
+    resolveProvider: (opts) => aiHandlers.resolveProvider(opts),
+    confirmSend: (request, context) => guardDecisions.confirm(request, context),
+    getAllowlist: (repoId) => egressAllowlist?.get(repoId) ?? [],
+    emit: (event) => broadcast(IPC.EGRESS_AUDIT_EVENT, event),
+  });
   // Module summaries for the pipeline's AI enrichment stage (epic 12
   // AIEXP-002): worker requests arrive through the worker manager; the
   // provider (guarded when remote, request_kind 'summary') is chosen here in
@@ -1507,6 +1564,7 @@ app.on('before-quit', () => {
   helpAskHandlers?.dispose();
   reportNarrativeHandlers?.dispose();
   codemapHandlers?.dispose();
+  egressAuditHandlers?.dispose();
   inferenceClient?.dispose();
   closeSessionDb();
   workerManager?.dispose();

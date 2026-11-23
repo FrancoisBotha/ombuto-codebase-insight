@@ -693,6 +693,16 @@
 // EGRESS_ALLOWLIST_GET ? External Service Calls query / expected-services operation.
 // EGRESS_ALLOWLIST_ADD ? External Service Calls query / expected-services operation.
 // EGRESS_ALLOWLIST_REMOVE ? External Service Calls query / expected-services operation.
+//
+// Epic 35 phone-home audit channels (EGRS-008; src/main/ai/egress/egressAuditIpc.js):
+//   EGRESS_AUDIT_PREFLIGHT → { ok: true, providers: [{ id, kind, label, remote }], defaultProvider (a local one,
+//                     else null), size: { bytes, tokens, destinations, sites, telemetry }, running } | a failure
+//   EGRESS_AUDIT_START ({ provider: 'llm' | 'cli:claude' | 'cli:gemini' }) → { ok: true, runId, provider, startedAt }
+//                     | { ok: false, code, message }
+//   EGRESS_AUDIT_CANCEL → { ok: true } | { ok: false, code: 'not_running' }
+//   EGRESS_AUDIT_STATUS → { ok: true, running, run }
+//   EGRESS_AUDIT_LATEST → { ok: true, audit } | { ok: false, code, message }: the analysed commit's newest audit
+//   EGRESS_AUDIT_EVENT main → every window: { type: started | progress | done | failed | cancelled | timeout, run }
 export const IPC = Object.freeze({
   EGRESS_STATS: 'egress:stats',
   EGRESS_DESTINATIONS: 'egress:destinations',
@@ -702,6 +712,12 @@ export const IPC = Object.freeze({
   EGRESS_ALLOWLIST_GET: 'egress:allowlist:get',
   EGRESS_ALLOWLIST_ADD: 'egress:allowlist:add',
   EGRESS_ALLOWLIST_REMOVE: 'egress:allowlist:remove',
+  EGRESS_AUDIT_PREFLIGHT: 'egress:audit:preflight',
+  EGRESS_AUDIT_START: 'egress:audit:start',
+  EGRESS_AUDIT_CANCEL: 'egress:audit:cancel',
+  EGRESS_AUDIT_STATUS: 'egress:audit:status',
+  EGRESS_AUDIT_LATEST: 'egress:audit:latest',
+  EGRESS_AUDIT_EVENT: 'egress:audit:event',
   APP_INFO: 'app:info',
   WINDOW_MINIMIZE: 'window:minimize',
   WINDOW_TOGGLE_MAXIMIZE: 'window:toggle-maximize',

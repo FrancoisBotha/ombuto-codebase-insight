@@ -7,8 +7,11 @@
 // - Stat strip: destinations, call sites, phone-home flags, telemetry SDKs,
 //   dynamic destinations and the last audit. Under it, one muted line says the
 //   inventory is a lower bound, with a "Why?" link to this screen's help.
-// - Tabs: Destinations, Packages, Declared and Audit (a placeholder until the
-//   phone-home audit lands).
+// - Tabs: Destinations, Packages, Declared and Audit (EGRS-008: the latest
+//   phone-home audit, its run and confirmation dialog, EgressAuditTab.vue).
+// - AI-resolved (EGRS-008): a destination a verified audit claim resolves shows
+//   the host with an "AI-resolved" mark and its citation. Unverified claims
+//   never reach this table; they are listed apart in the Audit tab.
 // - Destinations: filters (capability, when it runs, flagged); flagged rows
 //   first, then the rest, then a collapsed Expected section. Columns:
 //   destination and service label, capability chips, sites, when-it-runs
@@ -32,6 +35,7 @@ import { useRepoStore } from '../stores/repoStore.js';
 import { useHelpStore } from '../stores/helpStore.js';
 import { useExpectedServicesStore } from '../stores/expectedServicesStore.js';
 import OmBadge from '../components/ds/OmBadge.vue';
+import EgressAuditTab from '../components/egress/EgressAuditTab.vue';
 import {
   fetchEgressStats, fetchEgressDestinations, fetchEgressDestination, fetchEgressPackages, fetchEgressDeclared, fetchFileContent,
   fetchExplanation, generateExplanation, regenerateExplanation,
@@ -188,6 +192,12 @@ const X = computed(() => egressExplainBlock(explainState.value));
 const explain = () => explainer.explain();
 const reExplain = () => explainer.regenerate();
 const openInFiles = (x) => store.openFileAt(x.path, x.line, x.line);
+const openCite = (cite) => {
+  const m = /^(.+):(\d+)$/.exec(String(cite ?? ''));
+  if (m) store.openFileAt(m[1], Number(m[2]), Number(m[2]));
+};
+// A finished audit: re-read the stat strip and the destinations (verified claims resolve them).
+const auditChanged = () => { load(); loadDetail(S.egSel); };
 
 // --- Packages, Declared ----------------------------------------------------------
 
@@ -212,6 +222,7 @@ const SECTION_LABEL = { flagged: 'Possible phoning home', rest: 'Other destinati
       <div v-for="c in strip" :key="c.k" data-test="eg-stat" :data-k="c.k" :title="c.tip || null" style="display:flex;flex-direction:column;align-items:flex-end">
         <span data-test="eg-stat-v" :style="{ fontFamily: 'var(--font-mono)', fontSize: '1rem', color: c.warn ? 'var(--om-warning)' : c.v === '0' || c.v === 'never' ? 'var(--om-text-muted)' : 'var(--om-text-strong)' }">{{ c.v }}</span>
         <span :style="label">{{ c.l }}</span>
+        <span v-if="c.result" data-test="eg-stat-result" :style="{ fontSize: '.6rem', color: c.warn ? 'var(--om-warning)' : 'var(--om-text-muted)' }">{{ c.result }}</span>
       </div>
     </div>
   </div>
@@ -268,6 +279,7 @@ const SECTION_LABEL = { flagged: 'Possible phoning home', rest: 'Other destinati
                       <span v-else data-test="eg-name" :title="r.name.text" :style="{ fontFamily: 'var(--font-mono)', fontSize: '.74rem', color: r.muted ? 'var(--om-text-muted)' : 'var(--om-text-strong)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }">{{ r.name.text }}</span>
                       <OmBadge v-if="r.local" data-test="eg-local" kind="flag" tone="neutral">local</OmBadge>
                     </span>
+                    <span v-if="r.resolved" data-test="eg-ai-resolved" :title="'Resolved by a verified phone-home audit claim at ' + r.resolved.cite" style="display:flex;align-items:center;gap:4px;font-size:.66rem;color:var(--om-text-value)"><span style="font-family:var(--font-mono)">→ {{ r.resolved.host }}</span><span class="mdi mdi-check-decagram" style="color:var(--om-mint)"></span>{{ r.resolved.label }}</span>
                     <span v-if="r.service" data-test="eg-service" style="font-size:.66rem;color:var(--om-text-muted)">{{ r.service }}</span>
                     <span v-if="r.note" data-test="eg-note" style="font-size:.62rem;color:var(--om-text-muted)">{{ r.note }}</span>
                   </div>
@@ -339,6 +351,11 @@ const SECTION_LABEL = { flagged: 'Possible phoning home', rest: 'Other destinati
 
           <div data-part="evidence" style="display:flex;flex-direction:column;gap:6px">
             <div :style="label">Evidence</div>
+            <div v-if="D.resolved" data-test="eg-detail-ai-resolved" style="font-size:.76rem;color:var(--om-text-strong);display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+              <span class="mdi mdi-check-decagram" style="color:var(--om-mint)"></span>{{ D.resolved.label }}: <code style="font-family:var(--font-mono)">{{ D.resolved.host }}</code>
+              <span style="font-size:.68rem;color:var(--om-text-muted)">(verified: the literal is at</span>
+              <a href="#" @click.prevent="openCite(D.resolved.cite)" style="font-family:var(--font-mono);font-size:.68rem;color:var(--om-teal);text-decoration:none">{{ D.resolved.cite }}</a><span style="font-size:.68rem;color:var(--om-text-muted)">)</span>
+            </div>
             <ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px">
               <li v-for="(e, i) in D.evidence" :key="i" data-test="eg-evidence" style="font-size:.76rem;color:var(--om-text-strong)">{{ e.text }}<template v-if="e.code"> <code style="font-family:var(--font-mono)">{{ e.code }}</code></template></li>
             </ul>
@@ -408,13 +425,7 @@ const SECTION_LABEL = { flagged: 'Possible phoning home', rest: 'Other destinati
       <div v-if="!declGroups.length" style="padding:28px;text-align:center;font-size:.8rem;color:var(--om-text-muted)">No declared services, CSP entries or endpoint-like environment variables were found.</div>
     </div>
 
-    <!-- Audit (placeholder until the phone-home audit lands) -->
-    <div v-else data-test="eg-audit" style="flex:1;display:flex;align-items:center;justify-content:center;padding:40px">
-      <div style="max-width:460px;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center">
-        <div style="width:52px;height:52px;border-radius:999px;background:var(--om-inset);display:flex;align-items:center;justify-content:center"><span class="mdi mdi-shield-search" style="font-size:1.6rem;color:var(--om-text-muted)"></span></div>
-        <div style="font-size:.85rem;color:var(--om-text-strong)">Phone-home audit</div>
-        <div style="font-size:.76rem;color:var(--om-text-muted);line-height:1.55">An AI audit that resolves dynamic destinations and checks each flagged one against the code. It is not available yet.</div>
-      </div>
-    </div>
+    <!-- Audit (EGRS-008) -->
+    <EgressAuditTab v-else @changed="auditChanged" />
   </template>
 </template>

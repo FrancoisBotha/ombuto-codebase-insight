@@ -51,8 +51,9 @@ import Database from 'better-sqlite3';
  * 35: metric_call_edge.via, callback / lifecycle edges (RAILS-006). Migrated in place from 34.
  * 36: raw_egress_literal (EGRS-002). Migrated in place from 35 using Schema.ddl.
  * 37: metric_egress_site / destination / declared (EGRS-003). Migrated from 36.
+ * 38: the phone-home audit table (EGRS-008). Migrated from 37 by adding what Schema.ddl has.
  */
-export const SCHEMA_VERSION = 37;
+export const SCHEMA_VERSION = 38;
 
 /**
  * In-place migrations, keyed by the version they upgrade from. A writable
@@ -62,6 +63,8 @@ export const SCHEMA_VERSION = 37;
  * database matching Schema.ddl; any other version mismatch still rebuilds.
  */
 const MIGRATIONS = Object.freeze({
+  // EGRS-008: a new AI-layer table, taken from Schema.ddl so this shared module names no ai_* table (NFR-018).
+  37: (db, { ddl }) => addMissingFromDdl(db, ddl),
   // EGRS-003: commit-keyed inventory; snapshot deletion cascades to all three.
   36: (db, { ddl }) => {
     for (const suffix of ['site', 'destination', 'declared']) {

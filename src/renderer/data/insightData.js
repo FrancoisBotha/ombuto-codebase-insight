@@ -1766,3 +1766,32 @@ export const addExpectedService = (entry) => egressMutate('addExpected', entry);
 
 /** Removes { kind, value } from the open repo's expected services. */
 export const removeExpectedService = (entry) => egressMutate('removeExpected', entry);
+
+// --- Phone-home audit (epic 35 §3, EGRS-008) ---------------------------------------
+// egress:audit:preflight / start / cancel / status / latest and the
+// egress:audit:event progress events (src/main/ai/egress/egressAuditIpc.js).
+// Each one resolves to { ok: false, code, message } when the bridge is absent
+// or the call fails.
+
+async function auditCall(name, args) {
+  const fn = bridge()?.egress?.audit?.[name];
+  if (typeof fn !== 'function') return failed();
+  try {
+    return (await fn(...args)) ?? failed();
+  } catch (err) {
+    return failure(err);
+  }
+}
+
+/** EGRESS_AUDIT_PREFLIGHT: the providers (local / remote), the default local one and the rough size. */
+export const fetchEgressAuditPreflight = () => auditCall('preflight', []);
+/** EGRESS_AUDIT_START ({ provider }) after the user confirmed the dialog. */
+export const startEgressAudit = (request) => auditCall('start', [{ provider: typeof request?.provider === 'string' ? request.provider : null }]);
+/** EGRESS_AUDIT_CANCEL: stops the open repo's run. */
+export const cancelEgressAudit = () => auditCall('cancel', []);
+/** EGRESS_AUDIT_STATUS: the open repo's current or last run. */
+export const fetchEgressAuditStatus = () => auditCall('status', []);
+/** EGRESS_AUDIT_LATEST: the analysed commit's newest audit ({ ok: true, audit }). */
+export const fetchLatestEgressAudit = () => auditCall('latest', []);
+/** EGRESS_AUDIT_EVENT subscription; returns the unsubscribe. */
+export const onEgressAuditEvent = (callback) => bridge()?.egress?.audit?.onEvent?.(callback) ?? (() => {});
