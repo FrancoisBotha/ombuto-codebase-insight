@@ -53,6 +53,9 @@ async function makeRepo(files) {
   return { dir, headSha };
 }
 
+/** Routes the static parser reads from the fixture: the 67 rows of rails_routes.txt less its 3 dynamic ones (RAILS-004). */
+const FIXTURE_ROUTES = 64;
+
 const ROUTES_ONLY = 'Rails.application.routes.draw do\n  get "about", to: "pages#about"\nend\n';
 
 describe('Rails routes through Extract files and Transform', () => {
@@ -111,7 +114,7 @@ describe('Rails routes through Extract files and Transform', () => {
   it('writes raw_route rows with framework rails, controller#action handler text and a NULL handler symbol', () => {
     expect(run(repos.app).status).toBe('done');
     const routes = routesAt(repos.app, 'config/routes.rb');
-    expect(routes.length).toBe(18);
+    expect(routes.length).toBe(FIXTURE_ROUTES);
     for (const r of routes) {
       expect(r.framework).toBe('rails');
       expect(r.handler_symbol_id).toBeNull();
@@ -154,9 +157,45 @@ describe('Rails routes through Extract files and Transform', () => {
     expect(app.unresolved_constant_count).toBeGreaterThan(0);
   });
 
+  it('writes the routes of draw(:name) files as rows of the routes.rb blob, at the draw line (RAILS-004)', () => {
+    expect(run(repos.app).status).toBe('done');
+    const drawLine = fs
+      .readFileSync(path.join(RAILS_APP, 'config/routes.rb'), 'utf8')
+      .split('\n')
+      .findIndex((l) => l.trim() === 'draw :billing') + 1;
+    const drawn = routesAt(repos.app, 'config/routes.rb').filter((r) => r.line === drawLine);
+    expect(drawn.map((r) => `${r.method} ${r.path} ${r.handler_text}`)).toEqual([
+      'GET /billing billing#show',
+      'GET /invoices invoices#index',
+      'GET /invoices/:id invoices#show',
+    ]);
+    expect(routesAt(repos.app, 'config/routes/billing.rb')).toEqual([]);
+  });
+
+  it('parses an unchanged routes.rb again when a draw file changed (RAILS-004)', async () => {
+    const repo = await makeRepo(fixtureFiles());
+    try {
+      expect(run(repo).status).toBe('done');
+      db.close();
+      fs.writeFileSync(path.join(repo.dir, 'config/routes/billing.rb'), 'get "billing", to: "billing#show"\n');
+      const git = simpleGit(repo.dir);
+      await git.add(['config/routes/billing.rb']);
+      await git.commit('fewer billing routes');
+      repo.headSha = (await git.revparse(['HEAD'])).trim();
+      expect(run(repo).status).toBe('done');
+      const routes = routesAt(repo, 'config/routes.rb').map((r) => `${r.method} ${r.path}`);
+      expect(routes).toContain('GET /billing');
+      expect(routes).not.toContain('GET /invoices');
+      expect(routes).toHaveLength(FIXTURE_ROUTES - 2);
+    } finally {
+      if (db?.open) db.close();
+      fs.rmSync(repo.dir, { recursive: true, force: true });
+    }
+  });
+
   it('parses routes only inside detected Rails app roots', () => {
     expect(run(repos.mono).status).toBe('done');
-    expect(routesAt(repos.mono, 'apps/shop/config/routes.rb').length).toBe(18);
+    expect(routesAt(repos.mono, 'apps/shop/config/routes.rb').length).toBe(FIXTURE_ROUTES);
     expect(routesAt(repos.mono, 'tools/config/routes.rb')).toEqual([]);
     expect(railsApps(repos.mono).map((a) => [a.app_root, a.skipped_route_count])).toEqual([['apps/shop', 3]]);
     db.close();

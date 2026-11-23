@@ -414,7 +414,9 @@ function attachSyntheticCallers(entryPoints, symbols, spec) {
  * handlerSymbolIndex pointing into `symbols`. Rules that go by file
  * name read `paths` (the blob's paths). Rails routes (RAILS-003) are read only
  * from the config/routes.rb of a `railsAppRoots` root, and the dynamic routes
- * they skip come back as `routeSkips`. An entry point whose handler is
+ * they skip come back as `routeSkips`; the config/routes/<name>.rb files a
+ * routes.rb pulls in with draw(:name) (RAILS-004) are read with `readFile`
+ * and parsed with the same grammar. An entry point whose handler is
  * top-level code may come with a synthetic `__main__` caller symbol,
  * appended after the declared symbols (see attachSyntheticCallers).
  * Extract files uses this; extractSource below is the symbols-only view.
@@ -426,6 +428,7 @@ function attachSyntheticCallers(entryPoints, symbols, spec) {
  * @param {string} args.text
  * @param {string[]} [args.paths]   the blob's paths (for rules that go by file name)
  * @param {string[]} [args.railsAppRoots]   the commit's detected Rails app roots ('' = repo root)
+ * @param {(path: string) => string|null} [args.readFile]   text of another file of the commit, or null (Rails draw files)
  * @param {import('./grammarLoader.js').GrammarRegistry} [args.grammars]
  * @param {Record<string, object>} [args.extractors]
  * @param {Record<string, (root: import('web-tree-sitter').Node) => Array<object>>} [args.importExtractors]
@@ -447,6 +450,7 @@ export function parseSource({
   text,
   paths = [],
   railsAppRoots = [],
+  readFile = null,
   grammars = defaultGrammars(),
   extractors = EXTRACTORS,
   importExtractors = IMPORT_EXTRACTORS,
@@ -469,6 +473,16 @@ export function parseSource({
   if (error) return { status: 'error', error, ...empty };
 
   let tree = null;
+  const related = []; // trees of other files the route rules read (deleted with the blob's own)
+  const parseFile = readFile
+    ? (p) => {
+        const other = readFile(p);
+        if (typeof other !== 'string') return null;
+        const t = grammars.parse(language, other);
+        related.push(t);
+        return t.rootNode;
+      }
+    : null;
   try {
     tree = grammars.parse(language, text);
     const root = tree.rootNode;
@@ -481,7 +495,7 @@ export function parseSource({
     const symbols = extractFromTree(root, spec);
     const extractImports = importExtractors[language];
     const imports = extractImports ? extractImports(root) : [];
-    const { routes, skipped: routeSkips } = extractRoutesWithSkips({ language, root, imports, symbols, paths, railsAppRoots });
+    const { routes, skipped: routeSkips } = extractRoutesWithSkips({ language, root, imports, symbols, paths, railsAppRoots, parseFile });
     const stateMachines = extractStateMachines({ language, root, imports });
     const statusAssignments = extractStatusAssignments({ language, root });
     // After routes, so the synthetic caller symbols it may append come last and no route index moves.
@@ -498,6 +512,7 @@ export function parseSource({
     return { status: 'error', error: errorMessage(err), ...empty };
   } finally {
     if (tree) tree.delete();
+    for (const t of related) t.delete();
   }
 }
 

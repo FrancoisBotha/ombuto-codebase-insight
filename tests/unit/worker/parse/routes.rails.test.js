@@ -5,7 +5,9 @@
 // root, namespace (path, controller module, name prefix) and scope with
 // path: / module: / as:. Dynamic routes (loops, variables, conditionals) are
 // skipped and counted. It runs only for config/routes.rb inside a detected
-// Rails app root (routes/index.js).
+// Rails app root (routes/index.js). Part 2 (resources, nesting, member /
+// collection, shallow, concerns, draw, mount and the NFR-062 parity test) is
+// in routes.rails.resources.test.js and routes.rails.parity.test.js.
 import { describe, it, expect, beforeAll } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -87,7 +89,7 @@ describe('runs only for config/routes.rb inside detected Rails app roots', () =>
     expect(extract(['config/routes.rb'], undefined)).toEqual([]);
     expect(extract(['config/routes.rb'], ['other'])).toEqual([]);
     expect(extract(['app/models/routes.rb'], [''])).toEqual([]);
-    expect(extract(['config/routes/billing.rb'], [''])).toEqual([]); // draw files: part 2
+    expect(extract(['config/routes/billing.rb'], [''])).toEqual([]); // a draw file is read only through its routes.rb (RAILS-004)
   });
 
   it('parseSource passes the app roots through and returns the skipped routes', () => {
@@ -397,6 +399,22 @@ function recordedRoutes() {
 
 describe('the rails_app fixture', () => {
   const routesRb = () => fs.readFileSync(path.join(FIXTURE, 'config/routes.rb'), 'utf8');
+  /** parseRailsRoutes on the fixture, with its draw files read from disk. */
+  const parseFixture = (root) => {
+    const trees = [];
+    const parseFile = (rel) => {
+      const abs = path.join(FIXTURE, rel);
+      if (!fs.existsSync(abs)) return null;
+      const t = grammars.parse('ruby', fs.readFileSync(abs, 'utf8'));
+      trees.push(t);
+      return t.rootNode;
+    };
+    try {
+      return parseRailsRoutes(root, { parseFile });
+    } finally {
+      for (const t of trees) t.delete();
+    }
+  };
 
   it('has a recorded bin/rails routes output next to it', () => {
     const rows = recordedRoutes();
@@ -405,13 +423,13 @@ describe('the rails_app fixture', () => {
     expect(rows).toContainEqual(['POST', '/search', 'search#index']);
   });
 
-  it('every route part 1 parses from the fixture matches a row of the recorded output', () => {
+  it('every route parsed from the fixture matches a row of the recorded output', () => {
     const tree = grammars.parse('ruby', routesRb());
     try {
-      const { routes } = parseRailsRoutes(tree.rootNode);
+      const { routes } = parseFixture(tree.rootNode);
       const recorded = recordedRoutes().map((r) => r.join(' '));
       const parsed = routes.map((r) => `${r.method} ${r.path} ${r.handlerText}`);
-      expect(parsed).toHaveLength(18); // the verb, root, namespace and scope routes; resources &c. are part 2
+      expect(parsed).toHaveLength(recorded.length - 3); // all but the loop's two routes and the variable one
       expect(parsed.filter((p) => !recorded.includes(p))).toEqual([]);
       // Every verb / root / namespace / scope route of the recording that part 1 covers is found.
       for (const want of [
@@ -437,7 +455,7 @@ describe('the rails_app fixture', () => {
   it("skips and counts the fixture's loop, variable and ENV conditional", () => {
     const tree = grammars.parse('ruby', routesRb());
     try {
-      expect(parseRailsRoutes(tree.rootNode).skipped.map((s) => s.reason)).toEqual(['loop', 'variable', 'conditional']);
+      expect(parseFixture(tree.rootNode).skipped.map((s) => s.reason)).toEqual(['loop', 'variable', 'conditional']);
     } finally {
       tree.delete();
     }

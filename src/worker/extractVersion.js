@@ -58,10 +58,12 @@
 //      (RAILS-003).
 // 23 = security rule matches in raw_security_match, and the catalogue version
 //      in the stored extractor version (SECF-003).
+// 24 = Rails routes part 2: resources / resource, nesting, member /
+//      collection, shallow, concerns, mount and draw(:name) files (RAILS-004).
 import { loadCatalogues } from '../shared/security/catalogue.js';
 
 /** Version of what the extract stages write. Bump to force a full re-parse. */
-export const EXTRACT_VERSION = 23;
+export const EXTRACT_VERSION = 24;
 
 /** Version of the bundled security rule catalogue (every rule file's content). */
 export const SECURITY_CATALOGUE_VERSION = loadCatalogues().version;

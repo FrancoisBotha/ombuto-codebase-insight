@@ -223,7 +223,7 @@ CREATE TABLE raw_route (
     path            TEXT NOT NULL,          -- full path with prefixes applied, leading slash, no trailing slash (`/api/users/:id`)
     handler_symbol_id INTEGER REFERENCES raw_symbol(id) ON DELETE SET NULL,  -- NULL = inline or not declared in this blob
     handler_text    TEXT NOT NULL,          -- source text as written (`listUsers`, `UsersController.findOne`, an inline arrow), capped; rails: `admin/users#index`
-    line            INTEGER NOT NULL        -- line of the method call or method decorator
+    line            INTEGER NOT NULL        -- line of the method call or method decorator; rails: a route drawn from config/routes/<name>.rb has the line of the draw call
 );
 CREATE INDEX ix_raw_route_blob ON raw_route(blob_sha);
 CREATE INDEX ix_raw_route_handler ON raw_route(handler_symbol_id);
@@ -240,7 +240,7 @@ CREATE TABLE raw_route_skip (
     blob_sha        TEXT NOT NULL REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,
     framework       TEXT NOT NULL,          -- rails
     reason          TEXT NOT NULL,          -- loop | conditional | variable | unreadable
-    line            INTEGER NOT NULL,       -- line of the skipped route call
+    line            INTEGER NOT NULL,       -- line of the skipped route call (of the draw call for one in a drawn file)
     text            TEXT NOT NULL           -- first line of the call as written, capped
 );
 CREATE INDEX ix_raw_route_skip_blob ON raw_route_skip(blob_sha);

@@ -22,8 +22,11 @@
 //   rails.js    Rails config/routes.rb: verbs, match … via:, root, namespace and
 //               scope; runs only for the routes file of a detected Rails app
 //               root (`railsAppRoots`), and also reports the dynamic routes it
-//               skipped (loops, variables, conditionals)
-// Each rule is `({ root, imports, symbols, paths, railsAppRoots }) => routes`
+//               skipped (loops, variables, conditionals); RAILS-004 adds
+//               resources / resource, nesting, member / collection, shallow,
+//               concerns, mount, and draw(:name), whose config/routes/<name>.rb
+//               it reads through `parseFile`
+// Each rule is `({ root, imports, symbols, paths, railsAppRoots, parseFile }) => routes`
 // (or `{ routes, skipped }` for a rule that skips dynamic routes) and runs on the tree
 // the symbol extractor already parsed (no extra parse), with the blob's
 // imports (src/worker/parse/imports/), symbols (extractFromTree output),
@@ -94,12 +97,15 @@ export const ROUTE_FRAMEWORKS_BY_LANGUAGE = Object.freeze({
  * a rule that fails yields no routes for the blob, so the blob's symbols are
  * still written.
  *
+ * `parseFile(path)` (optional) returns the parsed tree root of another repo
+ * file, or null; the Rails rule reads its draw files through it.
+ *
  * @param {{ language: string, root: object, imports?: Array<{specifier: string}>, symbols?: Array<object>,
- *           paths?: string[], railsAppRoots?: string[] }} args
+ *           paths?: string[], railsAppRoots?: string[], parseFile?: (path: string) => object|null }} args
  * @returns {{routes: Array<{framework: string, method: string, path: string, handlerSymbolIndex: number|null, handlerText: string, line: number}>,
  *            skipped: Array<{framework: string, reason: string, line: number, text: string}>}}
  */
-export function extractRoutesWithSkips({ language, root, imports = [], symbols = [], paths = [], railsAppRoots = [] }) {
+export function extractRoutesWithSkips({ language, root, imports = [], symbols = [], paths = [], railsAppRoots = [], parseFile = null }) {
   const frameworks = ROUTE_FRAMEWORKS_BY_LANGUAGE[language];
   if (!frameworks) return { routes: [], skipped: [] };
   const routes = [];
@@ -109,7 +115,7 @@ export function extractRoutesWithSkips({ language, root, imports = [], symbols =
     let found;
     let skips = [];
     try {
-      const out = ROUTE_RULES[framework]({ root, imports, symbols, paths, railsAppRoots });
+      const out = ROUTE_RULES[framework]({ root, imports, symbols, paths, railsAppRoots, parseFile });
       found = Array.isArray(out) ? out : out.routes;
       skips = Array.isArray(out) ? [] : out.skipped ?? [];
     } catch {

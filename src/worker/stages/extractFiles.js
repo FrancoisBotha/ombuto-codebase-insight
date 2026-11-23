@@ -45,7 +45,11 @@
 //      each root is parsed into raw_route (framework rails), with the dynamic
 //      routes it skips in raw_route_skip (src/worker/parse/routes/rails.js).
 //      Rows are per blob, so a routes.rb blob already stored from another
-//      commit keeps the rows it was parsed with.
+//      commit keeps the rows it was parsed with. The config/routes/*.rb files
+//      a routes.rb pulls in with draw(:name) are read from the commit's tree
+//      as it is parsed (RAILS-004); their routes are rows of the routes.rb
+//      blob, so the routes.rb of an app with draw files is parsed again on
+//      every run (an unchanged routes.rb may draw changed files).
 //      parse_status becomes `parsed`,
 //      `skipped` (binary, generated, or no extractor for the language) or
 //      `error` (grammar unavailable, syntax error, or the extractor threw)
@@ -142,6 +146,7 @@ import { extractInfra } from '../parse/infra.js';
 import { OPENAPI_MAX_BYTES, extractOpenApi } from '../parse/openapi.js';
 import { extractPackageJsonEntryPoints, extractGemspecEntryPoints } from '../parse/entryPoints/index.js';
 import { detectRailsApps } from '../transform/imports/railsApps.js';
+import { railsRoutesPath } from '../parse/routes/rails.js';
 import { loadCatalogues } from '../../shared/security/catalogue.js';
 import { compileCatalogue, matchFile as defaultMatchFile } from '../../shared/security/matcher.js';
 
@@ -197,6 +202,11 @@ function shebangLanguage(content) {
 /** A config/routes.rb path (a Rails routes file when it sits in a detected app root). */
 function isRoutesRb(path) {
   return path === 'config/routes.rb' || path.endsWith('/config/routes.rb');
+}
+
+/** A .rb file under a config/routes folder (one a Rails routes.rb can pull in with draw(:name), RAILS-004). */
+function isRouteDrawFile(path) {
+  return /(^|\/)config\/routes\/.+\.rb$/.test(path);
 }
 
 /** Files Rails app detection reads (src/worker/transform/imports/railsApps.js). */
@@ -320,7 +330,7 @@ export function planBatches(blobs, budgetBytes = DEFAULT_BATCH_BYTES) {
  * @returns {{status: 'parsed'|'skipped'|'error', error: string|null, symbols: Array<object>, imports: Array<object>}}
  */
 function parseBlob(
-  { text, language, paths, isBinary, isGenerated: isGen, quality, railsAppRoots },
+  { text, language, paths, isBinary, isGenerated: isGen, quality, railsAppRoots, readFile },
   { grammars, extractors, importExtractors },
 ) {
   const empty = {
@@ -336,7 +346,7 @@ function parseBlob(
   };
   if (isBinary || isGen || !language) return { status: 'skipped', error: null, ...empty };
   try {
-    return parseSource({ language, text, paths, railsAppRoots, grammars, extractors, importExtractors, quality });
+    return parseSource({ language, text, paths, railsAppRoots, readFile, grammars, extractors, importExtractors, quality });
   } catch (err) {
     // parseSource catches its own errors; this guards against a broken injected dependency.
     return { status: 'error', error: err instanceof Error ? err.message : String(err), ...empty };
@@ -514,6 +524,13 @@ export function runExtractFiles(ctx, deps = {}) {
     q.deleteRouteSkips.run(blobSha);
     for (const s of skips) q.insertRouteSkip.run({ blobSha, framework: s.framework, reason: s.reason, line: s.line, text: s.text });
     return skips.length;
+  };
+
+  /** UTF-8 text of one blob (a Rails draw file), or null when git does not return it. */
+  const readBlobText = (sha) => {
+    const result = runGitSync(['cat-file', '--batch'], { cwd: repoPath, input: `${sha}\n`, timeoutMs: BATCH_TIMEOUT_MS });
+    const obj = parseCatFileBatch(result.stdout).find((o) => o.sha === sha);
+    return obj && obj.type === 'blob' && obj.content && !isBinaryContent(obj.content) ? obj.content.toString('utf8') : null;
   };
 
   /**
@@ -838,16 +855,55 @@ export function runExtractFiles(ctx, deps = {}) {
   // 3a. Blobs already in raw_blob are reused as stored (incremental extraction):
   //     no cat-file, no parse.
   const toFetch = [];
+  const reused = [];
   let done = 0;
   for (const b of blobs.values()) {
     const stored = q.storedRows.get({ sha: b.sha });
     if (stored) {
       rows += stored.n;
       done += b.paths.length;
+      reused.push({ blob: b, n: stored.n });
     } else {
       toFetch.push(b);
     }
   }
+
+  // 3a'. Rails app roots, for the routes rule: read when a routes.rb is to be
+  //      parsed, or when a routes.rb may draw config/routes/*.rb files. The
+  //      drawn routes are rows of the routes.rb blob (RAILS-004), so the
+  //      routes.rb of an app with draw files is parsed again even when its blob
+  //      is unchanged: a changed, added or deleted draw file changes its routes.
+  const hasDrawFiles = entries.some((e) => isRouteDrawFile(e.path));
+  const railsAppRoots =
+    toFetch.some((b) => b.paths.some(isRoutesRb)) || (hasDrawFiles && entries.some((e) => isRoutesRb(e.path)))
+      ? detectRailsAppRoots(
+          entries.map((e) => e.path),
+          entries.filter((e) => isRailsMarker(e.path)),
+        )
+      : [];
+  if (hasDrawFiles && railsAppRoots.length > 0) {
+    const drawing = new Set(
+      railsAppRoots
+        .filter((root) => entries.some((e) => isRouteDrawFile(e.path) && e.path.startsWith(root === '' ? 'config/routes/' : `${root}/config/routes/`)))
+        .map(railsRoutesPath),
+    );
+    for (const { blob, n } of reused) {
+      if (!blob.paths.some((p) => drawing.has(p))) continue;
+      rows -= n;
+      done -= blob.paths.length;
+      toFetch.push(blob);
+    }
+  }
+  const shaByPath = new Map(entries.map((e) => [e.path, e.sha]));
+  const drawTexts = new Map();
+  /** Text of a config/routes/*.rb file of the commit (a Rails draw file), or null. */
+  const readFile = (p) => {
+    if (!isRouteDrawFile(p)) return null;
+    const sha = shaByPath.get(p);
+    if (!sha) return null;
+    if (!drawTexts.has(sha)) drawTexts.set(sha, readBlobText(sha));
+    return drawTexts.get(sha);
+  };
   // Progress is posted over IPC, so report about every 1% of files (at least every blob on small repos).
   const progressStep = Math.max(1, Math.floor(total / 100));
   let lastReported = 0;
@@ -855,14 +911,6 @@ export function runExtractFiles(ctx, deps = {}) {
     lastReported = done;
     progress({ done, total, unit: 'files', message: `Reused ${done} unchanged files; parsing ${total - done}` });
   }
-
-  // 3a'. Rails app roots, for the routes rule (read only when a routes.rb is to be parsed).
-  const railsAppRoots = toFetch.some((b) => b.paths.some(isRoutesRb))
-    ? detectRailsAppRoots(
-        entries.map((e) => e.path),
-        entries.filter((e) => isRailsMarker(e.path)),
-      )
-    : [];
 
   // 3b. New or changed blobs: content in size-bounded batches, parsed as it arrives.
   for (const batch of planBatches(toFetch, batchBytes)) {
@@ -888,7 +936,10 @@ export function runExtractFiles(ctx, deps = {}) {
       const text = isBinary ? null : content.toString('utf8');
       const keptFingerprints = q.countFingerprints.get(b.sha).n;
       const quality = keptFingerprints === 0;
-      const parsed = parseBlob({ text, language, paths: b.paths, isBinary, isGenerated: isGen, quality, railsAppRoots }, parseDeps);
+      const parsed = parseBlob(
+        { text, language, paths: b.paths, isBinary, isGenerated: isGen, quality, railsAppRoots, readFile },
+        parseDeps,
+      );
 
       q.upsertBlob.run({
         sha: b.sha,

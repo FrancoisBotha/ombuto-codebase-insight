@@ -1,5 +1,5 @@
-// Rails route rules, part 1 (RAILS-003, epic 31 §3 Routes, FR-185 part), for
-// Ruby.
+// Rails route rules (RAILS-003 part 1, RAILS-004 part 2; epic 31 §3 Routes,
+// FR-185), for Ruby.
 //
 // Applies only to config/routes.rb of a detected Rails app root (`railsAppRoots`,
 // from src/worker/transform/imports/railsApps.js, which Extract files runs
@@ -19,6 +19,33 @@
 //   scope "/path" | path: / module: / as: / controller: do … end
 //   controller :ctrl do … end              (a scope with controller: ctrl)
 //   constraints … do / defaults … do       (transparent)
+// and (part 2, RAILS-004):
+//   resources :photos [, :videos]          the 7 default actions (index, create,
+//                                          new, edit, show, update as PATCH and
+//                                          PUT, destroy), with only: / except:,
+//                                          controller:, path:, as:, param:, module:
+//   resource :account                      the 6 singular ones (no :id, plural
+//                                          controller accounts#…)
+//   nesting                                resources in a resources block nest under
+//                                          /users/:user_id (name prefix user_); a verb
+//                                          in a resources block is nested too, in a
+//                                          resource block it is a member route
+//   member / collection / new do … end     and on: :member / :collection / :new
+//                                          (/users/:id/activate → activate_user,
+//                                          /users/search → search_users)
+//   shallow: true / shallow do … end       member routes of nested resources drop
+//                                          the parents (/tasks/:id); the namespace
+//                                          (shallow_path / shallow_prefix) is kept
+//   concern :name do … end                 read where used: concerns: :name on
+//   concerns :name                         resources, or a concerns call
+//   draw :name / draw "a/b"                config/routes/<name>.rb of the same app
+//                                          root, read with the surrounding scope
+//                                          (`parseFile`); its routes and skips carry
+//                                          the line of the draw call
+//   mount Engine => "/x" / mount E, at:    one ALL route whose handlerText is the
+//                                          mounted app as written (an external
+//                                          label: ReportsEngine::Engine); named from
+//                                          as: or the constant (reports_engine)
 // One route per verb (`match … via: [:get, :post]` is two rows; `via: :all`
 // is ALL). Paths have the scope paths applied, one leading slash, no
 // trailing slash and no `(.:format)` suffix; dynamic segments stay as written
@@ -38,11 +65,11 @@
 //                (ENV checks, Rails.env, feature flags)
 //   variable     a path, handler, controller, action, via or scope value that
 //                is not a literal (a variable, an interpolated string, a splat)
-//   unreadable   a static call this part cannot turn into a route (match with
-//                no via:, no controller for the action)
-// Not read yet (RAILS part 2, epic 31 §13 step 5, no rows and no skips):
-// resources / resource and everything inside them (member, collection,
-// nesting, shallow), concern / concerns, mount and draw (config/routes/*.rb).
+//   unreadable   a static call this rule cannot turn into a route (match with
+//                no via:, no controller for the action, on: outside a resource,
+//                mount with no mount point, an unknown concern, a draw file that
+//                is missing, unparsable or drawn in a cycle)
+// `direct` and `resolve` declare URL helpers, not routes, and are ignored.
 import { handlerSourceText, joinRoutePaths, lineOf, namedChildren, walk } from './common.js';
 
 export const FRAMEWORK = 'rails';
@@ -54,8 +81,57 @@ const VERBS = new Set(['get', 'post', 'put', 'patch', 'delete']);
 /** Calls that declare routes, counted when skipped. */
 const ROUTE_CALLS = new Set([...VERBS, 'match', 'root', 'resources', 'resource', 'mount']);
 
-/** Read in RAILS part 2; ignored (with their blocks) here. */
-const LATER = new Set(['resources', 'resource', 'member', 'collection', 'nested', 'new', 'concern', 'concerns', 'shallow', 'mount', 'draw', 'direct', 'resolve']);
+/** URL helper declarations: no routes, blocks not read. */
+const IGNORED = new Set(['direct', 'resolve']);
+
+/** Blocks that put their routes on a resource's member, collection or new path. */
+const RESOURCE_LEVELS = new Set(['member', 'collection', 'new']);
+
+/** Default actions in Rails' declaration order (index … destroy; update is PATCH and PUT). */
+const PLURAL_ACTIONS = ['index', 'create', 'new', 'edit', 'show', 'update', 'destroy'];
+const SINGULAR_ACTIONS = ['new', 'edit', 'show', 'update', 'destroy', 'create'];
+
+const IRREGULAR = new Map([
+  ['person', 'people'],
+  ['man', 'men'],
+  ['woman', 'women'],
+  ['child', 'children'],
+  ['mouse', 'mice'],
+  ['tooth', 'teeth'],
+  ['foot', 'feet'],
+]);
+const IRREGULAR_PLURALS = new Map([...IRREGULAR].map(([s, p]) => [p, s]));
+const UNCOUNTABLE = new Set(['equipment', 'information', 'rice', 'money', 'species', 'series', 'fish', 'sheep', 'jeans', 'police', 'news', 'metadata', 'data']);
+
+/** Singular of a resource name (Rails' main inflection rules, enough for route names and params). */
+function singularize(word) {
+  const lower = word.toLowerCase();
+  if (UNCOUNTABLE.has(lower)) return word;
+  if (IRREGULAR_PLURALS.has(lower)) return IRREGULAR_PLURALS.get(lower);
+  if (/ss$/.test(word)) return word;
+  if (/([^aeiouy]|qu)ies$/.test(word)) return word.replace(/ies$/, 'y');
+  if (/(x|ch|ss|sh|zz)es$/.test(word) || /(alias|status|bus)es$/.test(word)) return word.slice(0, -2);
+  if (/s$/.test(word)) return word.slice(0, -1);
+  return word;
+}
+
+/** Plural of a resource name (the controller of a singular `resource`). */
+function pluralize(word) {
+  const lower = word.toLowerCase();
+  if (UNCOUNTABLE.has(lower)) return word;
+  if (IRREGULAR.has(lower)) return IRREGULAR.get(lower);
+  if (/([^aeiouy]|qu)y$/.test(word)) return word.replace(/y$/, 'ies');
+  if (/(x|ch|ss|sh|zz|s)$/.test(word)) return `${word}es`;
+  return `${word}s`;
+}
+
+/** `ReportsEngine` → `reports_engine`. */
+function underscore(text) {
+  return text
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1_$2')
+    .replace(/([a-z\d])([A-Z])/g, '$1_$2')
+    .toLowerCase();
+}
 
 /** Blocks that only add request constraints or defaults: routes inside keep the enclosing scope. */
 const TRANSPARENT = new Set(['constraints', 'defaults']);
@@ -101,6 +177,10 @@ const OPTION_KEYS = new Set([
   'only',
   'except',
   'param',
+  'at',
+  'concerns',
+  'shallow_path',
+  'shallow_prefix',
 ]);
 
 const STRING_TYPES = new Set(['string', 'simple_symbol', 'delimited_symbol', 'hash_key_symbol', 'bare_string', 'bare_symbol']);
@@ -135,7 +215,7 @@ function literalList(node) {
   if (!node) return null;
   if (node.type === 'array' || node.type === 'symbol_array' || node.type === 'string_array') {
     const items = namedChildren(node).map(literal);
-    return items.length > 0 && items.every((s) => s !== null) ? items : null;
+    return items.every((s) => s !== null) ? items : null;
   }
   const one = literal(node);
   return one === null ? null : [one];
@@ -191,6 +271,17 @@ function routeName(prefixes, last) {
   return parts.length > 0 ? parts.join('_').replace(/-/g, '_') : null;
 }
 
+/**
+ * Route name of `prefix` (an action or as: name, or null for a canonical
+ * action) in `scope`: on a resource's member / collection / new path the
+ * prefix comes first (activate_user, search_users, new_admin_user), elsewhere
+ * last (admin_stats, user_posts).
+ */
+function nameFor(scope, prefix) {
+  if (scope.nameTail === undefined) return routeName(scope.as, prefix);
+  return routeName([prefix, ...scope.nameHead, ...scope.as], scope.nameTail);
+}
+
 /** Name Rails derives from a route's own path when no `as:` is given; undefined when it has none. */
 function derivedName(pathText) {
   const segments = pathText.split('/').filter((s) => s !== '');
@@ -231,6 +322,7 @@ function routesOfCall(call, method, scope) {
     if (!options.has('via')) throw new Skip('unreadable');
     const via = literalList(options.get('via'));
     if (via === null) throw new Skip('variable');
+    if (via.length === 0) throw new Skip('unreadable');
     methods = via.map((v) => (v.toLowerCase() === 'all' ? 'ALL' : v.toUpperCase()));
   } else {
     methods = [isRoot ? 'GET' : method.toUpperCase()];
@@ -273,16 +365,35 @@ function routesOfCall(call, method, scope) {
   // Name.
   const as = optionValue(options, 'as');
   let name;
-  if (as !== undefined) name = routeName(scope.as, as);
+  if (as !== undefined) name = nameFor(scope, as);
   else if (isRoot) name = routeName(scope.as, 'root');
   else {
     const own = derivedName(ownPath);
-    name = own === undefined ? null : routeName(scope.as, own);
+    name = own === undefined ? null : nameFor(scope, own);
   }
 
   const path = joinRoutePaths(...scope.path, ownPath);
   const line = lineOf(call);
   return methods.map((m) => ({ framework: FRAMEWORK, method: m, path, handlerSymbolIndex: null, handlerText, line, name }));
+}
+
+const nest = (parent, child) => (parent ? `${parent}/${child}` : child);
+
+/** A `true` / `false` option; undefined when absent; throws Skip('variable') for anything else. */
+function boolOption(options, key) {
+  if (!options.has(key)) return undefined;
+  const type = options.get(key).type;
+  if (type === 'true') return true;
+  if (type === 'false' || type === 'nil') return false;
+  throw new Skip('variable');
+}
+
+/** A literal list option (`only: [:index, :show]`, `only: :index`); undefined when absent. */
+function listOption(options, key) {
+  if (!options.has(key)) return undefined;
+  const list = literalList(options.get(key));
+  if (list === null) throw new Skip('variable');
+  return list;
 }
 
 /** The scope inside `namespace` / `scope` / `controller` blocks; throws Skip('variable') on a computed value. */
@@ -295,31 +406,325 @@ function innerScope(call, method, scope) {
   const module = optionValue(options, 'module');
   const as = optionValue(options, 'as');
   const controller = optionValue(options, 'controller');
-  const nest = (parent, child) => (parent ? `${parent}/${child}` : child);
+  const shallowPath = optionValue(options, 'shallow_path');
+  const shallowPrefix = optionValue(options, 'shallow_prefix');
+  const shallow = boolOption(options, 'shallow') ?? scope.shallow;
   if (method === 'namespace') {
     if (!first) throw new Skip('unreadable');
     return {
+      ...scope,
       path: [...scope.path, path ?? first],
+      shallowPath: [...scope.shallowPath, shallowPath ?? path ?? first],
       module: nest(scope.module, module ?? first),
       as: [...scope.as, as ?? first],
-      controller: scope.controller,
+      shallowAs: [...scope.shallowAs, shallowPrefix ?? as ?? first],
+      shallow,
     };
   }
   if (method === 'controller') {
     if (!first) throw new Skip('unreadable');
     return { ...scope, path: path === undefined ? scope.path : [...scope.path, path], controller: first };
   }
-  // scope: positional path, then path: / module: / as: / controller:.
+  // scope: positional path, then path: / module: / as: / controller: (and shallow_path: / shallow_prefix:).
   const paths = [...scope.path];
   if (first) paths.push(first);
   if (path !== undefined) paths.push(path);
   return {
+    ...scope,
     path: paths,
+    shallowPath: shallowPath === undefined ? scope.shallowPath : [...scope.shallowPath, shallowPath],
     module: module === undefined ? scope.module : nest(scope.module, module),
     as: as === undefined ? scope.as : [...scope.as, as],
+    shallowAs: shallowPrefix === undefined ? scope.shallowAs : [...scope.shallowAs, shallowPrefix],
     controller: controller ?? scope.controller,
+    shallow,
   };
 }
+
+// --- resources ---------------------------------------------------------------
+//
+// A resource R keeps the scope of its block (`R.body`); its member, collection,
+// new and nested scopes are derived from that:
+//   member      /users/:id     names [prefix, …as, user]
+//   collection  /users         names [prefix, …as, users]
+//   new         /users/new     names [prefix, new, …as, user]
+//   nested      /users/:user_id, name prefix user (Rails' nested scope)
+// A shallow resource nested in another one has its member routes (and the
+// scope its own children nest in) on the shallow path and prefix instead:
+// the namespaces' paths and names, without the parent resources.
+
+/** True when R's member routes and nesting drop the parent resources. */
+function isShallow(R) {
+  return !R.singleton && R.shallow && R.isNested;
+}
+
+function memberScope(R) {
+  const b = R.body;
+  if (R.singleton) return { ...b, path: [...b.path, R.pathSeg], level: 'member', nameHead: [], nameTail: R.memberName };
+  const shallow = isShallow(R);
+  return {
+    ...b,
+    path: [...(shallow ? b.shallowPath : b.path), R.pathSeg, `:${R.param}`],
+    as: shallow ? b.shallowAs : b.as,
+    level: 'member',
+    nameHead: [],
+    nameTail: R.memberName,
+  };
+}
+
+function collectionScope(R) {
+  const b = R.body;
+  return { ...b, path: [...b.path, R.pathSeg], level: 'collection', nameHead: [], nameTail: R.collectionName };
+}
+
+function newScope(R) {
+  const b = R.body;
+  return { ...b, path: [...b.path, R.pathSeg, 'new'], level: 'new', nameHead: ['new'], nameTail: R.memberName };
+}
+
+function nestedScope(R) {
+  const b = R.body;
+  const shallow = isShallow(R);
+  const path = R.singleton ? [...b.path, R.pathSeg] : [...(shallow ? b.shallowPath : b.path), R.pathSeg, `:${R.memberName}_${R.param}`];
+  const as = [...(shallow ? b.shallowAs : b.as), R.memberName];
+  return { ...b, path, as, level: 'nested', nested: true, nameHead: undefined, nameTail: undefined };
+}
+
+/** The member / collection / new scope of the resource around `scope`; throws Skip('unreadable') outside one. */
+function levelScope(scope, level) {
+  const R = scope.resource;
+  if (!R) throw new Skip('unreadable');
+  if (level === 'member') return memberScope(R);
+  if (level === 'collection') return R.singleton ? memberScope(R) : collectionScope(R);
+  if (level === 'new') return newScope(R);
+  throw new Skip('unreadable');
+}
+
+/** The scope a verb call declares its route in: on: …, or Rails' default inside a resource block. */
+function verbScope(call, method, scope) {
+  if (method === 'root') return scope;
+  const { options } = callArgs(call);
+  const on = optionValue(options, 'on');
+  if (on !== undefined) return levelScope(scope, on);
+  if (scope.level === 'resources') return nestedScope(scope.resource);
+  if (scope.level === 'resource') return memberScope(scope.resource);
+  return scope;
+}
+
+/** One default-action route of a resource. */
+function actionRoute(R, scope, verb, action, ownPath, prefix, line) {
+  return {
+    framework: FRAMEWORK,
+    method: verb,
+    path: joinRoutePaths(...scope.path, ownPath),
+    handlerSymbolIndex: null,
+    handlerText: `${qualify(R.controller, R.body.module)}#${action}`,
+    line,
+    name: nameFor(scope, prefix),
+  };
+}
+
+/** The default-action routes of R for `actions`, in Rails' order. */
+function defaultRoutes(R, actions, line) {
+  const out = [];
+  const want = new Set(actions);
+  const order = R.singleton ? SINGULAR_ACTIONS : PLURAL_ACTIONS;
+  for (const action of order) {
+    if (!want.has(action)) continue;
+    if (action === 'index') out.push(actionRoute(R, collectionScope(R), 'GET', 'index', '', null, line));
+    else if (action === 'create') out.push(actionRoute(R, levelScope({ resource: R }, 'collection'), 'POST', 'create', '', null, line));
+    else if (action === 'new') out.push(actionRoute(R, newScope(R), 'GET', 'new', '', null, line));
+    else if (action === 'edit') out.push(actionRoute(R, memberScope(R), 'GET', 'edit', 'edit', 'edit', line));
+    else if (action === 'show') out.push(actionRoute(R, memberScope(R), 'GET', 'show', '', null, line));
+    else if (action === 'update') {
+      out.push(actionRoute(R, memberScope(R), 'PATCH', 'update', '', null, line));
+      out.push(actionRoute(R, memberScope(R), 'PUT', 'update', '', null, line));
+    } else if (action === 'destroy') out.push(actionRoute(R, memberScope(R), 'DELETE', 'destroy', '', null, line));
+  }
+  return out;
+}
+
+/** `resources` / `resource`: the block's routes, its concerns, then the default actions. */
+function readResources(call, method, scope, ctx) {
+  const { positional, options, splat } = callArgs(call);
+  if (splat) throw new Skip('variable');
+  if (positional.length === 0) throw new Skip('unreadable');
+  const names = positional.map(literal);
+  if (names.some((n) => n === null)) throw new Skip('variable');
+  const only = listOption(options, 'only');
+  const except = listOption(options, 'except');
+  const controller = optionValue(options, 'controller');
+  const path = optionValue(options, 'path');
+  const as = optionValue(options, 'as');
+  const param = optionValue(options, 'param') ?? 'id';
+  const module = optionValue(options, 'module');
+  const shallowOpt = boolOption(options, 'shallow');
+  const concerns = listOption(options, 'concerns') ?? [];
+  const singleton = method === 'resource';
+  // A resource in a resource block nests under it.
+  const outer = scope.level === 'resources' || scope.level === 'resource' ? nestedScope(scope.resource) : scope;
+  const shallow = shallowOpt ?? outer.shallow;
+  const line = lineOf(call);
+  for (const name of names) {
+    const own = as ?? name;
+    let memberName;
+    let collectionName;
+    if (singleton) {
+      memberName = own;
+      collectionName = own;
+    } else {
+      collectionName = own;
+      memberName = singularize(own);
+      if (memberName === collectionName) collectionName = `${own}_index`;
+    }
+    const R = {
+      singleton,
+      memberName,
+      collectionName,
+      pathSeg: path ?? name,
+      param,
+      controller: controller ?? (singleton ? pluralize(name) : name),
+      shallow,
+      isNested: Boolean(outer.nested),
+      body: null,
+    };
+    R.body = {
+      ...outer,
+      module: module === undefined ? outer.module : nest(outer.module, module),
+      controller: R.controller,
+      shallow,
+      level: singleton ? 'resource' : 'resources',
+      resource: R,
+      nameHead: undefined,
+      nameTail: undefined,
+    };
+    readBlock(call, R.body, ctx);
+    for (const c of concerns) expandConcern(c, call, R.body, ctx);
+    let actions = singleton ? SINGULAR_ACTIONS : PLURAL_ACTIONS;
+    if (only !== undefined) actions = actions.filter((a) => only.includes(a));
+    if (except !== undefined) actions = actions.filter((a) => !except.includes(a));
+    ctx.routes.push(...defaultRoutes(R, actions, line));
+  }
+}
+
+// --- concerns, draw, mount -----------------------------------------------------
+
+/** `concern :name do … end`: kept until a resource or a concerns call uses it. */
+function defineConcern(call, ctx) {
+  const { positional } = callArgs(call);
+  const name = positional[0] ? literal(positional[0]) : null;
+  if (name === null) throw new Skip('variable');
+  const body = call.childForFieldName('block')?.childForFieldName('body') ?? null;
+  if (!body) throw new Skip('unreadable'); // concern :name, SomeCallable
+  ctx.concerns.set(name, body);
+}
+
+/** Reads concern `name` in `scope` (where it is used); an unknown or recursive one is skipped. */
+function expandConcern(name, call, scope, ctx) {
+  const body = ctx.concerns.get(name);
+  const key = `concern:${name}`;
+  if (!body || ctx.active.has(key)) {
+    ctx.skipped.push(skipOf(call, 'unreadable'));
+    return;
+  }
+  ctx.active.add(key);
+  try {
+    readStatements(body, scope, ctx);
+  } finally {
+    ctx.active.delete(key);
+  }
+}
+
+/** `concerns :a, :b`. */
+function readConcerns(call, scope, ctx) {
+  const { positional, splat } = callArgs(call);
+  if (splat) throw new Skip('variable');
+  const names = positional.flatMap((p) => literalList(p) ?? [null]);
+  if (names.some((n) => n === null)) throw new Skip('variable');
+  for (const name of names) expandConcern(name, call, scope, ctx);
+}
+
+/** The repo path of the file `draw name` reads (config/routes/<name>.rb of the app root). */
+function drawPath(appRoot, name) {
+  const file = `config/routes/${name.replace(/^\/+/, '')}.rb`;
+  return appRoot ? `${appRoot}/${file}` : file;
+}
+
+/** `draw :name`: the draw file's routes in `scope`, at the line of the draw call. */
+function readDraw(call, scope, ctx) {
+  const { positional, splat } = callArgs(call);
+  const name = positional[0] ? literal(positional[0]) : undefined;
+  if (splat || name === null) {
+    ctx.skipped.push(skipOf(call, 'variable'));
+    return;
+  }
+  const file = name ? drawPath(ctx.appRoot, name) : null;
+  let root = null;
+  if (file && ctx.parseFile && !ctx.active.has(file)) {
+    try {
+      root = ctx.parseFile(file);
+    } catch {
+      root = null;
+    }
+  }
+  if (!root || root.hasError) {
+    ctx.skipped.push(skipOf(call, 'unreadable'));
+    return;
+  }
+  const sub = { ...ctx, routes: [], skipped: [] };
+  ctx.active.add(file);
+  try {
+    readStatements(root, scope, sub);
+  } finally {
+    ctx.active.delete(file);
+  }
+  const line = lineOf(call);
+  ctx.routes.push(...sub.routes.map((r) => ({ ...r, line })));
+  ctx.skipped.push(...sub.skipped.map((s) => ({ ...s, line })));
+}
+
+const CONSTANT_PATH = /^(::)?[A-Z]\w*(::[A-Z]\w*)*$/;
+
+/** Rails' default name for a mounted app: the engine's module (reports_engine) or the class (sidekiq_web). */
+function mountName(appText) {
+  if (!CONSTANT_PATH.test(appText)) return null;
+  const parts = appText.replace(/^::/, '').split('::');
+  if (parts.length > 1 && parts[parts.length - 1] === 'Engine') parts.pop();
+  return parts.map(underscore).join('_');
+}
+
+/** `mount App => "/x"` / `mount App, at: "/x"`: an ALL route to the mounted app's label. */
+function mountRoute(call, scope) {
+  const { positional, options, pathPairs, splat } = callArgs(call);
+  if (splat) throw new Skip('variable');
+  let app;
+  let atNode;
+  if (pathPairs.length > 0) {
+    if (pathPairs.length > 1 || positional.length > 0) throw new Skip('unreadable');
+    app = pathPairs[0].key;
+    atNode = pathPairs[0].value;
+  } else {
+    app = positional[0];
+    atNode = options.get('at');
+  }
+  if (!app || !atNode) throw new Skip('unreadable');
+  if (app.type === 'identifier') throw new Skip('variable');
+  const at = literal(atNode);
+  if (at === null) throw new Skip('variable');
+  const as = optionValue(options, 'as');
+  const own = as ?? mountName(app.text);
+  return {
+    framework: FRAMEWORK,
+    method: 'ALL',
+    path: joinRoutePaths(...scope.path, at),
+    handlerSymbolIndex: null,
+    handlerText: handlerSourceText(app.text),
+    line: lineOf(call),
+    name: own === null ? null : routeName(scope.as, own),
+  };
+}
+
+// --- statements ------------------------------------------------------------------
 
 /** One skip per route call under `node` (itself included). */
 function skipUnder(node, reason, out) {
@@ -335,40 +740,57 @@ function skipOf(call, reason) {
 }
 
 /** Reads the statements of a block's body. */
-function readBlock(call, scope, out) {
+function readBlock(call, scope, ctx) {
   const block = call.childForFieldName('block');
   const body = block?.childForFieldName('body');
-  if (body) readStatements(body, scope, out);
+  if (body) readStatements(body, scope, ctx);
 }
 
-function readStatements(container, scope, out) {
-  for (const node of namedChildren(container)) readStatement(node, scope, out);
+function readStatements(container, scope, ctx) {
+  for (const node of namedChildren(container)) readStatement(node, scope, ctx);
 }
 
-function readStatement(node, scope, out) {
-  if (LOOP_NODES.has(node.type)) return skipUnder(node, 'loop', out);
-  if (CONDITIONAL_NODES.has(node.type)) return skipUnder(node, 'conditional', out);
-  if (TRANSPARENT_NODES.has(node.type)) return readStatements(node, scope, out);
+function readStatement(node, scope, ctx) {
+  if (LOOP_NODES.has(node.type)) return skipUnder(node, 'loop', ctx);
+  if (CONDITIONAL_NODES.has(node.type)) return skipUnder(node, 'conditional', ctx);
+  if (TRANSPARENT_NODES.has(node.type)) return readStatements(node, scope, ctx);
   if (node.type !== 'call') return undefined; // assignments, comments, …
   const method = node.childForFieldName('method')?.text;
   const hasBlock = Boolean(node.childForFieldName('block'));
-  if (hasBlock && LOOP_METHODS.has(method)) return skipUnder(node, 'loop', out);
+  if (hasBlock && LOOP_METHODS.has(method)) return skipUnder(node, 'loop', ctx);
   if (node.childForFieldName('receiver')) return undefined;
   try {
     if (VERBS.has(method) || method === 'match' || method === 'root') {
-      out.routes.push(...routesOfCall(node, method, scope));
+      ctx.routes.push(...routesOfCall(node, method, verbScope(node, method, scope)));
+    } else if (method === 'resources' || method === 'resource') {
+      readResources(node, method, scope, ctx);
+    } else if (method === 'mount') {
+      ctx.routes.push(mountRoute(node, scope));
+    } else if (RESOURCE_LEVELS.has(method)) {
+      if (hasBlock) readBlock(node, levelScope(scope, method), ctx);
+    } else if (method === 'nested') {
+      if (!scope.resource) throw new Skip('unreadable');
+      if (hasBlock) readBlock(node, nestedScope(scope.resource), ctx);
+    } else if (method === 'shallow') {
+      if (hasBlock) readBlock(node, { ...scope, shallow: true }, ctx);
+    } else if (method === 'concern') {
+      defineConcern(node, ctx);
+    } else if (method === 'concerns') {
+      readConcerns(node, scope, ctx);
+    } else if (method === 'draw') {
+      readDraw(node, scope, ctx);
     } else if (method === 'namespace' || method === 'scope' || method === 'controller') {
-      if (hasBlock) readBlock(node, innerScope(node, method, scope), out);
-    } else if (LATER.has(method)) {
-      // RAILS part 2.
+      if (hasBlock) readBlock(node, innerScope(node, method, scope), ctx);
+    } else if (IGNORED.has(method)) {
+      // URL helpers, not routes.
     } else if (hasBlock) {
       // constraints / defaults, and wrappers such as devise_scope / authenticate: same scope.
-      if (TRANSPARENT.has(method) || !ROUTE_CALLS.has(method)) readBlock(node, scope, out);
+      if (TRANSPARENT.has(method) || !ROUTE_CALLS.has(method)) readBlock(node, scope, ctx);
     }
   } catch (err) {
     if (!(err instanceof Skip)) throw err;
-    // The call itself for a route call; for a namespace / scope, the routes under it.
-    skipUnder(node, err.reason, out);
+    // The call itself for a route call; for a namespace / scope / resources, the routes under it.
+    skipUnder(node, err.reason, ctx);
   }
   return undefined;
 }
@@ -380,31 +802,56 @@ function isDrawBlock(node) {
   return receiver?.type === 'call' && receiver.childForFieldName('method')?.text === 'routes';
 }
 
-/**
- * Routes and skipped dynamic routes of a routes.rb tree, in source order.
- *
- * @param {import('web-tree-sitter').Node} root
- * @returns {{routes: Array<{framework: string, method: string, path: string, handlerSymbolIndex: null, handlerText: string, line: number, name: string|null}>,
- *            skipped: Array<{framework: string, reason: string, line: number, text: string}>}}
- */
-export function parseRailsRoutes(root) {
-  const out = { routes: [], skipped: [] };
-  const top = { path: [], module: null, as: [], controller: null };
-  walk(root, (n) => {
-    if (!isDrawBlock(n)) return true;
-    readBlock(n, top, out);
-    return false;
-  });
-  out.skipped.sort((a, b) => a.line - b.line);
-  return out;
+/** The scope at the top of a draw block. */
+function topScope() {
+  return {
+    path: [],
+    shallowPath: [],
+    module: null,
+    as: [],
+    shallowAs: [],
+    controller: null,
+    shallow: false,
+    level: null,
+    resource: null,
+    nested: false,
+    nameHead: undefined,
+    nameTail: undefined,
+  };
 }
 
 /**
- * The route rule: config/routes.rb of a detected Rails app only.
+ * Routes and skipped dynamic routes of a routes.rb tree, in source order
+ * (skips sorted by line). `parseFile(path)` returns the parsed tree root of a
+ * repo file, or null when it is missing; draw(:name) reads
+ * `<appRoot>/config/routes/<name>.rb` through it (without it, a draw is
+ * skipped as unreadable). The caller owns (and deletes) the trees it returns.
  *
- * @param {{root: object, paths?: string[], railsAppRoots?: string[]}} args
+ * @param {import('web-tree-sitter').Node} root
+ * @param {{appRoot?: string, parseFile?: ((path: string) => import('web-tree-sitter').Node|null)|null}} [opts]
+ * @returns {{routes: Array<{framework: string, method: string, path: string, handlerSymbolIndex: null, handlerText: string, line: number, name: string|null}>,
+ *            skipped: Array<{framework: string, reason: string, line: number, text: string}>}}
  */
-export function detectRailsRoutes({ root, paths = [], railsAppRoots }) {
-  if (!paths.some((p) => isRailsRoutesFile(p, railsAppRoots))) return { routes: [], skipped: [] };
-  return parseRailsRoutes(root);
+export function parseRailsRoutes(root, { appRoot = '', parseFile = null } = {}) {
+  const ctx = { routes: [], skipped: [], concerns: new Map(), active: new Set(), appRoot, parseFile };
+  walk(root, (n) => {
+    if (!isDrawBlock(n)) return true;
+    readBlock(n, topScope(), ctx);
+    return false;
+  });
+  ctx.skipped.sort((a, b) => a.line - b.line);
+  return { routes: ctx.routes, skipped: ctx.skipped };
+}
+
+/**
+ * The route rule: config/routes.rb of a detected Rails app only, with the
+ * app's draw files read through `parseFile`.
+ *
+ * @param {{root: object, paths?: string[], railsAppRoots?: string[], parseFile?: (path: string) => object|null}} args
+ */
+export function detectRailsRoutes({ root, paths = [], railsAppRoots, parseFile = null }) {
+  const file = paths.find((p) => isRailsRoutesFile(p, railsAppRoots));
+  if (file === undefined) return { routes: [], skipped: [] };
+  const appRoot = railsAppRoots.find((r) => railsRoutesPath(r) === file);
+  return parseRailsRoutes(root, { appRoot, parseFile });
 }
