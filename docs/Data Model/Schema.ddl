@@ -221,7 +221,7 @@ CREATE TABLE raw_route (
     framework       TEXT NOT NULL,          -- express | fastify | nestjs | koa | spring | aspnetcore | fastapi | flask | django | nethttp | gin | axum | rails
     method          TEXT NOT NULL,          -- GET | POST | PUT | DELETE | PATCH | OPTIONS | HEAD | ALL
     path            TEXT NOT NULL,          -- full path with prefixes applied, leading slash, no trailing slash (`/api/users/:id`)
-    handler_symbol_id INTEGER REFERENCES raw_symbol(id) ON DELETE SET NULL,  -- NULL = inline or not declared in this blob
+    handler_symbol_id INTEGER REFERENCES raw_symbol(id) ON DELETE SET NULL,  -- NULL = inline or not declared in this blob (always for rails: Transform resolves the controller action into metric_entry_point)
     handler_text    TEXT NOT NULL,          -- source text as written (`listUsers`, `UsersController.findOne`, an inline arrow), capped; rails: `admin/users#index`
     line            INTEGER NOT NULL        -- line of the method call or method decorator; rails: a route drawn from config/routes/<name>.rb has the line of the draw call
 );
@@ -1169,7 +1169,14 @@ CREATE INDEX ix_metric_route_doc_operation ON metric_route_doc(openapi_operation
 --                    rails_initializer rows of those app roots only
 --   raw_route        HTTP routes (kind http_route, rule = framework, label
 --                    `METHOD /path`); a NULL handler is looked up by name in
---                    the route's own file
+--                    the route's own file. A rails route (RAILS-005) in a
+--                    detected Rails app resolves `controller#action` to the
+--                    controller's action method by Zeitwerk naming, inherited
+--                    from a repo superclass or mixin when the class lacks it
+--                    (src/worker/transform/railsRouteHandlers.js); the row's
+--                    path, line and symbol_id are then the handler's. An
+--                    unresolved handler or a mount route stays on the routes
+--                    file with a NULL symbol_id
 --   user             the repo's "Entry points" setting (kind user): a file
 --                    (its top-level code) or path#symbol (qualified name,
 --                    then a unique plain name). How each one resolved is in

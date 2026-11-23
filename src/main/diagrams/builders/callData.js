@@ -235,8 +235,48 @@ export function createCallData(ctx) {
   };
 }
 
-/** The detected routes in the analysed tree (FR-130), ordered by path, method, file, line; excluded files left out. */
+const RAILS_ROUTES_FILE = /^(?:(.*)\/)?config\/routes(?:\.rb|\/.*)$/;
+
+/**
+ * The handlers Transform resolved for rails routes (RAILS-005): a rails
+ * raw_route has no handler symbol (its controller action is in another file),
+ * so its handler is the http_route row of metric_entry_point with the same
+ * `METHOD /path` label whose handler sits under the routes file's app
+ * (`<root>/app/`). Returns (file, method, route) → { symbolId, path, name } or
+ * null when there is not exactly one such row.
+ */
+export function railsRouteHandlers(ctx) {
+  let byLabel = null;
+  return (file, method, route) => {
+    if (byLabel === null) {
+      byLabel = new Map();
+      const rows = ctx.db
+        .prepare(
+          `SELECT e.label, e.path, e.symbol_id, s.qualified_name, s.name
+             FROM metric_entry_point e JOIN raw_symbol s ON s.id = e.symbol_id
+            WHERE e.commit_sha = ? AND e.source = 'raw_route' AND e.kind = 'http_route' AND e.rule = 'rails'`,
+        )
+        .all(ctx.commitSha);
+      for (const r of rows) {
+        if (!byLabel.has(r.label)) byLabel.set(r.label, []);
+        byLabel.get(r.label).push({ symbolId: r.symbol_id, path: r.path, name: r.qualified_name ?? r.name });
+      }
+    }
+    const m = RAILS_ROUTES_FILE.exec(file);
+    if (!m) return null;
+    const appDir = m[1] ? `${m[1]}/app/` : 'app/';
+    const hits = (byLabel.get(`${method} ${route}`) ?? []).filter((h) => h.path.startsWith(appDir) && ctx.isIncluded(h.path));
+    return hits.length === 1 ? hits[0] : null;
+  };
+}
+
+/**
+ * The detected routes in the analysed tree (FR-130), ordered by path, method, file, line; excluded files left out.
+ * handlerFile is the handler's file: the route's own, or a rails route's controller (RAILS-005), whose
+ * handler is then its qualified name (`UsersController#show`).
+ */
 export function listRoutes(ctx) {
+  const railsHandler = railsRouteHandlers(ctx);
   return ctx.db
     .prepare(
       `SELECT t.path AS file, r.framework, r.method, r.path AS route, r.handler_symbol_id, r.handler_text, r.line
@@ -244,6 +284,10 @@ export function listRoutes(ctx) {
     )
     .all(ctx.commitSha)
     .filter((r) => ctx.isIncluded(r.file))
+    .map((r) => {
+      const rails = r.framework === 'rails' && r.handler_symbol_id === null ? railsHandler(r.file, r.method, r.route) : null;
+      return rails ? { ...r, handler_symbol_id: rails.symbolId, handler_text: rails.name, handler_file: rails.path } : r;
+    })
     .sort(
       (a, b) =>
         compareStrings(a.route, b.route) ||
@@ -260,6 +304,7 @@ export function listRoutes(ctx) {
       line: r.line,
       handler: r.handler_text,
       handlerSymbolId: r.handler_symbol_id ?? null,
+      handlerFile: r.handler_file ?? r.file,
       source: sourceAt(r.file, r.line),
       scope: { kind: 'route', path: r.file, method: r.method, route: r.route },
     }));
@@ -284,6 +329,6 @@ export function resolveFocus(ctx, data, scope) {
   }
   const route = findRoute(ctx, scope);
   if (!route) return { fn: null, route: null, reason: `Route ${scope.method} ${scope.route} not found in ${scope.path}` };
-  const fn = (route.handlerSymbolId !== null ? data.functionById(route.handlerSymbolId, route.file) : null) ?? data.functionNamed(route.handler);
+  const fn = (route.handlerSymbolId !== null ? data.functionById(route.handlerSymbolId, route.handlerFile) : null) ?? data.functionNamed(route.handler);
   return { fn, route, reason: fn ? null : 'Route handler not resolved' };
 }

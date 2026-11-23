@@ -28,7 +28,7 @@
 import { moduleOf } from '../../../worker/transform/modules.js';
 import { note, plural, sourceAt, compareStrings } from '../../../shared/diagrams/diagramModel.js';
 import { ROUTE_SURFACE_LABEL, ROUTE_SURFACE_TYPE, routePrefix, methodWord } from '../../../shared/diagrams/routeSurfaceModel.js';
-import { createCallData } from './callData.js';
+import { createCallData, railsRouteHandlers } from './callData.js';
 
 export const NO_SPEC_NOTE = 'No OpenAPI file in the repository: routes are not tagged';
 
@@ -89,9 +89,14 @@ function loadDocs(ctx) {
 export function buildRouteSurface(ctx) {
   const data = createCallData(ctx);
   const docs = loadDocs(ctx);
+  const railsHandler = railsRouteHandlers(ctx);
   const routes = loadRoutes(ctx).map((r) => {
     const method = methodWord(r.method);
-    const fn = (r.handler_symbol_id !== null ? data.functionById(r.handler_symbol_id, r.file) : null) ?? data.functionNamed(r.handler_text);
+    // A rails route's controller action was resolved by Transform (RAILS-005).
+    const rails = r.framework === 'rails' && r.handler_symbol_id === null ? railsHandler(r.file, r.method, r.route) : null;
+    const fn = rails
+      ? data.functionById(rails.symbolId, rails.path)
+      : (r.handler_symbol_id !== null ? data.functionById(r.handler_symbol_id, r.file) : null) ?? data.functionNamed(r.handler_text);
     const doc = docs.byRoute.get(`${r.id}@${r.file}`) ?? null;
     return {
       method,
@@ -99,7 +104,7 @@ export function buildRouteSurface(ctx) {
       framework: r.framework,
       file: r.file,
       line: r.line,
-      handler: r.handler_text,
+      handler: rails ? rails.name : r.handler_text,
       handlerResolved: fn !== null,
       handlerFile: fn ? fn.path : r.file,
       handlerLine: fn ? fn.startLine : r.line,

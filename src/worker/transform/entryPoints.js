@@ -32,7 +32,14 @@
 //                    label `METHOD /path`). A route whose handler_symbol_id
 //                    is NULL gets the symbol its handler_text names in the
 //                    same file when exactly one matches (inline handlers
-//                    stay NULL).
+//                    stay NULL). A rails route (RAILS-005) in a detected
+//                    Rails app resolves its `controller#action` handler_text
+//                    to the controller's action method instead, inherited
+//                    ones included (./railsRouteHandlers.js); the row is then
+//                    on the handler's path, symbol and first line. An
+//                    unresolved rails handler or a mount route stays on the
+//                    routes file with no symbol, counted in
+//                    stats.unresolvedRailsRoutes.
 //   user             the repo's "Entry points" setting (START_RUN
 //                    userEntryPoints): a file (its top-level code, rule
 //                    user_file) or path#symbol (rule user_symbol), the
@@ -94,6 +101,7 @@ import { splitUserEntryPoint } from '../../shared/files/userEntryPoints.js';
 import { javascriptResolver } from './imports/javascript.js';
 import { rubyTestDefinitions } from './testMapping.js';
 import { isRailsInitializerPath, railsEntryPoints } from './railsFramework.js';
+import { createRailsRouteResolver } from './railsRouteHandlers.js';
 
 /** Most public_api entry points kept per commit (epic 27: tune after measuring a large library). */
 export const PUBLIC_API_CAP = 500;
@@ -142,9 +150,9 @@ const qualifiedNameOf = (s) => s.qualifiedName || s.name;
  * @param {(path: string) => boolean} [input.isExcludedPath]  the run's exclusions (Epic 15)
  * @param {number} [input.publicApiCap]
  * @param {(blobSha: string) => string|null} [input.readText]  a blob's text (read for Ruby test files only)
- * @param {Array<{root: string}>} [input.railsApps]  detected Rails app roots (RAILS-007)
+ * @param {Array<{root: string}>} [input.railsApps]  detected Rails app roots (RAILS-007; rails route handlers, RAILS-005)
  * @param {Array<{symbolId: number, kind: string, targetName: string}>} [input.typeRefs]  raw_type_ref rows (Rails superclass chains);
- *        the Rails rules also read symbols' parentId and visibility
+ *        the Rails rules also read symbols' parentId and visibility; readText also serves the app's inflections.rb
  */
 export function computeEntryPoints({
   files = [],
@@ -254,7 +262,7 @@ export function computeEntryPoints({
   }
 
   const byId = new Map();
-  const stats = { unresolvedPackageEntries: 0, unresolvedUser: 0 };
+  const stats = { unresolvedPackageEntries: 0, unresolvedUser: 0, unresolvedRailsRoutes: 0 };
 
   /** Adds an entry point; returns its id (an existing one for a duplicate), or null when it cannot be added. */
   function add(e) {
@@ -339,26 +347,52 @@ export function computeEntryPoints({
   }
 
   // 2. raw_route: HTTP routes.
+  let railsRoutes = null;
+  const railsResolver = () => {
+    if (railsRoutes === null) {
+      const blobOfPath = new Map(files.map((f) => [f.path, f.blobSha]));
+      const liveSymbols = [];
+      for (const f of live) {
+        if (f.language !== 'ruby') continue;
+        for (const s of symbolsByBlob.get(f.blobSha) ?? []) liveSymbols.push({ ...s, path: f.path });
+      }
+      railsRoutes = createRailsRouteResolver({
+        apps: railsApps,
+        symbols: liveSymbols,
+        typeRefs,
+        readText: (p) => (blobOfPath.has(p) ? readText(blobOfPath.get(p)) : null),
+      });
+    }
+    return railsRoutes;
+  };
   for (const f of live) {
     const rows = [...(routesByBlob.get(f.blobSha) ?? [])].sort(
       (a, b) => a.line - b.line || cmp(a.method, b.method) || cmp(a.path, b.path) || cmp(a.framework, b.framework),
     );
     for (const r of rows) {
+      const route = { source: 'raw_route', kind: 'http_route', rule: r.framework, label: `${r.method} ${r.path}`, suffix: `${r.method} ${r.path}` };
+      if (r.framework === 'rails' && r.handlerSymbolId == null) {
+        // The handler is a controller action in another file (RAILS-005).
+        const handler = railsApps.length > 0 ? railsResolver().resolve({ handlerText: r.handlerText, routePath: f.path }).symbol : null;
+        if (handler) {
+          add({ ...route, path: handler.path, line: handler.startLine, symbolId: handler.id, symbolName: qualifiedNameOf(handler) });
+        } else {
+          stats.unresolvedRailsRoutes++;
+          add({ ...route, path: f.path, line: r.line, symbolId: null, symbolName: null });
+        }
+        continue;
+      }
       let sym = r.handlerSymbolId != null ? symbolById.get(r.handlerSymbolId) ?? null : null;
       if (sym && sym.blobSha !== f.blobSha) sym = null;
       if (!sym && typeof r.handlerText === 'string' && NAME_LIKE.test(r.handlerText.trim())) {
         sym = findSymbol(f.blobSha, r.handlerText.trim()).symbol ?? null;
       }
       add({
-        source: 'raw_route',
-        kind: 'http_route',
-        rule: r.framework,
-        label: `${r.method} ${r.path}`,
+        ...route,
         path: f.path,
         line: r.line,
         symbolId: sym ? sym.id : null,
         symbolName: sym ? qualifiedNameOf(sym) : null,
-        suffix: `${r.method} ${r.path}`,
       });
     }
   }
@@ -475,6 +509,7 @@ export function computeEntryPoints({
       bySource,
       unresolvedUser: stats.unresolvedUser,
       unresolvedPackageEntries: stats.unresolvedPackageEntries,
+      unresolvedRailsRoutes: stats.unresolvedRailsRoutes,
       publicApiCandidates: candidates.length,
       publicApiCapped: candidates.length > cap,
     },

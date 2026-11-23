@@ -101,9 +101,9 @@ export function listCallDiagrams(db, commitSha) {
   let routes = [];
   if (!routeReason) {
     const data = createCallData(ctx);
-    routes = listRoutes(ctx).map(({ handlerSymbolId, ...r }) => ({
+    routes = listRoutes(ctx).map(({ handlerSymbolId, handlerFile, ...r }) => ({
       ...r,
-      handlerResolved: (handlerSymbolId !== null && data.functionById(handlerSymbolId, r.file) !== null) || data.functionNamed(r.handler) !== null,
+      handlerResolved: (handlerSymbolId !== null && data.functionById(handlerSymbolId, handlerFile) !== null) || data.functionNamed(r.handler) !== null,
     }));
   }
   if (callReason) return { callGroups: emptyCallGroups(callReason), routes };
