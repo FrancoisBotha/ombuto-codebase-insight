@@ -47,6 +47,19 @@
 // `after_create :y` in a concern's model, `validate :z`, `if: :ok?`): Rails
 // calls it, so it is never "likely dead".
 //
+// Rails (RAILS-007, epic 31 FR-186), inside detected Rails app roots only
+// (./imports/railsApps.js, from `paths` and `readText`; superclass chains from
+// `typeRefs`): framework-invoked methods are never likely dead, so any
+// finding on one has possible_dynamic_use = 1. They are public controller
+// methods, helper_method targets, public app/helpers methods, `perform` of
+// jobs and Sidekiq workers, mailer and channel methods, and the short list of
+// framework hooks in railsFramework.js RAILS_FRAMEWORK_HOOKS (to_param,
+// to_partial_path, to_model, to_key, model_name, as_json, serializable_hash,
+// to_s); the rules are documented in ./railsFramework.js. An unimported
+// file holding a controller, job, Sidekiq, mailer or channel class, or under
+// app/helpers, is flagged the same way (the framework loads it), and a
+// config/initializers/*.rb file is an entry point (never unimported_file).
+//
 // Generated and vendored files (raw_blob.is_generated, a generated/vendored
 // path, or a "generated, do not edit" header) and `.d.ts` declaration files
 // produce no findings. Exports of a package.json entry file (main, module,
@@ -56,6 +69,8 @@ import { isTestPath } from './fileMetrics.js';
 import { maskSource } from './smellLexer.js';
 import { IMPORT_RESOLVERS } from './imports/index.js';
 import { dirOf, isInNodeModules, joinPath, parseJsonc } from './imports/pathUtils.js';
+import { detectRailsApps } from './imports/railsApps.js';
+import { isRailsInitializerPath, railsFrameworkFiles, railsFrameworkInvoked } from './railsFramework.js';
 
 export const DEAD_CODE_REASONS = Object.freeze(['unreferenced_export', 'unimported_file', 'unused_private']);
 
@@ -380,14 +395,25 @@ function rubyVisibilityMentions(code) {
  *        raw_symbol rows joined to their path (visibility: Ruby's unused_private)
  * @param {Array<{fromPath: string, toPath: string, kind: string, importedNames: string[]|null, specifier: string}>} args.resolutions
  *        resolveImportEdges' per-import resolutions
- * @param {Iterable<string>} args.paths   every path in the commit's tree (package.json discovery)
+ * @param {Iterable<string>} args.paths   every path in the commit's tree (package.json and Rails app discovery)
  * @param {(path: string) => string|null} args.readText
  * @param {(path: string) => Set<string>} [args.callbackNamesOf]  Ruby method names Rails callbacks and
  *        validations name in the file's app (railsCallbacks.js railsCallbackMethodNames, RAILS-006)
+ * @param {Array<{symbolId: number, kind: string, targetName: string}>} [args.typeRefs]
+ *        raw_type_ref rows of the commit's symbols (Rails superclass chains)
  * @returns {Array<{path: string, symbolId: number|null, reason: string, possibleDynamicUse: 0|1}>}
  *          sorted by path, reason, symbol id
  */
-export function detectDeadCode({ files, symbols = [], resolutions = [], paths = [], readText = () => null, callbackNamesOf = () => NO_NAMES }) {
+export function detectDeadCode({
+  files,
+  symbols = [],
+  resolutions = [],
+  paths = [],
+  readText = () => null,
+  callbackNamesOf = () => NO_NAMES,
+  typeRefs = [],
+}) {
+  paths = [...paths];
   const byPath = new Map(files.map((f) => [f.path, f]));
   const symbolById = new Map(symbols.map((s) => [s.id, s]));
   const symbolsByPath = new Map();
@@ -396,6 +422,10 @@ export function detectDeadCode({ files, symbols = [], resolutions = [], paths = 
     symbolsByPath.get(s.path).push(s);
   }
   const packageEntries = packageEntryPoints({ paths, readText });
+  const railsApps = files.some((f) => f.language === 'ruby') ? detectRailsApps({ paths, readText }) : [];
+  const rails = { apps: railsApps, symbols, typeRefs };
+  const railsInvoked = railsApps.length > 0 ? railsFrameworkInvoked({ ...rails, readText: (p) => byPath.get(p)?.content ?? readText(p) }) : new Set();
+  const railsFiles = railsApps.length > 0 ? railsFrameworkFiles(rails) : new Set();
 
   // Lazily computed per-file views.
   const codeCache = new Map(); // path → masked code view (or the raw text)
@@ -537,10 +567,15 @@ export function detectDeadCode({ files, symbols = [], resolutions = [], paths = 
     }
 
     // unimported_file
-    if (isSource && !isTestPath(f.path) && classifyEntryPoint(f.path, { content: f.content, packageEntries, language: f.language }) === null) {
+    if (
+      isSource &&
+      !isTestPath(f.path) &&
+      classifyEntryPoint(f.path, { content: f.content, packageEntries, language: f.language }) === null &&
+      !(f.language === 'ruby' && isRailsInitializerPath(f.path, railsApps))
+    ) {
       const inb = inbound.get(f.path);
       if (!inb || (inb.namedBy.size === 0 && inb.whole.size === 0)) {
-        findings.push({ path: f.path, symbolId: null, reason: 'unimported_file', possibleDynamicUse: 0 });
+        findings.push({ path: f.path, symbolId: null, reason: 'unimported_file', possibleDynamicUse: railsFiles.has(f.path) ? 1 : 0 });
       }
     }
 
@@ -553,7 +588,7 @@ export function detectDeadCode({ files, symbols = [], resolutions = [], paths = 
         const base = s.name.replace(/[?!=]$/, '');
         mentions ??= rubyVisibilityMentions(codeOf(f.path));
         if ((identifiersOf(f.path).get(base) ?? 0) - (mentions.get(base) ?? 0) > 1) continue;
-        const named = callbackNamesOf(f.path).has(s.name) ? 1 : 0;
+        const named = callbackNamesOf(f.path).has(s.name) || railsInvoked.has(s.id) ? 1 : 0;
         findings.push({ path: f.path, symbolId: s.id, reason: 'unused_private', possibleDynamicUse: named });
       }
       continue;

@@ -77,7 +77,9 @@
 //      possible_dynamic_use): unreferenced exports, unimported source files
 //      (tests, entry points and config files excluded) and unused private
 //      functions. Generated and vendored files produce no findings
-//      (CQUAL-003, FR-044);
+//      (CQUAL-003, FR-044). Inside detected Rails app roots, framework-invoked
+//      methods and files get possible_dynamic_use = 1 and initializers are
+//      entry points (RAILS-007, src/worker/transform/railsFramework.js);
 //   11. replays the commit's raw_sql_statement rows in path then line order
 //      into the effective schema (src/worker/transform/sqlSchema.js, where the
 //      replay rules are documented) and writes metric_sql_table,
@@ -139,7 +141,9 @@
 //      when the commit has any OpenAPI file (STAPI-007, FR-142, NFR-040).
 //   17. combines the commit's entry points (src/worker/transform/entryPoints.js,
 //      where the rules are documented) into metric_entry_point: program mains
-//      from raw_entry_point (package.json entries resolved to their files),
+//      from raw_entry_point (package.json entries resolved to their files;
+//      Rails initializers kept inside step 5a's app roots, plus the Rails
+//      job, mailer and channel entry points from superclass chains),
 //      HTTP routes from raw_route, the run's user entry points
 //      (ctx.userEntryPoints, the repo's "Entry points" setting), test
 //      functions in step 2's is_test files, and the public API fallback
@@ -336,6 +340,12 @@ export function transformCommit(ctx) {
       JOIN raw_tree_entry t ON t.blob_sha = s.blob_sha
       WHERE t.commit_sha = ?
       ORDER BY t.path, s.id`),
+    rubyTypeRefsInCommit: db.prepare(`
+      SELECT DISTINCT r.id, r.symbol_id AS symbolId, r.kind, r.target_name AS targetName
+      FROM raw_tree_entry t
+      JOIN raw_blob b ON b.blob_sha = t.blob_sha
+      JOIN raw_type_ref r ON r.blob_sha = t.blob_sha
+      WHERE t.commit_sha = ? AND b.language = 'ruby' AND r.kind IN ('extends', 'mixin')`),
     deleteDeadCode: db.prepare('DELETE FROM metric_dead_code WHERE commit_sha = ?'),
     insertDeadCode: db.prepare(`
       INSERT INTO metric_dead_code (commit_sha, path, symbol_id, reason, possible_dynamic_use)
@@ -658,6 +668,7 @@ export function transformCommit(ctx) {
     readText: (p) => q.textAt.pluck().get(commitSha, p) ?? null,
     // RAILS-006: methods Rails callbacks and validations name are possible dynamic use.
     callbackNamesOf: railsCallbackMethodNames({ apps: railsAppRoots, files }),
+    typeRefs: railsApps.length > 0 ? q.rubyTypeRefsInCommit.all(commitSha) : [],
   });
   q.deleteDeadCode.run(commitSha);
   for (const d of deadCode) {
@@ -839,6 +850,7 @@ export function transformCommit(ctx) {
     commitSha,
     userEntryPoints: Array.isArray(ctx.userEntryPoints) ? ctx.userEntryPoints : [],
     isExcludedPath: (p) => isGeneratedPath(p) || runExcluded(p),
+    railsApps: railsApps.map((a) => ({ root: a.appRoot })),
   });
   q.deleteEntryPoints.run(commitSha);
   q.deleteEntryPointCaps.run(commitSha);

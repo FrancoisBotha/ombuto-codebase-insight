@@ -277,13 +277,21 @@ CREATE INDEX ix_raw_route_skip_blob ON raw_route_skip(blob_sha);
 -- are ruby_bin rows on the gemspec blob, handler_text `<bindir>/<name>`
 -- resolved by Transform. rake_task (Rakefile, *.rake; label the full task
 -- name, `db:migrate`) and thor (desc + public method of a Thor subclass)
--- are cli_command rows. Rules
+-- are cli_command rows. Rails (RAILS-007, epic 31): rails_initializer is
+-- the top level of a config/initializers/*.rb file (kind main, synthetic
+-- `__main__` symbol), written on the path alone and kept by Transform only
+-- inside a detected Rails app root. active_job / sidekiq (`perform`, kind
+-- job), action_mailer (public mailer methods, kind event) and action_cable
+-- (public channel methods, kind message) belong to the same rule family but
+-- need the repo's superclass chains, so Transform derives them from
+-- raw_symbol and raw_type_ref straight into metric_entry_point
+-- (src/worker/transform/railsFramework.js). Rules
 -- per language in src/worker/parse/entryPoints/.
 CREATE TABLE raw_entry_point (
     id              INTEGER PRIMARY KEY,
     blob_sha        TEXT NOT NULL REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,
     kind            TEXT NOT NULL,          -- main | http_route | cli_command | job | message | ipc | event | public_api | test | user
-    rule            TEXT NOT NULL,          -- go_main | rust_main | java_main | csharp_main | csharp_top_level | python_main_block | python_main_module | package_main | package_bin | package_exports | electron_main | commander | yargs | click | typer | argparse | cobra | clap | picocli | system_commandline | spring_scheduled | spring_kafka_listener | spring_rabbit_listener | spring_jms_listener | celery_task | nestjs_cron | nestjs_interval | nestjs_message_pattern | nestjs_event_pattern | bullmq_worker | dotnet_background_service | dotnet_hosted_service | ruby_main | ruby_bin | rake_task | thor
+    rule            TEXT NOT NULL,          -- go_main | rust_main | java_main | csharp_main | csharp_top_level | python_main_block | python_main_module | package_main | package_bin | package_exports | electron_main | commander | yargs | click | typer | argparse | cobra | clap | picocli | system_commandline | spring_scheduled | spring_kafka_listener | spring_rabbit_listener | spring_jms_listener | celery_task | nestjs_cron | nestjs_interval | nestjs_message_pattern | nestjs_event_pattern | bullmq_worker | dotnet_background_service | dotnet_hosted_service | ruby_main | ruby_bin | rake_task | thor | rails_initializer | active_job | sidekiq | action_mailer | action_cable (the last four derived by Transform, see above)
     label           TEXT NOT NULL,          -- shown in the UI (`func main`, `App.main`, `bin tool`, `Electron main`, a CLI command name, `kafka: orders`, a BullMQ queue name)
     handler_symbol_id INTEGER REFERENCES raw_symbol(id) ON DELETE SET NULL,  -- NULL = top-level code with no caller symbol (import-level fallback)
     handler_text    TEXT NOT NULL,          -- handler's qualified name, `<module>` for the blob's own top level, the package.json entry file, or an unresolved CLI handler as written
@@ -831,6 +839,11 @@ CREATE TABLE metric_duplication_instance (
 -- see reflection, dynamic imports or framework entry points, so findings are
 -- "likely", and possible_dynamic_use marks an unreferenced export whose file
 -- is reached by a dynamic import, a `*` re-export or a whole-module import.
+-- Inside a detected Rails app (RAILS-007) it also marks framework-invoked
+-- code, never likely dead: public controller methods, helper_method targets,
+-- public app/helpers methods, perform, mailer and channel methods, the
+-- framework hooks (to_param, as_json, to_s, ...), and unimported framework
+-- files (src/worker/transform/railsFramework.js).
 -- A symbol finding goes with its symbol when Extract files re-parses the blob
 -- (as metric_function does); Transform then rewrites the commit's findings.
 CREATE TABLE metric_dead_code (
@@ -1150,7 +1163,10 @@ CREATE INDEX ix_metric_route_doc_operation ON metric_route_doc(openapi_operation
 -- table. Rules in src/worker/transform/entryPoints.js:
 --   raw_entry_point  program mains (kind main); package.json entries are
 --                    resolved to the entry file like Node would, and are
---                    dropped when no commit file matches
+--                    dropped when no commit file matches. Also the Rails
+--                    jobs, mailers and channels (RAILS-007) derived from
+--                    superclass chains in detected Rails app roots, and
+--                    rails_initializer rows of those app roots only
 --   raw_route        HTTP routes (kind http_route, rule = framework, label
 --                    `METHOD /path`); a NULL handler is looked up by name in
 --                    the route's own file

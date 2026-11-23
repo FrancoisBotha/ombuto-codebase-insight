@@ -18,6 +18,16 @@
 //                    is counted in unresolvedPackageEntries too, and one
 //                    whose file has its own ruby_bin row (a bin/ or exe/
 //                    script) is dropped, so each executable is one entry.
+//                    rails_initializer rows (RAILS-007) are kept only for a
+//                    config/initializers/*.rb directly under a detected Rails
+//                    app root (railsApps; ./railsFramework.js).
+//                    Also under this source: the Rails job, mailer and
+//                    channel entry points (rules active_job, sidekiq,
+//                    action_mailer, action_cable; kinds job, event,
+//                    message), derived from raw_symbol and raw_type_ref
+//                    superclass chains inside detected Rails app roots
+//                    (./railsFramework.js railsEntryPoints), since Extract
+//                    files cannot see a repo superclass.
 //   raw_route        HTTP routes (kind http_route, rule = the framework,
 //                    label `METHOD /path`). A route whose handler_symbol_id
 //                    is NULL gets the symbol its handler_text names in the
@@ -83,6 +93,7 @@ import { isGeneratedPath } from '../../shared/files/fileHeuristics.js';
 import { splitUserEntryPoint } from '../../shared/files/userEntryPoints.js';
 import { javascriptResolver } from './imports/javascript.js';
 import { rubyTestDefinitions } from './testMapping.js';
+import { isRailsInitializerPath, railsEntryPoints } from './railsFramework.js';
 
 /** Most public_api entry points kept per commit (epic 27: tune after measuring a large library). */
 export const PUBLIC_API_CAP = 500;
@@ -131,6 +142,9 @@ const qualifiedNameOf = (s) => s.qualifiedName || s.name;
  * @param {(path: string) => boolean} [input.isExcludedPath]  the run's exclusions (Epic 15)
  * @param {number} [input.publicApiCap]
  * @param {(blobSha: string) => string|null} [input.readText]  a blob's text (read for Ruby test files only)
+ * @param {Array<{root: string}>} [input.railsApps]  detected Rails app roots (RAILS-007)
+ * @param {Array<{symbolId: number, kind: string, targetName: string}>} [input.typeRefs]  raw_type_ref rows (Rails superclass chains);
+ *        the Rails rules also read symbols' parentId and visibility
  */
 export function computeEntryPoints({
   files = [],
@@ -143,6 +157,8 @@ export function computeEntryPoints({
   isExcludedPath = () => false,
   publicApiCap = PUBLIC_API_CAP,
   readText = () => null,
+  railsApps = [],
+  typeRefs = [],
 }) {
   const isExcluded = (p) => isGeneratedPath(p) || Boolean(isExcludedPath(p));
   const generatedPaths = new Set(files.filter((f) => f.isGenerated).map((f) => f.path));
@@ -271,6 +287,7 @@ export function computeEntryPoints({
   for (const f of live) {
     const rows = [...(mainsByBlob.get(f.blobSha) ?? [])].sort((a, b) => a.line - b.line || cmp(a.rule, b.rule) || cmp(a.handlerText, b.handlerText));
     for (const m of rows) {
+      if (m.rule === 'rails_initializer' && !isRailsInitializerPath(f.path, railsApps)) continue;
       if (m.rule === 'ruby_bin' && GEMSPEC.test(f.path)) {
         // A gemspec executable: `<bindir>/<name>` relative to the gemspec's folder.
         const dir = f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/') + 1) : '';
@@ -309,6 +326,16 @@ export function computeEntryPoints({
         suffix: m.rule === 'rake_task' ? m.label : null,
       });
     }
+  }
+
+  // 1b. Rails jobs, mailers and channels (source raw_entry_point, see the header).
+  if (railsApps.length > 0) {
+    const rubySymbols = [];
+    for (const f of live) {
+      if (f.language !== 'ruby') continue;
+      for (const s of symbolsByBlob.get(f.blobSha) ?? []) rubySymbols.push({ ...s, path: f.path });
+    }
+    for (const e of railsEntryPoints({ apps: railsApps, symbols: rubySymbols, typeRefs })) add({ source: 'raw_entry_point', ...e });
   }
 
   // 2. raw_route: HTTP routes.
@@ -461,9 +488,9 @@ export function computeEntryPoints({
  *
  * @param {import('better-sqlite3').Database} db
  * @param {{commitSha: string, userEntryPoints?: string[], isExcludedPath?: (path: string) => boolean,
- *          publicApiCap?: number}} options
+ *          publicApiCap?: number, railsApps?: Array<{root: string}>}} options
  */
-export function loadEntryPoints(db, { commitSha, userEntryPoints = [], isExcludedPath = () => false, publicApiCap = PUBLIC_API_CAP }) {
+export function loadEntryPoints(db, { commitSha, userEntryPoints = [], isExcludedPath = () => false, publicApiCap = PUBLIC_API_CAP, railsApps = [] }) {
   const files = db
     .prepare(
       `SELECT m.path, t.blob_sha AS blobSha, m.language, m.is_test AS isTest, b.is_generated AS isGenerated
@@ -476,7 +503,7 @@ export function loadEntryPoints(db, { commitSha, userEntryPoints = [], isExclude
   const symbols = db
     .prepare(
       `SELECT DISTINCT s.id, s.blob_sha AS blobSha, s.kind, s.name, s.qualified_name AS qualifiedName,
-              s.is_exported AS isExported, s.start_line AS startLine
+              s.is_exported AS isExported, s.start_line AS startLine, s.parent_id AS parentId, s.visibility
          FROM raw_tree_entry t
          JOIN raw_symbol s ON s.blob_sha = t.blob_sha
         WHERE t.commit_sha = ?`,
@@ -509,7 +536,31 @@ export function loadEntryPoints(db, { commitSha, userEntryPoints = [], isExclude
   const importEdges = db
     .prepare('SELECT from_path AS fromPath, to_path AS toPath FROM metric_import_edge WHERE commit_sha = ?')
     .all(commitSha);
+  const typeRefs =
+    railsApps.length === 0
+      ? []
+      : db
+          .prepare(
+            `SELECT DISTINCT r.id, r.symbol_id AS symbolId, r.kind, r.target_name AS targetName
+               FROM raw_tree_entry t
+               JOIN raw_type_ref r ON r.blob_sha = t.blob_sha
+              WHERE t.commit_sha = ? AND r.kind IN ('extends', 'mixin')`,
+          )
+          .all(commitSha);
   const contentOf = db.prepare('SELECT content FROM raw_blob_content WHERE blob_sha = ?');
   const readText = (blobSha) => contentOf.get(blobSha)?.content ?? null;
-  return computeEntryPoints({ files, symbols, mains, routes, callEdges, importEdges, userEntryPoints, isExcludedPath, publicApiCap, readText });
+  return computeEntryPoints({
+    files,
+    symbols,
+    mains,
+    routes,
+    callEdges,
+    importEdges,
+    userEntryPoints,
+    isExcludedPath,
+    publicApiCap,
+    readText,
+    railsApps,
+    typeRefs,
+  });
 }

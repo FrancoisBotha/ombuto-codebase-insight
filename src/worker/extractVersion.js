@@ -60,10 +60,12 @@
 //      in the stored extractor version (SECF-003).
 // 24 = Rails routes part 2: resources / resource, nesting, member /
 //      collection, shallow, concerns, mount and draw(:name) files (RAILS-004).
+// 25 = Rails initializer entry points (rule rails_initializer, with a synthetic
+//      `__main__` caller) in raw_entry_point (RAILS-007).
 import { loadCatalogues } from '../shared/security/catalogue.js';
 
 /** Version of what the extract stages write. Bump to force a full re-parse. */
-export const EXTRACT_VERSION = 24;
+export const EXTRACT_VERSION = 25;
 
 /** Version of the bundled security rule catalogue (every rule file's content). */
 export const SECURITY_CATALOGUE_VERSION = loadCatalogues().version;

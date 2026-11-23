@@ -31,6 +31,11 @@
 //   nestjs.js         TS/JS: NestJS @Cron, @Interval, @MessagePattern, @EventPattern
 //   bullmq.js         TS/JS: BullMQ new Worker(queue, processor)
 //   hostedService.js  C#: BackgroundService.ExecuteAsync, IHostedService.StartAsync
+//   rails.js          Ruby: config/initializers/*.rb top level (kind main, rule
+//                     rails_initializer; RAILS-007). Transform keeps it inside
+//                     detected Rails app roots only, and derives the Rails job,
+//                     mailer and channel entry points itself
+//                     (src/worker/transform/railsFramework.js)
 //
 // Each tree rule is `({ root, symbols, paths, imports }) => entries` and runs
 // on the tree the symbol extractor already parsed (no extra parse), with the
@@ -80,6 +85,7 @@ import { detectCeleryTasks } from './celery.js';
 import { detectNestJobs } from './nestjs.js';
 import { detectBullMqWorkers } from './bullmq.js';
 import { detectHostedServices } from './hostedService.js';
+import { detectRailsInitializer } from './rails.js';
 
 export { MODULE_HANDLER, ENTRY_KINDS } from './common.js';
 export { extractPackageJsonEntryPoints } from './packageJson.js';
@@ -122,6 +128,7 @@ export const FAMILY_RULES = Object.freeze({
   typescript: JS_FAMILIES,
   tsx: JS_FAMILIES,
   c_sharp: Object.freeze([detectHostedServices]),
+  ruby: Object.freeze([detectRailsInitializer]),
 });
 
 /**
