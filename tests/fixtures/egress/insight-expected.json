@@ -1,0 +1,18 @@
+{
+  "description": "Insight destination constants, exercised through the fetch transport in insight.js. Wrapper plumbing and runtime settings are reduced to direct calls; this is a source-derived unit fixture, not a full-repository recall benchmark.",
+  "destinations": [
+    { "host": "api.osv.dev", "source": "src/worker/deps/lookups/osvClient.js" },
+    { "host": "registry.npmjs.org", "source": "src/worker/deps/lookups/registries/npm.js" },
+    { "host": "pypi.org", "source": "src/worker/deps/lookups/registries/pypi.js" },
+    { "host": "crates.io", "source": "src/worker/deps/lookups/registries/cratesIo.js" },
+    { "host": "proxy.golang.org", "source": "src/worker/deps/lookups/registries/goProxy.js" },
+    { "host": "api.nuget.org", "source": "src/worker/deps/lookups/registries/nuget.js" },
+    { "host": "repo1.maven.org", "source": "src/worker/deps/lookups/registries/mavenCentral.js" },
+    { "host": "rubygems.org", "source": "src/worker/deps/lookups/registries/rubygems.js" },
+    { "host": "api.openai.com", "source": "src/main/ai/providers/remote/openaiClient.js" },
+    { "host": "api.anthropic.com", "source": "src/main/ai/providers/remote/anthropicClient.js" },
+    { "host": "openrouter.ai", "source": "src/main/ai/providers/remote/openrouterClient.js" },
+    { "host": "huggingface.co", "source": "resources/models/registry.json" },
+    { "host": "127.0.0.1", "source": "src/main/settings/providerSettingsStore.js" }
+  ]
+}

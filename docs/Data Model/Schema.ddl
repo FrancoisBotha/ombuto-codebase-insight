@@ -1041,6 +1041,54 @@ CREATE TABLE metric_call_edge (
 );
 CREATE INDEX ix_metric_call_edge_to ON metric_call_edge(commit_sha, to_symbol_id);
 
+-- External-service inventory (EGRS-003). Replaced per snapshot, and removed
+-- by snapshot retention via CASCADE. Flags are calculated by queries, never
+-- persisted. Sites use SQLite row identity: two calls can have the same API,
+-- line and destination. symbol_id is NULL for module-level execution.
+CREATE TABLE metric_egress_site (
+    commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
+    path            TEXT NOT NULL,
+    line            INTEGER NOT NULL,
+    symbol_id       INTEGER REFERENCES raw_symbol(id) ON DELETE CASCADE,
+    capability      TEXT NOT NULL,
+    package         TEXT,
+    api             TEXT NOT NULL,
+    destination_key TEXT NOT NULL,
+    destination_source TEXT NOT NULL CHECK (destination_source IN ('literal', 'constant', 'config', 'env', 'dynamic')),
+    env_name        TEXT,
+    confidence      TEXT NOT NULL CHECK (confidence IN ('confirmed', 'likely', 'possible')),
+    runs_when       TEXT NOT NULL CHECK (runs_when IN ('startup', 'background', 'user', 'unknown')),
+    entry_ids       TEXT NOT NULL,
+    identity_reads  TEXT NOT NULL           -- JSON array of identity API names
+);
+CREATE INDEX ix_metric_egress_site_commit ON metric_egress_site(commit_sha, path, line);
+
+CREATE TABLE metric_egress_destination (
+    commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
+    destination_key TEXT NOT NULL,
+    host            TEXT,
+    service_label   TEXT,
+    capabilities    TEXT NOT NULL,
+    site_count      INTEGER NOT NULL,
+    runs_when       TEXT NOT NULL,
+    has_identity_reads INTEGER NOT NULL,
+    is_local        INTEGER NOT NULL,
+    installed_unseen INTEGER NOT NULL,
+    package         TEXT,
+    confidence      TEXT NOT NULL CHECK (confidence IN ('confirmed', 'likely', 'possible')), -- strongest site evidence; possible for installed_unseen
+    PRIMARY KEY (commit_sha, destination_key)
+);
+
+CREATE TABLE metric_egress_declared (
+    commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
+    source          TEXT NOT NULL CHECK (source IN ('infra', 'csp', 'env_name')),
+    name            TEXT NOT NULL,
+    path            TEXT NOT NULL,
+    line            INTEGER NOT NULL,
+    detail          TEXT NOT NULL,
+    PRIMARY KEY (commit_sha, source, name, path, line)
+);
+
 -- Calls into external packages (CALLG-003, FR-129). Settled as a separate
 -- table rather than a column on metric_call_edge: an external call has no
 -- target symbol, and keeping to_symbol_id NOT NULL keeps the call graph a

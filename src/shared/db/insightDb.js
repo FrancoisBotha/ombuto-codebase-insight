@@ -50,8 +50,9 @@ import Database from 'better-sqlite3';
  *     Migrated in place from 33 by adding what Schema.ddl has and the database lacks.
  * 35: metric_call_edge.via, callback / lifecycle edges (RAILS-006). Migrated in place from 34.
  * 36: raw_egress_literal (EGRS-002). Migrated in place from 35 using Schema.ddl.
+ * 37: metric_egress_site / destination / declared (EGRS-003). Migrated from 36.
  */
-export const SCHEMA_VERSION = 36;
+export const SCHEMA_VERSION = 37;
 
 /**
  * In-place migrations, keyed by the version they upgrade from. A writable
@@ -61,6 +62,12 @@ export const SCHEMA_VERSION = 36;
  * database matching Schema.ddl; any other version mismatch still rebuilds.
  */
 const MIGRATIONS = Object.freeze({
+  // EGRS-003: commit-keyed inventory; snapshot deletion cascades to all three.
+  36: (db, { ddl }) => {
+    for (const suffix of ['site', 'destination', 'declared']) {
+      createFromDdl(db, ddl, `metric_egress_${suffix}`, suffix === 'site' ? ['ix_metric_egress_site_commit'] : []);
+    }
+  },
   // EGRS-002: blob-keyed, sanitised destination evidence.
   35: (db, { ddl }) => createFromDdl(db, ddl, 'raw_egress_literal', []),
   // PIPE-004: old runs read as '{}', meaning every stage ran.

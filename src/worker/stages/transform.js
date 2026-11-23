@@ -212,6 +212,7 @@ import { loadRailsApps } from '../transform/railsAppRecord.js';
 import { detectRailsApps } from '../transform/imports/railsApps.js';
 import { railsCallbackMethodNames } from '../transform/railsCallbacks.js';
 import { loadSecurityFindings } from '../transform/securityFindings.js';
+import { writeEgress } from '../transform/egress.js';
 
 const NO_HISTORY = Object.freeze({ churnCommits: null, churnLines: null, firstCommitAt: null, lastCommitAt: null });
 const NO_OWNERSHIP = Object.freeze({ owners: [], authorCount: null, busFactor: null, topOwnerId: null, topOwnerShare: null });
@@ -932,6 +933,10 @@ export function transformCommit(ctx) {
         `${s.reached} reached from entry points, ${s.suppressed} suppressed, ${s.droppedLiteral} literal matches dropped)`,
     });
   }
+
+  // Egress needs the completed call graph, entry points and flow reach.
+  progress({ done: total, total, unit: 'files', message: 'Building external service inventory' });
+  rows += writeEgress(db, { commitSha, isExcludedPath: runExcluded });
 
   const result = { rowsWritten: rows, stats: { imports: stats } };
   if (security.stats.matches > 0) result.stats.security = security.stats;
