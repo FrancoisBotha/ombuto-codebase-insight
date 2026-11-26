@@ -1,0 +1,94 @@
+{
+  "detector": "bounded discovery",
+  "node": "v24.22.3",
+  "cpu": "AMD Ryzen 7 H 255 w/ Radeon 780M Graphics",
+  "platform": "win32",
+  "scope": "Clustering microbenchmark and query-token src repository proxy; not full pipeline accuracy or extraction cost",
+  "results": [
+    {
+      "name": "100k-line deterministic fingerprint fixture",
+      "files": 2000,
+      "lines": 100000,
+      "candidateWindows": 46000,
+      "groups": 20,
+      "verifiedCount": null,
+      "discovery": {
+        "status": "complete",
+        "reason": null,
+        "candidateCount": 20700,
+        "eligibleCount": 20700,
+        "skippedCount": 0,
+        "budget": {
+          "maxCandidates": 50000,
+          "maxCandidatesPerHash": 2048
+        },
+        "exhausted": []
+      },
+      "elapsedMs": 49.5035,
+      "peakRssKiB": 95372
+    },
+    {
+      "name": "C:/dev/build/ombuto-codebase-insight",
+      "files": 626,
+      "lines": 116664,
+      "candidateWindows": 90526,
+      "groups": 162,
+      "verifiedCount": null,
+      "discovery": {
+        "status": "incomplete",
+        "reason": "candidate_budget",
+        "candidateCount": 11021,
+        "eligibleCount": 166035,
+        "skippedCount": 155014,
+        "budget": {
+          "maxCandidates": 50000,
+          "maxCandidatesPerHash": 2048
+        },
+        "exhausted": [
+          "maxCandidatesPerHash"
+        ]
+      },
+      "elapsedMs": 667.5033,
+      "peakRssKiB": 198352
+    },
+    {
+      "name": "C:/dev/build/ombutocode",
+      "files": 9,
+      "lines": 1657,
+      "candidateWindows": 850,
+      "groups": 3,
+      "verifiedCount": null,
+      "discovery": {
+        "status": "complete",
+        "reason": null,
+        "candidateCount": 10,
+        "eligibleCount": 10,
+        "skippedCount": 0,
+        "budget": {
+          "maxCandidates": 50000,
+          "maxCandidatesPerHash": 2048
+        },
+        "exhausted": []
+      },
+      "elapsedMs": 8.75669999999991,
+      "peakRssKiB": 205144
+    }
+  ],
+  "probes": [
+    {
+      "name": "reordered",
+      "expectedExact": false,
+      "legacySimilarity": 100
+    },
+    {
+      "name": "changed literal",
+      "expectedExact": false,
+      "legacySimilarity": 100
+    },
+    {
+      "name": "missing source",
+      "expectedExact": false,
+      "legacySimilarity": 100
+    }
+  ]
+}

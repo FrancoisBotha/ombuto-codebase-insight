@@ -1,0 +1,71 @@
+{
+  "detector": "pre-DUPACC-003",
+  "node": "v24.22.3",
+  "cpu": "AMD Ryzen 7 H 255 w/ Radeon 780M Graphics",
+  "platform": "win32",
+  "scope": "Clustering microbenchmark and query-token src repository proxy; not full pipeline accuracy or extraction cost",
+  "results": [
+    {
+      "name": "100k-line deterministic fingerprint fixture",
+      "files": 2000,
+      "lines": 100000,
+      "candidateWindows": 46000,
+      "groups": 20,
+      "verifiedCount": null,
+      "discovery": {
+        "candidateCount": 20700,
+        "status": "unreported",
+        "reason": null
+      },
+      "elapsedMs": 39.54339999999999,
+      "peakRssKiB": 100848
+    },
+    {
+      "name": "C:/dev/build/ombuto-codebase-insight",
+      "files": 626,
+      "lines": 116664,
+      "candidateWindows": 90526,
+      "groups": 163,
+      "verifiedCount": null,
+      "discovery": {
+        "candidateCount": 6299,
+        "status": "unreported",
+        "reason": null
+      },
+      "elapsedMs": 582.8768,
+      "peakRssKiB": 168364
+    },
+    {
+      "name": "C:/dev/build/ombutocode",
+      "files": 9,
+      "lines": 1657,
+      "candidateWindows": 850,
+      "groups": 3,
+      "verifiedCount": null,
+      "discovery": {
+        "candidateCount": 10,
+        "status": "unreported",
+        "reason": null
+      },
+      "elapsedMs": 7.329199999999901,
+      "peakRssKiB": 170896
+    }
+  ],
+  "probes": [
+    {
+      "name": "reordered",
+      "expectedExact": false,
+      "legacySimilarity": 100
+    },
+    {
+      "name": "changed literal",
+      "expectedExact": false,
+      "legacySimilarity": 100
+    },
+    {
+      "name": "missing source",
+      "expectedExact": false,
+      "legacySimilarity": 100
+    }
+  ]
+}

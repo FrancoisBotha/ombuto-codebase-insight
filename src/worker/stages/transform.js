@@ -198,7 +198,7 @@ import { loadCochange } from '../transform/cochange.js';
 import { detectSmells } from '../transform/smells.js';
 import { mapTestsToSources } from '../transform/testMapping.js';
 import { isGeneratedPath } from '../../shared/files/fileHeuristics.js';
-import { loadDuplication } from '../transform/duplication.js';
+import { loadDuplicationAnalysis } from '../transform/duplication.js';
 import { detectDeadCode } from '../transform/deadCode.js';
 import { loadSqlSchema } from '../transform/sqlSchema.js';
 import { loadTypeEdges } from '../transform/typeEdges.js';
@@ -636,7 +636,7 @@ export function transformCommit(ctx) {
 
   // 9. metric_duplication_cluster and metric_duplication_instance, replaced wholesale.
   progress({ done: total, total, unit: 'files', message: 'Clustering duplicated code' });
-  const clusters = loadDuplication(db, { commitSha });
+  const { clusters, discovery } = loadDuplicationAnalysis(db, { commitSha });
   q.deleteDuplicationInstances.run(commitSha);
   q.deleteDuplicationClusters.run(commitSha);
   for (const c of clusters) {
@@ -647,7 +647,7 @@ export function transformCommit(ctx) {
       rows++;
     }
   }
-  progress({ done: total, total, unit: 'files', message: `Found ${clusters.length} duplication clusters` });
+  progress({ done: total, total, unit: 'files', message: `Found ${clusters.length} duplication clusters${discovery.status === 'incomplete' ? ' (incomplete discovery)' : ''}`, duplicationDiscovery: discovery });
 
   // 10. metric_dead_code, replaced wholesale for the commit.
   progress({ done: total, total, unit: 'files', message: 'Detecting likely dead code' });
