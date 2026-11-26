@@ -135,6 +135,55 @@ describe('TS / JS resolution', () => {
     expect(result.stats).toEqual({ resolved: 4, unresolved: 1 });
   });
 
+  it('resolves workspace packages whose built entry is not committed to their source entry (DEADC-007)', () => {
+    const files = {
+      // main dist/lib.cjs → src/lib.ts (leading build folder swapped for src, source extension)
+      'packages/lib/package.json': JSON.stringify({ name: '@acme/lib', main: 'dist/lib.cjs' }),
+      'packages/lib/src/lib.ts': '',
+      // the package.json source field wins
+      'packages/src-field/package.json': JSON.stringify({ name: 'src-field', main: 'build/index.js', source: 'source/entry.tsx' }),
+      'packages/src-field/source/entry.tsx': '',
+      'packages/src-field/src/index.ts': '',
+      // conditional exports only (LibreChat): mapped from out/ to src/
+      'packages/api/package.json': JSON.stringify({
+        name: '@acme/api',
+        exports: {
+          '.': { require: { types: './out/index.d.cts', default: './out/index.cjs' } },
+          './utils': { import: './out/utils/index.mjs' },
+          './feature/*': './out/feature/*.js',
+        },
+      }),
+      'packages/api/src/index.ts': '',
+      'packages/api/src/utils/index.ts': '',
+      'packages/api/src/feature/one.ts': '',
+      // nothing maps: src/index.*
+      'packages/bundle/package.json': JSON.stringify({ name: 'bundle', main: 'lib/bundle.min.js' }),
+      'packages/bundle/src/index.js': '',
+      'packages/bundle/src/deep/x.js': '',
+      'apps/web/main.ts': '',
+    };
+    const result = resolve(files, [
+      ['apps/web/main.ts', '@acme/lib', 'require'],
+      ['apps/web/main.ts', 'src-field'],
+      ['apps/web/main.ts', '@acme/api', 'require'],
+      ['apps/web/main.ts', '@acme/api/utils'],
+      ['apps/web/main.ts', '@acme/api/feature/one'],
+      ['apps/web/main.ts', 'bundle'],
+      ['apps/web/main.ts', 'bundle/lib/deep/x.js'], // subpath into the build folder → src
+      ['apps/web/main.ts', '@acme/api/missing'], // workspace package, unresolved
+    ]);
+    expect(edgesOf(result)).toEqual([
+      ['apps/web/main.ts', 'packages/api/src/feature/one.ts', 1],
+      ['apps/web/main.ts', 'packages/api/src/index.ts', 1],
+      ['apps/web/main.ts', 'packages/api/src/utils/index.ts', 1],
+      ['apps/web/main.ts', 'packages/bundle/src/deep/x.js', 1],
+      ['apps/web/main.ts', 'packages/bundle/src/index.js', 1],
+      ['apps/web/main.ts', 'packages/lib/src/lib.ts', 1],
+      ['apps/web/main.ts', 'packages/src-field/source/entry.tsx', 1],
+    ]);
+    expect(result.stats).toEqual({ resolved: 7, unresolved: 1 });
+  });
+
   it('resolves tsconfig / jsconfig paths and baseUrl, using the nearest config (with comments and extends)', () => {
     const files = {
       'tsconfig.base.json': `{

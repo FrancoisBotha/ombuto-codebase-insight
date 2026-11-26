@@ -82,6 +82,7 @@ import { isGeneratedPath } from '../../shared/files/fileHeuristics.js';
 import { isTestPath } from './fileMetrics.js';
 import { maskSource } from './smellLexer.js';
 import { IMPORT_RESOLVERS } from './imports/index.js';
+import { mapBuiltToSource, packageSourceEntry, rootExports, stringLeaves } from './imports/javascript.js';
 import { dirOf, isInNodeModules, joinPath, parseJsonc } from './imports/pathUtils.js';
 import { detectRailsApps } from './imports/railsApps.js';
 import { isRailsInitializerPath, railsFrameworkFiles, railsFrameworkInvoked } from './railsFramework.js';
@@ -275,20 +276,30 @@ function probeEntry(base, paths) {
   return null;
 }
 
-/** Every string value, at any depth, of the manifest fields that name entry files. */
+/**
+ * Every string value, at any depth, of the manifest fields that name entry
+ * files: `root` names the package itself (main, module, types, typings, a
+ * string browser, the root exports), `other` the rest (bin, a browser map,
+ * exports subpaths).
+ */
 function entrySpecifiers(pkg) {
-  const out = [];
-  const add = (v) => {
-    if (typeof v === 'string' && v !== '') out.push(v);
-    else if (v && typeof v === 'object') for (const x of Object.values(v)) add(x);
+  const exp = pkg.exports;
+  const rootExp = rootExports(exp);
+  const subpaths = rootExp === exp ? [] : Object.entries(exp).filter(([k]) => k !== '.').map(([, v]) => v);
+  const browser = typeof pkg.browser === 'string' ? pkg.browser : null;
+  return {
+    root: stringLeaves([pkg.main, pkg.module, pkg.types, pkg.typings, browser, rootExp]),
+    other: stringLeaves([pkg.bin, browser === null ? pkg.browser : null, subpaths]),
   };
-  for (const key of ['main', 'module', 'browser', 'bin', 'exports', 'types', 'typings']) add(pkg[key]);
-  return out;
 }
 
 /**
  * Repo files named by any package.json's main, module, browser, bin, exports,
  * types or typings (strings or nested objects), resolved like Node would.
+ * A target not in the tree (an uncommitted dist/ build, DEADC-007) maps to
+ * the source: for the package root, its source entry (packageSourceEntry:
+ * `source`, the path mapped from dist|build|lib|out to src, src/index.*);
+ * for other targets, the path mapped to src.
  *
  * @param {{paths: Iterable<string>, readText: (p: string) => string|null}} args
  * @returns {Set<string>}
@@ -301,8 +312,13 @@ export function packageEntryPoints({ paths, readText }) {
     const pkg = parseJsonc(readText(p));
     if (!pkg || typeof pkg !== 'object') continue;
     const dir = dirOf(p);
-    for (const spec of entrySpecifiers(pkg)) {
-      const hit = probeEntry(joinPath(dir, spec), pathSet);
+    const { root, other } = entrySpecifiers(pkg);
+    for (const spec of root) {
+      const hit = probeEntry(joinPath(dir, spec), pathSet) ?? (spec.includes('*') ? null : packageSourceEntry(dir, pkg, [spec], pathSet));
+      if (hit) out.add(hit);
+    }
+    for (const spec of other) {
+      const hit = probeEntry(joinPath(dir, spec), pathSet) ?? mapBuiltToSource(dir, spec, pathSet);
       if (hit) out.add(hit);
     }
   }

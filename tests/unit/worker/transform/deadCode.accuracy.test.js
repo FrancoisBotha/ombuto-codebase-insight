@@ -201,8 +201,9 @@ describe('dead-code accuracy corpus (epic 39 §3) through Extract files and Tran
     expect(findingsIn('rust')).toEqual([]);
   });
 
-  // Today: workspace/packages/lib/src/format.ts unreferenced_export formatName (flagged);
-  // workspace/packages/api/src/client.ts createClient and types.ts ClientOptions unreferenced_export.
+  // Today: @acme/lib resolves to src/lib.ts (DEADC-007), so formatName is no longer reported.
+  // workspace/packages/api/src/client.ts createClient and types.ts ClientOptions unreferenced_export
+  // remain: the barrel's `export type * from` line fails to parse, so it records no imports.
   it.fails('workspace package via dist/: exports reached through the package name are not reported (DEADC-007)', () => {
     expect(findingsIn('workspace')).toEqual([]);
   });

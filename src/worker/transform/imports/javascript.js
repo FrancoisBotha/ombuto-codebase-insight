@@ -9,8 +9,13 @@
 //      following relative `extends`;
 //   3. that config's `baseUrl`;
 //   4. in-repo workspace packages: any package.json outside node_modules with
-//      a `name`. 'name' resolves to its `main` (then `module`, a string
-//      `exports`, index, src/index); 'name/sub' resolves inside the package folder.
+//      a `name`. 'name' resolves to its `main` (then `module`, the root
+//      `exports` targets). When none of those is in the tree (a dist/ build
+//      that is not committed, DEADC-007) it resolves to the source entry: the
+//      `source` field, an entry path mapped from dist|build|lib|out to src,
+//      then src/index; a package without entry fields resolves to its index.
+//      'name/sub' resolves to its `exports` subpath target, else inside the
+//      package folder, each mapped from a build folder to src when missing.
 // Each candidate is probed as: the exact path; a TS-ESM swap ('./a.js' → a.ts /
 // a.tsx, .jsx → .tsx, .mjs → .mts, .cjs → .cts); the path plus a code
 // extension; then folder index files. Query strings ('./x.svg?raw') are dropped.
@@ -66,14 +71,120 @@ function loadWorkspacePackages(paths, readText) {
   return [...byName.entries()].sort((a, b) => b[0].length - a[0].length);
 }
 
+// --- Workspace packages built to an uncommitted folder (DEADC-007) ---------------------
+
+const SOURCE_EXTENSIONS = ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'];
+const BUILD_DIR = /^(?:dist|build|lib|out)(?:\/|$)/;
+const BUILT_EXTENSION = /(?:\.d)?\.[cm]?[jt]sx?$/;
+
+/** Every string leaf of a package.json value (strings, arrays, condition objects), in order. */
+export function stringLeaves(v, out = []) {
+  if (typeof v === 'string') {
+    if (v !== '') out.push(v);
+  } else if (Array.isArray(v)) for (const x of v) stringLeaves(x, out);
+  else if (v && typeof v === 'object') for (const x of Object.values(v)) stringLeaves(x, out);
+  return out;
+}
+
+const isSubpathMap = (exp) => Boolean(exp) && typeof exp === 'object' && !Array.isArray(exp) && Object.keys(exp).some((k) => k.startsWith('.'));
+
+/** The `exports` value for the package root ('.'): the whole value unless it is a subpath map. */
+export function rootExports(exp) {
+  return isSubpathMap(exp) ? exp['.'] : exp;
+}
+
+/** The `exports` targets of subpath `key` ('./x'): an exact key, else the longest matching one-'*' pattern. */
+function subpathExports(exp, key) {
+  if (!isSubpathMap(exp)) return [];
+  if (key in exp) return stringLeaves(exp[key]);
+  let best = null;
+  for (const [pattern, value] of Object.entries(exp)) {
+    const star = pattern.indexOf('*');
+    if (star === -1) continue;
+    const pre = pattern.slice(0, star);
+    const post = pattern.slice(star + 1);
+    if (key.length < pre.length + post.length || !key.startsWith(pre) || !key.endsWith(post)) continue;
+    if (!best || pre.length > best.pre.length) best = { pre, value, capture: key.slice(pre.length, key.length - post.length) };
+  }
+  return best ? stringLeaves(best.value).map((t) => t.replace('*', best.capture)) : [];
+}
+
+/** The source file of a stem: stem + a source extension, then stem/index + one. */
+function probeSourceStem(stem, paths) {
+  if (stem === null) return null;
+  if (stem !== '') for (const ext of SOURCE_EXTENSIONS) if (paths.has(stem + ext)) return stem + ext;
+  const prefix = stem === '' ? 'index' : `${stem}/index`;
+  for (const ext of SOURCE_EXTENSIONS) if (paths.has(prefix + ext)) return prefix + ext;
+  return null;
+}
+
+/**
+ * The source file a package's built path maps to: a leading dist|build|lib|out
+ * folder swapped for src and the built extension for a source one
+ * ('dist/index.cjs' → src/index.ts, 'dist/types/a.d.ts' → src/types/a.ts). Null
+ * when `target` (relative to the package folder `dir`) is not under such a folder.
+ *
+ * @param {string} dir
+ * @param {string} target
+ * @param {Set<string>} paths
+ * @returns {string|null}
+ */
+export function mapBuiltToSource(dir, target, paths) {
+  if (typeof target !== 'string' || target.includes('*')) return null;
+  const rel = joinPath(target);
+  if (rel === null || !BUILD_DIR.test(rel)) return null;
+  const rest = rel.replace(BUILD_DIR, '').replace(BUILT_EXTENSION, '');
+  return probeSourceStem(joinPath(dir, 'src', rest), paths);
+}
+
+/**
+ * The source entry of the package in `dir` whose entry `targets` are not in
+ * the tree: its package.json `source` field, then the first target mapped
+ * from dist|build|lib|out to src, then src/index.*.
+ *
+ * @param {string} dir
+ * @param {object} pkg  the parsed package.json
+ * @param {string[]} targets
+ * @param {Set<string>} paths
+ * @returns {string|null}
+ */
+export function packageSourceEntry(dir, pkg, targets, paths) {
+  if (typeof pkg.source === 'string' && pkg.source !== '') {
+    const hit = probe(joinPath(dir, pkg.source), paths);
+    if (hit) return hit;
+  }
+  for (const t of targets) {
+    const hit = mapBuiltToSource(dir, t, paths);
+    if (hit) return hit;
+  }
+  return probeSourceStem(joinPath(dir, 'src'), paths);
+}
+
 function packageEntry(dir, pkg, paths) {
-  const fields = [pkg.main, pkg.module, typeof pkg.exports === 'string' ? pkg.exports : pkg.exports?.['.']];
+  const fields = [pkg.main, pkg.module, ...stringLeaves(rootExports(pkg.exports))];
   for (const f of fields) {
     if (typeof f !== 'string' || f === '') continue;
     const hit = probe(joinPath(dir, f), paths);
     if (hit) return hit;
   }
-  return probe(dir, paths) ?? probe(joinPath(dir, 'src'), paths);
+  const targets = [...fields, pkg.types, pkg.typings].filter((f) => typeof f === 'string' && f !== '');
+  // No entry fields: Node's folder index first. Entry fields not in the tree: the source entry.
+  if (targets.length === 0) return probe(dir, paths) ?? packageSourceEntry(dir, pkg, [], paths);
+  return packageSourceEntry(dir, pkg, targets, paths) ?? probe(dir, paths);
+}
+
+/** 'name/sub': the `exports` subpath's target (as is, then mapped to src), the folder path, then it mapped to src. */
+function packageSubpath(dir, pkg, sub, paths) {
+  const targets = subpathExports(pkg.exports, `./${sub}`);
+  for (const t of targets) {
+    const hit = probe(joinPath(dir, t), paths);
+    if (hit) return hit;
+  }
+  for (const t of targets) {
+    const hit = mapBuiltToSource(dir, t, paths);
+    if (hit) return hit;
+  }
+  return probe(joinPath(dir, sub), paths) ?? mapBuiltToSource(dir, sub, paths);
 }
 
 /**
@@ -194,7 +305,7 @@ export const javascriptResolver = Object.freeze({
     for (const [name, { dir, pkg }] of ctx.packages) {
       if (specifier === name) return resolvedOrUnresolved(packageEntry(dir, pkg, ctx.paths));
       if (specifier.startsWith(`${name}/`)) {
-        return resolvedOrUnresolved(probe(joinPath(dir, specifier.slice(name.length + 1)), ctx.paths));
+        return resolvedOrUnresolved(packageSubpath(dir, pkg, specifier.slice(name.length + 1), ctx.paths));
       }
     }
     return alias.matched ? resolvedOrUnresolved(null) : NOT_IN_REPO;
