@@ -405,10 +405,13 @@ function defaultExportName(code) {
   return null;
 }
 
-/** Specifiers a JS / TS file re-exports wholesale (`export * from 's'`, `export * as ns from 's'`). */
+/**
+ * Specifiers a JS / TS file re-exports wholesale (`export * from 's'`,
+ * `export * as ns from 's'`, and TypeScript's `export type * from 's'`).
+ */
 function starReexportSpecifiers(code) {
   const out = new Set();
-  for (const m of code.matchAll(/\bexport\s*\*\s*(?:as\s+[\w$]+\s*)?from\s*(['"])([^'"\n]+)\1/g)) out.add(m[2]);
+  for (const m of code.matchAll(/\bexport\s*(?:\btype\s+)?\*\s*(?:as\s+[\w$]+\s*)?from\s*(['"])([^'"\n]+)\1/g)) out.add(m[2]);
   return out;
 }
 

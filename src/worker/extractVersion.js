@@ -78,7 +78,9 @@ import { loadCatalogues as loadEgressCatalogues } from '../shared/egress/catalog
 //      default export symbol for the component (DEADC-008).
 // 32 = Python importlib.import_module / __import__ loads with a string literal in
 //      raw_import (kind dynamic) (DEADC-010).
-export const EXTRACT_VERSION = 32;
+// 33 = TypeScript / TSX `export type * from` re-exports parse (the grammar lacks
+//      them) and are recorded in raw_import as type_only (DEADC-014).
+export const EXTRACT_VERSION = 33;
 
 /** Version of the bundled security rule catalogue (every rule file's content). */
 export const SECURITY_CATALOGUE_VERSION = loadCatalogues().version;

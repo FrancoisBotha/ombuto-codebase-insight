@@ -1,0 +1,226 @@
+{
+  "commit": "0773bfee679ce40ed1e9b98ee305cad4bca5d0a7",
+  "working_tree_dirty": true,
+  "uncommitted_changes": [
+    "M src/worker/extractVersion.js",
+    "M src/worker/parse/extractSymbols.js",
+    "M src/worker/transform/deadCode.js",
+    "M tests/unit/worker/transform/deadCode.accuracy.test.js",
+    "M tests/unit/worker/transform/deadCode.test.js",
+    "?? docs/Epics/epic_39_DEAD_CODE_ACCURACY.md",
+    "?? tests/unit/worker/parse/extractImports.typeStarExport.test.js"
+  ],
+  "generated_at": "2026-11-26T13:31:31Z",
+  "scanned_scope": [
+    "src/main",
+    "src/preload",
+    "src/renderer",
+    "src/worker",
+    "src/shared",
+    "src/inference",
+    "src/mcp",
+    "resources/grammars",
+    "docs/Data Model/Schema.ddl (insight-db schema only)",
+    "tests (coverage mapping only)",
+    "scripts, resources/c4|icons|models, root config (fingerprinted, not drawn)"
+  ],
+  "excluded_directories": [
+    ".ombutocode/",
+    "node_modules/",
+    "dist/",
+    "build/",
+    "release/",
+    "out/",
+    "coverage/",
+    ".vite/",
+    ".claude/",
+    "docs/ (documentation; only docs/Data Model/Schema.ddl is attached to insight-db as its canonical schema)",
+    "docs/Code Map/ (generated output)"
+  ],
+  "fingerprint_algorithm": {
+    "name": "sha256-sorted-path-content-v1",
+    "description": "Per module: files = `git ls-files --cached --others --exclude-standard` (tracked plus untracked-not-ignored, working-tree content), excluding .ombutocode/ and docs/Code Map/, assigned to the first matching module rule. fingerprint = sha256 over the concatenation, in byte-sorted path order, of `${path}\\0${sha256hex(raw file bytes)}\\n`.",
+    "module_rules": {
+      "main-ai-guard": [
+        "src/main/ai/guard/",
+        "src/main/ai/providers/"
+      ],
+      "main-ai": [
+        "src/main/ai/"
+      ],
+      "main-repo": [
+        "src/main/repo/"
+      ],
+      "main-pipeline": [
+        "src/main/pipeline/"
+      ],
+      "main-queries": [
+        "src/main/queries/"
+      ],
+      "main-report": [
+        "src/main/report/"
+      ],
+      "main-settings": [
+        "src/main/settings/"
+      ],
+      "main-diagrams": [
+        "src/main/diagrams/"
+      ],
+      "main-app": [
+        "src/main/"
+      ],
+      "preload": [
+        "src/preload/"
+      ],
+      "renderer": [
+        "src/renderer/"
+      ],
+      "worker-parse": [
+        "src/worker/parse/"
+      ],
+      "worker-transform": [
+        "src/worker/transform/"
+      ],
+      "worker-deps-secrets": [
+        "src/worker/deps/",
+        "src/worker/secrets/"
+      ],
+      "worker-pipeline": [
+        "src/worker/"
+      ],
+      "insight-db": [
+        "src/shared/db/",
+        "docs/Data Model/Schema.ddl"
+      ],
+      "shared-lib": [
+        "src/shared/"
+      ],
+      "inference-host": [
+        "src/inference/"
+      ],
+      "mcp-server": [
+        "src/mcp/"
+      ],
+      "ext-grammars": [
+        "resources/grammars/"
+      ],
+      "scripts": [
+        "scripts/"
+      ],
+      "tests": [
+        "tests/"
+      ],
+      "resources-other": [
+        "resources/"
+      ],
+      "root-config": [
+        "package.json",
+        "package-lock.json",
+        "vite.config.js",
+        "vitest.config.js",
+        ".nvmrc",
+        ".gitattributes",
+        ".gitignore",
+        "egrs-009-benchmark.json"
+      ]
+    }
+  },
+  "modules": {
+    "ext-grammars": {
+      "fingerprint": "554e3bd617aee9de9b7aca86ba1402b85776bcc4227b1c88b6de450d0c87eab6",
+      "file_count": 22
+    },
+    "inference-host": {
+      "fingerprint": "123fef66082a5f4b4bc286a21e4392f9ee6c2c131d375a023f17c7e6553a565a",
+      "file_count": 2
+    },
+    "insight-db": {
+      "fingerprint": "ddb19ea7c29917b2cf5febb2d491f5f24087f5974d0015f0e777b04ab30c516e",
+      "file_count": 2
+    },
+    "main-ai": {
+      "fingerprint": "c419b5799ad926c5b9fd323c083eaf01ab23cea992cc8bd34e98f1a7695c0540",
+      "file_count": 110
+    },
+    "main-ai-guard": {
+      "fingerprint": "ee9ff309be51a1b0e4e8ddd1212da363034e3db0e1b3207209cc1ca2bfa89597",
+      "file_count": 20
+    },
+    "main-app": {
+      "fingerprint": "a1c92506723309d73ac385709eaec5e67796429c6055536d3f415e9146b11340",
+      "file_count": 9
+    },
+    "main-diagrams": {
+      "fingerprint": "65fdda63f5641a5f2438d309aafed68f6a1542a85df3d82b4ef3dec6f7728647",
+      "file_count": 20
+    },
+    "main-pipeline": {
+      "fingerprint": "5fb4108564f9883a4cba9bf48fa0349ad8e17091ea577e7139bc5030b6864733",
+      "file_count": 1
+    },
+    "main-queries": {
+      "fingerprint": "d7fe2521aad4eae0a9c06ebaa35b4fb17cd26f8bd85d0ce592c6a6b4ce603e33",
+      "file_count": 22
+    },
+    "main-repo": {
+      "fingerprint": "723face41da794674ae604479bc7a4be8138d9379a7ee4e79282f45a90cdea37",
+      "file_count": 7
+    },
+    "main-report": {
+      "fingerprint": "e1cb9a1f4269fd601b9e9a4125dc1e0d99188f7087aa9729ae509454484e0540",
+      "file_count": 5
+    },
+    "main-settings": {
+      "fingerprint": "e64b5299ba6747fb7a16d71197bac41845fbd7f1ac0fdb82c5ab8576336e2979",
+      "file_count": 23
+    },
+    "mcp-server": {
+      "fingerprint": "d58a69cb1e43d5ab80b8178d29df058fd11189db0ea55c1cb43a111407ec215d",
+      "file_count": 3
+    },
+    "preload": {
+      "fingerprint": "7f5c050fc4a7d75cf47fb7b46ca771141bc2548751fd8ef86dc31cf3635edd45",
+      "file_count": 1
+    },
+    "renderer": {
+      "fingerprint": "7aa516d202ffd69400bece5963484d624c549414538a63e6676f37773acce287",
+      "file_count": 187
+    },
+    "resources-other": {
+      "fingerprint": "8c4df1327179502e81dc2b62a81a87434029059c41bccb9422215067e280132d",
+      "file_count": 3
+    },
+    "root-config": {
+      "fingerprint": "91a5f67e566817532ee48a0cdca78a01ae35f6ec37fe874eb5eee2c7225ea656",
+      "file_count": 8
+    },
+    "scripts": {
+      "fingerprint": "9ede44070da86d94690888d1b7875ffaa981b5a001f6331d6faff2a173ca32a2",
+      "file_count": 42
+    },
+    "shared-lib": {
+      "fingerprint": "f65a0946da54f85e07861b607787144d61ecd637a041843f842764b695c80ae6",
+      "file_count": 93
+    },
+    "tests": {
+      "fingerprint": "b152b5d9376afa6df84d50268da31f2c45dc83cfa37078531970ed8664a6c435",
+      "file_count": 1177
+    },
+    "worker-deps-secrets": {
+      "fingerprint": "c8463050bc99ced3fe40df0e5fd4d3ce032be066182841f98845c52b99ff0996",
+      "file_count": 36
+    },
+    "worker-parse": {
+      "fingerprint": "5a35a6b8847dbacbd9b0375da2e9883b9673a7ab9cd6fd48f511dc09a462aed8",
+      "file_count": 78
+    },
+    "worker-pipeline": {
+      "fingerprint": "f23e50ec32923f668c2d832f171403929c087ea01cc6fb2040e1329c7206f5e1",
+      "file_count": 23
+    },
+    "worker-transform": {
+      "fingerprint": "5cdd344d75fb78de60666006fd7335d64645a8eea91e5d6ed8dd88db62c69d9c",
+      "file_count": 41
+    }
+  }
+}

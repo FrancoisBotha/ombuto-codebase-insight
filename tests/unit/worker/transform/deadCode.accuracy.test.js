@@ -195,12 +195,12 @@ describe('dead-code accuracy corpus (epic 39 §3) through Extract files and Tran
     expect(findingsIn('vue')).toEqual([]);
   });
 
-  // Today: template_helper/render.js unused_private bold.
+  // Fixed by DEADC-005 (was: template_helper/render.js unused_private bold).
   it('${} helper: a private helper called inside a template interpolation is not reported (DEADC-005)', () => {
     expect(findingsIn('template_helper')).toEqual([]);
   });
 
-  // Today: regex_literal/parse.js unused_private strip.
+  // Fixed by DEADC-005 (was: regex_literal/parse.js unused_private strip).
   it('regex-literal file: a private helper after a regex literal holding quotes is not reported (DEADC-005)', () => {
     expect(findingsIn('regex_literal')).toEqual([]);
   });
@@ -211,10 +211,9 @@ describe('dead-code accuracy corpus (epic 39 §3) through Extract files and Tran
     expect(findingsIn('rust')).toEqual([]);
   });
 
-  // Today: @acme/lib resolves to src/lib.ts (DEADC-007), so formatName is no longer reported.
-  // workspace/packages/api/src/client.ts createClient and types.ts ClientOptions unreferenced_export
-  // remain: the barrel's `export type * from` line fails to parse, so it records no imports.
-  it.fails('workspace package via dist/: exports reached through the package name are not reported (DEADC-007)', () => {
+  // Fixed by DEADC-007 (@acme/lib resolves to src/lib.ts) and DEADC-014: the @acme/api barrel's
+  // `export type * from` line now parses and passes importers down to types.ts.
+  it('workspace package via dist/: exports reached through the package name are not reported (DEADC-007)', () => {
     expect(findingsIn('workspace')).toEqual([]);
   });
 

@@ -87,6 +87,20 @@ describe('detectDeadCode: unreferenced_export', () => {
     expect(out[0].possibleDynamicUse).toBe(1);
   });
 
+  it('follows `export type *` barrels too (TypeScript 5.0, DEADC-014): a type imported through the barrel is referenced', () => {
+    const files = [
+      file('src/types.ts', 'export interface Opts {\n  url: string;\n}\nexport interface Unused {\n  n: number;\n}\n'),
+      file('src/index.ts', "export type * from './types';\n"),
+      file('src/c.ts', "import { type Opts } from './index';\nconst o: Opts = { url: '' };\n"),
+    ];
+    const symbols = [sym('src/types.ts', 'Opts', { kind: 'interface' }), sym('src/types.ts', 'Unused', { kind: 'interface', startLine: 4 })];
+    const out = byReason(
+      detect({ files, symbols, resolutions: [res('src/index.ts', 'src/types.ts', null, 'type_only', './types'), res('src/c.ts', 'src/index.ts', ['Opts'])] }),
+      'unreferenced_export',
+    );
+    expect(names(out, symbols)).toEqual(['Unused']);
+  });
+
   it('checks the importing file’s identifiers for whole-module imports and flags what it cannot see', () => {
     const files = [
       file('src/util.js', 'export function one() {}\nexport function two() {}\nexport function three() {}\n'),

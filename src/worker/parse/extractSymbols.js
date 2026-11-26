@@ -120,6 +120,33 @@ function errorMessage(err) {
   return err instanceof Error ? err.message || String(err) : String(err);
 }
 
+/** Languages whose grammar (tree-sitter-typescript 0.23.2) lacks `export type * from`. */
+const TYPE_STAR_EXPORT_LANGUAGES = new Set(['typescript', 'tsx']);
+
+/** `export type *` at the start of a line; group 1 is everything before `type`. */
+const TYPE_STAR_EXPORT = /^([ \t]*export[ \t]+)type(?=[ \t]+\*)/gm;
+
+/**
+ * TypeScript 5.0's `export type * from '…'` (and `export type * as N from`)
+ * with `type` blanked to spaces, so the grammar parses it as `export *` and
+ * every position stays put (DEADC-014). Returns the 1-based lines rewritten,
+ * so their re-exports can be labelled type_only.
+ *
+ * @param {string} text
+ * @returns {{text: string, lines: Set<number>}}
+ */
+function blankTypeStarExports(text) {
+  const lines = new Set();
+  if (!text.includes('type')) return { text, lines };
+  const out = text.replace(TYPE_STAR_EXPORT, (_match, head, offset) => {
+    let line = 1;
+    for (let i = text.indexOf('\n'); i !== -1 && i < offset; i = text.indexOf('\n', i + 1)) line++;
+    lines.add(line);
+    return `${head}    `;
+  });
+  return { text: out, lines };
+}
+
 /**
  * The first ERROR or MISSING node under `root` (depth first), for an error message.
  * @param {import('web-tree-sitter').Node} root
@@ -508,7 +535,8 @@ export function parseSource({
       }
     : null;
   try {
-    tree = grammars.parse(language, text);
+    const typeStar = TYPE_STAR_EXPORT_LANGUAGES.has(language) ? blankTypeStarExports(text) : { text, lines: new Set() };
+    tree = grammars.parse(language, typeStar.text);
     const root = tree.rootNode;
     if (root.hasError) {
       const bad = firstErrorNode(root);
@@ -519,6 +547,7 @@ export function parseSource({
     const symbols = extractFromTree(root, spec);
     const extractImports = importExtractors[language];
     const imports = extractImports ? extractImports(root) : [];
+    for (const imp of imports) if (typeStar.lines.has(imp.line) && imp.kind === 'static') imp.kind = 'type_only';
     const { routes, skipped: routeSkips } = extractRoutesWithSkips({ language, root, imports, symbols, paths, railsAppRoots, parseFile });
     const stateMachines = extractStateMachines({ language, root, imports });
     const statusAssignments = extractStatusAssignments({ language, root });
