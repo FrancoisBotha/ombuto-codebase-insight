@@ -92,6 +92,7 @@ import { extractRoutesWithSkips } from './routes/index.js';
 import { extractStateMachines } from './stateMachines/index.js';
 import { extractStatusAssignments } from './statusAssignments/index.js';
 import { extractEntryPoints } from './entryPoints/index.js';
+import { SFC_LANGUAGES, applySfcSymbols, sfcScriptSource, textLineCount } from './sfc.js';
 
 const FUNCTION_KINDS = new Set(['function', 'method']);
 /** Symbol kinds that can own references added by spec.ownerRefs. */
@@ -470,6 +471,26 @@ export function parseSource({
     statusAssignments: [],
     entryPoints: [],
   };
+  // Vue / Svelte (DEADC-008): parse the script blocks with the JS / TS grammar
+  // at their original lines; see src/worker/parse/sfc.js.
+  if (SFC_LANGUAGES.has(language)) {
+    const source = sfcScriptSource(text);
+    if (!source) return { status: 'parsed', error: null, ...empty };
+    const parsed = parseSource({
+      language: source.language,
+      text: source.text,
+      paths,
+      railsAppRoots,
+      readFile: null,
+      grammars,
+      extractors,
+      importExtractors,
+      quality,
+    });
+    if (parsed.status !== 'parsed') return parsed;
+    applySfcSymbols(parsed.symbols, { blocks: source.blocks, paths, lineCount: textLineCount(text) });
+    return parsed;
+  }
   const spec = language ? extractors[language] : null;
   if (!spec) return { status: 'skipped', error: null, ...empty };
   const { error } = grammars.get(language);

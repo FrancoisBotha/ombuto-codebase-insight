@@ -73,7 +73,10 @@ import { loadCatalogues as loadEgressCatalogues } from '../shared/egress/catalog
 //      package) for dead-code crate visibility (DEADC-006).
 // 30 = JS / TS / TSX worker and service-worker script loads (new Worker,
 //      new SharedWorker, serviceWorker.register) as dynamic raw_import rows (DEADC-011).
-export const EXTRACT_VERSION = 30;
+// 31 = Vue and Svelte <script> / <script setup> blocks parsed into raw_symbol,
+//      raw_function, raw_import, raw_call and raw_fingerprint, with a synthetic
+//      default export symbol for the component (DEADC-008).
+export const EXTRACT_VERSION = 31;
 
 /** Version of the bundled security rule catalogue (every rule file's content). */
 export const SECURITY_CATALOGUE_VERSION = loadCatalogues().version;

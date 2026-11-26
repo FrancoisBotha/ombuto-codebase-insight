@@ -50,6 +50,10 @@
 //      as it is parsed (RAILS-004); their routes are rows of the routes.rb
 //      blob, so the routes.rb of an app with draw files is parsed again on
 //      every run (an unchanged routes.rb may draw changed files).
+//      Vue and Svelte blobs (DEADC-008) are parsed through their <script> /
+//      <script setup> blocks with the JS / TS grammar at their original lines,
+//      plus a synthetic default export symbol for the component
+//      (src/worker/parse/sfc.js); one with no script block is parsed, no rows.
 //      parse_status becomes `parsed`,
 //      `skipped` (binary, generated, or no extractor for the language) or
 //      `error` (grammar unavailable, syntax error, or the extractor threw)
