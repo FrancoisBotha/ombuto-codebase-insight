@@ -99,7 +99,9 @@ const WHOLE_IMPORT_BRINGS_NAMES = new Set(['java', 'c_sharp', 'rust']);
 const RUST_PATH_KEYWORDS = new Set(['crate', 'self', 'super']);
 
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
-const familyOf = (language) => (language === 'javascript' || language === 'typescript' || language === 'tsx' ? 'js' : language ?? '');
+/** JS / TS and the Vue / Svelte components whose <script> blocks are JS / TS (DEADC-009). */
+const JS_FAMILY_LANGUAGES = new Set(['javascript', 'typescript', 'tsx', 'vue', 'svelte']);
+const familyOf = (language) => (JS_FAMILY_LANGUAGES.has(language) ? 'js' : language ?? '');
 const dirOf = (p) => {
   const i = p.lastIndexOf('/');
   return i === -1 ? '' : p.slice(0, i);

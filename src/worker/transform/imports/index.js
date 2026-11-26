@@ -26,6 +26,10 @@ export const IMPORT_RESOLVERS = Object.freeze({
   javascript: javascriptResolver,
   typescript: javascriptResolver,
   tsx: javascriptResolver,
+  // Vue / Svelte components: their <script> blocks are JS / TS (DEADC-008), and
+  // their imports resolve like the JS / TS ones (DEADC-009).
+  vue: javascriptResolver,
+  svelte: javascriptResolver,
   python: pythonResolver,
   java: javaResolver,
   c_sharp: csharpResolver,

@@ -169,7 +169,9 @@ const AMBIGUOUS = Symbol('ambiguous');
 const NOT_REPO = Symbol('not-a-repo-type');
 
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
-const familyOf = (language) => (language === 'javascript' || language === 'typescript' || language === 'tsx' ? 'js' : language ?? '');
+/** JS / TS and the Vue / Svelte components whose <script> blocks are JS / TS (DEADC-009). */
+const JS_FAMILY_LANGUAGES = new Set(['javascript', 'typescript', 'tsx', 'vue', 'svelte']);
+const familyOf = (language) => (JS_FAMILY_LANGUAGES.has(language) ? 'js' : language ?? '');
 const dirOf = (p) => {
   const i = p.lastIndexOf('/');
   return i === -1 ? '' : p.slice(0, i);

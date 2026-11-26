@@ -30,8 +30,8 @@ function resolve(files, imports, resolvers) {
 const edgesOf = (result) => result.edges.map((e) => [e.fromPath, e.toPath, e.importCount]);
 
 describe('resolver registry', () => {
-  it('is keyed by language and covers every language with imports (MODST-002 adds java, c_sharp, go and rust; RUBY-003 ruby)', () => {
-    expect(Object.keys(IMPORT_RESOLVERS).sort()).toEqual(['c_sharp', 'go', 'java', 'javascript', 'python', 'ruby', 'rust', 'tsx', 'typescript']);
+  it('is keyed by language and covers every language with imports (MODST-002 adds java, c_sharp, go and rust; RUBY-003 ruby; DEADC-009 vue and svelte)', () => {
+    expect(Object.keys(IMPORT_RESOLVERS).sort()).toEqual(['c_sharp', 'go', 'java', 'javascript', 'python', 'ruby', 'rust', 'svelte', 'tsx', 'typescript', 'vue']);
     for (const r of Object.values(IMPORT_RESOLVERS)) {
       expect(typeof r.createContext).toBe('function');
       expect(typeof r.resolve).toBe('function');

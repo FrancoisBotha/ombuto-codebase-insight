@@ -190,8 +190,8 @@ describe('dead-code accuracy corpus (epic 39 §3) through Extract files and Tran
     expect(findingsIn('test_code')).toEqual([]);
   });
 
-  // Today: vue/composables/useCounter.js unimported_file and unreferenced_export useCounter.
-  it.fails('Vue importer: an export a .vue component imports is not reported (DEADC-009)', () => {
+  // Fixed by DEADC-009: App.vue's imports resolve, and main.js's default import uses its component.
+  it('Vue importer: an export a .vue component imports is not reported (DEADC-009)', () => {
     expect(findingsIn('vue')).toEqual([]);
   });
 
@@ -222,8 +222,8 @@ describe('dead-code accuracy corpus (epic 39 §3) through Extract files and Tran
     expect(findingsIn('python_importlib')).toEqual([]);
   });
 
-  // Today: worker/compute.js unimported_file.
-  it.fails('Worker URL: a file loaded with new Worker(new URL(…)) is not reported (DEADC-011)', () => {
+  // Fixed by DEADC-011 (its it.fails marker flipped in DEADC-009, the next ticket to touch this file).
+  it('Worker URL: a file loaded with new Worker(new URL(…)) is not reported (DEADC-011)', () => {
     expect(findingsIn('worker')).toEqual([]);
   });
 

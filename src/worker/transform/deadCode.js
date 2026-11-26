@@ -91,6 +91,16 @@
 // app/helpers, is flagged the same way (the framework loads it), and a
 // config/initializers/*.rb file is an entry point (never unimported_file).
 //
+// Vue / Svelte components (DEADC-009, epic 39 §5.8) are JS-family source
+// files: their <script> imports are resolved like JS / TS ones. Extraction
+// (../parse/sfc.js) gives each component a synthetic exported `variable`
+// symbol named after the file; it is the module's default export, so a
+// default import of the component references it. That symbol is never an
+// unreferenced_export itself: a component nothing imports is one
+// unimported_file. A component's code view is its <script> blocks masked as
+// JS / TS plus its template and markup unmasked, so a `<script setup>` or
+// Svelte binding the template uses (`@click="onSave"`, `{handle}`) is a use.
+//
 // Generated and vendored files (raw_blob.is_generated, a generated/vendored
 // path, or a "generated, do not edit" header) and `.d.ts` declaration files
 // produce no findings. Exports of a package.json entry file (main, module,
@@ -98,6 +108,7 @@
 import { isGeneratedPath } from '../../shared/files/fileHeuristics.js';
 import { isTestPath } from './fileMetrics.js';
 import { maskSource } from './smellLexer.js';
+import { SFC_LANGUAGES, componentName, sfcScriptSource } from '../parse/sfc.js';
 import { IMPORT_RESOLVERS } from './imports/index.js';
 import { mapBuiltToSource, packageSourceEntry, rootExports, stringLeaves } from './imports/javascript.js';
 import { dirOf, isInNodeModules, joinPath, parseJsonc } from './imports/pathUtils.js';
@@ -110,7 +121,7 @@ export const DEAD_CODE_REASONS = Object.freeze(['unreferenced_export', 'unimport
 const SOURCE_LANGUAGES = new Set([...Object.keys(IMPORT_RESOLVERS), 'ruby']);
 /** Languages whose exports are never reported: dynamic dispatch makes "no caller" meaningless. */
 const NO_EXPORT_FINDINGS = new Set(['ruby']);
-const JS_FAMILY = new Set(['javascript', 'typescript', 'tsx']);
+const JS_FAMILY = new Set(['javascript', 'typescript', 'tsx', ...SFC_LANGUAGES]);
 /** Files in one folder share a package / namespace and reference each other without imports. */
 const FOLDER_SCOPED = new Set(['go', 'java', 'c_sharp']);
 /** Symbol kinds that are a file's own exports; methods and nested members belong to their type. */
@@ -343,6 +354,29 @@ export function packageEntryPoints({ paths, readText }) {
 }
 
 // --- Text heuristics -----------------------------------------------------------------
+
+/**
+ * The code view of a Vue / Svelte component: its <script> blocks masked as JS /
+ * TS (comments and strings blanked), everything else (template, markup, style)
+ * kept as written, so names the template uses count. Same length as `text`.
+ */
+function sfcCodeView(text) {
+  const src = sfcScriptSource(text);
+  if (!src) return text;
+  const masked = maskSource(src.text, src.language)?.code ?? src.text;
+  let out = '';
+  let pos = 0;
+  for (const b of src.blocks) {
+    out += text.slice(pos, b.start) + masked.slice(b.start, b.end);
+    pos = b.end;
+  }
+  return out + text.slice(pos);
+}
+
+/** The synthetic default-export symbol extraction gives a component (../parse/sfc.js applySfcSymbols). */
+function isSfcComponentSymbol(s, path) {
+  return s.kind === 'variable' && (s.startLine ?? 1) === 1 && s.name === componentName([path]);
+}
 
 function hasGeneratedHeader(text) {
   const head = text.split('\n', GENERATED_HEADER_LINES).join('\n');
@@ -608,7 +642,8 @@ export function detectDeadCode({
     if (!codeCache.has(path)) {
       const f = byPath.get(path);
       const text = typeof f?.content === 'string' ? f.content : '';
-      codeCache.set(path, maskSource(text, f?.language)?.code ?? text);
+      const view = SFC_LANGUAGES.has(f?.language) ? sfcCodeView(text) : maskSource(text, f?.language)?.code;
+      codeCache.set(path, view ?? text);
     }
     return codeCache.get(path);
   };
@@ -802,7 +837,8 @@ export function detectDeadCode({
         for (const [n, froms] of inb.namedBy) {
           if (exportNames.has(n)) nameImporter(n, froms);
           else if (n === 'default' && JS_FAMILY.has(f.language)) {
-            const d = defaultExportName(codeOf(f.path));
+            // A component's default export is the component itself.
+            const d = SFC_LANGUAGES.has(f.language) ? componentName([f.path]) : defaultExportName(codeOf(f.path));
             if (d && exportNames.has(d)) nameImporter(d, froms);
             else for (const from of froms) wholeImporters.add(from);
           } else {
@@ -815,6 +851,7 @@ export function detectDeadCode({
         const flag = inb.dynamic || inb.whole.size > 0 || inb.viaStar || unknownName ? 1 : 0;
         const searchIn = [...wholeImporters, ...siblingsOf(f)];
         for (const s of exports) {
+          if (SFC_LANGUAGES.has(f.language) && isSfcComponentSymbol(s, f.path)) continue;
           const reachedBy = [...(namedImporters.get(s.name) ?? []), ...searchIn.filter((p) => identifiersOf(p).has(s.name))];
           if (reachedBy.length === 0) {
             if (usedInOwnFile(f, s.name)) continue;
