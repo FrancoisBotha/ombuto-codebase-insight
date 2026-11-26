@@ -2,16 +2,20 @@
 
 ## What this screen shows
 
-Settings holds the app-wide options. They apply to every repository you open. There are three tabs: **General**, **Prompts** and **MCP**. The **General** tab has these sections:
+Settings holds the app-wide options. They apply to every repository you open. There are four tabs: **General**, **Prompts**, **MCP** and **Databases**. The **General** tab has these sections:
 
 - **LLM Provider**: which AI model the app uses for summaries, Q&A, tours and explanations. Deterministic analysis never uses an LLM.
 - **Outbound Guard**: checks every request to a remote provider before it leaves your machine.
 - **What was sent**: a log of every request sent to a remote AI provider.
 - **Defaults for new repositories**: the Analysis options a repository starts with. A repository copies them the first time it is opened. Changing a default later never changes an existing repository.
 - **Appearance**: the theme, for the whole app.
-- **Keyboard**: the main shortcuts.
+- **Keyboard**: the main shortcuts. "Go to section ⌘1 – ⌘9" follows the sidebar order (use Ctrl instead of ⌘ on Windows/Linux):
+  - Core Insights: ⌘1 Overview, ⌘2 Size & Inventory, ⌘3 Hotspots, ⌘4 Code Map.
+  - Codebase: ⌘5 Commit History, ⌘6 Files.
+  - Analyse: ⌘7 Architecture, ⌘8 Complexity, ⌘9 Code Quality. Dependencies, the last screen in Analyse, has no number shortcut.
+  - Ask the Codebase keeps ⌘J. Diagrams is in **Understand** and has no number shortcut. Share Report and Analysis Pipeline also have no number shortcut.
 
-The **Prompts** tab shows every AI prompt and lets you edit its instructions. The **MCP** tab is for external AI agents: how to connect one to the app's local MCP server, **AI tool access** (whether agents may query what the app has learned, and what they may read) and the **Available tools** they can call.
+The **Prompts** tab shows every AI prompt and lets you edit its instructions. The **MCP** tab is for external AI agents: how to connect one to the app's local MCP server, **AI tool access** (whether agents may query what the app has learned, and what they may read) and the **Available tools** they can call. The **Databases** tab lists the local database the app keeps for each analysed repository, and lets you delete one.
 
 Settings for a single repository are not here. Its own Analysis options, **Ignored Paths**, **Risks** and **Entry points** are in **Repository Settings**. Open it from the sidebar item under the repository name, or click the repository name in the title bar.
 
@@ -48,15 +52,13 @@ Saved edits apply to the **next request**. Stored answers, explanations, summari
 
 **Available tools** shows each tool's **Scope**, **Arguments** and **Max rows**. Agents can't see **scope off** tools.
 
-### Keyboard shortcuts
+### Databases
 
-The **Keyboard** section lists "Go to section ⌘1 – ⌘9". These shortcuts follow the sidebar order (use Ctrl instead of ⌘ on Windows/Linux):
+The header shows the totals, for example "6 databases · 1.8 GB · embedding models 2.2 GB". **Refresh** reloads the list.
 
-- Core Insights: ⌘1 Overview, ⌘2 Size & Inventory, ⌘3 Hotspots, ⌘4 Code Map.
-- Codebase: ⌘5 Commit History, ⌘6 Files.
-- Analyse: ⌘7 Architecture, ⌘8 Complexity, ⌘9 Code Quality. Dependencies, the last screen in Analyse, has no number shortcut.
-
-Ask the Codebase keeps ⌘J. Diagrams is in **Understand** and has no number shortcut. Share Report and Analysis Pipeline also have no number shortcut.
+- Columns: **Repository** (name and path), **Size**, **Snapshots**, **Last analysed** and **State**. Largest first; click a header to sort.
+- Badges: **Open**, **Analysing**, **Not in recent list** (an orphan, shown with its old path) and **Folder missing** (the repository folder is gone).
+- **State**: **Current**, **Migrates on open** (an older schema), **Rebuilds on next run** (hover to see why) or **Unreadable**.
 
 ## What to do next
 
@@ -70,16 +72,17 @@ Ask the Codebase keeps ⌘J. Diagrams is in **Understand** and has no number sho
 - For **Semantic search**, **Download** the **Embedding model**. The model is shared by all repositories.
 - To let Claude Code, Codex or Cursor query this repository, open the **MCP** tab and follow **Set it up**: turn on **Allow AI tools to query this app's data**, pick the agent under **Connect an external agent**, then **Copy** the command into a terminal (or the config into the named file) and restart the agent. Click **Refresh** under **Recent tool calls** to see its calls.
 - Under **Appearance**, pick "Light" or "Dark" for **Theme**.
+- To free disk space, open the **Databases** tab and use a row's ⋮ menu. The dialog names the repository, its path and the space freed.
+  - **Delete data** removes the database only. The repository stays in the recent list with its settings. Use it for a repository you will open again.
+  - **Forget repository** also removes it from the recent list and deletes its settings. Use it for one you are done with. An orphan offers only **Delete**.
+  - Both are disabled while the repository is being analysed ("Wait for the analysis to finish").
+- Welcome's ✕ remove button now does **Forget repository**, with the same dialog, so it also clears the repository's settings.
 
 ## Common questions
 
 ### Does my code leave my machine?
 
-It depends on the provider. **Local · Embedded** sends nothing over the network. **OpenRouter** and **Direct API** receive snippets that the outbound guard has checked. **Local CLI** sends prompts to that CLI's own provider. **Sent per request** and **Never sent** describe the active provider, and **What was sent** logs every remote request.
-
-### Why is the What was sent log empty?
-
-No remote requests have been made yet. Requests only appear when you use a remote provider such as **OpenRouter** or **Direct API**.
+It depends on the provider. **Local · Embedded** sends nothing over the network. **OpenRouter** and **Direct API** receive snippets that the outbound guard has checked. **Local CLI** sends prompts to that CLI's own provider. **Sent per request** and **Never sent** describe the active provider, and **What was sent** logs every remote request. The log stays empty until you use a remote provider.
 
 ### Why is Use This Provider disabled on the Local CLI tab?
 
@@ -96,3 +99,7 @@ This switch is on the **Local CLI** tab. When it is on, the CLI reads files in t
 ### Why can't I pick Semantic or Hybrid?
 
 Those modes need the embedding model downloaded and the repository embedded. Embedding happens at the next analysis after you turn on **Semantic search**. The reason is shown under **Default retrieval mode**.
+
+### What happens when I delete a repository's data?
+
+**Delete data** removes only the app's database for it. The repository folder itself is not touched. It stays in the recent list with its settings, and re-opening it analyses it from scratch. **Forget repository** also removes it from the recent list and deletes its ignored paths, risks, entry points, stages and other per-repo settings. If the repository is open, confirming closes it and returns to Welcome first.
