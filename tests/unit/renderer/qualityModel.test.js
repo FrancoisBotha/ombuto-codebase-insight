@@ -7,6 +7,11 @@ import {
   qualityTabs,
   cloneRows,
   deadCodeRows,
+  deadCodeGroups,
+  deadCodeCounts,
+  deadReasonFilters,
+  DEAD_REASON_FILTERS,
+  DEAD_CODE_EXCLUSIONS,
   smellRows,
   todoRows,
   untestedRows,
@@ -98,6 +103,70 @@ describe('qualityModel', () => {
     expect(rows[0].reasonLabel).toBe('Unreferenced export');
     expect(rows[1].reasonLabel).toBe('Unimported file');
     expect(rows[0]).toMatchObject({ path: 'src/a.js', startLine: 3, endLine: 9 });
+  });
+
+  describe('dead-code groups, reason filter and counts (DEADC-013)', () => {
+    const FINDINGS = [
+      { id: 1, path: 'src/a.js', reason: 'unreferenced_export', symbolName: 'dyn', startLine: 3, endLine: 9, possibleDynamicUse: true },
+      { id: 2, path: 'src/b.js', reason: 'unimported_file', symbolName: null, startLine: 1, endLine: 40, possibleDynamicUse: false },
+      { id: 3, path: 'src/c.js', reason: 'test_only_use', symbolName: 'helper', startLine: 5, endLine: 8, possibleDynamicUse: false },
+      { id: 4, path: 'src/d.js', reason: 'unused_private', symbolName: 'priv', startLine: 2, endLine: 4, possibleDynamicUse: false },
+      { id: 5, path: 'src/e.js', reason: 'test_only_use', symbolName: 'both', startLine: 1, endLine: 2, possibleDynamicUse: true },
+    ];
+    const rows = () => deadCodeRows({ findings: FINDINGS });
+
+    it('labels test_only_use "Used only by tests" and marks confident rows', () => {
+      const r = rows();
+      expect(r.find((x) => x.key === 3).reasonLabel).toBe('Used only by tests');
+      expect(r.find((x) => x.key === 3).testOnly).toBe(true);
+      expect(r.find((x) => x.key === 2).confident).toBe(true);
+      expect(r.find((x) => x.key === 1).confident).toBe(false);
+      expect(r.find((x) => x.key === 5).confident).toBe(false);
+    });
+
+    it('lists confident findings first and puts test-only findings in their own group', () => {
+      const g = deadCodeGroups(rows(), 'all');
+      expect(g.main.map((x) => x.key)).toEqual([2, 4, 1]);
+      expect(g.testOnly.map((x) => x.key)).toEqual([3, 5]);
+      // A possible-dynamic-use row keeps its flag in either group.
+      expect(g.main.find((x) => x.key === 1).dynamic).toBe(true);
+      expect(g.testOnly.find((x) => x.key === 5).dynamic).toBe(true);
+    });
+
+    it('filters by reason', () => {
+      expect(deadCodeGroups(rows(), 'unreferenced_export')).toMatchObject({ testOnly: [] });
+      expect(deadCodeGroups(rows(), 'unreferenced_export').main.map((x) => x.key)).toEqual([1]);
+      expect(deadCodeGroups(rows(), 'unimported_file').main.map((x) => x.key)).toEqual([2]);
+      expect(deadCodeGroups(rows(), 'unused_private').main.map((x) => x.key)).toEqual([4]);
+      const t = deadCodeGroups(rows(), 'test_only_use');
+      expect(t.main).toEqual([]);
+      expect(t.testOnly.map((x) => x.key)).toEqual([3, 5]);
+      // An unknown filter value is "All".
+      expect(deadCodeGroups(rows(), 'nope').main).toHaveLength(3);
+    });
+
+    it('offers the five reason filters with their counts', () => {
+      expect(DEAD_REASON_FILTERS.map(([k]) => k)).toEqual(['all', 'unreferenced_export', 'unimported_file', 'unused_private', 'test_only_use']);
+      const f = deadReasonFilters(rows(), 'unused_private');
+      expect(f.map((x) => x.l)).toEqual(['All', 'Unreferenced export', 'Unimported file', 'Unused private', 'Used only by tests']);
+      expect(f.map((x) => x.n)).toEqual(['5', '1', '1', '1', '2']);
+      expect(f.find((x) => x.active).k).toBe('unused_private');
+    });
+
+    it('counts confident, possible dynamic use and test-only findings', () => {
+      expect(deadCodeCounts(rows())).toEqual({ confident: 2, dynamic: 2, testOnly: 2, total: 5 });
+      expect(deadCodeCounts([])).toEqual({ confident: 0, dynamic: 0, testOnly: 0, total: 0 });
+    });
+
+    it('shows the uncertain counts the stat strip leaves out of the dead-code score', () => {
+      const cell = qualityStatCells({ ...STATS, deadCode: { ...STATS.deadCode, testOnlyUse: 2 } }).find((c) => c.k === 'Dead code');
+      expect(cell.v).toBe('5');
+      expect(cell.sub).toContain('not counted: 1 dynamic · 2 test-only');
+    });
+
+    it('says what the dead-code analysis leaves out', () => {
+      expect(DEAD_CODE_EXCLUSIONS).toBe('tests, fixtures, generated files, .d.ts files and package entries are not analysed');
+    });
   });
 
   it('maps smells to rows with their line', () => {

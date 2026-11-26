@@ -13,7 +13,11 @@ A stat strip sums up each area. Below it, five tabs list the findings: **Duplica
 - **Shared tokens** is the size of the region common to every copy, and groups are ranked by shared tokens × (copies − 1). Each location shows its own line span, such as "20 lines", because copies with the same tokens can span different numbers of lines. No similarity percentage is shown.
 - Above the list, a summary shows how many groups are listed of the total, how many of each type, and the analysis status with its candidate, verified and skipped counters. If the list was capped at the query limit, or the analysis is incomplete (for example, a candidate or grouping budget was reached), a note says so. **How duplication is measured** repeats these definitions.
 - **Compare** opens a side-by-side view of one stored pair under the group. Pick the other copy in the selector. Both sides come from the stored source of the analysed revision, so working tree edits don't change them. The matched region is shaded, and renamed identifiers and changed literals are highlighted from the stored tokens. Each side shows its line span, and the header shows the shared tokens. The view says when highlights cover only the first tokens, when source was cut at the character cap, or when a side's source is not stored.
-- **Dead Code** lists code that is likely unused: unreferenced exports, unimported files and unused private functions. Every row is marked "likely" because static analysis can't see reflection, dynamic imports or framework entry points. **Possible dynamic use** marks code that may be reached some other way.
+- **Dead Code** lists code that is likely unused. Each row has a reason: **Unreferenced export** (no import names the export), **Unimported file** (nothing imports the file), **Unused private** (a private function nothing references) or **Used only by tests** (only test files use it). Every row is marked "likely" because static analysis can't see reflection, dynamic imports or framework entry points.
+- Confident findings come first. Rows marked **Possible dynamic use** come after them, because the code may be reached some other way. Findings used only by tests sit in their own **Used only by tests** group below the list. Click the group to open or close it.
+- The reason buttons (**All**, **Unreferenced export**, **Unimported file**, **Unused private**, **Used only by tests**) filter the list to one reason.
+- Only confident findings are counted. The **Dead code** stat, the tab pill, the section heading and the quality score leave out possible dynamic use and used only by tests. The heading shows those two counts apart.
+- Tests, fixtures, generated files, `.d.ts` files and package entries are not analysed, so they never appear in the list.
 - **Type Safety** lists language smells, with a severity badge, the location, a message and the rule. The pills at the top count findings per rule. These are signals, not the results of a type checker. Ruby rules flag `rescue Exception`, swallowed rescues, string `eval`, globals, `method_missing` without `respond_to_missing?` and `rubocop:disable` comments.
 - **TODOs** lists **TODO / FIXME / HACK · oldest first**: those comments with the author and age from git blame. Ages of two years or more are shown in amber.
 - **Tests** shows four tiles: **Test : source files**, **Test files**, **Source files** and **Untested files**. The ratio counts files, not lines covered. **Source Files Without Tests · by churn** lists untested files, the most often changed first. Tests are matched to source files by test naming and imports. Ruby RSpec (`foo_spec.rb`) and Minitest (`test_foo.rb`, `foo_test.rb`) files map to `foo.rb`.
@@ -35,6 +39,10 @@ The findings come from the Transform stage of the analysis. Click **Analyse** to
 ### Is the dead code list safe to delete?
 
 Not without checking. The list is "likely" dead code from static analysis. Code used through reflection, dynamic imports, re-exports or framework entry points can show up here.
+
+### Why doesn't the Dead code count match the number of rows?
+
+The count and the quality score include confident findings only. Rows marked **Possible dynamic use** and rows in **Used only by tests** are listed but not counted. Code that only tests use is not used by the application, but deleting it breaks those tests: delete the code and its tests together, or keep both.
 
 ### Is Test : source files the same as test coverage?
 

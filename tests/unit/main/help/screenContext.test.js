@@ -281,6 +281,15 @@ describe('screenContext (HELP-007)', () => {
       expect(docs.text).toMatch(/TODOs: \d+ TODO-style comments/);
     });
 
+    it('quality describes the confident-only dead-code count and the reasons (DEADC-013)', () => {
+      const c = build({ screen: 'quality', tab: 'dead' });
+      expect(c.text).toMatch(/Dead code: \d+ confident findings/);
+      expect(c.text).toMatch(/not counted: \d+ possible dynamic use, \d+ used only by tests/);
+      expect(c.text).toMatch(/Dead Code tab/);
+      expect(c.text).toMatch(/unreferenced_export.*unimported_file.*unused_private.*test_only_use/s);
+      expect(c.text).toMatch(/tests, fixtures, generated files, \.d\.ts files and package entries are not analysed/);
+    });
+
     it('deps gives the counts and the package rows', () => {
       const c = build({ screen: 'deps' });
       expect(c.facts.total).toBe(1);

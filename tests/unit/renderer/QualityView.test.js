@@ -143,7 +143,8 @@ describe('QualityView (real data)', () => {
     const spy = vi.spyOn(store, 'openFileAt');
     const cases = [
       ['dup', '[data-test="q-clone-loc"]', ['src/orders/refunds.js', 44, 63]],
-      ['dead', '[data-test="q-dead"]', ['src/jobs.js', 70, 88]],
+      // Confident findings come first (DEADC-013): the unimported file before the possibly dynamic export.
+      ['dead', '[data-test="q-dead"]', ['src/legacy.js', 1, 240]],
       ['types', '[data-test="q-smell"]', ['src/a.ts', 12, 12]],
       ['docs', '[data-test="q-todo"]', ['src/old.js', 31, 31]],
       ['tests', '[data-test="q-untested"]', ['src/busy.js', 1, 300]],
@@ -169,10 +170,96 @@ describe('QualityView (real data)', () => {
     const rows = wrapper.findAll('[data-test="q-dead"]');
     expect(rows).toHaveLength(2);
     for (const r of rows) expect(r.find('[data-test="q-likely"]').text()).toMatch(/likely/i);
-    expect(rows[0].find('[data-test="q-dynamic"]').exists()).toBe(true);
-    expect(rows[0].text()).toContain('Possible dynamic use');
-    expect(rows[1].find('[data-test="q-dynamic"]').exists()).toBe(false);
+    // Confident findings first (DEADC-013), so the possibly dynamic export is second.
+    expect(rows[1].find('[data-test="q-dynamic"]').exists()).toBe(true);
+    expect(rows[1].text()).toContain('Possible dynamic use');
+    expect(rows[0].find('[data-test="q-dynamic"]').exists()).toBe(false);
     wrapper.unmount();
+  });
+
+  describe('dead-code groups, reason filter and exclusions note (DEADC-013)', () => {
+    const MIXED = {
+      commitSha: SHA, available: true, total: 5,
+      findings: [
+        { id: 1, path: 'src/jobs.js', reason: 'unreferenced_export', symbolName: 'retryWithJitter', startLine: 70, endLine: 88, possibleDynamicUse: true },
+        { id: 2, path: 'src/legacy.js', reason: 'unimported_file', symbolName: null, startLine: 1, endLine: 240, possibleDynamicUse: false },
+        { id: 3, path: 'src/fixtures.js', reason: 'test_only_use', symbolName: 'makeOrder', startLine: 4, endLine: 9, possibleDynamicUse: false },
+        { id: 4, path: 'src/util.js', reason: 'unused_private', symbolName: 'pad', startLine: 2, endLine: 3, possibleDynamicUse: false },
+        { id: 5, path: 'src/plugin.js', reason: 'test_only_use', symbolName: 'load', startLine: 1, endLine: 5, possibleDynamicUse: true },
+      ],
+    };
+    async function mountDead() {
+      bridge();
+      window.insight.quality.stats = vi.fn(async () => ({
+        ...STATS,
+        deadCode: { count: 2, unreferencedExports: 0, unimportedFiles: 1, unusedPrivates: 1, possibleDynamicUse: 2, testOnlyUse: 2, total: 5 },
+        counts: { ...STATS.counts, deadCode: 2 },
+      }));
+      window.insight.quality.deadCode = vi.fn(async () => MIXED);
+      const { wrapper, store } = mountView();
+      await flushPromises();
+      await pickTab(wrapper, store, 'dead');
+      return { wrapper, store };
+    }
+    const paths = (w, sel) => w.findAll(sel).map((r) => r.attributes('data-path'));
+
+    it('lists confident findings first and test-only ones in a collapsed "Used only by tests" group', async () => {
+      const { wrapper } = await mountDead();
+      expect(paths(wrapper, '[data-test="q-dead"]')).toEqual(['src/legacy.js', 'src/util.js', 'src/jobs.js']);
+      const toggle = wrapper.find('[data-test="q-dead-tests-toggle"]');
+      expect(toggle.text()).toContain('Used only by tests');
+      expect(toggle.text()).toContain('2');
+      expect(toggle.attributes('aria-expanded')).toBe('false');
+      expect(wrapper.findAll('[data-test="q-dead-test"]')).toHaveLength(0);
+      await toggle.trigger('click');
+      expect(toggle.attributes('aria-expanded')).toBe('true');
+      expect(paths(wrapper, '[data-test="q-dead-test"]')).toEqual(['src/fixtures.js', 'src/plugin.js']);
+      // Possible-dynamic-use items keep their badge in both lists.
+      expect(wrapper.findAll('[data-test="q-dead"]')[2].find('[data-test="q-dynamic"]').exists()).toBe(true);
+      expect(wrapper.findAll('[data-test="q-dead-test"]')[1].find('[data-test="q-dynamic"]').exists()).toBe(true);
+      expect(wrapper.findAll('[data-test="q-dead-test"]')[0].find('[data-test="q-dynamic"]').exists()).toBe(false);
+      await toggle.trigger('click');
+      expect(wrapper.findAll('[data-test="q-dead-test"]')).toHaveLength(0);
+      wrapper.unmount();
+    });
+
+    it('filters the list by reason', async () => {
+      const { wrapper } = await mountDead();
+      const filters = wrapper.findAll('[data-test="q-dead-filter"]');
+      expect(filters.map((f) => f.text().replace(/\s*\d+$/, ''))).toEqual(['All', 'Unreferenced export', 'Unimported file', 'Unused private', 'Used only by tests']);
+      expect(filters[0].attributes('aria-pressed')).toBe('true');
+      const pick = async (reason) => {
+        await wrapper.find(`[data-test="q-dead-filter"][data-reason="${reason}"]`).trigger('click');
+      };
+      await pick('unused_private');
+      expect(paths(wrapper, '[data-test="q-dead"]')).toEqual(['src/util.js']);
+      expect(wrapper.find('[data-test="q-dead-tests-toggle"]').exists()).toBe(false);
+      await pick('unreferenced_export');
+      expect(paths(wrapper, '[data-test="q-dead"]')).toEqual(['src/jobs.js']);
+      await pick('test_only_use');
+      expect(wrapper.findAll('[data-test="q-dead"]')).toHaveLength(0);
+      expect(paths(wrapper, '[data-test="q-dead-test"]')).toEqual(['src/fixtures.js', 'src/plugin.js']);
+      await pick('all');
+      expect(wrapper.findAll('[data-test="q-dead"]')).toHaveLength(3);
+      wrapper.unmount();
+    });
+
+    it('counts confident findings in the header and the uncertain ones apart', async () => {
+      const { wrapper } = await mountDead();
+      const head = wrapper.find('[data-test="q-dead-head"]').text();
+      expect(head).toContain('Likely Dead Code · 2');
+      expect(head).toContain('2 possible dynamic use');
+      expect(head).toContain('2 used only by tests');
+      expect(wrapper.findAll('[data-test="q-pill"]')[1].text()).toBe('2');
+      wrapper.unmount();
+    });
+
+    it('says tests, fixtures, generated files, .d.ts files and package entries are not analysed', async () => {
+      const { wrapper } = await mountDead();
+      expect(wrapper.find('[data-test="q-dead-note"]').text())
+        .toContain('tests, fixtures, generated files, .d.ts files and package entries are not analysed');
+      wrapper.unmount();
+    });
   });
 
   it('gives TODOs aged 2 years or more the amber highlight (AC4)', async () => {

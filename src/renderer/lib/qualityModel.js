@@ -49,6 +49,19 @@ export function formatAge(days) {
   return formatRepoAge(days) ?? DASH;
 }
 
+/**
+ * The Dead code cell's subtitle: the confident findings by reason, then the
+ * uncertain ones the count and score leave out (DEADC-012 / DEADC-013).
+ */
+function deadCodeSub(dc) {
+  const parts = [`${plural(dc.unreferencedExports, 'export')} · ${plural(dc.unimportedFiles, 'file')} · ${num(dc.unusedPrivates)} private`];
+  const left = [];
+  if (isNum(dc.possibleDynamicUse)) left.push(`${num(dc.possibleDynamicUse)} dynamic`);
+  if (isNum(dc.testOnlyUse)) left.push(`${num(dc.testOnlyUse)} test-only`);
+  if (left.length) parts.push(`not counted: ${left.join(' · ')}`);
+  return parts.join(' · ');
+}
+
 /** The stat strip: six { k, v, sub } cells; dashes without stats. */
 export function qualityStatCells(stats) {
   const s = stats ?? {};
@@ -69,7 +82,7 @@ export function qualityStatCells(stats) {
     {
       k: 'Dead code',
       v: num(dc?.count),
-      sub: dc ? `${plural(dc.unreferencedExports, 'export')} · ${plural(dc.unimportedFiles, 'file')} · ${num(dc.unusedPrivates)} private` : '',
+      sub: dc ? deadCodeSub(dc) : '',
     },
     {
       k: 'Type safety',
@@ -110,26 +123,85 @@ export function cloneRows(dup) {
   return duplicationRows(dup);
 }
 
-const DEAD_REASON = {
-  unreferenced_export: 'Unreferenced export',
-  unimported_file: 'Unimported file',
-  unused_private: 'Unused private',
-};
+/**
+ * The dead-code reason filter (DEADC-013, epic 39 FR 12) in display order:
+ * [key, label]. 'all' is no filter; the others are metric_dead_code.reason.
+ */
+export const DEAD_REASON_FILTERS = Object.freeze([
+  ['all', 'All'],
+  ['unreferenced_export', 'Unreferenced export'],
+  ['unimported_file', 'Unimported file'],
+  ['unused_private', 'Unused private'],
+  ['test_only_use', 'Used only by tests'],
+]);
+const DEAD_REASON = Object.fromEntries(DEAD_REASON_FILTERS.slice(1));
+const TEST_ONLY = 'test_only_use';
 
-/** Dead-code findings → rows, each labelled "likely" with the dynamic-use flag. */
+/** What the dead-code analysis never looks at (the Dead Code section note). */
+export const DEAD_CODE_EXCLUSIONS = 'tests, fixtures, generated files, .d.ts files and package entries are not analysed';
+
+/**
+ * Dead-code findings → rows, each labelled "likely" with the dynamic-use flag.
+ * `testOnly` marks test_only_use findings; `confident` is neither test-only
+ * nor possible dynamic use (the findings the counts and scores use, DEADC-012).
+ */
 export function deadCodeRows(dead) {
-  return (dead?.findings ?? []).map((f) => ({
-    key: f.id,
-    path: f.path,
-    startLine: f.startLine,
-    endLine: f.endLine,
-    name: f.symbolName ?? fileName(f.path),
-    loc: f.symbolName ? `${f.path}:${f.startLine}` : f.path,
-    reason: f.reason,
-    reasonLabel: DEAD_REASON[f.reason] ?? f.reason,
-    likely: 'likely',
-    dynamic: f.possibleDynamicUse === true,
+  return (dead?.findings ?? []).map((f) => {
+    const dynamic = f.possibleDynamicUse === true;
+    const testOnly = f.reason === TEST_ONLY;
+    return {
+      key: f.id,
+      path: f.path,
+      startLine: f.startLine,
+      endLine: f.endLine,
+      name: f.symbolName ?? fileName(f.path),
+      loc: f.symbolName ? `${f.path}:${f.startLine}` : f.path,
+      reason: f.reason,
+      reasonLabel: DEAD_REASON[f.reason] ?? f.reason,
+      likely: 'likely',
+      dynamic,
+      testOnly,
+      confident: !dynamic && !testOnly,
+    };
+  });
+}
+
+/**
+ * The Dead Code list for a reason filter: `main` holds the non-test-only rows,
+ * confident ones first (otherwise in query order), and `testOnly` the
+ * "Used only by tests" group. An unknown filter is 'all'.
+ */
+export function deadCodeGroups(rows, reason = 'all') {
+  const r = DEAD_REASON[reason] ? reason : 'all';
+  const list = (rows ?? []).filter((d) => r === 'all' || d.reason === r);
+  const main = list.filter((d) => !d.testOnly);
+  return {
+    main: [...main.filter((d) => d.confident), ...main.filter((d) => !d.confident)],
+    testOnly: list.filter((d) => d.testOnly),
+  };
+}
+
+/** The reason filter buttons: { k, l, n (rows of that reason), active }. */
+export function deadReasonFilters(rows, active = 'all') {
+  const list = rows ?? [];
+  const on = DEAD_REASON[active] ? active : 'all';
+  return DEAD_REASON_FILTERS.map(([k, l]) => ({
+    k,
+    l,
+    n: num(k === 'all' ? list.length : list.filter((d) => d.reason === k).length),
+    active: k === on,
   }));
+}
+
+/** Listed rows by confidence: confident, possible dynamic use, test only, all. */
+export function deadCodeCounts(rows) {
+  const list = rows ?? [];
+  return {
+    confident: list.filter((d) => d.confident).length,
+    dynamic: list.filter((d) => d.dynamic).length,
+    testOnly: list.filter((d) => d.testOnly).length,
+    total: list.length,
+  };
 }
 
 const SEVERITY_TONE = { error: 'red', warning: 'yellow', info: 'blue' };

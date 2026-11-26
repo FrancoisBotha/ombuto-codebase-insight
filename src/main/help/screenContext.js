@@ -409,10 +409,19 @@ function qualityTab(db, sha, tab) {
   switch (tab) {
     case 'dead': {
       const r = getDeadCode(db, sha, { limit });
+      // DEADC-013: confident findings first, then possible dynamic use; the
+      // "Used only by tests" group (test_only_use) is listed apart, as on screen.
+      const rank = (f) => (f.reason === 'test_only_use' ? 2 : f.possibleDynamicUse ? 1 : 0);
+      const findings = [...r.findings].sort((a, b) => rank(a) - rank(b));
       return {
         heading: 'Dead Code tab',
-        lines: [`${r.total} likely dead-code findings`],
-        rows: r.findings.map((f) => `- ${f.path}:${f.startLine} ${f.reason}${f.symbolName ? ` ${f.symbolName}` : ''}${f.possibleDynamicUse ? ' (possible dynamic use)' : ''}`),
+        lines: [
+          `${r.total} likely dead-code findings listed (confident first, then possible dynamic use, then the "Used only by tests" group); a reason filter narrows the list`,
+          'Reasons: unreferenced_export (no import names the export), unimported_file (nothing imports the file), unused_private (a private function nothing references), test_only_use (only test files use it)',
+          'Only confident findings (not possible dynamic use, not test_only_use) are counted and scored',
+          'Not analysed: tests, fixtures, generated files, .d.ts files and package entries are not analysed',
+        ],
+        rows: findings.map((f) => `- ${f.path}:${f.startLine} ${f.reason}${f.symbolName ? ` ${f.symbolName}` : ''}${f.possibleDynamicUse ? ' (possible dynamic use)' : ''}`),
       };
     }
     case 'types': {
@@ -468,7 +477,7 @@ function qualityBuilder(db, sha, d) {
     heading: 'Stat strip',
     lines: [
       `Duplication: ${s.duplication.clusters} clusters, ${s.duplication.instances} instances, ${s.duplication.duplicatedLines} of ${s.duplication.totalLines} lines (${pct(s.duplication.share)})`,
-      `Dead code: ${s.deadCode.count} findings (${s.deadCode.unreferencedExports} unreferenced exports, ${s.deadCode.unimportedFiles} unimported files, ${s.deadCode.unusedPrivates} unused privates, ${s.deadCode.possibleDynamicUse} possible dynamic use)`,
+      `Dead code: ${s.deadCode.count} confident findings (${s.deadCode.unreferencedExports} unreferenced exports, ${s.deadCode.unimportedFiles} unimported files, ${s.deadCode.unusedPrivates} unused privates); not counted: ${s.deadCode.possibleDynamicUse} possible dynamic use, ${s.deadCode.testOnlyUse} used only by tests`,
       `Smells: ${s.smells.count} (${s.smells.bySeverity.error} error, ${s.smells.bySeverity.warning} warning, ${s.smells.bySeverity.info} info)`,
       `TODOs: ${s.docsTodos.todos} TODO-style comments`,
       `Tests: ${s.tests.untestedFiles} untested of ${s.tests.sourceFiles} source files, ${s.tests.testFiles} test files`,

@@ -37,7 +37,7 @@
 // quality store keyed by repo + head SHA + finishing run, so a revisit with the
 // same key draws at once and fetches nothing; with a new key the kept figures
 // stay up with a right-aligned "Updating…" note until they are replaced.
-import { computed, markRaw, onMounted, reactive, watch } from 'vue';
+import { computed, markRaw, onMounted, reactive, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
 import { useQualityStore, qualityKey } from '../stores/qualityStore.js';
@@ -45,7 +45,8 @@ import {
   fetchQualityStats, fetchDuplication, fetchDuplicationEvidence, fetchDeadCode, fetchSmells, fetchDocsTodos, fetchUntestedFiles,
 } from '../data/insightData.js';
 import {
-  qualityStatCells, qualityTabs, cloneRows, deadCodeRows, smellRows, todoRows, untestedRows, testTiles,
+  qualityStatCells, qualityTabs, cloneRows, deadCodeRows, deadCodeGroups, deadCodeCounts, deadReasonFilters,
+  DEAD_CODE_EXCLUSIONS, smellRows, todoRows, untestedRows, testTiles,
   ROW_CAP, rowCap,
 } from '../lib/qualityModel.js';
 import { testMapEntryScope } from '../lib/stateTestApiModel.js';
@@ -178,7 +179,39 @@ const tabs = computed(() =>
 const activeLabel = computed(() => tabs.value.find((t) => t.k === QT.value)?.l ?? 'this tab');
 const cells = computed(() => qualityStatCells(stats.value));
 const clones = computed(() => cloneRows(res.value?.dup));
-const dead = computed(() => deadCodeRows(res.value?.dead));
+// Dead Code (DEADC-013, epic 39 FR 12): confident findings first, then the
+// possible-dynamic-use ones (badged); test_only_use findings sit in their own
+// collapsible "Used only by tests" group, closed at first. The reason filter
+// narrows both lists. The header counts confident findings, as the pill and
+// the scores do (DEADC-012), and names the uncertain ones apart.
+const deadAll = computed(() => deadCodeRows(res.value?.dead));
+const deadReason = ref('all');
+const deadTestsOpen = ref(false);
+const deadGroups = computed(() => deadCodeGroups(deadAll.value, deadReason.value));
+const dead = computed(() => deadGroups.value.main);
+const deadTests = computed(() => deadGroups.value.testOnly);
+const deadFilters = computed(() =>
+  deadReasonFilters(deadAll.value, deadReason.value).map((f) => ({
+    ...f,
+    pick: () => {
+      deadReason.value = f.k;
+      if (f.k === 'test_only_use') deadTestsOpen.value = true;
+      shown.dead = ROW_CAP;
+      shown.deadTests = ROW_CAP;
+    },
+  })),
+);
+const toggleDeadTests = () => { deadTestsOpen.value = !deadTestsOpen.value; };
+const statOr = (v, fallback) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
+const deadHead = computed(() => {
+  const listed = deadCodeCounts(deadAll.value);
+  const dc = stats.value?.deadCode;
+  return {
+    confident: statOr(dc?.count, listed.confident),
+    dynamic: statOr(dc?.possibleDynamicUse, listed.dynamic),
+    testOnly: statOr(dc?.testOnlyUse, listed.testOnly),
+  };
+});
 const smells = computed(() => smellRows(res.value?.smells));
 const rules = computed(() => res.value?.smells?.rules ?? []);
 const todos = computed(() => todoRows(res.value?.docs));
@@ -187,12 +220,11 @@ const untested = computed(() => untestedRows(res.value?.untested));
 const tiles = computed(() => testTiles(stats.value));
 const dupInfo = computed(() => duplicationSummary(res.value?.dup));
 const dupExplain = computed(() => duplicationExplanations(res.value?.dup?.definitions));
-const dynamicCount = computed(() => dead.value.filter((d) => d.dynamic).length);
 
 // --- row caps --------------------------------------------------------------------
 
 /** Tab key → the lists it draws. */
-const TAB_LISTS = { dup: ['dup'], dead: ['dead'], types: ['smells'], docs: ['todos'], tests: ['untested'] };
+const TAB_LISTS = { dup: ['dup'], dead: ['dead', 'deadTests'], types: ['smells'], docs: ['todos'], tests: ['untested'] };
 /** List → rows shown (Infinity once "Show all" is picked). */
 const shown = reactive(Object.fromEntries(Object.values(TAB_LISTS).flat().map((l) => [l, ROW_CAP])));
 for (const k of TAB_KEYS) {
@@ -203,7 +235,9 @@ for (const k of TAB_KEYS) {
 const tagTotal = (tags) => (tags?.length ? tags.reduce((n, t) => n + (t.count ?? 0), 0) : null);
 const cap = computed(() => ({
   dup: rowCap(clones.value, shown.dup, res.value.dup?.total),
-  dead: rowCap(dead.value, shown.dead, res.value.dead?.total),
+  // The query total includes the test-only findings; name it only for an unfiltered list.
+  dead: rowCap(dead.value, shown.dead, deadReason.value === 'all' ? res.value.dead?.total - (stats.value?.deadCode?.testOnlyUse ?? 0) : null),
+  deadTests: rowCap(deadTests.value, shown.deadTests, stats.value?.deadCode?.testOnlyUse),
   smells: rowCap(smells.value, shown.smells, res.value.smells?.total),
   todos: rowCap(todos.value, shown.todos, tagTotal(res.value.docs?.tags)),
   untested: rowCap(untested.value, shown.untested, res.value.untested?.untestedFiles),
@@ -400,7 +434,11 @@ const CLONE_GRID = 'display:grid;grid-template-columns:112px minmax(0,2fr) 64px 
 
     <!-- Dead Code -->
     <div v-if="QT === 'dead'" style="flex-shrink:0;background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;overflow:hidden">
-      <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px 8px"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)" data-test="q-section"><MetricTip metric="dead_code" :value="dead.length">Likely Dead Code · {{ dead.length }}</MetricTip></span><span style="font-size:.64rem;color:var(--om-text-muted)">static analysis can’t see reflection, dynamic imports or framework entry points<template v-if="dynamicCount"> · {{ dynamicCount }} possible dynamic use</template></span></div>
+      <div data-test="q-dead-head" style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px 4px;flex-wrap:wrap"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)" data-test="q-section"><MetricTip metric="dead_code" :value="deadHead.confident">Likely Dead Code · {{ deadHead.confident }}</MetricTip></span><span style="font-size:.64rem;color:var(--om-text-muted)">confident findings<template v-if="deadHead.dynamic || deadHead.testOnly"> · not counted:<template v-if="deadHead.dynamic"> {{ deadHead.dynamic }} possible dynamic use</template><template v-if="deadHead.dynamic && deadHead.testOnly"> ·</template><template v-if="deadHead.testOnly"> {{ deadHead.testOnly }} used only by tests</template></template></span></div>
+      <div data-test="q-dead-note" style="padding:0 16px 8px;font-size:.64rem;color:var(--om-text-muted);line-height:1.45">Static analysis can’t see reflection, dynamic imports or framework entry points; {{ DEAD_CODE_EXCLUSIONS }}.</div>
+      <div v-if="deadAll.length" role="group" aria-label="Filter by reason" style="display:flex;flex-wrap:wrap;gap:6px;padding:0 16px 10px">
+        <button v-for="f in deadFilters" :key="f.k" data-test="q-dead-filter" :data-reason="f.k" type="button" :aria-pressed="f.active ? 'true' : 'false'" @click="f.pick" :style="{ display: 'flex', alignItems: 'center', gap: '5px', border: '1px solid ' + (f.active ? 'var(--om-mint)' : 'var(--om-border)'), background: f.active ? 'var(--om-tone-neutral-bg)' : 'transparent', color: f.active ? 'var(--om-text-strong)' : 'var(--om-text-muted)', fontFamily: 'inherit', fontSize: '.66rem', padding: '2px 9px', borderRadius: '999px', cursor: 'pointer', whiteSpace: 'nowrap' }">{{ f.l }}<span style="font-family:var(--font-mono);font-size:.6rem;color:var(--om-text-muted)">{{ f.n }}</span></button>
+      </div>
       <div v-for="d in cap.dead.visible" :key="d.key" data-test="q-dead" :data-path="d.path" @click="open(d)" v-hover="'background:var(--om-card-raised)'" style="display:flex;align-items:center;gap:10px;padding:7px 16px;border-top:1px solid var(--om-border);font-size:.72rem;cursor:pointer">
         <span style="font-family:var(--font-mono);color:var(--om-text-strong);min-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ d.name }}</span>
         <span style="font-family:var(--font-mono);color:var(--om-text-muted);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="d.loc">{{ d.loc }}</span>
@@ -409,7 +447,21 @@ const CLONE_GRID = 'display:grid;grid-template-columns:112px minmax(0,2fr) 64px 
         <span data-test="q-likely" title="Static analysis can’t see reflection, dynamic imports or framework entry points" style="font-size:.62rem;font-style:italic;color:var(--om-text-placeholder);white-space:nowrap">{{ d.likely }}</span>
       </div>
       <div v-if="cap.dead.more" data-test="q-rowcap" data-list="dead" style="display:flex;justify-content:center;gap:16px;padding:8px 16px;border-top:1px solid var(--om-border)"><button data-test="q-more" data-list="dead" type="button" @click="showMore('dead')" style="border:none;background:transparent;padding:0;font-family:inherit;font-size:.68rem;color:var(--om-text-muted);cursor:pointer">{{ cap.dead.moreLabel }}</button><button data-test="q-all" data-list="dead" type="button" @click="showAll('dead')" style="border:none;background:transparent;padding:0;font-family:inherit;font-size:.68rem;color:var(--om-text-muted);cursor:pointer">{{ cap.dead.allLabel }}</button></div>
-      <div v-if="!dead.length" data-test="q-empty" style="padding:14px 16px;border-top:1px solid var(--om-border);font-size:.75rem;color:var(--om-text-muted)">No likely dead code found for this commit.</div>
+      <!-- Used only by tests: its own collapsible group, not counted in the score -->
+      <template v-if="deadTests.length">
+        <button data-test="q-dead-tests-toggle" type="button" :aria-expanded="deadTestsOpen ? 'true' : 'false'" @click="toggleDeadTests" style="width:100%;display:flex;align-items:center;gap:8px;padding:8px 16px;border:none;border-top:1px solid var(--om-border);background:var(--om-inset);font-family:inherit;font-size:.68rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);cursor:pointer;text-align:left"><span :class="['mdi', deadTestsOpen ? 'mdi-chevron-down' : 'mdi-chevron-right']" aria-hidden="true"></span>Used only by tests<span style="font-family:var(--font-mono);font-size:.62rem;font-weight:400;padding:0 6px;border-radius:999px;background:var(--om-tone-neutral-bg);color:var(--om-tone-neutral-fg)">{{ deadTests.length }}</span><span style="margin-left:auto;font-weight:400;text-transform:none;letter-spacing:0;font-size:.62rem">only test files use these · not counted in the score</span></button>
+        <template v-if="deadTestsOpen">
+          <div v-for="d in cap.deadTests.visible" :key="d.key" data-test="q-dead-test" :data-path="d.path" @click="open(d)" v-hover="'background:var(--om-card-raised)'" style="display:flex;align-items:center;gap:10px;padding:7px 16px 7px 32px;border-top:1px solid var(--om-border);font-size:.72rem;cursor:pointer">
+            <span style="font-family:var(--font-mono);color:var(--om-text-strong);min-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ d.name }}</span>
+            <span style="font-family:var(--font-mono);color:var(--om-text-muted);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="d.loc">{{ d.loc }}</span>
+            <OmBadge v-if="d.dynamic" data-test="q-dynamic" kind="flag" tone="yellow">Possible dynamic use</OmBadge>
+            <span style="font-size:.66rem;color:var(--om-text-muted);white-space:nowrap">{{ d.reasonLabel }}</span>
+          </div>
+          <div v-if="cap.deadTests.more" data-test="q-rowcap" data-list="deadTests" style="display:flex;justify-content:center;gap:16px;padding:8px 16px;border-top:1px solid var(--om-border)"><button data-test="q-more" data-list="deadTests" type="button" @click="showMore('deadTests')" style="border:none;background:transparent;padding:0;font-family:inherit;font-size:.68rem;color:var(--om-text-muted);cursor:pointer">{{ cap.deadTests.moreLabel }}</button><button data-test="q-all" data-list="deadTests" type="button" @click="showAll('deadTests')" style="border:none;background:transparent;padding:0;font-family:inherit;font-size:.68rem;color:var(--om-text-muted);cursor:pointer">{{ cap.deadTests.allLabel }}</button></div>
+        </template>
+      </template>
+      <div v-if="!deadAll.length" data-test="q-empty" style="padding:14px 16px;border-top:1px solid var(--om-border);font-size:.75rem;color:var(--om-text-muted)">No likely dead code found for this commit.</div>
+      <div v-else-if="!dead.length && !deadTests.length" data-test="q-empty" style="padding:14px 16px;border-top:1px solid var(--om-border);font-size:.75rem;color:var(--om-text-muted)">No findings with this reason.</div>
     </div>
 
     <!-- Type Safety -->
