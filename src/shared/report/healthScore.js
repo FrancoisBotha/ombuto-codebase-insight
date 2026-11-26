@@ -10,7 +10,7 @@
 // is not written and is left out of the health score, and the weights of the
 // sub-scores that remain are renormalised to sum to 1.
 //
-// Provisional sub-scores (provisional-5, equal weights):
+// Provisional sub-scores (provisional-6, equal weights):
 //   complexity           functions by band (metric_function.band): low and
 //                        moderate count fully, high counts half, very high
 //                        counts nothing;
@@ -24,12 +24,23 @@
 //                        every module in a cycle 0 (MODST-005, FR-041);
 //   quality              weighted mean of five parts (QUALITY_PARTS), each
 //                        100 without findings and 0 at its QUALITY_LIMITS
-//                        rate: duplication (redundant duplicated lines per
-//                        source line), dead code, smells (SMELL_POINTS by
+//                        rate: duplication (the Code Quality duplicated-line
+//                        share: verified instance lines once per path over
+//                        the eligible lines, tests included; DUPACC-006),
+//                        dead code, smells (SMELL_POINTS by
 //                        severity), TODOs per source file, and tests (share of
 //                        source files with a test). Exports without a doc
-//                        comment do not count (DUPACC-008).
+//                        comment do not count (DUPACC-008). Without a current
+//                        verified duplication analysis (legacy or unavailable)
+//                        the duplication part is not analysed: it is left out
+//                        and the other parts' weights are renormalised, so a
+//                        missing analysis never counts as "no duplication".
 //                        Null without source files (CQUAL-006, FR-048).
+//
+// provisional-6 (DUPACC-006) replaced provisional-5's duplication rate
+// (line_count × (instances − 1) of every stored cluster, legacy or not, per
+// source line) with the verified coverage share above. Trends across the two
+// are not comparable (src/main/queries/trendQueries.js).
 //   dependencies         mean credit per checked package version
 //                        (metric_dependency, check_status = 'checked'), direct
 //                        dependencies weighted DEPENDENCY_DIRECT_WEIGHT,
@@ -53,7 +64,7 @@
 // Pure: no I/O.
 
 /** Id of the scoring formula, stored in report_snapshot.weights_version. Bump it when the formula changes. */
-export const WEIGHTS_VERSION = 'provisional-5';
+export const WEIGHTS_VERSION = 'provisional-6';
 
 /** Weight per sub-score key (report_subscore.score_key). Relative; renormalised over the sub-scores present. */
 export const WEIGHTS = Object.freeze({
@@ -91,11 +102,12 @@ export const DEPENDENCY_DIRECT_WEIGHT = 2;
 export const QUALITY_PARTS = Object.freeze({ duplication: 0.25, dead_code: 0.15, smells: 0.15, docs_todo: 0.15, tests: 0.3 });
 
 /**
- * Rate at which a quality part reaches 0: redundant duplicated lines per
- * source line, dead-code findings per source file, smell points per source
- * file, TODOs per source file.
+ * Rate at which a quality part reaches 0: the share of eligible lines inside
+ * verified duplicates (every copy counts, so 0.4 is about 0.2 redundant lines
+ * per line for pairs, provisional-5's limit), dead-code findings per source
+ * file, smell points per source file, TODOs per source file.
  */
-export const QUALITY_LIMITS = Object.freeze({ duplication: 0.2, dead_code: 0.5, smells: 2, docs_todo: 3 });
+export const QUALITY_LIMITS = Object.freeze({ duplication: 0.4, dead_code: 0.5, smells: 2, docs_todo: 3 });
 
 /** Points per smell by metric_smell.severity for the quality sub-score. */
 export const SMELL_POINTS = Object.freeze({ error: 3, warning: 1, info: 0.25 });
@@ -239,10 +251,23 @@ const count = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
  * Quality sub-score from the commit's quality signals. "Source files" are the
  * files that can have a test (metric_file.has_test not NULL).
  *
+ * The duplication part comes only from `input.duplication`, the Code
+ * Quality coverage (src/shared/duplication/coverage.js): available, status,
+ * algorithmVersion, reason, duplicatedLines and totalLines (the eligible
+ * lines; tests included). Without an available analysis the part is null,
+ * left out, and the other parts' weights are renormalised; a bare line
+ * count is never taken as duplication evidence.
+ *
+ * `detail.duplication` records the methodology the score used: status
+ * ('complete' | 'incomplete' | 'unavailable'), algorithm_version (null when
+ * unavailable), reason, duplicated_lines, eligible_lines, share and
+ * includes_tests. Trend queries compare it across snapshots.
+ *
  * @param {{sourceFiles: number, untestedFiles: number, testFiles?: number, sourceLoc?: number,
- *          duplicatedLines?: number, deadCode?: number, smells?: {error?: number, warning?: number, info?: number},
+ *          duplication?: {available: boolean, status?: string|null, algorithmVersion?: string|null, reason?: string|null,
+ *                         duplicatedLines?: number, totalLines?: number, includesTests?: boolean},
+ *          deadCode?: number, smells?: {error?: number, warning?: number, info?: number},
  *          todos?: number, deadCodePossibleDynamicUse?: number, deadCodeTestOnlyUse?: number}} input
- *        duplicatedLines: redundant lines (line_count x (instance_count - 1) per cluster)
  *        deadCode: confident dead-code findings only (DEADC-012). The uncertain
  *          counts (possible dynamic use, test_only_use) go into the detail and
  *          are never scored.
@@ -253,7 +278,7 @@ export function qualityScore(input) {
   if (sourceFiles === 0) return null;
   const untestedFiles = Math.min(sourceFiles, count(input.untestedFiles));
   const sourceLoc = count(input.sourceLoc);
-  const duplicatedLines = count(input.duplicatedLines);
+  const duplication = duplicationInput(input.duplication);
   const deadCode = count(input.deadCode);
   const smells = { error: count(input.smells?.error), warning: count(input.smells?.warning), info: count(input.smells?.info) };
   const todos = count(input.todos);
@@ -261,14 +286,20 @@ export function qualityScore(input) {
   const smellPoints = smells.error * SMELL_POINTS.error + smells.warning * SMELL_POINTS.warning + smells.info * SMELL_POINTS.info;
   const partOf = (rate, limit) => round1(clamp100(100 * (1 - rate / limit)));
   const parts = {
-    duplication: partOf(duplicatedLines / Math.max(1, sourceLoc), QUALITY_LIMITS.duplication),
+    duplication:
+      duplication.share === null
+        ? null
+        : partOf(duplication.duplicated_lines / Math.max(1, duplication.eligible_lines), QUALITY_LIMITS.duplication),
     dead_code: partOf(deadCode / sourceFiles, QUALITY_LIMITS.dead_code),
     smells: partOf(smellPoints / sourceFiles, QUALITY_LIMITS.smells),
     docs_todo: partOf(todos / sourceFiles, QUALITY_LIMITS.docs_todo),
     tests: round1(100 * (1 - untestedFiles / sourceFiles)),
   };
+  const present = Object.entries(QUALITY_PARTS).filter(([k]) => parts[k] !== null);
+  const total = present.reduce((n, [, w]) => n + w, 0);
+  const partWeights = Object.fromEntries(present.map(([k, w]) => [k, Math.abs(total - 1) < 1e-9 ? w : round3(w / total)]));
   let score = 0;
-  for (const [k, w] of Object.entries(QUALITY_PARTS)) score += parts[k] * w;
+  for (const [k, w] of present) score += (parts[k] * w) / total;
   return {
     score: round1(clamp100(score)),
     detail: {
@@ -276,15 +307,44 @@ export function qualityScore(input) {
       test_files: count(input.testFiles),
       untested_files: untestedFiles,
       source_loc: sourceLoc,
-      duplicated_lines: duplicatedLines,
+      duplicated_lines: duplication.duplicated_lines,
+      duplication,
       dead_code: deadCode,
       dead_code_possible_dynamic_use: count(input.deadCodePossibleDynamicUse),
       dead_code_test_only_use: count(input.deadCodeTestOnlyUse),
       smells,
       todos,
       parts,
-      part_weights: { ...QUALITY_PARTS },
+      part_weights: partWeights,
     },
+  };
+}
+
+/** The duplication methodology and numbers a quality score used (see qualityScore). */
+function duplicationInput(d) {
+  const lines = (v) => (Number.isInteger(v) && v >= 0 ? v : null);
+  const duplicatedLines = lines(d?.duplicatedLines);
+  const eligibleLines = lines(d?.totalLines);
+  const available = d?.available === true && typeof d.algorithmVersion === 'string' && duplicatedLines !== null && eligibleLines !== null;
+  if (!available) {
+    return {
+      status: 'unavailable',
+      algorithm_version: null,
+      reason: d?.reason ?? 'reanalysis_required',
+      duplicated_lines: null,
+      eligible_lines: null,
+      share: null,
+      includes_tests: true,
+    };
+  }
+  return {
+    status: d.status === 'complete' ? 'complete' : 'incomplete',
+    algorithm_version: d.algorithmVersion,
+    reason: d.reason ?? null,
+    duplicated_lines: duplicatedLines,
+    eligible_lines: eligibleLines,
+    share: eligibleLines > 0 ? round3(duplicatedLines / eligibleLines) : 0,
+    includes_tests: d.includesTests !== false,
   };
 }
 

@@ -58,9 +58,48 @@ and `total_changes()`. Any change drops the caches. Main also calls
 `invalidateDuplicationCaches()` when a run completes. Source is bounded to 16M
 characters (LRU) and results to 64 entries.
 
-## Not changed here
+## Report, score and history consumers (DUPACC-006)
 
-The report quality sub-score (`src/worker/report/providers.js`) still sums
-`line_count × (instance_count − 1)`. The Code Quality view (`qualityModel.js`)
-still maps any non-exact kind to "Near". Both belong to the comparison and
-consumer tickets.
+Coverage is computed once, by `computeDuplicationCoverage` in
+`src/shared/duplication/coverage.js`. `getDuplicationCoverage` caches it in
+main, and the worker's report providers call it directly. A group's match
+kind comes from `groupMatchKind` in `contract.js`, which `getDuplication`
+and the duplication risks share.
+
+Affected-consumer inventory (traced from direct source reads; no code map was
+available):
+
+| Consumer | Before | Now |
+|---|---|---|
+| Quality sub-score (`providers.js` `qualityInputs`, `healthScore.js` `qualityScore`) | `SUM(line_count × (instance_count − 1))` over every stored cluster, legacy included, per source line | The Code Quality share: same numerator, denominator and test scope. The part reaches 0 at 40%. Without a current analysis the part is `null`, and the other parts are renormalised. `detail.duplication` records `status`, `algorithm_version`, `reason`, lines, `share` and `includes_tests`. `WEIGHTS_VERSION` is `provisional-6`. |
+| Duplication risks (`providers.js` `duplicationRisks`) | Every cluster with ≥ 25 lines, "The same N lines of code…" | Current-version groups only, ≥ 200 shared tokens, ranked like `getDuplication`. Titled "N duplicated tokens in …". The detail names the stored match kind (exact / structural / changed literal / unavailable) and says when discovery was incomplete. Legacy rows give no risk. |
+| Share Report model (`reportModel.js` quality and trend) | Coverage numbers only | Adds `available`, `incomplete`, `reason`, `algorithmVersion` and `includesTests`. The trend carries `comparability` and `excludedRisks`. |
+| HTML / Markdown exports (`reportHtml.js`, `reportMarkdown.js`, wording in `duplicationText.js`) | "0% of lines" even without an analysis | "Not available: … re-analyse". Incomplete analyses and the test scope are labelled. Trend scores across a boundary read "Not comparable", with the boundary reason and the number of duplication risks left out. |
+| Trend queries (`trendQueries.js`: health, risks, change summary) | Raw deltas across any change | Each snapshot's methodology is its `weights_version` plus the quality detail's `duplication.algorithm_version`. A missing value means `legacy`; a null one means `unavailable`. Across a boundary the affected deltas are `null` with `comparable: false`: a formula change affects every score, a duplication change affects health and quality. Duplication risks are left out of new/resolved. |
+| Overview trend badges (`trendModel.js`, `OverviewView.vue`) | ▲/▼ coloured as better/worse | A neutral "Not comparable since <date>" badge with the reason as its tip. A boundary icon appears, and the risk summary says "duplication risks not compared". |
+| AI tool `list_quality_findings` (`metricsTools.js`) | Groups only; a legacy analysis looked like zero groups | Adds `duplication: { available, algorithmVersion, status, incomplete, reason, capped, definitions }`. |
+| Help glossary (`metrics.json`: `health_score`, `subscore_quality`, `trend_delta`) | provisional-5, "redundant lines per source line" | provisional-6, the verified share, the "Not comparable" rule. |
+
+Not changed here: the Code Quality view, `quality.md` and help-screen context
+(DUPACC-007). No schema change. Methodology is read from the existing
+`report_snapshot.weights_version` and `report_subscore.detail` JSON.
+
+Reanalysis: Transform rewrites the commit's duplication rows and Load
+reporting rewrites every `report_*` row after it. Main's duplication caches
+drop on `data_version` / `total_changes()` changes and on run completion. The
+report model and trend queries are computed when requested. A snapshot
+reported before this change keeps its stored legacy score. It is never
+re-labelled, and trends against it show the boundary.
+
+Verification (2026-11-26):
+`npx vitest run tests/unit/worker/loadReportingDuplication.test.js
+tests/unit/main/queries/trendQueries.duplication.test.js
+tests/unit/shared/report/reportDuplication.test.js
+tests/unit/renderer/trendModel.duplication.test.js
+tests/unit/main/report/reportModel.duplication.test.js
+tests/unit/main/ai/tools/metricsTools.test.js` passes. The existing suites for
+the touched modules (load reporting, shared/report including the golden HTML,
+trend, duplication and quality queries, report model/IPC, the trend model,
+Overview, glossary) were run as well: 570 of 571 tests pass. The one failure,
+`reportModel.test.js` "has counts for … dead code" (4 vs 3), fails identically
+at HEAD and is outside this ticket.

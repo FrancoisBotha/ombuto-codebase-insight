@@ -4,17 +4,22 @@
 // duplication clusters and untested hotspots go to report_risk; and the
 // snapshot carries the Coverage measure (test:source file ratio and untested
 // files, not line coverage) that the Overview reads.
+//
+// DUPACC-006: duplication follows the verified query contract. The clusters
+// inserted here are legacy rows (no verified analysis), which must not count;
+// the verified cases are in loadReportingDuplication.test.js.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { runPipeline } from '../../../src/worker/stageRunner.js';
 import { transformStage, runTransform } from '../../../src/worker/stages/transform.js';
 import { loadReportingStage, runLoadReporting } from '../../../src/worker/stages/loadReporting.js';
 import {
-  LARGE_DUPLICATE_LINES,
+  LARGE_DUPLICATE_TOKENS,
   RISK_PROVIDERS,
   SUBSCORE_PROVIDERS,
   duplicationSeverity,
 } from '../../../src/worker/report/providers.js';
 import { WEIGHTS, qualityScore } from '../../../src/shared/report/healthScore.js';
+import { DUPLICATION_VERSION } from '../../../src/shared/duplication/contract.js';
 import { getReportOverview } from '../../../src/main/queries/reportQueries.js';
 import { makeTempDb, seedCommit, seedHistory, seedBlame, seedSymbol, fakeBlobSha, COMMIT_A } from '../main/queries/seedInsightDb.js';
 
@@ -30,6 +35,9 @@ const FILES = [
   { path: 'tests/b.test.js', lines: 6 },
   { path: 'README.md', lines: 4 },
 ];
+
+/** A verified Code Quality coverage input for qualityScore. */
+const verified = (duplicatedLines, totalLines) => ({ available: true, status: 'complete', algorithmVersion: DUPLICATION_VERSION, duplicatedLines, totalLines });
 
 const NO_TEST_FILES = [
   { path: 'src/app.js', lines: 40 },
@@ -122,7 +130,7 @@ describe('load_reporting · quality sub-score, risks and coverage (CQUAL-006)', 
       expect(noTests.score).toBeLessThan(100);
       const messy = qualityScore({
         ...clean,
-        duplicatedLines: 60,
+        duplication: verified(60, 400),
         deadCode: 3,
         smells: { error: 2, warning: 4, info: 1 },
         todos: 5,
@@ -136,7 +144,7 @@ describe('load_reporting · quality sub-score, risks and coverage (CQUAL-006)', 
         sourceFiles: 1,
         untestedFiles: 1,
         sourceLoc: 10,
-        duplicatedLines: 10_000,
+        duplication: verified(10, 10),
         deadCode: 99,
         smells: { error: 99 },
         todos: 99,
@@ -208,15 +216,16 @@ describe('load_reporting · quality sub-score, risks and coverage (CQUAL-006)', 
       const clean = subscore('quality');
       expect(clean).toBeDefined();
       const detail = JSON.parse(clean.detail);
-      expect(detail).toMatchObject({ source_files: 2, test_files: 1, untested_files: 1, duplicated_lines: 0 });
+      expect(detail).toMatchObject({ source_files: 2, test_files: 1, untested_files: 1 });
 
+      // A legacy cluster is not verified evidence: it changes nothing (DUPACC-006).
       insertCluster(1, 30, [['src/app.js', 1], ['src/b.js', 1]]);
       insertDeadCode('src/app.js', 'unimported_file');
       insertSmell('src/app.js', 3, 'error');
       runLoadOnly();
       const row = subscore('quality');
       expect(row.score).toBeLessThan(clean.score);
-      expect(JSON.parse(row.detail)).toMatchObject({ duplicated_lines: 30, dead_code: detail.dead_code + 1, smells: { error: 1 } });
+      expect(JSON.parse(row.detail)).toMatchObject({ duplication: detail.duplication, dead_code: detail.dead_code + 1, smells: { error: 1 } });
       const rows = db.prepare('SELECT score, weight FROM report_subscore WHERE commit_sha = ?').all(COMMIT_A);
       expect(row.weight).toBeGreaterThan(0);
       expect(rows.reduce((n, r) => n + r.weight, 0)).toBeCloseTo(1);
@@ -234,27 +243,18 @@ describe('load_reporting · quality sub-score, risks and coverage (CQUAL-006)', 
       expect(ids).toContain('untested_hotspot');
     });
 
-    it('duplicationSeverity grows with the redundant lines', () => {
-      expect(duplicationSeverity(LARGE_DUPLICATE_LINES, 2)).toBe('low');
-      expect(duplicationSeverity(40, 3)).toBe('medium');
-      expect(duplicationSeverity(120, 3)).toBe('high');
+    it('duplicationSeverity grows with the redundant verified tokens', () => {
+      expect(duplicationSeverity(LARGE_DUPLICATE_TOKENS, 2)).toBe('low');
+      expect(duplicationSeverity(300, 3)).toBe('medium');
+      expect(duplicationSeverity(800, 3)).toBe('high');
     });
 
-    it('writes a quality risk per large duplication cluster only, targeting its first file', () => {
+    it('legacy duplication clusters (no verified analysis) write no duplication risk (DUPACC-006)', () => {
       seed();
       runAll();
       insertCluster(1, 40, [['src/b.js', 2], ['src/app.js', 10], ['src/app.js', 1]]);
-      insertCluster(2, LARGE_DUPLICATE_LINES - 1, [['src/app.js', 30], ['src/b.js', 15]]);
       runLoadOnly();
-      const dup = qualityRisks().filter((r) => /duplicat/i.test(r.title));
-      expect(dup).toHaveLength(1);
-      const [r] = dup;
-      expect(r).toMatchObject({ category: 'quality', severity: 'medium', target_kind: 'file', target_ref: 'src/app.js' });
-      expect(r.title).toContain('40');
-      expect(r.detail).toContain('src/app.js:1-40');
-      expect(r.detail).toContain('src/app.js:10-49');
-      expect(r.detail).toContain('src/b.js:2-41');
-      expect(r.detail).toMatch(/3 places/);
+      expect(qualityRisks().filter((r) => /duplicat/i.test(r.title))).toEqual([]);
     });
 
     it('writes a quality risk for each hotspot without a test (has_test = 0) and none for tested hotspots', () => {
@@ -334,7 +334,8 @@ describe('load_reporting · quality sub-score, risks and coverage (CQUAL-006)', 
     insertSmell('src/b.js', 2, 'warning');
     runLoadOnly();
     const first = reportRows();
-    expect(first.risk.filter((r) => r.category === 'quality')).toHaveLength(2);
+    // The untested hotspot; the legacy cluster is not a verified duplication risk (DUPACC-006).
+    expect(first.risk.filter((r) => r.category === 'quality')).toHaveLength(1);
     expect(first.subscore.some((r) => r.score_key === 'quality')).toBe(true);
     runLoadOnly();
     expect(reportRows()).toEqual(first);

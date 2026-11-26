@@ -48,6 +48,25 @@ export function classifyTokens(a, b) {
 export const MATCH_KIND_ORDER = Object.freeze(['exact', 'structural', 'changed_literal']);
 
 /**
+ * A group's match kind from its stored member evidence (DUPACC-005, shared
+ * with the report providers by DUPACC-006): `verifiedMatchKind` is the
+ * weakest stored kind (null without evidence or with an instance no evidence
+ * row covers); `kind` equals it only when every instance's stored source is
+ * present, otherwise it is 'unavailable'. Never exact by default.
+ * @param {string[]} evidenceKinds  match_kind of every evidence row of the group
+ * @param {{unmatched?: number, missingSourceCount?: number}} counts
+ * @returns {{verifiedMatchKind: string|null, evidenceStatus: 'available'|'unavailable', kind: string}}
+ */
+export function groupMatchKind(evidenceKinds, { unmatched = 0, missingSourceCount = 0 } = {}) {
+  const kinds = Array.isArray(evidenceKinds) ? evidenceKinds : [];
+  const verifiedMatchKind = kinds.length && !unmatched && kinds.every((k) => MATCH_KIND_ORDER.includes(k))
+    ? kinds.reduce((w, k) => (MATCH_KIND_ORDER.indexOf(k) > MATCH_KIND_ORDER.indexOf(w) ? k : w), MATCH_KIND_ORDER[0])
+    : null;
+  const evidenceStatus = verifiedMatchKind && missingSourceCount === 0 ? 'available' : 'unavailable';
+  return { verifiedMatchKind, evidenceStatus, kind: evidenceStatus === 'available' ? verifiedMatchKind : 'unavailable' };
+}
+
+/**
  * What the duplication numbers mean (DUPACC-005), carried in the query DTOs
  * so the UI, help, reports and AI context describe the detector the same way.
  */

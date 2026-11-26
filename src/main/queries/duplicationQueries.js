@@ -35,10 +35,10 @@
 import {
   DUPLICATION_VERSION,
   DUPLICATION_DEFINITIONS,
-  MATCH_KIND_ORDER,
+  groupMatchKind,
   queryEnvelope,
 } from '../../shared/duplication/contract.js';
-import { eligibleScope } from '../../shared/duplication/eligibility.js';
+import { computeDuplicationCoverage, duplicationAnalysisOf, isCurrentAnalysis, verifiedSpan } from '../../shared/duplication/coverage.js';
 import { DEFAULT_QUALITY_LIMIT, MAX_QUALITY_LIMIT, clampLimit } from './qualityLimits.js';
 
 /** Pair evidence caps: tokens (and listed identifier / literal changes) and characters of source per side. */
@@ -123,17 +123,9 @@ function sourceOf(db, state, blobSha) {
 
 // --- analysis envelope -----------------------------------------------------------------
 
-function analysisOf(db, commitSha) {
-  return db.prepare('SELECT * FROM metric_duplication_analysis WHERE commit_sha = ?').get(commitSha) ?? null;
-}
-
-const isCurrent = (analysis) => analysis?.algorithm_version === DUPLICATION_VERSION && ['complete', 'incomplete'].includes(analysis.status);
-
-const weakest = (kinds) => kinds.reduce((w, k) => (MATCH_KIND_ORDER.indexOf(k) > MATCH_KIND_ORDER.indexOf(w) ? k : w), MATCH_KIND_ORDER[0]);
-
-const verifiedSpan = (r) =>
-  Number.isInteger(r.start_token) && r.start_token >= 0 && Number.isInteger(r.end_token) && r.end_token > r.start_token &&
-  Number.isInteger(r.start_line) && r.start_line >= 1 && Number.isInteger(r.end_line) && r.end_line >= r.start_line;
+// Shared with the report providers (DUPACC-006): src/shared/duplication/coverage.js.
+const analysisOf = duplicationAnalysisOf;
+const isCurrent = isCurrentAnalysis;
 
 // --- groups ----------------------------------------------------------------------------
 
@@ -228,8 +220,7 @@ function group(db, state, c, rank, rows, evidence) {
       source,
     };
   });
-  const verifiedMatchKind = evidence.length && !unmatched ? weakest(evidence.map((e) => e.match_kind)) : null;
-  const evidenceStatus = verifiedMatchKind && missingSourceCount === 0 ? 'available' : 'unavailable';
+  const { verifiedMatchKind, evidenceStatus } = groupMatchKind(evidence.map((e) => e.match_kind), { unmatched, missingSourceCount });
   return {
     clusterId: c.cluster_id,
     rank,
@@ -262,73 +253,7 @@ function group(db, state, c, rank, rows, evidence) {
  */
 export function getDuplicationCoverage(db, commitSha) {
   const state = stateOf(db);
-  return cached(state, `coverage|${commitSha}`, () => computeCoverage(db, commitSha));
-}
-
-function computeCoverage(db, commitSha) {
-  const analysis = analysisOf(db, commitSha);
-  const available = isCurrent(analysis);
-  const scope = eligibleScope(db, commitSha);
-  let clusters = 0;
-  let instances = 0;
-  let outOfScopeInstances = 0;
-  let duplicatedLines = 0;
-  if (available) {
-    const dup = db
-      .prepare(
-        `SELECT COUNT(*) AS clusters, COALESCE(SUM(instance_count), 0) AS instances
-         FROM metric_duplication_cluster WHERE commit_sha = ? AND algorithm_version = ?`,
-      )
-      .get(commitSha, DUPLICATION_VERSION);
-    clusters = dup.clusters;
-    instances = dup.instances;
-    const spans = new Map();
-    for (const r of db
-      .prepare(
-        `SELECT i.path, i.start_line, i.end_line, i.start_token, i.end_token
-         FROM metric_duplication_instance i
-         JOIN metric_duplication_cluster c ON c.commit_sha = i.commit_sha AND c.cluster_id = i.cluster_id
-         WHERE i.commit_sha = ? AND c.algorithm_version = ?`,
-      )
-      .iterate(commitSha, DUPLICATION_VERSION)) {
-      const fileLines = scope.lines.get(r.path);
-      if (fileLines === undefined || !verifiedSpan(r) || r.end_line > fileLines) {
-        outOfScopeInstances++;
-        continue;
-      }
-      let list = spans.get(r.path);
-      if (!list) spans.set(r.path, (list = []));
-      list.push([r.start_line, r.end_line]);
-    }
-    for (const list of spans.values()) {
-      list.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-      let [s, e] = list[0];
-      for (const [s2, e2] of list.slice(1)) {
-        if (s2 <= e) e = Math.max(e, e2);
-        else {
-          duplicatedLines += e - s + 1;
-          [s, e] = [s2, e2];
-        }
-      }
-      duplicatedLines += e - s + 1;
-    }
-  }
-  return {
-    commitSha,
-    available,
-    algorithmVersion: available ? DUPLICATION_VERSION : null,
-    incomplete: !available || analysis.status !== 'complete',
-    reason: available ? analysis.reason ?? null : 'reanalysis_required',
-    clusters,
-    instances,
-    duplicatedLines,
-    totalLines: scope.eligibleLines,
-    share: scope.eligibleLines > 0 ? duplicatedLines / scope.eligibleLines : 0,
-    eligibleFiles: scope.eligibleFiles,
-    outOfScopeInstances,
-    includesTests: DUPLICATION_DEFINITIONS.includesTests,
-    definition: DUPLICATION_DEFINITIONS.percentage,
-  };
+  return cached(state, `coverage|${commitSha}`, () => computeDuplicationCoverage(db, commitSha));
 }
 
 // --- pair evidence ---------------------------------------------------------------------

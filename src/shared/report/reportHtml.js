@@ -25,6 +25,7 @@
 import { diagramSvg } from '../../renderer/lib/diagramSvg.js';
 import { GRAPH_NODE_HEIGHT } from '../../renderer/lib/diagramLayoutCore.js';
 import { REPORT_SECTION_LABELS } from './reportSections.js';
+import { NOT_COMPARABLE, boundaryReasons, duplicationQualifiers, duplicationUnavailableText, excludedRisksText } from './duplicationText.js';
 
 /** Body text font: the platform UI font, no web fonts (NFR-045). */
 export const REPORT_FONT_STACK = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
@@ -364,10 +365,16 @@ function trendBody(s) {
   const p = s.previous ?? {};
   const h = s.health ?? {};
   const since = [p.shortSha ? `commit ${mono(p.shortSha)}` : null, secondsDate(p.analysedAt) ? `analysed ${esc(secondsDate(p.analysedAt))}` : null].filter(Boolean).join(', ');
-  const head = `<p class="line">Health score ${mono(one(h.previous))} → ${mono(one(h.current))} <strong>(${esc(signed(h.delta))})</strong>${since ? ` since the previous analysis (${since})` : ''}.</p>`;
+  const change = (x) => (x?.comparable === false ? NOT_COMPARABLE : signed(x?.delta));
+  const head = `<p class="line">Health score ${mono(one(h.previous))} → ${mono(one(h.current))} <strong>(${esc(change(h))})</strong>${since ? ` since the previous analysis (${since})` : ''}.</p>`;
+  // DUPACC-006: a methodology boundary is stated, and its scores show "Not comparable" instead of a change.
+  const boundary = [...boundaryReasons(s.comparability), excludedRisksText(s.comparability)]
+    .filter(Boolean)
+    .map((t) => `<p class="note">${esc(t)}</p>`)
+    .join('\n');
   const subRows = list(s.subscores)
-    .filter((x) => isNum(x.delta))
-    .map((x) => row([esc(x.label), num(esc(one(x.previous))), num(esc(one(x.current))), num(esc(signed(x.delta)))]));
+    .filter((x) => isNum(x.delta) || (x.comparable === false && (isNum(x.previous) || isNum(x.current))))
+    .map((x) => row([esc(x.label), num(esc(one(x.previous))), num(esc(one(x.current))), num(esc(change(x)))]));
   const c = s.counts ?? {};
   const nNew = c.new?.total ?? list(s.newRisks).length;
   const nResolved = c.resolved?.total ?? list(s.resolvedRisks).length;
@@ -377,6 +384,7 @@ function trendBody(s) {
   const RISK_HEAD = ['Severity', 'Risk', 'Category', 'Target'];
   return [
     head,
+    boundary,
     table(['Signal', { cls: 'num', text: 'Before' }, { cls: 'num', text: 'Now' }, { cls: 'num', text: 'Change' }], subRows),
     counts,
     newRisks.length ? `<h3>New risks</h3>\n${table(RISK_HEAD, riskRows(newRisks))}${shownOf(newRisks.length, nNew, 'new risk')}` : '',
@@ -421,7 +429,9 @@ function qualityBody(s) {
   const join = (parts) => parts.filter(Boolean).join(', ');
   return facts([
     ['Code smells', esc(`${int(smells.count)}${isNum(smells.count) && smells.count > 0 ? ` (${join([`${int(sev.error ?? 0)} error`, `${int(sev.warning ?? 0)} warning`, `${int(sev.info ?? 0)} info`])})` : ''}`)],
-    ['Duplication', esc(`${pct(d.share)} of lines (${plural(d.duplicatedLines, 'duplicated line')} in ${plural(d.clusters, 'cluster')})`)],
+    ['Duplication', d.available === false
+      ? esc(duplicationUnavailableText(d))
+      : esc(`${pct(d.share)} of lines (${[`${plural(d.duplicatedLines, 'duplicated line')} in ${plural(d.clusters, 'cluster')}`, ...duplicationQualifiers(d)].join('; ')})`)],
     // Confident findings only (DEADC-012); the uncertain ones are named, not counted.
     ['Dead code', esc(`${int(dead.count)}${isNum(dead.count) && dead.count > 0 ? ` (${join([
       `${int(dead.unreferencedExports ?? 0)} unreferenced exports`,

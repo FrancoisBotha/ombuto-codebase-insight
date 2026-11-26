@@ -17,6 +17,22 @@
 // change their counts). Secret and cycle targets are row / component ids that
 // change between runs, so for them the masked title alone identifies the risk.
 //
+// Comparability (DUPACC-006): a delta is only a code change when both
+// snapshots were scored the same way. Each snapshot's methodology is its
+// report_snapshot.weights_version (the scoring formula) and the duplication
+// algorithm its quality sub-score used (report_subscore.detail.duplication:
+// algorithm_version, 'unavailable' when the analysis could not be used; a
+// quality detail without it was written before verified duplication and is
+// 'legacy'). When they differ the answer carries `comparability: {
+// comparable: false, boundaries: [{ kind: 'weights' | 'duplication',
+// previous, current, reason }] }` and the affected deltas are null with
+// `comparable: false` (a formula change: the health score and every
+// sub-score; a duplication change: the health score and quality). Across a
+// duplication boundary, duplication risks are left out of new / resolved
+// (their titles and sizes changed meaning) and counted in
+// comparability.excludedRisks. Methodology changes are never presented as
+// improvement or regression.
+//
 // Function identity across snapshots: path + kind + qualified name (name when
 // unqualified) + its position among same-named functions in that file (by
 // start line). A blob that did not change keeps its symbols, so those match
@@ -90,6 +106,63 @@ export function findPreviousSnapshot(db, commitSha) {
   return row ? describeSnapshot(row) : null;
 }
 
+/** Scoring methodology of a reported snapshot: formula id and the duplication algorithm its quality sub-score used. */
+function methodologyOf(db, commitSha) {
+  const weightsVersion = db.prepare('SELECT weights_version FROM report_snapshot WHERE commit_sha = ?').pluck().get(commitSha) ?? null;
+  const detail = db.prepare("SELECT detail FROM report_subscore WHERE commit_sha = ? AND score_key = 'quality'").pluck().get(commitSha);
+  let duplicationVersion = null; // no quality sub-score: nothing to compare
+  if (detail !== undefined) {
+    let parsed = null;
+    try {
+      parsed = JSON.parse(detail ?? 'null');
+    } catch {
+      parsed = null;
+    }
+    const d = parsed?.duplication;
+    duplicationVersion = d && typeof d === 'object' ? d.algorithm_version ?? 'unavailable' : 'legacy';
+  }
+  return { weightsVersion, duplicationVersion };
+}
+
+const BOUNDARY_REASON = {
+  weights: (p, c) => `The health score formula changed (${p} → ${c}), so scores before and after are not comparable.`,
+  duplication: (p, c) =>
+    `Duplication was measured with a different method (${p} → ${c}): verified duplication replaced or changed the earlier measure, so the quality and health scores and duplication risks are not comparable.`,
+};
+
+/** Methodology boundaries between the previous and current snapshots (see the header). */
+function comparabilityOf(db, commitSha, previousSha) {
+  const now = methodologyOf(db, commitSha);
+  const before = methodologyOf(db, previousSha);
+  const boundaries = [];
+  if (now.weightsVersion !== before.weightsVersion) {
+    boundaries.push({ kind: 'weights', previous: before.weightsVersion, current: now.weightsVersion, reason: BOUNDARY_REASON.weights(before.weightsVersion, now.weightsVersion) });
+  }
+  if (now.duplicationVersion !== null && before.duplicationVersion !== null && now.duplicationVersion !== before.duplicationVersion) {
+    boundaries.push({
+      kind: 'duplication',
+      previous: before.duplicationVersion,
+      current: now.duplicationVersion,
+      reason: BOUNDARY_REASON.duplication(before.duplicationVersion, now.duplicationVersion),
+    });
+  }
+  return { comparable: boundaries.length === 0, boundaries };
+}
+
+/** Whether a score key's delta crosses a boundary. */
+function crossesBoundary(comparability, key) {
+  return comparability.boundaries.some((b) => b.kind === 'weights' || (b.kind === 'duplication' && (key === 'health' || key === 'quality')));
+}
+
+/** A delta, or a non-comparable pair (delta and direction null) across a boundary. */
+function comparedDelta(comparability, key, current, previous) {
+  if (crossesBoundary(comparability, key)) return { current: current ?? null, previous: previous ?? null, delta: null, direction: null, comparable: false };
+  return { ...delta(current, previous), comparable: true };
+}
+
+/** Duplication risks, whose titles and sizes follow the duplication algorithm (src/worker/report/providers.js). */
+const isDuplicationRisk = (r) => r.category === 'quality' && /^\d+ duplicated (lines|tokens) in /.test(String(r.title));
+
 /** The current snapshot (reported) and its previous one, or null when there is no trend. */
 function trendBase(db, commitSha) {
   const current = snapshotRow(db, commitSha);
@@ -105,7 +178,9 @@ function trendBase(db, commitSha) {
  * side is missing). Sub-scores list every known key (report order) that either
  * side has, then any other keys. `ownershipRisks` says whether single-owner
  * files counted as risks in each snapshot and whether that changed (OVHS-007);
- * null without a trend.
+ * null without a trend. `comparability` lists methodology boundaries (see the
+ * header, DUPACC-006); every delta carries `comparable`, and a delta across a
+ * boundary is null.
  *
  * @param {import('better-sqlite3').Database} db
  * @param {string} commitSha
@@ -117,8 +192,9 @@ function trendBase(db, commitSha) {
  */
 export function getHealthTrend(db, commitSha) {
   const base = trendBase(db, commitSha);
-  if (!base) return { commitSha, hasTrend: false, previous: null, health: null, subscores: [], ownershipRisks: null };
+  if (!base) return { commitSha, hasTrend: false, previous: null, health: null, subscores: [], ownershipRisks: null, comparability: null };
   const { current, previous } = base;
+  const comparability = comparabilityOf(db, commitSha, previous.commitSha);
 
   const scores = (sha) =>
     new Map(db.prepare('SELECT score_key, score FROM report_subscore WHERE commit_sha = ?').all(sha).map((r) => [r.score_key, r.score]));
@@ -135,9 +211,10 @@ export function getHealthTrend(db, commitSha) {
     commitSha,
     hasTrend: true,
     previous,
-    health: delta(current.health_score, previous.healthScore),
-    subscores: [...known, ...extra].map(({ key, label }) => ({ key, label, ...delta(now.get(key), before.get(key)) })),
+    health: comparedDelta(comparability, 'health', current.health_score, previous.healthScore),
+    subscores: [...known, ...extra].map(({ key, label }) => ({ key, label, ...comparedDelta(comparability, key, now.get(key), before.get(key)) })),
     ownershipRisks: ownershipRisksChange(db, commitSha, previous.commitSha),
+    comparability,
   };
 }
 
@@ -202,14 +279,20 @@ const emptyCounts = () => ({ critical: 0, warning: 0, info: 0, total: 0 });
 export function getRiskChanges(db, commitSha) {
   const base = trendBase(db, commitSha);
   if (!base) {
-    return { commitSha, hasTrend: false, previous: null, newRisks: [], resolvedRisks: [], counts: { new: emptyCounts(), resolved: emptyCounts() } };
+    return { commitSha, hasTrend: false, previous: null, newRisks: [], resolvedRisks: [], counts: { new: emptyCounts(), resolved: emptyCounts() }, comparability: null };
   }
+  const comparability = comparabilityOf(db, commitSha, base.previous.commitSha);
+  const acrossDuplication = comparability.boundaries.some((b) => b.kind === 'duplication');
   const now = risksOf(db, commitSha);
   const before = risksOf(db, base.previous.commitSha);
   const nowKeys = new Set(now.map(riskKey));
   const beforeKeys = new Set(before.map(riskKey));
-  const newRisks = now.filter((r) => !beforeKeys.has(riskKey(r))).map(presentRisk);
-  const resolvedRisks = before.filter((r) => !nowKeys.has(riskKey(r))).map(presentRisk);
+  const changed = (rows, otherKeys) => rows.filter((r) => !otherKeys.has(riskKey(r)));
+  const split = (rows) => (acrossDuplication ? [rows.filter((r) => !isDuplicationRisk(r)), rows.filter(isDuplicationRisk).length] : [rows, 0]);
+  const [newRows, excludedNew] = split(changed(now, beforeKeys));
+  const [resolvedRows, excludedResolved] = split(changed(before, nowKeys));
+  const newRisks = newRows.map(presentRisk);
+  const resolvedRisks = resolvedRows.map(presentRisk);
   return {
     commitSha,
     hasTrend: true,
@@ -217,6 +300,7 @@ export function getRiskChanges(db, commitSha) {
     newRisks,
     resolvedRisks,
     counts: { new: countByLevel(newRisks), resolved: countByLevel(resolvedRisks) },
+    comparability: { ...comparability, excludedRisks: { new: excludedNew, resolved: excludedResolved } },
   };
 }
 
@@ -337,6 +421,7 @@ export function getChangeSummary(db, commitSha = null) {
     previous: health.previous,
     healthScore: current.health_score,
     healthDelta: health.health?.delta ?? null,
+    comparable: health.comparability?.comparable ?? null,
     newRisks: risks.counts.new,
     resolvedRisks: risks.counts.resolved,
     label: health.hasTrend ? changeLabel(risks.counts.new, risks.counts.resolved) : null,

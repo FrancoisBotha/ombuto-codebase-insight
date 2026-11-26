@@ -64,15 +64,41 @@ export function trendBadge(item, previous, { higherIsBetter = true } = {}) {
  * @param {object|null} trend  the trends:health answer
  */
 export function healthTrendView(trend) {
-  if (!trend?.hasTrend || !trend.previous) return { hasTrend: false, note: TREND_START_NOTE, since: null, health: null, subscores: {}, ownershipMarker: null };
+  if (!trend?.hasTrend || !trend.previous) return { hasTrend: false, note: TREND_START_NOTE, since: null, health: null, subscores: {}, ownershipMarker: null, boundary: null };
+  const note = comparabilityNote(trend.comparability);
+  const badgeOf = (item) => (item?.comparable === false ? notComparableBadge(trend.previous, note) : trendBadge(item, trend.previous));
   const subscores = {};
   for (const s of trend.subscores ?? []) {
-    const badge = trendBadge(s, trend.previous);
+    const badge = badgeOf(s);
     if (badge) subscores[s.key] = badge;
   }
   return {
-    hasTrend: true, note: null, since: sinceOf(trend.previous), health: trendBadge(trend.health, trend.previous), subscores,
+    hasTrend: true, note: null, since: sinceOf(trend.previous), health: badgeOf(trend.health), subscores,
     ownershipMarker: ownershipMarker(trend.ownershipRisks, trend.previous),
+    boundary: note ? { tip: note } : null,
+  };
+}
+
+/**
+ * DUPACC-006: the reasons of a trend's methodology boundaries (a scoring
+ * formula or duplication algorithm change, trendQueries comparability) as
+ * one tip, or null when the snapshots are comparable.
+ * @param {{comparable: boolean, boundaries: Array<{reason: string}>}|null|undefined} comparability
+ */
+export function comparabilityNote(comparability) {
+  if (comparability?.comparable !== false || !Array.isArray(comparability.boundaries) || comparability.boundaries.length === 0) return null;
+  return comparability.boundaries.map((b) => b?.reason ?? 'The scoring method changed between these snapshots.').join(' ');
+}
+
+/** A neutral badge for a score across a methodology boundary: never a better / worse arrow. */
+function notComparableBadge(previous, note) {
+  const since = sinceOf(previous);
+  return {
+    arrow: '',
+    text: `Not comparable${since ? ` since ${since}` : ''}`,
+    tone: 'same',
+    fg: TREND_FG.same,
+    tip: note ?? 'The scoring method changed between these snapshots, so the change is not a code change.',
   };
 }
 
@@ -105,7 +131,10 @@ export function riskChangeView(changes) {
   const resolved = changes.resolvedRisks ?? [];
   const since = sinceOf(changes.previous);
   const suffix = since ? ` since ${since}` : '';
-  const summary = added.length || resolved.length ? `${added.length} new · ${resolved.length} resolved${suffix}` : `No risk changes${suffix}`;
+  const base = added.length || resolved.length ? `${added.length} new · ${resolved.length} resolved${suffix}` : `No risk changes${suffix}`;
+  // DUPACC-006: duplication risks are not compared across a duplication method change.
+  const acrossDuplication = changes.comparability?.comparable === false && (changes.comparability.boundaries ?? []).some((b) => b?.kind === 'duplication');
+  const summary = acrossDuplication ? `${base} · duplication risks not compared (method changed)` : base;
   return { hasTrend: true, summary, added, resolved };
 }
 

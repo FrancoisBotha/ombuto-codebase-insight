@@ -5,6 +5,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { buildReportModel, DEFAULT_ARCHITECTURE_MODULES } from '../../../../src/main/report/reportModel.js';
 import { REPORT_SECTION_KEYS } from '../../../../src/shared/report/reportSections.js';
+import { WEIGHTS_VERSION } from '../../../../src/shared/report/healthScore.js';
 import { buildReportFixture, CURRENT, PREVIOUS, ALICE, BOB, HEAD_AT } from './reportFixture.js';
 
 const ALL = [...REPORT_SECTION_KEYS];
@@ -91,7 +92,7 @@ describe('buildReportModel (SHARE-001)', () => {
       expect(h.available).toBe(true);
       expect(h.score).toBeCloseTo(61.2);
       expect(h.tone).toBeTypeOf('string');
-      expect(h.weightsVersion).toBe('provisional-5');
+      expect(h.weightsVersion).toBe(WEIGHTS_VERSION);
       expect(h.provisional).toBe(true);
       const byKey = Object.fromEntries(h.subscores.map((s) => [s.key, s]));
       expect(byKey.complexity).toMatchObject({ status: 'analysed', label: 'Complexity' });

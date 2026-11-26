@@ -218,6 +218,8 @@ function trendSection(ctx) {
     health: health.health,
     subscores: health.subscores,
     ownershipRisks: health.ownershipRisks,
+    // DUPACC-006: methodology boundaries (formula or duplication algorithm); deltas across one are null.
+    comparability: { ...health.comparability, excludedRisks: risks.comparability.excludedRisks },
     newRisks: risks.newRisks.map((r) => reportRisk(ctx.db, ctx.contributors, r)),
     resolvedRisks: risks.resolvedRisks.map((r) => reportRisk(ctx.db, ctx.contributors, r)),
     counts: risks.counts,
@@ -292,7 +294,20 @@ function qualitySection(ctx) {
   const d = stats.duplication;
   return section('quality', true, null, {
     smells: stats.smells,
-    duplication: { clusters: d.clusters, instances: d.instances, duplicatedLines: d.duplicatedLines, totalLines: d.totalLines, share: d.share },
+    // DUPACC-006: the Code Quality coverage with its availability, completeness and test scope;
+    // `available: false` (a legacy analysis) is rendered as unavailable, never as 0%.
+    duplication: {
+      available: d.available,
+      incomplete: d.incomplete,
+      reason: d.reason,
+      algorithmVersion: d.algorithmVersion,
+      includesTests: d.includesTests,
+      clusters: d.clusters,
+      instances: d.instances,
+      duplicatedLines: d.duplicatedLines,
+      totalLines: d.totalLines,
+      share: d.share,
+    },
     deadCode: stats.deadCode,
     todos: todoAges(ctx.db, ctx.commitSha, ctx.snapshot?.committed_at ?? null),
     tests: { untestedFiles: stats.tests.untestedFiles, sourceFiles: stats.tests.sourceFiles, testFiles: stats.tests.testFiles },

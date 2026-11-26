@@ -17,6 +17,7 @@
 import { REPORT_SECTION_KEYS, REPORT_SECTION_LABELS, normaliseReportSections } from './reportSections.js';
 import { formatReportDate } from './reportFooter.js';
 import { footerFor, AI_WRITTEN_MARK, REPORT_DISPLAY_ORDER } from './reportHtml.js';
+import { NOT_COMPARABLE, boundaryReasons, duplicationQualifiers, duplicationUnavailableText, excludedRisksText } from './duplicationText.js';
 
 const DASH = '—';
 
@@ -142,7 +143,9 @@ function health(s) {
 function trend(s) {
   const p = s.previous ?? {};
   const out = [`Compared with commit ${text(p.shortSha)}, analysed ${date(p.analysedAt)}.`];
-  const row = (label, d) => [text(label), num(d?.previous), num(d?.current), signed(d?.delta)];
+  // DUPACC-006: across a methodology boundary a score shows "Not comparable", and the boundary is stated.
+  const row = (label, d) => [text(label), num(d?.previous), num(d?.current), d?.comparable === false ? NOT_COMPARABLE : signed(d?.delta)];
+  for (const t of [...boundaryReasons(s.comparability), excludedRisksText(s.comparability)]) if (t) out.push(text(t));
   out.push(
     table(['Score', 'Previous', 'Current', 'Change'], [row('Health score', s.health), ...(s.subscores ?? []).map((x) => row(x.label, x))], ['', 'r', 'r', 'r']),
   );
@@ -186,7 +189,13 @@ function quality(s) {
   const tests = s.tests ?? {};
   const rows = [
     ['Smells', `${num(sm.count ?? 0)} (${num(sev.error ?? 0)} error, ${num(sev.warning ?? 0)} warning, ${num(sev.info ?? 0)} info)`],
-    ['Duplication', `${plural(d.clusters ?? 0, 'cluster')}, ${plural(d.instances ?? 0, 'instance')}, ${num(d.duplicatedLines ?? 0)} of ${plural(d.totalLines ?? 0, 'line')} (${pct(d.share ?? 0)})`],
+    [
+      'Duplication',
+      d.available === false
+        ? text(duplicationUnavailableText(d))
+        : `${plural(d.clusters ?? 0, 'cluster')}, ${plural(d.instances ?? 0, 'instance')}, ${num(d.duplicatedLines ?? 0)} of ${plural(d.totalLines ?? 0, 'line')} (${pct(d.share ?? 0)})` +
+          duplicationQualifiers(d).map((q) => `; ${text(q)}`).join(''),
+    ],
     [
       'Dead code',
       // Confident findings only (DEADC-012); the uncertain ones are named, not counted.

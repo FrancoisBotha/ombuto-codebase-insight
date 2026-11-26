@@ -73,7 +73,7 @@ describe('trend queries', () => {
       expect(trend.hasTrend).toBe(true);
       expect(trend.commitSha).toBe(NEW);
       expect(trend.previous).toMatchObject({ commitSha: OLD, shortSha: OLD.slice(0, 7), analysedAt: T, committedAt: T - 10, branch: 'main' });
-      expect(trend.health).toEqual({ current: 69.5, previous: 72.5, delta: -3, direction: 'down' });
+      expect(trend.health).toEqual({ current: 69.5, previous: 72.5, delta: -3, direction: 'down', comparable: true });
 
       const byKey = Object.fromEntries(trend.subscores.map((s) => [s.key, s]));
       expect(byKey.complexity).toMatchObject({ current: 66, previous: 60, delta: 6, direction: 'up' });

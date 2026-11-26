@@ -218,10 +218,23 @@ export const METRICS_TOOLS = Object.freeze([
       const limit = args.limit ?? 100;
       let rows;
       let total;
+      let extra;
       switch (args.kind) {
         case 'duplication': {
           const r = getDuplication(db, commit, { limit });
           [rows, total] = [r.clusters, r.total];
+          // DUPACC-006: an empty list from a legacy or incomplete analysis is not "no duplication".
+          extra = {
+            duplication: {
+              available: r.available,
+              algorithmVersion: r.algorithmVersion,
+              status: r.status,
+              incomplete: r.incomplete,
+              reason: r.reason,
+              capped: r.capped,
+              definitions: r.definitions,
+            },
+          };
           break;
         }
         case 'dead_code': {
@@ -248,7 +261,7 @@ export const METRICS_TOOLS = Object.freeze([
           break;
         }
       }
-      return { rows, total, truncated: total > rows.length };
+      return { rows, total, truncated: total > rows.length, ...(extra ? { extra } : {}) };
     },
   }),
 ]);

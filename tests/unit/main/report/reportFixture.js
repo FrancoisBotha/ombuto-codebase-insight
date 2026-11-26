@@ -20,6 +20,7 @@ import {
 } from '../queries/seedInsightDb.js';
 import { runDepsSecrets } from '../../../../src/worker/stages/depsSecrets.js';
 import { runLoadReporting } from '../../../../src/worker/stages/loadReporting.js';
+import { WEIGHTS_VERSION } from '../../../../src/shared/report/healthScore.js';
 
 /** Unique text in a fixture source file (and its TODO). */
 export const CANARY_SOURCE = 'qzx_canary_source_5d1f8e';
@@ -75,7 +76,7 @@ function seedDependencies(db, commitSha) {
 }
 
 /** The older snapshot: reported, with a risk that is gone now and one that persists. */
-function seedPrevious(db) {
+function seedPrevious(db, weightsVersion = WEIGHTS_VERSION) {
   seedCommit(db, {
     commitSha: PREVIOUS,
     committedAt: HEAD_AT - 30 * DAY,
@@ -86,8 +87,8 @@ function seedPrevious(db) {
   db.prepare(
     `INSERT INTO report_snapshot (commit_sha, generated_at, health_score, weights_version, file_count, loc, commit_count,
        author_count, active_author_count, languages, test_file_count, source_file_count, untested_file_count)
-     VALUES (?, ?, 60, 'v1', 1, 3, 1, 1, 1, '{}', 0, 1, 1)`,
-  ).run(PREVIOUS, HEAD_AT - 30 * DAY + 200);
+     VALUES (?, ?, 60, ?, 1, 3, 1, 1, 1, '{}', 0, 1, 1)`,
+  ).run(PREVIOUS, HEAD_AT - 30 * DAY + 200, weightsVersion);
   db.prepare("INSERT INTO report_subscore (commit_sha, score_key, score, weight, detail) VALUES (?, 'complexity', 50, 1, NULL)").run(PREVIOUS);
   db.prepare(
     `INSERT INTO report_risk (commit_sha, rank, category, severity, title, detail, target_kind, target_ref)
@@ -105,13 +106,14 @@ function seedPrevious(db) {
  * @param {boolean} [opts.secretScan=true]    the run's secret scan setting
  * @param {'auto'|boolean} [opts.ownershipRisks='auto']
  * @param {boolean} [opts.report=true]        run Load reporting
+ * @param {string} [opts.previousWeightsVersion]  the older snapshot's scoring formula (default WEIGHTS_VERSION; another one is a trend boundary, DUPACC-006)
  * @returns {Promise<{db: import('better-sqlite3').Database, cleanup: () => void}>}
  */
 export async function buildReportFixture(opts = {}) {
-  const { history = true, previous = true, dependencies = true, secretScan = true, ownershipRisks = 'auto', report = true } = opts;
+  const { history = true, previous = true, dependencies = true, secretScan = true, ownershipRisks = 'auto', report = true, previousWeightsVersion = WEIGHTS_VERSION } = opts;
   const t = makeTempDb();
   const { db } = t;
-  if (previous && history) seedPrevious(db);
+  if (previous && history) seedPrevious(db, previousWeightsVersion);
 
   const done = { status: 'done' };
   const { runId } = seedCommit(db, {

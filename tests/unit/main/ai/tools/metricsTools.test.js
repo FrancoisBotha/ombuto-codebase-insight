@@ -233,6 +233,20 @@ describe('curated metrics tools', () => {
       expect(r.total).toBe(1);
     });
 
+    it('duplication carries the query availability, completeness and definitions, so an empty list is never a clean zero (DUPACC-006)', async () => {
+      const r = await call('list_quality_findings', { kind: 'duplication' });
+      const q = getDuplication(db, COMMIT_A);
+      expect(r.duplication).toEqual({
+        available: q.available,
+        algorithmVersion: q.algorithmVersion,
+        status: q.status,
+        incomplete: q.incomplete,
+        reason: q.reason,
+        capped: q.capped,
+        definitions: q.definitions,
+      });
+    });
+
     it('requires a kind', async () => {
       const res = await callTool('list_quality_findings', {}, { db });
       expect(res).toMatchObject({ ok: false, error: { field: 'kind' } });

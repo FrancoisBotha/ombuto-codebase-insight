@@ -24,7 +24,10 @@
 // Quality (CQUAL-006, FR-048): the 'quality' sub-score (duplication, dead
 // code, smells, TODOs and test mapping, qualityScore), large
 // duplication cluster risks and untested hotspot risks (report_hotspot files
-// with has_test = 0), both category 'quality'.
+// with has_test = 0), both category 'quality'. Duplication follows the
+// verified query contract (DUPACC-006): the sub-score uses the Code Quality
+// coverage, risks rank verified groups of the current algorithm version by
+// shared tokens and name their stored match kind; legacy rows never count.
 //
 // Dependencies (DEPHL-007, FR-055): the 'dependencies' sub-score
 // (dependencyScore over the checked metric_dependency rows; none when every
@@ -71,6 +74,8 @@ import { SECRET_RULES, SEVERITY_ENTROPY } from '../../shared/secretRules.js';
 import { loadCatalogues } from '../../shared/security/catalogue.js';
 import { formatSecurityRef } from '../../shared/report/securityRef.js';
 import { churnComplexityScore, compareRankValues, hotspotReason } from '../../shared/history/hotspotMetrics.js';
+import { computeDuplicationCoverage, duplicationAnalysisOf, isCurrentAnalysis } from '../../shared/duplication/coverage.js';
+import { DUPLICATION_VERSION, groupMatchKind } from '../../shared/duplication/contract.js';
 import { BAND_CUTOFFS, bandOf } from '../transform/complexityBands.js';
 import { orderNewestFirst } from '../transform/churn.js';
 
@@ -158,12 +163,15 @@ export function coverageCounts(files) {
   return { testFiles, sourceFiles, untestedFiles, sourceLoc };
 }
 
-/** Inputs of the quality sub-score for the commit. */
+/**
+ * Inputs of the quality sub-score for the commit. Duplication is the Code
+ * Quality coverage (computeDuplicationCoverage, the function behind
+ * getDuplicationCoverage): verified spans once per path over the eligible
+ * lines, tests included, current algorithm version only (DUPACC-006).
+ */
 function qualityInputs({ db, commitSha, files }) {
   const one = (sql) => db.prepare(sql).get(commitSha);
-  const duplicatedLines = one(
-    'SELECT COALESCE(SUM(line_count * (instance_count - 1)), 0) AS n FROM metric_duplication_cluster WHERE commit_sha = ?',
-  ).n;
+  const duplication = computeDuplicationCoverage(db, commitSha);
   // Confident dead code only (DEADC-012): possible dynamic use and test_only_use
   // findings are passed on for the detail but are not scored.
   const dead = one(
@@ -180,7 +188,7 @@ function qualityInputs({ db, commitSha, files }) {
   for (const f of files) todos += f.todoCount ?? 0;
   return {
     ...coverageCounts(files),
-    duplicatedLines,
+    duplication,
     deadCode: dead.confident,
     deadCodePossibleDynamicUse: dead.dynamic,
     deadCodeTestOnlyUse: dead.test_only,
@@ -540,20 +548,20 @@ function hiddenCouplingRisks({ db, commitSha }) {
   }));
 }
 
-/** Lines from which a duplication cluster is "large" and gets a quality risk. */
-export const LARGE_DUPLICATE_LINES = 25;
+/** Shared (verified) tokens from which a duplication group is "large" and gets a quality risk. */
+export const LARGE_DUPLICATE_TOKENS = 200;
 
-/** Most duplication risks offered per commit (the most redundant lines first). */
+/** Most duplication risks offered per commit (the most redundant tokens first). */
 export const DUPLICATION_RISK_LIMIT = 5;
 
-/** Redundant lines (line_count x (instances - 1)) from which a duplication risk is medium / high. */
-export const DUPLICATION_REDUNDANT_LINES = Object.freeze({ medium: 75, high: 200 });
+/** Redundant tokens (shared_tokens x (instances - 1)) from which a duplication risk is medium / high. */
+export const DUPLICATION_REDUNDANT_TOKENS = Object.freeze({ medium: 600, high: 1600 });
 
-/** Severity of a large duplication cluster's risk from its line count and number of copies. */
-export function duplicationSeverity(lineCount, instanceCount) {
-  const redundant = lineCount * Math.max(0, instanceCount - 1);
-  if (redundant >= DUPLICATION_REDUNDANT_LINES.high) return 'high';
-  if (redundant >= DUPLICATION_REDUNDANT_LINES.medium) return 'medium';
+/** Severity of a large duplication group's risk from its shared tokens and number of copies. */
+export function duplicationSeverity(sharedTokens, instanceCount) {
+  const redundant = sharedTokens * Math.max(0, instanceCount - 1);
+  if (redundant >= DUPLICATION_REDUNDANT_TOKENS.high) return 'high';
+  if (redundant >= DUPLICATION_REDUNDANT_TOKENS.medium) return 'medium';
   return 'low';
 }
 
@@ -561,42 +569,84 @@ export function duplicationSeverity(lineCount, instanceCount) {
 const DUPLICATION_DETAIL_INSTANCES = 5;
 
 /**
- * Duplication risks (category 'quality'): one per metric_duplication_cluster
- * with line_count >= LARGE_DUPLICATE_LINES, the DUPLICATION_RISK_LIMIT with
- * the most redundant lines (then longest, then cluster id). Score = redundant
- * lines. Targets the cluster's first instance's file (by path, then line).
+ * Risk-detail wording per group match kind (src/shared/duplication/contract.js
+ * DUPLICATION_DEFINITIONS). Only 'exact' says the copies are equal.
+ */
+const MATCH_KIND_TEXT = Object.freeze({
+  exact: 'An exact copy (equal ordered tokens; comments and layout ignored)',
+  structural: 'A structural match (the same token structure with identifiers consistently renamed; not a claim of equal behaviour)',
+  changed_literal: 'A match with changed literal values (the same token structure, at least one literal differs)',
+  unavailable: 'A verified match whose match type cannot be shown (stored source or evidence is unavailable for some copies)',
+});
+
+/**
+ * Duplication risks (category 'quality'), by the verified query contract
+ * (DUPACC-006). None unless the commit's analysis is current
+ * (DUPLICATION_VERSION, complete or incomplete). One per group of that
+ * version with shared_tokens >= LARGE_DUPLICATE_TOKENS, the
+ * DUPLICATION_RISK_LIMIT ranked as getDuplication ranks them (redundant
+ * tokens, then shared tokens, instance count, group id). Score = redundant
+ * tokens. The detail names the group's match kind exactly as the Code Quality
+ * query derives it (groupMatchKind: weakest stored evidence; unavailable when
+ * a copy's stored source is missing) and says when discovery was incomplete.
+ * Targets the first instance's file (by path, then token).
  */
 function duplicationRisks({ db, commitSha }) {
+  const analysis = duplicationAnalysisOf(db, commitSha);
+  if (!isCurrentAnalysis(analysis)) return [];
   const clusters = db
     .prepare(
-      `SELECT cluster_id, line_count, instance_count
+      `SELECT cluster_id, shared_tokens, line_count, instance_count
          FROM metric_duplication_cluster
-        WHERE commit_sha = ? AND line_count >= ? AND instance_count >= 2
-        ORDER BY line_count * (instance_count - 1) DESC, line_count DESC, cluster_id
+        WHERE commit_sha = ? AND algorithm_version = ? AND shared_tokens >= ? AND instance_count >= 2
+        ORDER BY shared_tokens * (instance_count - 1) DESC, shared_tokens DESC, instance_count DESC, cluster_id
         LIMIT ?`,
     )
-    .all(commitSha, LARGE_DUPLICATE_LINES, DUPLICATION_RISK_LIMIT);
+    .all(commitSha, DUPLICATION_VERSION, LARGE_DUPLICATE_TOKENS, DUPLICATION_RISK_LIMIT);
   if (clusters.length === 0) return [];
   const instancesOf = db.prepare(
-    `SELECT path, start_line, end_line FROM metric_duplication_instance
-      WHERE commit_sha = ? AND cluster_id = ? ORDER BY path, start_line`,
+    `SELECT i.path, i.start_line, i.end_line, i.start_token, e.blob_sha AS tree_blob
+       FROM metric_duplication_instance i
+       LEFT JOIN raw_tree_entry e ON e.commit_sha = i.commit_sha AND e.path = i.path
+      WHERE i.commit_sha = ? AND i.cluster_id = ? ORDER BY i.path, i.start_token, i.start_line`,
   );
+  const evidenceOf = db.prepare(
+    `SELECT anchor_path, member_path, anchor_blob, member_blob, anchor_start, member_start, match_kind
+       FROM metric_duplication_evidence WHERE commit_sha = ? AND cluster_id = ? AND algorithm_version = ?`,
+  );
+  const hasContent = db.prepare('SELECT 1 FROM raw_blob_content WHERE blob_sha = ?').pluck();
+  const incomplete = analysis.status !== 'complete'
+    ? ` Duplicate discovery was incomplete for this analysis${analysis.reason ? ` (${analysis.reason})` : ''}, so other copies may be missing.`
+    : '';
   const out = [];
   for (const c of clusters) {
     const instances = instancesOf.all(commitSha, c.cluster_id);
     if (instances.length === 0) continue;
+    const evidence = evidenceOf.all(commitSha, c.cluster_id, DUPLICATION_VERSION);
+    const at = (p, token) => `${p}\u0000${token}`;
+    const anchors = new Map(evidence.map((e) => [at(e.anchor_path, e.anchor_start), e.anchor_blob]));
+    const members = new Map(evidence.map((e) => [at(e.member_path, e.member_start), e.member_blob]));
+    let unmatched = 0;
+    let missingSourceCount = 0;
+    for (const i of instances) {
+      const key = at(i.path, i.start_token);
+      const blobSha = members.get(key) ?? anchors.get(key) ?? i.tree_blob ?? null;
+      if (!members.has(key) && !anchors.has(key)) unmatched++;
+      if (i.tree_blob == null || blobSha == null || hasContent.get(blobSha) === undefined) missingSourceCount++;
+    }
+    const { kind } = groupMatchKind(evidence.map((e) => e.match_kind), { unmatched, missingSourceCount });
     const files = new Set(instances.map((i) => i.path));
-    const redundant = c.line_count * (c.instance_count - 1);
+    const redundant = c.shared_tokens * (c.instance_count - 1);
     const shown = instances.slice(0, DUPLICATION_DETAIL_INSTANCES).map((i) => `${i.path}:${i.start_line}-${i.end_line}`);
     const more = instances.length > shown.length ? `, and ${instances.length - shown.length} more` : '';
     out.push({
       category: 'quality',
-      severity: duplicationSeverity(c.line_count, c.instance_count),
+      severity: duplicationSeverity(c.shared_tokens, c.instance_count),
       score: redundant,
-      title: `${c.line_count} duplicated lines in ${instances[0].path}` + (files.size > 1 ? ` and ${plural(files.size - 1, 'other file')}` : ''),
+      title: `${c.shared_tokens} duplicated tokens in ${instances[0].path}` + (files.size > 1 ? ` and ${plural(files.size - 1, 'other file')}` : ''),
       detail:
-        `The same ${plural(c.line_count, 'line')} of code appear in ${c.instance_count} places ` +
-        `(${plural(redundant, 'redundant line')}): ${shown.join(', ')}${more}. A fix in one copy is easy to miss in the others.`,
+        `${MATCH_KIND_TEXT[kind]} of ${plural(c.shared_tokens, 'token')} appears in ${c.instance_count} places ` +
+        `(${plural(redundant, 'redundant token')}): ${shown.join(', ')}${more}. A fix in one copy is easy to miss in the others.${incomplete}`,
       targetKind: 'file',
       targetRef: instances[0].path,
     });
