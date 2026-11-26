@@ -12,7 +12,10 @@ export const useHelpStore = defineStore('help', () => {
   const open = ref(HELP_PANEL_DEFAULTS.open);
   const width = ref(HELP_PANEL_DEFAULTS.width);
   const tab = ref('about');
-  /** { id, key }: the metric to scroll to; `key` changes on every request. */
+  /**
+   * { id, key }: the metric to scroll to, or { section, question, key }: the
+   * section (and common question in it) to scroll to; `key` changes on every request.
+   */
   const focus = ref(null);
   /** { id, key }: a help heading to scroll to (TOOLS-010, the Investigate section). */
   const sectionFocus = ref(null);
@@ -59,11 +62,22 @@ export const useHelpStore = defineStore('help', () => {
     setOpen(true);
   }
 
-  /** Open About scrolled to a heading in the current screen's help (TOOLS-010). */
-  function openSection(heading) {
+  /**
+   * Open About scrolled to a help heading. With one argument, `section` is a
+   * heading in the current screen's help (TOOLS-010, sectionFocus). With a
+   * `question`, it is a section and the common question in it (EGRS-009: the
+   * External Service Calls "Why?" link, focus { section, question }).
+   */
+  function openSection(section, question = null) {
     setTab('about');
-    focus.value = null;
-    sectionFocus.value = typeof heading === 'string' && heading ? { id: heading, key: ++focusSeq } : null;
+    const valid = typeof section === 'string' && section;
+    if (typeof question === 'string' && question) {
+      sectionFocus.value = null;
+      focus.value = valid ? { section, question, key: ++focusSeq } : null;
+    } else {
+      focus.value = null;
+      sectionFocus.value = valid ? { id: section, key: ++focusSeq } : null;
+    }
     setOpen(true);
   }
 

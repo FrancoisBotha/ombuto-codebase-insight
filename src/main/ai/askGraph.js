@@ -19,6 +19,10 @@
 // mode actually used is stored as ai_answer.retrieval_mode. With no mode (or
 // lexical) the run is exactly the Epic 10 one.
 //
+// Context sources (epic 35 EGRS-009): buildPrompt also adds structured
+// analysis results the question is about, such as the destination inventory
+// for "what external services does this call?" (./askContextSources.js).
+//
 // LangGraph is used for orchestration only: the nodes are fixed code in
 // ./askNodes/ (one module per node), the model never chooses tools, and the
 // provider is our own interface (./providers/provider.js), not a LangChain
@@ -170,6 +174,8 @@ function checkOptions(opts) {
  * @property {{embed: (texts: string[]) => Promise<Float32Array[]>, modelId: string, topK?: number} | null} [semantic]
  *           the embedding model: inferenceClient.embed and its registry id. Without it,
  *           semantic and hybrid fall back to lexical
+ * @property {Array<{kind: 'host'|'env', value: string}>} [egressAllowlist]  the repo's expected services: the
+ *           destination-inventory context source (EGRS-009, ./askContextSources.js) applies them to its flags
  */
 
 /**
@@ -181,6 +187,7 @@ function checkOptions(opts) {
 export async function* streamAsk(opts) {
   checkOptions(opts);
   const { db, provider, question, commitSha, tokenBudget, scope, signal, retrieve, semantic } = opts;
+  const egressAllowlist = Array.isArray(opts.egressAllowlist) ? opts.egressAllowlist : [];
   const retrievalMode = opts.retrievalMode ?? DEFAULT_RETRIEVAL_MODE;
   const now = opts.now ?? (() => Math.floor(Date.now() / 1000));
   if (signal?.aborted) {
@@ -196,7 +203,7 @@ export async function* streamAsk(opts) {
     const stream = await graph.stream(input, {
       streamMode: ['custom', 'updates'],
       ...(signal ? { signal } : {}),
-      configurable: { ask: { db, provider, tokenBudget, scope, now, retrieve, retrievalMode, semantic } },
+      configurable: { ask: { db, provider, tokenBudget, scope, now, retrieve, retrievalMode, semantic, egressAllowlist } },
     });
     for await (const [mode, chunk] of stream) {
       if (mode === 'custom') yield chunk;

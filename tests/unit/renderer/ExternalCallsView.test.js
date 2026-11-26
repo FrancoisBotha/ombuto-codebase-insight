@@ -106,6 +106,8 @@ describe('External Service Calls: stat strip and lower-bound note', () => {
     await note.get('[data-test="eg-why"]').trigger('click');
     expect(help.open).toBe(true);
     expect(help.tab).toBe('about');
+    // EGRS-009: it opens the help's lower-bound question, not just the panel.
+    expect(help.focus).toMatchObject({ section: 'Common questions', question: 'Why is this a lower bound?' });
   });
 });
 

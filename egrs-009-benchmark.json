@@ -1,0 +1,39 @@
+﻿{
+  "ticket": "EGRS-009",
+  "runId": "180d8b9c-f940-497a-9d12-200994298215",
+  "date": "2026-11-26",
+  "repository": "Ombuto Codebase Insight (own source)",
+  "commit": "37bcc0275b765a6d5ac8f72c6b4d36ff7ee82f05",
+  "trackedFiles": 2361,
+  "analysedFiles": 2361,
+  "egressRows": { "raw_egress_literal": 880, "metric_egress_site": 62, "metric_egress_destination": 27, "metric_egress_declared": 29 },
+  "node": "v24.22.3",
+  "machine": "AMD Ryzen 7 H 255 (16 logical cores), 29 GB, win32 10.0.26200 x64",
+  "command": "node scripts/bench-egress.mjs . --rounds 5",
+  "status": "measured",
+  "nfr067MaxRatio": 1.1,
+  "nfr067Met": true,
+  "baseline": {
+    "note": "Egress code as merged from EGRS-004/005, before this ticket's performance work (3 rounds, 2026-11-24)",
+    "extractFiles": { "withMedianMs": 13313, "withoutMedianMs": 12855, "overheadPct": 3.6 },
+    "transform": { "withMedianMs": 188130, "withoutMedianMs": 3773, "overheadPct": 4886.2 },
+    "writeEgressMedianMs": 185579
+  },
+  "final": {
+    "note": "After the output-preserving changes in src/worker/transform/egress.js and egressSource.js: an exact catalogue gate (egressGate) that skips files and calls no catalogue entry or network package can match, bulk per-table loads, ancestor walks from matched sites instead of reach sets for every entry point, a per-path import-flow lookup, and lazy or memoised per-call evidence. loadEgress output is byte-identical to the pre-change code on this repository (same JSON for sites, destinations and declared services).",
+    "extractFiles": { "withMs": [16208, 14434, 16600, 16652, 15167], "withoutMs": [15754, 13668, 14049, 15256, 15175], "withMedianMs": 16208, "withoutMedianMs": 15175, "overheadPct": 6.8 },
+    "transform": { "withMs": [4421, 4457, 4916, 5107, 4696], "withoutMs": [4437, 4032, 4647, 4618, 5789], "withMedianMs": 4696, "withoutMedianMs": 4618, "overheadPct": 1.7 },
+    "extractPlusTransform": { "withMedianMs": 20629, "withoutMedianMs": 19874, "overheadPct": 3.8 },
+    "direct": {
+      "note": "Egress work timed inside the 'with' runs, as a share of the stage time without egress. Less sensitive to machine load than the stage medians.",
+      "extractEgressLiteralsMs": [648, 553, 656, 664, 605],
+      "extractEgressLiteralsMedianMs": 648,
+      "extractSharePct": 4.3,
+      "writeEgressMs": [340, 310, 384, 396, 357],
+      "writeEgressMedianMs": 357,
+      "transformSharePct": 7.7
+    }
+  },
+  "caveat": "Other agents shared the machine (CPU load 7% at the start of the final run, 24% at the end), and earlier runs under 40-50% load gave stage medians that swung by several seconds. The direct egress timings are the steadier measure, and both are within the 10% budget.",
+  "outcome": "NFR-067 met on Insight's own source (2,361 files): Extract files +6.8% (egress literal extraction 4.3% of the stage), Transform +1.7% (writeEgress 357 ms, 7.7% of the 4.6 s stage). writeEgress went from about 186 s at the start of the ticket to 0.36 s."
+}

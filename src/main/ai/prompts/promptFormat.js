@@ -73,6 +73,14 @@ export function renderAskSnippets(snippets) {
     .join('\n\n');
 }
 
+/** Ask: the context sources (EGRS-009), each its label and its text. */
+export function renderAskContextSources(sources) {
+  return list(sources)
+    .filter((s) => s && typeof s.text === 'string' && s.text.trim() !== '')
+    .map((s) => `${s.label}:\n${s.text}`)
+    .join('\n\n');
+}
+
 /** Ask retry: one "- [n] header" line per snippet. */
 export function renderAskSnippetList(snippets) {
   return list(snippets)

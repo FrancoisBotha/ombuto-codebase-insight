@@ -40,6 +40,7 @@ import {
   SUGGESTION_PREFIX,
   renderAskSnippetList,
   renderAskSnippets,
+  renderAskContextSources,
   renderDiagramSnippets,
   renderExplanationSnippets,
   renderGlossary,
@@ -116,6 +117,21 @@ const ASK_SYSTEM = {
       { role: 'system', sep: '\n' },
     ),
     editable('instructions', 'If the snippets do not answer the question, say so instead of guessing. Answer in Markdown and be concise.', { role: 'system', sep: '\n' }),
+    // EGRS-009: structured analysis results for the question (the destination
+    // inventory for external-service questions). Absent for every other question,
+    // so those prompts are byte-for-byte what they were.
+    locked('contextHeading', 'Analysis context (computed by Insight for this commit; cite the numbered snippets for claims, not this context):', FRAME_REASON, {
+      role: 'user',
+      sep: '\n\n',
+      when: has('contextSources'),
+      note: 'Sent when a context source applies to the question, such as the destination inventory.',
+    }),
+    placeholder('contextSources', 'analysis context', 'Context sources for the question, each with its label: the destination inventory for questions about external services.', {
+      role: 'user',
+      sep: '\n',
+      optional: true,
+      render: renderAskContextSources,
+    }),
     locked('noSnippets', 'No snippets matched this question in the repository.', FRAME_REASON, {
       role: 'user',
       sep: '\n\n',

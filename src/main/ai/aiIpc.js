@@ -196,6 +196,8 @@ function redact(text, hidden) {
  * @param {(id: string) => boolean | Promise<boolean>} [deps.detectCli]  whether a local CLI ('cli:<name>') is
  *        installed, for its readiness (HELP-010); without it a CLI counts as ready
  * @param {number} [deps.readinessTimeoutMs]  the loopback Ollama readiness probe's timeout
+ * @param {(repoId: string) => Array<{kind: string, value: string}>} [deps.egressAllowlist]  the repo's expected
+ *        services (egressAllowlistStore get), for Ask's destination-inventory context source (EGRS-009)
  */
 export function createAiHandlers({
   modelStore,
@@ -224,6 +226,7 @@ export function createAiHandlers({
   readAnswer = null,
   detectCli = null,
   readinessTimeoutMs = READINESS_PROBE_TIMEOUT_MS,
+  egressAllowlist = null,
 } = {}) {
   if (!modelStore || typeof modelStore.listModels !== 'function' || !modelStore.registry) {
     throw new TypeError('createAiHandlers needs the model store');
@@ -961,6 +964,13 @@ export function createAiHandlers({
         await runInvestigateOne(db, provider, repo, question, budget, entry, emit);
         return;
       }
+      let expected = [];
+      try {
+        const entries = typeof egressAllowlist === 'function' ? egressAllowlist(repo.repoId) : [];
+        if (Array.isArray(entries)) expected = entries;
+      } catch {
+        // no allowlist: the inventory's flags are computed without one
+      }
       const outcome = await runAsk({
         db,
         provider,
@@ -969,6 +979,7 @@ export function createAiHandlers({
         tokenBudget: Math.floor(budget),
         ...(scope ? { scope } : {}),
         ...(retrieval.retrievalMode ? { retrievalMode: retrieval.retrievalMode, semantic: retrieval.semantic ?? null } : {}),
+        ...(expected.length ? { egressAllowlist: expected } : {}),
         signal: entry.controller.signal,
         onEvent: emit,
       });

@@ -1253,6 +1253,8 @@ async function createAiServices(userDataPath) {
             toolsCtx: { repoPath: repo.path, userDataPath, ownershipRisksSetting: ownershipRisks?.get(repo.repoId) ?? 'auto' },
           }
         : null,
+    // Ask's destination-inventory context source (EGRS-009) applies the repo's expected services.
+    egressAllowlist: (repoId) => egressAllowlist?.get(repoId) ?? [],
     // Provider readiness for the title bar (epic 21 HELP-010): a local CLI is ready once
     // detected, from the CLI handlers' cached detection (created below).
     detectCli: async (id) => {

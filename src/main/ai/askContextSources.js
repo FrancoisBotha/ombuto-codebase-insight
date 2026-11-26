@@ -1,0 +1,208 @@
+// Ask context sources (epic 35 EGRS-009, §3 "Ask"): structured analysis
+// results that Ask the Codebase adds to a question's prompt when the question
+// is about them, next to the retrieved snippets.
+//
+// One source so far, the destination inventory (epic 35): for a question about
+// the code's external services ("what external services does this call?",
+// "does it phone home?") the prompt gets
+//   - the inventory as text: one line per destination with its service label,
+//     capabilities, call sites, when it runs, confidence, and the phone-home
+//     flag reasons with the repo's expected-services allowlist applied (the
+//     same egressQueries the External Service Calls screen reads), plus the
+//     lower-bound caveat;
+//   - the call sites' code, a few lines either side, as ordinary numbered
+//     snippets, so the answer can cite them and the citations validate.
+// The source takes at most SOURCE_BUDGET_SHARE of the snippet budget; the
+// retrieved snippets fill the rest. Questions about anything else, and
+// snapshots without an inventory (older databases, no egress tables), get no
+// context: the prompt is exactly the one before.
+//
+// Read-only. Everything comes from insight.db; no working-tree reads.
+import { getEgressDestinations } from '../queries/egressQueries.js';
+import { estimateTokens, splitLines, applyBudget, SNIPPET_OVERHEAD_TOKENS } from './retrieval.js';
+
+/** At most this share of the snippet budget goes to context sources (text and snippets). */
+export const SOURCE_BUDGET_SHARE = 0.5;
+/** Inventory lines listed; the rest are counted in one closing line. */
+export const MAX_DESTINATIONS = 40;
+/** Call sites listed per destination line. */
+export const MAX_SITES_PER_DESTINATION = 3;
+/** Call-site snippets added, flagged destinations first. */
+export const MAX_SITE_SNIPPETS = 12;
+/** Lines either side of a call site in its snippet. */
+export const SITE_CONTEXT_LINES = 3;
+
+export const EGRESS_SOURCE_ID = 'egress';
+export const EGRESS_SOURCE_LABEL = 'Destination inventory';
+
+const EGRESS_PATTERNS = [
+  /\b(external|third[- ]party|outside|remote|cloud|web)\s+(services?|apis?|calls?|hosts?|endpoints?|servers?|requests?|dependencies)\b/i,
+  /\bphon(e|es|ing)[- ]home\b/i,
+  /\b(egress|outbound|telemetry|analytics|crash report(ing|s)?|auto-?updat(e|er|es))\b/i,
+  /\bnetwork\s+(calls?|requests?|access|traffic|activity|connections?)\b/i,
+  /\b(http|https|api)\s+(calls?|requests?)\b/i,
+  /\b(talk|talks|connect|connects|send|sends|call|calls|reach|reaches)\s+(out\s+)?to\s+(the\s+)?(internet|outside|external|network|servers?|services?|hosts?)\b/i,
+  /\b(which|what)\s+(hosts|urls|domains|endpoints|servers|destinations|services|apis)\b/i,
+  /\bdestinations?\b/i,
+];
+
+/** Whether a question asks about the code's external services. */
+export function isEgressQuestion(question) {
+  const q = typeof question === 'string' ? question : '';
+  return EGRESS_PATTERNS.some((re) => re.test(q));
+}
+
+const WHEN_LABEL = { startup: 'start-up', background: 'background', user: 'user action', unknown: 'unknown' };
+
+function sitesByDestination(db, commitSha) {
+  const rows = db
+    .prepare(
+      `SELECT destination_key AS destinationKey, path, line, api, package, runs_when AS runsWhen, identity_reads AS identityReads
+       FROM metric_egress_site WHERE commit_sha = ? ORDER BY path, line`,
+    )
+    .all(commitSha);
+  const out = new Map();
+  for (const r of rows) {
+    let identity = [];
+    try {
+      const v = JSON.parse(r.identityReads);
+      if (Array.isArray(v)) identity = v;
+    } catch {
+      // malformed JSON: no identity reads
+    }
+    if (!out.has(r.destinationKey)) out.set(r.destinationKey, []);
+    out.get(r.destinationKey).push({ ...r, identityReads: identity });
+  }
+  return out;
+}
+
+function destinationLine(d, sites) {
+  const parts = [d.serviceLabel ? `${d.destinationKey} (${d.serviceLabel})` : d.destinationKey];
+  if (d.isLocal) parts.push('local');
+  parts.push(d.capabilities.join(', ') || 'unknown capability');
+  parts.push(d.installedUnseen ? 'installed; sends on initialisation; no call site found' : `${d.siteCount} site${d.siteCount === 1 ? '' : 's'}`);
+  parts.push(`runs: ${d.runsWhen.map((w) => WHEN_LABEL[w] ?? w).join(', ') || 'unknown'}`);
+  if (d.confidence) parts.push(`confidence ${d.confidence}`);
+  if (d.package) parts.push(`package ${d.package}`);
+  if (d.expected) parts.push('expected service');
+  else if (d.flagged) parts.push(`FLAGGED as possible phoning home: ${d.reasons.join(', ')}`);
+  const identity = [...new Set(sites.flatMap((s) => s.identityReads))];
+  if (identity.length) parts.push(`reads ${identity.join(', ')}`);
+  if (sites.length) {
+    const listed = sites.slice(0, MAX_SITES_PER_DESTINATION).map((s) => `${s.path}:${s.line} ${s.api}`);
+    const more = sites.length - listed.length;
+    parts.push(`at ${listed.join('; ')}${more > 0 ? `; and ${more} more` : ''}`);
+  }
+  return `- ${parts.join(' · ')}`;
+}
+
+/**
+ * The destination inventory at a commit, as prompt text plus its call sites
+ * (flagged destinations first). Null when there is none, or when the database
+ * predates the egress tables.
+ *
+ * @param {import('better-sqlite3').Database} db
+ * @param {{commitSha: string, allowlist?: Array<{kind: string, value: string}>}} opts
+ * @returns {null | {id: string, label: string, text: string, sites: Array<{path: string, line: number}>}}
+ */
+export function egressInventoryContext(db, { commitSha, allowlist = [] } = {}) {
+  let destinations;
+  let sites;
+  try {
+    destinations = getEgressDestinations(db, commitSha, Array.isArray(allowlist) ? allowlist : []);
+    sites = sitesByDestination(db, commitSha);
+  } catch {
+    return null; // no egress tables in this database
+  }
+  if (!destinations.length) return null;
+  // Flagged first, then the rest, then expected ones.
+  const order = [...destinations].sort(
+    (a, b) => Number(a.expected) - Number(b.expected) || Number(b.flagged) - Number(a.flagged) || a.destinationKey.localeCompare(b.destinationKey),
+  );
+  const flagged = order.filter((d) => d.flagged).length;
+  const callSites = [...sites.values()].reduce((n, s) => n + s.length, 0);
+  const lines = [
+    `${destinations.length} destination${destinations.length === 1 ? '' : 's'}, ${callSites} call site${callSites === 1 ? '' : 's'}, ` +
+      `${flagged} flagged as possible phoning home (not an expected service, and runs at start-up or in the background, is telemetry or update, or reads identity data).`,
+  ];
+  for (const d of order.slice(0, MAX_DESTINATIONS)) lines.push(destinationLine(d, sites.get(d.destinationKey) ?? []));
+  if (order.length > MAX_DESTINATIONS) lines.push(`- and ${order.length - MAX_DESTINATIONS} more destinations`);
+  lines.push(
+    'This is a lower bound from static analysis: URLs built at runtime, reflection, native code and calls inside dependencies are not seen.',
+  );
+  // One site per destination first, so the snippets cover as many destinations as they can.
+  const perDest = order.map((d) => sites.get(d.destinationKey) ?? []);
+  const siteOrder = [];
+  for (let i = 0; perDest.some((s) => s.length > i); i++) for (const s of perDest) if (s[i]) siteOrder.push(s[i]);
+  return { id: EGRESS_SOURCE_ID, label: EGRESS_SOURCE_LABEL, text: lines.join('\n'), sites: siteOrder };
+}
+
+/** A snippet of the call site's lines, from the commit's blob. */
+function siteSnippets(db, commitSha, sites) {
+  const stmt = db.prepare(
+    `SELECT t.blob_sha AS blobSha, c.content FROM raw_tree_entry t
+     JOIN raw_blob_content c ON c.blob_sha = t.blob_sha WHERE t.commit_sha = ? AND t.path = ?`,
+  );
+  const blobs = new Map();
+  const ranges = [];
+  for (const s of sites) {
+    if (ranges.length >= MAX_SITE_SNIPPETS) break;
+    if (!blobs.has(s.path)) {
+      const row = stmt.get(commitSha, s.path);
+      blobs.set(s.path, row ? { blobSha: row.blobSha, lines: splitLines(row.content ?? '') } : null);
+    }
+    const blob = blobs.get(s.path);
+    if (!blob || !blob.lines.length) continue;
+    const line = Math.min(Math.max(1, s.line), blob.lines.length);
+    const start = Math.max(1, line - SITE_CONTEXT_LINES);
+    const end = Math.min(blob.lines.length, line + SITE_CONTEXT_LINES);
+    // Overlapping sites in one file share a snippet.
+    const same = ranges.find((r) => r.path === s.path && start <= r.endLine + 1 && r.startLine <= end + 1);
+    if (same) {
+      same.startLine = Math.min(same.startLine, start);
+      same.endLine = Math.max(same.endLine, end);
+    } else ranges.push({ path: s.path, blobSha: blob.blobSha, startLine: start, endLine: end });
+  }
+  return ranges.map((r) => ({
+    ...r,
+    text: blobs.get(r.path).lines.slice(r.startLine - 1, r.endLine).join('\n'),
+    source: EGRESS_SOURCE_ID,
+  }));
+}
+
+function egressSource(db, { commitSha, allowlist, tokenBudget }) {
+  const inv = egressInventoryContext(db, { commitSha, allowlist });
+  if (!inv) return null;
+  const textTokens = SNIPPET_OVERHEAD_TOKENS + estimateTokens(inv.label) + estimateTokens(inv.text);
+  const room = Math.max(0, tokenBudget - textTokens);
+  const { snippets, tokensUsed } = room > 0 ? applyBudget(siteSnippets(db, commitSha, inv.sites), room) : { snippets: [], tokensUsed: 0 };
+  return { source: { id: inv.id, label: inv.label, text: inv.text }, snippets, tokensUsed: textTokens + tokensUsed };
+}
+
+/** The registered sources, tried in order. */
+export const ASK_CONTEXT_SOURCES = Object.freeze([
+  Object.freeze({ id: EGRESS_SOURCE_ID, label: EGRESS_SOURCE_LABEL, matches: isEgressQuestion, build: egressSource }),
+]);
+
+/**
+ * The context sources for a question: their prompt text and their snippets,
+ * within SOURCE_BUDGET_SHARE of the snippet budget.
+ *
+ * @param {import('better-sqlite3').Database} db
+ * @param {{question: string, commitSha: string, tokenBudget: number, allowlist?: Array<{kind: string, value: string}>}} opts
+ * @returns {{sources: Array<{id: string, label: string, text: string}>, snippets: object[], tokensUsed: number}}
+ */
+export function gatherAskContext(db, { question, commitSha, tokenBudget, allowlist = [] } = {}) {
+  const out = { sources: [], snippets: [], tokensUsed: 0 };
+  let room = Math.floor((Number.isFinite(tokenBudget) ? tokenBudget : 0) * SOURCE_BUDGET_SHARE);
+  for (const src of ASK_CONTEXT_SOURCES) {
+    if (room <= 0 || !src.matches(question)) continue;
+    const r = src.build(db, { commitSha, allowlist, tokenBudget: room });
+    if (!r || r.tokensUsed > room) continue;
+    out.sources.push(r.source);
+    out.snippets.push(...r.snippets);
+    out.tokensUsed += r.tokensUsed;
+    room -= r.tokensUsed;
+  }
+  return out;
+}

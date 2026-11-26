@@ -1,7 +1,7 @@
 import { matchCall, matchIdentity, matchPackage } from '../../shared/egress/matcher.js';
 import { sanitiseUrl } from '../../shared/egress/sanitiseUrl.js';
 import { extractEgressLiterals } from '../egress/literals.js';
-import { sourceEvidence } from './egressSource.js';
+import { egressGate, importEvidence, sourceEvidence } from './egressSource.js';
 import { isGeneratedPath } from '../../shared/files/fileHeuristics.js';
 
 // The persisted site has a single timing. If several kinds reach it, startup
@@ -48,52 +48,103 @@ export function loadEgress(db, { commitSha, isExcludedPath = () => false }) {
     JOIN raw_blob b USING(blob_sha) LEFT JOIN raw_blob_content c USING(blob_sha)
     WHERE t.commit_sha = ? AND b.is_generated = 0 AND b.is_binary = 0 ORDER BY t.path`).all(commitSha)
     .filter(f => !isGeneratedPath(f.path) && !isExcludedPath(f.path));
-  const raw = Object.fromEntries(['raw_symbol', 'raw_call', 'raw_import', 'raw_egress_literal', 'raw_infra_node', 'raw_lockfile_entry'].map(table => [table, db.prepare(`SELECT * FROM ${table} WHERE blob_sha = ?`)]));
+  const raw = Object.fromEntries(['raw_symbol', 'raw_call'].map(table => [table, db.prepare(`SELECT * FROM ${table} WHERE blob_sha = ?`)]));
+  // The rows every file needs, one query per table rather than one per blob
+  // (NFR-067), in the order the per-blob lookups returned them.
+  const byBlob = (table, order) => {
+    const out = new Map();
+    for (const row of db.prepare(`SELECT x.* FROM ${table} x WHERE x.blob_sha IN (SELECT blob_sha FROM raw_tree_entry WHERE commit_sha = ?) ORDER BY x.blob_sha, ${order}`).iterate(commitSha)) {
+      if (!out.has(row.blob_sha)) out.set(row.blob_sha, []);
+      out.get(row.blob_sha).push(row);
+    }
+    return blob => out.get(blob) ?? [];
+  };
+  const literalsOf = byBlob('raw_egress_literal', 'x.line, x.kind, x.value');
+  const importsOf = byBlob('raw_import', 'x.id');
+  const lockfileOf = byBlob('raw_lockfile_entry', 'x.package, x.version');
+  const infraOf = byBlob('raw_infra_node', 'x.id');
   const edges = db.prepare('SELECT * FROM metric_call_edge WHERE commit_sha = ?').all(commitSha);
   const entries = db.prepare('SELECT * FROM metric_entry_point WHERE commit_sha = ? ORDER BY entry_id').all(commitSha);
-  const flow = db.prepare('SELECT * FROM metric_flow_entry_file WHERE commit_sha = ? AND strong = 1').all(commitSha);
+  // Entry points that reach a file through strong import flow, looked up per
+  // matched file (ix_metric_flow_entry_file_path) rather than read in full (NFR-067).
+  const importFlowStatement = db.prepare("SELECT entry_id FROM metric_flow_entry_file WHERE commit_sha = ? AND path = ? AND strong = 1 AND level = 'import'");
+  const importFlow = new Map();
+  const importReached = (entryId, path) => {
+    if (!importFlow.has(path)) importFlow.set(path, new Set(importFlowStatement.all(commitSha, path).map(f => f.entry_id)));
+    return importFlow.get(path).has(entryId);
+  };
   const externals = db.prepare('SELECT * FROM metric_call_external WHERE commit_sha = ?').all(commitSha);
-  const parents = new Map(), children = new Map();
+  // Indexes for the per-call lookups below (NFR-067); each keeps the row order
+  // of the scans it replaces, so the first match is the same.
+  const externalsByCaller = new Map();
+  for (const e of externals) {
+    const k = symbolKey(e.from_path, e.from_symbol_id);
+    if (!externalsByCaller.has(k)) externalsByCaller.set(k, []);
+    externalsByCaller.get(k).push(e);
+  }
+  const parents = new Map();
   for (const e of edges.filter(e => ['exact', 'import', 'typed_receiver'].includes(e.resolution))) {
     const a = symbolKey(e.from_path, e.from_symbol_id), b = symbolKey(e.to_path, e.to_symbol_id);
     if (!parents.has(b)) parents.set(b, []); parents.get(b).push(a);
-    if (!children.has(a)) children.set(a, []); children.get(a).push(b);
   }
-  const reach = new Map();
-  for (const e of entries) {
-    const seen = new Set(), queue = e.symbol_id == null ? [] : [symbolKey(e.path, e.symbol_id)];
-    for (let i = 0; i < queue.length; i++) {
-      const key = queue[i]; if (seen.has(key)) continue;
-      seen.add(key); queue.push(...(children.get(key) ?? []));
+  // An entry point with a symbol reaches `key` through the call graph exactly
+  // when its symbol is `key` or one of its callers, transitively. Walking up
+  // from the few matched sites is cheaper than walking down from every entry
+  // point (NFR-067).
+  const ancestors = new Map();
+  const ancestorsOf = key => {
+    if (!ancestors.has(key)) {
+      const seen = new Set(), queue = [key];
+      for (let i = 0; i < queue.length; i++) {
+        const k = queue[i]; if (seen.has(k)) continue;
+        seen.add(k); queue.push(...(parents.get(k) ?? []));
+      }
+      ancestors.set(key, seen);
     }
-    reach.set(e.entry_id, seen);
-  }
+    return ancestors.get(key);
+  };
+  const reaches = (entry, key) => entry.symbol_id != null && ancestorsOf(key).has(symbolKey(entry.path, entry.symbol_id));
+  // The gate below skips files and calls that cannot match the catalogue (NFR-067).
+  const networkPackages = new Map();
+  const isNetworkPackage = name => {
+    if (!networkPackages.has(name)) networkPackages.set(name, matchPackage(name).length > 0);
+    return networkPackages.get(name);
+  };
+  const networkCallers = new Set(externals.filter(e => isNetworkPackage(e.package)).map(e => symbolKey(e.from_path, e.from_symbol_id)));
+  const networkPaths = new Set(externals.filter(e => isNetworkPackage(e.package)).map(e => e.from_path));
   const identities = new Map(), candidates = [], declared = [], installed = new Set();
   for (const file of files) {
-    const symbols = raw.raw_symbol.all(file.blob_sha);
-    const calls = raw.raw_call.all(file.blob_sha);
-    const literals = raw.raw_egress_literal.all(file.blob_sha).sort((a, b) => a.line - b.line || a.value.localeCompare(b.value));
-    const evidence = sourceEvidence(file, symbols, raw.raw_import.all(file.blob_sha), calls);
+    const literals = literalsOf(file.blob_sha).slice().sort((a, b) => a.line - b.line || a.value.localeCompare(b.value));
+    const imports = importsOf(file.blob_sha);
+    const imported = importEvidence(file, imports);
+    const gate = egressGate(file, imported, isNetworkPackage);
+    const evidence = gate.mayMatch(networkPaths.has(file.path))
+      ? sourceEvidence(file, raw.raw_symbol.all(file.blob_sha), imports, raw.raw_call.all(file.blob_sha), imported)
+      : { calls: [], reads: [] };
+    const mayMatch = call => gate.callMayMatch(call, networkCallers.has(symbolKey(file.path, call.caller_symbol_id)));
     for (const call of [...evidence.calls, ...evidence.reads]) {
+      if (!mayMatch(call)) continue;
       if (!matchIdentity(call, evidence.context(call)).length) continue;
       const key = symbolKey(file.path, call.caller_symbol_id);
       if (!identities.has(key)) identities.set(key, []);
       identities.get(key).push(apiName(call));
     }
     for (const call of evidence.calls) {
+      if (!mayMatch(call)) continue;
       const context = evidence.context(call);
       const api = matchCall(call, context)[0];
-      const external = externals.find(e => e.from_path === file.path && e.from_symbol_id === call.caller_symbol_id &&
-        (e.package === context.binding?.package || e.line === call.line));
+      const external = (externalsByCaller.get(symbolKey(file.path, call.caller_symbol_id)) ?? [])
+        .find(e => e.from_path === file.path && e.from_symbol_id === call.caller_symbol_id && (e.package === context.binding?.package || e.line === call.line));
       const pkg = context.shadowed ? null : matchPackage(external?.package ?? context.binding?.package)[0];
       if (!api && !pkg) continue;
       const dest = destination(call, evidence, literals);
       const key = symbolKey(file.path, call.caller_symbol_id);
-      const reaching = entries.filter(e => call.callbackLine != null
-        ? e.path === file.path && e.line === call.callbackLine
-        : reach.get(e.entry_id).has(key) ||
-          (e.symbol_id == null && flow.some(f => f.entry_id === e.entry_id && f.path === file.path && f.level === 'import')));
-      const timings = sorted([...(call.caller_symbol_id == null && call.callbackLine == null ? ['startup'] : []), ...reaching.map(e => runsWhen(e.kind))]);
+      const callbackLine = evidence.callbackLine(call);
+      const reaching = entries.filter(e => callbackLine != null
+        ? e.path === file.path && e.line === callbackLine
+        : reaches(e, key) ||
+          (e.symbol_id == null && importReached(e.entry_id, file.path)));
+      const timings = sorted([...(call.caller_symbol_id == null && callbackLine == null ? ['startup'] : []), ...reaching.map(e => runsWhen(e.kind))]);
       if (!timings.length) timings.push('unknown');
       candidates.push({ site: {
         commit_sha: commitSha, path: file.path, line: call.line, symbol_id: call.caller_symbol_id ?? null,
@@ -103,12 +154,12 @@ export function loadEgress(db, { commitSha, isExcludedPath = () => false }) {
         runs_when: timingOrder.find(t => timings.includes(t)), entry_ids: reaching.map(e => e.entry_id), identity_reads: [],
       }, dest, timings, service: pkg?.service ?? null, key });
     }
-    for (const row of raw.raw_lockfile_entry.all(file.blob_sha)) installed.add(row.package);
+    for (const row of lockfileOf(file.blob_sha)) installed.add(row.package);
     for (const r of literals) {
       if (r.kind !== 'csp' && !(r.kind === 'env_name' && endpoint.test(r.value))) continue;
       declared.push({ commit_sha: commitSha, source: r.kind, name: r.kind === 'csp' ? r.host ?? r.value : r.value, path: file.path, line: r.line, detail: { value: r.value, is_local: r.is_local } });
     }
-    for (const n of raw.raw_infra_node.all(file.blob_sha)) {
+    for (const n of infraOf(file.blob_sha)) {
       const image = n.image?.split('/').pop()?.split(/[:@]/)[0];
       const service = { postgres: 'PostgreSQL', postgresql: 'PostgreSQL', mysql: 'MySQL', mariadb: 'MariaDB', redis: 'Redis', mongo: 'MongoDB', rabbitmq: 'RabbitMQ', kafka: 'Kafka', elasticsearch: 'Elasticsearch', nats: 'NATS', memcached: 'Memcached' }[image];
       if (service) declared.push({ commit_sha: commitSha, source: 'infra', name: n.image, path: file.path, line: n.line, detail: { service_label: service } });

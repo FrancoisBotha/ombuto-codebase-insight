@@ -8,7 +8,8 @@
 //     plus "Metrics on this screen" from the glossary. Needs no AI provider.
 //   - Ask about this screen: the help chatbot (HELP-009, ./HelpChat.vue).
 // MetricTip "More in help" (helpStore.openAt) lands here on About, scrolled to
-// the metric. Styled like the Architecture / Diagrams inspector panels.
+// the metric; helpStore.openSection lands on a section or common question
+// (EGRS-009: the External Service Calls "Why?" link). Styled like the Architecture / Diagrams inspector panels.
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useInsightStore } from '../../stores/insightStore.js';
 import { useHelpStore } from '../../stores/helpStore.js';
@@ -41,15 +42,46 @@ function sectionHeading(id) {
   return null;
 }
 
-// Deep link: scroll to the focused metric, or to a section heading, once rendered.
+// Section deep link (helpStore.openSection, EGRS-009): scroll to the section,
+// or to the common question heading in it, and mark it (data-help-focused).
+function clearSectionFocus() {
+  for (const el of body.value?.querySelectorAll('[data-help-focused]') ?? []) {
+    el.removeAttribute('data-help-focused');
+    el.style.outline = '';
+    el.style.outlineOffset = '';
+    el.style.scrollMarginTop = '';
+  }
+}
+
+function scrollToSection(section, question) {
+  const root = body.value;
+  if (!root) return;
+  const sec = [...root.querySelectorAll('[data-help-section]')].find((el) => el.getAttribute('data-help-section') === section);
+  if (!sec) return;
+  const heading = question ? [...sec.querySelectorAll('[data-md="heading"]')].find((el) => el.textContent.trim() === question) : null;
+  const target = heading ?? sec;
+  target.setAttribute('data-help-focused', 'true');
+  if (heading) {
+    heading.style.outline = '1px solid var(--om-mint)';
+    heading.style.outlineOffset = '3px';
+    heading.style.scrollMarginTop = '8px';
+  }
+  target.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+}
+
+// Deep link: scroll to the focused metric, section or heading once rendered.
 watch(
   () => [help.focus?.key, help.sectionFocus?.key, help.tab, store.scr],
   async () => {
-    if (help.tab !== 'about') return;
-    const metricId = help.focus?.id;
-    const sectionId = help.sectionFocus?.id;
-    if (!metricId && !sectionId) return;
+    const focus = help.focus;
+    const sectionFocus = help.sectionFocus;
     await nextTick();
+    if (help.focus !== focus || help.sectionFocus !== sectionFocus) return;
+    clearSectionFocus();
+    const { id: metricId, section, question } = focus ?? {};
+    const sectionId = sectionFocus?.id;
+    if ((!metricId && !section && !sectionId) || help.tab !== 'about') return;
+    if (section) return scrollToSection(section, question);
     // Glossary ids are snake_case, safe inside the attribute selector.
     const el = metricId ? body.value?.querySelector(`[data-help-metric="${metricId}"]`) : sectionHeading(sectionId);
     el?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });

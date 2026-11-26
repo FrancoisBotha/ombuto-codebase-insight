@@ -1027,5 +1027,35 @@
     "direction": "neutral",
     "thresholds": [],
     "screens": ["security"]
+  },
+  {
+    "id": "destination",
+    "name": "Destination",
+    "short": "Where a call site sends its request: a host, \"from\" an environment variable name, or dynamic. Call sites are grouped by destination.",
+    "long": "Each network call site gets a destination by the first rule that applies: a URL or host literal on the call's line or in its arguments, a constant in the same function or module that holds one, a config key, an environment variable name (shown as \"from X\"; its value is never read), otherwise dynamic. Sites are grouped by host. Each destination carries its service label, capabilities, site count, when it runs, confidence and whether it is local (localhost or loopback).",
+    "computedFrom": ["src/worker/transform/egress.js","metric_egress_site.destination_key","metric_egress_site.destination_source","metric_egress_destination.destination_key"],
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["external"]
+  },
+  {
+    "id": "phone_home",
+    "name": "Phone home",
+    "short": "A call that sends data without the user asking: at start-up, in the background, to telemetry or update services, or with machine or user identifiers.",
+    "long": "A destination is flagged as possible phoning home when it is not an expected service and any of these holds: it runs at start-up or in the background, its capability is telemetry or update, or identity data (such as os.hostname or os.userInfo) is read in the calling function or a caller up to 2 hops away. Each flag lists its reasons. Local destinations are never flagged. Flags are computed when the screen loads, not stored, so changing the expected services updates them without re-analysis.",
+    "computedFrom": ["src/main/queries/egressQueries.js","metric_egress_destination.runs_when","metric_egress_destination.capabilities","metric_egress_destination.has_identity_reads","metric_egress_destination.is_local"],
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["external"]
+  },
+  {
+    "id": "expected_service",
+    "name": "Expected service",
+    "short": "A destination this repository is meant to call. Expected services are never flagged as phoning home.",
+    "long": "Expected services are a per-repository list of host patterns (api.github.com, *.amazonaws.com) and environment variable names, kept on this machine rather than in the repository. Add one with Mark as expected on a destination, or in the Expected external services card in Repository Settings. A matching destination moves into the Expected section and loses its phone-home flags at once, without re-analysis.",
+    "computedFrom": ["src/main/settings/egressAllowlistStore.js","src/main/queries/egressQueries.js"],
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["external"]
   }
 ]

@@ -43,7 +43,7 @@ import {
 import { createHotspotExplainer } from '../lib/explainModel.js';
 import { EGRESS_EXPLANATION_KIND, egressExplainBlock } from '../lib/egressExplainModel.js';
 import {
-  EGRESS_COLUMNS, EGRESS_TABS, EGRESS_FILTERS, LOWER_BOUND_NOTE,
+  EGRESS_COLUMNS, EGRESS_TABS, EGRESS_FILTERS, LOWER_BOUND_NOTE, LOWER_BOUND_HELP,
   destinationRow, groupDestinations, filterDestinations, filterOptions, statStrip, siteRow, identityText,
   packageRows, declaredGroups, normaliseTab, capabilityLabel, expectedEntryFor, matchingEntries,
 } from '../lib/egressModel.js';
@@ -82,7 +82,8 @@ const unavailable = computed(() => loaded.value && !stats.value);
 const strip = computed(() => statStrip(stats.value));
 const tab = computed(() => normaliseTab(S.egTab));
 const setTab = (k) => store.setState({ egTab: k });
-const openHelp = () => { help.setTab('about'); help.setOpen(true); };
+// "Why?" opens the help at its lower-bound question (EGRS-009).
+const openHelp = () => help.openSection(LOWER_BOUND_HELP.section, LOWER_BOUND_HELP.question);
 const analyse = () => (repo.repo ? repo.refresh() : store.go('welcome'));
 
 // --- destinations: filters, sections ------------------------------------------------

@@ -56,6 +56,8 @@ export const EGRESS_FILTERS = Object.freeze([
 
 export const LOWER_BOUND_NOTE =
   'This is a lower bound: URLs built at runtime, reflection, native code and calls inside dependencies are not seen. Only watching the running app is definitive.';
+/** Where the note's "Why?" link lands in this screen's help (EGRS-009): the lower-bound question. */
+export const LOWER_BOUND_HELP = Object.freeze({ section: 'Common questions', question: 'Why is this a lower bound?' });
 export const INSTALLED_UNSEEN_NOTE = 'installed; sends on initialisation; no call site found';
 
 // --- destination rows -------------------------------------------------------------
