@@ -10,9 +10,10 @@ A stat strip sums up each area. Below it, five tabs list the findings: **Duplica
 
 - The stat strip shows **Duplicated lines** (as a share of the code, with the number of clone groups), **Dead code**, **Type safety** (split by error, warning and info), **TODO / FIXME / HACK**, **Test : source files** and **Untested files**. Duplicated lines counts the lines from the first to the last matched token of every verified instance, once per path, over the physical lines of eligible files: files in a supported language that parsed and are not generated, vendored or excluded. Test files are included on both sides. Before a reanalysis with the current detector it shows a dash and "reanalysis required"; an incomplete analysis is marked "incomplete".
 - **Duplication** lists verified groups. A group needs a region of at least 50 tokens common to every copy. Comments and insignificant whitespace are ignored; identifiers, operators, keywords and literal values are compared in their source order. **Type** is how the copies match: **Exact** means equal tokens, **Structural** means the same tokens with identifiers consistently renamed, and **Changed literals** means the same structure with at least one changed literal value. **Evidence unavailable** means the stored source of a copy is missing, so the group is never shown as exact. A match kind describes the tokens, not whether the code behaves the same, and it is not a severity.
-- **Shared tokens** is the size of the region common to every copy, and groups are ranked by shared tokens × (copies − 1). Each location shows its own line span, such as "20 lines", because copies with the same tokens can span different numbers of lines. No similarity percentage is shown.
+- **Shared tokens** is the size of the region common to every copy, and groups are ranked by shared tokens × (copies − 1). Each location shows its own line span, such as "20 lines", apart from the token size.
+- **Minimum similarity to reference** (90% at first) lists only copies at least that similar to the group's **Reference**, with matching of total groups. The stat strip stays unfiltered.
 - Above the list, a summary shows how many groups are listed of the total, how many of each type, and the analysis status with its candidate, verified and skipped counters. If the list was capped at the query limit, or the analysis is incomplete (for example, a candidate or grouping budget was reached), a note says so. **How duplication is measured** repeats these definitions.
-- **Compare** opens a side-by-side view of one stored pair under the group. Pick the other copy in the selector. Both sides come from the stored source of the analysed revision, so working tree edits don't change them. The matched region is shaded, and renamed identifiers and changed literals are highlighted from the stored tokens. Each side shows its line span, and the header shows the shared tokens. The view says when highlights cover only the first tokens, when source was cut at the character cap, or when a side's source is not stored.
+- **Compare** opens a side-by-side view of one stored pair under the group. The left side is the reference; pick the instance in the selector. Both sides come from the stored source of the analysed revision, so working tree edits don't change them. The matched region is shaded, and renamed identifiers and changed literals are highlighted from the stored tokens. Each side shows its line span, and the header shows the shared tokens. The view says when highlights cover only the first tokens, when source was cut at the character cap, or when a side's source is not stored.
 - **Dead Code** lists code that is likely unused. Each row has a reason: **Unreferenced export** (no import names the export), **Unimported file** (nothing imports the file), **Unused private** (a private function nothing references) or **Used only by tests** (only test files use it). Every row is marked "likely" because static analysis can't see reflection, dynamic imports or framework entry points.
 - Confident findings come first. Rows marked **Possible dynamic use** come after them, because the code may be reached some other way. Findings used only by tests sit in their own **Used only by tests** group below the list. Click the group to open or close it.
 - The reason buttons (**All**, **Unreferenced export**, **Unimported file**, **Unused private**, **Used only by tests**) filter the list to one reason.
@@ -36,11 +37,9 @@ A stat strip sums up each area. Below it, five tabs list the findings: **Duplica
 
 The findings come from the Transform stage of the analysis. Click **Analyse** to run it. If no repository is open, the screen says **No repository is open.** and offers **Open Repository**.
 
-### Is the dead code list safe to delete?
+### Is the dead code list safe to delete, and why doesn't the count match the rows?
 
 Not without checking. The list is "likely" dead code from static analysis. Code used through reflection, dynamic imports, re-exports or framework entry points can show up here.
-
-### Why doesn't the Dead code count match the number of rows?
 
 The count and the quality score include confident findings only. Rows marked **Possible dynamic use** and rows in **Used only by tests** are listed but not counted. Code that only tests use is not used by the application, but deleting it breaks those tests: delete the code and its tests together, or keep both.
 
@@ -52,10 +51,12 @@ No. It divides the number of test files by the number of source files. It does n
 
 Age and author come from git blame. A dash means blame had no answer for that line.
 
-### Why does Duplication show "Evidence unavailable" or ask for a reanalysis?
+### How is Duplication similarity measured, and what does "Evidence unavailable" mean?
 
-Evidence unavailable means the stored source or tokens of a copy are missing, so the match can't be shown and is never treated as exact. Results from an older detector are not shown: run the analysis again to see verified groups. A list capped at the query limit or an incomplete analysis is marked, so missing groups are never hidden.
+Similarity compares a copy with its group's reference token by token in source order, over their verified common region. It is the share of aligned tokens that are identical, so a renamed identifier or a changed literal counts as a difference, and only identical regions reach 100%. Comments and whitespace don't count. With a minimum set, a group lists only the copies at least that similar to the reference, and it needs two such copies. Lower the number (0 means no filter) to see more groups, or click **Reset to 90%**. The filter covers the whole result set before the list limit, and the Compare view explains each pair's similarity.
+
+Evidence unavailable means the stored source or tokens of a copy are missing or contradict the stored match type, so the match is never treated as exact and never qualifies, even at a low minimum. The same goes for a copy with no direct evidence against the reference. Results from an older detector are not shown: run the analysis again to see verified groups. A list capped at the query limit or an incomplete analysis is marked, so missing groups are never hidden.
 
 ### Why does a tab say no findings were found?
 
-Each tab has its own empty state, such as **No duplicated code found for this commit.** It means the analysis found nothing of that kind at this commit.
+Each tab has its own empty state, such as **No duplicated code found for this commit.** It means the analysis found nothing of that kind at this commit. On **Duplication** with a minimum similarity set, the empty state names the filter instead: lower the minimum similarity to see more groups.

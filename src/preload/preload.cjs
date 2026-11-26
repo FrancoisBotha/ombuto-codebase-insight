@@ -418,7 +418,7 @@ const IPC = {
  * }} trends  Trends versus the previous snapshot (epic 14 FR-089); the shapes are documented in src/main/queries/trendQueries.js
  * @property {{
  *   stats: () => Promise<object|null>,
- *   duplication: (options?: { limit?: number }) => Promise<object|null>,
+ *   duplication: (options?: { limit?: number, minSimilarity?: number }) => Promise<object|null>,
  *   duplicationEvidence: (request: { clusterId: number, evidenceId?: number, maxTokens?: number, maxChars?: number }) => Promise<object|null>,
  *   deadCode: (options?: { limit?: number }) => Promise<object|null>,
  *   smells: (options?: { rule?: string|string[], language?: string|string[], limit?: number }) => Promise<object|null>,

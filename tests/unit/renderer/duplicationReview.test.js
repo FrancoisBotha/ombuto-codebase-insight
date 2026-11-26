@@ -165,14 +165,14 @@ describe('duplicationExplanations (AC4)', () => {
   it('explains the threshold, normalization, kinds, size, coverage and test inclusion from the definitions', () => {
     const ex = duplicationExplanations(DUPLICATION_DEFINITIONS);
     const by = Object.fromEntries(ex.map((e) => [e.k, e.text]));
-    expect(Object.keys(by)).toEqual(['Threshold', 'Normalization', 'Exact', 'Structural', 'Changed literals', 'Evidence unavailable', 'Size', 'Coverage', 'Tests', 'No similarity score']);
+    expect(Object.keys(by)).toEqual(['Threshold', 'Normalization', 'Exact', 'Structural', 'Changed literals', 'Evidence unavailable', 'Size', 'Coverage', 'Tests', 'Similarity', 'Minimum similarity', 'No overlap score']);
     expect(by.Threshold).toContain(String(DUPLICATION_DEFINITIONS.minMatchedTokens));
     expect(by.Normalization).toMatch(/comments/i);
     expect(by.Structural).toBe(DUPLICATION_DEFINITIONS.matchKinds.structural);
     expect(by.Coverage).toContain(DUPLICATION_DEFINITIONS.percentage.numerator);
     expect(by.Coverage).toContain(DUPLICATION_DEFINITIONS.percentage.denominator);
     expect(by.Tests).toMatch(/included/i);
-    expect(by['No similarity score']).toBe(DUPLICATION_DEFINITIONS.similarity);
+    expect(by['No overlap score']).toBe(DUPLICATION_DEFINITIONS.similarity);
     // No semantic-equivalence or severity claims.
     const all = ex.map((e) => e.text).join(' ');
     expect(all).not.toMatch(/\bsame behaviou?r\b|equivalent code|severity|critical|dangerous/i);

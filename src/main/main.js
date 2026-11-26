@@ -72,7 +72,7 @@ import {
   emptyCochange,
 } from './queries/moduleQueries.js';
 import { getQualityStats, getDuplication, getDeadCode, getSmells, getDocsTodos, getUntestedFiles } from './queries/qualityQueries.js';
-import { getDuplicationEvidence, normalizeEvidenceRequest, invalidateDuplicationCaches } from './queries/duplicationQueries.js';
+import { getDuplicationEvidence, normalizeEvidenceRequest, normalizeMinSimilarity, invalidateDuplicationCaches } from './queries/duplicationQueries.js';
 import { getDependencySummary, getDependencies, getDependencyAdvisories, getDependencyUsage } from './queries/dependencyQueries.js';
 import { getSecretFindings, getFileSecretLines } from './queries/secretQueries.js';
 import { getFlowReach, listFlowReach, getEntryPoints } from './queries/flowQueries.js';
@@ -604,7 +604,7 @@ function optionalFilter(value) {
 ipcMain.handle(IPC.QUALITY_STATS, () => query((db, repo) => getQualityStats(db, repo.headSha)));
 
 ipcMain.handle(IPC.QUALITY_DUPLICATION, (_e, options) =>
-  query((db, repo) => getDuplication(db, repo.headSha, { limit: optionalLimit(options?.limit) })),
+  query((db, repo) => getDuplication(db, repo.headSha, { limit: optionalLimit(options?.limit), minSimilarity: normalizeMinSimilarity(options?.minSimilarity) ?? undefined })),
 );
 
 // Bounded pair evidence from stored source at the analysed commit (DUPACC-005).

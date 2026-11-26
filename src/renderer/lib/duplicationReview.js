@@ -17,7 +17,14 @@
 //     pair's verified tokens; nothing is re-tokenized or re-compared here.
 //   - rendering is bounded: the query caps tokens and characters, and each
 //     side draws at most MAX_COMPARE_LINES lines.
-import { DUPLICATION_DEFINITIONS } from '../../shared/duplication/contract.js';
+//   - similarity (AD_HOC-001) is each copy's order-sensitive similarity to
+//     the group's displayed reference, as main measured it. Labels are floored
+//     to one decimal, so a score below a threshold never reads as the
+//     threshold; missing evidence reads "Unavailable", never 100%. The
+//     minimum-similarity filter runs in main over the full result set; the
+//     filter summary reports matching / total groups, what was hidden, and
+//     that the stat strip is unfiltered.
+import { DUPLICATION_DEFINITIONS, DEFAULT_MIN_SIMILARITY, MIN_MATCHED_TOKENS } from '../../shared/duplication/contract.js';
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const num = (v) => (isNum(v) ? v.toLocaleString('en-US') : '—');
@@ -76,10 +83,28 @@ export const evidenceKey = (revisionKey, clusterId, evidenceId) => `${revisionKe
 export const lineSpanLabel = (startLine, endLine) =>
   isNum(startLine) && isNum(endLine) && endLine >= startLine ? plural(endLine - startLine + 1, 'line') : '—';
 
+/**
+ * "93.3%": a similarity percentage floored to one decimal (never rounded up,
+ * so 89.95 reads 89.9%, below a 90% threshold); "Unavailable" without a score.
+ */
+export function similarityLabel(percent) {
+  if (!isNum(percent)) return 'Unavailable';
+  const tenths = Math.floor(percent * 10 + 1e-9) / 10;
+  return `${Number.isInteger(tenths) ? tenths : tenths.toFixed(1)}%`;
+}
+
+/** An instance's similarity cell: "Reference", its floored percentage, or "Unavailable". */
+const instanceSimilarity = (s) => (s?.status === 'reference' ? 'Reference' : s?.status === 'available' ? similarityLabel(s.percent) : 'Unavailable');
+
 /** Duplication groups → list rows with linkable instances and their pair options. */
 export function duplicationRows(dup) {
   return (dup?.clusters ?? []).map((c) => {
     const k = groupKind(c);
+    const ref = c.reference ?? null;
+    const isRef = (i) => i.referenceSimilarity?.status === 'reference' || (ref != null && i.role === 'anchor' && i.path === ref.path && i.startLine === ref.startLine);
+    const excluded = isNum(c.excludedInstanceCount) && c.excludedInstanceCount > 0 ? c.excludedInstanceCount : 0;
+    // The reference first, then the copies in the query's order.
+    const ordered = [...(c.instances ?? [])].sort((x, y) => Number(isRef(y)) - Number(isRef(x)));
     return {
       key: c.clusterId,
       clusterId: c.clusterId,
@@ -90,7 +115,12 @@ export function duplicationRows(dup) {
       duplicatedTokens: num(c.duplicatedTokens),
       copies: num(c.instanceCount),
       pairs: pairOptions(c),
-      instances: (c.instances ?? []).map((i, n) => ({
+      similarity: similarityLabel(c.minReferenceSimilarity),
+      referenceName: ref ? `${fileName(ref.path)}:${ref.startLine}–${ref.endLine}` : null,
+      excluded: excluded
+        ? `${plural(excluded, 'location')} below the threshold or without evidence ${excluded === 1 ? 'is' : 'are'} hidden.`
+        : null,
+      instances: ordered.map((i, n) => ({
         key: `${i.path}:${i.startLine}:${n}`,
         path: i.path,
         startLine: i.startLine,
@@ -99,6 +129,8 @@ export function duplicationRows(dup) {
         dir: dirName(i.path),
         span: lineSpanLabel(i.startLine, i.endLine),
         source: i.source ?? null,
+        isReference: isRef(i),
+        similarity: i.referenceSimilarity ? instanceSimilarity(i.referenceSimilarity) : null,
       })),
     };
   });
@@ -135,6 +167,45 @@ export function duplicationSummary(dup) {
   };
 }
 
+/** "90%" / "89.9%": a threshold as set (tenths). */
+const thresholdLabel = (v) => `${Number.isInteger(v) ? v : Number(v).toFixed(1)}%`;
+
+/**
+ * The minimum-similarity filter as the list explains it (AD_HOC-001):
+ * { active, counts, hidden, metricsNote, empty }. counts is "N matching of M
+ * groups at ≥ X% similarity" (or "M groups · no similarity filter"); hidden
+ * what the filter left out; metricsNote that the stat strip is unfiltered;
+ * empty the empty-state text when nothing is listed (null otherwise). Null
+ * without a DTO, an unavailable analysis or a DTO without a filter.
+ */
+export function duplicationFilterSummary(dup) {
+  const f = dup?.filter;
+  if (!dup || dup.available !== true || !f) return null;
+  const total = isNum(f.totalGroups) ? f.totalGroups : 0;
+  const matching = isNum(f.matchingGroups) ? f.matchingGroups : 0;
+  const minTokens = isNum(f.minMatchedTokens) ? f.minMatchedTokens : MIN_MATCHED_TOKENS;
+  const metricsNote = 'The stat strip (duplicated lines and clone groups) is repository-wide and unfiltered; the minimum similarity applies to this list only.';
+  const none = (dup.clusters ?? []).length === 0;
+  if (f.active !== true || !isNum(f.minSimilarity)) {
+    return { active: false, counts: `${plural(total, 'group')} · no similarity filter`, hidden: null, metricsNote, empty: none ? 'No duplicated code found for this commit.' : null };
+  }
+  const at = thresholdLabel(f.minSimilarity);
+  const x = f.excluded ?? {};
+  const parts = [];
+  if (x.belowThreshold > 0) parts.push(`${num(x.belowThreshold)} below ${at}`);
+  if (x.unavailable > 0) parts.push(`${num(x.unavailable)} with unavailable evidence`);
+  if (x.belowMinTokens > 0) parts.push(`${num(x.belowMinTokens)} under ${num(minTokens)} matched tokens`);
+  return {
+    active: true,
+    counts: `${num(matching)} matching of ${plural(total, 'group')} at ≥ ${at} similarity`,
+    hidden: parts.length ? `Hidden: ${parts.join(' · ')}` : null,
+    metricsNote,
+    empty: none
+      ? `No group has every shown copy at least ${at} similar to its reference (of ${plural(total, 'verified group')}). Groups also need at least ${num(minTokens)} matched tokens. Lower the minimum similarity to inspect more findings.`
+      : null,
+  };
+}
+
 /**
  * How the detector and the numbers are defined, from the DTO's definitions
  * (the shared contract when absent): [{ k, text }].
@@ -154,7 +225,9 @@ export function duplicationExplanations(definitions) {
     { k: 'Size', text: d.size },
     { k: 'Coverage', text: `Duplicated lines % = ${p.numerator} ÷ ${p.denominator}` },
     { k: 'Tests', text: tests ? 'Test files are included in matching and in the coverage percentage.' : 'Test files are not included.' },
-    { k: 'No similarity score', text: d.similarity },
+    { k: 'Similarity', text: d.referenceSimilarity ?? DUPLICATION_DEFINITIONS.referenceSimilarity },
+    { k: 'Minimum similarity', text: `${thresholdLabel(d.minimumSimilarity ?? DEFAULT_MIN_SIMILARITY)} by default. ${d.minimumSimilarityRule ?? DUPLICATION_DEFINITIONS.minimumSimilarityRule}` },
+    { k: 'No overlap score', text: d.similarity },
   ];
 }
 
@@ -214,6 +287,29 @@ export function sideLines(side, pairs, role, maxLines = MAX_COMPARE_LINES) {
   return { lines, hiddenLines: total - lines.length };
 }
 
+/** Why a pair's similarity is unavailable. */
+const SIMILARITY_REASONS = Object.freeze({
+  incompatible_evidence: 'The stored tokens of this pair do not agree with the stored match type (for example reordered or changed tokens), so no similarity is claimed.',
+  missing_source: 'The stored source of one side is missing for the analysed revision, so no similarity is claimed.',
+  missing_tokens: 'The stored tokens of this pair are missing, so no similarity is claimed.',
+  no_reference_evidence: 'This copy has no stored evidence against the reference, so no similarity is claimed.',
+});
+
+/** A pair's similarity as the comparison explains it: { label, text, percent }, or null without a score in the DTO. */
+function comparisonSimilarity(s) {
+  if (!s) return null;
+  if (s.status !== 'available' || !isNum(s.percent)) {
+    return { label: 'Similarity unavailable', text: SIMILARITY_REASONS[s.reason] ?? 'No similarity is claimed for this pair.', percent: null };
+  }
+  const ids = s.changed?.identifier ?? 0;
+  const lits = s.changed?.literal ?? 0;
+  return {
+    label: `${similarityLabel(s.percent)} similar`,
+    text: `${num(s.identical)} of ${num(s.compared)} aligned tokens are identical; ${num(s.compared - s.identical)} differ (${plural(ids, 'identifier')}, ${plural(lits, 'literal')}).`,
+    percent: s.percent,
+  };
+}
+
 const listed = (list, format) => {
   const items = (list?.items ?? []).map(format);
   const note = list?.capped ? `${num(list.returned ?? items.length)} of ${num(list.total)} listed.` : null;
@@ -245,7 +341,7 @@ export function comparisonView(evidence, { maxLines = MAX_COMPARE_LINES } = {}) 
     const drawn = sideLines(s, pairs, role, maxLines);
     return {
       role,
-      label: role === 'anchor' ? 'Anchor' : 'Member',
+      label: role === 'anchor' ? 'Reference' : 'Instance',
       path: s.path,
       name: fileName(s.path),
       dir: dirName(s.path),
@@ -279,6 +375,7 @@ export function comparisonView(evidence, { maxLines = MAX_COMPARE_LINES } = {}) 
     revisionNote: `Stored source of the analysed revision ${short(evidence.commitSha)}; working tree edits do not change it.`,
     sharedTokens: evidence.sharedTokens,
     sharedLabel: `${num(evidence.sharedTokens)} shared tokens`,
+    similarity: comparisonSimilarity(evidence.referenceSimilarity),
     sides: [side('anchor'), side('member')],
     identifierChanges: listed(evidence.identifierChanges, (c) => `${c.from} → ${c.to}`),
     literalChanges: listed(evidence.literalChanges, (c) => `${c.before} → ${c.after}`),

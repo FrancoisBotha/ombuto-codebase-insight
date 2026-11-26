@@ -37,7 +37,7 @@ const onSelect = (e) => emit('select', Number(e.target.value));
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
       <span style="font-size:.62rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Compare</span>
       <label v-if="row.pairs.length" style="display:flex;align-items:center;gap:6px;color:var(--om-text-muted)">
-        <span>{{ view?.state === 'ready' ? view.sides[0].name : 'Anchor' }} with</span>
+        <span>Reference {{ view?.state === 'ready' ? view.sides[0].name : row.referenceName ?? '' }} with instance</span>
         <select data-test="q-compare-select" :value="String(evidenceId ?? row.pairs[0].evidenceId)" @change="onSelect" style="font-family:var(--font-mono);font-size:.7rem;background:var(--om-card);color:var(--om-text-strong);border:1px solid var(--om-border);border-radius:4px;padding:1px 4px">
           <option v-for="p in row.pairs" :key="p.evidenceId" :value="String(p.evidenceId)">{{ p.label }}</option>
         </select>
@@ -45,6 +45,7 @@ const onSelect = (e) => emit('select', Number(e.target.value));
       <template v-if="status === 'loaded' && view?.state === 'ready'">
         <span data-test="q-compare-kind"><OmBadge kind="flag" :tone="view.tone">{{ view.kindLabel }}</OmBadge></span>
         <span data-test="q-compare-size" style="font-family:var(--font-mono);color:var(--om-text-value)">{{ view.sharedLabel }}</span>
+        <span v-if="view.similarity" data-test="q-compare-sim" style="font-family:var(--font-mono);color:var(--om-text-value)">{{ view.similarity.label }}</span>
       </template>
       <button data-test="q-compare-close" type="button" @click="emit('close')" title="Close the comparison" style="margin-left:auto;border:none;background:transparent;padding:0;font-family:inherit;font-size:.68rem;color:var(--om-text-muted);cursor:pointer"><span class="mdi mdi-close" aria-hidden="true"></span> Close</button>
     </div>
@@ -59,6 +60,7 @@ const onSelect = (e) => emit('select', Number(e.target.value));
 
     <template v-else>
       <div data-test="q-compare-explain" style="color:var(--om-text-muted);line-height:1.45">{{ view.explanation }}</div>
+      <div v-if="view.similarity" data-test="q-compare-sim-text" style="color:var(--om-text-muted);line-height:1.45"><span style="font-weight:600;color:var(--om-text-value)">{{ view.similarity.label }}:</span> {{ view.similarity.text }}</div>
       <div data-test="q-compare-revision" style="font-size:.64rem;color:var(--om-text-muted)"><span class="mdi mdi-source-commit" aria-hidden="true"></span> {{ view.revisionNote }}</div>
       <div v-if="view.tokens.note" data-test="q-compare-notes" style="font-size:.66rem;color:var(--om-text-muted)">{{ view.tokens.note }}</div>
       <div v-if="view.identifierChanges.items.length || view.literalChanges.items.length" data-test="q-compare-changes" style="display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.66rem;color:var(--om-text-muted)">

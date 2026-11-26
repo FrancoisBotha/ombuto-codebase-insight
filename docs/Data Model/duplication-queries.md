@@ -21,12 +21,74 @@ every DTO. No schema change: the queries read the schema-41 tables.
   instance's stored source is present. Otherwise `kind` is `unavailable` and
   `evidenceStatus` is `unavailable`, with `missingSourceCount`. A group with
   all sources missing is never exact. The Dice token-overlap score
-  (`tokenSimilarity`) and `codeTokens` were removed; no similarity is reported.
+  (`tokenSimilarity`) and `codeTokens` were removed. The only similarity is
+  the reference similarity below (AD_HOC-001), never a bag-of-tokens score.
 - Ranking: `duplicatedTokens = sharedTokens × (instances − 1)` descending, then
   shared tokens, instance count and `cluster_id`. `rank` is the 1-based
   position.
 - Instances carry `role` (anchor/member), `evidenceId`, `matchKind`, `blobSha`,
-  token, offset and line spans and `source`.
+  token, offset and line spans, `source` and `referenceSimilarity`.
+
+## Reference similarity and the minimum-similarity filter (AD_HOC-001)
+
+- **Reference.** A group's displayed `reference` is the anchor of its first
+  evidence row (the grouping's anchor), else its first instance in path/token
+  order. The reference's `referenceSimilarity` is
+  `{ status: 'reference', percent: 100 }`, or `unavailable` (`missing_source`)
+  when its stored source is missing.
+- **Measure.** Each other instance is compared with the reference using only
+  its own `metric_duplication_evidence` row against that reference. The
+  stored `raw_duplication_token` rows of both sides over the common region
+  (`shared_tokens` from `anchor_start` / `member_start`) are compared position
+  by position: `identical` = positions with the same kind and the same text,
+  `compared` = `shared_tokens`, `percent = identical × 100 ÷ compared`
+  (unrounded), and `changed` counts differing identifiers and literals. Tokens
+  are stored after grammar-aware removal of comments and insignificant
+  whitespace, so those never count. Identifiers, operators, keywords and
+  literal spelling all count, so only identical regions reach 100%.
+- **Unavailable, never 100%.** `status: 'unavailable'` with a `reason`:
+  `no_reference_evidence` (no evidence row against the reference, such as an
+  A-B / B-C overlap chain), `missing_source` (either blob's content is not
+  stored), `missing_tokens` (the stored tokens do not cover the region) or
+  `incompatible_evidence` (the stored tokens do not give the stored match
+  kind under `classifyTokens`, such as a claimed Exact with a changed literal
+  or reordered or misaligned tokens). Incompatible evidence also makes the
+  group's `kind` `unavailable`. A missing-token similarity leaves the stored
+  kind alone.
+- `minReferenceSimilarity` is the lowest copy similarity, or null when the
+  reference or any copy is unavailable.
+- **Filter.** `getDuplication(db, sha, { minSimilarity })` takes a percentage
+  rounded to tenths (`normalizeMinSimilarity`). Absent, 0 or invalid means no
+  filter, and values are capped at 100. The filter runs over the full scored
+  set of the commit before `limit`:
+  - groups under `MIN_MATCHED_TOKENS` (50) shared tokens are omitted
+    (`excluded.belowMinTokens`);
+  - a copy qualifies when its similarity is available and
+    `identical × 1000 ≥ tenths(minSimilarity) × compared` (unrounded,
+    inclusive);
+  - a group needs an available reference and at least one qualifying copy.
+    Otherwise it counts as `excluded.belowThreshold` (some copy had a score)
+    or `excluded.unavailable`;
+  - kept groups list only the reference and the qualifying copies
+    (`excludedInstanceCount` counts the rest). `kind` is the weakest stored
+    kind of the shown copies. `duplicatedTokens` and `instanceCount` are
+    recomputed, and the groups are ranked again with the same keys;
+  - `total`, `returned` and `capped` describe the filtered list.
+- `filter` is in every groups DTO:
+  `{ minSimilarity, active, minMatchedTokens, matchingGroups, totalGroups, excluded }`.
+  `totalGroups` is every stored group of the analysis. Coverage, the stat
+  strip, reports and history stay unfiltered.
+- **Calibration.** `tests/unit/main/queries/duplicationSimilarity.pipeline.test.js`
+  runs the production parser and Transform stage on representative fixtures.
+  Tiny repeated boilerplate (imports, one-line getters, flags) repeated over
+  five files never forms a group. A copied function with two changed literals
+  qualifies at 90% as Changed literals, below 100%.
+- Pair evidence (`getDuplicationEvidence`) carries the same
+  `referenceSimilarity` for its pair over the whole region (not the capped
+  token list).
+- Cost: the scored set is computed once per commit and connection (cached
+  as below). It costs two indexed range reads of `raw_duplication_token` per
+  copy, and every threshold and limit is served from it.
 
 ## Coverage (`getDuplicationCoverage`, the stat strip)
 

@@ -24,6 +24,20 @@
 //     token), unioned once per path, over the physical lines of the eligible
 //     files. Both sides use the detection eligibility policy
 //     (src/shared/duplication/eligibility.js); tests are included.
+//   - Reference similarity (AD_HOC-001): every instance is scored against
+//     the group's displayed reference (the anchor of its evidence) from its
+//     own stored evidence row, by order-sensitive comparison of the stored
+//     tokens of the common region (DUPLICATION_DEFINITIONS.referenceSimilarity,
+//     contract.js referenceSimilarity). No evidence row against the reference
+//     (an overlap chain), missing source or tokens, or tokens that contradict
+//     the stored match kind are `unavailable` and never qualify.
+//   - `minSimilarity` (percent, tenths; absent or 0 = no filter) filters the
+//     full scored set before the limit: only copies meeting it (unrounded,
+//     inclusive) are shown, groups below MIN_MATCHED_TOKENS, without an
+//     available reference or with fewer than two qualifying copies are
+//     omitted, and the kept groups rank again by their shown copies. `filter`
+//     reports matching / total groups and what was left out. Coverage and the
+//     stat strip stay unfiltered.
 //   - Pair evidence comes from the stored blobs of the analysed commit (by
 //     blob SHA), never the working tree, and is bounded by maxTokens/maxChars.
 //
@@ -35,8 +49,12 @@
 import {
   DUPLICATION_VERSION,
   DUPLICATION_DEFINITIONS,
+  MIN_MATCHED_TOKENS,
   groupMatchKind,
+  meetsMinSimilarity,
+  normalizeMinSimilarity,
   queryEnvelope,
+  referenceSimilarity,
 } from '../../shared/duplication/contract.js';
 import { computeDuplicationCoverage, duplicationAnalysisOf, isCurrentAnalysis, verifiedSpan } from '../../shared/duplication/coverage.js';
 import { DEFAULT_QUALITY_LIMIT, MAX_QUALITY_LIMIT, clampLimit } from './qualityLimits.js';
@@ -143,53 +161,137 @@ const isCurrent = isCurrentAnalysis;
  */
 export function getDuplication(db, commitSha, options = {}) {
   const limit = clampLimit(options.limit);
+  const minSimilarity = normalizeMinSimilarity(options.minSimilarity);
   const state = stateOf(db);
-  return cached(state, `groups|${commitSha}|${limit}`, () => computeGroups(db, state, commitSha, limit));
+  return cached(state, `groups|${commitSha}|${limit}|${minSimilarity}`, () => {
+    const analysis = analysisOf(db, commitSha);
+    const all = isCurrent(analysis) ? cached(state, `scored|${commitSha}`, () => scoreGroups(db, state, commitSha)) : [];
+    const { clusters, total, filter } = minSimilarity === null ? unfiltered(all, limit) : filtered(all, minSimilarity, limit);
+    const envelope = queryEnvelope(analysis, total, clusters);
+    return {
+      commitSha,
+      ...envelope,
+      status: envelope.available ? analysis.status : null,
+      limit,
+      maxLimit: MAX_QUALITY_LIMIT,
+      filter: { ...filter, totalGroups: envelope.available ? all.length : 0, matchingGroups: envelope.available ? filter.matchingGroups : 0 },
+      definitions: DUPLICATION_DEFINITIONS,
+    };
+  });
 }
 
-function computeGroups(db, state, commitSha, limit) {
-  const analysis = analysisOf(db, commitSha);
-  let total = 0;
-  let clusters = [];
-  if (isCurrent(analysis)) {
-    total = db
-      .prepare('SELECT COUNT(*) AS n FROM metric_duplication_cluster WHERE commit_sha = ? AND algorithm_version = ?')
-      .get(commitSha, DUPLICATION_VERSION).n;
-    const rows = db
-      .prepare(
-        `SELECT cluster_id, shared_tokens, line_count, instance_count FROM metric_duplication_cluster
-         WHERE commit_sha = ? AND algorithm_version = ?
-         ORDER BY shared_tokens * (instance_count - 1) DESC, shared_tokens DESC, instance_count DESC, cluster_id
-         LIMIT ?`,
-      )
-      .all(commitSha, DUPLICATION_VERSION, limit);
-    const instancesOf = db.prepare(
-      `SELECT i.path, i.start_line, i.end_line, i.start_token, i.end_token, i.start_offset, i.end_offset, e.blob_sha AS tree_blob
-       FROM metric_duplication_instance i
-       LEFT JOIN raw_tree_entry e ON e.commit_sha = i.commit_sha AND e.path = i.path
-       WHERE i.commit_sha = ? AND i.cluster_id = ?
-       ORDER BY i.path, i.start_token, i.start_line`,
-    );
-    const evidenceOf = db.prepare(
-      `SELECT evidence_id, anchor_path, member_path, anchor_blob, member_blob, anchor_start, member_start, match_kind
-       FROM metric_duplication_evidence
-       WHERE commit_sha = ? AND cluster_id = ? AND algorithm_version = ?
-       ORDER BY evidence_id`,
-    );
-    clusters = rows.map((c, k) => group(db, state, c, k + 1, instancesOf.all(commitSha, c.cluster_id), evidenceOf.all(commitSha, c.cluster_id, DUPLICATION_VERSION)));
-  }
-  const envelope = queryEnvelope(analysis, total, clusters);
+const RANK = (x, y) =>
+  y.duplicatedTokens - x.duplicatedTokens || y.sharedTokens - x.sharedTokens || y.instanceCount - x.instanceCount || x.clusterId - y.clusterId;
+
+/** No similarity filter: every stored group in the stored ranking, as before AD_HOC-001. */
+function unfiltered(all, limit) {
+  const clusters = all.slice(0, limit).map((g, k) => ({ ...g, rank: k + 1 }));
   return {
-    commitSha,
-    ...envelope,
-    status: envelope.available ? analysis.status : null,
-    limit,
-    maxLimit: MAX_QUALITY_LIMIT,
-    definitions: DUPLICATION_DEFINITIONS,
+    clusters,
+    total: all.length,
+    filter: { minSimilarity: null, active: false, minMatchedTokens: MIN_MATCHED_TOKENS, matchingGroups: all.length, excluded: { belowThreshold: 0, unavailable: 0, belowMinTokens: 0 } },
   };
 }
 
-function group(db, state, c, rank, rows, evidence) {
+/**
+ * The minimum-similarity filter over the full scored set, before the limit:
+ * each group keeps its reference and the copies whose own similarity to it
+ * meets the threshold (unrounded, inclusive); a group needs the minimum
+ * matched-token size, an available reference and two qualifying copies.
+ * Kept groups are ranked again by their shown copies.
+ */
+function filtered(all, minSimilarity, limit) {
+  const excluded = { belowThreshold: 0, unavailable: 0, belowMinTokens: 0 };
+  const kept = [];
+  for (const g of all) {
+    if (g.sharedTokens < MIN_MATCHED_TOKENS) {
+      excluded.belowMinTokens++;
+      continue;
+    }
+    const ref = g.instances.find((i) => i.referenceSimilarity.status === 'reference');
+    const copies = g.instances.filter((i) => i !== ref);
+    const qualifying = ref
+      ? copies.filter((i) => i.referenceSimilarity.status === 'available' && meetsMinSimilarity(i.referenceSimilarity.identical, i.referenceSimilarity.compared, minSimilarity))
+      : [];
+    if (!qualifying.length) {
+      if (ref && copies.some((i) => i.referenceSimilarity.status === 'available')) excluded.belowThreshold++;
+      else excluded.unavailable++;
+      continue;
+    }
+    const shown = new Set([ref, ...qualifying]);
+    const instances = g.instances.filter((i) => shown.has(i));
+    const kind = groupMatchKind(qualifying.map((i) => i.matchKind));
+    kept.push({
+      ...g,
+      kind: kind.kind,
+      verifiedMatchKind: kind.verifiedMatchKind,
+      evidenceStatus: kind.evidenceStatus,
+      missingSourceCount: 0,
+      duplicatedTokens: g.sharedTokens * qualifying.length,
+      instanceCount: instances.length,
+      excludedInstanceCount: g.instances.length - instances.length,
+      minReferenceSimilarity: Math.min(...qualifying.map((i) => i.referenceSimilarity.percent)),
+      instances,
+    });
+  }
+  kept.sort(RANK);
+  return {
+    clusters: kept.slice(0, limit).map((g, k) => ({ ...g, rank: k + 1 })),
+    total: kept.length,
+    filter: { minSimilarity, active: true, minMatchedTokens: MIN_MATCHED_TOKENS, matchingGroups: kept.length, excluded },
+  };
+}
+
+/** Every stored group of the commit in the stored ranking, each instance scored against the displayed reference. */
+function scoreGroups(db, state, commitSha) {
+  const rows = db
+    .prepare(
+      `SELECT cluster_id, shared_tokens, line_count, instance_count FROM metric_duplication_cluster
+       WHERE commit_sha = ? AND algorithm_version = ?
+       ORDER BY shared_tokens * (instance_count - 1) DESC, shared_tokens DESC, instance_count DESC, cluster_id`,
+    )
+    .all(commitSha, DUPLICATION_VERSION);
+  const instancesOf = db.prepare(
+    `SELECT i.path, i.start_line, i.end_line, i.start_token, i.end_token, i.start_offset, i.end_offset, e.blob_sha AS tree_blob
+     FROM metric_duplication_instance i
+     LEFT JOIN raw_tree_entry e ON e.commit_sha = i.commit_sha AND e.path = i.path
+     WHERE i.commit_sha = ? AND i.cluster_id = ?
+     ORDER BY i.path, i.start_token, i.start_line`,
+  );
+  const evidenceOf = db.prepare(
+    `SELECT evidence_id, anchor_path, member_path, anchor_blob, member_blob, anchor_start, member_start, match_kind
+     FROM metric_duplication_evidence
+     WHERE commit_sha = ? AND cluster_id = ? AND algorithm_version = ?
+     ORDER BY evidence_id`,
+  );
+  const tokensOf = tokenReader(db);
+  return rows.map((c, k) => group(db, state, c, k + 1, instancesOf.all(commitSha, c.cluster_id), evidenceOf.all(commitSha, c.cluster_id, DUPLICATION_VERSION), tokensOf));
+}
+
+/** (blobSha, start, count) → the stored tokens [start, start + count) of a blob, in order. */
+function tokenReader(db) {
+  const stmt = db.prepare(
+    `SELECT kind, text FROM raw_duplication_token
+     WHERE blob_sha = ? AND algorithm_version = ? AND token_index >= ? AND token_index < ?
+     ORDER BY token_index`,
+  );
+  return (blobSha, start, count) => (blobSha == null || !Number.isInteger(start) ? [] : stmt.all(blobSha, DUPLICATION_VERSION, start, start + count));
+}
+
+/**
+ * A copy's similarity to the displayed reference (AD_HOC-001), from its own
+ * stored evidence row against that reference only: unavailable without such a
+ * row (an overlap chain), without stored source on either side, without the
+ * stored tokens or when they disagree with the stored match kind.
+ */
+function similarityToReference(e, reference, refSource, memberSource, compared, tokensOf) {
+  const none = (reason) => ({ status: 'unavailable', reason, identical: null, compared, percent: null });
+  if (!e || !reference || e.anchor_path !== reference.path || e.anchor_start !== reference.startToken) return none('no_reference_evidence');
+  if (refSource !== 'available' || memberSource !== 'available') return none('missing_source');
+  return referenceSimilarity(tokensOf(e.anchor_blob, e.anchor_start, compared), tokensOf(e.member_blob, e.member_start, compared), e.match_kind, compared);
+}
+
+function group(db, state, c, rank, rows, evidence, tokensOf) {
   const at = (p, token) => `${p}\u0000${token}`;
   const anchors = new Map(evidence.map((e) => [at(e.anchor_path, e.anchor_start), e]));
   const members = new Map(evidence.map((e) => [at(e.member_path, e.member_start), e]));
@@ -218,9 +320,34 @@ function group(db, state, c, rank, rows, evidence) {
       endOffset: r.end_offset,
       tokenCount: verifiedSpan(r) ? r.end_token - r.start_token : 0,
       source,
+      evidence: member ?? null,
     };
   });
-  const { verifiedMatchKind, evidenceStatus } = groupMatchKind(evidence.map((e) => e.match_kind), { unmatched, missingSourceCount });
+  // The displayed reference: the anchor of the group's first evidence row (the
+  // grouping's anchor), else the first instance in path / token order.
+  const first = evidence[0];
+  const reference = (first && instances.find((i) => i.path === first.anchor_path && i.startToken === first.anchor_start)) ?? instances[0] ?? null;
+  let incompatible = 0;
+  for (const i of instances) {
+    const e = i.evidence;
+    delete i.evidence;
+    if (i === reference) {
+      i.referenceSimilarity = i.source === 'available'
+        ? { status: 'reference', identical: c.shared_tokens, compared: c.shared_tokens, percent: 100 }
+        : { status: 'unavailable', reason: 'missing_source', identical: null, compared: c.shared_tokens, percent: null };
+      continue;
+    }
+    i.referenceSimilarity = similarityToReference(e, reference, reference.source, i.source, c.shared_tokens, tokensOf);
+    if (i.referenceSimilarity.reason === 'incompatible_evidence') incompatible++;
+  }
+  const copies = instances.filter((i) => i !== reference);
+  const minReferenceSimilarity = reference?.referenceSimilarity.status === 'reference' && copies.length && copies.every((i) => i.referenceSimilarity.status === 'available')
+    ? Math.min(...copies.map((i) => i.referenceSimilarity.percent))
+    : null;
+  const { verifiedMatchKind, evidenceStatus: stored } = groupMatchKind(evidence.map((e) => e.match_kind), { unmatched, missingSourceCount });
+  // Stored tokens that contradict the stored match kind are unavailable evidence, never Exact.
+  // (Tokens that are merely not stored leave the verified kind; their similarity is unavailable.)
+  const evidenceStatus = incompatible ? 'unavailable' : stored;
   return {
     clusterId: c.cluster_id,
     rank,
@@ -228,6 +355,9 @@ function group(db, state, c, rank, rows, evidence) {
     verifiedMatchKind,
     evidenceStatus,
     missingSourceCount,
+    reference: reference ? { path: reference.path, startLine: reference.startLine, endLine: reference.endLine, startToken: reference.startToken } : null,
+    minReferenceSimilarity,
+    excludedInstanceCount: 0,
     sharedTokens: c.shared_tokens,
     tokenCount: c.shared_tokens,
     duplicatedTokens: c.shared_tokens * Math.max(0, c.instance_count - 1),
@@ -373,14 +503,21 @@ function computeEvidence(db, state, commitSha, req) {
     return { total: list.length, returned: Math.min(list.length, req.maxTokens), capped: list.length > req.maxTokens, items: list.slice(0, req.maxTokens) };
   };
   const bothSources = a.span.source === 'available' && m.span.source === 'available';
+  // The pair's similarity, as the list measures it (AD_HOC-001): over the whole region, not the capped token list.
+  const readAll = tokenReader(db);
+  // Stored source of both blobs is required (as in the list); the drawn window may still be unavailable.
+  const similarity = hasSource(db, state, e.anchor_blob) && hasSource(db, state, e.member_blob)
+    ? referenceSimilarity(readAll(e.anchor_blob, e.anchor_start, e.shared_tokens), readAll(e.member_blob, e.member_start, e.shared_tokens), e.match_kind, e.shared_tokens)
+    : { status: 'unavailable', reason: 'missing_source', identical: null, compared: e.shared_tokens, percent: null };
   return {
     ...head,
     found: true,
     evidenceId: e.evidence_id,
     matchKind: e.match_kind,
-    kind: bothSources ? e.match_kind : 'unavailable',
-    definition: DUPLICATION_DEFINITIONS.matchKinds[bothSources ? e.match_kind : 'unavailable'],
+    kind: bothSources && similarity.reason !== 'incompatible_evidence' ? e.match_kind : 'unavailable',
+    definition: DUPLICATION_DEFINITIONS.matchKinds[bothSources && similarity.reason !== 'incompatible_evidence' ? e.match_kind : 'unavailable'],
     sharedTokens: e.shared_tokens,
+    referenceSimilarity: similarity,
     anchor: a.span,
     member: m.span,
     identifierChanges: listed(renames),
@@ -428,4 +565,4 @@ function sourceWindow(content, span, maxChars) {
   };
 }
 
-export { DEFAULT_QUALITY_LIMIT, MAX_QUALITY_LIMIT };
+export { DEFAULT_QUALITY_LIMIT, MAX_QUALITY_LIMIT, normalizeMinSimilarity };

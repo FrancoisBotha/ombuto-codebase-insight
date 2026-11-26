@@ -2,6 +2,8 @@ import { isGeneratedPath } from '../files/fileHeuristics.js';
 
 export const DUPLICATION_VERSION = 'duplication-v1';
 export const MIN_MATCHED_TOKENS = 50;
+/** The Duplication list's initial minimum similarity to the reference, in percent (AD_HOC-001). */
+export const DEFAULT_MIN_SIMILARITY = 90;
 export const LANGUAGES = Object.freeze(['javascript', 'typescript', 'tsx', 'python', 'java', 'csharp', 'go', 'rust', 'ruby']);
 
 // Tests participate. Exclusions are resolved by the caller before extraction.
@@ -89,8 +91,55 @@ export const DUPLICATION_DEFINITIONS = Object.freeze({
     denominator: 'Physical lines of every eligible file (the eligibility policy detection uses). A blob shared by several paths counts once per path.',
     includesTests: true,
   }),
-  similarity: 'No token-overlap percentage is reported; match kinds come only from verified ordered-token evidence.',
+  similarity: 'No token-overlap percentage (bag-of-tokens) is reported or used; match kinds and similarity come only from verified ordered-token evidence.',
+  referenceSimilarity: 'Each copy is compared with the group\'s displayed reference over their verified common region, token by token in source order (comments and insignificant whitespace are ignored). Similarity = aligned tokens with the same kind and the same text (identifier, operator, keyword or literal) ÷ shared tokens. A renamed identifier or a changed literal counts as a difference, so only identical regions reach 100%. The stored tokens must agree with the stored match type; reordered code, missing source or missing tokens make the similarity unavailable, and unavailable never qualifies.',
+  minimumSimilarity: DEFAULT_MIN_SIMILARITY,
+  minimumSimilarityRule: 'With a minimum similarity, a group shows only the copies whose unrounded similarity to the reference is at least the minimum (inclusive), and only groups with at least two qualifying copies (the reference and one more) and at least the minimum matched-token size. Copies linked to the reference only through other copies never qualify. Lower the minimum to see more; nothing is discarded.',
 });
+
+/** Rounds a threshold (percent) to tenths; null when absent, not a number or not above 0 (no filter); at most 100. */
+export function normalizeMinSimilarity(value) {
+  if (value === undefined || value === null || value === '') return null;
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  return Math.min(100, Math.round(n * 10) / 10);
+}
+
+/**
+ * Whether `identical` of `compared` tokens is at least `minSimilarity` percent,
+ * on the unrounded fraction (integer arithmetic: identical × 1000 ≥ tenths × compared).
+ */
+export function meetsMinSimilarity(identical, compared, minSimilarity) {
+  if (!Number.isInteger(identical) || !Number.isInteger(compared) || compared <= 0) return false;
+  return identical * 1000 >= Math.round(minSimilarity * 10) * compared;
+}
+
+/**
+ * Order-sensitive similarity of one copy to its reference (AD_HOC-001): the
+ * reference's tokens `a` and the copy's tokens `b` over their common region,
+ * compared position by position. The stored match kind must be what the
+ * stored tokens give (classifyTokens), otherwise the evidence is incompatible
+ * (a claimed Exact with a changed literal, reordered or misaligned tokens).
+ * @returns {{status: 'available', identical: number, compared: number, percent: number, changed: {identifier: number, literal: number}}
+ *   | {status: 'unavailable', reason: string, identical: null, compared: number|null, percent: null}}
+ */
+export function referenceSimilarity(a, b, storedKind, compared) {
+  const none = (reason) => ({ status: 'unavailable', reason, identical: null, compared: compared ?? null, percent: null });
+  if (!Array.isArray(a) || !Array.isArray(b) || !Number.isInteger(compared) || compared <= 0 || a.length !== compared || b.length !== compared) {
+    return none('missing_tokens');
+  }
+  const kind = classifyTokens(a, b);
+  if (kind === 'unavailable') return none('missing_tokens');
+  if (kind !== storedKind) return none('incompatible_evidence');
+  let identical = 0;
+  const changed = { identifier: 0, literal: 0 };
+  for (let i = 0; i < compared; i++) {
+    if (a[i].text === b[i].text) identical++;
+    else if (a[i].kind === 'identifier') changed.identifier++;
+    else changed.literal++;
+  }
+  return { status: 'available', identical, compared, percent: (identical * 100) / compared, changed };
+}
 
 /** Query DTO: result caps do not imply a detector budget was exhausted. */
 export function queryEnvelope(analysis, total, clusters) {

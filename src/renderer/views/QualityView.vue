@@ -33,6 +33,13 @@
 // stored source of the analysed revision, bounded by the query caps) and
 // kept per revision key, so picking a pair again fetches nothing and nothing
 // is retokenized. The list and the other tabs load exactly as before.
+// Minimum similarity (AD_HOC-001): a visible threshold control (90% at first,
+// "Reset to 90%" after a change, 0 for every stored group). main filters the
+// full result set by each copy's similarity to the group's reference before
+// the row limit, so a change re-queries the Duplication tab only. The list
+// shows matching / total groups, what the filter hid, that the stat strip is
+// unfiltered, each group's lowest shown similarity, each location's
+// similarity (the reference labelled), and an empty state naming the filter.
 // Kept results (CQPERF-003, FR-158): the last stats and tab rows live in the
 // quality store keyed by repo + head SHA + finishing run, so a revisit with the
 // same key draws at once and fetches nothing; with a new key the kept figures
@@ -50,7 +57,8 @@ import {
   ROW_CAP, rowCap,
 } from '../lib/qualityModel.js';
 import { testMapEntryScope } from '../lib/stateTestApiModel.js';
-import { duplicationSummary, duplicationExplanations, comparisonView, evidenceKey } from '../lib/duplicationReview.js';
+import { duplicationSummary, duplicationExplanations, duplicationFilterSummary, comparisonView, evidenceKey } from '../lib/duplicationReview.js';
+import { DEFAULT_MIN_SIMILARITY } from '../../shared/duplication/contract.js';
 import DuplicationCompare from '../components/quality/DuplicationCompare.vue';
 import OmBadge from '../components/ds/OmBadge.vue';
 import MetricTip from '../components/ds/MetricTip.vue';
@@ -61,9 +69,21 @@ const S = store.state;
 
 // --- data ----------------------------------------------------------------------
 
+const kept = useQualityStore();
+
+// Minimum similarity of the Duplication list (AD_HOC-001): 90% at first, or
+// the threshold the kept rows were fetched with (so they always agree). main
+// filters the full result set with it before the row limit; 0 shows every
+// stored group. Changing it re-queries the Duplication tab only.
+const keptMin = kept.tabs.dup?.data?.filter;
+const minSim = reactive({
+  value: keptMin ? (keptMin.active ? keptMin.minSimilarity : 0) : DEFAULT_MIN_SIMILARITY,
+  pending: false,
+});
+
 /** Tab key → its quality:* query. Order is the background loading order. */
 const TAB_FETCH = {
-  dup: fetchDuplication, dead: fetchDeadCode, types: fetchSmells, docs: fetchDocsTodos, tests: fetchUntestedFiles,
+  dup: () => fetchDuplication({ minSimilarity: minSim.value }), dead: fetchDeadCode, types: fetchSmells, docs: fetchDocsTodos, tests: fetchUntestedFiles,
 };
 const TAB_KEYS = Object.keys(TAB_FETCH);
 
@@ -73,7 +93,6 @@ const TAB_KEYS = Object.keys(TAB_FETCH);
 // an older key of the same repo stays on screen, with "Updating…" in the
 // header, until its fresh answer replaces it. Answers for a key that is no
 // longer current are discarded (the store refuses them, and so does `seq`).
-const kept = useQualityStore();
 const key = computed(() => qualityKey(repo));
 const stats = computed(() => kept.stats?.data ?? null);
 const loaded = computed(() => kept.stats !== null);
@@ -83,12 +102,16 @@ const tabData = computed(() =>
 );
 let seq = 0;
 
-/** Issue tab `k`'s query for key `K` unless it is fresh, failed (without `retry`) or in flight. */
-function loadTab(k, K, retry = false) {
+/**
+ * Issue tab `k`'s query for key `K` unless it is fresh, failed (without `retry`) or in flight.
+ * `force` re-queries a fresh tab (the Duplication threshold changed).
+ */
+function loadTab(k, K, retry = false, force = false) {
   if (K !== key.value) return Promise.resolve();
   const slot = kept.tabs[k];
-  if (slot?.key === K && (slot.status === 'loaded' || (slot.status === 'error' && !retry))) return Promise.resolve();
-  const id = `${K}|${k}`;
+  if (!force && slot?.key === K && (slot.status === 'loaded' || (slot.status === 'error' && !retry))) return Promise.resolve();
+  const threshold = k === 'dup' ? minSim.value : null;
+  const id = k === 'dup' ? `${K}|${k}|${threshold}` : `${K}|${k}`;
   if (kept.inflight.has(id)) return kept.inflight.get(id);
   // Keep the previous rows of the same repository on screen until the new ones arrive.
   if (!slot?.data) kept.putTab(K, k, { status: 'loading', data: null });
@@ -101,6 +124,9 @@ function loadTab(k, K, retry = false) {
     }
     kept.inflight.delete(id);
     if (K !== key.value) return;
+    // An answer for a threshold no longer selected is dropped; the newer query replaces it.
+    if (k === 'dup' && threshold !== minSim.value) return;
+    if (k === 'dup') minSim.pending = false;
     kept.putTab(K, k, data ? { status: 'loaded', data } : { status: 'error', data: null });
   })();
   kept.inflight.set(id, p);
@@ -220,6 +246,23 @@ const untested = computed(() => untestedRows(res.value?.untested));
 const tiles = computed(() => testTiles(stats.value));
 const dupInfo = computed(() => duplicationSummary(res.value?.dup));
 const dupExplain = computed(() => duplicationExplanations(res.value?.dup?.definitions));
+const dupFilter = computed(() => duplicationFilterSummary(res.value?.dup));
+
+/** Set the Duplication list's minimum similarity (0–100, tenths) and re-query that tab. */
+function setMinSim(value) {
+  const n = Number(value);
+  const v = Number.isFinite(n) ? Math.min(100, Math.max(0, Math.round(n * 10) / 10)) : DEFAULT_MIN_SIMILARITY;
+  if (v === minSim.value && tabData.value.dup?.data) return;
+  minSim.value = v;
+  if (!state.value.loaded) return;
+  minSim.pending = true;
+  loadTab('dup', key.value, true, true);
+}
+const onMinSim = (e) => {
+  setMinSim(e.target.value);
+  e.target.value = String(minSim.value); // show the clamped value even when it did not change
+};
+const resetMinSim = () => setMinSim(DEFAULT_MIN_SIMILARITY);
 
 // --- row caps --------------------------------------------------------------------
 
@@ -407,6 +450,12 @@ const CLONE_GRID = 'display:grid;grid-template-columns:112px minmax(0,2fr) 64px 
     <!-- Duplication -->
     <div v-if="QT === 'dup'" style="flex-shrink:0;background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;overflow:hidden">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px 8px;flex-wrap:wrap"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)" data-test="q-section"><MetricTip metric="duplicated_lines">Clone Groups · verified token matches</MetricTip></span><span v-if="dupInfo?.available" data-test="q-dup-summary" style="font-size:.64rem;color:var(--om-text-muted)">{{ dupInfo.counts }} · {{ dupInfo.kinds }} · {{ dupInfo.analysis }}</span></div>
+      <div v-if="dupInfo?.available" style="display:flex;align-items:center;gap:6px 12px;padding:0 16px 8px;flex-wrap:wrap;font-size:.66rem;color:var(--om-text-muted)">
+        <label style="display:flex;align-items:center;gap:6px;color:var(--om-text-value)"><span>Minimum similarity to reference</span><input data-test="q-dup-min" type="number" min="0" max="100" step="1" :value="minSim.value" @change="onMinSim" aria-describedby="q-dup-filter" style="width:56px;font-family:var(--font-mono);font-size:.7rem;background:var(--om-card);color:var(--om-text-strong);border:1px solid var(--om-border);border-radius:4px;padding:1px 4px"><span>%</span></label>
+        <button v-if="minSim.value !== DEFAULT_MIN_SIMILARITY" data-test="q-dup-min-reset" type="button" @click="resetMinSim" style="border:none;background:transparent;padding:0;font-family:inherit;font-size:.66rem;color:var(--om-mint);cursor:pointer">Reset to {{ DEFAULT_MIN_SIMILARITY }}%</button>
+        <span v-if="minSim.pending" data-test="q-dup-min-pending" role="status" style="display:flex;align-items:center;gap:4px"><span class="mdi mdi-loading mdi-spin" aria-hidden="true" style="color:var(--om-teal)"></span>Filtering…</span>
+        <span v-if="dupFilter" id="q-dup-filter" data-test="q-dup-filter" style="display:flex;flex-direction:column;gap:1px"><span style="color:var(--om-text-value)">{{ dupFilter.counts }}<template v-if="dupFilter.hidden"> · {{ dupFilter.hidden }}</template></span><span>{{ dupFilter.metricsNote }}</span></span>
+      </div>
       <div v-if="dupInfo?.cap" data-test="q-dup-cap" style="padding:0 16px 6px;font-size:.64rem;color:var(--om-text-muted)">{{ dupInfo.cap }}</div>
       <div v-if="dupInfo?.incomplete" data-test="q-dup-incomplete" role="status" style="margin:0 16px 8px;padding:6px 10px;border:1px solid var(--om-border);border-radius:6px;background:var(--om-inset);font-size:.68rem;color:var(--om-text-value);display:flex;gap:6px;align-items:flex-start"><span class="mdi mdi-information-outline" aria-hidden="true" style="color:var(--om-text-muted)"></span><span>{{ dupInfo.incomplete.text }}</span></div>
       <details data-test="q-dup-explain" style="padding:0 16px 8px;font-size:.66rem;color:var(--om-text-muted)">
@@ -417,9 +466,10 @@ const CLONE_GRID = 'display:grid;grid-template-columns:112px minmax(0,2fr) 64px 
         <div :style="CLONE_GRID + ';padding:6px 16px;border-top:1px solid var(--om-border);font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)'"><span v-for="h in CLONE_COLS" :key="h.l" data-test="q-col" :style="h.right ? 'text-align:right' : undefined"><MetricTip v-if="h.metric" :metric="h.metric">{{ h.l }}</MetricTip><template v-else>{{ h.l }}</template></span></div>
         <template v-for="c in cap.dup.visible" :key="c.key">
           <div data-test="q-clone" :data-cluster="c.clusterId" :style="CLONE_GRID + ';padding:8px 16px;border-top:1px solid var(--om-border);align-items:center;font-size:.72rem'">
-            <span><OmBadge kind="flag" :tone="c.tone">{{ c.kind }}</OmBadge></span>
+            <span style="display:flex;flex-direction:column;align-items:flex-start;gap:2px"><OmBadge kind="flag" :tone="c.tone">{{ c.kind }}</OmBadge><span v-if="c.instances.some((i) => i.similarity)" title="Lowest similarity of a shown copy to the reference (floored to one decimal)" style="font-size:.6rem;color:var(--om-text-muted)">min <span data-test="q-clone-sim" style="font-family:var(--font-mono);color:var(--om-text-value)">{{ c.similarity }}</span></span></span>
             <div style="min-width:0;display:flex;flex-wrap:wrap;gap:4px 14px;font-family:var(--font-mono)">
-              <div v-for="i in c.instances" :key="i.key" data-test="q-clone-loc" :title="i.path" @click="open(i)" v-hover="'background:var(--om-card-raised)'" style="min-width:0;display:flex;flex-direction:column;cursor:pointer;border-radius:4px;padding:1px 4px"><span style="color:var(--om-text-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ i.name }}</span><span style="font-size:.6rem;color:var(--om-text-muted);white-space:nowrap"><span>{{ i.dir }}</span> · <span data-test="q-clone-span">{{ i.span }}</span></span></div>
+              <div v-for="i in c.instances" :key="i.key" data-test="q-clone-loc" :title="i.path" @click="open(i)" v-hover="'background:var(--om-card-raised)'" style="min-width:0;display:flex;flex-direction:column;cursor:pointer;border-radius:4px;padding:1px 4px"><span style="color:var(--om-text-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ i.name }}</span><span style="font-size:.6rem;color:var(--om-text-muted);white-space:nowrap"><span>{{ i.dir }}</span> · <span data-test="q-clone-span">{{ i.span }}</span><template v-if="i.similarity"> · <span data-test="q-clone-loc-sim" :style="i.isReference ? 'color:var(--om-mint)' : 'color:var(--om-text-value)'">{{ i.similarity }}</span></template></span></div>
+              <div v-if="c.excluded" data-test="q-clone-excluded" style="flex-basis:100%;font-size:.6rem;color:var(--om-text-muted);font-family:var(--font-body, inherit)">{{ c.excluded }}</div>
             </div>
             <span data-test="q-clone-tokens" style="font-family:var(--font-mono);text-align:right;color:var(--om-text-value)">{{ c.sharedTokens }}</span>
             <span style="font-family:var(--font-mono);text-align:right;color:var(--om-text-value)">{{ c.copies }}</span>
@@ -429,7 +479,7 @@ const CLONE_GRID = 'display:grid;grid-template-columns:112px minmax(0,2fr) 64px 
         </template>
         <div v-if="cap.dup.more" data-test="q-rowcap" data-list="dup" style="display:flex;justify-content:center;gap:16px;padding:8px 16px;border-top:1px solid var(--om-border)"><button data-test="q-more" data-list="dup" type="button" @click="showMore('dup')" style="border:none;background:transparent;padding:0;font-family:inherit;font-size:.68rem;color:var(--om-text-muted);cursor:pointer">{{ cap.dup.moreLabel }}</button><button data-test="q-all" data-list="dup" type="button" @click="showAll('dup')" style="border:none;background:transparent;padding:0;font-family:inherit;font-size:.68rem;color:var(--om-text-muted);cursor:pointer">{{ cap.dup.allLabel }}</button></div>
       </template>
-      <div v-else-if="dupInfo?.available !== false" data-test="q-empty" style="padding:14px 16px;border-top:1px solid var(--om-border);font-size:.75rem;color:var(--om-text-muted)">No duplicated code found for this commit.</div>
+      <div v-else-if="dupInfo?.available !== false" data-test="q-empty" style="padding:14px 16px;border-top:1px solid var(--om-border);font-size:.75rem;color:var(--om-text-muted)">{{ dupFilter?.empty ?? 'No duplicated code found for this commit.' }}</div>
     </div>
 
     <!-- Dead Code -->

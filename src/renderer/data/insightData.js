@@ -1395,8 +1395,9 @@ export const fetchQualityStats = () => qualityCall('stats');
 
 /**
  * FR-043: verified duplication groups (stored match kind, shared tokens, spans, completeness,
- * total / returned / capped and definitions), or null.
- * @param {{limit?: number}} [options]
+ * total / returned / capped and definitions), or null. AD_HOC-001: `minSimilarity` (percent;
+ * 0 or absent = no filter) filters by similarity to each group's reference in main, before the limit.
+ * @param {{limit?: number, minSimilarity?: number}} [options]
  */
 export const fetchDuplication = (options) => qualityCall('duplication', options);
 
