@@ -53,7 +53,7 @@ import Database from 'better-sqlite3';
  * 37: metric_egress_site / destination / declared (EGRS-003). Migrated from 36.
  * 38: the phone-home audit table (EGRS-008). Migrated from 37 by adding what Schema.ddl has.
  */
-export const SCHEMA_VERSION = 38;
+export const SCHEMA_VERSION = 39;
 
 /**
  * In-place migrations, keyed by the version they upgrade from. A writable
@@ -63,6 +63,14 @@ export const SCHEMA_VERSION = 38;
  * database matching Schema.ddl; any other version mismatch still rebuilds.
  */
 const MIGRATIONS = Object.freeze({
+  // DUPACC-001: invalidate candidate-only results; never promote them to evidence.
+  38: (db, { ddl }) => {
+    addMissingFromDdl(db, ddl);
+    db.exec(`DELETE FROM raw_fingerprint;
+      DELETE FROM metric_duplication_instance;
+      DELETE FROM metric_duplication_cluster;
+      INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('extract_version', 'duplication-reanalysis-required');`);
+  },
   // EGRS-008: a new AI-layer table, taken from Schema.ddl so this shared module names no ai_* table (NFR-018).
   37: (db, { ddl }) => addMissingFromDdl(db, ddl),
   // EGRS-003: commit-keyed inventory; snapshot deletion cascades to all three.
@@ -181,7 +189,7 @@ export function canMigrateInPlace(fromVersion) {
 }
 
 /** Applies MIGRATIONS from `fromVersion` up; false when there is no in-place path. */
-function migrateInPlace(db, fromVersion, ddlPath) {
+export function migrateInPlace(db, fromVersion, ddlPath) {
   if (!canMigrateInPlace(fromVersion)) return false;
   let v = Number(fromVersion);
   let ddl = null;

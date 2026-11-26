@@ -154,23 +154,22 @@ describe('qualityQueries', () => {
   });
 
   describe('getDuplication', () => {
-    it('returns clusters with instances, line counts, and query-time token counts and similarity %', async () => {
+    it('returns legacy candidates as unavailable without a verification score', async () => {
       await seedQuality(db);
       const d = getDuplication(db, COMMIT_A);
       expect(d.clusters).toHaveLength(2);
       const [exact, near] = [d.clusters.find((c) => c.clusterId === 1), d.clusters.find((c) => c.clusterId === 2)];
-      expect(exact).toMatchObject({ lineCount: 7, instanceCount: 2, similarity: 100, kind: 'exact' });
+      expect(exact).toMatchObject({ lineCount: 7, instanceCount: 2, similarity: null, kind: 'unavailable' });
       expect(exact.tokenCount).toBe(codeTokens(lines(BLOCK), 'javascript').length);
       expect(exact.tokenCount).toBeGreaterThan(20);
       expect(exact.instances).toEqual([
-        expect.objectContaining({ path: 'src/orders.js', startLine: 1, endLine: 7, lines: 7, similarity: 100 }),
-        expect.objectContaining({ path: 'src/refunds.js', startLine: 2, endLine: 8, lines: 7, similarity: 100 }),
+        expect.objectContaining({ path: 'src/orders.js', startLine: 1, endLine: 7, lines: 7, similarity: null }),
+        expect.objectContaining({ path: 'src/refunds.js', startLine: 2, endLine: 8, lines: 7, similarity: null }),
       ]);
       for (const i of exact.instances) expect(i.tokenCount).toBe(exact.tokenCount);
 
-      expect(near.kind).toBe('near');
-      expect(near.similarity).toBeGreaterThan(50);
-      expect(near.similarity).toBeLessThan(100);
+      expect(near.kind).toBe('unavailable');
+      expect(near.similarity).toBeNull();
       expect(near.instances.map((i) => i.path)).toEqual(['src/orders.js', 'src/tax.js']);
     });
 

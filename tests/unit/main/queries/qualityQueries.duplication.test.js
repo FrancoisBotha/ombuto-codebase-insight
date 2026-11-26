@@ -1,7 +1,8 @@
 // getDuplication load performance (CQPERF-001, epic 24 NFR-047): each distinct
 // blob's content is read once per call and sliced by line-start offsets, and
 // the output stays identical to the previous implementation. The previous
-// algorithm is kept below (referenceGetDuplication) as the reference: it joins
+// algorithm is kept below (referenceGetDuplication) as the slicing reference,
+// with the DUPACC-001 unavailable/null boundary applied: it joins
 // raw_blob_content into the per-cluster instance query and splits the whole
 // file for every instance.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -55,16 +56,16 @@ function referenceGetDuplication(db, commitSha, options = {}) {
       endLine: r.end_line,
       lines: r.end_line - r.start_line + 1,
       tokenCount: tokens[k].length,
-      similarity: tokenSimilarity(tokens[0], tokens[k]),
+      similarity: null,
     }));
-    const similarity = instances.length ? Math.min(...instances.map((i) => i.similarity)) : 100;
+    const similarity = null;
     return {
       clusterId: cl.cluster_id,
       lineCount: cl.line_count,
       instanceCount: cl.instance_count,
       tokenCount: instances.length ? Math.max(...instances.map((i) => i.tokenCount)) : 0,
       similarity,
-      kind: similarity === 100 ? 'exact' : 'near',
+      kind: 'unavailable',
       instances,
     };
   });
@@ -169,7 +170,7 @@ describe('getDuplication (CQPERF-001 load performance)', () => {
     seedShared(db);
     const expected = referenceGetDuplication(db, COMMIT_A);
     expect(expected.clusters.length).toBeGreaterThan(50);
-    expect(expected.clusters.some((c) => c.kind === 'near')).toBe(true);
+    expect(expected.clusters.every((c) => c.kind === 'unavailable')).toBe(true);
     expect(getDuplication(db, COMMIT_A)).toEqual(expected);
     // Same order and same limit handling.
     expect(getDuplication(db, COMMIT_A, { limit: 7 })).toEqual(referenceGetDuplication(db, COMMIT_A, { limit: 7 }));

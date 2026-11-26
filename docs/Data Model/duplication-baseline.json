@@ -1,0 +1,58 @@
+﻿{
+  "node": "v24.22.3",
+  "cpu": "AMD Ryzen 7 H 255 w/ Radeon 780M Graphics",
+  "platform": "win32",
+  "scope": "Clustering microbenchmark and query-token src repository proxy; not full pipeline accuracy or extraction cost",
+  "results": [
+    {
+      "name": "100k-line deterministic fingerprint fixture",
+      "files": 2000,
+      "lines": 100000,
+      "candidateWindows": 46000,
+      "groups": 20,
+      "verifiedCount": null,
+      "truncation": "legacy detector does not report truncation",
+      "elapsedMs": 39.3297,
+      "peakRssKiB": 101896
+    },
+    {
+      "name": "C:/dev/build/ombuto-codebase-insight",
+      "files": 621,
+      "lines": 116056,
+      "candidateWindows": 90021,
+      "groups": 163,
+      "verifiedCount": null,
+      "truncation": "legacy detector does not report truncation",
+      "elapsedMs": 552.7139999999999,
+      "peakRssKiB": 191684
+    },
+    {
+      "name": "C:/dev/build/ombutocode",
+      "files": 9,
+      "lines": 1657,
+      "candidateWindows": 850,
+      "groups": 3,
+      "verifiedCount": null,
+      "truncation": "legacy detector does not report truncation",
+      "elapsedMs": 19.885700000000043,
+      "peakRssKiB": 194364
+    }
+  ],
+  "probes": [
+    {
+      "name": "reordered",
+      "expectedExact": false,
+      "legacySimilarity": 100
+    },
+    {
+      "name": "changed literal",
+      "expectedExact": false,
+      "legacySimilarity": 100
+    },
+    {
+      "name": "missing source",
+      "expectedExact": false,
+      "legacySimilarity": 100
+    }
+  ]
+}

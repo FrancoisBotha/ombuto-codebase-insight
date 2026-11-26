@@ -14,18 +14,15 @@
 // metric_* quality tables and gives them NULL todo_count / undocumented_exports
 // / has_test, and TODOs are filtered on raw_blob.is_generated (TODO_AGE_CTE).
 //
-// Duplication token counts and similarity % are not stored (epic 7 §7); they
+// Legacy duplication token counts are not stored (epic 7 §7); they
 // are derived here from the instances' text in raw_blob_content:
 //   - tokens (codeTokens): the instance's lines with comments removed
 //     (maskSource; string contents are blanked too), split into identifiers /
 //     numbers / single punctuation characters;
 //   - tokenCount of a cluster is its longest instance's;
-//   - similarity (tokenSimilarity) is the Dice coefficient over the raw token
-//     multisets of an instance and the cluster's first instance, as a whole
-//     percent. Fingerprints already match the code structure up to identifier
-//     names and literal values, so this measures how much of the spelling is
-//     shared too: 100 = an exact copy ("exact"), below 100 = renamed ("near").
-//     A cluster's similarity is its lowest instance's.
+//   - similarity is null and kind unavailable until persisted ordered-token
+//     evidence is consumed (DUPACC-001). tokenSimilarity is retained only as
+//     a legacy overlap helper; it cannot establish Exact or a consistent rename.
 //
 // Without metrics (Transform not run) every query answers empty lists and
 // zero counts with `available: false`, never an error.
@@ -314,16 +311,18 @@ export function getDuplication(db, commitSha, options = {}) {
       endLine: r.end_line,
       lines: r.end_line - r.start_line + 1,
       tokenCount: tokens[k].length,
-      similarity: tokenSimilarity(tokens[0], tokens[k]),
+      similarity: null,
     }));
-    const similarity = instances.length ? Math.min(...instances.map((i) => i.similarity)) : 100;
+    // Candidate rows contain no ordered-token proof. Never infer verification
+    // from a query-time overlap score, even after a schema upgrade.
+    const similarity = null;
     return {
       clusterId: cl.cluster_id,
       lineCount: cl.line_count,
       instanceCount: cl.instance_count,
       tokenCount: instances.length ? Math.max(...instances.map((i) => i.tokenCount)) : 0,
       similarity,
-      kind: similarity === 100 ? 'exact' : 'near',
+      kind: 'unavailable',
       instances,
     };
   });

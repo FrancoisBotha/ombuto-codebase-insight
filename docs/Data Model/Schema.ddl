@@ -480,6 +480,9 @@ CREATE TABLE raw_todo (
 
 -- Rolling hashes over normalised token windows, input to duplication clustering.
 CREATE TABLE raw_fingerprint (
+    start_token     INTEGER,
+    end_token       INTEGER,
+    algorithm_version TEXT NOT NULL DEFAULT 'legacy',
     blob_sha        TEXT NOT NULL REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,
     hash            INTEGER NOT NULL,
     start_line      INTEGER NOT NULL,
@@ -830,6 +833,7 @@ CREATE TABLE metric_cochange (
 );
 
 CREATE TABLE metric_duplication_cluster (
+    algorithm_version TEXT NOT NULL DEFAULT 'legacy',
     commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
     cluster_id      INTEGER NOT NULL,
     line_count      INTEGER NOT NULL,
@@ -844,6 +848,55 @@ CREATE TABLE metric_duplication_instance (
     start_line      INTEGER NOT NULL,
     end_line        INTEGER NOT NULL,
     PRIMARY KEY (commit_sha, cluster_id, path, start_line)
+);
+
+-- DUPACC-001: ordered source tokens, zero-based UTF-16 half-open offsets.
+-- Literal spelling and interpolation syntax are retained; comments/layout are absent.
+CREATE TABLE raw_duplication_token (
+    blob_sha        TEXT NOT NULL REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,
+    algorithm_version TEXT NOT NULL,
+    token_index     INTEGER NOT NULL CHECK (token_index >= 0),
+    kind            TEXT NOT NULL CHECK (kind IN ('identifier', 'literal', 'syntax')),
+    text            TEXT NOT NULL,
+    start_offset    INTEGER NOT NULL CHECK (start_offset >= 0),
+    end_offset      INTEGER NOT NULL CHECK (end_offset > start_offset),
+    start_line      INTEGER NOT NULL CHECK (start_line >= 1),
+    end_line        INTEGER NOT NULL CHECK (end_line >= start_line),
+    PRIMARY KEY (blob_sha, algorithm_version, token_index)
+);
+
+-- Each member is paired directly with the same anchor common region.
+-- A-B / B-C connectivity alone is never evidence of an A-B-C common region.
+CREATE TABLE metric_duplication_evidence (
+    commit_sha      TEXT NOT NULL,
+    cluster_id      INTEGER NOT NULL,
+    evidence_id     INTEGER NOT NULL,
+    algorithm_version TEXT NOT NULL,
+    anchor_path     TEXT NOT NULL,
+    member_path     TEXT NOT NULL,
+    anchor_blob     TEXT NOT NULL REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,
+    member_blob     TEXT NOT NULL REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,
+    anchor_start    INTEGER NOT NULL CHECK (anchor_start >= 0),
+    member_start    INTEGER NOT NULL CHECK (member_start >= 0),
+    shared_tokens   INTEGER NOT NULL CHECK (shared_tokens >= 50),
+    match_kind      TEXT NOT NULL CHECK (match_kind IN ('exact', 'structural', 'changed_literal')),
+    identifier_map  TEXT NOT NULL DEFAULT '{}',
+    literal_changes TEXT NOT NULL DEFAULT '[]',
+    PRIMARY KEY (commit_sha, cluster_id, evidence_id),
+    FOREIGN KEY (commit_sha, cluster_id) REFERENCES metric_duplication_cluster(commit_sha, cluster_id) ON DELETE CASCADE
+);
+
+CREATE TABLE metric_duplication_analysis (
+    commit_sha      TEXT PRIMARY KEY REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
+    algorithm_version TEXT NOT NULL,
+    status          TEXT NOT NULL CHECK (status IN ('complete', 'incomplete', 'unavailable')),
+    candidate_count INTEGER NOT NULL CHECK (candidate_count >= 0),
+    verified_count  INTEGER NOT NULL CHECK (verified_count >= 0),
+    skipped_count   INTEGER NOT NULL CHECK (skipped_count >= 0),
+    eligible_files  INTEGER NOT NULL CHECK (eligible_files >= 0),
+    eligible_lines  INTEGER NOT NULL CHECK (eligible_lines >= 0),
+    reason          TEXT,
+    CHECK (status <> 'complete' OR skipped_count = 0)
 );
 
 -- Likely dead code (src/worker/transform/deadCode.js). Static analysis cannot
