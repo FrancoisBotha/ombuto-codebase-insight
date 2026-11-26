@@ -45,9 +45,6 @@ export const ROUTE_SURFACE_LABEL = 'Route surface';
 /** Scope kinds the route surface accepts; the first is the default. */
 export const ROUTE_SURFACE_SCOPES = Object.freeze(['repo']);
 
-/** metric_route_doc statuses. */
-export const ROUTE_DOC_STATUSES = Object.freeze(['documented', 'undocumented', 'declared_not_found']);
-
 /** Tag text per documentation status; documented routes carry none. */
 export const ROUTE_DOC_TAGS = Object.freeze({ undocumented: 'undocumented', declared_not_found: 'declared, not found' });
 

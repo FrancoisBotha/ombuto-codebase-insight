@@ -112,9 +112,6 @@ export function aiGenerateRequest({ kind, target = '', question = '' } = {}) {
 /** The gallery key of an AI diagram. */
 export const aiCardKey = (kind, scopeRef = '', question = null) => `ai:${kind}|${str(scopeRef)}|${str(question)}`;
 
-/** Whether a gallery key names an AI diagram. */
-export const isAiKey = (key) => typeof key === 'string' && key.startsWith('ai:');
-
 function aiCard(req, selectedKey) {
   const kind = req.kind;
   const key = aiCardKey(kind, req.scopeRef, req.question);

@@ -63,7 +63,6 @@ export const STRONG_RESOLUTIONS = Object.freeze(new Set(['exact', 'import', 'typ
 export const FLOW_REACH_VERSION = 1;
 
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
-const byNumber = (a, b) => a - b;
 
 /**
  * Immediate dominators of every node reachable from `root` (iterative

@@ -1479,8 +1479,6 @@ export function matchSource({ catalogue, language, path, text, grammars = null, 
   return out;
 }
 
-export const ARG_KINDS = Object.freeze([...PREDICATE_ORDER]);
-
 // --- inline suppression and raw_security_match rows (SECF-002) ----------------------------
 
 /**

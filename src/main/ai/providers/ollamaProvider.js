@@ -25,8 +25,6 @@
 import { createGenerationStream, PROVIDER_BADGES, PROVIDER_IDS, ProviderError, REMOTE_OLLAMA_BADGE } from './provider.js';
 import { contentText, hasToolCalls, isToolResult, normalizeTools, parseToolArguments, toOpenAITools, toolSupport } from './tools.js';
 
-export const LOOPBACK_HOSTS = Object.freeze(['localhost', '127.0.0.1', '::1']);
-
 export const OLLAMA_TEST_STATUS = Object.freeze({
   OK: 'ok',
   NOT_REACHABLE: 'not_reachable',

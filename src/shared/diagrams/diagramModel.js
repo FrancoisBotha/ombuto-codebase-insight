@@ -39,8 +39,8 @@
 //                 kind (function | class | variable | ...) or 'uses'
 //     type        declared type text, or null
 //     visibility  public | protected | private | package, or null
-//     flags       subset of ROW_FLAGS in that order ('pk', 'fk', 'unique',
-//                 'not_null')
+//     flags       subset of 'pk', 'fk', 'unique', 'not_null', in that
+//                 order
 //
 // Node (a module, a file, a package, a lockfile root, a group):
 //   { id, label, kind, source, ref, size, attrs }
@@ -76,7 +76,8 @@
 //     notes           [{ key, count, label }] for the canvas footer, e.g.
 //                     '2 statements not parsed', 'showing 40 of 112'
 //
-// Scope: { kind, path } where kind is one of SCOPE_KINDS. 'repo' has path
+// Scope: { kind, path } where kind is repo | module | folder | file |
+// lockfile | range (TYPE_SCOPES lists each type's). 'repo' has path
 // null; 'folder' path '' is the repo root; the git graph takes
 // { kind: 'range', path: null, from, to } (commits reachable from `to`,
 // default the analysed commit, and not from `from`).
@@ -147,8 +148,6 @@ export const DIAGRAM_LABELS = Object.freeze({
   route_surface: 'Route surface',
 });
 
-export const SCOPE_KINDS = Object.freeze(['repo', 'module', 'folder', 'file', 'lockfile', 'range']);
-
 /** Scope kinds each type accepts; the first is the default when no scope is given (null = a scope is required). */
 export const TYPE_SCOPES = Object.freeze({
   erd: Object.freeze(['repo', 'folder']),
@@ -159,14 +158,11 @@ export const TYPE_SCOPES = Object.freeze({
   cochange: Object.freeze(['file', 'module']),
   package_tree: Object.freeze(['lockfile']),
   git_graph: Object.freeze(['range']),
-  test_map: Object.freeze(['repo', 'module', 'folder']), // STAPI-005, testMapModel.js TEST_MAP_SCOPES
+  test_map: Object.freeze(['repo', 'module', 'folder']), // STAPI-005
 });
 
 /** Types whose scope must be given (no repo-wide default). */
 export const SCOPE_REQUIRED = Object.freeze(new Set(['class', 'import_neighbourhood', 'cochange', 'package_tree']));
-
-/** Row flags, in display order. */
-export const ROW_FLAGS = Object.freeze(['pk', 'fk', 'unique', 'not_null']);
 
 /** Box limit for box diagrams (NFR-031: 150 boxes lay out within 2 s). */
 export const DEFAULT_BOX_LIMIT = 150;

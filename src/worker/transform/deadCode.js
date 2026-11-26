@@ -383,17 +383,6 @@ function hasGeneratedHeader(text) {
   return GENERATED_MARKERS.some((re) => re.test(head));
 }
 
-/** The module name a file is imported as: its stem, or the folder's name for index / __init__ / mod files. */
-function moduleNameOf(path) {
-  const base = baseOf(path);
-  const stem = base.replace(/\.[^.]+$/, '');
-  if (stem === 'index' || stem === '__init__' || stem === 'mod') {
-    const dir = dirOf(path);
-    return dir === '' ? stem : baseOf(dir);
-  }
-  return stem;
-}
-
 /** The name declared as a JS / TS file's default export, or null (anonymous or an expression). */
 function defaultExportName(code) {
   let m = /\bexport\s+default\s+(?:async\s+)?(?:function\s*\*?|class)\s+([A-Za-z_$][\w$]*)/.exec(code);

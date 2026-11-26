@@ -153,10 +153,3 @@ export function defaultQueryHost() {
   if (!shared) shared = createQueryHost();
   return shared;
 }
-
-/** Stops the process-wide host (app quit, tests). */
-export async function closeDefaultQueryHost() {
-  const h = shared;
-  shared = null;
-  if (h) await h.close();
-}

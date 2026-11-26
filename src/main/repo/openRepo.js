@@ -82,11 +82,6 @@ export function findCompletedRuns(repoRoot, headSha, { userDataPath, openDb = op
   }
 }
 
-/** Latest completed run for `headSha` (with its exclusions), or null. */
-export function findCompletedRunFor(repoRoot, headSha, opts = {}) {
-  return findCompletedRuns(repoRoot, headSha, opts).forHead;
-}
-
 /**
  * @param {object} deps
  * @param {ReturnType<import('./recentsStore.js').createRecentsStore>} deps.recents

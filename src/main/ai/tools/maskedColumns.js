@@ -39,9 +39,3 @@ export function isMaskedColumn(table, column) {
   if (typeof table !== 'string' || typeof column !== 'string') return false;
   return MASKED.has(KEY(table, column));
 }
-
-/** The masked columns of a table, lower-cased. */
-export function maskedColumnsOf(table) {
-  const t = String(table).toLowerCase();
-  return MASKED_COLUMNS.filter((c) => c.table === t).map((c) => c.column);
-}

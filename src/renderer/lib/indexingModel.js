@@ -310,14 +310,6 @@ export function shortSha(sha) {
   return typeof sha === 'string' ? sha.slice(0, 7) : '';
 }
 
-/** "m:ss" elapsed between a start (seconds-since-epoch) and now. */
-export function formatElapsed(startedAt, now = Date.now()) {
-  const ms = toMillis(startedAt);
-  if (ms === null) return '0:00';
-  const s = Math.max(0, Math.floor((now - ms) / 1000));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-}
-
 /** A duration in ms as "12s", "4m 12s" or "1h 5m"; '' when absent. */
 export function formatDuration(value) {
   if (!Number.isFinite(value)) return '';

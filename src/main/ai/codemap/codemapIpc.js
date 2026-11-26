@@ -50,9 +50,6 @@ import { storeCodemapRun, getLatestCodeMaps } from './codemapStore.js';
 /** guard_log.request_kind of a code map run. */
 export const CODEMAP_REQUEST_KIND = 'codemap';
 
-/** The run states CODEMAP_STATUS reports. */
-export const CODEMAP_RUN_STATES = Object.freeze(['running', 'validating', 'done', 'failed', 'cancelled', 'timeout']);
-
 const ACTIVE = new Set(['starting', 'running', 'validating']);
 const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const messageOf = (err) => (err instanceof Error ? err.message || String(err) : String(err));

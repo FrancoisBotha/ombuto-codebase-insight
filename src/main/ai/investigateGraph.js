@@ -61,8 +61,6 @@ export { INVESTIGATE_STEPS };
 /** The loop's bounds (NFR-069). */
 export const INVESTIGATE_LIMITS = Object.freeze({ maxToolCalls: 8, maxDurationMs: 120_000 });
 
-export const INVESTIGATE_NODES = Object.freeze(['guardQuestion', 'buildPrompt', 'generate', 'runTools', 'limit', 'validate', 'retry', 'store']);
-
 let graphPromise = null;
 
 function compile({ Annotation, StateGraph, START, END }) {

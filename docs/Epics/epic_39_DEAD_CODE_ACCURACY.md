@@ -358,3 +358,44 @@ tickets.
 Regenerated in this ticket: `docs/Code Map/codemap.html`, `codemap.json`
 and `codemap.lock`, written together by the Code Map skill
 (`docs/Skills/Insight/Code Map.md`). There was no earlier map.
+
+### 13.7 Dead code removed from this repository (DEADC-015, 2026-11-27)
+Method: the Extract files and Transform stages run headless on this
+repository at `bce5b4f` (after DEADC-014), then again on the edited tree.
+`.ombutocode/` (a copy of Ombuto Code's own sources) and `docs/` (scratch
+pad scripts, the prototype hand-off) are not this product's code and are
+left alone. Confident findings = not `test_only_use` and
+`possible_dynamic_use = 0`: 28 in `src/` and `scripts/`.
+
+Removed (26), each checked with `git grep -w` (no use in `src/`, `tests/`
+or `scripts/`):
+- `unused_private`: `moduleNameOf` (`deadCode.js`), `stripComment`
+  (`miniYaml.js`), `byNumber` (`flowReach.js`).
+- `unimported_file`: `src/renderer/lib/treemap.js` (`buildTreemap`, the
+  prototype port superseded by `hotspotTreemap.js`). Its only user of
+  `constants.js` `METRICS` went with it, so `METRICS` is removed too.
+- `unreferenced_export`: `CODEMAP_RUN_STATES` (`codemapIpc.js`),
+  `INVESTIGATE_NODES` (`investigateGraph.js`), `LOOPBACK_HOSTS`
+  (`ollamaProvider.js`), `buildSystemPrompt`
+  (`reportNarrativeNodes/prompt.js`), `maskedColumnsOf`
+  (`maskedColumns.js`), `closeDefaultQueryHost` (`queryHostClient.js`),
+  `unavailableRequestFlow` (`requestFlow.js`), `findCompletedRunFor`
+  (`openRepo.js`), `isAiKey` (`aiDiagramModel.js`), `formatElapsed`
+  (`indexingModel.js`; `codemapModel.js` has the one in use), `rng`
+  (`random.js`), `sevOf` (`viewHelpers.js`), `PARTICIPANT_MODES`
+  (`callDiagramModel.js`), `SCOPE_KINDS` and `ROW_FLAGS`
+  (`diagramModel.js`), `ROUTE_DOC_STATUSES` (`routeSurfaceModel.js`),
+  `TEST_MAP_SCOPES` and `MODULE_TEST_STATUSES` (`testMapModel.js`),
+  `ARG_KINDS` (`matcher.js`), `DUPLICATE_GUARANTEE_TOKENS`
+  (`fingerprints.js`), `extractTodos` (`todos.js`, with its now-unused
+  `scanTokens` import).
+
+False positives kept (2), class **module URL passed to a worker as data**
+(§13.4): `lookupAdvisoriesOnline` (`deps/lookups/osvClient.js`) and
+`lookupRegistriesOnline` (`deps/lookups/registries/index.js`).
+`syncBridge.js` hands the module URL and `exportName` to a worker that
+imports it.
+
+After: the re-run reports no confident finding in `src/` or `scripts/`
+other than those two, and no new finding apart from `METRICS` (removed).
+`tests/unit/deadCodeRemoval.test.js` pins the removals.

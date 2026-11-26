@@ -34,8 +34,8 @@
 // smallest (rightmost on ties) is kept. Selection depends only on the hash
 // sequence, so formatting changes keep the same hashes, and any run of
 // matching tokens at least FINGERPRINT_WINDOW_TOKENS + WINNOW_WINDOW - 1 long
-// (DUPLICATE_GUARANTEE_TOKENS) is guaranteed to share at least one stored
-// hash. About 2 / (WINNOW_WINDOW + 1) of the windows are stored.
+// is guaranteed to share at least one stored hash. About 2 / (WINNOW_WINDOW + 1)
+// of the windows are stored.
 //
 // Each fingerprint carries the 1-based lines its window spans: start_line is
 // the line of the window's first token, end_line the line where its last token
@@ -46,9 +46,6 @@ export const FINGERPRINT_WINDOW_TOKENS = 30;
 
 /** Consecutive window hashes per winnowing window (w); the smallest is kept. */
 export const WINNOW_WINDOW = 21;
-
-/** Shortest duplicated token run guaranteed to share a fingerprint (k + w - 1). */
-export const DUPLICATE_GUARANTEE_TOKENS = FINGERPRINT_WINDOW_TOKENS + WINNOW_WINDOW - 1;
 
 /** Normalised token for every identifier (rule 4). */
 export const IDENTIFIER_TOKEN = '$id';

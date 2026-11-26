@@ -166,7 +166,4 @@ function build(ctx, scope, options) {
   );
 }
 
-/** An unavailable request flow (main's fallback, or before Transform). */
-export const unavailableRequestFlow = (commitSha, scope, reason) => emptySequence('request_flow', commitSha, scope, reason);
-
 export const requestFlowBuilder = { build, cards: () => [] };

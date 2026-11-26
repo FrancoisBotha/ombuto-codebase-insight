@@ -1,12 +1,6 @@
-// View constants: hotspot metrics, navigation, severity and dependency status maps.
+// View constants: navigation, severity and dependency status maps.
 // Extracted verbatim from the prototype (docs/References/Ombuto Codebase Insight prototype,
 // "Codebase Insight.dc.html"). See docs/Architecture/prototype-port.md.
-export const METRICS=[
- {id:'cxc',label:'Churn × Complexity',val:f=>Math.sqrt(f.churn*f.cx/2928),fmt:f=>(f.churn*f.cx).toLocaleString(),lo:'low',hi:'high risk'},
- {id:'churn',label:'Churn',val:f=>f.churn/48,fmt:f=>f.churn+' commits',lo:'stable',hi:'frequent'},
- {id:'cx',label:'Complexity',val:f=>f.cx/61,fmt:f=>'cc '+f.cx,lo:'simple',hi:'complex'},
- {id:'age',label:'Code Age',val:f=>f.age/36,fmt:f=>f.age+' mo',lo:'new',hi:'old'},
- {id:'own',label:'Ownership',val:f=>(f.own-30)/65,fmt:f=>f.own+'% one author',lo:'shared',hi:'siloed'},{id:'bugs',label:'Bug Fixes',val:f=>f.bugs/14,fmt:f=>f.bugs+' fixes',lo:'few',hi:'bug-prone'}];
 // Core Insights leads the sidebar, then Codebase (g 'b': Commit History, Files;
 // CORNAV-003); number shortcuts follow NAV order.
 // Analysis Pipeline stays last without a number shortcut; Ask retains Command J.

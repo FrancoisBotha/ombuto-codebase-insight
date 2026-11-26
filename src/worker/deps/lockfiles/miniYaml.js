@@ -11,24 +11,6 @@ function fail(lineNo, message) {
   throw new Error(`YAML line ${lineNo}: ${message}`);
 }
 
-/** Removes a trailing comment: `#` at the start or after whitespace, outside quotes. */
-function stripComment(text) {
-  let quote = null;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (quote) {
-      if (c === quote) {
-        if (quote === "'" && text[i + 1] === "'") i++;
-        else quote = null;
-      } else if (c === '\\' && quote === '"') i++;
-      continue;
-    }
-    if ((c === '"' || c === "'") && (i === 0 || /[\s:,[{-]/.test(text[i - 1]))) quote = c;
-    else if (c === '#' && (i === 0 || /\s/.test(text[i - 1]))) return text.slice(0, i).trimEnd();
-  }
-  return text.trimEnd();
-}
-
 function prepareLines(text) {
   const out = [];
   const raw = String(text ?? '').replace(/^﻿/, '').split(/\r?\n/);

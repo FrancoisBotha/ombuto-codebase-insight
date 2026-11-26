@@ -69,11 +69,6 @@ export function promptModel(model) {
   };
 }
 
-/** The system message: the rules. */
-export function buildSystemPrompt() {
-  return composePrompt('report.narrative', { data: null })[0].content;
-}
-
 /** The messages for one narrative: the rules, then the report data. */
 export function buildNarrativeMessages(data) {
   return composePrompt('report.narrative', { data });

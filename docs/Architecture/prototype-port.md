@@ -86,11 +86,11 @@ src/renderer/
 | Share Report (`is.report`) | `views/ReportView.vue` (real data since SHARE-007) |
 | Settings (`is.settings`) + OpenRouter model dialog (`st.or.dlg`) | `views/SettingsView.vue` (dialog teleported to `#om-root`), `mock/screens/settings.js` |
 | Constants `AUTHORS`…`COMMITS` (sample data) | `mock/harborApi.js` (verbatim, `export` added) |
-| `METRICS`, `NAV`, `SEV`, `VSEV`, `STAT` | `lib/constants.js` (verbatim) |
+| `NAV`, `SEV`, `VSEV`, `STAT` | `lib/constants.js` (verbatim; `METRICS` was removed in DEADC-015 with `lib/treemap.js`, its only user) |
 | `hx`, `mix`, `ramp`, `lum`, `HEAT`, `AGE` | `lib/color.js` (verbatim) |
-| `hash`, `rng` | `lib/random.js` (verbatim) |
-| `sevOf`, `seg`, `tabs` (top of `more()`) | `lib/viewHelpers.js` |
-| `Component.treemap()` | `lib/treemap.js` (`buildTreemap`) |
+| `hash` | `lib/random.js` (verbatim; the unused `rng` was removed in DEADC-015) |
+| `seg`, `tabs` (top of `more()`) | `lib/viewHelpers.js` (the unused `sevOf` was removed in DEADC-015) |
+| `Component.treemap()` | `lib/hotspotTreemap.js` (the unused prototype port `lib/treemap.js` was removed in DEADC-015) |
 | `Component.code()` + `tok()` | `components/CodeView.vue` |
 | `style-hover="…"` attribute | `lib/hoverStyle.js` (`v-hover` directive) |
 

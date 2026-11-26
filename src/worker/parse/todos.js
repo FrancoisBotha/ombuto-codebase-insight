@@ -6,8 +6,6 @@
 // do not count). Each comment line holds at most one tag (raw_todo's key is
 // blob_sha + line); the first on the line wins. `text` is the rest of the line
 // after the tag, with a leading `:` or `-` and a trailing `*/` removed, trimmed.
-import { scanTokens } from './fingerprints.js';
-
 /** Tags recorded in raw_todo.tag. */
 export const TODO_TAGS = Object.freeze(['TODO', 'FIXME', 'HACK', 'XXX']);
 
@@ -46,13 +44,4 @@ export function todosFromComments(comments) {
     for (const t of todosFromComment(c.text, c.line)) if (!byLine.has(t.line)) byLine.set(t.line, t);
   }
   return [...byLine.values()].sort((a, b) => a.line - b.line);
-}
-
-/**
- * Tags in one parsed tree.
- *
- * @param {import('web-tree-sitter').Node} root
- */
-export function extractTodos(root) {
-  return todosFromComments(scanTokens(root).comments);
 }

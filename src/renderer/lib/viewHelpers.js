@@ -1,12 +1,6 @@
 // Shared view-model helpers, ported from the prototype's more() preamble.
 // See docs/Architecture/prototype-port.md.
 
-/** Hotspot severity from churn × complexity (prototype: sevOf). */
-export const sevOf = (f) => {
-  const r = (f.churn * f.cx) / 2928;
-  return r > 0.6 ? 'critical' : r > 0.3 ? 'warning' : 'info';
-};
-
 /** Edge segment between two box centres, clipped to the box edges (prototype: seg). */
 export const seg = (A, B, hw, hh, off) => {
   const dx = B.x - A.x, dy = B.y - A.y, len = Math.hypot(dx, dy) || 1;

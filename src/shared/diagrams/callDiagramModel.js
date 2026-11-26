@@ -51,9 +51,6 @@ export const MAX_REQUEST_FLOW_DEPTH = 5;
 /** Largest message cap a caller may ask for (the default is DEFAULT_SEQUENCE_MESSAGE_CAP). */
 export const MAX_REQUEST_FLOW_MESSAGES = 200;
 
-/** Request flow participant modes. */
-export const PARTICIPANT_MODES = Object.freeze(['auto', 'file']);
-
 /**
  * Edge style per resolution kind (epic 19 §6): solid for exact and import,
  * dashed for typed receiver, dotted for name only and external calls. Rails

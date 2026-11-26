@@ -37,14 +37,8 @@ export const TEST_DIAGRAM_TYPES = Object.freeze([TEST_MAP_TYPE]);
 
 export const TEST_MAP_LABEL = 'Test map';
 
-/** Scope kinds the test map accepts; the first is the default. */
-export const TEST_MAP_SCOPES = Object.freeze(['repo', 'module', 'folder']);
-
 /** Source file statuses, from metric_file.has_test. */
 export const TEST_STATUSES = Object.freeze(['tested', 'untested', 'not_analysed']);
-
-/** Repo-view module statuses: the file statuses plus 'partial' (some files tested). */
-export const MODULE_TEST_STATUSES = Object.freeze(['tested', 'partial', 'untested', 'not_analysed']);
 
 /** Readable status names. */
 export const TEST_STATUS_LABELS = Object.freeze({
