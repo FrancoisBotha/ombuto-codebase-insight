@@ -2,9 +2,11 @@
 // Settings → Databases (epic 37 FR-204, DBTAB-003).
 // databases:list returns folders and sizes at once. databases:stats then fills
 // each row, so a large database never blocks the table. Formatting and sorting
-// live in lib/databasesModel.js. Row actions that delete data are a later ticket.
+// live in lib/databasesModel.js. Deletion shares its confirmation with Welcome.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useInsightStore } from '../../stores/insightStore.js';
+import { useRepoStore } from '../../stores/repoStore.js';
+import DatabaseDeleteDialog from './DatabaseDeleteDialog.vue';
 import {
   DATABASE_COLUMNS,
   DEFAULT_DATABASE_SORT,
@@ -20,6 +22,21 @@ import {
 } from '../../lib/databasesModel.js';
 
 const store = useInsightStore();
+const repoStore = useRepoStore();
+const actionMenu = ref(null);
+const deletion = ref(null);
+function isRunning(row) {
+  return row.isRunning || (repoStore.repo?.repoId === row.repoId && repoStore.inFlight);
+}
+function requestDelete(row, action) {
+  if (isRunning(row) || repoStore.busy) return;
+  deletion.value = { repository: row, action };
+  actionMenu.value = null;
+}
+async function deleted() {
+  deletion.value = null;
+  await load();
+}
 const rows = ref([]);
 const totals = ref({ count: 0, databaseBytes: 0, modelsBytes: 0 });
 const sort = ref({ ...DEFAULT_DATABASE_SORT });
@@ -156,14 +173,19 @@ onBeforeUnmount(() => { generation += 1; });
               <span v-else data-db-state></span>
             </td>
             <td style="padding:6px 8px;vertical-align:top;text-align:right">
-              <button type="button" data-db-actions aria-label="Actions" aria-haspopup="menu" style="border:none;background:transparent;color:var(--om-text-muted);cursor:pointer;padding:4px;border-radius:4px">
+              <button type="button" data-db-actions aria-label="Actions" aria-haspopup="menu" :aria-expanded="actionMenu === view.row.repoId" @click="actionMenu = actionMenu === view.row.repoId ? null : view.row.repoId" style="border:none;background:transparent;color:var(--om-text-muted);cursor:pointer;padding:4px;border-radius:4px">
                 <span class="mdi mdi-dots-vertical"></span>
               </button>
+              <div v-if="actionMenu === view.row.repoId" role="menu" @keydown.esc.stop="actionMenu = null" style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">
+                <button v-if="view.row.tracked !== false" type="button" role="menuitem" data-db-delete class="om-btn om-btn--secondary" :disabled="isRunning(view.row) || repoStore.busy" :title="isRunning(view.row) ? 'Wait for the analysis to finish' : undefined" @click="requestDelete(view.row, 'delete')">Delete data</button>
+                <button type="button" role="menuitem" data-db-forget class="om-btn om-btn--secondary" :disabled="isRunning(view.row) || repoStore.busy" :title="isRunning(view.row) ? 'Wait for the analysis to finish' : undefined" @click="requestDelete(view.row, 'forget')">{{ view.row.tracked === false ? 'Delete' : 'Forget repository' }}</button>
+              </div>
             </td>
           </tr>
         </tbody>
       </table>
       <div v-if="loaded && !error && viewRows.length === 0" data-databases-empty style="padding:16px;font-size:.76rem;color:var(--om-text-muted)">No repository databases.</div>
     </div>
+    <DatabaseDeleteDialog v-if="deletion" :repository="deletion.repository" :action="deletion.action" @cancel="deletion = null" @deleted="deleted" />
   </div>
 </template>

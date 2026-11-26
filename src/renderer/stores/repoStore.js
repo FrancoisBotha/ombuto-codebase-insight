@@ -8,7 +8,7 @@
 // recent's change status (epic 14 FR-090) and the incremental re-analysis
 // behind ⌘R and the sidebar refresh.
 import { defineStore } from 'pinia';
-import { ref, computed } from 'vue';
+import { ref, computed, nextTick } from 'vue';
 import { WORKER_MSG } from '../../shared/ipcChannels.js';
 import { useInsightStore } from './insightStore.js';
 import { useQualityStore } from './qualityStore.js';
@@ -364,30 +364,56 @@ export const useRepoStore = defineStore('repo', () => {
     }
   }
 
-  /** FR-003: Remove from recents (deletes that repo's insight.db folder). */
-  async function remove(repoId) {
-    const result = await removeRecent(repoId);
-    if (Array.isArray(result?.recents)) recents.value = result.recents;
-    else recents.value = recents.value.filter((r) => r.repoId !== repoId);
-    if (result?.ok) {
-      openError.value = null;
-      if (repo.value?.repoId === repoId) {
-        repo.value = null;
-        info.value = null;
-        score.value = null;
-        run.value = emptyRun();
-        firstAnalysis.value = false;
-        starting.value = false;
-        useQualityStore().clear();
-        // Epic 33 FR-191: no repo open, so the default title bar.
-        applyTitleBarColor(null);
-        // Epic 23 FR-157: the open repo closed, so its history goes with it.
-        insight.clearHistory();
-      }
-    } else {
-      openError.value = result?.message || 'Could not remove the repository.';
+  function closeRemovedRepo(repoId) {
+    if (repo.value?.repoId !== repoId) return;
+    repo.value = null;
+    info.value = null;
+    score.value = null;
+    run.value = emptyRun();
+    firstAnalysis.value = false;
+    starting.value = false;
+    stagesPending.value = false;
+    insight.setState(Object.fromEntries(REPO_KEYED_STATE.map((k) => [k, undefined])));
+    useQualityStore().clear();
+    // Epic 33 FR-191: no repo open, so the default title bar.
+    applyTitleBarColor(null);
+    // Epic 23 FR-157: the open repo closed, so its history goes with it.
+    insight.clearHistory();
+    insight.go('welcome');
+  }
+
+  /** Shared confirmed deletion. The one-argument form retains the legacy recents API. */
+  async function remove(repoId, action) {
+    if (repo.value?.repoId === repoId && inFlight.value) {
+      return { ok: false, message: 'Wait for the analysis to finish' };
     }
-    return result;
+    if (busy.value) return { ok: false, message: 'Wait for the current operation to finish.' };
+    busy.value = true;
+    openError.value = null;
+    try {
+      let result;
+      if (action === 'delete' || action === 'forget') {
+        const method = action === 'delete' ? 'deleteData' : 'forget';
+        if (typeof window.insight?.databases?.[method] !== 'function') throw new Error('The application bridge is not available in this window.');
+        closeRemovedRepo(repoId);
+        // Let the shell unmount repo views and render Welcome before main deletes.
+        await nextTick();
+        result = await window.insight.databases[method](repoId);
+      } else {
+        result = await removeRecent(repoId);
+      }
+      if (!result?.ok) throw new Error(result?.message || 'Could not delete the repository data.');
+      closeRemovedRepo(repoId);
+      if (action) await loadRecents();
+      else if (Array.isArray(result.recents)) recents.value = result.recents;
+      else recents.value = recents.value.filter((r) => r.repoId !== repoId);
+      return result;
+    } catch (err) {
+      openError.value = err?.message || 'Could not delete the repository data.';
+      return { ok: false, message: openError.value };
+    } finally {
+      busy.value = false;
+    }
   }
 
   return {

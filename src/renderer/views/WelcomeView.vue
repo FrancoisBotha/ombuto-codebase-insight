@@ -4,15 +4,50 @@
 // with each recent's real health score chip (epic 5 FR-032) and what changed at
 // its last analysis, e.g. "1 new critical" (epic 14 FR-090), and its title bar
 // colour as a dot left of the name (epic 33 FR-191).
-import { computed, onMounted } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useRepoStore } from '../stores/repoStore.js';
 import { formatRelative } from '../lib/indexingModel.js';
 import { changeStatus } from '../lib/trendModel.js';
 import OmButton from '../components/ds/OmButton.vue';
 import RepoColorDot from '../components/shell/RepoColorDot.vue';
+import DatabaseDeleteDialog from '../components/settings/DatabaseDeleteDialog.vue';
 import logoUrl from '../assets/logo.svg';
 
 const repoStore = useRepoStore();
+const databases = ref([]);
+const deletion = ref(null);
+const preparing = ref(false);
+function isRunning(repoId) {
+  return databases.value.find((row) => row.repoId === repoId)?.isRunning || (repoStore.repo?.repoId === repoId && repoStore.inFlight);
+}
+async function loadDatabases() {
+  if (typeof window.insight?.databases?.list !== 'function') throw new Error('The application bridge is not available in this window.');
+  const result = await window.insight.databases.list();
+  if (!result?.ok) throw new Error(result?.message || 'Could not list the databases.');
+  databases.value = result.databases || [];
+}
+async function requestForget(recent) {
+  if (preparing.value || repoStore.busy || isRunning(recent.repoId)) return;
+  preparing.value = true;
+  repoStore.openError = null;
+  try {
+    await loadDatabases();
+    if (isRunning(recent.repoId)) return;
+    // Recents can outlive a deleted database folder: forgetting those frees 0 B.
+    deletion.value = databases.value.find((row) => row.repoId === recent.repoId) || {
+      repoId: recent.repoId, name: recent.displayName || recent.path, path: recent.path, tracked: true, sizeBytes: 0,
+    };
+  } catch (err) {
+    repoStore.openError = err?.message || 'Could not list the databases.';
+  } finally {
+    preparing.value = false;
+  }
+}
+async function deleted() {
+  deletion.value = null;
+  try { await loadDatabases(); }
+  catch (err) { repoStore.openError = err?.message || 'Could not refresh the databases.'; }
+}
 const canOpen = computed(() => repoStore.canOpen);
 const gitMissing = computed(() => repoStore.gitMissing);
 const gitMessage = computed(() => repoStore.git?.message || '');
@@ -38,7 +73,7 @@ const recents = computed(() =>
     status: 'Opened ' + formatRelative(e.lastOpenedAt),
     statusFg: 'var(--om-text-muted)',
     open: () => repoStore.openPath(e.path),
-    remove: () => repoStore.remove(e.repoId),
+    remove: () => requestForget(e),
   })),
 );
 const openRepo = () => repoStore.openDialog();
@@ -46,7 +81,11 @@ const onDrop = (e) => {
   const file = e.dataTransfer?.files?.[0];
   if (file) repoStore.openDropped(file);
 };
-onMounted(() => repoStore.loadWelcome());
+onMounted(() => {
+  repoStore.loadWelcome();
+  // Populate running guards eagerly. A click retries and displays any error.
+  loadDatabases().catch(() => {});
+});
 </script>
 
 <template>
@@ -99,10 +138,11 @@ onMounted(() => repoStore.loadWelcome());
               <span v-if="r.change" data-change-status :data-tone="r.change.tone" title="Change at the last analysis" :style="{ fontSize: '.68rem', fontWeight: 500, color: r.change.fg }">{{ r.change.text }}</span>
               <span :style="{ fontSize: '.65rem', color: r.statusFg }">{{ r.status }}</span>
             </div>
-            <button class="om-ghost-icon" title="Remove from recents" @click.stop="r.remove"><span class="mdi mdi-close"></span></button>
+            <button class="om-ghost-icon" aria-label="Forget repository" :title="isRunning(r.id) ? 'Wait for the analysis to finish' : 'Forget repository'" :disabled="isRunning(r.id) || preparing || repoStore.busy" @click.stop="r.remove"><span class="mdi mdi-close"></span></button>
           </div>
         </div>
       </div>
     </div>
+    <DatabaseDeleteDialog v-if="deletion" :repository="deletion" action="forget" @cancel="deletion = null" @deleted="deleted" />
   </div>
 </template>

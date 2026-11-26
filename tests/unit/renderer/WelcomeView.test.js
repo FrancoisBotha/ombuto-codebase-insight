@@ -96,15 +96,26 @@ describe('WelcomeView.vue', () => {
     w.unmount();
   });
 
-  it('supports Remove from recents without opening the row', async () => {
+  it('confirms Forget repository without opening the row', async () => {
     window.insight = makeBridge();
+    window.insight.databases = {
+      list: vi.fn(async () => ({ ok: true, databases: [] })),
+      forget: vi.fn(async () => {
+        window.insight.recents.list.mockResolvedValue([]);
+        return { ok: true };
+      }),
+    };
     const w = mountWelcome();
     await flushPromises();
-    const btn = w.find('[data-recent] [title="Remove from recents"]');
+    const btn = w.find('[data-recent] [title="Forget repository"]');
     expect(btn.exists()).toBe(true);
     await btn.trigger('click');
     await flushPromises();
-    expect(window.insight.recents.remove).toHaveBeenCalledWith('id1');
+    expect(window.insight.databases.forget).not.toHaveBeenCalled();
+    await w.get('[data-delete-confirm]').trigger('click');
+    await flushPromises();
+    expect(window.insight.databases.forget).toHaveBeenCalledWith('id1');
+    expect(window.insight.recents.remove).not.toHaveBeenCalled();
     expect(window.insight.repo.openPath).not.toHaveBeenCalled();
     expect(w.text()).not.toContain('harbor-api');
     w.unmount();
