@@ -85,13 +85,14 @@ const CLASSES = {
     'workspace/apps/web/main.ts':
       "import { formatName } from '@acme/lib';\nimport { createClient, type ClientOptions } from '@acme/api';\nconst o: ClientOptions = { url: formatName(' a ') };\nconsole.log(createClient(o.url));\n",
   },
-  // jefffinance: a module loaded with importlib.import_module("…").
+  // jefffinance: a module loaded with importlib.import_module("…") into a
+  // private module variable, then a name read off it (DEADC-010).
   python_importlib: {
     'python_importlib/__init__.py': '',
     'python_importlib/plugins/__init__.py': '',
     'python_importlib/plugins/csv_parser.py': 'class CsvImportParser:\n    def parse(self, text):\n        return text.split(",")\n',
     'python_importlib/main.py':
-      'import importlib\n\n\nmod = importlib.import_module("python_importlib.plugins.csv_parser")\nprint(mod.CsvImportParser().parse("a,b"))\n',
+      'import importlib\n\n_csv_mod = importlib.import_module("python_importlib.plugins.csv_parser")\nCsvImportParser = _csv_mod.CsvImportParser\nprint(CsvImportParser().parse("a,b"))\n',
   },
   // §3 "Worker / Vue-loaded file reported as unimported".
   worker: {
@@ -218,8 +219,7 @@ describe('dead-code accuracy corpus (epic 39 §3) through Extract files and Tran
     expect(findingsIn('workspace')).toEqual([]);
   });
 
-  // Today: python_importlib/plugins/csv_parser.py unreferenced_export CsvImportParser.
-  it.fails('Python importlib: a module loaded with importlib.import_module is not reported (DEADC-010)', () => {
+  it('Python importlib: a module loaded with importlib.import_module is not reported (DEADC-010)', () => {
     expect(findingsIn('python_importlib')).toEqual([]);
   });
 

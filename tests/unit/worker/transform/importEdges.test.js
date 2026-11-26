@@ -277,6 +277,33 @@ describe('Python resolution', () => {
     const result = resolve(files, [['backend/service/api.py', 'service.db', 'static', ['connect']]]);
     expect(edgesOf(result)).toEqual([['backend/service/api.py', 'backend/service/db.py', 1]]);
   });
+
+  // DEADC-010: importlib.import_module / __import__ rows (kind dynamic).
+  it('resolves dynamic importlib loads like absolute imports, and relative ones from the package', () => {
+    const files = {
+      'app/__init__.py': '',
+      'app/main.py': '',
+      'app/plugins/__init__.py': '',
+      'app/plugins/csv_parser.py': '',
+      'app/plugins/xml_parser.py': '',
+    };
+    const result = resolve(files, [
+      ['app/main.py', 'app.plugins.csv_parser', 'dynamic'], // importlib.import_module("app.plugins.csv_parser")
+      ['app/plugins/__init__.py', '.xml_parser', 'dynamic'], // import_module(".xml_parser", package=__name__)
+      ['app/main.py', 'app.plugins.gone', 'dynamic'], // in repo, unresolved
+    ]);
+    expect(edgesOf(result)).toEqual([
+      ['app/main.py', 'app/plugins/csv_parser.py', 1],
+      ['app/plugins/__init__.py', 'app/plugins/xml_parser.py', 1],
+    ]);
+    expect(result.resolutions.map((r) => [r.fromPath, r.toPath, r.kind])).toEqual(
+      expect.arrayContaining([
+        ['app/main.py', 'app/plugins/csv_parser.py', 'dynamic'],
+        ['app/plugins/__init__.py', 'app/plugins/xml_parser.py', 'dynamic'],
+      ]),
+    );
+    expect(result.stats).toEqual({ resolved: 2, unresolved: 1 });
+  });
 });
 
 describe('unresolved-share stats', () => {

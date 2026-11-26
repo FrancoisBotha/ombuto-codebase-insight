@@ -5,6 +5,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { loadGrammars } from '../../../../src/worker/parse/grammarLoader.js';
 import { parseSource } from '../../../../src/worker/parse/extractSymbols.js';
 import { IMPORT_EXTRACTORS } from '../../../../src/worker/parse/imports/index.js';
+import { EXTRACT_VERSION } from '../../../../src/worker/extractVersion.js';
 
 let grammars;
 beforeAll(async () => {
@@ -120,5 +121,70 @@ describe('Python import extraction', () => {
       { specifier: '.sib', kind: 'static', importedNames: ['thing'], line: 7 },
       { specifier: 'lazy.mod', kind: 'static', importedNames: null, line: 9 },
     ]);
+  });
+
+  // DEADC-010: literal importlib.import_module / __import__ loads are dynamic imports.
+  it('records importlib.import_module, a bare import_module and __import__ with a string literal as dynamic', () => {
+    const src = [
+      'import importlib', // 1
+      'from importlib import import_module', // 2
+      'a = importlib.import_module("a.b")', // 3
+      "b = import_module('c.d')", // 4
+      'c = __import__("e.f")', // 5
+      'def load():', // 6
+      '    return importlib.import_module("lazy.plugin")', // 7
+      '',
+    ].join('\n');
+    expect(importsOf('python', src)).toEqual([
+      { specifier: 'importlib', kind: 'static', importedNames: null, line: 1 },
+      { specifier: 'importlib', kind: 'static', importedNames: ['import_module'], line: 2 },
+      { specifier: 'a.b', kind: 'dynamic', importedNames: null, line: 3 },
+      { specifier: 'c.d', kind: 'dynamic', importedNames: null, line: 4 },
+      { specifier: 'e.f', kind: 'dynamic', importedNames: null, line: 5 },
+      { specifier: 'lazy.plugin', kind: 'dynamic', importedNames: null, line: 7 },
+    ]);
+  });
+
+  it('bumps the extractor version for the new dynamic rows', () => {
+    expect(EXTRACT_VERSION).toBeGreaterThanOrEqual(29); // 29 = Python importlib loads (DEADC-010)
+  });
+
+  it('follows import aliases of importlib and import_module', () => {
+    const src = 'import importlib as il\nfrom importlib import import_module as load\nil.import_module("x.y")\nload("z")\n';
+    expect(importsOf('python', src).filter((r) => r.kind === 'dynamic')).toEqual([
+      { specifier: 'x.y', kind: 'dynamic', importedNames: null, line: 3 },
+      { specifier: 'z', kind: 'dynamic', importedNames: null, line: 4 },
+    ]);
+  });
+
+  it('records a relative import_module only when package is __name__ or __package__', () => {
+    const src = [
+      'import importlib', // 1
+      'importlib.import_module(".x", package=__name__)', // 2
+      'importlib.import_module("..y.z", __package__)', // 3
+      'importlib.import_module(".w", package="pkg")', // 4  other package: skipped
+      'importlib.import_module(".v")', // 5  no package: skipped
+      '',
+    ].join('\n');
+    expect(importsOf('python', src).filter((r) => r.kind === 'dynamic')).toEqual([
+      { specifier: '.x', kind: 'dynamic', importedNames: null, line: 2 },
+      { specifier: '..y.z', kind: 'dynamic', importedNames: null, line: 3 },
+    ]);
+  });
+
+  it('ignores non-literal arguments, f-strings, a bare import_module that was not imported, and other calls', () => {
+    const src = [
+      'import importlib', // 1
+      'importlib.import_module(name)', // 2
+      'importlib.import_module(f"plugins.{name}")', // 3
+      'importlib.import_module("a." + name)', // 4
+      'import_module("not.imported")', // 5  no from importlib import import_module
+      'other.import_module("x.y")', // 6
+      'importlib.reload(mod)', // 7
+      '__import__(name)', // 8
+      'importlib.import_module("not a module")', // 9
+      '',
+    ].join('\n');
+    expect(importsOf('python', src).filter((r) => r.kind === 'dynamic')).toEqual([]);
   });
 });

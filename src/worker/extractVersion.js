@@ -76,7 +76,9 @@ import { loadCatalogues as loadEgressCatalogues } from '../shared/egress/catalog
 // 31 = Vue and Svelte <script> / <script setup> blocks parsed into raw_symbol,
 //      raw_function, raw_import, raw_call and raw_fingerprint, with a synthetic
 //      default export symbol for the component (DEADC-008).
-export const EXTRACT_VERSION = 31;
+// 32 = Python importlib.import_module / __import__ loads with a string literal in
+//      raw_import (kind dynamic) (DEADC-010).
+export const EXTRACT_VERSION = 32;
 
 /** Version of the bundled security rule catalogue (every rule file's content). */
 export const SECURITY_CATALOGUE_VERSION = loadCatalogues().version;

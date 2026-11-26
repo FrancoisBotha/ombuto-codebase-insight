@@ -412,6 +412,13 @@ export function importBindings(imp, text = '') {
       return out;
     }
     case 'python': {
+      // importlib.import_module / __import__ (DEADC-010): the module is bound to
+      // the assigned name, if any (`_mod = importlib.import_module("a.b")`).
+      if (imp.kind === 'dynamic') {
+        const d = /^\s*([A-Za-z_]\w*)\s*(?::[^=]*)?=(?!=)/.exec(t);
+        if (d) add(d[1], null);
+        return out;
+      }
       if (names) {
         const m = /\bimport\b([\s\S]*)$/.exec(t);
         const aliases = new Map();

@@ -123,6 +123,14 @@ describe('importBindings', () => {
     ]);
   });
 
+  it('binds a Python importlib load to the assigned name only (DEADC-010)', () => {
+    const dyn = { language: 'python', specifier: 'pkg.csv_parser', kind: 'dynamic', importedNames: null };
+    expect(importBindings(dyn, '_csv_mod = importlib.import_module("pkg.csv_parser")')).toEqual([{ local: '_csv_mod', member: null }]);
+    expect(importBindings(dyn, 'mod: ModuleType = import_module("pkg.csv_parser")')).toEqual([{ local: 'mod', member: null }]);
+    expect(importBindings(dyn, 'return importlib.import_module("pkg.csv_parser")')).toEqual([]);
+    expect(importBindings(dyn, 'if x == importlib.import_module("pkg.csv_parser"):')).toEqual([]);
+  });
+
   it('binds the last segment in Java, Go and Rust', () => {
     expect(importBindings({ language: 'java', specifier: 'a.b.C', kind: 'static', importedNames: null }, 'import a.b.C;')).toEqual([
       { local: 'C', member: 'C' },
