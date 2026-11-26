@@ -186,12 +186,12 @@ describe('dead-code accuracy corpus (epic 39 §3) through Extract files and Tran
   });
 
   // Today: template_helper/render.js unused_private bold.
-  it.fails('${} helper: a private helper called inside a template interpolation is not reported (DEADC-005)', () => {
+  it('${} helper: a private helper called inside a template interpolation is not reported (DEADC-005)', () => {
     expect(findingsIn('template_helper')).toEqual([]);
   });
 
   // Today: regex_literal/parse.js unused_private strip.
-  it.fails('regex-literal file: a private helper after a regex literal holding quotes is not reported (DEADC-005)', () => {
+  it('regex-literal file: a private helper after a regex literal holding quotes is not reported (DEADC-005)', () => {
     expect(findingsIn('regex_literal')).toEqual([]);
   });
 

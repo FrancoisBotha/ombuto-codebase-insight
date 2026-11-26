@@ -5,10 +5,18 @@
 // replaced by spaces (newlines are kept, so offsets and line numbers match the
 // original), plus the list of comments with their text and start offset.
 //
-// It is deliberately approximate: JavaScript regex literals and template
-// literal `${}` expressions are not tokenised (the template is masked as a
-// whole), and a single-line string that is not closed ends at the newline so
-// one odd token cannot mask the rest of the file.
+// It is deliberately approximate, and a single-line string that is not closed
+// ends at the newline so one odd token cannot mask the rest of the file.
+//
+// Code inside strings stays code (DEADC-005): in JavaScript/TypeScript
+// template literals only the literal parts are blanked, and `${…}` bodies are
+// scanned as code (nested braces, strings, comments and templates included).
+// Python f-strings (f, rf, fr in any case; single or triple quoted) keep each
+// `{…}` expression and `!r` conversion as code and blank the `:spec` (except
+// nested `{…}` fields); `{{` and `}}` are literal. JS regex literals are
+// blanked when `/` stands where an expression can start (not after a value:
+// an identifier, number, `)`, `]`, `}`, a string, `a++`, or JSX `<`/`>`) and
+// the literal closes on its line; otherwise `/` is division.
 //
 // Ruby (RUBY-006) has its own scanner, maskRuby below: `#` line comments and
 // `=begin … =end` blocks are comments; quoted strings ('…', "…" and `…`,
@@ -24,18 +32,24 @@
 
 /** Comment and string syntax per language family. */
 const SYNTAX = Object.freeze({
-  javascript: { line: '//', block: true, strings: ['"', "'", '`'], multiline: ['`'] },
-  typescript: { line: '//', block: true, strings: ['"', "'", '`'], multiline: ['`'] },
-  tsx: { line: '//', block: true, strings: ['"', "'", '`'], multiline: ['`'] },
+  javascript: { line: '//', block: true, strings: ['"', "'"], templates: true, regex: true },
+  typescript: { line: '//', block: true, strings: ['"', "'"], templates: true, regex: true },
+  tsx: { line: '//', block: true, strings: ['"', "'"], templates: true, regex: true },
   java: { line: '//', block: true, strings: ['"'], chars: true, textBlocks: true },
   c_sharp: { line: '//', block: true, strings: ['"'], chars: true, textBlocks: true, verbatim: true },
   go: { line: '//', block: true, strings: ['"'], chars: true, raw: ['`'] },
   rust: { line: '//', block: true, strings: ['"'], rustChars: true, rustRaw: true },
-  python: { line: '#', block: false, strings: ['"', "'"], triple: true },
+  python: { line: '#', block: false, strings: ['"', "'"], triple: true, fstrings: true },
   ruby: { scanner: 'ruby' },
 });
 
 const CHAR_LITERAL = /'(?:\\(?:u\{[0-9a-fA-F]+\}|u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2}|[^\n])|[^\\'\n])'/y;
+/** Python f-string prefixes (f, rf, fr in any case) and the opening quote. */
+const F_STRING = /(?:[fF][rR]?|[rR][fF])("""|'''|"|')/y;
+/** Keywords after which a JS `/` starts a regex literal rather than dividing. */
+const JS_REGEX_KEYWORDS = new Set([
+  'return', 'typeof', 'instanceof', 'in', 'of', 'new', 'delete', 'void', 'throw', 'case', 'do', 'else', 'yield', 'await',
+]);
 
 /**
  * @param {string} text
@@ -46,131 +60,304 @@ export function maskSource(text, language) {
   const syn = SYNTAX[language];
   if (!syn) return null;
   if (syn.scanner === 'ruby') return maskRuby(text);
+  return maskCStyle(text, syn);
+}
+
+/**
+ * Masks comments and strings for every language but Ruby; see the header comment.
+ *
+ * @param {string} text
+ * @param {object} syn  a SYNTAX entry
+ * @returns {{code: string, comments: Array<{text: string, start: number}>}}
+ */
+function maskCStyle(text, syn) {
   const out = text.split('');
   const comments = [];
   const blank = (from, to) => {
     for (let k = from; k < to; k++) if (out[k] !== '\n' && out[k] !== '\r') out[k] = ' ';
   };
   const n = text.length;
-  let i = 0;
 
-  while (i < n) {
-    const ch = text[i];
-
-    // Comments.
-    if (text.startsWith(syn.line, i)) {
-      let end = text.indexOf('\n', i);
-      if (end === -1) end = n;
-      comments.push({ text: text.slice(i, end), start: i });
-      blank(i, end);
-      i = end;
-      continue;
+  /**
+   * True when a JS `/` at `i` starts a regex literal: the previous significant
+   * character (comments and strings already masked) does not end a value.
+   */
+  const regexMayStart = (i) => {
+    let k = i - 1;
+    while (k >= 0 && /\s/.test(out[k])) k--;
+    if (k < 0) return true;
+    const c = out[k];
+    if (/[\w$]/.test(c)) {
+      let s = k;
+      while (s > 0 && /[\w$]/.test(out[s - 1])) s--;
+      return out[s - 1] !== '.' && JS_REGEX_KEYWORDS.has(out.slice(s, k + 1).join(''));
     }
-    if (syn.block && text.startsWith('/*', i)) {
-      let end = text.indexOf('*/', i + 2);
-      end = end === -1 ? n : end + 2;
-      comments.push({ text: text.slice(i, end), start: i });
-      blank(i, end);
-      i = end;
-      continue;
-    }
+    // `)` `]` `}` and quotes end a value; `<` is a JSX closing tag (`</div>`).
+    if (/[)\]}"'`<]/.test(c)) return false;
+    if (c === '>') return out[k - 1] === '='; // `=>` yes, JSX `<b>/` no
+    if ((c === '+' || c === '-') && out[k - 1] === c) return false; // `a++ / b`
+    return true;
+  };
 
-    // Python triple-quoted strings.
-    if (syn.triple && (text.startsWith('"""', i) || text.startsWith("'''", i))) {
-      const q = text.slice(i, i + 3);
-      let end = text.indexOf(q, i + 3);
-      end = end === -1 ? n : end + 3;
-      blank(i + 3, end - 3);
-      i = end;
-      continue;
-    }
-
-    // Java / C# text blocks and C# raw strings ("""…""").
-    if (syn.textBlocks && text.startsWith('"""', i)) {
-      let end = text.indexOf('"""', i + 3);
-      end = end === -1 ? n : end + 3;
-      blank(i + 3, end - 3);
-      i = end;
-      continue;
-    }
-
-    // C# verbatim strings @"…" ("" escapes a quote), also $@"…" / @$"…".
-    if (syn.verbatim && ch === '@' && text[i + 1] === '"') {
-      let j = i + 2;
-      while (j < n) {
-        if (text[j] === '"') {
-          if (text[j + 1] === '"') {
-            j += 2;
-            continue;
-          }
-          break;
-        }
-        j++;
+  /** Index of the `/` closing a regex literal whose body starts at `j`, or -1 (none on the line). */
+  const regexEnd = (j) => {
+    let inClass = false;
+    while (j < n) {
+      const c = text[j];
+      if (c === '\n' || c === '\r') return -1;
+      if (c === '\\') {
+        j += 2;
+        continue;
       }
-      blank(i + 2, j);
-      i = Math.min(n, j + 1);
-      continue;
+      if (c === '[') inClass = true;
+      else if (c === ']') inClass = false;
+      else if (c === '/' && !inClass) return j;
+      j++;
     }
+    return -1;
+  };
 
-    // Rust raw strings r"…", r#"…"#, br"…".
-    if (syn.rustRaw && ch === 'r' && !/[\w]/.test(text[i - 1] ?? '')) {
-      const m = /^r(#*)"/.exec(text.slice(i, i + 64));
-      if (m) {
-        const close = `"${m[1]}`;
-        const open = m[0].length;
-        let end = text.indexOf(close, i + open);
-        end = end === -1 ? n : end + close.length;
-        blank(i + open, end - close.length);
+  /** Blanks a JS template literal opening at `i`, keeping `${…}` as code; returns the index after it. */
+  const template = (i) => {
+    let j = i + 1;
+    while (j < n) {
+      const c = text[j];
+      if (c === '`') return j + 1;
+      if (c === '\\') {
+        blank(j, j + 2);
+        j += 2;
+        continue;
+      }
+      if (c === '$' && text[j + 1] === '{') {
+        j = scan(j + 2, { closeBrace: true });
+        if (j < n) j++;
+        continue;
+      }
+      blank(j, j + 1);
+      j++;
+    }
+    return n;
+  };
+
+  /**
+   * Scans one f-string replacement field whose expression starts at `i`
+   * (just after `{`): the expression and a `!r` conversion stay code, a
+   * `:spec` is blanked except for nested `{…}` fields. Returns the index of
+   * the closing `}` (or where an unclosed single-line field stopped).
+   */
+  const fField = (i, singleLine) => {
+    let j = scan(i, { closeBrace: true, fexpr: true, singleLine });
+    if (text[j] === '!') j += 2;
+    if (text[j] !== ':') return j;
+    j++;
+    while (j < n && text[j] !== '}') {
+      if (singleLine && text[j] === '\n') return j;
+      if (text[j] === '{') {
+        j = fField(j + 1, singleLine);
+        if (text[j] === '}') j++;
+        continue;
+      }
+      blank(j, j + 1);
+      j++;
+    }
+    return j;
+  };
+
+  /** Blanks a Python f-string at `i` whose prefix and quote are `head` long, keeping `{…}` as code. */
+  const fString = (i, head, quote) => {
+    const raw = /[rR]/.test(text.slice(i, i + head - quote.length));
+    const triple = quote.length === 3;
+    let j = i + head;
+    while (j < n) {
+      if (text.startsWith(quote, j)) return j + quote.length;
+      const c = text[j];
+      if (c === '\n' && !triple) return j;
+      if (c === '\\') {
+        // A backslash never hides a field brace; in raw strings it escapes only a quote or backslash.
+        const next = text[j + 1];
+        const len = next === '{' || (raw && next !== quote[0] && next !== '\\') ? 1 : 2;
+        blank(j, j + len);
+        j += len;
+        continue;
+      }
+      if ((c === '{' && text[j + 1] === '{') || (c === '}' && text[j + 1] === '}')) {
+        blank(j, j + 2);
+        j += 2;
+        continue;
+      }
+      if (c === '{') {
+        j = fField(j + 1, !triple);
+        if (text[j] === '}') j++;
+        continue;
+      }
+      blank(j, j + 1);
+      j++;
+    }
+    return n;
+  };
+
+  /**
+   * Masks code from `i`. At the top level it runs to the end of the text.
+   * With `closeBrace` it is inside `${…}` or an f-string field and stops at
+   * the unmatched `}`, returning its index; `fexpr` also stops at a top-level
+   * `:` (format spec) or `!` (conversion), and `singleLine` at a newline.
+   */
+  function scan(i, { closeBrace = false, fexpr = false, singleLine = false } = {}) {
+    let depth = 0;
+    while (i < n) {
+      const ch = text[i];
+
+      if (closeBrace) {
+        if (singleLine && ch === '\n') return i;
+        if (ch === '{' || (fexpr && (ch === '(' || ch === '['))) depth++;
+        else if (ch === '}') {
+          if (depth === 0) return i;
+          depth--;
+        } else if (fexpr && (ch === ')' || ch === ']')) depth = Math.max(0, depth - 1);
+        else if (fexpr && depth === 0 && (ch === ':' || (ch === '!' && text[i + 1] !== '='))) return i;
+      }
+
+      // Comments.
+      if (text.startsWith(syn.line, i)) {
+        let end = text.indexOf('\n', i);
+        if (end === -1) end = n;
+        comments.push({ text: text.slice(i, end), start: i });
+        blank(i, end);
         i = end;
         continue;
       }
-    }
-
-    // Go raw strings (`…`, may span lines).
-    if (syn.raw?.includes(ch)) {
-      let end = text.indexOf(ch, i + 1);
-      end = end === -1 ? n : end + 1;
-      blank(i + 1, end - 1);
-      i = end;
-      continue;
-    }
-
-    // Character literals: Java/C#/Go 'x', Rust 'x' (not lifetimes 'a).
-    if ((syn.chars || syn.rustChars) && ch === "'") {
-      CHAR_LITERAL.lastIndex = i;
-      const m = CHAR_LITERAL.exec(text);
-      if (m) {
-        blank(i + 1, i + m[0].length - 1);
-        i += m[0].length;
+      if (syn.block && text.startsWith('/*', i)) {
+        let end = text.indexOf('*/', i + 2);
+        end = end === -1 ? n : end + 2;
+        comments.push({ text: text.slice(i, end), start: i });
+        blank(i, end);
+        i = end;
         continue;
       }
-      i++;
-      continue;
-    }
 
-    // Ordinary strings.
-    if (syn.strings.includes(ch)) {
-      const multiline = syn.multiline?.includes(ch) ?? false;
-      let j = i + 1;
-      while (j < n) {
-        const c = text[j];
-        if (c === '\\') {
-          j += 2;
+      // JS template literals (`${…}` stays code).
+      if (syn.templates && ch === '`') {
+        i = template(i);
+        continue;
+      }
+
+      // JS regex literals, closed on the same line.
+      if (syn.regex && ch === '/' && regexMayStart(i)) {
+        const end = regexEnd(i + 1);
+        if (end !== -1) {
+          blank(i + 1, end);
+          i = end + 1;
           continue;
         }
-        if (c === ch) break;
-        if (c === '\n' && !multiline) break;
-        j++;
       }
-      j = Math.min(j, n);
-      blank(i + 1, j);
-      i = text[j] === ch ? j + 1 : j;
-      continue;
-    }
 
-    i++;
+      // Python f-strings (`{…}` stays code).
+      if (syn.fstrings && /[fFrR]/.test(ch) && !/\w/.test(text[i - 1] ?? '')) {
+        F_STRING.lastIndex = i;
+        const m = F_STRING.exec(text);
+        if (m) {
+          i = fString(i, m[0].length, m[1]);
+          continue;
+        }
+      }
+
+      // Python triple-quoted strings.
+      if (syn.triple && (text.startsWith('"""', i) || text.startsWith("'''", i))) {
+        const q = text.slice(i, i + 3);
+        let end = text.indexOf(q, i + 3);
+        end = end === -1 ? n : end + 3;
+        blank(i + 3, end - 3);
+        i = end;
+        continue;
+      }
+
+      // Java / C# text blocks and C# raw strings ("""…""").
+      if (syn.textBlocks && text.startsWith('"""', i)) {
+        let end = text.indexOf('"""', i + 3);
+        end = end === -1 ? n : end + 3;
+        blank(i + 3, end - 3);
+        i = end;
+        continue;
+      }
+
+      // C# verbatim strings @"…" ("" escapes a quote), also $@"…" / @$"…".
+      if (syn.verbatim && ch === '@' && text[i + 1] === '"') {
+        let j = i + 2;
+        while (j < n) {
+          if (text[j] === '"') {
+            if (text[j + 1] === '"') {
+              j += 2;
+              continue;
+            }
+            break;
+          }
+          j++;
+        }
+        blank(i + 2, j);
+        i = Math.min(n, j + 1);
+        continue;
+      }
+
+      // Rust raw strings r"…", r#"…"#, br"…".
+      if (syn.rustRaw && ch === 'r' && !/[\w]/.test(text[i - 1] ?? '')) {
+        const m = /^r(#*)"/.exec(text.slice(i, i + 64));
+        if (m) {
+          const close = `"${m[1]}`;
+          const open = m[0].length;
+          let end = text.indexOf(close, i + open);
+          end = end === -1 ? n : end + close.length;
+          blank(i + open, end - close.length);
+          i = end;
+          continue;
+        }
+      }
+
+      // Go raw strings (`…`, may span lines).
+      if (syn.raw?.includes(ch)) {
+        let end = text.indexOf(ch, i + 1);
+        end = end === -1 ? n : end + 1;
+        blank(i + 1, end - 1);
+        i = end;
+        continue;
+      }
+
+      // Character literals: Java/C#/Go 'x', Rust 'x' (not lifetimes 'a).
+      if ((syn.chars || syn.rustChars) && ch === "'") {
+        CHAR_LITERAL.lastIndex = i;
+        const m = CHAR_LITERAL.exec(text);
+        if (m) {
+          blank(i + 1, i + m[0].length - 1);
+          i += m[0].length;
+          continue;
+        }
+        i++;
+        continue;
+      }
+
+      // Ordinary strings (single-line: an unclosed one ends at the newline).
+      if (syn.strings.includes(ch)) {
+        let j = i + 1;
+        while (j < n) {
+          const c = text[j];
+          if (c === '\\') {
+            j += 2;
+            continue;
+          }
+          if (c === ch || c === '\n') break;
+          j++;
+        }
+        j = Math.min(j, n);
+        blank(i + 1, j);
+        i = text[j] === ch ? j + 1 : j;
+        continue;
+      }
+
+      i++;
+    }
+    return n;
   }
 
+  scan(0);
   return { code: out.join(''), comments };
 }
 
