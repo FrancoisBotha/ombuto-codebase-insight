@@ -939,7 +939,7 @@ CREATE TABLE metric_dead_code (
     commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
     path            TEXT NOT NULL,
     symbol_id       INTEGER REFERENCES raw_symbol(id) ON DELETE CASCADE,  -- NULL for whole-file findings
-    reason          TEXT NOT NULL,          -- unreferenced_export | unimported_file | unused_private
+    reason          TEXT NOT NULL,          -- unreferenced_export | unimported_file | unused_private | test_only_use
     possible_dynamic_use INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX ix_metric_dead_code_commit ON metric_dead_code(commit_sha, path);

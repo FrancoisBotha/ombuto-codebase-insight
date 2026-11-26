@@ -3,7 +3,7 @@
 // group per reason, plus the possible-dynamic-use flag and the entry-point,
 // config, test, generated and vendored exclusions.
 import { describe, it, expect } from 'vitest';
-import { classifyEntryPoint, detectDeadCode, packageEntryPoints } from '../../../../src/worker/transform/deadCode.js';
+import { DEAD_CODE_REASONS, classifyEntryPoint, detectDeadCode, packageEntryPoints } from '../../../../src/worker/transform/deadCode.js';
 import { resolveImportEdges } from '../../../../src/worker/transform/importEdges.js';
 
 let nextId = 1;
@@ -441,6 +441,92 @@ describe('detectDeadCode: Rust restricted visibility and attribute names (DEADC-
     ];
     const symbols = [sym('a/src/defaults.rs', 'port', { isExported: false, visibility: 'package' })];
     expect(byReason(detect({ files, symbols, manifests }), 'unused_private')).toEqual([]);
+  });
+});
+
+describe('detectDeadCode: test_only_use (DEADC-003)', () => {
+  it('lists test_only_use in DEAD_CODE_REASONS', () => {
+    expect(DEAD_CODE_REASONS).toContain('test_only_use');
+  });
+
+  it('reports an export whose only named importers are test files as test_only_use, not unreferenced_export', () => {
+    const files = [
+      file('src/lib.js', 'export function prodUse() {}\nexport function testUse() {}\n'),
+      file('src/app.js', "import { prodUse } from './lib.js';\nprodUse();\n"),
+      file('tests/lib.test.js', "import { testUse } from '../src/lib.js';\ntestUse();\n"),
+    ];
+    const symbols = [sym('src/lib.js', 'prodUse'), sym('src/lib.js', 'testUse')];
+    const resolutions = [res('src/app.js', 'src/lib.js', ['prodUse']), res('tests/lib.test.js', 'src/lib.js', ['testUse'])];
+    const out = detect({ files, symbols, resolutions }).filter((f) => f.path === 'src/lib.js');
+    expect(out).toEqual([{ path: 'src/lib.js', symbolId: symbols[1].id, reason: 'test_only_use', possibleDynamicUse: 0 }]);
+  });
+
+  it('counts whole-module test importers that use the name, and test importers reached through a * barrel', () => {
+    const files = [
+      file('src/lib.js', 'export function viaNs() {}\nexport function viaBarrel() {}\nexport function prod() {}\n'),
+      file('src/index.js', "export * from './lib.js';\n"),
+      file('src/app.js', "import { prod } from './lib.js';\nprod();\n"),
+      file('tests/ns.test.js', "import * as lib from '../src/lib.js';\nlib.viaNs();\n"),
+      file('tests/barrel.test.js', "import { viaBarrel } from '../src/index.js';\nviaBarrel();\n"),
+    ];
+    const symbols = [sym('src/lib.js', 'viaNs'), sym('src/lib.js', 'viaBarrel'), sym('src/lib.js', 'prod')];
+    const resolutions = [
+      res('src/index.js', 'src/lib.js', null, 'static', './lib.js'),
+      res('src/app.js', 'src/lib.js', ['prod']),
+      res('tests/ns.test.js', 'src/lib.js', null),
+      res('tests/barrel.test.js', 'src/index.js', ['viaBarrel']),
+    ];
+    const out = detect({ files, symbols, resolutions }).filter((f) => f.path === 'src/lib.js');
+    expect(out.map((f) => f.reason)).toEqual(['test_only_use', 'test_only_use']);
+    expect(names(out, symbols)).toEqual(['viaNs', 'viaBarrel']);
+  });
+
+  it('does not report a test-only export that its own file uses', () => {
+    const files = [
+      file('src/lib.js', 'export function helper() {}\nexport function run() {\n  return helper();\n}\n'),
+      file('src/app.js', "import { run } from './lib.js';\nrun();\n"),
+      file('tests/lib.test.js', "import { helper } from '../src/lib.js';\nhelper();\n"),
+    ];
+    const symbols = [sym('src/lib.js', 'helper'), sym('src/lib.js', 'run')];
+    const resolutions = [res('src/app.js', 'src/lib.js', ['run']), res('tests/lib.test.js', 'src/lib.js', ['helper'])];
+    expect(detect({ files, symbols, resolutions }).filter((f) => f.path === 'src/lib.js')).toEqual([]);
+  });
+
+  it('leaves exports any non-test importer reaches alone, even when tests import them too', () => {
+    const files = [
+      file('src/lib.js', 'export function shared() {}\n'),
+      file('src/app.js', "import { shared } from './lib.js';\nshared();\n"),
+      file('tests/lib.test.js', "import { shared } from '../src/lib.js';\nshared();\n"),
+    ];
+    const symbols = [sym('src/lib.js', 'shared')];
+    const resolutions = [res('src/app.js', 'src/lib.js', ['shared']), res('tests/lib.test.js', 'src/lib.js', ['shared'])];
+    expect(detect({ files, symbols, resolutions }).filter((f) => f.path === 'src/lib.js')).toEqual([]);
+  });
+
+  it('reports one file-level test_only_use (symbol id null) for a production file only test files import', () => {
+    const files = [
+      file('src/helper.js', 'export function a() {}\nexport function b() {}\n'),
+      file('tests/a.test.js', "import { a } from '../src/helper.js';\na();\n"),
+      file('src/__tests__/b.js', "import { b } from '../helper.js';\nb();\n"),
+    ];
+    const symbols = [sym('src/helper.js', 'a'), sym('src/helper.js', 'b')];
+    const resolutions = [res('tests/a.test.js', 'src/helper.js', ['a']), res('src/__tests__/b.js', 'src/helper.js', ['b'])];
+    const out = detect({ files, symbols, resolutions }).filter((f) => f.path === 'src/helper.js');
+    expect(out).toEqual([{ path: 'src/helper.js', symbolId: null, reason: 'test_only_use', possibleDynamicUse: 0 }]);
+  });
+
+  it('gives no file-level test_only_use when any production file imports the file, nor to an unimported file', () => {
+    const files = [
+      file('src/helper.js', 'export function a() {}\n'),
+      file('src/app.js', "import { a } from './helper.js';\na();\n"),
+      file('tests/a.test.js', "import { a } from '../src/helper.js';\na();\n"),
+      file('src/orphan.js', 'const x = 1;\n'),
+    ];
+    const symbols = [sym('src/helper.js', 'a')];
+    const resolutions = [res('src/app.js', 'src/helper.js', ['a']), res('tests/a.test.js', 'src/helper.js', ['a'])];
+    const out = detect({ files, symbols, resolutions });
+    expect(byReason(out, 'test_only_use')).toEqual([]);
+    expect(byReason(out, 'unimported_file').map((f) => f.path)).toEqual(['src/app.js', 'src/orphan.js']);
   });
 });
 

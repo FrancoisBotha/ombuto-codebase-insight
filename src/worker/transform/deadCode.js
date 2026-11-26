@@ -36,6 +36,17 @@
 //                        'package' (pub(crate), pub(super), pub(in …)) is
 //                        crate-visible: a use in any other Rust file of its
 //                        crate (the nearest Cargo.toml folder) counts.
+//   test_only_use        production code only tests use (DEADC-003, epic 39
+//                        §5.3). File level (symbol id NULL): a source file
+//                        that would otherwise be an unimported_file candidate
+//                        (not an entry point) whose inbound imports all come
+//                        from test files. Export level: an export every
+//                        importer reaching it (named, whole-module searched for
+//                        the name, barrel-propagated, folder siblings) is a
+//                        test file, and whose name occurs only once in its own
+//                        file's code view. A file with the file-level finding
+//                        gets no export-level ones. Exports reached by nothing
+//                        stay unreferenced_export.
 //
 // Test code (DEADC-002, epic 39 §5.2): a file isTestPath accepts (test folders,
 // fixtures under them, *.test.*, *_test.go, test_*.py, ...) gets no finding of
@@ -87,7 +98,7 @@ import { dirOf, isInNodeModules, joinPath, parseJsonc } from './imports/pathUtil
 import { detectRailsApps } from './imports/railsApps.js';
 import { isRailsInitializerPath, railsFrameworkFiles, railsFrameworkInvoked } from './railsFramework.js';
 
-export const DEAD_CODE_REASONS = Object.freeze(['unreferenced_export', 'unimported_file', 'unused_private']);
+export const DEAD_CODE_REASONS = Object.freeze(['unreferenced_export', 'unimported_file', 'unused_private', 'test_only_use']);
 
 /** Languages whose files take part in file- and export-level findings: those with an import resolver, and Ruby. */
 const SOURCE_LANGUAGES = new Set([...Object.keys(IMPORT_RESOLVERS), 'ruby']);
@@ -592,6 +603,13 @@ export function detectDeadCode({
     effectiveCache.set(to, eff);
     return eff;
   };
+  /** Files with a resolved import of `to` (named or whole-module), not through barrels. */
+  const directImportersOf = (to) => {
+    const inb = inbound.get(to);
+    const out = new Set(inb?.whole ?? []);
+    for (const froms of inb?.namedBy.values() ?? []) for (const from of froms) out.add(from);
+    return out;
+  };
   const siblingsOf = (f) => {
     if (!FOLDER_SCOPED.has(f.language)) return [];
     const dir = dirOf(f.path);
@@ -636,20 +654,42 @@ export function detectDeadCode({
     // findings. They stay importers: their resolutions above still count.
     const isTest = isTestPath(f.path);
 
-    // unreferenced_export
+    // unimported_file / file-level test_only_use
+    let testOnlyFile = false;
+    if (
+      isSource &&
+      !isTest &&
+      classifyEntryPoint(f.path, { content: f.content, packageEntries, language: f.language }) === null &&
+      !(f.language === 'ruby' && isRailsInitializerPath(f.path, railsApps))
+    ) {
+      const importers = directImportersOf(f.path);
+      const possibleDynamicUse = railsFiles.has(f.path) ? 1 : 0;
+      if (importers.size === 0) {
+        findings.push({ path: f.path, symbolId: null, reason: 'unimported_file', possibleDynamicUse });
+      } else if ([...importers].every(isTestPath)) {
+        testOnlyFile = true;
+        findings.push({ path: f.path, symbolId: null, reason: 'test_only_use', possibleDynamicUse });
+      }
+    }
+
+    // unreferenced_export / export-level test_only_use
     if (isSource && !isTest && !NO_EXPORT_FINDINGS.has(f.language) && !packageEntries.has(f.path)) {
       const exports = exportsOf(f);
       if (exports.length > 0) {
         const inb = effectiveInbound(f.path);
         const exportNames = new Set(exports.map((s) => s.name));
-        const referenced = new Set();
+        const namedImporters = new Map(); // export name → files naming it
+        const nameImporter = (n, froms) => {
+          if (!namedImporters.has(n)) namedImporters.set(n, new Set());
+          for (const from of froms) namedImporters.get(n).add(from);
+        };
         const wholeImporters = new Set(inb.whole);
         let unknownName = false;
         for (const [n, froms] of inb.namedBy) {
-          if (exportNames.has(n)) referenced.add(n);
+          if (exportNames.has(n)) nameImporter(n, froms);
           else if (n === 'default' && JS_FAMILY.has(f.language)) {
             const d = defaultExportName(codeOf(f.path));
-            if (d && exportNames.has(d)) referenced.add(d);
+            if (d && exportNames.has(d)) nameImporter(d, froms);
             else for (const from of froms) wholeImporters.add(from);
           } else {
             // The module's own name (Python `from . import m`), a nested type or an
@@ -661,23 +701,13 @@ export function detectDeadCode({
         const flag = inb.dynamic || inb.whole.size > 0 || inb.viaStar || unknownName ? 1 : 0;
         const searchIn = [...wholeImporters, ...siblingsOf(f)];
         for (const s of exports) {
-          if (referenced.has(s.name)) continue;
-          if (searchIn.some((p) => identifiersOf(p).has(s.name))) continue;
-          findings.push({ path: f.path, symbolId: s.id, reason: 'unreferenced_export', possibleDynamicUse: flag });
+          const reachedBy = [...(namedImporters.get(s.name) ?? []), ...searchIn.filter((p) => identifiersOf(p).has(s.name))];
+          if (reachedBy.length === 0) {
+            findings.push({ path: f.path, symbolId: s.id, reason: 'unreferenced_export', possibleDynamicUse: flag });
+          } else if (!testOnlyFile && reachedBy.every(isTestPath) && (identifiersOf(f.path).get(s.name) ?? 0) <= 1) {
+            findings.push({ path: f.path, symbolId: s.id, reason: 'test_only_use', possibleDynamicUse: flag });
+          }
         }
-      }
-    }
-
-    // unimported_file
-    if (
-      isSource &&
-      !isTest &&
-      classifyEntryPoint(f.path, { content: f.content, packageEntries, language: f.language }) === null &&
-      !(f.language === 'ruby' && isRailsInitializerPath(f.path, railsApps))
-    ) {
-      const inb = inbound.get(f.path);
-      if (!inb || (inb.namedBy.size === 0 && inb.whole.size === 0)) {
-        findings.push({ path: f.path, symbolId: null, reason: 'unimported_file', possibleDynamicUse: railsFiles.has(f.path) ? 1 : 0 });
       }
     }
 

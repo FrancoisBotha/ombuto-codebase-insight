@@ -98,6 +98,16 @@ const CLASSES = {
     'worker/main.js': "const w = new Worker(new URL('./compute.js', import.meta.url), { type: 'module' });\nw.postMessage(2);\n",
     'worker/compute.js': 'self.onmessage = (e) => {\n  self.postMessage(e.data * 2);\n};\n',
   },
+  // §5.3 test_only_use (DEADC-003): production code only tests import. lib.js's
+  // prodFn is also imported by main.js (a non-test importer), so it is live;
+  // testOnlyFn is reached by the test alone; helper.js is imported by tests only.
+  test_only: {
+    'test_only/lib.js': 'export function prodFn() {\n  return 1;\n}\n\nexport function testOnlyFn() {\n  return 2;\n}\n',
+    'test_only/helper.js': 'export function buildCase() {\n  return {};\n}\n',
+    'test_only/main.js': "import { prodFn } from './lib.js';\nconsole.log(prodFn());\n",
+    'test_only/tests/lib.test.js':
+      "import { prodFn, testOnlyFn } from '../lib.js';\nimport { buildCase } from '../helper.js';\nconsole.log(prodFn(), testOnlyFn(), buildCase());\n",
+  },
   // True-dead controls.
   dead_export: {
     'dead_export/lib.js': 'export function usedFn() {\n  return 1;\n}\n\nexport function neverUsed() {\n  return 2;\n}\n',
@@ -216,6 +226,13 @@ describe('dead-code accuracy corpus (epic 39 §3) through Extract files and Tran
   // Today: worker/compute.js unimported_file.
   it.fails('Worker URL: a file loaded with new Worker(new URL(…)) is not reported (DEADC-011)', () => {
     expect(findingsIn('worker')).toEqual([]);
+  });
+
+  it('test-only use: code reached only by tests is test_only_use; code a non-test file imports is not reported (DEADC-003)', () => {
+    expect(findingsIn('test_only')).toEqual([
+      ['test_only/helper.js', 'test_only_use', null],
+      ['test_only/lib.js', 'test_only_use', 'testOnlyFn'],
+    ]);
   });
 
   // --- True-dead controls: these findings are real and must stay. ---
