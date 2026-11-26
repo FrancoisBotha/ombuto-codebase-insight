@@ -69,7 +69,9 @@ import { loadCatalogues as loadEgressCatalogues } from '../shared/egress/catalog
 // 26 = blob-keyed destination literals (EGRS-002).
 // 27 = versioned duplication evidence boundary; rebuild raw/metric/report data.
 // 28 = ordered source tokens and positioned, versioned duplication candidates.
-export const EXTRACT_VERSION = 28;
+// 29 = Rust free functions record raw_symbol.visibility (pub(crate) etc. as
+//      package) for dead-code crate visibility (DEADC-006).
+export const EXTRACT_VERSION = 29;
 
 /** Version of the bundled security rule catalogue (every rule file's content). */
 export const SECURITY_CATALOGUE_VERSION = loadCatalogues().version;

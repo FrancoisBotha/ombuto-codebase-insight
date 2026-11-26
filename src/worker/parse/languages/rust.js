@@ -18,7 +18,7 @@
 //   names), closures (they count towards the enclosing function's metrics),
 //   macro definitions and invocations, `extern` blocks.
 //
-// visibility (struct fields and methods; null for functions and types):
+// visibility (struct fields, methods and functions (DEADC-006); null for types):
 // plain `pub` is public; a restricted `pub(crate)` / `pub(super)` /
 // `pub(in path)` is package; none is private. Methods of a trait or of an
 // `impl Trait for Type` block are public (through the trait).
@@ -271,7 +271,7 @@ export const rustSpec = Object.freeze({
           const visibility = impl.childForFieldName('trait') ? 'public' : rustVisibility(node);
           return { kind: 'method', name, fnNode: node, qualifier: implTypeName(impl), visibility, ...returnOf(node) };
         }
-        return { kind: 'function', name, fnNode: node, ...returnOf(node) };
+        return { kind: 'function', name, fnNode: node, visibility: rustVisibility(node), ...returnOf(node) };
       }
       case 'field_declaration':
         return fieldDecl(node, name);

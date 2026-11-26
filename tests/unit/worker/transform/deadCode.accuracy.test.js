@@ -195,9 +195,9 @@ describe('dead-code accuracy corpus (epic 39 §3) through Extract files and Tran
     expect(findingsIn('regex_literal')).toEqual([]);
   });
 
-  // Today: rust/src/util.rs unused_private helper (used from main.rs); rust/src/config.rs
-  // unused_private default_true (named by #[serde(default = …)]) and load (used from main.rs).
-  it.fails('Rust pub(crate) and serde string: crate-visible items used in the crate and serde-named functions are not reported (DEADC-006)', () => {
+  // Fixed by DEADC-006: util.rs helper and config.rs load are pub(crate) and used from main.rs;
+  // config.rs default_true is named by #[serde(default = …)].
+  it('Rust pub(crate) and serde string: crate-visible items used in the crate and serde-named functions are not reported (DEADC-006)', () => {
     expect(findingsIn('rust')).toEqual([]);
   });
 

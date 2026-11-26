@@ -360,6 +360,89 @@ describe('detectDeadCode: test code (DEADC-002)', () => {
   });
 });
 
+describe('detectDeadCode: Rust restricted visibility and attribute names (DEADC-006)', () => {
+  const manifests = { 'a/Cargo.toml': '[package]\nname = "a"\n', 'b/Cargo.toml': '[package]\nname = "b"\n' };
+
+  it('does not report a pub(crate) / pub(super) function whose name is used in another Rust file of the same crate', () => {
+    const files = [
+      file('a/src/main.rs', 'mod util;\nfn main() {\n    util::helper();\n    util::nested();\n}\n'),
+      file('a/src/util.rs', 'pub(crate) fn helper() {}\npub(super) fn nested() {}\n'),
+    ];
+    const symbols = [
+      sym('a/src/main.rs', 'main', { isExported: false, visibility: 'private', startLine: 2 }),
+      sym('a/src/util.rs', 'helper', { isExported: false, visibility: 'package' }),
+      sym('a/src/util.rs', 'nested', { isExported: false, visibility: 'package', startLine: 2 }),
+    ];
+    expect(byReason(detect({ files, symbols, manifests }), 'unused_private')).toEqual([]);
+  });
+
+  it('still reports a pub(crate) function used nowhere in its crate (other crates, comments and strings do not count) and a truly unused private fn', () => {
+    const files = [
+      file('a/src/main.rs', 'mod util;\nfn main() {\n    // only_here() is a comment\n    let s = "only_here";\n    lonely_name();\n}\n'),
+      file('a/src/util.rs', 'pub(crate) fn only_here() {}\npub(crate) fn cross_crate() {}\nfn lonely_name() {}\n'),
+      file('b/src/lib.rs', 'pub fn api() {\n    cross_crate();\n}\n'),
+    ];
+    const symbols = [
+      sym('a/src/main.rs', 'main', { isExported: false, visibility: 'private', startLine: 2 }),
+      sym('a/src/util.rs', 'only_here', { isExported: false, visibility: 'package' }),
+      sym('a/src/util.rs', 'cross_crate', { isExported: false, visibility: 'package', startLine: 2 }),
+      // Private: a use in another file cannot be a call to it.
+      sym('a/src/util.rs', 'lonely_name', { isExported: false, visibility: 'private', startLine: 3 }),
+      sym('b/src/lib.rs', 'api', { visibility: 'public' }),
+    ];
+    const out = byReason(detect({ files, symbols, manifests }), 'unused_private');
+    expect(names(out, symbols)).toEqual(['only_here', 'cross_crate', 'lonely_name']);
+  });
+
+  it('does not report functions named in string values of #[serde], #[clap] and #[pyo3] attribute keys', () => {
+    const content = [
+      'use serde::{Deserialize, Serialize};',
+      '#[derive(Serialize, Deserialize)]',
+      'struct Config {',
+      '    #[serde(default = "default_true", skip_serializing_if = "is_false")]',
+      '    on: bool,',
+      '    #[serde(',
+      '        serialize_with = "crate::codec::to_hex",',
+      '        deserialize_with = "from_hex"',
+      '    )]',
+      '    key: Vec<u8>,',
+      '    #[serde(with = "Self::as_secs")]',
+      '    wait: u64,',
+      '    #[clap(value_parser = "parse_port")]',
+      '    port: u16,',
+      '    #[pyo3(getter = "get_name")]',
+      '    name: String,',
+      '    #[serde(rename = "renamed_only")]',
+      '    other: u8,',
+      '}',
+      'fn default_true() -> bool { true }',
+      'fn is_false(b: &bool) -> bool { !*b }',
+      'fn to_hex() {}',
+      'fn from_hex() {}',
+      'fn as_secs() {}',
+      'fn parse_port() {}',
+      'fn get_name() {}',
+      'fn renamed_only() {}',
+      'fn truly_dead() {}',
+      '',
+    ].join('\n');
+    const files = [file('a/src/config.rs', content)];
+    const fnNames = ['default_true', 'is_false', 'to_hex', 'from_hex', 'as_secs', 'parse_port', 'get_name', 'renamed_only', 'truly_dead'];
+    const symbols = fnNames.map((n, i) => sym('a/src/config.rs', n, { isExported: false, visibility: 'private', startLine: 20 + i }));
+    const out = byReason(detect({ files, symbols, manifests }), 'unused_private');
+    expect(names(out, symbols)).toEqual(['renamed_only', 'truly_dead']);
+  });
+
+  it('counts an attribute name in another file of the crate as a use of a pub(crate) function', () => {
+    const files = [
+      file('a/src/config.rs', 'struct C {\n    #[serde(default = "crate::defaults::port")]\n    port: u16,\n}\n'),
+      file('a/src/defaults.rs', 'pub(crate) fn port() -> u16 {\n    80\n}\n'),
+    ];
+    const symbols = [sym('a/src/defaults.rs', 'port', { isExported: false, visibility: 'package' })];
+    expect(byReason(detect({ files, symbols, manifests }), 'unused_private')).toEqual([]);
+  });
+});
+
 describe('detectDeadCode: generated and vendored files', () => {
   it('produces no findings of any reason for generated, vendored or generated-header files', () => {
     const src = 'export function x() {}\nfunction y() {}\n';

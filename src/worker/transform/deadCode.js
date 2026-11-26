@@ -28,6 +28,14 @@
 //                        functions are runtime- or framework-invoked and skipped.
 //                        So are Rust functions inside a `#[cfg(test)]` inline
 //                        module (test-only code).
+//                        Rust (DEADC-006): a name in the string value of a
+//                        `#[serde(…)]`, `#[clap(…)]` or `#[pyo3(…)]` key
+//                        (default, skip_serializing_if, with, serialize_with,
+//                        deserialize_with, getter, value_parser; a path's last
+//                        segment) is a use. A function with visibility
+//                        'package' (pub(crate), pub(super), pub(in …)) is
+//                        crate-visible: a use in any other Rust file of its
+//                        crate (the nearest Cargo.toml folder) counts.
 //
 // Test code (DEADC-002, epic 39 §5.2): a file isTestPath accepts (test folders,
 // fixtures under them, *.test.*, *_test.go, test_*.py, ...) gets no finding of
@@ -371,6 +379,23 @@ function hasCfgTestAttribute(lines, startLine) {
   return false;
 }
 
+/** `#[serde(…)]`, `#[clap(…)]`, `#[pyo3(…)]` attributes; the body may span lines. */
+const RUST_NAMING_ATTRIBUTE = /#\[\s*(?:serde|clap|pyo3)\s*\(([^\]]*)\)\s*\]/g;
+/** Keys of those attributes whose string value names a function (or a path ending in one). */
+const RUST_NAMING_KEY = /\b(?:default|skip_serializing_if|with|serialize_with|deserialize_with|getter|value_parser)\s*=\s*"([^"]*)"/g;
+
+/** Function names (a path's last segment) in the string values of a Rust file's serde-style attributes. */
+function rustAttributeNames(text) {
+  const out = new Set();
+  for (const attr of text.matchAll(RUST_NAMING_ATTRIBUTE)) {
+    for (const m of attr[1].matchAll(RUST_NAMING_KEY)) {
+      const name = m[1].trim().split('::').pop();
+      if (name) out.add(name);
+    }
+  }
+  return out;
+}
+
 /** A Python decorator directly above a function registers it with something (routes, fixtures, signals). */
 function isDecorated(lines, startLine) {
   for (let i = startLine - 2; i >= 0; i--) {
@@ -557,6 +582,35 @@ export function detectDeadCode({
     return files.filter((o) => o !== f && o.language === f.language && dirOf(o.path) === dir).map((o) => o.path);
   };
 
+  // Rust crates (DEADC-006): each Rust file belongs to the crate of its nearest
+  // Cargo.toml (or a repo-wide crate when there is none). Restricted-visibility
+  // items are visible across the crate, so a use in any of its files counts.
+  const cargoDirs = new Set(paths.filter((p) => p === 'Cargo.toml' || p.endsWith('/Cargo.toml')).map(dirOf));
+  const crateOf = (path) => {
+    for (let d = dirOf(path); ; d = dirOf(d)) {
+      if (cargoDirs.has(d)) return d;
+      if (d === '') return null;
+    }
+  };
+  const rustCrates = new Map(); // crate dir | null → paths of its Rust files
+  for (const f of files) {
+    if (f.language !== 'rust' || skipFile(f)) continue;
+    const c = crateOf(f.path);
+    if (!rustCrates.has(c)) rustCrates.set(c, []);
+    rustCrates.get(c).push(f.path);
+  }
+  const attributeNamesCache = new Map(); // path → Set<name>
+  const attributeNamesOf = (path) => {
+    if (!attributeNamesCache.has(path)) {
+      const content = byPath.get(path)?.content;
+      attributeNamesCache.set(path, rustAttributeNames(typeof content === 'string' ? content : ''));
+    }
+    return attributeNamesCache.get(path);
+  };
+  /** A pub(crate) / pub(super) / pub(in …) function's name is used in another file of its crate, as code or an attribute name. */
+  const usedInCrate = (path, name) =>
+    (rustCrates.get(crateOf(path)) ?? []).some((p) => p !== path && ((identifiersOf(p).get(name) ?? 0) > 0 || attributeNamesOf(p).has(name)));
+
   const findings = [];
   for (const f of files) {
     if (skipFile(f)) continue;
@@ -634,6 +688,8 @@ export function detectDeadCode({
       if (f.language === 'rust' && (hasTestAttribute(lines, startLine) || inCfgTestModule(s, lines))) continue;
       if (f.language === 'python' && isDecorated(lines, startLine)) continue;
       if ((identifiersOf(f.path).get(s.name) ?? 0) > 1) continue;
+      if (f.language === 'rust' && attributeNamesOf(f.path).has(s.name)) continue;
+      if (f.language === 'rust' && s.visibility === 'package' && usedInCrate(f.path, s.name)) continue;
       findings.push({ path: f.path, symbolId: s.id, reason: 'unused_private', possibleDynamicUse: 0 });
     }
   }

@@ -283,6 +283,18 @@ describe('class members · Rust', () => {
     expect([drive.visibility, drive.typeText]).toEqual(['public', 'Status']);
   });
 
+  it('records free function visibility: pub as public, pub(crate) / pub(super) / pub(in …) as package, none as private (DEADC-006)', () => {
+    const fns = byName(parse('rust', 'pub fn a() {}\npub(crate) fn b() {}\npub(super) fn c() {}\npub(in crate::x) fn d() {}\nfn e() {}\n'));
+    expect(['a', 'b', 'c', 'd', 'e'].map((n) => [fns[n].kind, fns[n].visibility, fns[n].isExported])).toEqual([
+      ['function', 'public', true],
+      ['function', 'package', false],
+      ['function', 'package', false],
+      ['function', 'package', false],
+      ['function', 'private', false],
+    ]);
+    expect(EXTRACT_VERSION).toBeGreaterThanOrEqual(29); // 29 = Rust function visibility (DEADC-006)
+  });
+
   it('does not invent an owner when the implementing type is not declared in the file', () => {
     expect(s.Remote).toBeUndefined();
     expect(symbols.flatMap((x) => x.typeRefs).filter((r) => r.target === 'Default')).toEqual([]);
