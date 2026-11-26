@@ -23,22 +23,34 @@
 // first, with "Show 100 more" and "Show all N" centred under its last row;
 // they go when nothing more remains. A tab's lists start capped again whenever
 // its data is replaced.
+// Duplication review (DUPACC-007, epic 38): the verified match kind (Exact,
+// Structural, Changed literals or Evidence unavailable; no "Near", no Dice
+// percentage), the shared token size apart from each location's line span,
+// returned / total with the query cap, the analysis status, counters and
+// reason, and how the detector is defined. "Compare" opens one side-by-side
+// comparison under its row (one at a time): the group's stored pairs in a
+// selector, each pair fetched on its own (quality:duplication-evidence, the
+// stored source of the analysed revision, bounded by the query caps) and
+// kept per revision key, so picking a pair again fetches nothing and nothing
+// is retokenized. The list and the other tabs load exactly as before.
 // Kept results (CQPERF-003, FR-158): the last stats and tab rows live in the
 // quality store keyed by repo + head SHA + finishing run, so a revisit with the
 // same key draws at once and fetches nothing; with a new key the kept figures
 // stay up with a right-aligned "Updating…" note until they are replaced.
-import { computed, onMounted, reactive, watch } from 'vue';
+import { computed, markRaw, onMounted, reactive, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
 import { useQualityStore, qualityKey } from '../stores/qualityStore.js';
 import {
-  fetchQualityStats, fetchDuplication, fetchDeadCode, fetchSmells, fetchDocsTodos, fetchUntestedFiles,
+  fetchQualityStats, fetchDuplication, fetchDuplicationEvidence, fetchDeadCode, fetchSmells, fetchDocsTodos, fetchUntestedFiles,
 } from '../data/insightData.js';
 import {
   qualityStatCells, qualityTabs, cloneRows, deadCodeRows, smellRows, todoRows, untestedRows, testTiles,
   ROW_CAP, rowCap,
 } from '../lib/qualityModel.js';
 import { testMapEntryScope } from '../lib/stateTestApiModel.js';
+import { duplicationSummary, duplicationExplanations, comparisonView, evidenceKey } from '../lib/duplicationReview.js';
+import DuplicationCompare from '../components/quality/DuplicationCompare.vue';
 import OmBadge from '../components/ds/OmBadge.vue';
 import MetricTip from '../components/ds/MetricTip.vue';
 
@@ -173,10 +185,8 @@ const todos = computed(() => todoRows(res.value?.docs));
 const tags = computed(() => res.value?.docs?.tags ?? []);
 const untested = computed(() => untestedRows(res.value?.untested));
 const tiles = computed(() => testTiles(stats.value));
-const dupSummary = computed(() => {
-  const exact = clones.value.filter((c) => c.kind === 'Exact').length;
-  return `${exact} exact · ${clones.value.length - exact} near`;
-});
+const dupInfo = computed(() => duplicationSummary(res.value?.dup));
+const dupExplain = computed(() => duplicationExplanations(res.value?.dup?.definitions));
 const dynamicCount = computed(() => dead.value.filter((d) => d.dynamic).length);
 
 // --- row caps --------------------------------------------------------------------
@@ -202,6 +212,65 @@ const showMore = (l) => { shown[l] += ROW_CAP; };
 const showAll = (l) => { shown[l] = Infinity; };
 
 const open = (f) => store.openFileAt(f.path, f.startLine, f.endLine);
+
+// --- duplication comparison (DUPACC-007) -------------------------------------------
+
+/** Pair answers kept at most (oldest dropped first). */
+const MAX_KEPT_PAIRS = 32;
+/** The open comparison: its group and selected pair (null: the group's first). */
+const compare = reactive({ clusterId: null, evidenceId: null });
+/** evidenceKey → { status: 'loading' | 'loaded' | 'error', view }. */
+const pairSlots = reactive({});
+const pairOrder = [];
+
+function keepPair(k, slot) {
+  if (!(k in pairSlots)) {
+    pairOrder.push(k);
+    while (pairOrder.length > MAX_KEPT_PAIRS) delete pairSlots[pairOrder.shift()];
+  }
+  pairSlots[k] = slot;
+}
+
+/** Fetch one stored pair unless it is kept or in flight; a failed pair is fetched again. */
+async function loadPair(clusterId, evidenceId) {
+  const K = key.value;
+  const k = evidenceKey(K, clusterId, evidenceId);
+  const slot = pairSlots[k];
+  if (slot && (slot.status === 'loaded' || slot.status === 'loading')) return;
+  keepPair(k, { status: 'loading', view: null });
+  let e = null;
+  try {
+    e = await fetchDuplicationEvidence(evidenceId == null ? { clusterId } : { clusterId, evidenceId });
+  } catch {
+    e = null;
+  }
+  if (K !== key.value || !(k in pairSlots)) return;
+  pairSlots[k] = e ? { status: 'loaded', view: markRaw(comparisonView(e)) } : { status: 'error', view: null };
+}
+
+function closeCompare() {
+  compare.clusterId = null;
+  compare.evidenceId = null;
+}
+function toggleCompare(row) {
+  if (compare.clusterId === row.clusterId) return closeCompare();
+  compare.clusterId = row.clusterId;
+  compare.evidenceId = row.pairs[0]?.evidenceId ?? null;
+  if (row.pairs.length) loadPair(row.clusterId, compare.evidenceId);
+}
+function selectPair(evidenceId) {
+  compare.evidenceId = evidenceId;
+  loadPair(compare.clusterId, evidenceId);
+}
+const retryPair = () => loadPair(compare.clusterId, compare.evidenceId);
+const compareSlot = computed(() =>
+  compare.clusterId == null ? null : pairSlots[evidenceKey(key.value, compare.clusterId, compare.evidenceId)] ?? { status: 'loading', view: null },
+);
+// New duplication data (another revision or run): close the comparison and drop kept pairs.
+watch(() => tabData.value.dup?.data, () => {
+  closeCompare();
+  for (const k of pairOrder.splice(0)) delete pairSlots[k];
+});
 /** Tests → "Test map": the test map of the current scope (the whole repository here). */
 const openTestMap = () => store.openDiagram('test_map', testMapEntryScope(null));
 const analyse = () => (repo.repo ? repo.refresh() : store.go('welcome'));
@@ -219,13 +288,13 @@ const STAT_METRIC = {
   'Source files': 'source_file_count',
 };
 const CLONE_COLS = [
-  { l: 'Type', metric: 'clone_similarity' },
+  { l: 'Type', metric: 'clone_match_kind' },
   { l: 'Locations', metric: null },
-  { l: 'Lines', metric: 'duplicated_lines', right: true },
-  { l: 'Copies', metric: 'duplicated_lines', right: true },
-  { l: 'Tokens', metric: 'clone_similarity', right: true },
-  { l: 'Sim', metric: 'clone_similarity', right: true },
+  { l: 'Shared tokens', metric: 'clone_shared_tokens', right: true },
+  { l: 'Copies', metric: null, right: true },
+  { l: 'Review', metric: null, right: true },
 ];
+const CLONE_GRID = 'display:grid;grid-template-columns:112px minmax(0,2fr) 64px 50px 64px;gap:12px';
 </script>
 
 <template>
@@ -272,7 +341,7 @@ const CLONE_COLS = [
     <div v-if="tabView === 'loading'" data-test="q-tab-loading" :data-tab="QT" aria-busy="true" role="status" :aria-label="`Loading ${activeLabel}…`" style="flex-shrink:0;display:flex;flex-direction:column;gap:14px">
       <div v-if="QT === 'dup'" aria-hidden="true" style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;overflow:hidden">
         <div style="display:flex;justify-content:space-between;padding:12px 16px 10px"><span class="q-skel" style="width:190px;height:9px"></span><span class="q-skel" style="width:90px;height:8px"></span></div>
-        <div v-for="n in 6" :key="n" data-test="q-skel-row" style="display:grid;grid-template-columns:64px minmax(0,2fr) 50px 50px 56px 50px;gap:12px;padding:10px 16px;border-top:1px solid var(--om-border);align-items:center"><span class="q-skel" style="width:44px;height:14px;border-radius:999px"></span><span style="display:flex;gap:14px;min-width:0"><span class="q-skel" style="width:38%;height:22px"></span><span class="q-skel" style="width:32%;height:22px"></span></span><span v-for="c in 4" :key="c" class="q-skel" style="justify-self:end;width:28px;height:10px"></span></div>
+        <div v-for="n in 6" :key="n" data-test="q-skel-row" :style="CLONE_GRID + ';padding:10px 16px;border-top:1px solid var(--om-border);align-items:center'"><span class="q-skel" style="width:44px;height:14px;border-radius:999px"></span><span style="display:flex;gap:14px;min-width:0"><span class="q-skel" style="width:38%;height:22px"></span><span class="q-skel" style="width:32%;height:22px"></span></span><span v-for="c in 3" :key="c" class="q-skel" style="justify-self:end;width:28px;height:10px"></span></div>
       </div>
       <div v-else-if="QT === 'dead' || QT === 'types'" aria-hidden="true" style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;overflow:hidden">
         <div style="display:flex;justify-content:space-between;padding:12px 16px 10px"><span class="q-skel" style="width:200px;height:9px"></span><span class="q-skel" style="width:140px;height:8px"></span></div>
@@ -302,23 +371,31 @@ const CLONE_COLS = [
 
     <template v-else>
     <!-- Duplication -->
-    <div v-if="QT === 'dup'"style="flex-shrink:0;background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;overflow:hidden">
-      <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px 8px"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)" data-test="q-section"><MetricTip metric="duplicated_lines">Clone Groups · token-based</MetricTip></span><span style="font-size:.64rem;color:var(--om-text-muted)">{{ dupSummary }}</span></div>
+    <div v-if="QT === 'dup'" style="flex-shrink:0;background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;overflow:hidden">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px 8px;flex-wrap:wrap"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)" data-test="q-section"><MetricTip metric="duplicated_lines">Clone Groups · verified token matches</MetricTip></span><span v-if="dupInfo?.available" data-test="q-dup-summary" style="font-size:.64rem;color:var(--om-text-muted)">{{ dupInfo.counts }} · {{ dupInfo.kinds }} · {{ dupInfo.analysis }}</span></div>
+      <div v-if="dupInfo?.cap" data-test="q-dup-cap" style="padding:0 16px 6px;font-size:.64rem;color:var(--om-text-muted)">{{ dupInfo.cap }}</div>
+      <div v-if="dupInfo?.incomplete" data-test="q-dup-incomplete" role="status" style="margin:0 16px 8px;padding:6px 10px;border:1px solid var(--om-border);border-radius:6px;background:var(--om-inset);font-size:.68rem;color:var(--om-text-value);display:flex;gap:6px;align-items:flex-start"><span class="mdi mdi-information-outline" aria-hidden="true" style="color:var(--om-text-muted)"></span><span>{{ dupInfo.incomplete.text }}</span></div>
+      <details data-test="q-dup-explain" style="padding:0 16px 8px;font-size:.66rem;color:var(--om-text-muted)">
+        <summary style="cursor:pointer">How duplication is measured</summary>
+        <dl style="margin:6px 0 0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:3px 12px;line-height:1.45"><template v-for="x in dupExplain" :key="x.k"><dt style="font-weight:600;color:var(--om-text-value)">{{ x.k }}</dt><dd style="margin:0">{{ x.text }}</dd></template></dl>
+      </details>
       <template v-if="clones.length">
-        <div style="display:grid;grid-template-columns:64px minmax(0,2fr) 50px 50px 56px 50px;gap:12px;padding:6px 16px;border-top:1px solid var(--om-border);font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)"><span v-for="h in CLONE_COLS" :key="h.l" data-test="q-col" :style="h.right ? 'text-align:right' : undefined"><MetricTip v-if="h.metric" :metric="h.metric">{{ h.l }}</MetricTip><template v-else>{{ h.l }}</template></span></div>
-        <div v-for="c in cap.dup.visible" :key="c.key" data-test="q-clone" style="display:grid;grid-template-columns:64px minmax(0,2fr) 50px 50px 56px 50px;gap:12px;padding:8px 16px;border-top:1px solid var(--om-border);align-items:center;font-size:.72rem">
-          <span><OmBadge kind="flag" :tone="c.tone">{{ c.kind }}</OmBadge></span>
-          <div style="min-width:0;display:flex;flex-wrap:wrap;gap:4px 14px;font-family:var(--font-mono)">
-            <div v-for="i in c.instances" :key="i.key" data-test="q-clone-loc" :title="i.path" @click="open(i)" v-hover="'background:var(--om-card-raised)'" style="min-width:0;display:flex;flex-direction:column;cursor:pointer;border-radius:4px;padding:1px 4px"><span style="color:var(--om-text-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ i.name }}</span><span style="font-size:.6rem;color:var(--om-text-muted)">{{ i.dir }}</span></div>
+        <div :style="CLONE_GRID + ';padding:6px 16px;border-top:1px solid var(--om-border);font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)'"><span v-for="h in CLONE_COLS" :key="h.l" data-test="q-col" :style="h.right ? 'text-align:right' : undefined"><MetricTip v-if="h.metric" :metric="h.metric">{{ h.l }}</MetricTip><template v-else>{{ h.l }}</template></span></div>
+        <template v-for="c in cap.dup.visible" :key="c.key">
+          <div data-test="q-clone" :data-cluster="c.clusterId" :style="CLONE_GRID + ';padding:8px 16px;border-top:1px solid var(--om-border);align-items:center;font-size:.72rem'">
+            <span><OmBadge kind="flag" :tone="c.tone">{{ c.kind }}</OmBadge></span>
+            <div style="min-width:0;display:flex;flex-wrap:wrap;gap:4px 14px;font-family:var(--font-mono)">
+              <div v-for="i in c.instances" :key="i.key" data-test="q-clone-loc" :title="i.path" @click="open(i)" v-hover="'background:var(--om-card-raised)'" style="min-width:0;display:flex;flex-direction:column;cursor:pointer;border-radius:4px;padding:1px 4px"><span style="color:var(--om-text-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ i.name }}</span><span style="font-size:.6rem;color:var(--om-text-muted);white-space:nowrap"><span>{{ i.dir }}</span> · <span data-test="q-clone-span">{{ i.span }}</span></span></div>
+            </div>
+            <span data-test="q-clone-tokens" style="font-family:var(--font-mono);text-align:right;color:var(--om-text-value)">{{ c.sharedTokens }}</span>
+            <span style="font-family:var(--font-mono);text-align:right;color:var(--om-text-value)">{{ c.copies }}</span>
+            <span style="text-align:right"><button data-test="q-compare" type="button" :aria-expanded="compare.clusterId === c.clusterId ? 'true' : 'false'" @click="toggleCompare(c)" style="border:1px solid var(--om-border);background:var(--om-card);color:var(--om-text-strong);font-family:inherit;font-size:.66rem;padding:2px 8px;border-radius:6px;cursor:pointer">{{ compare.clusterId === c.clusterId ? 'Hide' : 'Compare' }}</button></span>
           </div>
-          <span style="font-family:var(--font-mono);text-align:right;color:var(--om-text-value)">{{ c.lines }}</span>
-          <span style="font-family:var(--font-mono);text-align:right;color:var(--om-text-value)">{{ c.copies }}</span>
-          <span style="font-family:var(--font-mono);text-align:right;color:var(--om-text-muted)">{{ c.tokens }}</span>
-          <span style="font-family:var(--font-mono);text-align:right;color:var(--om-text-value)">{{ c.sim }}</span>
-        </div>
+          <DuplicationCompare v-if="compare.clusterId === c.clusterId" :row="c" :evidence-id="compare.evidenceId" :status="compareSlot?.status ?? 'loading'" :view="compareSlot?.view ?? null" @select="selectPair" @retry="retryPair" @close="closeCompare" @open="open" />
+        </template>
         <div v-if="cap.dup.more" data-test="q-rowcap" data-list="dup" style="display:flex;justify-content:center;gap:16px;padding:8px 16px;border-top:1px solid var(--om-border)"><button data-test="q-more" data-list="dup" type="button" @click="showMore('dup')" style="border:none;background:transparent;padding:0;font-family:inherit;font-size:.68rem;color:var(--om-text-muted);cursor:pointer">{{ cap.dup.moreLabel }}</button><button data-test="q-all" data-list="dup" type="button" @click="showAll('dup')" style="border:none;background:transparent;padding:0;font-family:inherit;font-size:.68rem;color:var(--om-text-muted);cursor:pointer">{{ cap.dup.allLabel }}</button></div>
       </template>
-      <div v-else data-test="q-empty" style="padding:14px 16px;border-top:1px solid var(--om-border);font-size:.75rem;color:var(--om-text-muted)">No duplicated code found for this commit.</div>
+      <div v-else-if="dupInfo?.available !== false" data-test="q-empty" style="padding:14px 16px;border-top:1px solid var(--om-border);font-size:.75rem;color:var(--om-text-muted)">No duplicated code found for this commit.</div>
     </div>
 
     <!-- Dead Code -->

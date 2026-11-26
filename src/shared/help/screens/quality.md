@@ -8,8 +8,11 @@ A stat strip sums up each area. Below it, five tabs list the findings: **Duplica
 
 ## How to read it
 
-- The stat strip shows **Duplicated lines** (as a share of the code, with the number of clone groups), **Dead code**, **Type safety** (split by error, warning and info), **TODO / FIXME / HACK**, **Test : source files** and **Untested files**.
-- **Duplication** lists clone groups. **Exact** (red) means identical code. **Near** (amber) means a renamed copy. **Locations** lists each copy. **Lines**, **Copies** and **Tokens** give the group's size. **Sim** is the clone similarity: 100% is an exact copy.
+- The stat strip shows **Duplicated lines** (as a share of the code, with the number of clone groups), **Dead code**, **Type safety** (split by error, warning and info), **TODO / FIXME / HACK**, **Test : source files** and **Untested files**. Duplicated lines counts the lines from the first to the last matched token of every verified instance, once per path, over the physical lines of eligible files: files in a supported language that parsed and are not generated, vendored or excluded. Test files are included on both sides. Before a reanalysis with the current detector it shows a dash and "reanalysis required"; an incomplete analysis is marked "incomplete".
+- **Duplication** lists verified groups. A group needs a region of at least 50 tokens common to every copy. Comments and insignificant whitespace are ignored; identifiers, operators, keywords and literal values are compared in their source order. **Type** is how the copies match: **Exact** means equal tokens, **Structural** means the same tokens with identifiers consistently renamed, and **Changed literals** means the same structure with at least one changed literal value. **Evidence unavailable** means the stored source of a copy is missing, so the group is never shown as exact. A match kind describes the tokens, not whether the code behaves the same, and it is not a severity.
+- **Shared tokens** is the size of the region common to every copy, and groups are ranked by shared tokens × (copies − 1). Each location shows its own line span, such as "20 lines", because copies with the same tokens can span different numbers of lines. No similarity percentage is shown.
+- Above the list, a summary shows how many groups are listed of the total, how many of each type, and the analysis status with its candidate, verified and skipped counters. If the list was capped at the query limit, or the analysis is incomplete (for example, a candidate or grouping budget was reached), a note says so. **How duplication is measured** repeats these definitions.
+- **Compare** opens a side-by-side view of one stored pair under the group. Pick the other copy in the selector. Both sides come from the stored source of the analysed revision, so working tree edits don't change them. The matched region is shaded, and renamed identifiers and changed literals are highlighted from the stored tokens. Each side shows its line span, and the header shows the shared tokens. The view says when highlights cover only the first tokens, when source was cut at the character cap, or when a side's source is not stored.
 - **Dead Code** lists code that is likely unused: unreferenced exports, unimported files and unused private functions. Every row is marked "likely" because static analysis can't see reflection, dynamic imports or framework entry points. **Possible dynamic use** marks code that may be reached some other way.
 - **Type Safety** lists language smells, with a severity badge, the location, a message and the rule. The pills at the top count findings per rule. These are signals, not the results of a type checker. Ruby rules flag `rescue Exception`, swallowed rescues, string `eval`, globals, `method_missing` without `respond_to_missing?` and `rubocop:disable` comments.
 - **TODOs** lists **TODO / FIXME / HACK · oldest first**: those comments with the author and age from git blame. Ages of two years or more are shown in amber.
@@ -18,7 +21,7 @@ A stat strip sums up each area. Below it, five tabs list the findings: **Duplica
 ## What to do next
 
 - Click any finding (a clone location, dead-code row, smell, TODO or untested file) to open the file in Files at those lines.
-- On **Duplication**, compare the copies and extract the shared code.
+- On **Duplication**, click **Compare** to review the copies side by side, then decide whether to extract the shared code. **Open in Files** opens either side at its lines.
 - On **Dead Code**, check rows marked **Possible dynamic use** carefully before you delete anything.
 - On **Tests**, start with untested files at the top of the list. They change most often.
 - Click **Test map** on the **Tests** tab to open the repository's test map in Diagrams.
@@ -40,6 +43,10 @@ No. It divides the number of test files by the number of source files. It does n
 ### Why is a TODO's age or author a dash?
 
 Age and author come from git blame. A dash means blame had no answer for that line.
+
+### Why does Duplication show "Evidence unavailable" or ask for a reanalysis?
+
+Evidence unavailable means the stored source or tokens of a copy are missing, so the match can't be shown and is never treated as exact. Results from an older detector are not shown: run the analysis again to see verified groups. A list capped at the query limit or an incomplete analysis is marked, so missing groups are never hidden.
 
 ### Why does a tab say no findings were found?
 

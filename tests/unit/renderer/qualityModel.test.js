@@ -63,20 +63,22 @@ describe('qualityModel', () => {
   it('maps duplication clusters to rows with linkable instances', () => {
     const rows = cloneRows({
       clusters: [
-        { clusterId: 1, lineCount: 20, instanceCount: 2, tokenCount: 150, similarity: 100, kind: 'exact', instances: [
+        { clusterId: 1, lineCount: 20, instanceCount: 2, sharedTokens: 150, kind: 'exact', instances: [
           { path: 'src/a/x.js', startLine: 10, endLine: 29, lines: 20 },
           { path: 'src/b/y.js', startLine: 40, endLine: 59, lines: 20 },
         ] },
-        { clusterId: 2, lineCount: 15, instanceCount: 2, tokenCount: 90, similarity: 84, kind: 'near', instances: [
+        { clusterId: 2, lineCount: 15, instanceCount: 2, sharedTokens: 90, kind: 'structural', instances: [
           { path: 'z.js', startLine: 1, endLine: 15, lines: 15 },
           { path: 'w.js', startLine: 3, endLine: 17, lines: 15 },
         ] },
       ],
     });
     expect(rows).toHaveLength(2);
+    // DUPACC-007: verified match kinds; no "Near" label and no Dice similarity.
     expect(rows[0].kind).toBe('Exact');
-    expect(rows[1].kind).toBe('Near');
-    expect(rows[0].sim).toBe('100%');
+    expect(rows[1].kind).toBe('Structural');
+    expect(rows[0].sharedTokens).toBe('150');
+    expect(rows[0]).not.toHaveProperty('sim');
     expect(rows[0].instances[0]).toMatchObject({ path: 'src/a/x.js', startLine: 10, endLine: 29, name: 'x.js:10–29', dir: 'src/a' });
     expect(cloneRows(null)).toEqual([]);
   });

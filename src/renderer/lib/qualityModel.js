@@ -6,13 +6,13 @@
 // Every row that is a finding carries `path`, `startLine` and `endLine` so the
 // view can open Files at those lines (insightStore.openFileAt).
 import { formatRepoAge } from './overviewModel.js';
+import { duplicationRows } from './duplicationReview.js';
 
 const DASH = '—';
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const num = (v) => (isNum(v) ? v.toLocaleString() : DASH);
 const plural = (n, one, many = `${one}s`) => `${num(n)} ${n === 1 ? one : many}`;
 const fileName = (p) => String(p ?? '').split('/').pop();
-const dirName = (p) => String(p ?? '').split('/').slice(0, -1).join('/');
 const ratio = (v) => (isNum(v) ? v.toFixed(2) : DASH);
 
 /** TODO rows at least this old (in days) get the amber highlight (epic 7 §6: 2 years). */
@@ -58,11 +58,14 @@ export function qualityStatCells(stats) {
   const dt = s.docsTodos;
   const t = s.tests;
   return [
-    {
-      k: 'Duplicated lines',
-      v: d && isNum(d.share) ? `${(d.share * 100).toFixed(1)}%` : DASH,
-      sub: d ? `${plural(d.duplicatedLines, 'line')} · ${plural(d.clusters, 'clone group')}` : '',
-    },
+    // DUPACC-007: no percentage before a current analysis; an incomplete one says so.
+    d?.available === false
+      ? { k: 'Duplicated lines', v: DASH, sub: 'reanalysis required' }
+      : {
+          k: 'Duplicated lines',
+          v: d && isNum(d.share) ? `${(d.share * 100).toFixed(1)}%` : DASH,
+          sub: d ? `${plural(d.duplicatedLines, 'line')} · ${plural(d.clusters, 'clone group')}${d.incomplete === true ? ' · incomplete' : ''}` : '',
+        },
     {
       k: 'Dead code',
       v: num(dc?.count),
@@ -96,25 +99,15 @@ export function qualityTabs(stats, active) {
   return TABS.map(([k, l, c]) => ({ k, l, n: num(stats?.counts?.[c]), active: k === active }));
 }
 
-/** Duplication clusters → rows with linkable instances. */
+/**
+ * Duplication groups → rows with linkable instances (DUPACC-007): the
+ * verified match kind (Exact / Structural / Changed literals / Evidence
+ * unavailable, no "Near" and no Dice percentage), the shared token size and
+ * each instance's own line span, and the group's stored pairs for the
+ * comparison. See src/renderer/lib/duplicationReview.js.
+ */
 export function cloneRows(dup) {
-  return (dup?.clusters ?? []).map((c) => ({
-    key: c.clusterId,
-    kind: c.kind === 'exact' ? 'Exact' : 'Near',
-    tone: c.kind === 'exact' ? 'red' : 'yellow',
-    lines: num(c.lineCount),
-    copies: num(c.instanceCount),
-    tokens: num(c.tokenCount),
-    sim: isNum(c.similarity) ? `${c.similarity}%` : DASH,
-    instances: (c.instances ?? []).map((i, n) => ({
-      key: `${i.path}:${i.startLine}:${n}`,
-      path: i.path,
-      startLine: i.startLine,
-      endLine: i.endLine,
-      name: `${fileName(i.path)}:${i.startLine}–${i.endLine}`,
-      dir: dirName(i.path),
-    })),
-  }));
+  return duplicationRows(dup);
 }
 
 const DEAD_REASON = {

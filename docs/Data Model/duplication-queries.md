@@ -103,3 +103,15 @@ trend, duplication and quality queries, report model/IPC, the trend model,
 Overview, glossary) were run as well: 570 of 571 tests pass. The one failure,
 `reportModel.test.js` "has counts for … dead code" (4 vs 3), fails identically
 at HEAD and is outside this ticket.
+
+## Code Quality review (DUPACC-007)
+
+`src/renderer/lib/duplicationReview.js` and
+`src/renderer/components/quality/DuplicationCompare.vue`. The list shows the
+query's `kind` as Exact, Structural, Changed literals or Evidence unavailable.
+There is no "Near" label and no percentage. It shows `sharedTokens` apart from
+each instance's line span, `returned` of `total` with the cap, and the
+analysis status, counters and reason. **Compare** fetches one pair at a time
+by `evidenceId` (the group's member instances) and keeps up to 32 answers per
+revision key. Marks come from `tokens.pairs` (identifier / literal changes)
+and `matchStart`/`matchEnd`. Each side draws at most 300 lines.

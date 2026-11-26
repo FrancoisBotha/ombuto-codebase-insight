@@ -35,6 +35,7 @@ import { BAND_CUTOFFS } from '../../../../src/worker/transform/complexityBands.j
 import { DEFAULT_THRESHOLDS } from '../../../../src/main/queries/complexityQueries.js';
 import { MIN_CO_COMMITS, MIN_CONFIDENCE, MAX_FILES_PER_COMMIT } from '../../../../src/worker/transform/cochange.js';
 import { MIN_DUPLICATE_LINES } from '../../../../src/worker/transform/duplication.js';
+import { MIN_MATCHED_TOKENS } from '../../../../src/shared/duplication/contract.js';
 import { BLAME_AGE_BUCKETS } from '../../../../src/renderer/lib/ownershipModel.js';
 import { OFF_HOURS_START_HOUR, OFF_HOURS_END_HOUR } from '../../../../src/shared/history/commitNotes.js';
 import { STATS_WINDOW_DAYS } from '../../../../src/main/queries/commitHistoryQueries.js';
@@ -267,8 +268,10 @@ describe('the glossary matches the code that computes each metric', () => {
     expect(t).toContain(String(MAX_FILES_PER_COMMIT));
   });
 
-  it('duplication: the minimum clone size', () => {
-    expect(text(entry('duplicated_lines'))).toContain(`${MIN_DUPLICATE_LINES} lines`);
+  it('duplication: the minimum clone size (DUPACC-007: shared tokens, never physical lines)', () => {
+    expect(text(entry('duplicated_lines'))).toContain(`${MIN_MATCHED_TOKENS} shared tokens`);
+    expect(text(entry('clone_shared_tokens'))).toContain(`${MIN_MATCHED_TOKENS} shared tokens`);
+    expect(text(entry('duplicated_lines'))).not.toContain(`${MIN_DUPLICATE_LINES} lines`);
   });
 
   it('blame age: bands match the Files gutter buckets', () => {

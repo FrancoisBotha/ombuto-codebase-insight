@@ -258,6 +258,19 @@ describe('screenContext (HELP-007)', () => {
       expect(c.text).toMatch(/Untested/);
     });
 
+    it('quality Duplication tab carries the detector and query definitions the screen shows (DUPACC-007)', () => {
+      const c = build({ screen: 'quality', tab: 'dup' });
+      expect(c.text).toMatch(/Duplication tab/);
+      for (const k of ['exact', 'structural', 'changed_literal', 'unavailable']) expect(c.text).toContain(`${k} = `);
+      expect(c.text).toMatch(/Minimum 50 shared tokens/);
+      expect(c.text).toMatch(/Comments and insignificant whitespace are ignored/);
+      expect(c.text).toMatch(/Duplicated lines % = /);
+      expect(c.text).toMatch(/tests included/i);
+      expect(c.text).toMatch(/No token-overlap percentage/);
+      expect(c.text).toMatch(/line spans are display information/i);
+      expect(c.text).not.toMatch(/\bNear\b|similarity:/);
+    });
+
     it('quality never mentions undocumented exports, in the strip or on the TODOs tab (DUPACC-008)', () => {
       for (const tab of ['dup', 'docs']) {
         const c = build({ screen: 'quality', tab });

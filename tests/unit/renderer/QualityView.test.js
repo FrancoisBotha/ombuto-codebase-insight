@@ -446,8 +446,9 @@ describe('QualityView metric tooltips (HELP-005)', () => {
     await flushPromises();
     await pickTab(wrapper, store, 'dup');
     expect(labelIds(wrapper, '[data-test="q-section"]')).toEqual(['duplicated_lines']);
-    expect(labelIds(wrapper, '[data-test="q-col"]')).toEqual(['clone_similarity', null, 'duplicated_lines', 'duplicated_lines', 'clone_similarity', 'clone_similarity']);
-    expectScreenTips(wrapper, 'quality', ['duplicated_lines', 'dead_code', 'smells', 'todo_count', 'test_to_source_ratio', 'untested_files', 'clone_similarity']);
+    // DUPACC-007: the Dice-based clone_similarity tip is retired.
+    expect(labelIds(wrapper, '[data-test="q-col"]')).toEqual(['clone_match_kind', null, 'clone_shared_tokens', null, null]);
+    expectScreenTips(wrapper, 'quality', ['duplicated_lines', 'dead_code', 'smells', 'todo_count', 'test_to_source_ratio', 'untested_files', 'clone_match_kind', 'clone_shared_tokens']);
     wrapper.unmount();
   });
 

@@ -436,17 +436,24 @@ function qualityTab(db, sha, tab) {
       };
     }
     default: {
+      // DUPACC-007: the same definitions the tab and its comparison show.
       const r = getDuplication(db, sha, { limit });
+      const d = r.definitions;
       return {
         heading: 'Duplication tab',
         lines: [
           r.available
-            ? `${r.total} verified duplicate groups (${r.returned} listed${r.capped ? `, capped at ${r.limit}` : ''}); analysis ${r.status}${r.reason ? ` (${r.reason})` : ''}`
+            ? `${r.total} verified duplicate groups (${r.returned} listed${r.capped ? `, capped at ${r.limit}` : ''}); analysis ${r.status}${r.reason ? ` (${r.reason})` : ''}; ${r.candidates} candidates, ${r.verified} verified, ${r.skipped} skipped`
             : 'Duplication results need a reanalysis with the current detector',
-          `Match kinds: exact = ${r.definitions.matchKinds.exact} Minimum ${r.definitions.minMatchedTokens} shared tokens; tests included.`,
+          `Minimum ${d.minMatchedTokens} shared tokens. Comments and insignificant whitespace are ignored; tokens are compared in source order; tests included.`,
+          `Match kinds: ${['exact', 'structural', 'changed_literal', 'unavailable'].map((k) => `${k} = ${d.matchKinds[k]}`).join(' ')}`,
+          `Size: ${d.size}`,
+          `Duplicated lines % = ${d.percentage.numerator} ÷ ${d.percentage.denominator}`,
+          d.similarity,
+          'Compare shows one stored pair side by side from the analysed revision (not the working tree), with renamed identifiers and changed literals highlighted.',
         ],
         rows: r.clusters.map(
-          (c) => `- ${c.sharedTokens} shared tokens × ${c.instanceCount} (${c.kind}; ${c.lineCount} lines): ${c.instances.map((i) => `${i.path}:${i.startLine}`).join(', ')}`,
+          (c) => `- ${c.sharedTokens} shared tokens × ${c.instanceCount} (${c.kind}): ${c.instances.map((i) => `${i.path}:${i.startLine}-${i.endLine}`).join(', ')}`,
         ),
       };
     }
