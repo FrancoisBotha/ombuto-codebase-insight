@@ -39,7 +39,7 @@ const TABS = [
   ['dup', 'Duplication', 'duplication'],
   ['dead', 'Dead Code', 'deadCode'],
   ['types', 'Type Safety', 'smells'],
-  ['docs', 'Docs & TODOs', 'docsTodos'],
+  ['docs', 'TODOs', 'docsTodos'],
   ['tests', 'Tests', 'tests'],
 ];
 export const QUALITY_TAB_KEYS = TABS.map(([k]) => k);
@@ -76,7 +76,7 @@ export function qualityStatCells(stats) {
     {
       k: 'TODO / FIXME / HACK',
       v: num(dt?.todos),
-      sub: dt ? `${plural(dt.undocumentedExports, 'undocumented export')}` : '',
+      sub: '',
     },
     {
       k: 'Test : source files',
@@ -180,18 +180,6 @@ export function todoRows(docs) {
     };
   });
   return rows.sort((a, b) => (b.ageDays ?? -1) - (a.ageDays ?? -1));
-}
-
-/** Files with undocumented exports → rows opening the first undocumented symbol. */
-export function undocumentedRows(docs) {
-  return (docs?.undocumented ?? []).map((f) => ({
-    key: f.path,
-    path: f.path,
-    startLine: f.startLine,
-    endLine: f.endLine,
-    n: f.undocumentedExports,
-    symbols: (f.symbols ?? []).map((s) => s.name).join(', '),
-  }));
 }
 
 /** Untested source files by churn: commits, then lines changed, unknown last, then path. */

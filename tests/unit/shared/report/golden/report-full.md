@@ -89,7 +89,6 @@ Top 2 of 12 ranked files.
 | Duplication | 2 clusters, 5 instances, 120 of 4,000 lines (3%) |
 | Dead code | 4 findings (2 unreferenced exports, 1 unimported files, 1 unused privates; 1 possible dynamic use) |
 | TODOs | 7 (oldest 400 days) |
-| Undocumented exports | 9 |
 | Untested source files | 1 of 4 |
 
 ### TODO age

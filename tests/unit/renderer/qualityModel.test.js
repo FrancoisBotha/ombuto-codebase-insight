@@ -9,7 +9,6 @@ import {
   deadCodeRows,
   smellRows,
   todoRows,
-  undocumentedRows,
   untestedRows,
   testTiles,
   ROW_CAP,
@@ -25,9 +24,9 @@ const STATS = {
   duplication: { clusters: 3, instances: 7, duplicatedLines: 120, totalLines: 4000, share: 0.03 },
   deadCode: { count: 5, unreferencedExports: 3, unimportedFiles: 1, unusedPrivates: 1, possibleDynamicUse: 1 },
   smells: { count: 9, bySeverity: { info: 2, warning: 6, error: 1 } },
-  docsTodos: { count: 14, todos: 4, undocumentedExports: 10, filesWithUndocumentedExports: 3 },
+  docsTodos: { count: 4, todos: 4 },
   tests: { count: 6, untestedFiles: 6, testedFiles: 4, sourceFiles: 10, testFiles: 5, testToSourceRatio: 0.5 },
-  counts: { duplication: 3, deadCode: 5, smells: 9, docsTodos: 14, tests: 6 },
+  counts: { duplication: 3, deadCode: 5, smells: 9, docsTodos: 4, tests: 6 },
 };
 
 describe('qualityModel', () => {
@@ -39,6 +38,9 @@ describe('qualityModel', () => {
     expect(by['Dead code'].v).toBe('5');
     expect(by['Type safety'].v).toBe('9');
     expect(by['TODO / FIXME / HACK'].v).toBe('4');
+    // DUPACC-008: no undocumented-export subtitle on the TODO stat.
+    expect(by['TODO / FIXME / HACK'].sub).toBe('');
+    expect(cells.map((c) => `${c.k} ${c.sub}`).join(' ')).not.toMatch(/undocumented/i);
     expect(by['Test : source files'].v).toBe('0.50');
     expect(by['Untested files'].v).toBe('6');
   });
@@ -52,8 +54,8 @@ describe('qualityModel', () => {
   it('gives all five tabs a count pill from stats.counts', () => {
     const tabs = qualityTabs(STATS, 'dead');
     expect(tabs.map((t) => t.k)).toEqual(QUALITY_TAB_KEYS);
-    expect(tabs.map((t) => t.l)).toEqual(['Duplication', 'Dead Code', 'Type Safety', 'Docs & TODOs', 'Tests']);
-    expect(tabs.map((t) => t.n)).toEqual(['3', '5', '9', '14', '6']);
+    expect(tabs.map((t) => t.l)).toEqual(['Duplication', 'Dead Code', 'Type Safety', 'TODOs', 'Tests']);
+    expect(tabs.map((t) => t.n)).toEqual(['3', '5', '9', '4', '6']);
     expect(tabs.find((t) => t.k === 'dead').active).toBe(true);
     expect(qualityTabs(null, 'dup').map((t) => t.n)).toEqual(['—', '—', '—', '—', '—']);
   });
@@ -119,10 +121,9 @@ describe('qualityModel', () => {
     expect(rows[2].age).toBe('—');
   });
 
-  it('maps undocumented-export files to rows with the first symbol lines', () => {
-    const rows = undocumentedRows({ undocumented: [{ path: 'src/a.js', undocumentedExports: 2, startLine: 4, endLine: 8, symbols: [{ name: 'f' }, { name: 'g' }] }] });
-    expect(rows[0]).toMatchObject({ path: 'src/a.js', startLine: 4, endLine: 8, n: 2 });
-    expect(rows[0].symbols).toBe('f, g');
+  it('has no undocumented-export rows (DUPACC-008)', async () => {
+    const model = await import('../../../src/renderer/lib/qualityModel.js');
+    expect(model).not.toHaveProperty('undocumentedRows');
   });
 
   it('sorts untested files by churn, most changed first, unknown churn last', () => {

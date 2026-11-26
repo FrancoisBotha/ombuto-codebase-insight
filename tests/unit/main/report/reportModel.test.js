@@ -185,6 +185,11 @@ describe('buildReportModel (SHARE-001)', () => {
       expect(JSON.stringify(q)).not.toMatch(/tidy this up/);
     });
 
+    it('has no undocumented-export count (DUPACC-008)', async () => {
+      const q = (await build()).sections.quality;
+      expect(q).not.toHaveProperty('undocumentedExports');
+    });
+
     it('is unavailable with a reason before the code metrics exist', async () => {
       const q = (await build({ report: false })).sections.quality;
       expect(q.available).toBe(false);

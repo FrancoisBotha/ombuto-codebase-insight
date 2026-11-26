@@ -71,7 +71,7 @@ function loadFiles(db, commitSha) {
       `SELECT path, module_path, language, loc, function_count, complexity_sum, complexity_max,
               churn_commits, churn_lines, first_commit_at, last_commit_at,
               author_count, bus_factor, top_owner_id, top_owner_share, is_test,
-              has_test, todo_count, undocumented_exports
+              has_test, todo_count
          FROM metric_file WHERE commit_sha = ? ORDER BY path`,
     )
     .all(commitSha)
@@ -94,7 +94,6 @@ function loadFiles(db, commitSha) {
       isTest: r.is_test === 1,
       hasTest: r.has_test,
       todoCount: r.todo_count,
-      undocumentedExports: r.undocumented_exports,
     }));
 }
 

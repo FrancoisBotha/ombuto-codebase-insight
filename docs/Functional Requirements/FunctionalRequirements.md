@@ -47,7 +47,7 @@
 | FR-043 | Code Quality | Transform clusters matching fingerprints into duplication clusters with their instances and line counts. | NEW | epic_07_CODE_QUALITY |
 | FR-044 | Code Quality | Transform records dead code: unreferenced exports (with a "possible dynamic use" flag), unimported files and unused private functions within a file. | NEW | epic_07_CODE_QUALITY |
 | FR-045 | Code Quality | Transform records language smells in `metric_smell`, with rule id, severity and message. | NEW | epic_07_CODE_QUALITY |
-| FR-046 | Code Quality | Transform maps test files to source files (`is_test`, `has_test`) and fills `todo_count` and `undocumented_exports`. TODO age comes from blame. | NEW | epic_07_CODE_QUALITY |
+| FR-046 | Code Quality | Transform maps test files to source files (`is_test`, `has_test`) and fills `todo_count`. TODO age comes from blame. Exports without a doc comment are not counted or scored (DUPACC-008). | NEW | epic_07_CODE_QUALITY |
 | FR-047 | Code Quality | The Code Quality screen shows the real stat strip and all five tabs, with count pills. Each finding links to Files at its lines; untested files are sorted by churn. | NEW | epic_07_CODE_QUALITY |
 | FR-048 | Code Quality | Load reporting adds a quality sub-score and quality risks (large duplication clusters, untested hotspots), and Overview's Coverage stat shows the real test measure. | NEW | epic_07_CODE_QUALITY |
 | FR-049 | Dependencies | The pipeline finds supported lockfiles at HEAD and parses them into `raw_lockfile` and `raw_lockfile_entry`, marking direct and dev dependencies. | NEW | epic_08_DEPENDENCY_HEALTH |

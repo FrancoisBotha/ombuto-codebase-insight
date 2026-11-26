@@ -716,8 +716,9 @@ CREATE TABLE metric_function (
 -- One row per analysed (non-binary) file in the commit. The nullable count
 -- columns are NULL until the epic that computes them runs (NULL = not
 -- analysed yet, never a misleading zero): churn_* (epic 3), author_count,
--- bus_factor and ownership (epic 4), todo_count, undocumented_exports and
--- has_test (epic 7).
+-- bus_factor and ownership (epic 4), todo_count and has_test (epic 7).
+-- There is no undocumented-exports count (dropped by DUPACC-008);
+-- raw_symbol.has_doc is still extracted.
 CREATE TABLE metric_file (
     commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
     path            TEXT NOT NULL,
@@ -736,7 +737,6 @@ CREATE TABLE metric_file (
     top_owner_id    INTEGER REFERENCES raw_author(id),
     top_owner_share REAL,                   -- 0..1
     todo_count      INTEGER,                -- raw_todo rows of the blob; NULL = not analysed (unparsed, generated or vendored)
-    undocumented_exports INTEGER,           -- exported raw_symbol rows with has_doc = 0; NULL as todo_count
     is_test         INTEGER NOT NULL,       -- from path conventions (test folders, *.test.*, *_test.*, ...)
     has_test        INTEGER,                -- a test maps to it by name or imports it (rules: src/worker/transform/testMapping.js); NULL = not analysed (test, non-code, generated or vendored file)
     PRIMARY KEY (commit_sha, path)

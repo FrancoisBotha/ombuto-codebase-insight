@@ -26,7 +26,7 @@ function stats(dupShare, deadCount) {
     duplication: { clusters: 1, instances: 2, duplicatedLines: dupShare * 1000, totalLines: 1000, share: dupShare },
     deadCode: { count: deadCount, unreferencedExports: deadCount, unimportedFiles: 0, unusedPrivates: 0, possibleDynamicUse: 0 },
     smells: { count: 0, bySeverity: { info: 0, warning: 0, error: 0 } },
-    docsTodos: { count: 0, todos: 0, undocumentedExports: 0, filesWithUndocumentedExports: 0 },
+    docsTodos: { count: 0, todos: 0 },
     tests: { count: 0, untestedFiles: 0, testedFiles: 1, sourceFiles: 1, testFiles: 1, testToSourceRatio: 1 },
     counts: { duplication: 1, deadCode: deadCount, smells: 0, docsTodos: 0, tests: 0 },
   };
@@ -43,7 +43,7 @@ function dup(file) {
 const EMPTY = {
   deadCode: { commitSha: SHA, available: true, total: 0, findings: [] },
   smells: { commitSha: SHA, available: true, total: 0, findings: [], rules: [], languages: [] },
-  docsTodos: { commitSha: SHA, available: true, todos: [], tags: [], undocumented: [] },
+  docsTodos: { commitSha: SHA, available: true, todos: [], tags: [] },
   untested: { commitSha: SHA, available: true, untestedFiles: 0, sourceFiles: 1, testFiles: 1, files: [] },
 };
 const QUALITY_FNS = ['stats', 'duplication', 'deadCode', 'smells', 'docsTodos', 'untested'];

@@ -192,7 +192,6 @@ function quality(s) {
       `${plural(dc.count ?? 0, 'finding')} (${num(dc.unreferencedExports ?? 0)} unreferenced exports, ${num(dc.unimportedFiles ?? 0)} unimported files, ${num(dc.unusedPrivates ?? 0)} unused privates; ${num(dc.possibleDynamicUse ?? 0)} possible dynamic use)`,
     ],
     ['TODOs', isNum(td.oldestDays) ? `${num(td.count ?? 0)} (oldest ${plural(td.oldestDays, 'day')})` : num(td.count ?? 0)],
-    ['Undocumented exports', num(s.undocumentedExports ?? 0)],
     ['Untested source files', isNum(tests.sourceFiles) ? `${num(tests.untestedFiles ?? 0)} of ${num(tests.sourceFiles)}` : DASH],
   ];
   const out = [table(['Metric', 'Value'], rows)];

@@ -6,7 +6,7 @@
 // files, not line coverage) that the Overview reads.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { runPipeline } from '../../../src/worker/stageRunner.js';
-import { transformStage } from '../../../src/worker/stages/transform.js';
+import { transformStage, runTransform } from '../../../src/worker/stages/transform.js';
 import { loadReportingStage, runLoadReporting } from '../../../src/worker/stages/loadReporting.js';
 import {
   LARGE_DUPLICATE_LINES,
@@ -16,7 +16,7 @@ import {
 } from '../../../src/worker/report/providers.js';
 import { WEIGHTS, qualityScore } from '../../../src/shared/report/healthScore.js';
 import { getReportOverview } from '../../../src/main/queries/reportQueries.js';
-import { makeTempDb, seedCommit, seedHistory, seedBlame, COMMIT_A } from '../main/queries/seedInsightDb.js';
+import { makeTempDb, seedCommit, seedHistory, seedBlame, seedSymbol, fakeBlobSha, COMMIT_A } from '../main/queries/seedInsightDb.js';
 
 const DAY = 86_400;
 const T = 1_700_000_000;
@@ -126,7 +126,6 @@ describe('load_reporting · quality sub-score, risks and coverage (CQUAL-006)', 
         deadCode: 3,
         smells: { error: 2, warning: 4, info: 1 },
         todos: 5,
-        undocumentedExports: 6,
       });
       expect(messy.score).toBeLessThan(100);
       expect(messy.score).toBeGreaterThanOrEqual(0);
@@ -141,9 +140,40 @@ describe('load_reporting · quality sub-score, risks and coverage (CQUAL-006)', 
         deadCode: 99,
         smells: { error: 99 },
         todos: 99,
-        undocumentedExports: 99,
       });
       expect(worst.score).toBe(0);
+    });
+
+    it('docs_todo uses TODOs per source file only; undocumented exports cannot change it (DUPACC-008)', () => {
+      const base = { sourceFiles: 4, testFiles: 4, untestedFiles: 0, sourceLoc: 400, todos: 6 };
+      const plain = qualityScore(base);
+      expect(plain.detail.parts.docs_todo).toBe(50); // 6 / 4 = 1.5 TODOs per file of a limit of 3
+      const withUndoc = qualityScore({ ...base, undocumentedExports: 400 });
+      expect(withUndoc).toEqual(plain);
+      expect(plain.detail).not.toHaveProperty('undocumented_exports');
+    });
+
+    it('changing only has_doc data cannot change the quality score or the health score (DUPACC-008)', () => {
+      seed();
+      const sha = (p) => fakeBlobSha(`${COMMIT_A}:${p}`);
+      for (const p of ['src/app.js', 'src/b.js']) db.prepare("UPDATE raw_blob SET parse_status = 'parsed' WHERE blob_sha = ?").run(sha(p));
+      db.prepare("INSERT INTO raw_todo (blob_sha, line, tag, text) VALUES (?, 1, 'TODO', 'x')").run(sha('src/app.js'));
+      for (const [p, name] of [['src/app.js', 'a'], ['src/app.js', 'b'], ['src/b.js', 'c']]) {
+        seedSymbol(db, { blobSha: sha(p), kind: 'function', name, isExported: true, hasDoc: false });
+      }
+      expect(runAll().status).toBe('done');
+      const scores = () => ({ quality: subscore('quality'), health: snapshot().health_score });
+      const undocumented = scores();
+      expect(JSON.parse(undocumented.quality.detail)).toMatchObject({ todos: 1 });
+      expect(JSON.parse(undocumented.quality.detail)).not.toHaveProperty('undocumented_exports');
+
+      db.prepare('UPDATE raw_symbol SET has_doc = 1').run();
+      db.transaction(() => runTransform({ db, commitSha: COMMIT_A }))();
+      runLoadOnly();
+      const documented = scores();
+      expect(documented.quality.score).toBe(undocumented.quality.score);
+      expect(documented.quality.detail).toBe(undocumented.quality.detail);
+      expect(documented.health).toBe(undocumented.health);
     });
 
     it('is written to report_subscore from the duplication, dead code, smell, doc/TODO and test signals and feeds the health score', () => {

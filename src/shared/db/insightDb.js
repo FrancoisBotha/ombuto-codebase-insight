@@ -52,8 +52,9 @@ import Database from 'better-sqlite3';
  * 36: raw_egress_literal (EGRS-002). Migrated in place from 35 using Schema.ddl.
  * 37: metric_egress_site / destination / declared (EGRS-003). Migrated from 36.
  * 38: the phone-home audit table (EGRS-008). Migrated from 37 by adding what Schema.ddl has.
+ * 41: metric_file.undocumented_exports dropped (DUPACC-008). Migrated in place from 40.
  */
-export const SCHEMA_VERSION = 40;
+export const SCHEMA_VERSION = 41;
 
 /**
  * In-place migrations, keyed by the version they upgrade from. A writable
@@ -63,6 +64,13 @@ export const SCHEMA_VERSION = 40;
  * database matching Schema.ddl; any other version mismatch still rebuilds.
  */
 const MIGRATIONS = Object.freeze({
+  // DUPACC-008: the undocumented-exports metric is gone. Drop its metric_file
+  // column and keep the rows; a database built from the newer Schema.ddl but
+  // stamped 40 has no column to drop.
+  40: (db) => {
+    const cols = db.prepare("SELECT name FROM pragma_table_info('metric_file')").pluck().all();
+    if (cols.includes('undocumented_exports')) db.exec('ALTER TABLE metric_file DROP COLUMN undocumented_exports');
+  },
   // DUPACC-002: preserve grammar-significant layout alongside source tokens.
   39: (db, { ddl }) => {
     // Candidate rows are derived. Rebuild the key so equal hashes at different

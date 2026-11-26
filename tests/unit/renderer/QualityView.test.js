@@ -23,9 +23,9 @@ const STATS = {
   duplication: { clusters: 1, instances: 2, duplicatedLines: 40, totalLines: 1000, share: 0.04 },
   deadCode: { count: 2, unreferencedExports: 1, unimportedFiles: 1, unusedPrivates: 0, possibleDynamicUse: 1 },
   smells: { count: 1, bySeverity: { info: 0, warning: 1, error: 0 } },
-  docsTodos: { count: 3, todos: 2, undocumentedExports: 1, filesWithUndocumentedExports: 1 },
+  docsTodos: { count: 2, todos: 2 },
   tests: { count: 3, untestedFiles: 3, testedFiles: 2, sourceFiles: 5, testFiles: 2, testToSourceRatio: 0.4 },
-  counts: { duplication: 1, deadCode: 2, smells: 1, docsTodos: 3, tests: 3 },
+  counts: { duplication: 1, deadCode: 2, smells: 1, docsTodos: 2, tests: 3 },
 };
 const DUP = {
   commitSha: SHA, available: true, total: 1,
@@ -53,7 +53,6 @@ const DOCS = {
     { path: 'src/old.js', line: 31, startLine: 31, endLine: 31, tag: 'TODO', text: 'ancient todo', authorName: 'b', ageDays: 1500 },
   ],
   tags: [{ tag: 'TODO', count: 1 }, { tag: 'FIXME', count: 1 }],
-  undocumented: [{ path: 'src/api.js', modulePath: 'src', undocumentedExports: 1, startLine: 3, endLine: 9, symbols: [{ name: 'handler', kind: 'function', startLine: 3, endLine: 9 }] }],
 };
 const UNTESTED = {
   commitSha: SHA, available: true, untestedFiles: 3, sourceFiles: 5, testFiles: 2,
@@ -72,14 +71,14 @@ function bridge({ empty = false } = {}) {
         ? { ...STATS, duplication: { clusters: 0, instances: 0, duplicatedLines: 0, totalLines: 0, share: 0 },
             deadCode: { count: 0, unreferencedExports: 0, unimportedFiles: 0, unusedPrivates: 0, possibleDynamicUse: 0 },
             smells: { count: 0, bySeverity: { info: 0, warning: 0, error: 0 } },
-            docsTodos: { count: 0, todos: 0, undocumentedExports: 0, filesWithUndocumentedExports: 0 },
+            docsTodos: { count: 0, todos: 0 },
             tests: { count: 0, untestedFiles: 0, testedFiles: 0, sourceFiles: 0, testFiles: 0, testToSourceRatio: null },
             counts: { duplication: 0, deadCode: 0, smells: 0, docsTodos: 0, tests: 0 } }
         : STATS)),
       duplication: vi.fn(async () => (empty ? { ...e, total: 0, clusters: [] } : DUP)),
       deadCode: vi.fn(async () => (empty ? { ...e, total: 0, findings: [] } : DEAD)),
       smells: vi.fn(async () => (empty ? { ...e, total: 0, findings: [], rules: [], languages: [] } : SMELLS)),
-      docsTodos: vi.fn(async () => (empty ? { ...e, todos: [], tags: [], undocumented: [] } : DOCS)),
+      docsTodos: vi.fn(async () => (empty ? { ...e, todos: [], tags: [] } : DOCS)),
       untested: vi.fn(async () => (empty ? { ...e, untestedFiles: 0, sourceFiles: 0, testFiles: 0, files: [] } : UNTESTED)),
     },
   };
@@ -113,8 +112,27 @@ describe('QualityView (real data)', () => {
     const tabs = wrapper.findAll('[data-test="q-tab"]');
     expect(tabs.map((t) => t.attributes('data-tab'))).toEqual(['dup', 'dead', 'types', 'docs', 'tests']);
     const pills = wrapper.findAll('[data-test="q-pill"]').map((p) => p.text());
-    expect(pills).toEqual(['1', '2', '1', '3', '3']);
-    expect(tabs.map((t) => t.text().replace(/\d+$/, '').trim())).toEqual(['Duplication', 'Dead Code', 'Type Safety', 'Docs & TODOs', 'Tests']);
+    expect(pills).toEqual(['1', '2', '1', '2', '3']);
+    expect(tabs.map((t) => t.text().replace(/\d+$/, '').trim())).toEqual(['Duplication', 'Dead Code', 'Type Safety', 'TODOs', 'Tests']);
+    wrapper.unmount();
+  });
+
+  it('shows only TODO / FIXME / HACK on the TODOs tab: no Undocumented Exports list or subtitle (DUPACC-008)', async () => {
+    bridge();
+    // Even a payload from an older main process that still carries the list draws nothing for it.
+    window.insight.quality.docsTodos = vi.fn(async () => ({
+      ...DOCS,
+      undocumented: [{ path: 'src/api.js', undocumentedExports: 1, startLine: 3, endLine: 9, symbols: [{ name: 'handler' }] }],
+    }));
+    window.insight.quality.stats = vi.fn(async () => ({ ...STATS, docsTodos: { ...STATS.docsTodos, undocumentedExports: 7 } }));
+    const { wrapper, store } = mountView();
+    await flushPromises();
+    expect(wrapper.find('[data-test="q-stats"]').text()).not.toMatch(/undocumented/i);
+    await pickTab(wrapper, store, 'docs');
+    expect(wrapper.findAll('[data-test="q-undoc"]')).toHaveLength(0);
+    expect(wrapper.text()).not.toMatch(/undocumented/i);
+    expect(wrapper.text()).not.toContain('Every export is documented');
+    expect(wrapper.findAll('[data-test="q-todo"]')).toHaveLength(2);
     wrapper.unmount();
   });
 
@@ -128,7 +146,6 @@ describe('QualityView (real data)', () => {
       ['dead', '[data-test="q-dead"]', ['src/jobs.js', 70, 88]],
       ['types', '[data-test="q-smell"]', ['src/a.ts', 12, 12]],
       ['docs', '[data-test="q-todo"]', ['src/old.js', 31, 31]],
-      ['docs', '[data-test="q-undoc"]', ['src/api.js', 3, 9]],
       ['tests', '[data-test="q-untested"]', ['src/busy.js', 1, 300]],
     ];
     for (const [tab, sel, args] of cases) {
@@ -277,7 +294,7 @@ describe('QualityView staged loading (CQPERF-002)', () => {
     await held.stats.resolve();
     expect(wrapper.find('[data-test="q-loading"]').exists()).toBe(false);
     expect(wrapper.find('[data-test="q-stats"]').text()).toContain('4.0%');
-    expect(wrapper.findAll('[data-test="q-pill"]').map((p) => p.text())).toEqual(['1', '2', '1', '3', '3']);
+    expect(wrapper.findAll('[data-test="q-pill"]').map((p) => p.text())).toEqual(['1', '2', '1', '2', '3']);
     wrapper.unmount();
   });
 
@@ -345,7 +362,7 @@ describe('QualityView staged loading (CQPERF-002)', () => {
     expect(order).toContain('docsTodos');
     const sk = wrapper.find('[data-test="q-tab-loading"]');
     expect(sk.attributes('data-tab')).toBe('docs');
-    expect(sk.findAll('[data-test="q-skel-panel"]')).toHaveLength(2);
+    expect(sk.findAll('[data-test="q-skel-panel"]')).toHaveLength(1);
     await held.docsTodos.resolve();
     expect(wrapper.find('[data-test="q-tab-loading"]').exists()).toBe(false);
     expect(wrapper.findAll('[data-test="q-todo"]')).toHaveLength(2);
@@ -445,15 +462,15 @@ describe('QualityView metric tooltips (HELP-005)', () => {
     wrapper.unmount();
   });
 
-  it('labels Undocumented Exports, TODOs and each TODO age', async () => {
+  it('labels TODOs and each TODO age', async () => {
     bridge();
     const { wrapper, store } = mountView();
     await flushPromises();
     await pickTab(wrapper, store, 'docs');
-    expect(labelIds(wrapper, '[data-test="q-section"]')).toEqual(['undocumented_exports', 'todo_count']);
+    expect(labelIds(wrapper, '[data-test="q-section"]')).toEqual(['todo_count']);
     expect(labelIds(wrapper, '[data-test="q-todo-age"]')).toEqual(['todo_age', 'todo_age']);
     expect(wrapper.find('[data-test="q-todo-age"]').attributes('title')).toBeUndefined();
-    expectScreenTips(wrapper, 'quality', ['duplicated_lines', 'dead_code', 'smells', 'todo_count', 'test_to_source_ratio', 'untested_files', 'undocumented_exports', 'todo_age']);
+    expectScreenTips(wrapper, 'quality', ['duplicated_lines', 'dead_code', 'smells', 'todo_count', 'test_to_source_ratio', 'untested_files', 'todo_age']);
     wrapper.unmount();
   });
 
@@ -483,7 +500,6 @@ describe('QualityView row caps (CQPERF-004)', () => {
   const finding = (i) => ({ id: i + 1, path: `src/f${i}.js`, reason: 'unimported_file', symbolName: null, startLine: 1, endLine: 5, possibleDynamicUse: false });
   const smell = (i) => ({ id: i + 1, path: `src/s${i}.ts`, line: 1, language: 'typescript', ruleId: 'ts/any', severity: 'warning', message: 'any' });
   const todo = (i) => ({ path: `src/t${i}.js`, line: 1, tag: 'TODO', text: `todo ${i}`, authorName: 'a', ageDays: i });
-  const undoc = (i) => ({ path: `src/u${i}.js`, undocumentedExports: 1, startLine: 1, endLine: 2, symbols: [{ name: 'x' }] });
   const file = (i) => ({ path: `src/p${String(i).padStart(4, '0')}.js`, churnCommits: 1, churnLines: 1, lines: 10 });
 
   /** The bridge with each list `n` long; `total` is the query total where the query reports one. */
@@ -491,11 +507,10 @@ describe('QualityView row caps (CQPERF-004)', () => {
     bridge();
     const q = window.insight.quality;
     const e = { commitSha: SHA, available: true };
-    q.stats = vi.fn(async () => ({ ...STATS, docsTodos: { ...STATS.docsTodos, filesWithUndocumentedExports: total } }));
     q.duplication = vi.fn(async () => ({ ...e, total, clusters: many(n, cluster) }));
     q.deadCode = vi.fn(async () => ({ ...e, total, findings: many(n, finding) }));
     q.smells = vi.fn(async () => ({ ...e, total, findings: many(n, smell), rules: [], languages: [] }));
-    q.docsTodos = vi.fn(async () => ({ ...e, todos: many(n, todo), tags: [{ tag: 'TODO', count: total }], undocumented: many(n, undoc) }));
+    q.docsTodos = vi.fn(async () => ({ ...e, todos: many(n, todo), tags: [{ tag: 'TODO', count: total }] }));
     q.untested = vi.fn(async () => ({ ...e, untestedFiles: total, sourceFiles: total, testFiles: 0, files: many(n, file) }));
   }
 
@@ -504,7 +519,6 @@ describe('QualityView row caps (CQPERF-004)', () => {
     ['dead', 'dead', 'q-dead'],
     ['types', 'smells', 'q-smell'],
     ['docs', 'todos', 'q-todo'],
-    ['docs', 'undoc', 'q-undoc'],
     ['tests', 'untested', 'q-untested'],
   ];
   const btn = (w, list, kind) => w.find(`[data-test="q-${kind}"][data-list="${list}"]`);

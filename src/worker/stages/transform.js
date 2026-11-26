@@ -22,11 +22,11 @@
 //      (src/worker/transform/ownership.js). commit_count is counted in the
 //      same rename-following history walk as churn. Files not blamed, and
 //      every file when history is unavailable, keep NULL ownership columns.
-//      The same pass fills todo_count (raw_todo rows of the file's blob) and
-//      undocumented_exports (the blob's raw_symbol rows with is_exported = 1
-//      and has_doc = 0) for files whose blob was parsed; unparsed files and
-//      generated / vendored files keep NULL ("not analysed"), never a
-//      misleading zero (CQUAL-005, FR-046);
+//      The same pass fills todo_count (raw_todo rows of the file's blob)
+//      for files whose blob was parsed; unparsed files and generated /
+//      vendored files keep NULL ("not analysed"), never a misleading zero
+//      (CQUAL-005, FR-046). Exports without a doc comment are not counted
+//      (DUPACC-008);
 //   5. resolves every raw_import of the commit's files to repo files with the
 //      per-language resolver registry (src/worker/transform/imports/) and
 //      writes metric_import_edge (from_path, to_path, import_count). Imports
@@ -268,9 +268,7 @@ export function transformCommit(ctx) {
         band = excluded.band`),
     filesInCommit: db.prepare(`
       SELECT t.path, t.blob_sha, b.language, b.is_generated, b.parse_status, c.content,
-             (SELECT count(*) FROM raw_todo td WHERE td.blob_sha = t.blob_sha) AS todo_count,
-             (SELECT count(*) FROM raw_symbol s
-               WHERE s.blob_sha = t.blob_sha AND s.is_exported = 1 AND s.has_doc = 0) AS undocumented_exports
+             (SELECT count(*) FROM raw_todo td WHERE td.blob_sha = t.blob_sha) AS todo_count
       FROM raw_tree_entry t
       JOIN raw_blob b ON b.blob_sha = t.blob_sha
       LEFT JOIN raw_blob_content c ON c.blob_sha = t.blob_sha
@@ -281,11 +279,11 @@ export function transformCommit(ctx) {
       INSERT INTO metric_file (
         commit_sha, path, module_path, language, loc, function_count, complexity_sum, complexity_max,
         churn_commits, churn_lines, first_commit_at, last_commit_at, author_count, bus_factor,
-        top_owner_id, top_owner_share, todo_count, undocumented_exports, is_test, has_test)
+        top_owner_id, top_owner_share, todo_count, is_test, has_test)
       VALUES (
         @commitSha, @path, @modulePath, @language, @loc, @functionCount, @complexitySum, @complexityMax,
         @churnCommits, @churnLines, @firstCommitAt, @lastCommitAt, @authorCount, @busFactor,
-        @topOwnerId, @topOwnerShare, @todoCount, @undocumentedExports, @isTest, NULL)`),
+        @topOwnerId, @topOwnerShare, @todoCount, @isTest, NULL)`),
     updateHasTest: db.prepare('UPDATE metric_file SET has_test = ? WHERE commit_sha = ? AND path = ?'),
     deleteOwnership: db.prepare('DELETE FROM metric_ownership WHERE commit_sha = ?'),
     insertOwnership: db.prepare(`
@@ -512,7 +510,6 @@ export function transformCommit(ctx) {
       topOwnerId: own.topOwnerId,
       topOwnerShare: own.topOwnerShare,
       todoCount: quality ? file.todo_count : null,
-      undocumentedExports: quality ? file.undocumented_exports : null,
     });
     rows++;
     for (const o of own.owners) {

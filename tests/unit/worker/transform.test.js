@@ -134,9 +134,9 @@ describe('transform stage', () => {
     expect(byPath['tests/app.test.js']).toMatchObject({ module_path: 'tests', language: 'javascript', loc: 1, function_count: 0, complexity_sum: 0, complexity_max: 0, is_test: 1 });
     expect(byPath['README.md']).toMatchObject({ module_path: '.', language: 'markdown', loc: 2, function_count: 0, is_test: 0 });
     // Quality columns (CQUAL-005): parsed sources get counts; tests/app.test.js maps to src/app.js by name.
-    expect(byPath['src/app.js']).toMatchObject({ todo_count: 0, undocumented_exports: 0, has_test: 1 });
-    expect(byPath['lib/util.py']).toMatchObject({ todo_count: 0, undocumented_exports: 0, has_test: 0 });
-    expect(byPath['dist/bundle.min.js']).toMatchObject({ todo_count: null, undocumented_exports: null, has_test: null });
+    expect(byPath['src/app.js']).toMatchObject({ todo_count: 0, has_test: 1 });
+    expect(byPath['lib/util.py']).toMatchObject({ todo_count: 0, has_test: 0 });
+    expect(byPath['dist/bundle.min.js']).toMatchObject({ todo_count: null, has_test: null });
   });
 
   it('writes NULL, not zeros, for the history and ownership columns when there is no history', () => {
@@ -337,7 +337,7 @@ describe('transform stage · history columns', () => {
 
 // --- quality columns (CQUAL-005, FR-046) ---------------------------------------
 
-describe('transform stage · todo_count, undocumented_exports, has_test', () => {
+describe('transform stage · todo_count, has_test', () => {
   let t;
   let db;
   const sha = (p) => fakeBlobSha(`${COMMIT_A}:${p}`);
@@ -388,11 +388,12 @@ describe('transform stage · todo_count, undocumented_exports, has_test', () => 
     expect(fileRow('src/lonely.js').todo_count).toBe(0);
   });
 
-  it('undocumented_exports counts exported symbols with has_doc = 0', () => {
+  it('does not compute undocumented exports: metric_file has no undocumented_exports column (DUPACC-008)', () => {
     run();
-    expect(fileRow('src/app.js').undocumented_exports).toBe(2);
-    expect(fileRow('src/helper.js').undocumented_exports).toBe(0);
-    expect(fileRow('src/lonely.js').undocumented_exports).toBe(0);
+    expect(Object.keys(fileRow('src/app.js'))).not.toContain('undocumented_exports');
+    // raw_symbol.has_doc is still extracted and stored; Transform just no longer counts it.
+    const docs = db.prepare('SELECT name, has_doc FROM raw_symbol WHERE blob_sha = ? ORDER BY name').all(sha('src/app.js'));
+    expect(docs).toEqual([{ name: 'a', has_doc: 0 }, { name: 'b', has_doc: 1 }, { name: 'c', has_doc: 0 }, { name: 'priv', has_doc: 0 }]);
   });
 
   it('has_test: 1 by naming convention or by a test import, 0 otherwise, NULL for test and non-source files', () => {
@@ -406,13 +407,13 @@ describe('transform stage · todo_count, undocumented_exports, has_test', () => 
 
   it('keeps the counts NULL for files that were not parsed (not analysed)', () => {
     run();
-    expect(fileRow('src/broken.js')).toMatchObject({ todo_count: null, undocumented_exports: null });
-    expect(fileRow('README.md')).toMatchObject({ todo_count: null, undocumented_exports: null });
+    expect(fileRow('src/broken.js')).toMatchObject({ todo_count: null });
+    expect(fileRow('README.md')).toMatchObject({ todo_count: null });
   });
 
   it('excludes generated and vendored files from has_test and the counts', () => {
     run();
-    expect(fileRow('vendor/lib.js')).toMatchObject({ todo_count: null, undocumented_exports: null, has_test: null });
+    expect(fileRow('vendor/lib.js')).toMatchObject({ todo_count: null, has_test: null });
   });
 
   it('is idempotent across re-runs', () => {

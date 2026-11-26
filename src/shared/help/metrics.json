@@ -77,8 +77,8 @@
   {
     "id": "subscore_quality",
     "name": "Quality",
-    "short": "Health sub-score (0–100): weighted mix of duplication, dead code, smells, TODOs and undocumented exports, and test coverage of source files.",
-    "long": "Five parts, each 100 with no findings and falling to 0 at a limit: duplication 25% (0 at 0.2 redundant duplicated lines per source line), dead code 15% (0 at 0.5 findings per source file), smells 15% (0 at 2 smell points per source file; error 3, warning 1, info 0.25 points), docs & TODOs 15% (0 at 3 TODOs plus undocumented exports per source file) and tests 30% (the share of source files a test maps to). Not analysed without source files.",
+    "short": "Health sub-score (0–100): weighted mix of duplication, dead code, smells, TODOs and test coverage of source files.",
+    "long": "Five parts, each 100 with no findings and falling to 0 at a limit: duplication 25% (0 at 0.2 redundant duplicated lines per source line), dead code 15% (0 at 0.5 findings per source file), smells 15% (0 at 2 smell points per source file; error 3, warning 1, info 0.25 points), TODOs 15% (0 at 3 TODOs per source file) and tests 30% (the share of source files a test maps to). Not analysed without source files.",
     "computedFrom": ["src/shared/report/healthScore.js", "report_subscore.score"],
     "formula": "0.25 × duplication + 0.15 × dead_code + 0.15 × smells + 0.15 × docs_todo + 0.3 × tests",
     "direction": "higher_better",
@@ -717,16 +717,6 @@
     "short": "How long ago the TODO's line was last written, from git blame. Unknown when the file was not blamed.",
     "long": "The date of the commit that last wrote the line (as git blame reports it). A TODO in a file without blame has no age, never \"new\".",
     "computedFrom": ["src/main/queries/todoAge.js", "raw_blame_range"],
-    "direction": "higher_worse",
-    "thresholds": [],
-    "screens": ["quality"]
-  },
-  {
-    "id": "undocumented_exports",
-    "name": "Undocumented exports",
-    "short": "Exported functions, classes and types without a doc comment.",
-    "long": "Counts exported symbols the parser found with no doc comment attached.",
-    "computedFrom": ["src/worker/stages/transform.js", "metric_file.undocumented_exports"],
     "direction": "higher_worse",
     "thresholds": [],
     "screens": ["quality"]

@@ -139,10 +139,11 @@ describe('qualityQueries', () => {
       expect(s.duplication.share).toBeCloseTo(21 / 32);
       expect(s.deadCode).toEqual({ count: 4, unreferencedExports: 2, unimportedFiles: 1, unusedPrivates: 1, possibleDynamicUse: 1 });
       expect(s.smells).toMatchObject({ count: 4, bySeverity: { info: 1, warning: 3, error: 0 } });
-      expect(s.docsTodos).toMatchObject({ count: 4, todos: 2, undocumentedExports: 2, filesWithUndocumentedExports: 2 });
+      // DUPACC-008: the Docs & TODOs count is TODO-style comments only.
+      expect(s.docsTodos).toEqual({ count: 2, todos: 2 });
       expect(s.tests).toMatchObject({ count: 3, untestedFiles: 3, sourceFiles: 4, testFiles: 1, testedFiles: 1 });
       expect(s.tests.testToSourceRatio).toBeCloseTo(1 / 4);
-      expect(s.counts).toEqual({ duplication: 2, deadCode: 4, smells: 4, docsTodos: 4, tests: 3 });
+      expect(s.counts).toEqual({ duplication: 2, deadCode: 4, smells: 4, docsTodos: 2, tests: 3 });
     });
 
     it('returns zero counts and available: false for a commit without metrics', () => {
@@ -255,19 +256,11 @@ describe('qualityQueries', () => {
       expect(d.todos.map((r) => r.ageDays)).toEqual([null, null]);
     });
 
-    it('returns undocumented-export counts per file with the undocumented symbols and their lines', async () => {
+    it('returns no undocumented-export list (DUPACC-008)', async () => {
       await seedQuality(db);
       const d = getDocsTodos(db, COMMIT_A, { nowSeconds: NOW });
-      expect(d.undocumented).toEqual([
-        {
-          path: 'src/orders.js', modulePath: 'src', undocumentedExports: 1, startLine: 10, endLine: 10,
-          symbols: [{ name: 'b', kind: 'function', startLine: 10, endLine: 10 }],
-        },
-        {
-          path: 'src/tax.js', modulePath: 'src', undocumentedExports: 1, startLine: 8, endLine: 8,
-          symbols: [{ name: 'RATE', kind: 'variable', startLine: 8, endLine: 8 }],
-        },
-      ]);
+      expect(d).not.toHaveProperty('undocumented');
+      expect(Object.keys(d).sort()).toEqual(['available', 'commitSha', 'nowSeconds', 'tags', 'todos']);
     });
   });
 
@@ -294,7 +287,6 @@ describe('qualityQueries', () => {
       ...getDeadCode(db, COMMIT_A).findings,
       ...getSmells(db, COMMIT_A).findings,
       ...getDocsTodos(db, COMMIT_A, { nowSeconds: NOW }).todos,
-      ...getDocsTodos(db, COMMIT_A, { nowSeconds: NOW }).undocumented,
       ...getUntestedFiles(db, COMMIT_A).files,
     ];
     expect(findings.length).toBeGreaterThan(10);

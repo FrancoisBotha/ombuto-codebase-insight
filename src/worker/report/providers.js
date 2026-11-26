@@ -22,7 +22,7 @@
 // has_import_edge = 0), both category 'structure'.
 //
 // Quality (CQUAL-006, FR-048): the 'quality' sub-score (duplication, dead
-// code, smells, doc/TODO gaps and test mapping, qualityScore), large
+// code, smells, TODOs and test mapping, qualityScore), large
 // duplication cluster risks and untested hotspot risks (report_hotspot files
 // with has_test = 0), both category 'quality'.
 //
@@ -170,12 +170,8 @@ function qualityInputs({ db, commitSha, files }) {
     smells[r.severity] = r.n;
   }
   let todos = 0;
-  let undocumentedExports = 0;
-  for (const f of files) {
-    todos += f.todoCount ?? 0;
-    undocumentedExports += f.undocumentedExports ?? 0;
-  }
-  return { ...coverageCounts(files), duplicatedLines, deadCode, smells, todos, undocumentedExports };
+  for (const f of files) todos += f.todoCount ?? 0;
+  return { ...coverageCounts(files), duplicatedLines, deadCode, smells, todos };
 }
 
 /**

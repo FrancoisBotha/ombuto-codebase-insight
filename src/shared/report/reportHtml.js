@@ -438,7 +438,6 @@ function qualityBody(s) {
         todos.unknownAge ? `unknown ${int(todos.unknownAge)}` : null,
       ]))]
       : null,
-    ['Undocumented exports', esc(int(s.undocumentedExports))],
     ['Source files without a test', esc(`${int(t.untestedFiles)} of ${int(t.sourceFiles)}`)],
   ]);
 }

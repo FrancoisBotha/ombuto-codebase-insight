@@ -1,6 +1,6 @@
 // Read-only Code Quality queries for epic 7 (CQUAL-007, FR-047): the stat
 // strip behind the tab count pills, and the Duplication, Dead Code, Type
-// Safety (smells), Docs & TODOs and Tests tabs. Over metric_file,
+// Safety (smells), TODOs and Tests tabs. Over metric_file,
 // metric_duplication_cluster / _instance, metric_dead_code, metric_smell and
 // raw_todo / raw_symbol / raw_blame_range for one analysed commit. Nothing
 // writes.
@@ -11,8 +11,7 @@
 // files, untested files) span the whole file (1 .. line count, at least 1).
 //
 // Generated and vendored files never appear: Transform leaves them out of the
-// metric_* quality tables and gives them NULL todo_count / undocumented_exports
-// / has_test, and TODOs are filtered on raw_blob.is_generated (TODO_AGE_CTE).
+// metric_* quality tables and gives them NULL todo_count / has_test, and TODOs are filtered on raw_blob.is_generated (TODO_AGE_CTE).
 //
 // Legacy duplication token counts are not stored (epic 7 §7); they
 // are derived here from the instances' text in raw_blob_content:
@@ -126,7 +125,7 @@ function sliceLinesAt(text, starts, start, end) {
  *     their share; pill = clusters;
  *   - deadCode: findings by reason and those flagged possible dynamic use; pill = findings;
  *   - smells: findings by severity; pill = findings;
- *   - docsTodos: TODO / FIXME / HACK / XXX rows and undocumented exports; pill = both;
+ *   - docsTodos: TODO / FIXME / HACK / XXX rows; pill = those rows;
  *   - tests: source files without tests, of all source files, test files and
  *     the test : source ratio; pill = untested files.
  *
@@ -195,9 +194,7 @@ export function getQualityStats(db, commitSha) {
   const todos = db.prepare(`${TODO_AGE_CTE} SELECT COUNT(*) AS n FROM todo_age`).get({ commitSha }).n;
   const files = db
     .prepare(
-      `SELECT COALESCE(SUM(undocumented_exports), 0) AS undocumented,
-              COALESCE(SUM(undocumented_exports > 0), 0) AS undocumented_files,
-              COALESCE(SUM(has_test = 0), 0) AS untested,
+      `SELECT COALESCE(SUM(has_test = 0), 0) AS untested,
               COALESCE(SUM(has_test = 1), 0) AS tested,
               COALESCE(SUM(has_test IS NOT NULL), 0) AS sources,
               COALESCE(SUM(is_test = 1), 0) AS tests
@@ -220,12 +217,7 @@ export function getQualityStats(db, commitSha) {
     possibleDynamicUse: dead.dynamic,
   };
   const smellStats = { count: smells.count, bySeverity: { info: smells.info, warning: smells.warning, error: smells.error } };
-  const docsTodos = {
-    count: todos + files.undocumented,
-    todos,
-    undocumentedExports: files.undocumented,
-    filesWithUndocumentedExports: files.undocumented_files,
-  };
+  const docsTodos = { count: todos, todos };
   const tests = {
     count: files.untested,
     untestedFiles: files.untested,
@@ -456,15 +448,11 @@ export function getSmells(db, commitSha, options = {}) {
 // --- docs & TODOs ------------------------------------------------------------------------
 
 /**
- * The Docs & TODOs tab:
+ * The TODOs tab:
  *   - todos: every TODO / FIXME / HACK / XXX (path, line, tag, text) with its
  *     age from blame: the blamed commit, its author, authoredAt and ageDays
  *     (whole days to `nowSeconds`); all null when the file was not blamed;
- *   - tags: TODO rows per tag;
- *   - undocumented: files with undocumented exports (metric_file
- *     undocumented_exports > 0), most first, with those exported symbols
- *     (has_doc = 0) and their lines; the file's range is its first
- *     undocumented symbol's.
+ *   - tags: TODO rows per tag.
  *
  * @param {import('better-sqlite3').Database} db
  * @param {string} commitSha
@@ -501,34 +489,7 @@ export function getDocsTodos(db, commitSha, options = {}) {
     .prepare(`${TODO_AGE_CTE} SELECT tag, COUNT(*) AS count FROM todo_age GROUP BY tag`)
     .all({ commitSha })
     .sort(byCountThenKey('tag'));
-
-  const fileRows = db
-    .prepare(
-      `SELECT m.path, m.module_path, m.undocumented_exports, e.blob_sha
-       FROM metric_file m
-       JOIN raw_tree_entry e ON e.commit_sha = m.commit_sha AND e.path = m.path
-       WHERE m.commit_sha = ? AND m.undocumented_exports > 0
-       ORDER BY m.undocumented_exports DESC, m.path
-       LIMIT ?`,
-    )
-    .all(commitSha, limit);
-  const symbolsOf = db.prepare(
-    `SELECT name, kind, start_line, end_line FROM raw_symbol
-     WHERE blob_sha = ? AND is_exported = 1 AND has_doc = 0
-     ORDER BY start_line, id`,
-  );
-  const undocumented = fileRows.map((f) => {
-    const symbols = symbolsOf.all(f.blob_sha).map((s) => ({ name: s.name, kind: s.kind, startLine: s.start_line, endLine: s.end_line }));
-    return {
-      path: f.path,
-      modulePath: f.module_path,
-      undocumentedExports: f.undocumented_exports,
-      startLine: symbols[0]?.startLine ?? 1,
-      endLine: symbols[0]?.endLine ?? 1,
-      symbols,
-    };
-  });
-  return { commitSha, available: hasMetrics(db, commitSha), nowSeconds: now, todos, tags, undocumented };
+  return { commitSha, available: hasMetrics(db, commitSha), nowSeconds: now, todos, tags };
 }
 
 // --- tests -------------------------------------------------------------------------------

@@ -295,7 +295,6 @@ function qualitySection(ctx) {
     duplication: { clusters: d.clusters, instances: d.instances, duplicatedLines: d.duplicatedLines, totalLines: d.totalLines, share: d.share },
     deadCode: stats.deadCode,
     todos: todoAges(ctx.db, ctx.commitSha, ctx.snapshot?.committed_at ?? null),
-    undocumentedExports: stats.docsTodos.undocumentedExports,
     tests: { untestedFiles: stats.tests.untestedFiles, sourceFiles: stats.tests.sourceFiles, testFiles: stats.tests.testFiles },
   });
 }

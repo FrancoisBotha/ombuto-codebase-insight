@@ -271,8 +271,8 @@
 //   QUALITY_DEAD_CODE   ({ limit }) → likely dead code: reason, symbol name / lines, dynamic-use flag (FR-044)
 //   QUALITY_SMELLS      ({ rule, language, limit }) → Type Safety findings, filterable by rule
 //                       and language (a string or a list each), with rule / language facets (FR-045)
-//   QUALITY_DOCS_TODOS  ({ limit }) → TODO rows with tag, text, line and blame age, plus
-//                       undocumented exports per file                                  (FR-046)
+//   QUALITY_DOCS_TODOS  ({ limit }) → TODO rows with tag, text, line and blame age, and
+//                       their counts per tag                                           (FR-046)
 //   QUALITY_UNTESTED    ({ limit }) → source files without tests, churn descending    (FR-046, FR-047)
 //
 // Epic 10 Ask the Codebase channels (local AI; see src/main/ai/aiIpc.js). The

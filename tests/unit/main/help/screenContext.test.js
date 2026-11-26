@@ -258,6 +258,16 @@ describe('screenContext (HELP-007)', () => {
       expect(c.text).toMatch(/Untested/);
     });
 
+    it('quality never mentions undocumented exports, in the strip or on the TODOs tab (DUPACC-008)', () => {
+      for (const tab of ['dup', 'docs']) {
+        const c = build({ screen: 'quality', tab });
+        expect(c.text).not.toMatch(/undocumented/i);
+      }
+      const docs = build({ screen: 'quality', tab: 'docs' });
+      expect(docs.text).toMatch(/TODOs tab/);
+      expect(docs.text).toMatch(/TODOs: \d+ TODO-style comments/);
+    });
+
     it('deps gives the counts and the package rows', () => {
       const c = build({ screen: 'deps' });
       expect(c.facts.total).toBe(1);

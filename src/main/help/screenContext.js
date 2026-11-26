@@ -422,12 +422,9 @@ function qualityTab(db, sha, tab) {
     case 'docs': {
       const r = getDocsTodos(db, sha, { limit });
       return {
-        heading: 'Docs & TODOs tab',
+        heading: 'TODOs tab',
         lines: [`Tags: ${r.tags.map((t) => `${t.tag} ${t.count}`).join(', ') || 'none'}`],
-        rows: [
-          ...r.todos.map((t) => `- ${t.path}:${t.line} ${t.tag}: ${oneLine(t.text, 100)}${isNum(t.ageDays) ? ` (${t.ageDays} days old)` : ''}`),
-          ...r.undocumented.map((u) => `- ${u.path}: ${u.undocumentedExports} undocumented exports`),
-        ],
+        rows: r.todos.map((t) => `- ${t.path}:${t.line} ${t.tag}: ${oneLine(t.text, 100)}${isNum(t.ageDays) ? ` (${t.ageDays} days old)` : ''}`),
       };
     }
     case 'tests': {
@@ -461,7 +458,7 @@ function qualityBuilder(db, sha, d) {
       `Duplication: ${s.duplication.clusters} clusters, ${s.duplication.instances} instances, ${s.duplication.duplicatedLines} of ${s.duplication.totalLines} lines (${pct(s.duplication.share)})`,
       `Dead code: ${s.deadCode.count} findings (${s.deadCode.unreferencedExports} unreferenced exports, ${s.deadCode.unimportedFiles} unimported files, ${s.deadCode.unusedPrivates} unused privates, ${s.deadCode.possibleDynamicUse} possible dynamic use)`,
       `Smells: ${s.smells.count} (${s.smells.bySeverity.error} error, ${s.smells.bySeverity.warning} warning, ${s.smells.bySeverity.info} info)`,
-      `Docs & TODOs: ${s.docsTodos.todos} TODO-style comments, ${s.docsTodos.undocumentedExports} undocumented exports`,
+      `TODOs: ${s.docsTodos.todos} TODO-style comments`,
       `Tests: ${s.tests.untestedFiles} untested of ${s.tests.sourceFiles} source files, ${s.tests.testFiles} test files`,
     ],
   };

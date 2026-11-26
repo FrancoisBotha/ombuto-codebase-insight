@@ -1,7 +1,7 @@
 <script setup>
 // Code Quality screen (prototype `is.quality` block, lines 794–938) on real
 // data (epic 7 FR-047, CQUAL-008): the stat strip and the Duplication, Dead
-// Code, Type Safety, Docs & TODOs and Tests tabs with count pills, from the
+// Code, Type Safety, TODOs and Tests tabs with count pills, from the
 // quality:* IPC queries (src/main/queries/qualityQueries.js) through the data
 // seam. Every finding opens Files at its lines (store.openFileAt). Dead code
 // is "likely" (static analysis can't see reflection, dynamic imports or
@@ -35,7 +35,7 @@ import {
   fetchQualityStats, fetchDuplication, fetchDeadCode, fetchSmells, fetchDocsTodos, fetchUntestedFiles,
 } from '../data/insightData.js';
 import {
-  qualityStatCells, qualityTabs, cloneRows, deadCodeRows, smellRows, todoRows, undocumentedRows, untestedRows, testTiles,
+  qualityStatCells, qualityTabs, cloneRows, deadCodeRows, smellRows, todoRows, untestedRows, testTiles,
   ROW_CAP, rowCap,
 } from '../lib/qualityModel.js';
 import { testMapEntryScope } from '../lib/stateTestApiModel.js';
@@ -171,7 +171,6 @@ const smells = computed(() => smellRows(res.value?.smells));
 const rules = computed(() => res.value?.smells?.rules ?? []);
 const todos = computed(() => todoRows(res.value?.docs));
 const tags = computed(() => res.value?.docs?.tags ?? []);
-const undoc = computed(() => undocumentedRows(res.value?.docs));
 const untested = computed(() => untestedRows(res.value?.untested));
 const tiles = computed(() => testTiles(stats.value));
 const dupSummary = computed(() => {
@@ -183,11 +182,11 @@ const dynamicCount = computed(() => dead.value.filter((d) => d.dynamic).length);
 // --- row caps --------------------------------------------------------------------
 
 /** Tab key → the lists it draws. */
-const TAB_LISTS = { dup: ['dup'], dead: ['dead'], types: ['smells'], docs: ['todos', 'undoc'], tests: ['untested'] };
+const TAB_LISTS = { dup: ['dup'], dead: ['dead'], types: ['smells'], docs: ['todos'], tests: ['untested'] };
 /** List → rows shown (Infinity once "Show all" is picked). */
 const shown = reactive(Object.fromEntries(Object.values(TAB_LISTS).flat().map((l) => [l, ROW_CAP])));
 for (const k of TAB_KEYS) {
-  watch(() => tabData[k].data, () => {
+  watch(() => tabData.value[k]?.data, () => {
     for (const l of TAB_LISTS[k]) shown[l] = ROW_CAP;
   });
 }
@@ -197,7 +196,6 @@ const cap = computed(() => ({
   dead: rowCap(dead.value, shown.dead, res.value.dead?.total),
   smells: rowCap(smells.value, shown.smells, res.value.smells?.total),
   todos: rowCap(todos.value, shown.todos, tagTotal(res.value.docs?.tags)),
-  undoc: rowCap(undoc.value, shown.undoc, stats.value?.docsTodos?.filesWithUndocumentedExports),
   untested: rowCap(untested.value, shown.untested, res.value.untested?.untestedFiles),
 }));
 const showMore = (l) => { shown[l] += ROW_CAP; };
@@ -280,15 +278,9 @@ const CLONE_COLS = [
         <div style="display:flex;justify-content:space-between;padding:12px 16px 10px"><span class="q-skel" style="width:200px;height:9px"></span><span class="q-skel" style="width:140px;height:8px"></span></div>
         <div v-for="n in 7" :key="n" data-test="q-skel-row" style="display:flex;align-items:center;gap:12px;padding:9px 16px;border-top:1px solid var(--om-border)"><span v-if="QT === 'types'" class="q-skel" style="width:56px;height:14px;border-radius:999px"></span><span class="q-skel" style="width:130px;height:10px"></span><span class="q-skel" :style="{ flex: 1, maxWidth: 30 + (n % 4) * 10 + '%', height: '10px' }"></span><span class="q-skel" style="margin-left:auto;width:90px;height:8px"></span></div>
       </div>
-      <div v-else-if="QT === 'docs'" aria-hidden="true" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:14px">
-        <div data-test="q-skel-panel" style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;overflow:hidden;align-self:start">
-          <div style="padding:12px 16px 10px"><span class="q-skel" style="width:150px;height:9px"></span></div>
-          <div v-for="n in 5" :key="n" data-test="q-skel-row" style="display:flex;flex-direction:column;gap:5px;padding:9px 16px;border-top:1px solid var(--om-border)"><span class="q-skel" :style="{ width: 50 + (n % 3) * 12 + '%', height: '10px' }"></span><span class="q-skel" style="width:35%;height:7px"></span></div>
-        </div>
-        <div data-test="q-skel-panel" style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;overflow:hidden">
-          <div style="padding:12px 16px 10px"><span class="q-skel" style="width:200px;height:9px"></span></div>
-          <div v-for="n in 6" :key="n" data-test="q-skel-row" style="display:grid;grid-template-columns:64px minmax(0,1fr) 90px 60px;gap:12px;padding:9px 16px;border-top:1px solid var(--om-border);align-items:center"><span class="q-skel" style="width:44px;height:14px;border-radius:999px"></span><span style="display:flex;flex-direction:column;gap:5px"><span class="q-skel" :style="{ width: 45 + (n % 4) * 10 + '%', height: '10px' }"></span><span class="q-skel" style="width:30%;height:7px"></span></span><span class="q-skel" style="width:60px;height:8px"></span><span class="q-skel" style="justify-self:end;width:36px;height:10px"></span></div>
-        </div>
+      <div v-else-if="QT === 'docs'" aria-hidden="true" data-test="q-skel-panel" style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;overflow:hidden">
+        <div style="padding:12px 16px 10px"><span class="q-skel" style="width:200px;height:9px"></span></div>
+        <div v-for="n in 6" :key="n" data-test="q-skel-row" style="display:grid;grid-template-columns:64px minmax(0,1fr) 90px 60px;gap:12px;padding:9px 16px;border-top:1px solid var(--om-border);align-items:center"><span class="q-skel" style="width:44px;height:14px;border-radius:999px"></span><span style="display:flex;flex-direction:column;gap:5px"><span class="q-skel" :style="{ width: 45 + (n % 4) * 10 + '%', height: '10px' }"></span><span class="q-skel" style="width:30%;height:7px"></span></span><span class="q-skel" style="width:60px;height:8px"></span><span class="q-skel" style="justify-self:end;width:36px;height:10px"></span></div>
       </div>
       <template v-else-if="QT === 'tests'">
         <div aria-hidden="true" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">
@@ -358,30 +350,19 @@ const CLONE_COLS = [
       <div v-if="!smells.length" data-test="q-empty" style="padding:14px 16px;border-top:1px solid var(--om-border);font-size:.75rem;color:var(--om-text-muted)">No type-safety or language smells found for this commit.</div>
     </div>
 
-    <!-- Docs & TODOs -->
-    <div v-if="QT === 'docs'" style="flex-shrink:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:14px">
-      <div style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;overflow:hidden;align-self:start">
-        <div style="padding:12px 16px 8px"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)" data-test="q-section"><MetricTip metric="undocumented_exports">Undocumented Exports</MetricTip></span></div>
-        <div v-for="u in cap.undoc.visible" :key="u.key" data-test="q-undoc" :data-path="u.path" @click="open(u)" v-hover="'background:var(--om-card-raised)'" style="display:flex;flex-direction:column;gap:1px;padding:7px 16px;border-top:1px solid var(--om-border);cursor:pointer">
-          <div style="display:flex;justify-content:space-between;gap:8px;font-family:var(--font-mono);font-size:.72rem"><span style="color:var(--om-text-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ u.path }}</span><span style="color:var(--om-warning)">{{ u.n }}</span></div>
-          <span style="font-family:var(--font-mono);font-size:.62rem;color:var(--om-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ u.symbols }}</span>
-        </div>
-        <div v-if="cap.undoc.more" data-test="q-rowcap" data-list="undoc" style="display:flex;justify-content:center;gap:16px;padding:8px 16px;border-top:1px solid var(--om-border)"><button data-test="q-more" data-list="undoc" type="button" @click="showMore('undoc')" style="border:none;background:transparent;padding:0;font-family:inherit;font-size:.68rem;color:var(--om-text-muted);cursor:pointer">{{ cap.undoc.moreLabel }}</button><button data-test="q-all" data-list="undoc" type="button" @click="showAll('undoc')" style="border:none;background:transparent;padding:0;font-family:inherit;font-size:.68rem;color:var(--om-text-muted);cursor:pointer">{{ cap.undoc.allLabel }}</button></div>
-        <div v-if="!undoc.length" data-test="q-empty" style="padding:14px 16px;border-top:1px solid var(--om-border);font-size:.75rem;color:var(--om-text-muted)">Every export is documented.</div>
+    <!-- TODOs -->
+    <div v-if="QT === 'docs'" style="flex-shrink:0;background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;overflow:hidden">
+      <div style="display:flex;align-items:center;gap:8px;padding:12px 16px 8px"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);margin-right:auto" data-test="q-section"><MetricTip metric="todo_count">TODO / FIXME / HACK · oldest first</MetricTip></span>
+        <span v-for="k in tags" :key="k.tag" style="font-family:var(--font-mono);font-size:.64rem;padding:1px 8px;border-radius:999px;background:var(--om-tone-neutral-bg);color:var(--om-tone-neutral-fg)">{{ k.tag }} {{ k.count }}</span>
       </div>
-      <div style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;overflow:hidden">
-        <div style="display:flex;align-items:center;gap:8px;padding:12px 16px 8px"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);margin-right:auto" data-test="q-section"><MetricTip metric="todo_count">TODO / FIXME / HACK · oldest first</MetricTip></span>
-          <span v-for="k in tags" :key="k.tag" style="font-family:var(--font-mono);font-size:.64rem;padding:1px 8px;border-radius:999px;background:var(--om-tone-neutral-bg);color:var(--om-tone-neutral-fg)">{{ k.tag }} {{ k.count }}</span>
-        </div>
-        <div v-for="t in cap.todos.visible" :key="t.key" data-test="q-todo" :data-path="t.path" @click="open(t)" v-hover="'background:var(--om-card-raised)'" style="display:grid;grid-template-columns:64px minmax(0,1fr) 90px 60px;gap:12px;padding:8px 16px;border-top:1px solid var(--om-border);align-items:center;font-size:.72rem;cursor:pointer">
-          <span><OmBadge kind="flag" :tone="t.tone">{{ t.tag }}</OmBadge></span>
-          <div style="min-width:0;display:flex;flex-direction:column;gap:1px"><span style="color:var(--om-text-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ t.text }}</span><span style="font-family:var(--font-mono);font-size:.62rem;color:var(--om-text-muted)">{{ t.loc }}</span></div>
-          <span style="font-family:var(--font-mono);font-size:.66rem;color:var(--om-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ t.author }}</span>
-          <span data-test="q-todo-age" :data-aged="t.aged ? 'true' : 'false'" :style="{ fontFamily: 'var(--font-mono)', fontSize: '.7rem', textAlign: 'right', color: t.afg }"><MetricTip metric="todo_age">{{ t.age }}</MetricTip></span>
-        </div>
-        <div v-if="cap.todos.more" data-test="q-rowcap" data-list="todos" style="display:flex;justify-content:center;gap:16px;padding:8px 16px;border-top:1px solid var(--om-border)"><button data-test="q-more" data-list="todos" type="button" @click="showMore('todos')" style="border:none;background:transparent;padding:0;font-family:inherit;font-size:.68rem;color:var(--om-text-muted);cursor:pointer">{{ cap.todos.moreLabel }}</button><button data-test="q-all" data-list="todos" type="button" @click="showAll('todos')" style="border:none;background:transparent;padding:0;font-family:inherit;font-size:.68rem;color:var(--om-text-muted);cursor:pointer">{{ cap.todos.allLabel }}</button></div>
-        <div v-if="!todos.length" data-test="q-empty" style="padding:14px 16px;border-top:1px solid var(--om-border);font-size:.75rem;color:var(--om-text-muted)">No TODO, FIXME or HACK comments found.</div>
+      <div v-for="t in cap.todos.visible" :key="t.key" data-test="q-todo" :data-path="t.path" @click="open(t)" v-hover="'background:var(--om-card-raised)'" style="display:grid;grid-template-columns:64px minmax(0,1fr) 90px 60px;gap:12px;padding:8px 16px;border-top:1px solid var(--om-border);align-items:center;font-size:.72rem;cursor:pointer">
+        <span><OmBadge kind="flag" :tone="t.tone">{{ t.tag }}</OmBadge></span>
+        <div style="min-width:0;display:flex;flex-direction:column;gap:1px"><span style="color:var(--om-text-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ t.text }}</span><span style="font-family:var(--font-mono);font-size:.62rem;color:var(--om-text-muted)">{{ t.loc }}</span></div>
+        <span style="font-family:var(--font-mono);font-size:.66rem;color:var(--om-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ t.author }}</span>
+        <span data-test="q-todo-age" :data-aged="t.aged ? 'true' : 'false'" :style="{ fontFamily: 'var(--font-mono)', fontSize: '.7rem', textAlign: 'right', color: t.afg }"><MetricTip metric="todo_age">{{ t.age }}</MetricTip></span>
       </div>
+      <div v-if="cap.todos.more" data-test="q-rowcap" data-list="todos" style="display:flex;justify-content:center;gap:16px;padding:8px 16px;border-top:1px solid var(--om-border)"><button data-test="q-more" data-list="todos" type="button" @click="showMore('todos')" style="border:none;background:transparent;padding:0;font-family:inherit;font-size:.68rem;color:var(--om-text-muted);cursor:pointer">{{ cap.todos.moreLabel }}</button><button data-test="q-all" data-list="todos" type="button" @click="showAll('todos')" style="border:none;background:transparent;padding:0;font-family:inherit;font-size:.68rem;color:var(--om-text-muted);cursor:pointer">{{ cap.todos.allLabel }}</button></div>
+      <div v-if="!todos.length" data-test="q-empty" style="padding:14px 16px;border-top:1px solid var(--om-border);font-size:.75rem;color:var(--om-text-muted)">No TODO, FIXME or HACK comments found.</div>
     </div>
 
     <!-- Tests -->

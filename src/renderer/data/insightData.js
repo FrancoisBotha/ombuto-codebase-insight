@@ -1376,7 +1376,7 @@ export const fetchComplexityDeltas = (options) =>
 
 // --- Code Quality: read-only IPC (epic 7 FR-047) -------------------------------
 // The stat strip / tab count pills and the Duplication, Dead Code, Type Safety,
-// Docs & TODOs and Tests tabs. Each call resolves to null when the bridge is
+// TODOs and Tests tabs. Each call resolves to null when the bridge is
 // absent or the query fails; before Transform has run the queries answer empty
 // lists. Every finding has path, startLine and endLine for opening Files.
 
@@ -1390,7 +1390,7 @@ async function qualityCall(name, options) {
   }
 }
 
-/** FR-047: stat strip counts (duplication, dead code, smells, doc/TODO gaps, untested files; `counts` = tab pills), or null. */
+/** FR-047: stat strip counts (duplication, dead code, smells, TODOs, untested files; `counts` = tab pills), or null. */
 export const fetchQualityStats = () => qualityCall('stats');
 
 /**
@@ -1412,7 +1412,7 @@ export const fetchDeadCode = (options) => qualityCall('deadCode', options);
 export const fetchSmells = (options) => qualityCall('smells', options);
 
 /**
- * FR-046: TODO rows with blame age, tag counts and undocumented exports per file, or null.
+ * FR-046: TODO rows with blame age and tag counts, or null.
  * @param {{limit?: number}} [options]
  */
 export const fetchDocsTodos = (options) => qualityCall('docsTodos', options);

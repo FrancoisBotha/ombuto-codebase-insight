@@ -26,8 +26,9 @@
 //                        100 without findings and 0 at its QUALITY_LIMITS
 //                        rate: duplication (redundant duplicated lines per
 //                        source line), dead code, smells (SMELL_POINTS by
-//                        severity) and TODOs + undocumented exports per source
-//                        file, and tests (share of source files with a test).
+//                        severity), TODOs per source file, and tests (share of
+//                        source files with a test). Exports without a doc
+//                        comment do not count (DUPACC-008).
 //                        Null without source files (CQUAL-006, FR-048).
 //   dependencies         mean credit per checked package version
 //                        (metric_dependency, check_status = 'checked'), direct
@@ -92,7 +93,7 @@ export const QUALITY_PARTS = Object.freeze({ duplication: 0.25, dead_code: 0.15,
 /**
  * Rate at which a quality part reaches 0: redundant duplicated lines per
  * source line, dead-code findings per source file, smell points per source
- * file, TODOs + undocumented exports per source file.
+ * file, TODOs per source file.
  */
 export const QUALITY_LIMITS = Object.freeze({ duplication: 0.2, dead_code: 0.5, smells: 2, docs_todo: 3 });
 
@@ -240,7 +241,7 @@ const count = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
  *
  * @param {{sourceFiles: number, untestedFiles: number, testFiles?: number, sourceLoc?: number,
  *          duplicatedLines?: number, deadCode?: number, smells?: {error?: number, warning?: number, info?: number},
- *          todos?: number, undocumentedExports?: number}} input
+ *          todos?: number}} input
  *        duplicatedLines: redundant lines (line_count x (instance_count - 1) per cluster)
  * @returns {{score: number, detail: object} | null}  null when there are no source files
  */
@@ -253,7 +254,6 @@ export function qualityScore(input) {
   const deadCode = count(input.deadCode);
   const smells = { error: count(input.smells?.error), warning: count(input.smells?.warning), info: count(input.smells?.info) };
   const todos = count(input.todos);
-  const undocumentedExports = count(input.undocumentedExports);
 
   const smellPoints = smells.error * SMELL_POINTS.error + smells.warning * SMELL_POINTS.warning + smells.info * SMELL_POINTS.info;
   const partOf = (rate, limit) => round1(clamp100(100 * (1 - rate / limit)));
@@ -261,7 +261,7 @@ export function qualityScore(input) {
     duplication: partOf(duplicatedLines / Math.max(1, sourceLoc), QUALITY_LIMITS.duplication),
     dead_code: partOf(deadCode / sourceFiles, QUALITY_LIMITS.dead_code),
     smells: partOf(smellPoints / sourceFiles, QUALITY_LIMITS.smells),
-    docs_todo: partOf((todos + undocumentedExports) / sourceFiles, QUALITY_LIMITS.docs_todo),
+    docs_todo: partOf(todos / sourceFiles, QUALITY_LIMITS.docs_todo),
     tests: round1(100 * (1 - untestedFiles / sourceFiles)),
   };
   let score = 0;
@@ -277,7 +277,6 @@ export function qualityScore(input) {
       dead_code: deadCode,
       smells,
       todos,
-      undocumented_exports: undocumentedExports,
       parts,
       part_weights: { ...QUALITY_PARTS },
     },
