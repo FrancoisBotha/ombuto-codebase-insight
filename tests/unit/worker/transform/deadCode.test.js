@@ -282,6 +282,84 @@ describe('detectDeadCode: unused_private', () => {
   });
 });
 
+describe('detectDeadCode: test code (DEADC-002)', () => {
+  const TEST_PATHS = [
+    'tests/helpers.js',
+    'src/__tests__/util.js',
+    'src/util.test.js',
+    'src/util.spec.ts',
+    'pkg/util_test.go',
+    'tests_py/test_util.py',
+    'spec/util.js',
+    'tests/fixtures/sample.js',
+    'src/__tests__/fixtures/data.js',
+  ];
+
+  it('reports no unreferenced_export or unused_private in a path isTestPath accepts', () => {
+    const files = TEST_PATHS.map((p) => file(p, 'export function exp() {}\nfunction priv() {}\n'));
+    const symbols = TEST_PATHS.flatMap((p) => [sym(p, 'exp'), sym(p, 'priv', { isExported: false, startLine: 2 })]);
+    const out = detect({ files, symbols }).filter((f) => f.reason === 'unreferenced_export' || f.reason === 'unused_private');
+    expect(out).toEqual([]);
+  });
+
+  it('still reports the same code outside a test path', () => {
+    const files = [file('src/util.js', 'export function exp() {}\nfunction priv() {}\n')];
+    const symbols = [sym('src/util.js', 'exp'), sym('src/util.js', 'priv', { isExported: false, startLine: 2 })];
+    const out = detect({ files, symbols }).filter((f) => f.reason !== 'unimported_file');
+    expect(names(out, symbols)).toEqual(['exp', 'priv']);
+  });
+
+  it('reports no unused_private inside a Rust #[cfg(test)] mod tests block, but does outside it', () => {
+    const content = [
+      'fn dead() {}', // 1
+      '', // 2
+      '#[cfg(test)]', // 3
+      'mod tests {', // 4
+      '    use super::*;', // 5
+      '', // 6
+      '    fn setup() -> u32 {', // 7
+      '        1', // 8
+      '    }', // 9
+      '', // 10
+      '    mod nested {', // 11
+      '        fn deep() {}', // 12
+      '    }', // 13
+      '}', // 14
+      '', // 15
+      'mod other {', // 16
+      '    fn also_dead() {}', // 17
+      '}', // 18
+      '',
+    ].join('\n');
+    const files = [file('src/engine.rs', content)];
+    const tests = sym('src/engine.rs', 'tests', { kind: 'module', isExported: false, startLine: 4 });
+    const nested = sym('src/engine.rs', 'nested', { kind: 'module', isExported: false, startLine: 11, parentId: tests.id });
+    const other = sym('src/engine.rs', 'other', { kind: 'module', isExported: false, startLine: 16 });
+    const symbols = [
+      sym('src/engine.rs', 'dead', { isExported: false, startLine: 1 }),
+      tests,
+      sym('src/engine.rs', 'setup', { isExported: false, startLine: 7, parentId: tests.id }),
+      nested,
+      sym('src/engine.rs', 'deep', { isExported: false, startLine: 12, parentId: nested.id }),
+      other,
+      sym('src/engine.rs', 'also_dead', { isExported: false, startLine: 17, parentId: other.id }),
+    ];
+    const out = byReason(detect({ files, symbols }), 'unused_private');
+    expect(names(out, symbols)).toEqual(['dead', 'also_dead']);
+  });
+
+  it('still counts test files as importers of production code', () => {
+    const files = [
+      file('src/lib.js', 'export function add() {}\nexport function unused() {}\n'),
+      file('tests/lib.test.js', "import { add } from '../src/lib.js';\nadd();\n"),
+    ];
+    const symbols = [sym('src/lib.js', 'add'), sym('src/lib.js', 'unused')];
+    const out = detect({ files, symbols, resolutions: [res('tests/lib.test.js', 'src/lib.js', ['add'])] });
+    expect(byReason(out, 'unimported_file')).toEqual([]);
+    expect(names(byReason(out, 'unreferenced_export'), symbols)).toEqual(['unused']);
+  });
+});
+
 describe('detectDeadCode: generated and vendored files', () => {
   it('produces no findings of any reason for generated, vendored or generated-header files', () => {
     const src = 'export function x() {}\nfunction y() {}\n';

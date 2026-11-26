@@ -26,6 +26,12 @@
 //                        strings masked out. `main` / `init`, dunder names,
 //                        Rust `#[test]` functions and decorated Python
 //                        functions are runtime- or framework-invoked and skipped.
+//                        So are Rust functions inside a `#[cfg(test)]` inline
+//                        module (test-only code).
+//
+// Test code (DEADC-002, epic 39 §5.2): a file isTestPath accepts (test folders,
+// fixtures under them, *.test.*, *_test.go, test_*.py, ...) gets no finding of
+// any reason. Test files still count as importers of the code they import.
 //
 // Ruby (RUBY-006): unused_private and unimported_file only. Ruby dispatch is
 // too dynamic (send, method_missing, DSLs, duck typing) for a public method or
@@ -349,6 +355,22 @@ function hasTestAttribute(lines, startLine) {
   return false;
 }
 
+/** `#[cfg(test)]` or `#[cfg(all(…, test, …))]`; `not(test)` is production code. */
+const CFG_TEST = /#\[\s*cfg\s*\(\s*(?:test\s*\)|all\s*\([^\]]*\btest\b)/;
+const isCfgTest = (line) => CFG_TEST.test(line) && !/\bnot\s*\(\s*test\b/.test(line);
+
+/** A `#[cfg(test)]` attribute on a Rust item, on its own line or the attribute lines directly above. */
+function hasCfgTestAttribute(lines, startLine) {
+  if (isCfgTest(lines[startLine - 1] ?? '')) return true; // `#[cfg(test)] mod tests {`
+  for (let i = startLine - 2; i >= 0; i--) {
+    const line = lines[i].trim();
+    if (line === '' || line.startsWith('//')) continue;
+    if (!line.startsWith('#[')) return false;
+    if (isCfgTest(line)) return true;
+  }
+  return false;
+}
+
 /** A Python decorator directly above a function registers it with something (routes, fixtures, signals). */
 function isDecorated(lines, startLine) {
   for (let i = startLine - 2; i >= 0; i--) {
@@ -455,6 +477,13 @@ export function detectDeadCode({
     }
     return true;
   };
+  /** A Rust symbol nested (at any depth) in an inline module marked `#[cfg(test)]`. */
+  const inCfgTestModule = (s, lines) => {
+    for (let p = symbolById.get(s.parentId); p; p = symbolById.get(p.parentId)) {
+      if (p.kind === 'module' && hasCfgTestAttribute(lines, p.startLine ?? 1)) return true;
+    }
+    return false;
+  };
   const exportsOf = (f) => {
     const kinds = f.language === 'python' ? PYTHON_EXPORT_KINDS : EXPORT_KINDS;
     return (symbolsByPath.get(f.path) ?? []).filter((s) => s.isExported && kinds.has(s.kind) && isTopLevel(s, f.language));
@@ -533,9 +562,12 @@ export function detectDeadCode({
     if (skipFile(f)) continue;
     const isSource = SOURCE_LANGUAGES.has(f.language);
     const syms = symbolsByPath.get(f.path) ?? [];
+    // Test files and fixtures (DEADC-002) are not production code: no symbol-level
+    // findings. They stay importers: their resolutions above still count.
+    const isTest = isTestPath(f.path);
 
     // unreferenced_export
-    if (isSource && !NO_EXPORT_FINDINGS.has(f.language) && !packageEntries.has(f.path)) {
+    if (isSource && !isTest && !NO_EXPORT_FINDINGS.has(f.language) && !packageEntries.has(f.path)) {
       const exports = exportsOf(f);
       if (exports.length > 0) {
         const inb = effectiveInbound(f.path);
@@ -569,7 +601,7 @@ export function detectDeadCode({
     // unimported_file
     if (
       isSource &&
-      !isTestPath(f.path) &&
+      !isTest &&
       classifyEntryPoint(f.path, { content: f.content, packageEntries, language: f.language }) === null &&
       !(f.language === 'ruby' && isRailsInitializerPath(f.path, railsApps))
     ) {
@@ -580,6 +612,7 @@ export function detectDeadCode({
     }
 
     // unused_private
+    if (isTest) continue;
     if (f.language === 'ruby') {
       let mentions = null;
       for (const s of syms) {
@@ -598,7 +631,7 @@ export function detectDeadCode({
       if (s.kind !== 'function' || s.isExported) continue;
       if (RUNTIME_NAMES.has(s.name) || /^__.*__$/.test(s.name)) continue;
       const startLine = s.startLine ?? 1;
-      if (f.language === 'rust' && hasTestAttribute(lines, startLine)) continue;
+      if (f.language === 'rust' && (hasTestAttribute(lines, startLine) || inCfgTestModule(s, lines))) continue;
       if (f.language === 'python' && isDecorated(lines, startLine)) continue;
       if ((identifiersOf(f.path).get(s.name) ?? 0) > 1) continue;
       findings.push({ path: f.path, symbolId: s.id, reason: 'unused_private', possibleDynamicUse: 0 });

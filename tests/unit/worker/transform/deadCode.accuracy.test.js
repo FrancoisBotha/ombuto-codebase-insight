@@ -176,9 +176,7 @@ describe('dead-code accuracy corpus (epic 39 §3) through Extract files and Tran
     expect(findingsIn('same_file')).toEqual([]);
   });
 
-  // Today: tests/lib.test.js unreferenced_export makeCase and unused_private unusedHelper;
-  // tests/fixtures/sample.js unreferenced_export fixtureOnly.
-  it.fails('test file / fixture: test code produces no findings (DEADC-002)', () => {
+  it('test file / fixture: test code produces no findings (DEADC-002)', () => {
     expect(findingsIn('test_code')).toEqual([]);
   });
 
