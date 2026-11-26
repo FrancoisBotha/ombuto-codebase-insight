@@ -71,7 +71,9 @@ import { loadCatalogues as loadEgressCatalogues } from '../shared/egress/catalog
 // 28 = ordered source tokens and positioned, versioned duplication candidates.
 // 29 = Rust free functions record raw_symbol.visibility (pub(crate) etc. as
 //      package) for dead-code crate visibility (DEADC-006).
-export const EXTRACT_VERSION = 29;
+// 30 = JS / TS / TSX worker and service-worker script loads (new Worker,
+//      new SharedWorker, serviceWorker.register) as dynamic raw_import rows (DEADC-011).
+export const EXTRACT_VERSION = 30;
 
 /** Version of the bundled security rule catalogue (every rule file's content). */
 export const SECURITY_CATALOGUE_VERSION = loadCatalogues().version;
