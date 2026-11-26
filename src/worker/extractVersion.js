@@ -68,7 +68,8 @@ import { loadCatalogues as loadEgressCatalogues } from '../shared/egress/catalog
 /** Version of what the extract stages write. Bump to force a full re-parse. */
 // 26 = blob-keyed destination literals (EGRS-002).
 // 27 = versioned duplication evidence boundary; rebuild raw/metric/report data.
-export const EXTRACT_VERSION = 27;
+// 28 = ordered source tokens and positioned, versioned duplication candidates.
+export const EXTRACT_VERSION = 28;
 
 /** Version of the bundled security rule catalogue (every rule file's content). */
 export const SECURITY_CATALOGUE_VERSION = loadCatalogues().version;

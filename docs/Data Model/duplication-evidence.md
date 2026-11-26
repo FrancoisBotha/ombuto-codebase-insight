@@ -1,8 +1,9 @@
 # Duplication evidence contract v1 (DUPACC-001)
 
-Algorithm ID: `duplication-v1`. This is a storage and verification contract;
-the legacy candidate extractor and overlap clusterer do not implement it.
-DUPACC-002/003 populate verified evidence, and DUPACC-004 adopts the shared
+Algorithm ID: `duplication-v1`. DUPACC-002 implements source-token extraction
+and worker candidate verification; the legacy overlap clusterer does not
+implement the common-region contract. DUPACC-003 consumes the verifier and
+populates group/pair evidence, and DUPACC-004 adopts the shared
 scope and DTOs throughout metrics and reports. No legacy row is verified.
 
 Exact means equal ordered source tokens preserving identifiers, operators,
@@ -38,6 +39,37 @@ zero-based token index. Source offsets are zero-based UTF-16 code-unit offsets,
 half-open, into the stored analysed-revision text; lines are one-based inclusive.
 `raw_fingerprint` adds nullable half-open start/end token indexes and defaults
 to algorithm `legacy`. Null positions cannot verify a candidate.
+
+DUPACC-002 stores ordered tokens from the same parse used for symbols. The
+`duplicationTokens` and `evidenceFingerprints` parse results retain punctuation,
+source spelling and executable interpolation. The legacy `fingerprints` result
+remains available to existing parser callers; indexed extraction writes the
+new positioned candidates. Fingerprint identity includes `start_token` so
+equal hashes on one physical line do not discard distinct occurrences.
+
+`raw_duplication_syntax` stores each token's named grammar ancestry as JSON,
+with a cascading foreign key to its token. This preserves significant layout
+and implicit statement boundaries without inventing source offsets or treating
+indentation width as meaningful. Verification conservatively requires equal
+grammar ancestry; identical fragments in different enclosing syntax may be
+rejected. Rows lacking this companion evidence cannot verify.
+
+Worker API: `createEvidenceStore(db).read(candidate)` reads only the requested
+half-open token range for `{blobSha, path, language, algorithmVersion,
+startToken, endToken}`. It rejects missing/empty stored source, unparsed blobs
+and paths whose language differs from the stored blob's grammar. Multiple
+paths reuse one blob's rows; JavaScript and TypeScript never share a verification
+partition. The parser ID `c_sharp` maps to the contract ID `csharp`.
+`verifyCandidate(anchor, member)` returns match kind, exact ranges, identifier
+map and literal changes. Hash equality never proves a match. Discovery windows
+are 30 tokens; the grouping consumer must enforce the contract's 50-token
+minimum and reverify the entire common region with one identifier mapping.
+Neither API reparses source or performs whole-group query-time tokenization.
+
+Schema 40 adds grammar evidence and rebuilds the fingerprint key, invalidating
+the extractor stamp. Extractor 28 triggers the existing raw/metric/report
+rebuild on reanalysis. Tokens, syntax evidence and candidate windows are written
+transactionally; unchanged blobs reuse their stored rows.
 
 `metric_duplication_evidence` stores a direct anchor/member pair for every
 member of a common region. The half-open token ranges are `[anchor_start,

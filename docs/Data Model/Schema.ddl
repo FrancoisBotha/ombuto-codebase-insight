@@ -487,7 +487,7 @@ CREATE TABLE raw_fingerprint (
     hash            INTEGER NOT NULL,
     start_line      INTEGER NOT NULL,
     end_line        INTEGER NOT NULL,
-    PRIMARY KEY (blob_sha, start_line, hash)
+    PRIMARY KEY (blob_sha, start_line, hash, start_token)
 );
 CREATE INDEX ix_raw_fingerprint_hash ON raw_fingerprint(hash);
 
@@ -863,6 +863,17 @@ CREATE TABLE raw_duplication_token (
     start_line      INTEGER NOT NULL CHECK (start_line >= 1),
     end_line        INTEGER NOT NULL CHECK (end_line >= start_line),
     PRIMARY KEY (blob_sha, algorithm_version, token_index)
+);
+
+-- Grammar ancestry distinguishes significant layout and implicit statement boundaries.
+-- Legacy token rows without this companion evidence cannot verify.
+CREATE TABLE raw_duplication_syntax (
+    blob_sha        TEXT NOT NULL,
+    algorithm_version TEXT NOT NULL,
+    token_index     INTEGER NOT NULL,
+    context         TEXT NOT NULL,
+    PRIMARY KEY (blob_sha, algorithm_version, token_index),
+    FOREIGN KEY (blob_sha, algorithm_version, token_index) REFERENCES raw_duplication_token(blob_sha, algorithm_version, token_index) ON DELETE CASCADE
 );
 
 -- Each member is paired directly with the same anchor common region.

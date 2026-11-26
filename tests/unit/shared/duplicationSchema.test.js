@@ -28,8 +28,9 @@ describe('duplication schema boundary', () => {
     const db = new Database(':memory:');
     try {
       // Reconstruct the previous schema, including old positional inserts.
-      const old = ddl.replace(/^CREATE TABLE (raw_duplication_token|metric_duplication_evidence|metric_duplication_analysis) \([\s\S]*?^\);\r?\n/gm, '')
-        .replace(/^    (start_token|end_token|algorithm_version).*\r?\n/gm, '');
+      const old = ddl.replace(/^CREATE TABLE (raw_duplication_token|raw_duplication_syntax|metric_duplication_evidence|metric_duplication_analysis) \([\s\S]*?^\);\r?\n/gm, '')
+        .replace(/^    (start_token|end_token|algorithm_version).*\r?\n/gm, '')
+        .replace('PRIMARY KEY (blob_sha, start_line, hash, start_token)', 'PRIMARY KEY (blob_sha, start_line, hash)');
       db.exec(old);
       db.pragma('foreign_keys = OFF');
       db.exec("INSERT INTO schema_meta VALUES ('schema_version', '38'), ('extract_version', '26'); INSERT INTO raw_fingerprint VALUES ('blob', 1, 1, 6); INSERT INTO metric_duplication_cluster VALUES ('commit', 1, 6, 2)");

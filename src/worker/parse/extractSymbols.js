@@ -86,6 +86,7 @@ import { defaultGrammars } from './grammarLoader.js';
 import { EXTRACTORS } from './languages/index.js';
 import { IMPORT_EXTRACTORS } from './imports/index.js';
 import { fingerprintTokens, scanTokens } from './fingerprints.js';
+import { extractSourceTokens, sourceFingerprints } from './sourceTokens.js';
 import { todosFromComments } from './todos.js';
 import { extractRoutesWithSkips } from './routes/index.js';
 import { extractStateMachines } from './stateMachines/index.js';
@@ -460,6 +461,8 @@ export function parseSource({
     symbols: [],
     imports: [],
     fingerprints: [],
+    duplicationTokens: [],
+    evidenceFingerprints: [],
     todos: [],
     routes: [],
     routeSkips: [],
@@ -501,13 +504,17 @@ export function parseSource({
     // After routes, so the synthetic caller symbols it may append come last and no route index moves.
     const entryPoints = attachSyntheticCallers(extractEntryPoints({ language, root, symbols, paths, imports }), symbols, spec);
     let fingerprints = [];
+    let duplicationTokens = [];
+    let evidenceFingerprints = [];
     let todos = [];
     if (quality) {
       const scan = scanTokens(root);
       fingerprints = fingerprintTokens(scan.tokens);
+      duplicationTokens = extractSourceTokens(root);
+      evidenceFingerprints = sourceFingerprints(duplicationTokens);
       todos = todosFromComments(scan.comments);
     }
-    return { status: 'parsed', error: null, symbols, imports, fingerprints, todos, routes, routeSkips, stateMachines, statusAssignments, entryPoints };
+    return { status: 'parsed', error: null, symbols, imports, fingerprints, duplicationTokens, evidenceFingerprints, todos, routes, routeSkips, stateMachines, statusAssignments, entryPoints };
   } catch (err) {
     return { status: 'error', error: errorMessage(err), ...empty };
   } finally {

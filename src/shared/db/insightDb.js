@@ -53,7 +53,7 @@ import Database from 'better-sqlite3';
  * 37: metric_egress_site / destination / declared (EGRS-003). Migrated from 36.
  * 38: the phone-home audit table (EGRS-008). Migrated from 37 by adding what Schema.ddl has.
  */
-export const SCHEMA_VERSION = 39;
+export const SCHEMA_VERSION = 40;
 
 /**
  * In-place migrations, keyed by the version they upgrade from. A writable
@@ -63,6 +63,15 @@ export const SCHEMA_VERSION = 39;
  * database matching Schema.ddl; any other version mismatch still rebuilds.
  */
 const MIGRATIONS = Object.freeze({
+  // DUPACC-002: preserve grammar-significant layout alongside source tokens.
+  39: (db, { ddl }) => {
+    // Candidate rows are derived. Rebuild the key so equal hashes at different
+    // token positions on one physical line remain distinct occurrences.
+    db.exec('DROP TABLE raw_fingerprint');
+    createFromDdl(db, ddl, 'raw_fingerprint', ['ix_raw_fingerprint_hash']);
+    addMissingFromDdl(db, ddl);
+    db.prepare("INSERT OR REPLACE INTO schema_meta (key, value) VALUES ('extract_version', 'duplication_tokens_required')").run();
+  },
   // DUPACC-001: invalidate candidate-only results; never promote them to evidence.
   38: (db, { ddl }) => {
     addMissingFromDdl(db, ddl);

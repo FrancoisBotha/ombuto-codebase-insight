@@ -181,7 +181,8 @@ export function fingerprintTokens(tokens) {
     let min = start;
     for (let j = start + 1; j < start + w; j++) if (windows[j] <= windows[min]) min = j;
     if (min !== last) {
-      out.push({ hash: windows[min], startLine: tokens[min].startLine, endLine: tokens[min + k - 1].endLine });
+      out.push({ hash: windows[min], startLine: tokens[min].startLine, endLine: tokens[min + k - 1].endLine,
+        startToken: min, endToken: min + k });
       last = min;
     }
   }

@@ -135,6 +135,7 @@
 // yields identical rows and no duplicate FTS entries.
 //
 import { runGitSync as defaultRunGitSync } from '../../shared/git/gitRunner.js';
+import { createEvidenceStore } from '../transform/verifyDuplication.js';
 import { languageForPath } from '../../shared/files/languageByExtension.js';
 import { countLines, isBinaryContent, isGenerated } from '../../shared/files/fileHeuristics.js';
 import { defaultGrammars } from '../parse/grammarLoader.js';
@@ -376,6 +377,7 @@ function parseBlob(
  */
 export function runExtractFiles(ctx, deps = {}) {
   const { db, repoPath, commitSha } = ctx;
+  const evidenceStore = createEvidenceStore(db);
   const progress = typeof ctx.progress === 'function' ? ctx.progress : () => {};
   const isExcluded = typeof ctx.isExcluded === 'function' ? ctx.isExcluded : () => false;
   const runGitSync = deps.runGitSync ?? defaultRunGitSync;
@@ -467,8 +469,8 @@ export function runExtractFiles(ctx, deps = {}) {
     countFingerprints: db.prepare('SELECT count(*) AS n FROM raw_fingerprint WHERE blob_sha = ?'),
     countTodos: db.prepare('SELECT count(*) AS n FROM raw_todo WHERE blob_sha = ?'),
     deleteFingerprints: db.prepare('DELETE FROM raw_fingerprint WHERE blob_sha = ?'),
-    // OR IGNORE: two selected windows can share a start line and hash (the primary key).
-    insertFingerprint: db.prepare('INSERT OR IGNORE INTO raw_fingerprint (blob_sha, hash, start_line, end_line) VALUES (?, ?, ?, ?)'),
+    // Token position distinguishes repeated windows on the same physical line.
+    insertFingerprint: db.prepare('INSERT OR IGNORE INTO raw_fingerprint (blob_sha, hash, start_line, end_line, start_token, end_token, algorithm_version) VALUES (?, ?, ?, ?, ?, ?, ?)'),
     deleteTodos: db.prepare('DELETE FROM raw_todo WHERE blob_sha = ?'),
     insertTodo: db.prepare('INSERT OR IGNORE INTO raw_todo (blob_sha, line, tag, text) VALUES (?, ?, ?, ?)'),
     // SQL DDL statements are replaced wholesale per blob, like symbols.
@@ -557,14 +559,17 @@ export function runExtractFiles(ctx, deps = {}) {
   };
 
   /** Replaces a blob's fingerprints and TODOs and returns the row count. */
-  const writeQuality = (blobSha, fingerprints, todos) => {
+  const writeQuality = db.transaction((blobSha, parsed) => {
     q.deleteFingerprints.run(blobSha);
     q.deleteTodos.run(blobSha);
+    // Ordered token evidence is a per-token side store for verification, not a
+    // finding; it is kept out of rows_written so the stage total stays stable.
+    evidenceStore.write(blobSha, parsed);
     let n = 0;
-    for (const f of fingerprints) n += q.insertFingerprint.run(blobSha, f.hash, f.startLine, f.endLine).changes;
-    for (const t of todos) n += q.insertTodo.run(blobSha, t.line, t.tag, t.text).changes;
+    for (const f of parsed.evidenceFingerprints ?? []) n += q.insertFingerprint.run(blobSha, f.hash, f.startLine, f.endLine, f.startToken, f.endToken, f.algorithmVersion).changes;
+    for (const t of parsed.todos ?? []) n += q.insertTodo.run(blobSha, t.line, t.tag, t.text).changes;
     return n;
-  };
+  });
 
   /** Replaces a blob's SQL DDL statements (none unless it is SQL text) and returns the row count. */
   const writeSqlStatements = (blobSha, language, text) => {
@@ -989,7 +994,7 @@ export function runExtractFiles(ctx, deps = {}) {
         rows += literals.length;
       }
       if (quality || parsed.status !== 'parsed') {
-        rows += writeQuality(b.sha, parsed.fingerprints ?? [], parsed.todos ?? []);
+        rows += writeQuality(b.sha, parsed);
       } else {
         rows += keptFingerprints + q.countTodos.get(b.sha).n;
       }
