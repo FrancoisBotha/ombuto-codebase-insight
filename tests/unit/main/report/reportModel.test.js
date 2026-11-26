@@ -180,6 +180,9 @@ describe('buildReportModel (SHARE-001)', () => {
       expect(q.smells).toEqual({ count: expect.any(Number), bySeverity: { info: expect.any(Number), warning: expect.any(Number), error: expect.any(Number) } });
       expect(q.duplication).toMatchObject({ clusters: 0, instances: 0, duplicatedLines: 0 });
       expect(q.deadCode.count).toBe(3);
+      // DEADC-012: the confident count, with the uncounted findings beside it.
+      expect(q.deadCode).toMatchObject({ possibleDynamicUse: expect.any(Number), testOnlyUse: expect.any(Number), total: expect.any(Number) });
+      expect(q.deadCode.total).toBeGreaterThanOrEqual(q.deadCode.count);
       // The TODO in src/app.js line 3 is blamed to the commit 200 days before HEAD.
       expect(q.todos).toEqual({ count: 1, oldestDays: 200, unknownAge: 0, byAge: { under30: 0, from30to180: 0, from180to365: 1, over365: 0 } });
       expect(JSON.stringify(q)).not.toMatch(/tidy this up/);

@@ -615,7 +615,9 @@
     "unreferencedExports": 0,
     "unimportedFiles": 0,
     "unusedPrivates": 3,
-    "possibleDynamicUse": 0
+    "possibleDynamicUse": 0,
+    "testOnlyUse": 0,
+    "total": 3
    },
    "todos": {
     "count": 1,

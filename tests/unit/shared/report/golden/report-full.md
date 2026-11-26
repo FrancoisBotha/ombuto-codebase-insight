@@ -87,7 +87,7 @@ Top 2 of 12 ranked files.
 | --- | --- |
 | Smells | 6 (2 error, 3 warning, 1 info) |
 | Duplication | 2 clusters, 5 instances, 120 of 4,000 lines (3%) |
-| Dead code | 4 findings (2 unreferenced exports, 1 unimported files, 1 unused privates; 1 possible dynamic use) |
+| Dead code | 4 findings (2 unreferenced exports, 1 unimported files, 1 unused privates); not counted: 1 possible dynamic use, 2 used only by tests |
 | TODOs | 7 (oldest 400 days) |
 | Untested source files | 1 of 4 |
 

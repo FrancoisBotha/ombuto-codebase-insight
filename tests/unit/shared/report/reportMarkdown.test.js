@@ -116,6 +116,13 @@ describe('renderReportMarkdown: sections', () => {
     expect(md).toContain('v1');
   });
 
+  it('counts confident dead code and names the uncounted possible-dynamic-use and test-only findings (DEADC-012)', () => {
+    const md = renderReportMarkdown(fullModel(), RENDER_OPTIONS);
+    expect(md).toContain(
+      '| Dead code | 4 findings (2 unreferenced exports, 1 unimported files, 1 unused privates); not counted: 1 possible dynamic use, 2 used only by tests |',
+    );
+  });
+
   it('renders a model with no analysis as a title, the reason and the footer', () => {
     const md = renderReportMarkdown(unavailableModel(), RENDER_OPTIONS);
     expect(headings(md)).toEqual([]);

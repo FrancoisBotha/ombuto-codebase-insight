@@ -164,14 +164,29 @@ function qualityInputs({ db, commitSha, files }) {
   const duplicatedLines = one(
     'SELECT COALESCE(SUM(line_count * (instance_count - 1)), 0) AS n FROM metric_duplication_cluster WHERE commit_sha = ?',
   ).n;
-  const deadCode = one('SELECT COUNT(*) AS n FROM metric_dead_code WHERE commit_sha = ?').n;
+  // Confident dead code only (DEADC-012): possible dynamic use and test_only_use
+  // findings are passed on for the detail but are not scored.
+  const dead = one(
+    `SELECT COALESCE(SUM(possible_dynamic_use = 0 AND reason <> 'test_only_use'), 0) AS confident,
+            COALESCE(SUM(possible_dynamic_use <> 0), 0) AS dynamic,
+            COALESCE(SUM(reason = 'test_only_use'), 0) AS test_only
+     FROM metric_dead_code WHERE commit_sha = ?`,
+  );
   const smells = {};
   for (const r of db.prepare('SELECT severity, COUNT(*) AS n FROM metric_smell WHERE commit_sha = ? GROUP BY severity').all(commitSha)) {
     smells[r.severity] = r.n;
   }
   let todos = 0;
   for (const f of files) todos += f.todoCount ?? 0;
-  return { ...coverageCounts(files), duplicatedLines, deadCode, smells, todos };
+  return {
+    ...coverageCounts(files),
+    duplicatedLines,
+    deadCode: dead.confident,
+    deadCodePossibleDynamicUse: dead.dynamic,
+    deadCodeTestOnlyUse: dead.test_only,
+    smells,
+    todos,
+  };
 }
 
 /**

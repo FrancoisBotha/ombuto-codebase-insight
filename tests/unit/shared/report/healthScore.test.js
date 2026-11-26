@@ -8,6 +8,7 @@ import {
   combineHealthScore,
   complexityScore,
   ownershipBusFactorScore,
+  qualityScore,
 } from '../../../../src/shared/report/healthScore.js';
 
 describe('healthScore · constants', () => {
@@ -102,5 +103,30 @@ describe('healthScore · combineHealthScore', () => {
   it('returns null with no sub-scores, and throws for a sub-score without a weight', () => {
     expect(combineHealthScore([], WEIGHTS).healthScore).toBeNull();
     expect(() => combineHealthScore([{ key: 'mystery', score: 50 }], WEIGHTS)).toThrow(/weight/);
+  });
+});
+
+describe('healthScore · quality dead_code part (DEADC-012)', () => {
+  const base = { sourceFiles: 10, testFiles: 5, untestedFiles: 5, sourceLoc: 1000, deadCode: 2 };
+
+  it('scores confident findings only; varying only the uncertain counts leaves the score unchanged', () => {
+    const plain = qualityScore(base);
+    for (const uncertain of [
+      { deadCodePossibleDynamicUse: 40 },
+      { deadCodeTestOnlyUse: 40 },
+      { deadCodePossibleDynamicUse: 7, deadCodeTestOnlyUse: 900 },
+    ]) {
+      const r = qualityScore({ ...base, ...uncertain });
+      expect(r.score).toBe(plain.score);
+      expect(r.detail.parts).toEqual(plain.detail.parts);
+      expect(r.detail.dead_code).toBe(2);
+    }
+    expect(qualityScore({ ...base, deadCode: 4 }).score).toBeLessThan(plain.score);
+  });
+
+  it('records the uncertain counts in the detail, unscored', () => {
+    const r = qualityScore({ ...base, deadCodePossibleDynamicUse: 3, deadCodeTestOnlyUse: 4 });
+    expect(r.detail).toMatchObject({ dead_code: 2, dead_code_possible_dynamic_use: 3, dead_code_test_only_use: 4 });
+    expect(qualityScore(base).detail).toMatchObject({ dead_code_possible_dynamic_use: 0, dead_code_test_only_use: 0 });
   });
 });

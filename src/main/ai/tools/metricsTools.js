@@ -31,7 +31,7 @@ import { getFileOwnership } from '../../queries/ownershipQueries.js';
 import { getFlowReach, listFlowReach, getEntryPoints, FLOW_KIND_ORDER } from '../../queries/flowQueries.js';
 import { getDependencies, DEPENDENCY_FILTERS } from '../../queries/dependencyQueries.js';
 import { getSecretFindings, getFileSecretLines } from '../../queries/secretQueries.js';
-import { getDuplication, getDeadCode, getDocsTodos, getUntestedFiles } from '../../queries/qualityQueries.js';
+import { getDuplication, getDeadCode, getDeadCodeCounts, getDocsTodos, getUntestedFiles } from '../../queries/qualityQueries.js';
 import { HOTSPOT_METRICS, DEFAULT_HOTSPOT_METRIC } from '../../../shared/history/hotspotMetrics.js';
 
 /** A bad argument found by a handler (e.g. a path that is not in the commit). */
@@ -202,7 +202,10 @@ export const METRICS_TOOLS = Object.freeze([
 
   def({
     name: 'list_quality_findings',
-    description: 'Code Quality findings of one kind: duplication, dead_code, todos or untested source files.',
+    description:
+      'Code Quality findings of one kind: duplication, dead_code, todos or untested source files. ' +
+      'dead_code lists every finding with its reason and possibleDynamicUse flag, and adds confidentCount ' +
+      '(the scored count: no possible dynamic use, not test_only_use), possibleDynamicUse and testOnlyUse.',
     rowCap: 500,
     inputSchema: schema(
       {
@@ -222,9 +225,17 @@ export const METRICS_TOOLS = Object.freeze([
           break;
         }
         case 'dead_code': {
+          // Every finding is listed with its reason and dynamic flag; the
+          // confident count (the one scored, DEADC-012) and the uncertain
+          // counts come with them.
           const r = getDeadCode(db, commit, { limit });
-          [rows, total] = [r.findings, r.total];
-          break;
+          const c = getDeadCodeCounts(db, commit);
+          return {
+            rows: r.findings,
+            total: r.total,
+            truncated: r.total > r.findings.length,
+            extra: { confidentCount: c.count, possibleDynamicUse: c.possibleDynamicUse, testOnlyUse: c.testOnlyUse },
+          };
         }
         case 'todos': {
           const r = getDocsTodos(db, commit, { limit });

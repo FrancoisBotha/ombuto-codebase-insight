@@ -298,6 +298,24 @@ describe('renderReportHtml (SHARE-002)', () => {
     });
   });
 
+  describe('quality dead code (DEADC-012)', () => {
+    it('shows the confident count and names the uncounted possible-dynamic-use and test-only findings', () => {
+      const m = fullModel();
+      m.sections.quality.deadCode = { count: 2, unreferencedExports: 1, unimportedFiles: 1, unusedPrivates: 0, possibleDynamicUse: 3, testOnlyUse: 4, total: 9 };
+      const row = [...parse(render(m)).querySelectorAll('section[data-section="quality"] tr')].find((r) => r.querySelector('th')?.textContent === 'Dead code');
+      expect(row.querySelector('td').textContent).toBe(
+        '2 (1 unreferenced exports, 1 unimported files, 0 unused privates); not counted: 3 possibly used dynamically, 4 used only by tests',
+      );
+    });
+
+    it('names the uncounted findings even when no confident finding is left', () => {
+      const m = fullModel();
+      m.sections.quality.deadCode = { count: 0, unreferencedExports: 0, unimportedFiles: 0, unusedPrivates: 0, possibleDynamicUse: 0, testOnlyUse: 1, total: 1 };
+      const row = [...parse(render(m)).querySelectorAll('section[data-section="quality"] tr')].find((r) => r.querySelector('th')?.textContent === 'Dead code');
+      expect(row.querySelector('td').textContent).toBe('0; not counted: 1 used only by tests');
+    });
+  });
+
   describe('golden files', () => {
     it('full model', () => {
       golden('report-full.html', render(fullModel()));

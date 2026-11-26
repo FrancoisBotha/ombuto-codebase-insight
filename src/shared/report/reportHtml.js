@@ -422,12 +422,15 @@ function qualityBody(s) {
   return facts([
     ['Code smells', esc(`${int(smells.count)}${isNum(smells.count) && smells.count > 0 ? ` (${join([`${int(sev.error ?? 0)} error`, `${int(sev.warning ?? 0)} warning`, `${int(sev.info ?? 0)} info`])})` : ''}`)],
     ['Duplication', esc(`${pct(d.share)} of lines (${plural(d.duplicatedLines, 'duplicated line')} in ${plural(d.clusters, 'cluster')})`)],
+    // Confident findings only (DEADC-012); the uncertain ones are named, not counted.
     ['Dead code', esc(`${int(dead.count)}${isNum(dead.count) && dead.count > 0 ? ` (${join([
       `${int(dead.unreferencedExports ?? 0)} unreferenced exports`,
       `${int(dead.unimportedFiles ?? 0)} unimported files`,
       `${int(dead.unusedPrivates ?? 0)} unused privates`,
+    ])})` : ''}${dead.possibleDynamicUse || dead.testOnlyUse ? `; not counted: ${join([
       dead.possibleDynamicUse ? `${int(dead.possibleDynamicUse)} possibly used dynamically` : null,
-    ])})` : ''}`)],
+      dead.testOnlyUse ? `${int(dead.testOnlyUse)} used only by tests` : null,
+    ])}` : ''}`)],
     ['TODOs', esc(`${int(todos.count)}${isNum(todos.oldestDays) ? `, oldest ${plural(todos.oldestDays, 'day')}` : ''}`)],
     isNum(todos.count) && todos.count > 0
       ? ['TODO age', esc(join([

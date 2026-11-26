@@ -241,8 +241,11 @@ const count = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
  *
  * @param {{sourceFiles: number, untestedFiles: number, testFiles?: number, sourceLoc?: number,
  *          duplicatedLines?: number, deadCode?: number, smells?: {error?: number, warning?: number, info?: number},
- *          todos?: number}} input
+ *          todos?: number, deadCodePossibleDynamicUse?: number, deadCodeTestOnlyUse?: number}} input
  *        duplicatedLines: redundant lines (line_count x (instance_count - 1) per cluster)
+ *        deadCode: confident dead-code findings only (DEADC-012). The uncertain
+ *          counts (possible dynamic use, test_only_use) go into the detail and
+ *          are never scored.
  * @returns {{score: number, detail: object} | null}  null when there are no source files
  */
 export function qualityScore(input) {
@@ -275,6 +278,8 @@ export function qualityScore(input) {
       source_loc: sourceLoc,
       duplicated_lines: duplicatedLines,
       dead_code: deadCode,
+      dead_code_possible_dynamic_use: count(input.deadCodePossibleDynamicUse),
+      dead_code_test_only_use: count(input.deadCodeTestOnlyUse),
       smells,
       todos,
       parts,

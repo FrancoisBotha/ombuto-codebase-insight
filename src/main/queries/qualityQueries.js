@@ -36,12 +36,57 @@ const byCountThenKey = (key) => (a, b) => b.count - a.count || (a[key] < b[key] 
 // --- stat strip --------------------------------------------------------------------------
 
 /**
+ * The commit's dead-code counts (DEADC-012, epic 39 FR 11). Only confident
+ * findings are counted and scored: possible_dynamic_use = 0 and a reason other
+ * than test_only_use. The uncertain ones are counted apart and still listed by
+ * getDeadCode. A finding that is both test-only and possibly dynamic is in
+ * both uncertain counts, so total can be less than their sum plus count.
+ *   count               confident findings
+ *   unreferencedExports / unimportedFiles / unusedPrivates  confident, by reason
+ *   possibleDynamicUse  findings flagged possible dynamic use (any reason)
+ *   testOnlyUse         test_only_use findings (either flag)
+ *   total               every finding
+ *
+ * @param {import('better-sqlite3').Database} db
+ * @param {string} commitSha
+ * @returns {{count: number, unreferencedExports: number, unimportedFiles: number, unusedPrivates: number,
+ *            possibleDynamicUse: number, testOnlyUse: number, total: number}}
+ */
+export function getDeadCodeCounts(db, commitSha) {
+  const r = db
+    .prepare(
+      `SELECT COALESCE(SUM(confident), 0) AS count,
+              COALESCE(SUM(confident AND reason = 'unreferenced_export'), 0) AS unreferenced_exports,
+              COALESCE(SUM(confident AND reason = 'unimported_file'), 0) AS unimported_files,
+              COALESCE(SUM(confident AND reason = 'unused_private'), 0) AS unused_privates,
+              COALESCE(SUM(possible_dynamic_use <> 0), 0) AS dynamic,
+              COALESCE(SUM(reason = 'test_only_use'), 0) AS test_only,
+              COUNT(*) AS total
+       FROM (SELECT reason, possible_dynamic_use,
+                    (possible_dynamic_use = 0 AND reason <> 'test_only_use') AS confident
+             FROM metric_dead_code WHERE commit_sha = ?)`,
+    )
+    .get(commitSha);
+  return {
+    count: r.count,
+    unreferencedExports: r.unreferenced_exports,
+    unimportedFiles: r.unimported_files,
+    unusedPrivates: r.unused_privates,
+    possibleDynamicUse: r.dynamic,
+    testOnlyUse: r.test_only,
+    total: r.total,
+  };
+}
+
+/**
  * The Code Quality stat strip and the tab count pills (`counts`):
  *   - duplication: getDuplicationCoverage (duplicationQueries.js): groups and
  *     instances of the current verified analysis, duplicated lines (verified
  *     spans once per path) of the eligible files' lines and their share, with
  *     availability, completeness and the percentage definition; pill = groups;
- *   - deadCode: findings by reason and those flagged possible dynamic use; pill = findings;
+ *   - deadCode: confident findings (count) by reason, the uncertain ones
+ *     (possible dynamic use, test only use) and all findings (total); pill =
+ *     confident findings (getDeadCodeCounts, DEADC-012);
  *   - smells: findings by severity; pill = findings;
  *   - docsTodos: TODO / FIXME / HACK / XXX rows; pill = those rows;
  *   - tests: source files without tests, of all source files, test files and
@@ -55,16 +100,7 @@ export function getQualityStats(db, commitSha) {
 
   const duplication = getDuplicationCoverage(db, commitSha);
 
-  const dead = db
-    .prepare(
-      `SELECT COUNT(*) AS count,
-              COALESCE(SUM(reason = 'unreferenced_export'), 0) AS unreferenced_exports,
-              COALESCE(SUM(reason = 'unimported_file'), 0) AS unimported_files,
-              COALESCE(SUM(reason = 'unused_private'), 0) AS unused_privates,
-              COALESCE(SUM(possible_dynamic_use <> 0), 0) AS dynamic
-       FROM metric_dead_code WHERE commit_sha = ?`,
-    )
-    .get(commitSha);
+  const dead = getDeadCodeCounts(db, commitSha);
 
   const smells = db
     .prepare(
@@ -87,13 +123,7 @@ export function getQualityStats(db, commitSha) {
     )
     .get(commitSha);
 
-  const deadCode = {
-    count: dead.count,
-    unreferencedExports: dead.unreferenced_exports,
-    unimportedFiles: dead.unimported_files,
-    unusedPrivates: dead.unused_privates,
-    possibleDynamicUse: dead.dynamic,
-  };
+  const deadCode = dead;
   const smellStats = { count: smells.count, bySeverity: { info: smells.info, warning: smells.warning, error: smells.error } };
   const docsTodos = { count: todos, todos };
   const tests = {

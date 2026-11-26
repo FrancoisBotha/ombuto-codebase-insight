@@ -176,6 +176,32 @@ describe('load_reporting · quality sub-score, risks and coverage (CQUAL-006)', 
       expect(documented.health).toBe(undocumented.health);
     });
 
+    it('scores confident dead code only: adding possible-dynamic-use or test_only_use findings cannot change the scores (DEADC-012)', () => {
+      seed();
+      expect(runAll().status).toBe('done');
+      const scores = () => ({ quality: subscore('quality'), health: snapshot().health_score });
+      const before = scores();
+      const before_detail = JSON.parse(before.quality.detail);
+
+      const ins = db.prepare('INSERT INTO metric_dead_code (commit_sha, path, symbol_id, reason, possible_dynamic_use) VALUES (?, ?, NULL, ?, ?)');
+      ins.run(COMMIT_A, 'src/app.js', 'unimported_file', 1);
+      ins.run(COMMIT_A, 'src/b.js', 'test_only_use', 0);
+      ins.run(COMMIT_A, 'src/app.js', 'test_only_use', 1);
+      runLoadOnly();
+      const after = scores();
+      expect(after.quality.score).toBe(before.quality.score);
+      expect(after.health).toBe(before.health);
+      const detail = JSON.parse(after.quality.detail);
+      expect(detail.dead_code).toBe(before_detail.dead_code);
+      expect(detail.parts).toEqual(before_detail.parts);
+      expect(detail).toMatchObject({ dead_code_possible_dynamic_use: 2, dead_code_test_only_use: 2 });
+
+      // A confident finding is counted (this fixture's dead_code part is already at its floor).
+      ins.run(COMMIT_A, 'src/b.js', 'unimported_file', 0);
+      runLoadOnly();
+      expect(JSON.parse(scores().quality.detail).dead_code).toBe(before_detail.dead_code + 1);
+    });
+
     it('is written to report_subscore from the duplication, dead code, smell, doc/TODO and test signals and feeds the health score', () => {
       seed();
       expect(runAll().status).toBe('done');

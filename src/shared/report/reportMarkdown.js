@@ -189,7 +189,8 @@ function quality(s) {
     ['Duplication', `${plural(d.clusters ?? 0, 'cluster')}, ${plural(d.instances ?? 0, 'instance')}, ${num(d.duplicatedLines ?? 0)} of ${plural(d.totalLines ?? 0, 'line')} (${pct(d.share ?? 0)})`],
     [
       'Dead code',
-      `${plural(dc.count ?? 0, 'finding')} (${num(dc.unreferencedExports ?? 0)} unreferenced exports, ${num(dc.unimportedFiles ?? 0)} unimported files, ${num(dc.unusedPrivates ?? 0)} unused privates; ${num(dc.possibleDynamicUse ?? 0)} possible dynamic use)`,
+      // Confident findings only (DEADC-012); the uncertain ones are named, not counted.
+      `${plural(dc.count ?? 0, 'finding')} (${num(dc.unreferencedExports ?? 0)} unreferenced exports, ${num(dc.unimportedFiles ?? 0)} unimported files, ${num(dc.unusedPrivates ?? 0)} unused privates); not counted: ${num(dc.possibleDynamicUse ?? 0)} possible dynamic use, ${num(dc.testOnlyUse ?? 0)} used only by tests`,
     ],
     ['TODOs', isNum(td.oldestDays) ? `${num(td.count ?? 0)} (oldest ${plural(td.oldestDays, 'day')})` : num(td.count ?? 0)],
     ['Untested source files', isNum(tests.sourceFiles) ? `${num(tests.untestedFiles ?? 0)} of ${num(tests.sourceFiles)}` : DASH],

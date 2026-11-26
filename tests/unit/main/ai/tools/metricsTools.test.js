@@ -13,7 +13,7 @@ import { getFileOwnership } from '../../../../../src/main/queries/ownershipQueri
 import { getFlowReach, listFlowReach, getEntryPoints } from '../../../../../src/main/queries/flowQueries.js';
 import { getDependencies } from '../../../../../src/main/queries/dependencyQueries.js';
 import { getSecretFindings, getFileSecretLines } from '../../../../../src/main/queries/secretQueries.js';
-import { getDuplication, getDeadCode, getDocsTodos, getUntestedFiles } from '../../../../../src/main/queries/qualityQueries.js';
+import { getDuplication, getDeadCode, getDocsTodos, getUntestedFiles, getQualityStats } from '../../../../../src/main/queries/qualityQueries.js';
 import { buildToolsFixture, COMMIT_A, COMMIT_B, SECRET_VALUE, SECRET_MASKED } from './toolsFixture.js';
 
 describe('curated metrics tools', () => {
@@ -211,6 +211,17 @@ describe('curated metrics tools', () => {
       const r = await call('list_quality_findings', { kind });
       expect(r.rows).toEqual(screen(db));
       expect(r.total).toBe(r.rows.length);
+    });
+
+    it('dead_code lists every finding and adds the confident, possible-dynamic-use and test-only counts of the stat strip (DEADC-012)', async () => {
+      const r = await call('list_quality_findings', { kind: 'dead_code' });
+      const s = getQualityStats(db, COMMIT_A).deadCode;
+      expect(r.rows).toEqual(getDeadCode(db, COMMIT_A).findings);
+      expect(r.total).toBe(s.total);
+      expect(r.confidentCount).toBe(s.count);
+      expect(r.possibleDynamicUse).toBe(s.possibleDynamicUse);
+      expect(r.testOnlyUse).toBe(s.testOnlyUse);
+      expect(r.confidentCount).toBe(r.rows.filter((f) => !f.possibleDynamicUse && f.reason !== 'test_only_use').length);
     });
 
     it('todos equal the Docs & TODOs tab (ages aside, which follow the clock)', async () => {

@@ -146,13 +146,37 @@ describe('qualityQueries', () => {
       expect(s.duplication).toMatchObject({ clusters: 2, instances: 4, duplicatedLines: 21 });
       expect(s.duplication.totalLines).toBe(10 + 9 + 8 + 3 + 2);
       expect(s.duplication.share).toBeCloseTo(21 / 32);
-      expect(s.deadCode).toEqual({ count: 4, unreferencedExports: 2, unimportedFiles: 1, unusedPrivates: 1, possibleDynamicUse: 1 });
+      // DEADC-012: count and the by-reason split are confident findings only (orders.js b is possible dynamic use).
+      expect(s.deadCode).toEqual({
+        count: 3, unreferencedExports: 1, unimportedFiles: 1, unusedPrivates: 1, possibleDynamicUse: 1, testOnlyUse: 0, total: 4,
+      });
       expect(s.smells).toMatchObject({ count: 4, bySeverity: { info: 1, warning: 3, error: 0 } });
       // DUPACC-008: the Docs & TODOs count is TODO-style comments only.
       expect(s.docsTodos).toEqual({ count: 2, todos: 2 });
       expect(s.tests).toMatchObject({ count: 3, untestedFiles: 3, sourceFiles: 4, testFiles: 1, testedFiles: 1 });
       expect(s.tests.testToSourceRatio).toBeCloseTo(1 / 4);
-      expect(s.counts).toEqual({ duplication: 2, deadCode: 4, smells: 4, docsTodos: 2, tests: 3 });
+      expect(s.counts).toEqual({ duplication: 2, deadCode: 3, smells: 4, docsTodos: 2, tests: 3 });
+    });
+
+    it('counts confident dead code only: possible dynamic use and test_only_use findings are counted apart (DEADC-012)', async () => {
+      await seedQuality(db);
+      const dead = db.prepare('INSERT INTO metric_dead_code (commit_sha, path, symbol_id, reason, possible_dynamic_use) VALUES (?, ?, ?, ?, ?)');
+      dead.run(COMMIT_A, 'src/tax.js', null, 'test_only_use', 0);
+      dead.run(COMMIT_A, 'src/refunds.js', null, 'test_only_use', 1);
+      dead.run(COMMIT_A, 'src/legacy.js', null, 'unused_private', 1);
+      const s = getQualityStats(db, COMMIT_A);
+      expect(s.deadCode).toEqual({
+        count: 3, unreferencedExports: 1, unimportedFiles: 1, unusedPrivates: 1, possibleDynamicUse: 3, testOnlyUse: 2, total: 7,
+      });
+      expect(s.counts.deadCode).toBe(3);
+      // The list still has every finding, with its reason and dynamic flag.
+      const d = getDeadCode(db, COMMIT_A);
+      expect(d.total).toBe(7);
+      expect(d.findings).toHaveLength(7);
+      expect(d.findings.filter((f) => f.reason === 'test_only_use').map((f) => [f.path, f.possibleDynamicUse])).toEqual([
+        ['src/refunds.js', true],
+        ['src/tax.js', false],
+      ]);
     });
 
     it('returns zero counts and available: false for a commit without metrics', () => {

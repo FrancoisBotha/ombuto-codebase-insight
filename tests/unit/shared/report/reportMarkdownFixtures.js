@@ -174,7 +174,7 @@ export function fullModel() {
       reason: null,
       smells: { count: 6, bySeverity: { info: 1, warning: 3, error: 2 } },
       duplication: { clusters: 2, instances: 5, duplicatedLines: 120, totalLines: 4000, share: 0.03 },
-      deadCode: { count: 4, unreferencedExports: 2, unimportedFiles: 1, unusedPrivates: 1, possibleDynamicUse: 1 },
+      deadCode: { count: 4, unreferencedExports: 2, unimportedFiles: 1, unusedPrivates: 1, possibleDynamicUse: 1, testOnlyUse: 2, total: 7 },
       todos: { count: 7, oldestDays: 400, unknownAge: 1, byAge: { under30: 1, from30to180: 2, from180to365: 1, over365: 2 } },
       tests: { untestedFiles: 1, sourceFiles: 4, testFiles: 2 },
     },
