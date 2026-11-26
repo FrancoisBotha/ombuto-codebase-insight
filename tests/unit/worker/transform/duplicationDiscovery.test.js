@@ -27,41 +27,49 @@ describe('bounded duplication discovery', () => {
     expect(discoverCandidates(rows.slice().reverse(), options)).toEqual(discoverCandidates(rows, options));
     expect(discoverCandidates([...rows.slice(25), ...rows.slice(0, 25)], options)).toEqual(discoverCandidates(rows, options));
   });
+  // Same-file tandem repeats with real token evidence: every 60-token window is identical.
+  const repeats = n => Array.from({ length: n }, (_, i) => ({ path: 'a', blobSha: 'a', hash: 1,
+    language: 'javascript', algorithmVersion: 'duplication-v1', startToken: i * 60, endToken: (i + 1) * 60,
+    startLine: i + 1, endLine: i + 1, tokens: Array.from({ length: 60 }, (_, j) => ({
+      tokenIndex: i * 60 + j, kind: 'syntax', text: `t${j}`, syntaxContext: '[]',
+      startOffset: (i * 60 + j) * 2, endOffset: (i * 60 + j) * 2 + 1, startLine: i + 1, endLine: i + 1,
+    })) }));
   const expectCoherent = clusters => {
     for (const c of clusters) {
-      for (const i of c.instances) expect(i.endLine - i.startLine + 1).toBeLessThanOrEqual(c.lineCount);
+      for (const i of c.instances) expect(i.endToken - i.startToken).toBe(c.sharedTokens);
       for (let k = 1; k < c.instances.length; k++) {
         const [p, q] = [c.instances[k - 1], c.instances[k]];
-        if (p.path === q.path) expect(p.endLine).toBeLessThan(q.startLine);
+        if (p.path === q.path) expect(p.endToken).toBeLessThanOrEqual(q.startToken);
       }
     }
   };
-  const tiles = n => Array.from({ length: Math.floor((n - 1) / 6) + 1 }, (_, k) => ({ path: 'a', startLine: 1 + 6 * k, endLine: 6 + 6 * k }));
-  it.each([63, 64, 65])('groups the epic reproduction at %i occurrences into valid non-overlapping instances', n => {
-    const result = analyzeFingerprints(windows(n));
-    expect(result.discovery.status).toBe('complete');
-    expect(result.clusters).toEqual([{ clusterId: 1, lineCount: 6, instanceCount: tiles(n).length, instances: tiles(n) }]);
-    expect(result.grouping.tiledRegionCount).toBeGreaterThan(0);
-    expect(result.grouping.regionCount).toBeGreaterThan(0);
-    expect(result.grouping.regionCount + result.grouping.rejectedMatchCount).toBe(result.discovery.candidateCount);
+  it.each([63, 64, 65])('groups the epic reproduction at %i occurrences into verified non-overlapping instances', n => {
+    const result = analyzeFingerprints(repeats(n));
+    expect(result.discovery.status).toBe(n * (n - 1) / 2 > 2048 ? 'incomplete' : 'complete');
+    expect(result.clusters).toHaveLength(1);
+    expect(result.clusters[0]).toMatchObject({ clusterId: 1, sharedTokens: 60, instanceCount: n });
+    expect(result.clusters[0].instances.map(i => i.startToken)).toEqual(Array.from({ length: n }, (_, i) => i * 60));
+    expectCoherent(result.clusters);
+    expect(analyzeFingerprints(repeats(n).reverse())).toEqual(result);
   });
-  it.each([63, 64, 65])('carries the %i-occurrence groups and discovery through loadDuplicationAnalysis', n => {
+  it('rejects line-only candidates rather than asserting verified clones', () => {
+    expect(analyzeFingerprints(windows(65))).toMatchObject({ clusters: [], analysis: { status: 'incomplete', reason: 'unavailable_evidence' } });
+  });
+  it('carries discovery through loadDuplicationAnalysis without verified evidence', () => {
     const db = { prepare: sql => ({ iterate: () => sql.includes('raw_fingerprint f')
-      ? windows(n).map(r => ({ hash: r.hash, blob_sha: 'blob-a', start_line: r.startLine, end_line: r.endLine, start_token: null, end_token: null, algorithm_version: 'v' }))
+      ? windows(65).map(r => ({ hash: r.hash, blob_sha: 'blob-a', start_line: r.startLine, end_line: r.endLine, start_token: null, end_token: null, algorithm_version: 'v' }))
       : [{ path: 'a', blob_sha: 'blob-a', language: 'javascript' }] }) };
     const result = loadDuplicationAnalysis(db, { commitSha: 'c' });
     expect(result.discovery).toMatchObject({ status: 'complete', skippedCount: 0 });
-    expect(result.clusters.map(c => c.instances)).toEqual([tiles(n)]);
+    expect(result).toMatchObject({ clusters: [], analysis: { status: 'incomplete', reason: 'unavailable_evidence' } });
   });
-  it('bounds merged regions when a prefix-biased budget truncates thousands of windows', () => {
-    const result = analyzeFingerprints(windows(3000));
+  it('bounds grouping when a prefix-biased budget truncates thousands of windows', () => {
+    const result = analyzeFingerprints(repeats(3000));
     expect(result.discovery).toMatchObject({ status: 'incomplete', reason: 'candidate_budget' });
+    expect(result.analysis.status).toBe('incomplete');
     expect(result.clusters.length).toBeGreaterThan(0);
-    expect(Math.max(...result.clusters.map(c => c.lineCount))).toBe(6);
+    expect(Math.max(...result.clusters.map(c => c.sharedTokens))).toBe(60);
     expectCoherent(result.clusters);
-    const crossFile = analyzeFingerprints([{ path: 'a', hash: 1, startLine: 1, endLine: 6 }, ...windows(3000).map(r => ({ ...r, path: 'b' }))]);
-    expect(Math.max(...crossFile.clusters.flatMap(c => c.instances.map(i => i.endLine - i.startLine + 1)))).toBe(6);
-    expectCoherent(crossFile.clusters);
   });
   it('preserves distinct token windows on one line for the grouping worker', () => {
     const rows = [0, 30, 60].map(startToken => ({ path: 'a', hash: 1, startLine: 1, endLine: 1,

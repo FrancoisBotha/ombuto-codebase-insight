@@ -832,22 +832,35 @@ CREATE TABLE metric_cochange (
     CHECK (path_a < path_b)
 );
 
+-- DUPACC-004: one group per verified common token region. shared_tokens is the
+-- matched-token size of that region (eligibility and ranking); line_count is
+-- the longest instance's physical span, display only. cluster_id ranks groups
+-- within one analysis and is not a stable identity across analyses.
 CREATE TABLE metric_duplication_cluster (
     algorithm_version TEXT NOT NULL DEFAULT 'legacy',
     commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
     cluster_id      INTEGER NOT NULL,
+    shared_tokens   INTEGER NOT NULL DEFAULT 0,
     line_count      INTEGER NOT NULL,
     instance_count  INTEGER NOT NULL,
     PRIMARY KEY (commit_sha, cluster_id)
 );
 
+-- One row per instance of a group: the half-open token range [start_token,
+-- end_token) and source offsets [start_offset, end_offset) of exactly the
+-- common region (no whole-line extension), plus its physical lines for display.
+-- Distinct copies may share a start line, so the token start is in the key.
 CREATE TABLE metric_duplication_instance (
     commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
     cluster_id      INTEGER NOT NULL,
     path            TEXT NOT NULL,
     start_line      INTEGER NOT NULL,
     end_line        INTEGER NOT NULL,
-    PRIMARY KEY (commit_sha, cluster_id, path, start_line)
+    start_token     INTEGER NOT NULL DEFAULT -1,
+    end_token       INTEGER,
+    start_offset    INTEGER,
+    end_offset      INTEGER,
+    PRIMARY KEY (commit_sha, cluster_id, path, start_line, start_token)
 );
 
 -- DUPACC-001: ordered source tokens, zero-based UTF-16 half-open offsets.

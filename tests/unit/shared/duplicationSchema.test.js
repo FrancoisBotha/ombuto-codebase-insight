@@ -29,7 +29,8 @@ describe('duplication schema boundary', () => {
     try {
       // Reconstruct the previous schema, including old positional inserts.
       const old = ddl.replace(/^CREATE TABLE (raw_duplication_token|raw_duplication_syntax|metric_duplication_evidence|metric_duplication_analysis) \([\s\S]*?^\);\r?\n/gm, '')
-        .replace(/^    (start_token|end_token|algorithm_version).*\r?\n/gm, '')
+        .replace(/^    (start_token|end_token|start_offset|end_offset|shared_tokens|algorithm_version).*\r?\n/gm, '')
+        .replace('PRIMARY KEY (commit_sha, cluster_id, path, start_line, start_token)', 'PRIMARY KEY (commit_sha, cluster_id, path, start_line)')
         .replace('PRIMARY KEY (blob_sha, start_line, hash, start_token)', 'PRIMARY KEY (blob_sha, start_line, hash)');
       db.exec(old);
       db.pragma('foreign_keys = OFF');

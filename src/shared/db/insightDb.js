@@ -53,8 +53,10 @@ import Database from 'better-sqlite3';
  * 37: metric_egress_site / destination / declared (EGRS-003). Migrated from 36.
  * 38: the phone-home audit table (EGRS-008). Migrated from 37 by adding what Schema.ddl has.
  * 41: metric_file.undocumented_exports dropped (DUPACC-008). Migrated in place from 40.
+ * 42: verified duplication groups (DUPACC-004): shared_tokens, instance token/offset spans.
+ *     Migrated from 41 by rebuilding the (derived) group tables from Schema.ddl.
  */
-export const SCHEMA_VERSION = 41;
+export const SCHEMA_VERSION = 42;
 
 /**
  * In-place migrations, keyed by the version they upgrade from. A writable
@@ -64,6 +66,17 @@ export const SCHEMA_VERSION = 41;
  * database matching Schema.ddl; any other version mismatch still rebuilds.
  */
 const MIGRATIONS = Object.freeze({
+  // DUPACC-004: groups gain shared_tokens, instances exact token/offset spans,
+  // and distinct copies can share a physical start line. Old groups lack
+  // verified common regions: they are dropped for reanalysis, never promoted.
+  41: (db, { ddl }) => {
+    db.exec(`DELETE FROM metric_duplication_evidence;
+      DELETE FROM metric_duplication_analysis;
+      DROP TABLE metric_duplication_instance;
+      DROP TABLE metric_duplication_cluster;`);
+    createFromDdl(db, ddl, 'metric_duplication_cluster');
+    createFromDdl(db, ddl, 'metric_duplication_instance');
+  },
   // DUPACC-008: the undocumented-exports metric is gone. Drop its metric_file
   // column and keep the rows; a database built from the newer Schema.ddl but
   // stamped 40 has no column to drop.

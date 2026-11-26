@@ -11,6 +11,7 @@ import { runPipeline } from '../../../src/worker/stageRunner.js';
 import { transformStage, runTransform } from '../../../src/worker/stages/transform.js';
 import { loadGrammars } from '../../../src/worker/parse/grammarLoader.js';
 import { parseSource } from '../../../src/worker/parse/extractSymbols.js';
+import { createEvidenceStore } from '../../../src/worker/transform/verifyDuplication.js';
 import { MIN_DUPLICATE_LINES } from '../../../src/worker/transform/duplication.js';
 import { makeTempDb, seedCommit, fakeBlobSha, COMMIT_A, COMMIT_B } from '../main/queries/seedInsightDb.js';
 
@@ -42,12 +43,16 @@ beforeAll(async () => {
 
 /** Writes raw_fingerprint for every text file of the commit the way Extract files does. */
 function seedFingerprints(db, commitSha) {
-  const ins = db.prepare('INSERT OR IGNORE INTO raw_fingerprint (blob_sha, hash, start_line, end_line) VALUES (?, ?, ?, ?)');
+  // Extract files marks parsed blobs; only parsed blobs supply verifiable evidence.
+  db.prepare("UPDATE raw_blob SET parse_status = 'parsed' WHERE is_binary = 0").run();
+  const ins = db.prepare('INSERT OR IGNORE INTO raw_fingerprint (blob_sha, hash, start_line, end_line, start_token, end_token, algorithm_version) VALUES (?, ?, ?, ?, ?, ?, ?)');
   for (const f of FILES) {
     if (f.binary) continue;
     const r = parseSource({ language: 'javascript', text: f.content, grammars });
     expect(r.status).toBe('parsed');
-    for (const fp of r.fingerprints) ins.run(fakeBlobSha(`${commitSha}:${f.path}`), fp.hash, fp.startLine, fp.endLine);
+    const sha = fakeBlobSha(`${commitSha}:${f.path}`);
+    createEvidenceStore(db).write(sha, r);
+    for (const fp of r.evidenceFingerprints) ins.run(sha, fp.hash, fp.startLine, fp.endLine, fp.startToken, fp.endToken, fp.algorithmVersion);
   }
 }
 
@@ -98,6 +103,20 @@ describe('transform stage: metric_duplication_cluster / metric_duplication_insta
       expect(i.end_line).toBeGreaterThanOrEqual(i.start_line);
     }
     expect(cs[0].line_count).toBe(Math.max(...is.map((i) => i.end_line - i.start_line + 1)));
+  });
+
+  it('stores the shared token size, token spans and analysis metadata (DUPACC-004)', () => {
+    run();
+    const c = db.prepare('SELECT shared_tokens, algorithm_version FROM metric_duplication_cluster WHERE commit_sha = ?').get(COMMIT_A);
+    expect(c.shared_tokens).toBeGreaterThanOrEqual(50);
+    expect(c.algorithm_version).toBe('duplication-v1');
+    for (const i of db.prepare('SELECT * FROM metric_duplication_instance WHERE commit_sha = ?').all(COMMIT_A)) {
+      expect(i.end_token - i.start_token).toBe(c.shared_tokens);
+      expect(i.end_offset).toBeGreaterThan(i.start_offset);
+    }
+    expect(db.prepare('SELECT count(*) AS n FROM metric_duplication_evidence WHERE commit_sha = ?').get(COMMIT_A).n).toBe(2);
+    expect(db.prepare('SELECT * FROM metric_duplication_analysis WHERE commit_sha = ?').get(COMMIT_A)).toMatchObject({
+      algorithm_version: 'duplication-v1', status: 'complete', eligible_files: 4 });
   });
 
   it('never lists generated or vendored files as instances', () => {

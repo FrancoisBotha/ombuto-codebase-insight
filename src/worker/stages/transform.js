@@ -64,13 +64,17 @@
 //      (path, line, language, rule_id, severity, message). Generated and
 //      vendored files (raw_blob.is_generated, or a generated/vendored path)
 //      produce no smells (CQUAL-004, FR-045);
-//   9. clusters the commit's matching raw_fingerprint windows into duplicated
-//      regions (src/worker/transform/duplication.js) and writes one
-//      metric_duplication_cluster row per cluster (line_count, instance_count)
-//      and one metric_duplication_instance row per occurrence (path,
-//      start_line, end_line). Detection goes through ix_raw_fingerprint_hash,
-//      never pairwise over files; generated and vendored files are never
-//      instances; cluster ids are deterministic (CQUAL-002, FR-043, NFR-012);
+//   9. groups the commit's matching raw_fingerprint windows around verified
+//      common token regions (src/worker/transform/duplication.js,
+//      groupDuplication.js) and writes one metric_duplication_cluster row per
+//      group (shared_tokens, line_count, instance_count), one
+//      metric_duplication_instance row per occurrence (token/offset and line
+//      spans), anchor/member metric_duplication_evidence rows and one
+//      metric_duplication_analysis row (version, completeness), even when no
+//      group survives. Detection goes through ix_raw_fingerprint_hash, never
+//      pairwise over files; generated and vendored files are never instances;
+//      cluster ids are deterministic but analysis-local (CQUAL-002, DUPACC-004,
+//      FR-043, NFR-012);
 //   10. detects likely dead code (src/worker/transform/deadCode.js) from the
 //      commit's raw_symbol rows and step 5's per-import resolutions and writes
 //      one metric_dead_code row per finding (path, symbol_id, reason,
@@ -198,7 +202,7 @@ import { loadCochange } from '../transform/cochange.js';
 import { detectSmells } from '../transform/smells.js';
 import { mapTestsToSources } from '../transform/testMapping.js';
 import { isGeneratedPath } from '../../shared/files/fileHeuristics.js';
-import { loadDuplicationAnalysis } from '../transform/duplication.js';
+import { loadDuplicationAnalysis, persistDuplicationAnalysis } from '../transform/duplication.js';
 import { detectDeadCode } from '../transform/deadCode.js';
 import { loadSqlSchema } from '../transform/sqlSchema.js';
 import { loadTypeEdges } from '../transform/typeEdges.js';
@@ -325,14 +329,6 @@ export function transformCommit(ctx) {
     insertSmell: db.prepare(`
       INSERT INTO metric_smell (commit_sha, path, line, language, rule_id, severity, message)
       VALUES (?, ?, ?, ?, ?, ?, ?)`),
-    deleteDuplicationInstances: db.prepare('DELETE FROM metric_duplication_instance WHERE commit_sha = ?'),
-    deleteDuplicationClusters: db.prepare('DELETE FROM metric_duplication_cluster WHERE commit_sha = ?'),
-    insertDuplicationCluster: db.prepare(`
-      INSERT INTO metric_duplication_cluster (commit_sha, cluster_id, line_count, instance_count)
-      VALUES (?, ?, ?, ?)`),
-    insertDuplicationInstance: db.prepare(`
-      INSERT INTO metric_duplication_instance (commit_sha, cluster_id, path, start_line, end_line)
-      VALUES (?, ?, ?, ?, ?)`),
     symbolsInCommit: db.prepare(`
       SELECT s.id, t.path, s.kind, s.name, s.qualified_name, s.parent_id, s.is_exported, s.start_line, s.visibility
       FROM raw_symbol s
@@ -633,17 +629,9 @@ export function transformCommit(ctx) {
 
   // 9. metric_duplication_cluster and metric_duplication_instance, replaced wholesale.
   progress({ done: total, total, unit: 'files', message: 'Clustering duplicated code' });
-  const { clusters, discovery } = loadDuplicationAnalysis(db, { commitSha });
-  q.deleteDuplicationInstances.run(commitSha);
-  q.deleteDuplicationClusters.run(commitSha);
-  for (const c of clusters) {
-    q.insertDuplicationCluster.run(commitSha, c.clusterId, c.lineCount, c.instanceCount);
-    rows++;
-    for (const i of c.instances) {
-      q.insertDuplicationInstance.run(commitSha, c.clusterId, i.path, i.startLine, i.endLine);
-      rows++;
-    }
-  }
+  const duplication = loadDuplicationAnalysis(db, { commitSha });
+  const { clusters, discovery } = duplication;
+  rows += persistDuplicationAnalysis(db, commitSha, duplication);
   progress({ done: total, total, unit: 'files', message: `Found ${clusters.length} duplication clusters${discovery.status === 'incomplete' ? ' (incomplete discovery)' : ''}`, duplicationDiscovery: discovery });
 
   // 10. metric_dead_code, replaced wholesale for the commit.
