@@ -44,6 +44,35 @@ export function classifyTokens(a, b) {
   return literals ? 'changed_literal' : renamed ? 'structural' : 'exact';
 }
 
+/** Verified match kinds from the strongest to the weakest claim; a group takes its weakest member's. */
+export const MATCH_KIND_ORDER = Object.freeze(['exact', 'structural', 'changed_literal']);
+
+/**
+ * What the duplication numbers mean (DUPACC-005), carried in the query DTOs
+ * so the UI, help, reports and AI context describe the detector the same way.
+ */
+export const DUPLICATION_DEFINITIONS = Object.freeze({
+  algorithmVersion: DUPLICATION_VERSION,
+  minMatchedTokens: MIN_MATCHED_TOKENS,
+  languages: LANGUAGES,
+  includesTests: true,
+  eligibility: 'Files in a supported language that parsed, are not generated or vendored and are not excluded from analysis. Test files are included.',
+  matchKinds: Object.freeze({
+    exact: 'Equal ordered source tokens: identifiers, operators and literal values match; comments and insignificant whitespace are ignored.',
+    structural: 'The same ordered token structure with one consistent identifier renaming across the whole region; literal values match. Not a claim of semantic equivalence.',
+    changed_literal: 'The same ordered token structure (identifiers may be consistently renamed) with at least one changed literal value.',
+    unavailable: 'The stored source or token evidence for an instance is missing, so the match cannot be shown; never treated as exact.',
+  }),
+  size: 'sharedTokens: the number of tokens in the region common to every instance. Physical line spans are display information and do not qualify a match.',
+  ranking: 'By verified duplicated size, duplicatedTokens = shared tokens × (instances − 1), descending; ties by shared tokens, then instance count, then group id.',
+  percentage: Object.freeze({
+    numerator: 'Lines from the first to the last matched token of every verified instance, counted once per path however many groups cover them.',
+    denominator: 'Physical lines of every eligible file (the eligibility policy detection uses). A blob shared by several paths counts once per path.',
+    includesTests: true,
+  }),
+  similarity: 'No token-overlap percentage is reported; match kinds come only from verified ordered-token evidence.',
+});
+
 /** Query DTO: result caps do not imply a detector budget was exhausted. */
 export function queryEnvelope(analysis, total, clusters) {
   const available = analysis?.algorithm_version === DUPLICATION_VERSION && ['complete', 'incomplete'].includes(analysis.status);

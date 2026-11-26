@@ -199,10 +199,11 @@ describe('preload bridge', () => {
   });
 
   it('routes the epic 7 Code Quality queries to their channels, passing options only when given (CQUAL-007)', async () => {
-    for (const fn of ['stats', 'duplication', 'deadCode', 'smells', 'docsTodos', 'untested']) expect(typeof api.quality[fn]).toBe('function');
+    for (const fn of ['stats', 'duplication', 'duplicationEvidence', 'deadCode', 'smells', 'docsTodos', 'untested']) expect(typeof api.quality[fn]).toBe('function');
     await api.quality.stats();
     await api.quality.duplication();
     await api.quality.duplication({ limit: 50 });
+    await api.quality.duplicationEvidence({ clusterId: 3, evidenceId: 2, maxTokens: 100 });
     await api.quality.deadCode();
     await api.quality.smells();
     await api.quality.smells({ rule: 'ts/any', language: 'typescript' });
@@ -212,6 +213,7 @@ describe('preload bridge', () => {
       [IPC.QUALITY_STATS],
       [IPC.QUALITY_DUPLICATION],
       [IPC.QUALITY_DUPLICATION, { limit: 50 }],
+      [IPC.QUALITY_DUPLICATION_EVIDENCE, { clusterId: 3, evidenceId: 2, maxTokens: 100 }],
       [IPC.QUALITY_DEAD_CODE],
       [IPC.QUALITY_SMELLS],
       [IPC.QUALITY_SMELLS, { rule: 'ts/any', language: 'typescript' }],

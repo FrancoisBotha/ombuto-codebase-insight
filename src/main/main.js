@@ -72,6 +72,7 @@ import {
   emptyCochange,
 } from './queries/moduleQueries.js';
 import { getQualityStats, getDuplication, getDeadCode, getSmells, getDocsTodos, getUntestedFiles } from './queries/qualityQueries.js';
+import { getDuplicationEvidence, normalizeEvidenceRequest, invalidateDuplicationCaches } from './queries/duplicationQueries.js';
 import { getDependencySummary, getDependencies, getDependencyAdvisories, getDependencyUsage } from './queries/dependencyQueries.js';
 import { getSecretFindings, getFileSecretLines } from './queries/secretQueries.js';
 import { getFlowReach, listFlowReach, getEntryPoints } from './queries/flowQueries.js';
@@ -231,6 +232,8 @@ function broadcast(channel, payload) {
 
 function onWorkerEvent(event) {
   if (event.type === WORKER_MSG.RUN_COMPLETED && event.repoId) recents?.touch(event.repoId);
+  // A finished run rewrites the analysis: drop cached duplication results and sources.
+  if (event.type === WORKER_MSG.RUN_COMPLETED) invalidateDuplicationCaches();
   broadcast(IPC.RUN_EVENT, event);
 }
 
@@ -603,6 +606,12 @@ ipcMain.handle(IPC.QUALITY_STATS, () => query((db, repo) => getQualityStats(db, 
 ipcMain.handle(IPC.QUALITY_DUPLICATION, (_e, options) =>
   query((db, repo) => getDuplication(db, repo.headSha, { limit: optionalLimit(options?.limit) })),
 );
+
+// Bounded pair evidence from stored source at the analysed commit (DUPACC-005).
+ipcMain.handle(IPC.QUALITY_DUPLICATION_EVIDENCE, (_e, request) => {
+  const req = normalizeEvidenceRequest(request);
+  return query((db, repo) => getDuplicationEvidence(db, repo.headSha, req));
+});
 
 ipcMain.handle(IPC.QUALITY_DEAD_CODE, (_e, options) =>
   query((db, repo) => getDeadCode(db, repo.headSha, { limit: optionalLimit(options?.limit) })),

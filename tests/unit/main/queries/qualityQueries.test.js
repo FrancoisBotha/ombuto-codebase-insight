@@ -13,16 +13,16 @@ import {
   getSmells,
   getDocsTodos,
   getUntestedFiles,
-  codeTokens,
-  tokenSimilarity,
 } from '../../../../src/main/queries/qualityQueries.js';
+import { invalidateDuplicationCaches } from '../../../../src/main/queries/duplicationQueries.js';
+import { DUPLICATION_VERSION } from '../../../../src/shared/duplication/contract.js';
 import { makeTempDb, seedCommit, seedSymbol, seedMetrics, seedHistory, seedBlame, fakeBlobSha, COMMIT_A, COMMIT_B } from './seedInsightDb.js';
 
 const DAY = 86_400;
 const HEAD_AT = 1_700_000_000;
 const NOW = HEAD_AT + 10 * DAY;
 
-// Two identical blocks (cluster 1, exact) and a renamed copy (cluster 2, near).
+// Two identical blocks (cluster 1, exact) and a renamed copy (cluster 2, structural).
 const BLOCK = ['function total(items) {', '  let sum = 0;', '  for (const item of items) {', '    sum += item.price;', '  }', '  return sum;', '}'];
 const RENAMED = ['function total(rows) {', '  let acc = 0;', '  for (const row of rows) {', '    acc += row.price;', '  }', '  return acc;', '}'];
 
@@ -79,14 +79,22 @@ async function seedQuality(db, { history = true } = {}) {
   for (const t of ['metric_duplication_cluster', 'metric_duplication_instance', 'metric_dead_code', 'metric_smell']) {
     db.prepare(`DELETE FROM ${t} WHERE commit_sha = ?`).run(COMMIT_A);
   }
-  const cluster = db.prepare('INSERT INTO metric_duplication_cluster (commit_sha, cluster_id, line_count, instance_count) VALUES (?, ?, ?, ?)');
-  const inst = db.prepare('INSERT INTO metric_duplication_instance (commit_sha, cluster_id, path, start_line, end_line) VALUES (?, ?, ?, ?, ?)');
-  cluster.run(COMMIT_A, 1, 7, 2);
-  inst.run(COMMIT_A, 1, 'src/orders.js', 1, 7);
-  inst.run(COMMIT_A, 1, 'src/refunds.js', 2, 8);
-  cluster.run(COMMIT_A, 2, 7, 2);
-  inst.run(COMMIT_A, 2, 'src/orders.js', 1, 7);
-  inst.run(COMMIT_A, 2, 'src/tax.js', 1, 7);
+  // Verified groups as the DUPACC-004 worker stores them (current version, token spans, anchor/member evidence).
+  const cluster = db.prepare(`INSERT INTO metric_duplication_cluster (commit_sha, cluster_id, algorithm_version, shared_tokens, line_count, instance_count)
+    VALUES (?, ?, '${DUPLICATION_VERSION}', ?, ?, ?)`);
+  const inst = db.prepare(`INSERT INTO metric_duplication_instance
+    (commit_sha, cluster_id, path, start_line, end_line, start_token, end_token, start_offset, end_offset) VALUES (?, ?, ?, ?, ?, 0, ?, 0, 1)`);
+  const evidence = db.prepare(`INSERT INTO metric_duplication_evidence
+    (commit_sha, cluster_id, evidence_id, algorithm_version, anchor_path, member_path, anchor_blob, member_blob, anchor_start, member_start, shared_tokens, match_kind)
+    VALUES (?, ?, 1, '${DUPLICATION_VERSION}', ?, ?, ?, ?, 0, 0, ?, ?)`);
+  cluster.run(COMMIT_A, 1, 60, 7, 2);
+  inst.run(COMMIT_A, 1, 'src/orders.js', 1, 7, 60);
+  inst.run(COMMIT_A, 1, 'src/refunds.js', 2, 8, 60);
+  evidence.run(COMMIT_A, 1, 'src/orders.js', 'src/refunds.js', blob('src/orders.js'), blob('src/refunds.js'), 60, 'exact');
+  cluster.run(COMMIT_A, 2, 55, 7, 2);
+  inst.run(COMMIT_A, 2, 'src/orders.js', 1, 7, 55);
+  inst.run(COMMIT_A, 2, 'src/tax.js', 1, 7, 55);
+  evidence.run(COMMIT_A, 2, 'src/orders.js', 'src/tax.js', blob('src/orders.js'), blob('src/tax.js'), 55, 'structural');
 
   const dead = db.prepare('INSERT INTO metric_dead_code (commit_sha, path, symbol_id, reason, possible_dynamic_use) VALUES (?, ?, ?, ?, ?)');
   dead.run(COMMIT_A, 'src/orders.js', bId, 'unreferenced_export', 1);
@@ -113,6 +121,7 @@ describe('qualityQueries', () => {
   beforeEach(() => {
     t = makeTempDb();
     db = t.db;
+    invalidateDuplicationCaches();
   });
   afterEach(() => t.cleanup());
 
@@ -155,30 +164,26 @@ describe('qualityQueries', () => {
   });
 
   describe('getDuplication', () => {
-    it('returns legacy candidates as unavailable without a verification score', async () => {
+    it('returns verified groups with their stored match kind and shared token size, ranked by duplicated tokens', async () => {
       await seedQuality(db);
       const d = getDuplication(db, COMMIT_A);
-      expect(d.clusters).toHaveLength(2);
-      const [exact, near] = [d.clusters.find((c) => c.clusterId === 1), d.clusters.find((c) => c.clusterId === 2)];
-      expect(exact).toMatchObject({ lineCount: 7, instanceCount: 2, similarity: null, kind: 'unavailable' });
-      expect(exact.tokenCount).toBe(codeTokens(lines(BLOCK), 'javascript').length);
-      expect(exact.tokenCount).toBeGreaterThan(20);
+      expect(d).toMatchObject({ available: true, algorithmVersion: DUPLICATION_VERSION, total: 2, returned: 2, capped: false });
+      const [exact, renamed] = d.clusters;
+      expect(exact).toMatchObject({ clusterId: 1, kind: 'exact', sharedTokens: 60, tokenCount: 60, lineCount: 7, instanceCount: 2 });
       expect(exact.instances).toEqual([
-        expect.objectContaining({ path: 'src/orders.js', startLine: 1, endLine: 7, lines: 7, similarity: null }),
-        expect.objectContaining({ path: 'src/refunds.js', startLine: 2, endLine: 8, lines: 7, similarity: null }),
+        expect.objectContaining({ path: 'src/orders.js', role: 'anchor', startLine: 1, endLine: 7, lines: 7, tokenCount: 60, source: 'available' }),
+        expect.objectContaining({ path: 'src/refunds.js', role: 'member', matchKind: 'exact', startLine: 2, endLine: 8, lines: 7, tokenCount: 60 }),
       ]);
-      for (const i of exact.instances) expect(i.tokenCount).toBe(exact.tokenCount);
-
-      expect(near.kind).toBe('unavailable');
-      expect(near.similarity).toBeNull();
-      expect(near.instances.map((i) => i.path)).toEqual(['src/orders.js', 'src/tax.js']);
+      expect(renamed).toMatchObject({ clusterId: 2, kind: 'structural', sharedTokens: 55 });
+      expect(renamed.instances.map((i) => i.path)).toEqual(['src/orders.js', 'src/tax.js']);
+      for (const c of d.clusters) expect(c).not.toHaveProperty('similarity');
     });
 
-    it('ignores comments when counting tokens and scores identical token lists 100%', () => {
-      expect(codeTokens('a = b; // x y z\n', 'javascript')).toEqual(['a', '=', 'b', ';']);
-      expect(tokenSimilarity(['a', 'b'], ['a', 'b'])).toBe(100);
-      expect(tokenSimilarity(['a', 'b'], ['a', 'c'])).toBe(50);
-      expect(tokenSimilarity([], [])).toBe(100);
+    it('answers legacy rows (no current analysis) as reanalysis required, never exact', async () => {
+      await seedQuality(db);
+      db.prepare("UPDATE metric_duplication_analysis SET algorithm_version = 'legacy'").run();
+      expect(getDuplication(db, COMMIT_A)).toMatchObject({ available: false, reason: 'reanalysis_required', clusters: [] });
+      expect(getQualityStats(db, COMMIT_A).duplication).toMatchObject({ available: false, clusters: 0, duplicatedLines: 0 });
     });
 
     it('returns an empty list without clusters', () => {

@@ -439,9 +439,14 @@ function qualityTab(db, sha, tab) {
       const r = getDuplication(db, sha, { limit });
       return {
         heading: 'Duplication tab',
-        lines: [`${r.total} duplicate clusters`],
+        lines: [
+          r.available
+            ? `${r.total} verified duplicate groups (${r.returned} listed${r.capped ? `, capped at ${r.limit}` : ''}); analysis ${r.status}${r.reason ? ` (${r.reason})` : ''}`
+            : 'Duplication results need a reanalysis with the current detector',
+          `Match kinds: exact = ${r.definitions.matchKinds.exact} Minimum ${r.definitions.minMatchedTokens} shared tokens; tests included.`,
+        ],
         rows: r.clusters.map(
-          (c) => `- ${c.lineCount} lines × ${c.instanceCount} (${c.kind}, ${c.similarity}% similar): ${c.instances.map((i) => `${i.path}:${i.startLine}`).join(', ')}`,
+          (c) => `- ${c.sharedTokens} shared tokens × ${c.instanceCount} (${c.kind}; ${c.lineCount} lines): ${c.instances.map((i) => `${i.path}:${i.startLine}`).join(', ')}`,
         ),
       };
     }

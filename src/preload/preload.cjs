@@ -98,6 +98,7 @@ const IPC = {
   SETTINGS_SECRET_SCAN_SET: 'settings:secret-scan:set',
   QUALITY_STATS: 'quality:stats',
   QUALITY_DUPLICATION: 'quality:duplication',
+  QUALITY_DUPLICATION_EVIDENCE: 'quality:duplication-evidence',
   QUALITY_DEAD_CODE: 'quality:dead-code',
   QUALITY_SMELLS: 'quality:smells',
   QUALITY_DOCS_TODOS: 'quality:docs-todos',
@@ -418,6 +419,7 @@ const IPC = {
  * @property {{
  *   stats: () => Promise<object|null>,
  *   duplication: (options?: { limit?: number }) => Promise<object|null>,
+ *   duplicationEvidence: (request: { clusterId: number, evidenceId?: number, maxTokens?: number, maxChars?: number }) => Promise<object|null>,
  *   deadCode: (options?: { limit?: number }) => Promise<object|null>,
  *   smells: (options?: { rule?: string|string[], language?: string|string[], limit?: number }) => Promise<object|null>,
  *   docsTodos: (options?: { limit?: number }) => Promise<object|null>,
@@ -760,6 +762,7 @@ const api = {
     stats: () => ipcRenderer.invoke(IPC.QUALITY_STATS),
     duplication: (options) =>
       options === undefined ? ipcRenderer.invoke(IPC.QUALITY_DUPLICATION) : ipcRenderer.invoke(IPC.QUALITY_DUPLICATION, options),
+    duplicationEvidence: (request) => ipcRenderer.invoke(IPC.QUALITY_DUPLICATION_EVIDENCE, request),
     deadCode: (options) =>
       options === undefined ? ipcRenderer.invoke(IPC.QUALITY_DEAD_CODE) : ipcRenderer.invoke(IPC.QUALITY_DEAD_CODE, options),
     smells: (options) => (options === undefined ? ipcRenderer.invoke(IPC.QUALITY_SMELLS) : ipcRenderer.invoke(IPC.QUALITY_SMELLS, options)),

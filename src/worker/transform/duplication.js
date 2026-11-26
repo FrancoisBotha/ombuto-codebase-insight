@@ -10,8 +10,8 @@
 //   4. persistDuplication.js writes groups, token/offset spans, anchor/member
 //      evidence and analysis metadata (version, completeness) in one transaction.
 // Group ids are analysis-local; they do not identify code across analyses.
-import { isGeneratedPath } from '../../shared/files/fileHeuristics.js';
-import { DUPLICATION_VERSION, MIN_MATCHED_TOKENS, LANGUAGES, eligibleFile } from '../../shared/duplication/contract.js';
+import { DUPLICATION_VERSION, MIN_MATCHED_TOKENS } from '../../shared/duplication/contract.js';
+import { duplicationPaths } from '../../shared/duplication/eligibility.js';
 import { createEvidenceStore } from './verifyDuplication.js';
 import { groupVerifiedCandidates } from './groupDuplication.js';
 export { persistDuplicationAnalysis } from './persistDuplication.js';
@@ -46,16 +46,7 @@ export const DUPLICATE_FINGERPRINTS_SQL = `
     HAVING count(*) > 1)
   ORDER BY f.hash, f.blob_sha, f.start_line`;
 
-const ELIGIBLE_PATHS_SQL = `
-  SELECT t.path, t.blob_sha, b.language, b.parse_status, b.line_count
-  FROM raw_tree_entry t
-  JOIN raw_blob b ON b.blob_sha = t.blob_sha
-  WHERE t.commit_sha = ? AND b.is_binary = 0 AND b.is_generated = 0
-  ORDER BY t.path`;
-
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
-// The parser registry uses c_sharp; the contract uses csharp.
-const contractLanguage = language => (language === 'c_sharp' ? 'csharp' : language);
 
 export const CANDIDATE_BUDGET = Object.freeze({ maxCandidates: 50_000, maxCandidatesPerHash: 2048 });
 
@@ -135,20 +126,20 @@ export function loadDuplication(db, args) {
  * discovery and analysis metadata are returned even when there are no
  * candidates or groups. Every returned group has directly verified
  * common-region evidence. Paths outside the shared eligibility policy
- * (contract.js: supported language, not generated/vendored) never take part,
+ * (eligibility.js: supported language, not generated/vendored) never take part,
  * so an unsupported grammar cannot leave every analysis incomplete. */
 export function loadDuplicationAnalysis(db, { commitSha, ...options }) {
   const pathsOf = new Map(); // blob_sha → eligible paths
   let eligibleFiles = 0;
   let eligibleLines = 0;
-  for (const r of db.prepare(ELIGIBLE_PATHS_SQL).iterate(commitSha)) {
-    if (isGeneratedPath(r.path) || !LANGUAGES.includes(contractLanguage(r.language))) continue;
-    let list = pathsOf.get(r.blob_sha);
-    if (!list) pathsOf.set(r.blob_sha, (list = []));
-    list.push({ path: r.path, language: r.language });
-    if (eligibleFile({ path: r.path, language: contractLanguage(r.language), parseStatus: r.parse_status })) {
+  // The shared policy (eligibility.js) the coverage queries also use.
+  for (const p of duplicationPaths(db, commitSha)) {
+    let list = pathsOf.get(p.blobSha);
+    if (!list) pathsOf.set(p.blobSha, (list = []));
+    list.push({ path: p.path, language: p.language });
+    if (p.eligible) {
       eligibleFiles++;
-      eligibleLines += r.line_count ?? 0;
+      eligibleLines += p.lineCount;
     }
   }
 

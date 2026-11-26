@@ -266,8 +266,12 @@
 // empty lists and zero counts before Transform has run, never an error:
 //   QUALITY_STATS       → stat strip and tab count pills: duplication, dead code, smells,
 //                       doc/TODO gaps, untested files                                  (FR-047)
-//   QUALITY_DUPLICATION ({ limit }) → clusters with instances, line counts and query-time
-//                       token count and similarity %                                   (FR-043, FR-047)
+//   QUALITY_DUPLICATION ({ limit }) → verified groups (src/main/queries/duplicationQueries.js):
+//                       stored match kind, shared tokens, instance spans, algorithm version,
+//                       completeness, total / returned / capped and the definitions (FR-043, FR-047)
+//   QUALITY_DUPLICATION_EVIDENCE ({ clusterId, evidenceId?, maxTokens?, maxChars? }) → one
+//                       anchor/member pair from stored source at the analysed commit, bounded
+//                       (DUPACC-005)
 //   QUALITY_DEAD_CODE   ({ limit }) → likely dead code: reason, symbol name / lines, dynamic-use flag (FR-044)
 //   QUALITY_SMELLS      ({ rule, language, limit }) → Type Safety findings, filterable by rule
 //                       and language (a string or a list each), with rule / language facets (FR-045)
@@ -818,6 +822,7 @@ export const IPC = Object.freeze({
   SETTINGS_SECRET_SCAN_SET: 'settings:secret-scan:set',
   QUALITY_STATS: 'quality:stats',
   QUALITY_DUPLICATION: 'quality:duplication',
+  QUALITY_DUPLICATION_EVIDENCE: 'quality:duplication-evidence',
   QUALITY_DEAD_CODE: 'quality:dead-code',
   QUALITY_SMELLS: 'quality:smells',
   QUALITY_DOCS_TODOS: 'quality:docs-todos',

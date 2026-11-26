@@ -13,31 +13,19 @@
 // Generated and vendored files never appear: Transform leaves them out of the
 // metric_* quality tables and gives them NULL todo_count / has_test, and TODOs are filtered on raw_blob.is_generated (TODO_AGE_CTE).
 //
-// Legacy duplication token counts are not stored (epic 7 §7); they
-// are derived here from the instances' text in raw_blob_content:
-//   - tokens (codeTokens): the instance's lines with comments removed
-//     (maskSource; string contents are blanked too), split into identifiers /
-//     numbers / single punctuation characters;
-//   - tokenCount of a cluster is its longest instance's;
-//   - similarity is null and kind unavailable until persisted ordered-token
-//     evidence is consumed (DUPACC-001). tokenSimilarity is retained only as
-//     a legacy overlap helper; it cannot establish Exact or a consistent rename.
+// Duplication (DUPACC-005) lives in duplicationQueries.js: verified groups
+// with their stored match kind, shared token size, spans, algorithm version
+// and completeness, the duplicated-line coverage and bounded pair evidence.
+// No token-overlap (Dice) score is computed anywhere; getDuplication is
+// re-exported from there.
 //
 // Without metrics (Transform not run) every query answers empty lists and
 // zero counts with `available: false`, never an error.
 import { TODO_AGE_CTE, todoAgeDays } from './todoAge.js';
-import { maskSource } from '../../worker/transform/smellLexer.js';
-import { SOURCE_LANGUAGES } from '../../worker/transform/testMapping.js';
+import { DEFAULT_QUALITY_LIMIT, MAX_QUALITY_LIMIT, clampLimit } from './qualityLimits.js';
+import { getDuplication, getDuplicationCoverage } from './duplicationQueries.js';
 
-/** Default and largest number of rows a list query returns. */
-export const DEFAULT_QUALITY_LIMIT = 500;
-export const MAX_QUALITY_LIMIT = 5000;
-
-function clampLimit(value) {
-  const n = Number(value);
-  if (value === undefined || value === null || !Number.isFinite(n)) return DEFAULT_QUALITY_LIMIT;
-  return Math.min(MAX_QUALITY_LIMIT, Math.max(1, Math.floor(n)));
-}
+export { DEFAULT_QUALITY_LIMIT, MAX_QUALITY_LIMIT, getDuplication };
 
 function hasMetrics(db, commitSha) {
   return db.prepare('SELECT 1 FROM metric_file WHERE commit_sha = ? LIMIT 1').get(commitSha) !== undefined;
@@ -45,84 +33,14 @@ function hasMetrics(db, commitSha) {
 
 const byCountThenKey = (key) => (a, b) => b.count - a.count || (a[key] < b[key] ? -1 : a[key] > b[key] ? 1 : 0);
 
-// --- tokens and similarity -------------------------------------------------------------
-
-const TOKEN_RE = /[A-Za-z_$][\w$]*|\d[\w.]*|[^\s\w]/g;
-
-/**
- * The raw tokens of a piece of source text, comments removed (and string
- * contents blanked) where the language's comment syntax is known.
- *
- * @param {string} text
- * @param {string|null} language  raw_blob.language id
- * @returns {string[]}
- */
-export function codeTokens(text, language) {
-  if (typeof text !== 'string' || text === '') return [];
-  const code = maskSource(text, language)?.code ?? text;
-  return code.match(TOKEN_RE) ?? [];
-}
-
-/**
- * Dice similarity of two token lists as a whole percent (0..100); two empty
- * lists are identical.
- *
- * @param {string[]} a
- * @param {string[]} b
- * @returns {number}
- */
-export function tokenSimilarity(a, b) {
-  if (a.length === 0 && b.length === 0) return 100;
-  const counts = new Map();
-  for (const t of a) counts.set(t, (counts.get(t) ?? 0) + 1);
-  let shared = 0;
-  for (const t of b) {
-    const n = counts.get(t) ?? 0;
-    if (n > 0) {
-      shared++;
-      counts.set(t, n - 1);
-    }
-  }
-  return Math.floor((200 * shared) / (a.length + b.length));
-}
-
-/**
- * Offsets at which each line of a text starts: line n (1-based) starts at
- * starts[n - 1]. A text with k newlines has k + 1 lines (the last may be
- * empty), matching text.split('\n').
- *
- * @param {string} text
- * @returns {number[]}
- */
-function lineStarts(text) {
-  const starts = [0];
-  for (let i = text.indexOf('\n'); i !== -1; i = text.indexOf('\n', i + 1)) starts.push(i + 1);
-  return starts;
-}
-
-/**
- * Lines start..end (1-based, inclusive) of a text, given its lineStarts;
- * the same string as text.split('\n').slice(start - 1, end).join('\n').
- */
-function sliceLinesAt(text, starts, start, end) {
-  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 1 || end < 1) {
-    // Not a real line range; keep the old split semantics exactly.
-    return text.split('\n').slice(start - 1, end).join('\n');
-  }
-  const n = starts.length;
-  if (start > n || end < start) return '';
-  const from = starts[start - 1];
-  const to = end >= n ? text.length : starts[end] - 1;
-  return text.slice(from, to);
-}
-
 // --- stat strip --------------------------------------------------------------------------
 
 /**
  * The Code Quality stat strip and the tab count pills (`counts`):
- *   - duplication: clusters, instances, duplicated lines (union of instance
- *     lines per file) of the total lines of programming-language files, and
- *     their share; pill = clusters;
+ *   - duplication: getDuplicationCoverage (duplicationQueries.js): groups and
+ *     instances of the current verified analysis, duplicated lines (verified
+ *     spans once per path) of the eligible files' lines and their share, with
+ *     availability, completeness and the percentage definition; pill = groups;
  *   - deadCode: findings by reason and those flagged possible dynamic use; pill = findings;
  *   - smells: findings by severity; pill = findings;
  *   - docsTodos: TODO / FIXME / HACK / XXX rows; pill = those rows;
@@ -135,40 +53,7 @@ function sliceLinesAt(text, starts, start, end) {
 export function getQualityStats(db, commitSha) {
   const available = hasMetrics(db, commitSha);
 
-  const dup = db
-    .prepare('SELECT COUNT(*) AS clusters, COALESCE(SUM(instance_count), 0) AS instances FROM metric_duplication_cluster WHERE commit_sha = ?')
-    .get(commitSha);
-  const ranges = new Map();
-  for (const r of db
-    .prepare('SELECT path, start_line, end_line FROM metric_duplication_instance WHERE commit_sha = ? ORDER BY path, start_line')
-    .all(commitSha)) {
-    let list = ranges.get(r.path);
-    if (!list) ranges.set(r.path, (list = []));
-    list.push([r.start_line, r.end_line]);
-  }
-  let duplicatedLines = 0;
-  for (const list of ranges.values()) {
-    let [s, e] = list[0];
-    for (const [s2, e2] of list.slice(1)) {
-      if (s2 <= e + 1) e = Math.max(e, e2);
-      else {
-        duplicatedLines += e - s + 1;
-        [s, e] = [s2, e2];
-      }
-    }
-    duplicatedLines += e - s + 1;
-  }
-  const placeholders = SOURCE_LANGUAGES.map(() => '?').join(', ');
-  const totalLines =
-    db
-      .prepare(
-        `SELECT COALESCE(SUM(b.line_count), 0) AS n
-         FROM metric_file m
-         JOIN raw_tree_entry e ON e.commit_sha = m.commit_sha AND e.path = m.path
-         JOIN raw_blob b ON b.blob_sha = e.blob_sha
-         WHERE m.commit_sha = ? AND b.is_generated = 0 AND m.language IN (${placeholders})`,
-      )
-      .get(commitSha, ...SOURCE_LANGUAGES).n ?? 0;
+  const duplication = getDuplicationCoverage(db, commitSha);
 
   const dead = db
     .prepare(
@@ -202,13 +87,6 @@ export function getQualityStats(db, commitSha) {
     )
     .get(commitSha);
 
-  const duplication = {
-    clusters: dup.clusters,
-    instances: dup.instances,
-    duplicatedLines,
-    totalLines,
-    share: totalLines > 0 ? duplicatedLines / totalLines : 0,
-  };
   const deadCode = {
     count: dead.count,
     unreferencedExports: dead.unreferenced_exports,
@@ -242,83 +120,6 @@ export function getQualityStats(db, commitSha) {
       tests: tests.count,
     },
   };
-}
-
-// --- duplication -------------------------------------------------------------------------
-
-/**
- * Duplication clusters, largest first (line_count × instance_count, then
- * line_count, then cluster id), each with its instances (path, lines) and the
- * query-time tokenCount / similarity / kind described in the header.
- *
- * @param {import('better-sqlite3').Database} db
- * @param {string} commitSha
- * @param {{limit?: number}} [options]  clusters returned (default DEFAULT_QUALITY_LIMIT)
- */
-export function getDuplication(db, commitSha, options = {}) {
-  const limit = clampLimit(options.limit);
-  const total = db.prepare('SELECT COUNT(*) AS n FROM metric_duplication_cluster WHERE commit_sha = ?').get(commitSha).n;
-  const clusterRows = db
-    .prepare(
-      `SELECT cluster_id, line_count, instance_count FROM metric_duplication_cluster
-       WHERE commit_sha = ?
-       ORDER BY line_count * instance_count DESC, line_count DESC, cluster_id
-       LIMIT ?`,
-    )
-    .all(commitSha, limit);
-  const instancesOf = db.prepare(
-    `SELECT i.path, i.start_line, i.end_line, e.blob_sha, b.language
-     FROM metric_duplication_instance i
-     LEFT JOIN raw_tree_entry e ON e.commit_sha = i.commit_sha AND e.path = i.path
-     LEFT JOIN raw_blob b ON b.blob_sha = e.blob_sha
-     WHERE i.commit_sha = ? AND i.cluster_id = ?
-     ORDER BY i.path, i.start_line`,
-  );
-  const contentOf = db.prepare('SELECT content FROM raw_blob_content WHERE blob_sha = ?');
-
-  // Per-call blob cache: each distinct blob's text and line starts, read once
-  // and dropped when this call returns (many instances share a few files).
-  const blobs = new Map();
-  const blobText = (blobSha) => {
-    if (blobSha == null) return null;
-    let entry = blobs.get(blobSha);
-    if (entry === undefined) {
-      const content = contentOf.get(blobSha)?.content ?? null;
-      entry = content == null ? null : { content, starts: lineStarts(content) };
-      blobs.set(blobSha, entry);
-    }
-    return entry;
-  };
-  const tokensOf = (r) => {
-    const blob = blobText(r.blob_sha);
-    return blob == null ? [] : codeTokens(sliceLinesAt(blob.content, blob.starts, r.start_line, r.end_line), r.language);
-  };
-
-  const clusters = clusterRows.map((cl) => {
-    const rows = instancesOf.all(commitSha, cl.cluster_id);
-    const tokens = rows.map(tokensOf);
-    const instances = rows.map((r, k) => ({
-      path: r.path,
-      startLine: r.start_line,
-      endLine: r.end_line,
-      lines: r.end_line - r.start_line + 1,
-      tokenCount: tokens[k].length,
-      similarity: null,
-    }));
-    // Candidate rows contain no ordered-token proof. Never infer verification
-    // from a query-time overlap score, even after a schema upgrade.
-    const similarity = null;
-    return {
-      clusterId: cl.cluster_id,
-      lineCount: cl.line_count,
-      instanceCount: cl.instance_count,
-      tokenCount: instances.length ? Math.max(...instances.map((i) => i.tokenCount)) : 0,
-      similarity,
-      kind: 'unavailable',
-      instances,
-    };
-  });
-  return { commitSha, available: hasMetrics(db, commitSha), total, clusters };
 }
 
 // --- dead code ---------------------------------------------------------------------------

@@ -110,6 +110,7 @@ describe('ipcChannels', () => {
   it('defines the epic 7 read-only Code Quality query channels (CQUAL-007)', () => {
     expect(IPC.QUALITY_STATS).toBe('quality:stats');
     expect(IPC.QUALITY_DUPLICATION).toBe('quality:duplication');
+    expect(IPC.QUALITY_DUPLICATION_EVIDENCE).toBe('quality:duplication-evidence');
     expect(IPC.QUALITY_DEAD_CODE).toBe('quality:dead-code');
     expect(IPC.QUALITY_SMELLS).toBe('quality:smells');
     expect(IPC.QUALITY_DOCS_TODOS).toBe('quality:docs-todos');

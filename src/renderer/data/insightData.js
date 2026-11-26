@@ -1394,10 +1394,18 @@ async function qualityCall(name, options) {
 export const fetchQualityStats = () => qualityCall('stats');
 
 /**
- * FR-043: duplication clusters with instances, line counts, token count and similarity %, or null.
+ * FR-043: verified duplication groups (stored match kind, shared tokens, spans, completeness,
+ * total / returned / capped and definitions), or null.
  * @param {{limit?: number}} [options]
  */
 export const fetchDuplication = (options) => qualityCall('duplication', options);
+
+/**
+ * DUPACC-005: one anchor/member pair of a duplication group from stored source at the
+ * analysed commit (bounded tokens and text), or null.
+ * @param {{clusterId: number, evidenceId?: number, maxTokens?: number, maxChars?: number}} request
+ */
+export const fetchDuplicationEvidence = (request) => qualityCall('duplicationEvidence', request);
 
 /**
  * FR-044: likely dead code (reason, symbol name / lines, possible dynamic use), or null.
