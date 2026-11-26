@@ -13,7 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { IPC, WORKER_MSG } from '../shared/ipcChannels.js';
 import { checkGit } from '../shared/git/checkGit.js';
-import { configureInsightDb, openInsightDb, removeRepoData } from '../shared/db/insightDb.js';
+import { configureInsightDb, openInsightDb } from '../shared/db/insightDb.js';
 import { openRecentsStore } from './repo/recentsStore.js';
 import { listDatabases, databaseStats } from './repo/databaseInventory.js';
 import { openSettingsStore } from './settings/settingsStore.js';
@@ -46,6 +46,7 @@ import { createReportBadgeHandlers } from './report/reportBadgesIpc.js';
 import { HELP_PANEL_DEFAULTS } from '../shared/help/helpPanel.js';
 import { createRepoOpener } from './repo/openRepo.js';
 import { createGuardedOpen } from './repo/openGuard.js';
+import { configureRepoForget, deleteRepoData, forgetRepo } from './repo/repoForget.js';
 import { createWorkerManager } from './pipeline/workerManager.js';
 import { getRepoInfo, getRunStatus, findLastCompletedRun } from './queries/repoQueries.js';
 import { getRunOrigin } from './queries/originQueries.js';
@@ -318,23 +319,13 @@ async function openRepo(folderPath) {
 
 ipcMain.handle(IPC.RECENTS_LIST, () => recents.list());
 
+// Welcome's ✕ is Forget repository (epic 37 FR-205): the data folder, the
+// recents entry and every per-repo setting. repoForget.js refuses while the
+// repo is being analysed and closes main's handles on its database first.
 ipcMain.handle(IPC.RECENTS_REMOVE, async (_e, repoId) => {
   requireString(repoId, 'repoId');
-  if (workerManager.isRunning(repoId)) {
-    return { ok: false, message: 'This repository is being analysed. Wait for the run to finish, then remove it.', recents: recents.list() };
-  }
-  // Close any handle main holds before deleting the folder (Windows won't
-  // delete an open database file).
-  if (session.repoId === repoId) closeSessionDb();
-  if (opener.current()?.repoId === repoId) opener.close();
-  try {
-    await recents.remove(repoId, (entry) => removeRepoData(entry.repoId));
-    // Its preferences go with it (epic 33 §7); reopening it seeds from the defaults again.
-    repoPreferences?.remove(repoId);
-    return { ok: true, recents: recents.list() };
-  } catch (err) {
-    return { ok: false, message: `Could not delete the repository data: ${err?.message ?? err}`, recents: recents.list() };
-  }
+  const result = await forgetRepo(repoId);
+  return result.ok ? { ok: true, recents: recents.list() } : { ok: false, message: result.message, recents: recents.list() };
 });
 
 // --- Settings → Databases: the read-only inventory (epic 37, DBTAB-001) ----------
@@ -365,6 +356,10 @@ ipcMain.handle(IPC.DATABASES_STATS, async (_e, repoId) => {
     return { ok: false, message: `Could not read the database: ${err?.message ?? err}` };
   }
 });
+
+// Settings → Databases row actions (epic 37 FR-205, NFR-071).
+ipcMain.handle(IPC.DATABASES_DELETE_DATA, (_e, repoId) => deleteRepoData(requireString(repoId, 'repoId')));
+ipcMain.handle(IPC.DATABASES_FORGET, (_e, repoId) => forgetRepo(requireString(repoId, 'repoId')));
 
 // --- Indexing: run status, events, refresh -------------------------------------
 
@@ -1575,6 +1570,26 @@ app.whenReady().then(async () => {
     },
   });
   guardedOpen = createGuardedOpen({ workerManager, open: (folderPath) => opener.open(folderPath) });
+  // Every repo-data delete (Welcome's ✕, Settings → Databases) goes through
+  // repoForget.js (epic 37 FR-205): the worker check, closing main's handles,
+  // the confined folder delete and every per-repo store's remove(repoId).
+  configureRepoForget({
+    userDataPath,
+    recents,
+    stores: {
+      exclusions,
+      ownershipRisks,
+      entryPoints,
+      analysisStages,
+      repoPreferences,
+      egressAllowlist,
+      securitySuppressions,
+      reportSettings,
+    },
+    isRunning: (repoId) => workerManager.isRunning(repoId),
+    session: { repoId: () => session.repoId, close: closeSessionDb },
+    opener,
+  });
   // On window focus, compare HEAD with the open commit (a pull or branch
   // switch outside the app) and tell every window; with "Auto re-analyse on
   // branch switch" on for the repo whose HEAD moved (its own value, epic 33

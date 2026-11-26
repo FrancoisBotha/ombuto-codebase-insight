@@ -7,7 +7,12 @@
 //   REPO_OPEN_DIALOG  → native folder dialog, then opens the pick        (FR-001)
 //   REPO_OPEN_PATH    (path) → opens a dropped or recent folder          (FR-001, FR-003)
 //   RECENTS_LIST      → recent repositories                               (FR-003)
-//   RECENTS_REMOVE    (repoId) → removes the entry and its insight.db folder
+//   RECENTS_REMOVE    (repoId) → Forget repository (epic 37, src/main/repo/repoForget.js): the
+//                     entry, its data folder and every per-repo setting → { ok, message?, recents }
+//   DATABASES_DELETE_DATA (repoId) → deletes <userData>/repos/<repoId> only; recents and settings
+//                     stay (epic 37 FR-205, DBTAB-002) → { ok, reason?, message? }
+//   DATABASES_FORGET  (repoId) → Forget repository: the data folder, the recents entry and every
+//                     per-repo setting, also for an orphan id (epic 37 FR-205) → { ok, reason?, message? }
 //   RUN_STATUS        → the current repo's latest pipeline run with stages (FR-006)
 //   RUN_ORIGIN        → the open commit's run stage_switches, origin commit dates and, while Embed
 //                       code was off, the index coverage, for the screens' origin notes (epic 32,
@@ -748,6 +753,8 @@ export const IPC = Object.freeze({
   RECENTS_REMOVE: 'recents:remove',
   DATABASES_LIST: 'databases:list',
   DATABASES_STATS: 'databases:stats',
+  DATABASES_DELETE_DATA: 'databases:delete-data',
+  DATABASES_FORGET: 'databases:forget',
   RUN_STATUS: 'pipeline:status',
   RUN_ORIGIN: 'pipeline:origin',
   RUN_RAILS_APPS: 'pipeline:rails-apps',

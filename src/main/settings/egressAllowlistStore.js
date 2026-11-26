@@ -55,7 +55,20 @@ export function createEgressAllowlistStore({ store } = {}) {
     store.set(KEY, all);
     return entries.map(e => ({ ...e }));
   };
-  return { get, add: (repoId, entry) => change(repoId, entry, false), remove: (repoId, entry) => change(repoId, entry, true) };
+  // remove(repoId, entry) removes one entry; remove(repoId) alone deletes the
+  // repo's whole list (Forget repository, epic 37).
+  const removeAll = repoId => {
+    const all = read();
+    if (!Object.hasOwn(all, repoId)) return [];
+    delete all[repoId];
+    store.set(KEY, all);
+    return [];
+  };
+  return {
+    get,
+    add: (repoId, entry) => change(repoId, entry, false),
+    remove: (repoId, ...entry) => (entry.length === 0 ? removeAll(repoId) : change(repoId, entry[0], true)),
+  };
 }
 
 export async function openEgressAllowlistStore({ cwd, name = 'egress-allowlist' } = {}) {

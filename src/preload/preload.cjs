@@ -33,6 +33,8 @@ const IPC = {
   RECENTS_REMOVE: 'recents:remove',
   DATABASES_LIST: 'databases:list',
   DATABASES_STATS: 'databases:stats',
+  DATABASES_DELETE_DATA: 'databases:delete-data',
+  DATABASES_FORGET: 'databases:forget',
   RUN_STATUS: 'pipeline:status',
   RUN_ORIGIN: 'pipeline:origin',
   RUN_RAILS_APPS: 'pipeline:rails-apps',
@@ -369,7 +371,7 @@ const IPC = {
  *   score: (repoId?: string) => Promise<HealthScore|null>,
  * }} repo
  * @property {{ list: () => Promise<RecentEntry[]>, remove: (repoId: string) => Promise<{ ok: boolean, message?: string, recents: RecentEntry[] }> }} recents
- * @property {{ list: (options?: { withStats?: boolean }) => Promise<object>, stats: (repoId: string) => Promise<object> }} databases
+ * @property {{ list: (options?: { withStats?: boolean }) => Promise<object>, stats: (repoId: string) => Promise<object>, deleteData: (repoId: string) => Promise<{ ok: boolean, reason?: string, message?: string }>, forget: (repoId: string) => Promise<{ ok: boolean, reason?: string, message?: string }> }} databases
  * @property {{ status: () => Promise<RunStatus|null>, origin: () => Promise<object|null>, railsApps: () => Promise<object[]|null>, onEvent: (cb: (event: RunEvent) => void) => () => void }} run
  * @property {{
  *   summary: (options?: { largestLimit?: number, folderDepth?: number, folderLimit?: number }) => Promise<object|null>,
@@ -692,11 +694,14 @@ const api = {
     list: () => ipcRenderer.invoke(IPC.RECENTS_LIST),
     remove: (repoId) => ipcRenderer.invoke(IPC.RECENTS_REMOVE, repoId),
   },
-  // Settings → Databases (epic 37 DBTAB-001): the read-only inventory of <userData>/repos.
-  // list() returns folders and sizes at once; stats(repoId) fills one row's statistics.
+  // Settings → Databases (epic 37): list() returns folders and sizes at once and
+  // stats(repoId) fills one row's statistics (DBTAB-001, read-only). Delete data
+  // keeps the repo in recents with its settings; Forget also removes those (FR-205).
   databases: {
     list: (options) => ipcRenderer.invoke(IPC.DATABASES_LIST, options && typeof options === 'object' ? { withStats: options.withStats === true } : {}),
     stats: (repoId) => ipcRenderer.invoke(IPC.DATABASES_STATS, repoId),
+    deleteData: (repoId) => ipcRenderer.invoke(IPC.DATABASES_DELETE_DATA, repoId),
+    forget: (repoId) => ipcRenderer.invoke(IPC.DATABASES_FORGET, repoId),
   },
   run: {
     status: () => ipcRenderer.invoke(IPC.RUN_STATUS),

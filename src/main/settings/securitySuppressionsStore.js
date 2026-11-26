@@ -49,6 +49,13 @@ export function createSecuritySuppressionsStore({ store } = {}) {
     return list.map((r) => ({ ...r }));
   };
 
+  const clear = (repoId) => {
+    const all = readAll();
+    if (!Object.hasOwn(all, repoId)) return;
+    delete all[repoId];
+    store.set(KEY, all);
+  };
+
   return {
     /** The repo's normalised rules; [] when unset or corrupt. */
     get,
@@ -68,8 +75,17 @@ export function createSecuritySuppressionsStore({ store } = {}) {
       return write(repoId, [...list, r.value]);
     },
 
-    /** Removes `rule` (a no-op when it is not stored) and returns the stored list. */
-    remove(repoId, rule) {
+    /**
+     * Removes `rule` (a no-op when it is not stored) and returns the stored
+     * list. With no `rule` argument at all, deletes the repo's whole entry
+     * (Forget repository, epic 37) and returns [].
+     */
+    remove(repoId, ...args) {
+      if (args.length === 0) {
+        clear(repoId);
+        return [];
+      }
+      const [rule] = args;
       requireRepo(repoId, 'remove');
       const list = get(repoId);
       const next = list.filter((x) => !sameSuppressionRule(x, rule));
@@ -77,12 +93,7 @@ export function createSecuritySuppressionsStore({ store } = {}) {
     },
 
     /** Deletes the repo's entry (no-op when there is none). */
-    clear(repoId) {
-      const all = readAll();
-      if (!Object.hasOwn(all, repoId)) return;
-      delete all[repoId];
-      store.set(KEY, all);
-    },
+    clear,
   };
 }
 

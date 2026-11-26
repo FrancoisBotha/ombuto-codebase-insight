@@ -458,10 +458,13 @@ describe('repo preferences channels, preload bridge and main wiring', () => {
     expect(migrateAt).toBeGreaterThan(openAt);
     expect(openerAt).toBeGreaterThan(migrateAt);
     expect(ready.slice(openerAt)).toMatch(/seedPreferences:\s*\(repoId\)\s*=>\s*repoPreferences\.seed\(repoId\)/);
-    // RECENTS_REMOVE (repoStore.remove) drops the repo's preferences once the entry is gone.
+    // RECENTS_REMOVE (repoStore.remove) is Forget repository (DBTAB-002): forgetRepo
+    // drops the repo's preferences with every other per-repo store
+    // (behaviour covered in tests/unit/main/repoForget.test.js).
     const start = main.indexOf('ipcMain.handle(IPC.RECENTS_REMOVE');
     const remove = main.slice(start, main.indexOf('\n});', start));
-    expect(remove).toMatch(/await recents\.remove\([\s\S]*repoPreferences\??\.remove\(repoId\)/);
+    expect(remove).toMatch(/await forgetRepo\(repoId\)/);
+    expect(ready).toMatch(/configureRepoForget\(\{[\s\S]*stores:\s*\{[\s\S]*repoPreferences,[\s\S]*\}/);
   });
 });
 
