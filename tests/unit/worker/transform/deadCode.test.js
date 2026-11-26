@@ -156,6 +156,68 @@ describe('detectDeadCode: unreferenced_export', () => {
   });
 });
 
+describe('detectDeadCode: same-file use (DEADC-004)', () => {
+  it('does not report an export its own file uses; an export named only at its declaration is reported', () => {
+    const files = [
+      file('src/util.js', 'export function helper(x) {\n  return x + 1;\n}\nexport function run(x) {\n  return helper(x) * 2;\n}\nexport function lonely() {}\n'),
+      file('src/c.js', "import { run } from './util';\nrun(1);\n"),
+    ];
+    const symbols = [sym('src/util.js', 'helper'), sym('src/util.js', 'run'), sym('src/util.js', 'lonely')];
+    const out = byReason(detect({ files, symbols, resolutions: [res('src/c.js', 'src/util.js', ['run'])] }), 'unreferenced_export');
+    expect(names(out, symbols)).toEqual(['lonely']);
+  });
+
+  it('counts the same-file use on code only: comments and strings do not count', () => {
+    const files = [file('src/a.js', "export function a() {}\n// a() is called somewhere\nconst s = 'a';\n")];
+    const symbols = [sym('src/a.js', 'a')];
+    expect(names(byReason(detect({ files, symbols }), 'unreferenced_export'), symbols)).toEqual(['a']);
+  });
+
+  it('does not count export lists, export default, module.exports and exports.x assignments as uses', () => {
+    const files = [
+      file(
+        'src/m.js',
+        [
+          'export function a() {}',
+          'export function b() {}',
+          'export const c = 1;',
+          'export function d() {}',
+          'export function e() {}',
+          'export function f() {}',
+          'export function g() {}',
+          'export { a, b as bee };',
+          'export default c;',
+          'module.exports = { d, eff: f };',
+          'exports.e = e;',
+          'module.exports.g = g;',
+          '',
+        ].join('\n'),
+      ),
+    ];
+    const symbols = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((n) => sym('src/m.js', n, { kind: n === 'c' ? 'variable' : 'function' }));
+    expect(names(byReason(detect({ files, symbols }), 'unreferenced_export'), symbols)).toEqual(['a', 'b', 'c', 'd', 'e', 'f', 'g']);
+  });
+
+  it('still counts a real use inside a module.exports object', () => {
+    const files = [file('src/m.js', 'export function wrap(x) {\n  return x;\n}\nmodule.exports = { run: () => wrap(1) };\n')];
+    const symbols = [sym('src/m.js', 'wrap')];
+    expect(byReason(detect({ files, symbols }), 'unreferenced_export')).toEqual([]);
+  });
+
+  it('does not count Python __all__ entries as uses, but does count a call', () => {
+    const files = [file('lib/p.py', "__all__ = ['f', g.__name__]\n\ndef f():\n    return 1\n\ndef g():\n    return 2\n\ndef h():\n    return k()\n\ndef k():\n    return 3\n")];
+    const symbols = ['f', 'g', 'h', 'k'].map((n) => sym('lib/p.py', n));
+    expect(names(byReason(detect({ files, symbols }), 'unreferenced_export'), symbols)).toEqual(['f', 'g', 'h']);
+  });
+
+  it('does not count another declaration of the same name (a Java constructor) as a use', () => {
+    const files = [file('pkg/Foo.java', 'package pkg;\n\npublic class Foo {\n  public Foo() {}\n}\n')];
+    const foo = sym('pkg/Foo.java', 'Foo', { kind: 'class' });
+    const symbols = [foo, sym('pkg/Foo.java', 'Foo', { kind: 'method', parentId: foo.id, qualifiedName: 'Foo.Foo' })];
+    expect(names(byReason(detect({ files, symbols }), 'unreferenced_export'), symbols)).toEqual(['Foo']);
+  });
+});
+
 describe('detectDeadCode: unimported_file', () => {
   it('records source files with no inbound import edge, with a NULL symbol and flag 0', () => {
     const files = [file('src/a.js', 'export const a = 1;\n'), file('src/orphan.js', 'export const o = 1;\n'), file('src/c.js', "import { a } from './a';\n")];

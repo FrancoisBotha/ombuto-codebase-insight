@@ -16,7 +16,13 @@
 //                        its own importers down. Go, Java and C# files share a
 //                        package / namespace with their folder siblings, so
 //                        siblings count as importers too. A default import is
-//                        matched to the declared default export.
+//                        matched to the declared default export. An export
+//                        its own file uses is not reported (DEADC-004): its
+//                        name must occur in the file's code view only as its
+//                        declaration(s). Mentions that only publish the name
+//                        (`export { a, b as c }`, `export default a`,
+//                        `module.exports = { a }`, `exports.a = a`, Python
+//                        `__all__`) are not uses; see exportMentionCounts.
 //   unimported_file      a source file (a language with an import resolver)
 //                        with no inbound import edge, unless it is a test file
 //                        (fileMetrics.isTestPath), an entry point or a config
@@ -456,6 +462,101 @@ function rubyVisibilityMentions(code) {
   return counts;
 }
 
+// --- Same-file use (DEADC-004) ------------------------------------------------------------
+
+const JS_KEYWORDS = new Set(['as', 'type', 'default', 'typeof', 'from']);
+const BARE_IDENTIFIER = /^(?:\.\.\.)?\s*([A-Za-z_$][\w$]*)$/;
+const KEY_VALUE_ENTRY = /^([A-Za-z_$][\w$]*)\s*:\s*([A-Za-z_$][\w$]*)$/;
+const KEY_ENTRY = /^([A-Za-z_$][\w$]*)\s*:/;
+
+/** The text between the bracket at `open` and its match, or null when unbalanced. */
+function bracketBody(code, open) {
+  const pairs = { '{': '}', '[': ']', '(': ')' };
+  const stack = [];
+  for (let i = open; i < code.length; i++) {
+    const c = code[i];
+    if (pairs[c]) stack.push(pairs[c]);
+    else if (c === stack[stack.length - 1]) {
+      stack.pop();
+      if (stack.length === 0) return code.slice(open + 1, i);
+    }
+  }
+  return null;
+}
+
+/** `body` split at its top-level commas. */
+function topLevelEntries(body) {
+  const out = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < body.length; i++) {
+    const c = body[i];
+    if (c === '{' || c === '[' || c === '(') depth++;
+    else if (c === '}' || c === ']' || c === ')') depth--;
+    else if (c === ',' && depth === 0) {
+      out.push(body.slice(start, i).trim());
+      start = i + 1;
+    }
+  }
+  out.push(body.slice(start).trim());
+  return out.filter(Boolean);
+}
+
+/**
+ * Identifier occurrences in a file's code view that only publish a name and so
+ * are not uses of it: JS / TS `export { a, b as c }` lists, `export default a`,
+ * `module.exports = a`, the plain `name` / `key: name` entries of
+ * `module.exports = { … }` (and the keys of other entries; their values are
+ * code), `exports.a = a` / `module.exports.a = a`, and Python `__all__`.
+ *
+ * @param {string} code  the masked code view
+ * @param {string|null} language
+ * @returns {Map<string, number>}
+ */
+export function exportMentionCounts(code, language) {
+  const counts = new Map();
+  const add = (name) => {
+    if (name && !JS_KEYWORDS.has(name)) counts.set(name, (counts.get(name) ?? 0) + 1);
+  };
+  const addAll = (text) => {
+    for (const m of text.matchAll(IDENTIFIER)) add(m[0]);
+  };
+  if (JS_FAMILY.has(language)) {
+    for (const m of code.matchAll(/\bexport\s+(?:type\s+)?\{([^}]*)\}/g)) addAll(m[1]);
+    for (const m of code.matchAll(/\bexport\s+default\s+([A-Za-z_$][\w$]*)\s*(?=;|$)/gm)) {
+      if (!['function', 'class', 'async', 'new', 'await', 'void', 'typeof'].includes(m[1])) add(m[1]);
+    }
+    for (const m of code.matchAll(/\b(?:module\s*\.\s*)?exports\s*\.\s*([A-Za-z_$][\w$]*)\s*=(?!=)\s*(?:([A-Za-z_$][\w$]*)\s*(?=[;\n]|$))?/gm)) {
+      add(m[1]);
+      add(m[2]);
+    }
+    for (const m of code.matchAll(/\bmodule\s*\.\s*exports\s*=(?!=)\s*/g)) {
+      const at = m.index + m[0].length;
+      if (code[at] !== '{') {
+        const id = /^([A-Za-z_$][\w$]*)\s*(?=;|$)/m.exec(code.slice(at));
+        if (id) add(id[1]);
+        continue;
+      }
+      const body = bracketBody(code, at);
+      if (body === null) continue;
+      for (const entry of topLevelEntries(body)) {
+        let e;
+        if ((e = BARE_IDENTIFIER.exec(entry))) add(e[1]);
+        else if ((e = KEY_VALUE_ENTRY.exec(entry))) {
+          add(e[1]);
+          add(e[2]);
+        } else if ((e = KEY_ENTRY.exec(entry))) add(e[1]);
+      }
+    }
+  } else if (language === 'python') {
+    for (const m of code.matchAll(/^__all__\s*(?:\+?=\s*|\.\s*extend\s*\(\s*)(?=[[(])/gm)) {
+      const body = bracketBody(code, m.index + m[0].length);
+      if (body !== null) addAll(body);
+    }
+  }
+  return counts;
+}
+
 // --- Detection ----------------------------------------------------------------------------
 
 /**
@@ -519,6 +620,19 @@ export function detectDeadCode({
       identifierCache.set(path, counts);
     }
     return identifierCache.get(path);
+  };
+  // Same-file use (DEADC-004): the name occurs in the file's code view more often
+  // than the file declares it (every raw_symbol of that name, so a Java / C#
+  // constructor is not a use of its class) plus the mentions that only publish it.
+  const mentionCache = new Map(); // path → { mentions: Map<name, count>, declared: Map<name, count> }
+  const usedInOwnFile = (f, name) => {
+    if (!mentionCache.has(f.path)) {
+      const declared = new Map();
+      for (const s of symbolsByPath.get(f.path) ?? []) declared.set(s.name, (declared.get(s.name) ?? 0) + 1);
+      mentionCache.set(f.path, { mentions: exportMentionCounts(codeOf(f.path), f.language), declared });
+    }
+    const { mentions, declared } = mentionCache.get(f.path);
+    return (identifiersOf(f.path).get(name) ?? 0) - (mentions.get(name) ?? 0) > Math.max(1, declared.get(name) ?? 0);
   };
   const skipFile = (f) =>
     Boolean(f.isGenerated) || isGeneratedPath(f.path) || DECLARATION_FILE.test(f.path) || (typeof f.content === 'string' && hasGeneratedHeader(f.content));
@@ -703,6 +817,7 @@ export function detectDeadCode({
         for (const s of exports) {
           const reachedBy = [...(namedImporters.get(s.name) ?? []), ...searchIn.filter((p) => identifiersOf(p).has(s.name))];
           if (reachedBy.length === 0) {
+            if (usedInOwnFile(f, s.name)) continue;
             findings.push({ path: f.path, symbolId: s.id, reason: 'unreferenced_export', possibleDynamicUse: flag });
           } else if (!testOnlyFile && reachedBy.every(isTestPath) && (identifiersOf(f.path).get(s.name) ?? 0) <= 1) {
             findings.push({ path: f.path, symbolId: s.id, reason: 'test_only_use', possibleDynamicUse: flag });

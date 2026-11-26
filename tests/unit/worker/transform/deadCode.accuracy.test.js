@@ -182,8 +182,7 @@ describe('dead-code accuracy corpus (epic 39 §3) through Extract files and Tran
 
   // --- False-positive classes: the expected set once the owning ticket lands. ---
 
-  // Today: same_file/util.js unreferenced_export helper.
-  it.fails('same-file export: an export used in its own file is not reported (DEADC-004)', () => {
+  it('same-file export: an export used in its own file is not reported (DEADC-004)', () => {
     expect(findingsIn('same_file')).toEqual([]);
   });
 
