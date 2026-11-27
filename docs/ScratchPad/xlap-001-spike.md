@@ -2,6 +2,8 @@
 
 Phase 0 of `xlang-antipatterns-plan.md`. Measured 2026-11-26 on Node 24, Windows 11. Backlog ticket: XLAP-001 (epic 41, `docs/Epics/epic_41_CROSS_LANGUAGE_ANTI_PATTERNS.md`). It touches no `src/` code.
 
+Re-checked 2026-11-27 on this repository (one run): 640 files, 134,335 lines, 833 handlers, 230 candidates, **0 shown**, adapter + rule **3.4 %** of `parseSource`. This matches the table below.
+
 Code: `scripts/spikes/xlap-001/` (`adapters.mjs`, `rule.mjs`, `scan.mjs`). Test: `tests/unit/spikes/xlap001.test.js`, which passes with fixtures in `tests/fixtures/antipatterns/swallowed-exception/`.
 
 ## Summary
