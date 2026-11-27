@@ -1,0 +1,19 @@
+{
+  "$schema": "../model.schema.json",
+  "family": "js",
+  "version": 1,
+  "languages": ["javascript", "typescript", "tsx"],
+  "ormQueries": [],
+  "asyncApis": [],
+  "blockingCalls": [],
+  "collectionMutators": [],
+  "copyIdioms": [],
+  "intentSignals": {
+    "comments": [],
+    "intentNames": [],
+    "valueErrorTypes": [],
+    "cleanupCalls": [],
+    "noSideEffects": [],
+    "fireAndForget": []
+  }
+}

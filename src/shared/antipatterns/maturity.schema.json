@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ombuto.dev/insight/antipatterns/maturity.schema.json",
+  "title": "Insight anti-pattern maturity per rule × language",
+  "description": "Epic 41 §3.3 / FR-208. `audit`: never shown to users; `warning`: shown, not scored; `default`: shown and scored. A rule × language with no entry is `audit`. Edited only by graduation tickets, through the §3.5 gates.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "entries"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "version": {
+      "description": "Bumped on any change; part of the extractor version.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "entries": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/entry" }
+    }
+  },
+  "$defs": {
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rule", "language", "maturity"],
+      "properties": {
+        "rule": { "description": "A rule id from rules/<theme>.json.", "type": "string", "minLength": 3 },
+        "language": { "description": "A raw_blob.language id covered by a library model.", "type": "string", "pattern": "^[a-z_]+$" },
+        "maturity": { "type": "string", "enum": ["audit", "warning", "default"] },
+        "notes": { "description": "The graduation ticket and report that decided it.", "type": "string" }
+      }
+    }
+  }
+}

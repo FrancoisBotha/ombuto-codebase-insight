@@ -1,0 +1,19 @@
+{
+  "$schema": "../model.schema.json",
+  "family": "python",
+  "version": 1,
+  "languages": ["python"],
+  "ormQueries": [],
+  "asyncApis": [],
+  "blockingCalls": [],
+  "collectionMutators": [],
+  "copyIdioms": [],
+  "intentSignals": {
+    "comments": [],
+    "intentNames": [],
+    "valueErrorTypes": [],
+    "cleanupCalls": [],
+    "noSideEffects": [],
+    "fireAndForget": []
+  }
+}

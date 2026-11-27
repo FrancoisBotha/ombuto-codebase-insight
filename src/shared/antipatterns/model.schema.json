@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ombuto.dev/insight/antipatterns/model.schema.json",
+  "title": "Insight anti-pattern library model (one file per language family)",
+  "description": "Epic 41 §3.3. What rules know about a language family's libraries: ORM query calls per framework, async APIs, blocking calls, collection mutators and copy idioms, and intent signals. Entries are callee or name texts; `*` is a wildcard (`fs.*Sync`). Rules reference these lists by name (catalogue.schema.json modelRef).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["family", "version", "languages", "ormQueries", "asyncApis", "blockingCalls", "collectionMutators", "copyIdioms", "intentSignals"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "family": {
+      "description": "The family id; the file is named after it.",
+      "type": "string",
+      "pattern": "^[a-z]+$"
+    },
+    "version": {
+      "description": "Bumped on any model change; part of the extractor version.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "languages": {
+      "description": "raw_blob.language ids this model applies to.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[a-z_]+$" }
+    },
+    "ormQueries": {
+      "description": "Calls that run a database query, per ORM framework.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/ormFramework" }
+    },
+    "asyncApis": { "description": "Library calls that return a promise / awaitable.", "$ref": "#/$defs/names" },
+    "blockingCalls": { "description": "Calls that block the event loop or worker.", "$ref": "#/$defs/names" },
+    "collectionMutators": { "description": "Methods / statements that change a collection in place.", "$ref": "#/$defs/names" },
+    "copyIdioms": { "description": "Expressions that iterate a copy of a collection.", "$ref": "#/$defs/names" },
+    "intentSignals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["comments", "intentNames", "valueErrorTypes", "cleanupCalls", "noSideEffects", "fireAndForget"],
+      "properties": {
+        "comments": { "description": "Comment texts that say a pattern is deliberate.", "$ref": "#/$defs/names" },
+        "intentNames": { "description": "Names that say a pattern is deliberate (`ignored`, `_`).", "$ref": "#/$defs/names" },
+        "valueErrorTypes": { "description": "Exception types that signal a bad value, not a failure.", "$ref": "#/$defs/names" },
+        "cleanupCalls": { "description": "Calls that release or close something.", "$ref": "#/$defs/names" },
+        "noSideEffects": { "description": "Calls known to have no side effect.", "$ref": "#/$defs/names" },
+        "fireAndForget": { "description": "Markers that a call is meant to run detached.", "$ref": "#/$defs/names" }
+      }
+    }
+  },
+  "$defs": {
+    "names": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "ormFramework": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["framework", "calls"],
+      "properties": {
+        "framework": { "type": "string", "minLength": 1 },
+        "calls": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } }
+      }
+    }
+  }
+}

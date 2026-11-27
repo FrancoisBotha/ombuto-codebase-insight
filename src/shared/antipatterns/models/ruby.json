@@ -1,0 +1,19 @@
+{
+  "$schema": "../model.schema.json",
+  "family": "ruby",
+  "version": 1,
+  "languages": ["ruby"],
+  "ormQueries": [],
+  "asyncApis": [],
+  "blockingCalls": [],
+  "collectionMutators": [],
+  "copyIdioms": [],
+  "intentSignals": {
+    "comments": [],
+    "intentNames": [],
+    "valueErrorTypes": [],
+    "cleanupCalls": [],
+    "noSideEffects": [],
+    "fireAndForget": []
+  }
+}

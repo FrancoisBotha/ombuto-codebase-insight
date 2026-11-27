@@ -1,0 +1,158 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ombuto.dev/insight/antipatterns/catalogue.schema.json",
+  "title": "Insight anti-pattern rule catalogue (one file per theme)",
+  "description": "Epic 41 §3.3. A rule is defined once over a language-neutral concept (§3.2): `where` predicates must all hold, any `unless` excuse silences it, and anything the adapter could not resolve silences it too (uncertainty means silence). Predicates may reference the per-family library models (model.schema.json). Whether a rule is shown is decided per rule × language in maturity.json, never here. Rule text is written in our own words; each rule records where its idea came from and that source's licence (as in epic 29).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["theme", "version", "rules"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "theme": { "$ref": "#/$defs/theme" },
+    "version": {
+      "description": "Bumped on any rule change; part of the extractor version.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "rules": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/rule" }
+    }
+  },
+  "$defs": {
+    "theme": {
+      "description": "The rule file's theme; the file is named after it.",
+      "type": "string",
+      "enum": ["async", "performance", "logic", "collections", "error-handling"]
+    },
+    "conceptKind": {
+      "type": "string",
+      "enum": ["Function", "Handler", "Call", "Loop", "Branch", "Assign", "Compare"]
+    },
+    "rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "theme", "category", "severity", "concept", "where", "unless", "needs", "message", "fix", "replacesSmells", "source", "licence"],
+      "properties": {
+        "id": {
+          "description": "`<theme>/<name>`, for example `async/floating-promise`.",
+          "type": "string",
+          "pattern": "^[a-z]+(?:-[a-z]+)*/[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        "theme": { "$ref": "#/$defs/theme" },
+        "category": { "type": "string", "enum": ["correctness", "reliability", "performance"] },
+        "severity": { "type": "string", "enum": ["warning", "error"] },
+        "concept": {
+          "description": "The concept kind whose records the rule is matched against.",
+          "$ref": "#/$defs/conceptKind"
+        },
+        "where": {
+          "description": "Every predicate must hold.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/predicate" }
+        },
+        "unless": {
+          "description": "Excuses: the rule is silent when any of these holds (or cannot be decided).",
+          "type": "array",
+          "items": { "$ref": "#/$defs/predicate" }
+        },
+        "needs": {
+          "description": "`resolved`: the record's callee must be resolved (imports, raw_call, Rails model constants). `name`: a name-only callee is enough; an unresolved one still silences the rule.",
+          "type": "string",
+          "enum": ["resolved", "name"]
+        },
+        "message": { "description": "States the consequence, in plain words.", "type": "string", "minLength": 10 },
+        "fix": { "description": "What to do instead.", "type": "string", "minLength": 10 },
+        "replacesSmells": {
+          "description": "Epic 7 smell rule ids (src/worker/transform/smells.js) this rule replaces once it graduates.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "source": { "description": "Where the idea came from (tool and check, or `original`).", "type": "string", "minLength": 3 },
+        "licence": { "description": "Licence of the source the idea came from.", "type": "string", "enum": ["Apache-2.0", "MIT", "MPL-2.0", "original"] },
+        "notes": { "type": "string" }
+      }
+    },
+    "predicate": {
+      "oneOf": [
+        { "$ref": "#/$defs/fieldPredicate" },
+        { "$ref": "#/$defs/allPredicate" },
+        { "$ref": "#/$defs/anyPredicate" },
+        { "$ref": "#/$defs/notPredicate" },
+        { "$ref": "#/$defs/withinPredicate" }
+      ]
+    },
+    "fieldPredicate": {
+      "description": "A test on one field of the record (a dotted path; the first part must be a field of the concept). `eq`/`ne`: equal to `value`. `in`/`notIn`: one of the `value` list. `matches`: the text matches the `value` regular expression. `exists`/`missing`: the field has a non-null value or not. `inModel`/`notInModel`: the value (or any item of a list) matches an entry of the library model list named by `model` (`*` is a wildcard in model entries). `eqField`/`neField`: equal to the field named by `other`.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["field", "op"],
+      "properties": {
+        "field": { "$ref": "#/$defs/fieldPath" },
+        "op": {
+          "type": "string",
+          "enum": ["eq", "ne", "in", "notIn", "matches", "exists", "missing", "inModel", "notInModel", "eqField", "neField"]
+        },
+        "value": { "description": "For eq, ne, in, notIn and matches." },
+        "model": { "$ref": "#/$defs/modelRef" },
+        "other": { "$ref": "#/$defs/fieldPath" }
+      }
+    },
+    "fieldPath": {
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z0-9_]+)*$"
+    },
+    "modelRef": {
+      "description": "A list in the record's language family model (models/<family>.json). `ormQueries` is every framework's query calls.",
+      "type": "string",
+      "enum": [
+        "ormQueries",
+        "asyncApis",
+        "blockingCalls",
+        "collectionMutators",
+        "copyIdioms",
+        "intentSignals.comments",
+        "intentSignals.intentNames",
+        "intentSignals.valueErrorTypes",
+        "intentSignals.cleanupCalls",
+        "intentSignals.noSideEffects",
+        "intentSignals.fireAndForget"
+      ]
+    },
+    "allPredicate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["all"],
+      "properties": {
+        "all": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/predicate" } }
+      }
+    },
+    "anyPredicate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["any"],
+      "properties": {
+        "any": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/predicate" } }
+      }
+    },
+    "notPredicate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["not"],
+      "properties": {
+        "not": { "$ref": "#/$defs/predicate" }
+      }
+    },
+    "withinPredicate": {
+      "description": "The record sits inside a record of this concept kind (as reported by the engine) for which every `where` predicate holds.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["within"],
+      "properties": {
+        "within": { "$ref": "#/$defs/conceptKind" },
+        "where": { "type": "array", "items": { "$ref": "#/$defs/predicate" } }
+      }
+    }
+  }
+}

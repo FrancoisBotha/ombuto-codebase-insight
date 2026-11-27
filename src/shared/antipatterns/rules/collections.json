@@ -1,0 +1,6 @@
+{
+  "$schema": "../catalogue.schema.json",
+  "theme": "collections",
+  "version": 1,
+  "rules": []
+}

@@ -1,0 +1,6 @@
+{
+  "$schema": "../catalogue.schema.json",
+  "theme": "async",
+  "version": 1,
+  "rules": []
+}

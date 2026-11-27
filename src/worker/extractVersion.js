@@ -2,7 +2,8 @@
 //
 // What is stored is EXTRACTOR_VERSION: EXTRACT_VERSION plus the security rule
 // and egress catalogue versions (SECF-003, EGRS-001), e.g.
-// `22+security:javascript@1+python@1:3f9c0a1b2c3d`. Extract files writes
+// `22+security:javascript@1+python@1:3f9c0a1b2c3d`, and (XLAP-005) the
+// anti-pattern rule, model and maturity versions. Extract files writes
 // raw_security_match from the catalogue, so any rule change (even one nobody
 // gave a new `version`) changes the stored value and re-matches every blob.
 //
@@ -64,6 +65,7 @@
 //      `__main__` caller) in raw_entry_point (RAILS-007).
 import { loadCatalogues } from '../shared/security/catalogue.js';
 import { loadCatalogues as loadEgressCatalogues } from '../shared/egress/catalogue.js';
+import { loadAntipatternCatalogue } from '../shared/antipatterns/catalogue.js';
 
 /** Version of what the extract stages write. Bump to force a full re-parse. */
 // 26 = blob-keyed destination literals (EGRS-002).
@@ -85,16 +87,27 @@ export const EXTRACT_VERSION = 33;
 /** Version of the bundled security rule catalogue (every rule file's content). */
 export const SECURITY_CATALOGUE_VERSION = loadCatalogues().version;
 export const EGRESS_CATALOGUE_VERSION = loadEgressCatalogues().version;
+/**
+ * Version of the anti-pattern rules, library models and maturity (XLAP-005,
+ * epic 41 §3.3): `rules:…;models:…;maturity:…`. Any change to one of them
+ * changes the stored extractor version, so every blob is re-matched.
+ */
+export const ANTIPATTERN_CATALOGUE_VERSION = loadAntipatternCatalogue().version;
 
 /**
  * The stored extractor version for a given catalogue version.
  *
  * @param {string} catalogueVersion  from catalogue.js loadCatalogues().version
  * @param {string} egressVersion  from egress/catalogue.js loadCatalogues().version
+ * @param {string} antipatternVersion  from antipatterns/catalogue.js loadAntipatternCatalogue().version
  * @returns {string}
  */
-export function extractorVersion(catalogueVersion = SECURITY_CATALOGUE_VERSION, egressVersion = EGRESS_CATALOGUE_VERSION) {
-  return `${EXTRACT_VERSION}+security:${catalogueVersion}+egress:${egressVersion}`;
+export function extractorVersion(
+  catalogueVersion = SECURITY_CATALOGUE_VERSION,
+  egressVersion = EGRESS_CATALOGUE_VERSION,
+  antipatternVersion = ANTIPATTERN_CATALOGUE_VERSION,
+) {
+  return `${EXTRACT_VERSION}+security:${catalogueVersion}+egress:${egressVersion}+antipatterns:${antipatternVersion}`;
 }
 
 /** What schema_meta `extract_version` must hold for blob rows to be reused. */

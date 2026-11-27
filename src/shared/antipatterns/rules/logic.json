@@ -1,0 +1,6 @@
+{
+  "$schema": "../catalogue.schema.json",
+  "theme": "logic",
+  "version": 1,
+  "rules": []
+}
