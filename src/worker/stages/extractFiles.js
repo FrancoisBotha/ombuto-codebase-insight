@@ -105,12 +105,22 @@
 //      The catalogue version is part of the extractor version
 //      (src/worker/extractVersion.js), so a rule change re-matches every blob
 //      once (SECF-003, FR-174, FR-177);
+//   4e. runs the anti-pattern engine (src/shared/antipatterns/engine.js, epic
+//      41) on the tree step 3 already parsed, inside the same parse, for every
+//      cleanly parsed blob whose language has a concept adapter (JS family,
+//      Python, Ruby), and writes raw_antipattern_match: rule id, start / end
+//      line, the raw_symbol of the enclosing function (NULL at top level),
+//      evidence as JSON kinds and names, basis (resolved | name), the
+//      normalised anchor hash and the inline suppression flag. A blob the
+//      engine throws on gets no rows and never stops the stage. No source text
+//      is stored (NFR-076). The catalogue, model and maturity versions are
+//      part of the extractor version (XLAP-008, FR-207);
 //   5. writes one raw_tree_entry row per path → blob.
 //
 // Incremental extraction (epic 14 FR-087, TREND-001): a blob whose sha is
 // already in raw_blob is neither read with cat-file nor parsed again. Its
 // content is immutable, so its raw_blob, raw_blob_content, raw_symbol,
-// raw_function, raw_type_ref, raw_call, raw_route, raw_entry_point, raw_state_machine, raw_state_transition, raw_status_assignment, raw_security_match, raw_import, raw_fingerprint, raw_todo, raw_sql_statement,
+// raw_function, raw_type_ref, raw_call, raw_route, raw_entry_point, raw_state_machine, raw_state_transition, raw_status_assignment, raw_security_match, raw_antipattern_match, raw_import, raw_fingerprint, raw_todo, raw_sql_statement,
 // raw_infra_node, raw_infra_link, raw_openapi_file and raw_openapi_operation rows still hold; the
 // new commit reuses them through its raw_tree_entry rows, and they count
 // towards rows_written exactly as a fresh parse would, so the figure matches a
@@ -155,6 +165,7 @@ import { detectRailsApps } from '../transform/imports/railsApps.js';
 import { railsRoutesPath } from '../parse/routes/rails.js';
 import { loadCatalogues } from '../../shared/security/catalogue.js';
 import { compileCatalogue, matchFile as defaultMatchFile } from '../../shared/security/matcher.js';
+import { matchBlob as defaultMatchAntipatterns } from '../../shared/antipatterns/engine.js';
 
 /** The bundled rule catalogues, loaded once per worker. */
 let bundledCatalogues = null;
@@ -331,15 +342,35 @@ export function planBatches(blobs, budgetBytes = DEFAULT_BATCH_BYTES) {
 // --- the stage ----------------------------------------------------------------
 
 /**
+ * The raw_symbol index for the enclosing function the engine reports: the
+ * symbol with the same start and end line (and name, when several share
+ * them), else the innermost symbol containing the function's lines, or null.
+ *
+ * @param {Array<{name: string|null, startLine: number, endLine: number}>} symbols
+ * @param {{name: string|null, startLine: number, endLine: number}|null} fn
+ * @returns {number|null}
+ */
+export function functionSymbolIndex(symbols, fn) {
+  if (!fn) return null;
+  const same = [];
+  symbols.forEach((s, i) => {
+    if (s.startLine === fn.startLine && s.endLine === fn.endLine) same.push(i);
+  });
+  if (same.length) return same.find((i) => symbols[i].name === fn.name) ?? same[same.length - 1];
+  return enclosingSymbolIndex(symbols, fn.startLine, fn.endLine);
+}
+
+/**
  * Decides parse status for a blob and extracts its symbols and imports. Never throws.
  *
  * @returns {{status: 'parsed'|'skipped'|'error', error: string|null, symbols: Array<object>, imports: Array<object>}}
  */
 function parseBlob(
   { text, language, paths, isBinary, isGenerated: isGen, quality, railsAppRoots, readFile },
-  { grammars, extractors, importExtractors },
+  { grammars, extractors, importExtractors, matchAntipatterns },
 ) {
   const empty = {
+    antipatternMatches: [],
     symbols: [],
     imports: [],
     fingerprints: [],
@@ -352,7 +383,7 @@ function parseBlob(
   };
   if (isBinary || isGen || !language) return { status: 'skipped', error: null, ...empty };
   try {
-    return parseSource({ language, text, paths, railsAppRoots, readFile, grammars, extractors, importExtractors, quality });
+    return parseSource({ language, text, paths, railsAppRoots, readFile, grammars, extractors, importExtractors, quality, matchAntipatterns });
   } catch (err) {
     // parseSource catches its own errors; this guards against a broken injected dependency.
     return { status: 'error', error: err instanceof Error ? err.message : String(err), ...empty };
@@ -362,7 +393,7 @@ function parseBlob(
 /**
  * Runs the Extract files stage for `ctx.commitSha` inside the transaction the
  * stage runner opened. Returns the number of rows written (tree entries +
- * blobs + content rows + symbols + functions + type references + call sites + routes + entry points + state machines and transitions + status assignments + security matches + imports + fingerprints +
+ * blobs + content rows + symbols + functions + type references + call sites + routes + entry points + state machines and transitions + status assignments + security matches + anti-pattern matches + imports + fingerprints +
  * todos + SQL statements + infrastructure nodes and links + OpenAPI files and operations; fingerprint and TODO rows kept from an earlier run count too, so the
  * figure is stable across re-runs).
  *
@@ -374,9 +405,12 @@ function parseBlob(
  *          extractors?: Record<string, object>,
  *          importExtractors?: Record<string, (root: object) => Array<object>>,
  *          openApiMaxBytes?: number, securityCatalogues?: object[],
- *          matchFile?: typeof defaultMatchFile}} [deps]
+ *          matchFile?: typeof defaultMatchFile,
+ *          antipatternCatalogue?: object, matchAntipatterns?: typeof defaultMatchAntipatterns}} [deps]
  *   `securityCatalogues`: parsed rule catalogues (default: the bundled ones);
- *   `matchFile`: the security matcher (tests wrap it to see which blobs run).
+ *   `matchFile`: the security matcher (tests wrap it to see which blobs run);
+ *   `antipatternCatalogue`: a loaded anti-pattern catalogue (default: the shipped one);
+ *   `matchAntipatterns`: the anti-pattern engine (tests wrap it to see which blobs run).
  * @returns {number}
  */
 export function runExtractFiles(ctx, deps = {}) {
@@ -392,6 +426,10 @@ export function runExtractFiles(ctx, deps = {}) {
     extractors: deps.extractors ?? EXTRACTORS,
     importExtractors: deps.importExtractors ?? IMPORT_EXTRACTORS,
   };
+  const matchAntipatterns = deps.matchAntipatterns ?? defaultMatchAntipatterns;
+  const antipatternCatalogue = deps.antipatternCatalogue ?? null;
+  // Runs inside parseSource, on its tree, before the tree is deleted.
+  parseDeps.matchAntipatterns = (args) => matchAntipatterns({ ...args, catalogue: antipatternCatalogue });
   const matchFile = deps.matchFile ?? defaultMatchFile;
   const extractEgressLiterals = deps.extractEgressLiterals ?? defaultExtractEgressLiterals;
   let security = null; // compiled on the first blob that needs it
@@ -504,6 +542,11 @@ export function runExtractFiles(ctx, deps = {}) {
     insertSecurityMatch: db.prepare(`
       INSERT INTO raw_security_match (blob_sha, rule_id, start_line, end_line, symbol_id, arg_kind, sanitised, suppressed_inline)
       VALUES (@blobSha, @ruleId, @startLine, @endLine, @symbolId, @argKind, @sanitised, @suppressedInline)`),
+    // Anti-pattern matches are replaced wholesale per blob.
+    deleteAntipatternMatches: db.prepare('DELETE FROM raw_antipattern_match WHERE blob_sha = ?'),
+    insertAntipatternMatch: db.prepare(`
+      INSERT INTO raw_antipattern_match (blob_sha, rule_id, start_line, end_line, symbol_id, evidence, basis, anchor, suppressed_inline)
+      VALUES (@blobSha, @ruleId, @startLine, @endLine, @symbolId, @evidence, @basis, @anchor, @suppressedInline)`),
     // Incremental extraction: a known blob's stored rows, counted as a fresh parse would write them.
     storedRows: db.prepare(`
       SELECT 1
@@ -520,6 +563,7 @@ export function runExtractFiles(ctx, deps = {}) {
         + (SELECT count(*) FROM raw_state_transition WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_status_assignment WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_security_match WHERE blob_sha = @sha)
+        + (SELECT count(*) FROM raw_antipattern_match WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_import WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_fingerprint WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_todo WHERE blob_sha = @sha)
@@ -748,6 +792,32 @@ export function runExtractFiles(ctx, deps = {}) {
         });
         n++;
       }
+    }
+    return n;
+  };
+
+  /**
+   * Writes a blob's anti-pattern matches (the caller has deleted its old ones)
+   * and returns the row count. Only rule ids, lines, kinds and names are
+   * stored, never source text (NFR-076).
+   */
+  const writeAntipatternMatches = (blobSha, parsed, symbolIds) => {
+    if (parsed.status !== 'parsed') return 0;
+    let n = 0;
+    for (const m of parsed.antipatternMatches ?? []) {
+      const idx = functionSymbolIndex(parsed.symbols, m.symbol);
+      q.insertAntipatternMatch.run({
+        blobSha,
+        ruleId: m.rule_id,
+        startLine: m.start_line,
+        endLine: m.end_line,
+        symbolId: idx === null ? null : symbolIds[idx] ?? null,
+        evidence: JSON.stringify(m.evidence ?? []),
+        basis: m.basis === 'resolved' ? 'resolved' : 'name',
+        anchor: m.anchor,
+        suppressedInline: m.suppressed_inline ? 1 : 0,
+      });
+      n++;
     }
     return n;
   };
@@ -981,10 +1051,12 @@ export function runExtractFiles(ctx, deps = {}) {
       const entryPoints = [...(parsed.entryPoints ?? []), ...packageEntries];
       // Old matches go first: their symbol_id points at the symbols replaced next.
       q.deleteSecurityMatches.run(b.sha);
+      q.deleteAntipatternMatches.run(b.sha);
       const symbolIds = [];
       rows += writeSymbols(b.sha, parsed.symbols, parsed.routes ?? [], entryPoints, symbolIds);
       rows += writeRouteSkips(b.sha, parsed.routeSkips ?? []);
       rows += writeSecurityMatches(b, { text, language, isBinary, isGenerated: isGen, parsed, symbolIds });
+      rows += writeAntipatternMatches(b.sha, parsed, symbolIds);
       rows += writeStateMachines(b.sha, parsed.stateMachines ?? []);
       rows += writeStatusAssignments(b.sha, parsed.statusAssignments ?? []);
       rows += writeImports(b.sha, parsed.imports ?? []);

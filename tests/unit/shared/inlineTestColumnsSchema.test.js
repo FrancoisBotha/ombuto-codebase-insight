@@ -21,7 +21,7 @@ describe('metric_file inline test columns (TSAFE-007)', () => {
   });
 
   it('migrates a v43 database in place: adds the columns (NULL) and keeps the rows', () => {
-    expect(SCHEMA_VERSION).toBe(44);
+    expect(SCHEMA_VERSION).toBeGreaterThanOrEqual(44);
     expect(canMigrateInPlace(43)).toBe(true);
     const db = new Database(':memory:');
     try {
@@ -37,7 +37,7 @@ describe('metric_file inline test columns (TSAFE-007)', () => {
       expect(db.prepare('SELECT path, has_test, inline_test_modules FROM metric_file').all()).toEqual([
         { path: 'src/a.rs', has_test: 1, inline_test_modules: null },
       ]);
-      expect(db.prepare("SELECT value FROM schema_meta WHERE key = 'schema_version'").pluck().get()).toBe('44');
+      expect(db.prepare("SELECT value FROM schema_meta WHERE key = 'schema_version'").pluck().get()).toBe(String(SCHEMA_VERSION));
     } finally { db.close(); }
   });
 });

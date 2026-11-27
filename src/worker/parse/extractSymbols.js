@@ -451,6 +451,10 @@ function attachSyntheticCallers(entryPoints, symbols, spec) {
  * Extract files uses this; extractSource below is the symbols-only view.
  * Pass `quality: false` to skip fingerprints and TODOs (Extract files does
  * for a blob it already fingerprinted in an earlier run); both come back empty.
+ * `matchAntipatterns` (XLAP-008) is called with `{ tree, language, path, text }`
+ * on the cleanly parsed tree, before it is deleted, so the anti-pattern engine
+ * never parses a blob twice; its rows come back as `antipatternMatches` (empty
+ * when it is not given, the parse failed or it threw).
  *
  * @param {object} args
  * @param {string|null} args.language   raw_blob.language
@@ -462,6 +466,7 @@ function attachSyntheticCallers(entryPoints, symbols, spec) {
  * @param {Record<string, object>} [args.extractors]
  * @param {Record<string, (root: import('web-tree-sitter').Node) => Array<object>>} [args.importExtractors]
  * @param {boolean} [args.quality]   compute fingerprints and todos (default true)
+ * @param {((a: {tree: object, language: string, path: string, text: string}) => Array<object>)|null} [args.matchAntipatterns]
  * @returns {{status: 'parsed'|'skipped'|'error', error: string|null, symbols: Array<object>,
  *            imports: Array<{specifier: string, kind: string, importedNames: string[]|null, line: number}>,
  *            fingerprints: Array<{hash: number, startLine: number, endLine: number}>,
@@ -484,8 +489,10 @@ export function parseSource({
   extractors = EXTRACTORS,
   importExtractors = IMPORT_EXTRACTORS,
   quality = true,
+  matchAntipatterns = null,
 }) {
   const empty = {
+    antipatternMatches: [],
     symbols: [],
     imports: [],
     fingerprints: [],
@@ -513,6 +520,7 @@ export function parseSource({
       extractors,
       importExtractors,
       quality,
+      matchAntipatterns,
     });
     if (parsed.status !== 'parsed') return parsed;
     applySfcSymbols(parsed.symbols, { blocks: source.blocks, paths, lineCount: textLineCount(text) });
@@ -564,7 +572,16 @@ export function parseSource({
       evidenceFingerprints = sourceFingerprints(duplicationTokens);
       todos = todosFromComments(scan.comments);
     }
-    return { status: 'parsed', error: null, symbols, imports, fingerprints, duplicationTokens, evidenceFingerprints, todos, routes, routeSkips, stateMachines, statusAssignments, entryPoints };
+    let antipatternMatches = [];
+    if (typeof matchAntipatterns === 'function') {
+      try {
+        antipatternMatches = matchAntipatterns({ tree, language, path: paths[0] ?? '', text: typeStar.text }) ?? [];
+      } catch {
+        // A blob the engine chokes on gets no matches; it never fails the parse (NFR-007).
+        antipatternMatches = [];
+      }
+    }
+    return { status: 'parsed', error: null, symbols, imports, fingerprints, duplicationTokens, evidenceFingerprints, todos, routes, routeSkips, stateMachines, statusAssignments, entryPoints, antipatternMatches };
   } catch (err) {
     return { status: 'error', error: errorMessage(err), ...empty };
   } finally {

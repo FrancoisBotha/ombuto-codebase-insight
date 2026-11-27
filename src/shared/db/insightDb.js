@@ -59,8 +59,9 @@ import Database from 'better-sqlite3';
  * 44: metric_file.inline_test_modules / inline_test_start_line / inline_test_end_line (TSAFE-007), so the
  *     Tests tab lists inline-tested Rust files without reading source text (NFR-044). Migrated from 43 by
  *     adding what Schema.ddl has; the columns are NULL until Transform runs again.
+ * 45: raw_antipattern_match (XLAP-008). Migrated from 44 by adding what Schema.ddl has.
  */
-export const SCHEMA_VERSION = 44;
+export const SCHEMA_VERSION = 45;
 
 /**
  * In-place migrations, keyed by the version they upgrade from. A writable
@@ -70,6 +71,9 @@ export const SCHEMA_VERSION = 44;
  * database matching Schema.ddl; any other version mismatch still rebuilds.
  */
 const MIGRATIONS = Object.freeze({
+  // XLAP-008: a new blob-keyed table. Its rows come from Extract files, and the
+  // extractor version changed with it, so the next run re-parses every blob.
+  44: (db, { ddl }) => addMissingFromDdl(db, ddl),
   // TSAFE-007: three nullable metric_file columns; Transform fills them on the next run.
   43: (db, { ddl }) => addMissingFromDdl(db, ddl),
   // XLAP-007: the first user_ table, empty until the user dismisses a finding.

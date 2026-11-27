@@ -405,6 +405,31 @@ CREATE TABLE raw_security_match (
 );
 CREATE INDEX ix_raw_security_match_blob ON raw_security_match(blob_sha);
 
+-- Anti-pattern rule matches in a blob (XLAP-008, epic 41 §3.6 / §7, FR-207,
+-- NFR-076). Extract files runs the anti-pattern engine
+-- (src/shared/antipatterns/engine.js) on the tree it already parsed, for
+-- every parsed blob whose language has a concept adapter (JS family, Python,
+-- Ruby). Every rule runs whatever its maturity; Transform applies maturity,
+-- the production-only filter and the other suppressions. One row per match.
+-- Rule ids, locations, kinds and names only, never source text; the UI reads
+-- lines from raw_blob_content. symbol_id is the raw_symbol of the enclosing
+-- function; NULL = top-level code. The catalogue, model and maturity versions
+-- are part of the extractor version (src/worker/extractVersion.js), so a rule
+-- change re-matches every blob once.
+CREATE TABLE raw_antipattern_match (
+    id              INTEGER PRIMARY KEY,
+    blob_sha        TEXT NOT NULL REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,
+    rule_id         TEXT NOT NULL,          -- catalogue rule id (`async/floating-promise`)
+    start_line      INTEGER NOT NULL,       -- 1-based first line of the matched construct
+    end_line        INTEGER NOT NULL,       -- 1-based last line
+    symbol_id       INTEGER REFERENCES raw_symbol(id) ON DELETE SET NULL,  -- enclosing function, NULL = top level
+    evidence        TEXT NOT NULL,          -- JSON array of the matched and enclosing records: kinds and names only
+    basis           TEXT NOT NULL CHECK (basis IN ('resolved', 'name')),  -- how the matched call was identified
+    anchor          TEXT NOT NULL,          -- hash of the normalised evidence, line-independent (fingerprint input)
+    suppressed_inline INTEGER NOT NULL DEFAULT 0  -- 1 = `insight-ignore: <rule-id>` on the match's first line or the line above
+);
+CREATE INDEX ix_raw_antipattern_match_blob ON raw_antipattern_match(blob_sha);
+
 -- OpenAPI / Swagger files a blob holds (STAPI-007, epic 20 FR-142, NFR-040;
 -- rules in src/worker/parse/openapi.js). A candidate is a .yml / .yaml blob
 -- with `openapi:` or `swagger:` as a root key (read with the vendored
