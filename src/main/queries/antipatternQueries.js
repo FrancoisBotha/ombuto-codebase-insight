@@ -189,6 +189,19 @@ function shownFindings(db, commitSha, includeAudit) {
 const auditOn = (options) => options?.includeAudit === true;
 
 /**
+ * Whether a finding query includes `audit` findings (XLAP-024, FR-213): on when
+ * the developer setting is on, or when the caller explicitly passes
+ * includeAudit: true. Only a real `true` counts for either.
+ *
+ * @param {boolean} developerSetting  settings.getShowAuditFindings()
+ * @param {{includeAudit?: boolean}} [options]
+ * @returns {boolean}
+ */
+export function includeAuditFor(developerSetting, options) {
+  return developerSetting === true || auditOn(options);
+}
+
+/**
  * The Anti-patterns panel list, in consequence order.
  *
  * @param {import('better-sqlite3').Database} db

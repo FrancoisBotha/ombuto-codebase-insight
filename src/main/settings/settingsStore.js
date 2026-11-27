@@ -6,7 +6,8 @@
 // Settings → Analysis git history range (epic 14 FR-092) and the "Auto
 // re-analyse on branch switch" switch (epic 14 FR-091) and the "Semantic
 // search" switch (epic 16 FR-101) and the default Ask retrieval mode (epic 16
-// FR-100, SEMRET-006), so all survive an app restart. Since epic 33 (REPSET-001)
+// FR-100, SEMRET-006) and the "Show unverified findings" developer switch
+// (epic 41 FR-213, XLAP-024), so all survive an app restart. Since epic 33 (REPSET-001)
 // the Analysis keys mean "defaults for new repositories": each repo keeps its
 // own copy in repoPreferencesStore.js, seeded from these values when it is first
 // opened, and validated by this store's setters and getters. `createSettingsStore` takes any object with
@@ -66,6 +67,12 @@ export const RETRIEVAL_MODES = Object.freeze(['lexical', 'semantic', 'hybrid']);
  */
 export const DEFAULT_RETRIEVAL_MODE_SETTING = null;
 
+/** The Settings label of the developer switch that reveals `audit` anti-pattern findings (FR-213). */
+export const SHOW_AUDIT_FINDINGS_LABEL = 'Show unverified anti-pattern findings (developer)';
+
+/** Off unless the user turns it on (FR-213): `audit` findings are unverified, shown for labelling only. */
+export const DEFAULT_SHOW_AUDIT_FINDINGS = false;
+
 const THRESHOLDS_KEY = 'complexityThresholds';
 const ONLINE_LOOKUPS_KEY = 'onlineDependencyLookups';
 const SECRET_SCAN_KEY = 'secretScan';
@@ -74,6 +81,7 @@ const HISTORY_RANGE_KEY = 'historyRange';
 const AUTO_REANALYSE_KEY = 'autoReanalyseOnBranchSwitch';
 const SEMANTIC_SEARCH_KEY = 'semanticSearch';
 const RETRIEVAL_MODE_KEY = 'defaultRetrievalMode';
+const SHOW_AUDIT_FINDINGS_KEY = 'showAuditFindings';
 
 const isPreset = (value) => typeof value === 'string' && THRESHOLD_PRESETS.includes(value);
 
@@ -201,6 +209,19 @@ export function createSettingsStore({ store } = {}) {
       store.set(RETRIEVAL_MODE_KEY, value);
       return value;
     },
+
+    /** Whether the anti-pattern queries include `audit` findings, marked unverified; off when unset or corrupt. */
+    getShowAuditFindings() {
+      const value = store.get(SHOW_AUDIT_FINDINGS_KEY, DEFAULT_SHOW_AUDIT_FINDINGS);
+      return typeof value === 'boolean' ? value : DEFAULT_SHOW_AUDIT_FINDINGS;
+    },
+
+    /** Stores the switch and returns it; throws on anything but a boolean, keeping the stored value. */
+    setShowAuditFindings(value) {
+      if (typeof value !== 'boolean') throw new TypeError('show unverified findings must be true or false');
+      store.set(SHOW_AUDIT_FINDINGS_KEY, value);
+      return value;
+    },
   };
 }
 
@@ -226,6 +247,7 @@ export async function openSettingsStore({ cwd, name = 'settings' } = {}) {
       [HISTORY_RANGE_KEY]: DEFAULT_HISTORY_RANGE,
       [AUTO_REANALYSE_KEY]: DEFAULT_AUTO_REANALYSE_ON_BRANCH_SWITCH,
       [SEMANTIC_SEARCH_KEY]: DEFAULT_SEMANTIC_SEARCH,
+      [SHOW_AUDIT_FINDINGS_KEY]: DEFAULT_SHOW_AUDIT_FINDINGS,
     },
   });
   return createSettingsStore({ store });

@@ -77,7 +77,8 @@ import { getDependencySummary, getDependencies, getDependencyAdvisories, getDepe
 import { getSecretFindings, getFileSecretLines } from './queries/secretQueries.js';
 import { getFlowReach, listFlowReach, getEntryPoints } from './queries/flowQueries.js';
 import { getSecurityStats, getSecurityFindings, getSecurityFinding, getFileSecurityLines } from './queries/securityQueries.js';
-import { getAntipatternStats, getAntipatternFindings, getAntipatternGroups } from './queries/antipatternQueries.js';
+import { getAntipatternStats, getAntipatternFindings, getAntipatternGroups, includeAuditFor } from './queries/antipatternQueries.js';
+import { getAntipatternRuleHealth } from './queries/antipatternRuleHealth.js';
 import { dismissFinding, restoreFinding, listDismissedFindings, DISMISSAL_REASONS } from './queries/antipatternDismissals.js';
 import { createDiagramHandlers } from './diagrams/diagramIpc.js';
 import { createDiagramExportHandlers } from './diagrams/diagramExportIpc.js';
@@ -724,23 +725,30 @@ ipcMain.handle(IPC.SECURITY_FILE_LINES, (_e, filePath) => {
 
 // --- Anti-pattern findings: Code Quality Anti-patterns panel (epic 41 FR-210) ----
 // Read-only over the analysed commit's anti-pattern findings; dismissals are
-// applied by the queries (antipatternQueries.js) through the shared helper. includeAudit is the
-// developer setting (audit findings, unverified): only `true` turns it on. Null
-// without a repo or insight.db; zero counts / empty lists before Transform has run.
+// applied by the queries (antipatternQueries.js) through the shared helper. Audit
+// findings (unverified) are included while the developer setting "Show unverified
+// anti-pattern findings" is on (XLAP-024, FR-213), or when a caller passes
+// includeAudit: true (only `true` counts). Null without a repo or insight.db; zero
+// counts / empty lists before Transform has run.
+const auditSetting = (options) => includeAuditFor(settings?.getShowAuditFindings() === true, options);
 
 ipcMain.handle(IPC.ANTIPATTERN_STATS, (_e, options) =>
-  query((db, repo) => getAntipatternStats(db, repo.headSha, { includeAudit: options?.includeAudit === true })),
+  query((db, repo) => getAntipatternStats(db, repo.headSha, { includeAudit: auditSetting(options) })),
 );
 
 ipcMain.handle(IPC.ANTIPATTERN_FINDINGS, (_e, options) =>
   query((db, repo) =>
-    getAntipatternFindings(db, repo.headSha, { includeAudit: options?.includeAudit === true, limit: optionalLimit(options?.limit) }),
+    getAntipatternFindings(db, repo.headSha, { includeAudit: auditSetting(options), limit: optionalLimit(options?.limit) }),
   ),
 );
 
 ipcMain.handle(IPC.ANTIPATTERN_GROUPS, (_e, options) =>
-  query((db, repo) => getAntipatternGroups(db, repo.headSha, { includeAudit: options?.includeAudit === true })),
+  query((db, repo) => getAntipatternGroups(db, repo.headSha, { includeAudit: auditSetting(options) })),
 );
+
+// Rule health (XLAP-024, FR-213): per rule × language across every analysed
+// snapshot. Read-only; follows the developer setting like the queries above.
+ipcMain.handle(IPC.ANTIPATTERN_RULE_HEALTH, () => query((db) => getAntipatternRuleHealth(db, { includeAudit: auditSetting() })));
 
 // Dismiss / restore (XLAP-022, FR-211): user actions, so they get a short-lived
 // writable connection to the per-repo insight.db in userData (the readonly
@@ -1040,6 +1048,14 @@ ipcMain.handle(IPC.SETTINGS_SECRET_SCAN_SET, (_e, enabled) => settings.setSecret
 ipcMain.handle(IPC.SETTINGS_AUTO_REANALYSE_GET, () => settings.getAutoReanalyseOnBranchSwitch());
 
 ipcMain.handle(IPC.SETTINGS_AUTO_REANALYSE_SET, (_e, enabled) => settings.setAutoReanalyseOnBranchSwitch(enabled));
+
+// --- Settings: show unverified anti-pattern findings (epic 41 FR-213, XLAP-024) ---
+// Developer setting, app-wide, persisted with electron-store; off by default and
+// when corrupt. Read by every anti-pattern finding query and Rule health.
+
+ipcMain.handle(IPC.SETTINGS_SHOW_AUDIT_FINDINGS_GET, () => settings.getShowAuditFindings());
+
+ipcMain.handle(IPC.SETTINGS_SHOW_AUDIT_FINDINGS_SET, (_e, enabled) => settings.setShowAuditFindings(enabled));
 
 // --- Settings → Analysis: git history range (epic 14 FR-092) -------------------
 // App-wide, persisted with electron-store; 'all' by default and when corrupt.

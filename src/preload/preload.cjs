@@ -122,6 +122,9 @@ const IPC = {
   ANTIPATTERN_DISMISS: 'antipatterns:dismiss',
   ANTIPATTERN_RESTORE: 'antipatterns:restore',
   ANTIPATTERN_DISMISSALS: 'antipatterns:dismissals',
+  ANTIPATTERN_RULE_HEALTH: 'antipatterns:rule-health',
+  SETTINGS_SHOW_AUDIT_FINDINGS_GET: 'settings:show-audit-findings:get',
+  SETTINGS_SHOW_AUDIT_FINDINGS_SET: 'settings:show-audit-findings:set',
   MODELS_LIST: 'models:list',
   MODEL_DOWNLOAD: 'models:download',
   MODEL_DOWNLOAD_EVENT: 'models:download-event',
@@ -457,8 +460,10 @@ const IPC = {
  *   dismiss: (fingerprint: string, reason: 'not_a_problem'|'intended') => Promise<object|null>,
  *   restore: (fingerprint: string) => Promise<{ fingerprint: string, restored: boolean }|null>,
  *   dismissals: () => Promise<object[]|null>,
+ *   ruleHealth: () => Promise<object|null>,
  * }} antipatterns  Anti-pattern findings (epic 41); the shapes are documented in src/main/queries/antipatternQueries.js
- *   and, for dismissals, src/main/queries/antipatternDismissals.js
+ *   and, for dismissals, src/main/queries/antipatternDismissals.js, and for rule health,
+ *   src/main/queries/antipatternRuleHealth.js
  * @property {{
  *   thresholds: () => Promise<'10/20'|'15/30'>,
  *   setThresholds: (preset: '10/20'|'15/30') => Promise<'10/20'|'15/30'>,
@@ -489,6 +494,8 @@ const IPC = {
  *   setSemanticSearch: (enabled: boolean) => Promise<boolean | { ok: false, code: string, message: string }>,
  *   retrievalMode: () => Promise<RetrievalMode|null>,
  *   setRetrievalMode: (mode: RetrievalMode|null) => Promise<RetrievalMode|null | { ok: false, code: string, message: string }>,
+ *   showAuditFindings: () => Promise<boolean>,
+ *   setShowAuditFindings: (enabled: boolean) => Promise<boolean>,
  * }} settings
  * @property {{
  *   get: () => Promise<{ enabled: boolean, scopes: { metrics: true, raw: boolean, source: boolean, ai: boolean } }>,
@@ -818,6 +825,8 @@ const api = {
     dismiss: (fingerprint, reason) => ipcRenderer.invoke(IPC.ANTIPATTERN_DISMISS, { fingerprint, reason }),
     restore: (fingerprint) => ipcRenderer.invoke(IPC.ANTIPATTERN_RESTORE, fingerprint),
     dismissals: () => ipcRenderer.invoke(IPC.ANTIPATTERN_DISMISSALS),
+    // Rule health (XLAP-024, FR-213): read-only, across the analysed snapshots.
+    ruleHealth: () => ipcRenderer.invoke(IPC.ANTIPATTERN_RULE_HEALTH),
   },
   // Flow reach (epic 27 FR-168 / FR-169): read-only; plain objects.
   flow: {
@@ -902,6 +911,9 @@ const api = {
     setSemanticSearch: (enabled) => ipcRenderer.invoke(IPC.SETTINGS_SEMANTIC_SEARCH_SET, enabled),
     retrievalMode: () => ipcRenderer.invoke(IPC.SETTINGS_RETRIEVAL_MODE_GET),
     setRetrievalMode: (mode) => ipcRenderer.invoke(IPC.SETTINGS_RETRIEVAL_MODE_SET, mode),
+    // Developer setting (epic 41 FR-213, XLAP-024): show `audit` anti-pattern findings, marked unverified.
+    showAuditFindings: () => ipcRenderer.invoke(IPC.SETTINGS_SHOW_AUDIT_FINDINGS_GET),
+    setShowAuditFindings: (enabled) => ipcRenderer.invoke(IPC.SETTINGS_SHOW_AUDIT_FINDINGS_SET, enabled),
   },
   // Settings > AI tool access (epic 36 TOOLS-005), app-wide: the on/off switch
   // (off by default) and scopes, the external agent setup for the open repo,

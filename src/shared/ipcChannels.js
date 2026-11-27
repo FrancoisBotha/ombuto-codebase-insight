@@ -271,6 +271,15 @@
 //   ANTIPATTERN_RESTORE    (fingerprint: string) → { fingerprint, restored }
 //   ANTIPATTERN_DISMISSALS () → [{ fingerprint, ruleId, message, reason, path (last known), pathAtDismissal,
 //                          dismissedAt, commitShaAtDismissal, inCommit }], newest first
+// Rule health and the developer setting (XLAP-024, FR-213;
+// src/main/queries/antipatternRuleHealth.js). The setting is app-wide
+// (electron-store), off by default and when corrupt; while on, ANTIPATTERN_STATS /
+// FINDINGS / GROUPS and RULE_HEALTH include `audit` findings, marked unverified:
+//   SETTINGS_SHOW_AUDIT_FINDINGS_GET → boolean, false by default (or when the stored value is corrupt)
+//   SETTINGS_SHOW_AUDIT_FINDINGS_SET (enabled: boolean) → stores it and returns it; rejects non-booleans
+//   ANTIPATTERN_RULE_HEALTH () → { includeAudit, snapshots, latestCommitSha, rules: [{ ruleId, language, theme,
+//                          message, maturity, shown, fixed, dismissed: { not_a_problem, intended, total },
+//                          noiseBudgetTrips }] } across every analysed snapshot; null without a repo or insight.db
 //
 // Epic 27 flow reach channels (read-only, over metric_entry_point /
 // metric_flow_entry_file / metric_flow_file / metric_entry_point_cap /
@@ -877,6 +886,9 @@ export const IPC = Object.freeze({
   ANTIPATTERN_DISMISS: 'antipatterns:dismiss',
   ANTIPATTERN_RESTORE: 'antipatterns:restore',
   ANTIPATTERN_DISMISSALS: 'antipatterns:dismissals',
+  ANTIPATTERN_RULE_HEALTH: 'antipatterns:rule-health',
+  SETTINGS_SHOW_AUDIT_FINDINGS_GET: 'settings:show-audit-findings:get',
+  SETTINGS_SHOW_AUDIT_FINDINGS_SET: 'settings:show-audit-findings:set',
   MODELS_LIST: 'models:list',
   MODEL_DOWNLOAD: 'models:download',
   MODEL_DOWNLOAD_EVENT: 'models:download-event',
