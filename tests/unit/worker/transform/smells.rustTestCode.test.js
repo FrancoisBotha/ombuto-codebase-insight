@@ -54,15 +54,13 @@ describe('fixture shape', () => {
 });
 
 describe('smells skip test code (TSAFE-003)', () => {
-  // Today: [2, 12, 15], the two unwraps in the test module are reported.
-  it.fails('TSAFE-003: drops unwrap findings inside the #[cfg(test)] module, keeps production ones', () => {
+  it('TSAFE-003: drops unwrap findings inside the #[cfg(test)] module, keeps production ones', () => {
     expect(unwrapLines('src/port.rs')).toEqual([2]);
   });
 
-  // Today: [5, 6], a test path is checked like production code.
-  it.fails('TSAFE-003: reports no smell in a tests/ Rust file', () => {
-    expect(detectSmells({ path: 'tests/cli.rs', language: 'rust', content: read('tests/cli.rs') })).toEqual([]);
-  });
+  // The test-path skip lives in Transform step 8, which does not call
+  // detectSmells for a path isTestPath accepts; the tests/cli.rs assertion moved
+  // to tests/unit/worker/transformSmells.test.js ("skips test code (TSAFE-003)").
 
   it('keeps findings in a #[cfg(not(test))] module (production code)', () => {
     expect(unwrapLines('src/runtime.rs')).toEqual([4]);

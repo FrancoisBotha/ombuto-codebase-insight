@@ -1,6 +1,10 @@
 // The Transform stage writes metric_smell (CQUAL-004, FR-045): one row per
 // finding with path, line, language, rule_id, severity and message, nothing
-// for generated or vendored files, and an idempotent re-run.
+// for generated or vendored files or test code (TSAFE-003), and an idempotent
+// re-run.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { runPipeline } from '../../../src/worker/stageRunner.js';
 import { transformStage, runTransform } from '../../../src/worker/stages/transform.js';
@@ -92,5 +96,50 @@ describe('transform stage: metric_smell', () => {
     expect(smells(COMMIT_B)).toEqual([]);
     expect(smells()).toHaveLength(5);
     expect(smells().some((r) => r.path === 'other.py')).toBe(false);
+  });
+});
+
+// TSAFE-003 (epic 40 §4.3): step 8 does not run the smell rules on a path
+// isTestPath accepts, and drops Rust findings inside #[cfg(test)] modules.
+describe('transform stage: metric_smell skips test code (TSAFE-003)', () => {
+  const RUST_FIXTURES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../fixtures/smells/rust-test-code');
+  const readRust = (rel) => fs.readFileSync(path.join(RUST_FIXTURES, rel), 'utf8');
+  const TEST_FILES = [
+    { path: 'src/a.ts', content: TS_SMELLY },
+    { path: 'tests/a.test.ts', content: TS_SMELLY },
+    { path: 'src/__tests__/b.ts', content: TS_SMELLY },
+    { path: 'test_b.py', content: PY_SMELLY },
+    { path: 'tests/cli.rs', language: 'rust', content: readRust('tests/cli.rs') },
+    { path: 'src/port.rs', language: 'rust', content: readRust('src/port.rs') },
+    { path: 'src/runtime.rs', language: 'rust', content: readRust('src/runtime.rs') },
+  ];
+  let t;
+  let db;
+
+  beforeEach(() => {
+    t = makeTempDb();
+    db = t.db;
+    seedCommit(db, { commitSha: COMMIT_A, files: TEST_FILES, runStatus: null });
+  });
+
+  afterEach(() => t.cleanup());
+
+  const smellRows = () =>
+    db.prepare('SELECT path, line, rule_id FROM metric_smell WHERE commit_sha = ? ORDER BY path, line, rule_id').all(COMMIT_A);
+
+  it('writes no smell for a file in a test path, and none inside a Rust #[cfg(test)] module', () => {
+    runTransform({ db, commitSha: COMMIT_A });
+    expect(smellRows().map((r) => [r.path, r.line, r.rule_id])).toEqual([
+      ['src/a.ts', 1, 'ts/any'],
+      ['src/a.ts', 2, 'ts/ts-ignore'],
+      ['src/a.ts', 3, 'ts/non-null-assertion'],
+      ['src/port.rs', 2, 'rust/unwrap'],
+      ['src/runtime.rs', 4, 'rust/unwrap'],
+    ]);
+  });
+
+  it('reports no smell in a tests/ Rust file (fixture tests/cli.rs)', () => {
+    runTransform({ db, commitSha: COMMIT_A });
+    expect(smellRows().filter((r) => r.path === 'tests/cli.rs')).toEqual([]);
   });
 });

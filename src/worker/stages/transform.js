@@ -63,7 +63,8 @@
 //      each analysed file's text and writes one metric_smell row per finding
 //      (path, line, language, rule_id, severity, message). Generated and
 //      vendored files (raw_blob.is_generated, or a generated/vendored path)
-//      produce no smells (CQUAL-004, FR-045);
+//      produce no smells (CQUAL-004, FR-045), nor does test code: a path
+//      isTestPath accepts, or a Rust inline #[cfg(test)] module (TSAFE-003);
 //   9. groups the commit's matching raw_fingerprint windows around verified
 //      common token regions (src/worker/transform/duplication.js,
 //      groupDuplication.js) and writes one metric_duplication_cluster row per
@@ -613,12 +614,13 @@ export function transformCommit(ctx) {
   }
   progress({ done: total, total, unit: 'files', message: `Found ${pairs.length} co-change pairs` });
 
-  // 8. metric_smell, replaced wholesale for the commit.
+  // 8. metric_smell, replaced wholesale for the commit. Generated files and
+  // test code (isTestPath, TSAFE-003) are not checked.
   progress({ done: total, total, unit: 'files', message: 'Checking language smell rules' });
   q.deleteSmells.run(commitSha);
   let smellCount = 0;
   for (const file of files) {
-    if (file.is_generated) continue;
+    if (file.is_generated || isTestPath(file.path)) continue;
     for (const s of detectSmells({ path: file.path, language: file.language, content: file.content })) {
       q.insertSmell.run(commitSha, file.path, s.line, s.language, s.ruleId, s.severity, s.message);
       smellCount++;
