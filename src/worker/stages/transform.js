@@ -186,11 +186,23 @@
 //      suppression repo; changing the rules re-matches no blob. Excluded, generated and vendored files give no rows.
 //      Counts go out as `stats.security` when the commit has any matches
 //      (SECF-007, FR-175, FR-177).
+//   20. turns the commit's raw_antipattern_match rows into
+//      metric_antipattern_finding (src/worker/transform/antipatternFindings.js,
+//      where the rules are documented): rule fields, maturity, confidence,
+//      step 18's reach, a line-independent fingerprint, the production-only
+//      filter (test, generated, vendored, minified and fixtures / examples /
+//      samples / scripts / migrations / e2e / demos / benchmarks / mocks /
+//      testdata / docs paths give no rows), inline and repo suppression
+//      (ctx.antipatternSuppressions) and the per-rule noise budget. A
+//      construct step 19 also reported as a security finding keeps only the
+//      security finding. Dismissals are not applied: readers apply them.
+//      Counts go out as `stats.antipatterns` when the commit has any matches
+//      (XLAP-009, FR-207).
 //
 // Reads raw_* only; never re-parses. Writes are idempotent: metric_file,
 // metric_ownership, metric_import_edge, metric_module, metric_module_edge,
 // metric_cycle, metric_cochange, metric_smell, metric_duplication_cluster,
-// metric_duplication_instance, metric_dead_code, metric_sql_*, metric_type_*, metric_infra_edge, metric_call_*, metric_state_*, metric_route_doc, metric_entry_point*, metric_flow_* and metric_security_finding rows for the commit
+// metric_duplication_instance, metric_dead_code, metric_sql_*, metric_type_*, metric_infra_edge, metric_call_*, metric_state_*, metric_route_doc, metric_entry_point*, metric_flow_*, metric_security_finding and metric_antipattern_finding rows for the commit
 // are replaced wholesale and
 // metric_function rows are upserted
 // by symbol id (Extract files replaces a blob's symbols, which cascades its old
@@ -221,6 +233,7 @@ import { loadRailsApps } from '../transform/railsAppRecord.js';
 import { detectRailsApps } from '../transform/imports/railsApps.js';
 import { railsCallbackMethodNames } from '../transform/railsCallbacks.js';
 import { loadSecurityFindings } from '../transform/securityFindings.js';
+import { loadAntipatternFindings } from '../transform/antipatternFindings.js';
 import { writeEgress } from '../transform/egress.js';
 
 const NO_HISTORY = Object.freeze({ churnCommits: null, churnLines: null, firstCommitAt: null, lastCommitAt: null });
@@ -236,7 +249,7 @@ const NO_OWNERSHIP = Object.freeze({ owners: [], authorCount: null, busFactor: n
  * metric_type_ref_count + metric_infra_edge + metric_call_edge + metric_call_external + metric_call_count +
  * metric_call_file + metric_state_machine + metric_state_transition + metric_route_doc + metric_entry_point +
  * metric_entry_point_cap + metric_entry_point_user + metric_flow_entry_file + metric_flow_file +
- * metric_flow_input + metric_security_finding), the import resolution, SQL schema, entry point,
+ * metric_flow_input + metric_security_finding + metric_antipattern_finding), the import resolution, SQL schema, entry point,
  * type, infrastructure, call, state machine and OpenAPI stats, and a
  * warning note when some local-looking
  * imports did not resolve.
@@ -441,6 +454,12 @@ export function transformCommit(ctx) {
         confidence, evidence, entry_points_reached, reach, symbol_id, suppressed, suppression)
       VALUES (@commitSha, @path, @startLine, @endLine, @ruleId, @language, @cwe, @owasp, @severity,
         @confidence, @evidence, @entryPointsReached, @reach, @symbolId, @suppressed, @suppression)`),
+    deleteAntipatternFindings: db.prepare('DELETE FROM metric_antipattern_finding WHERE commit_sha = ?'),
+    insertAntipatternFinding: db.prepare(`
+      INSERT INTO metric_antipattern_finding (commit_sha, path, start_line, end_line, rule_id, theme, category, language,
+        severity, maturity, confidence, evidence, entry_points_reached, reach, symbol_id, fingerprint, suppressed, suppression)
+      VALUES (@commitSha, @path, @startLine, @endLine, @ruleId, @theme, @category, @language,
+        @severity, @maturity, @confidence, @evidence, @entryPointsReached, @reach, @symbolId, @fingerprint, @suppressed, @suppression)`),
   };
 
   let rows = 0;
@@ -942,12 +961,38 @@ export function transformCommit(ctx) {
     });
   }
 
+  // 20. metric_antipattern_finding, replaced wholesale.
+  const antipatterns = loadAntipatternFindings(db, {
+    commitSha,
+    isExcludedPath: runExcluded,
+    catalogue: ctx.antipatternCatalogue ?? null,
+    securityFindings: security.findings,
+    suppressions: Array.isArray(ctx.antipatternSuppressions) ? ctx.antipatternSuppressions : [],
+  });
+  q.deleteAntipatternFindings.run(commitSha);
+  for (const f of antipatterns.findings) {
+    q.insertAntipatternFinding.run({ commitSha, ...f });
+    rows++;
+  }
+  if (antipatterns.stats.matches > 0) {
+    const s = antipatterns.stats;
+    progress({
+      done: total,
+      total,
+      unit: 'files',
+      message:
+        `Found ${s.findings} anti-pattern findings (${s.reached} reached from entry points, ${s.suppressed} suppressed; ` +
+        `${s.nonProduction} in non-production code and ${s.overlapSecurity} already security findings left out)`,
+    });
+  }
+
   // Egress needs the completed call graph, entry points and flow reach.
   progress({ done: total, total, unit: 'files', message: 'Building external service inventory' });
   rows += writeEgress(db, { commitSha, isExcludedPath: runExcluded });
 
   const result = { rowsWritten: rows, stats: { imports: stats } };
   if (security.stats.matches > 0) result.stats.security = security.stats;
+  if (antipatterns.stats.matches > 0) result.stats.antipatterns = antipatterns.stats;
   if (importDetails?.rails?.length > 0) result.stats.rails = importDetails.rails;
   if (flowStats.entryPoints > 0) result.stats.flowReach = flowStats;
   if (ep.total + entryPoints.user.length > 0) result.stats.entryPoints = ep;

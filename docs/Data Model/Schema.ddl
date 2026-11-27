@@ -1497,6 +1497,42 @@ CREATE TABLE metric_security_finding (
 );
 CREATE INDEX ix_metric_security_finding_commit ON metric_security_finding(commit_sha, path);
 
+-- Anti-pattern findings per commit (XLAP-009, epic 41 §3.6 / §7, FR-207,
+-- NFR-075, NFR-076): one row per raw_antipattern_match of a production
+-- commit file (a blob at two paths gives two rows), built in
+-- src/worker/transform/antipatternFindings.js, where the rules are
+-- documented. Test paths, generated / vendored / minified files and the
+-- fixtures, examples, samples, scripts, migrations, e2e, demos, benchmarks,
+-- mocks, testdata and docs folders give no rows. A construct a security rule
+-- also reports (same path and lines in metric_security_finding) gives no row.
+-- Reach is computed as for metric_security_finding (epic 27). fingerprint
+-- hashes the rule id, the enclosing function's file-qualified name, the
+-- match's anchor and the anchor's ordinal in that function; never lines.
+-- Dismissals (user_finding_dismissal) are not applied here: readers apply
+-- them by fingerprint. Kinds and names only, never source text.
+CREATE TABLE metric_antipattern_finding (
+    id              INTEGER PRIMARY KEY,
+    commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
+    path            TEXT NOT NULL,
+    start_line      INTEGER NOT NULL,       -- 1-based, from raw_antipattern_match
+    end_line        INTEGER NOT NULL,
+    rule_id         TEXT NOT NULL,          -- catalogue rule id (`async/floating-promise`)
+    theme           TEXT NOT NULL,          -- async | performance | logic | collections | error-handling
+    category        TEXT NOT NULL,          -- correctness | reliability | performance
+    language        TEXT NOT NULL,          -- raw_blob.language
+    severity        TEXT NOT NULL,          -- warning | error (the rule's)
+    maturity        TEXT NOT NULL,          -- audit | warning | default (maturity.json, rule × language)
+    confidence      TEXT NOT NULL,          -- high | medium (medium = a call identified by name only)
+    evidence        TEXT NOT NULL,          -- JSON array of the matched and enclosing records (kinds and names); a noise-budget summary row ends with {"kind":"noise_budget","findings":N,"budget":B}
+    entry_points_reached INTEGER NOT NULL,  -- production entry points (every kind but test) reaching the enclosing function; 0 = none or no flow data
+    reach           TEXT NOT NULL,          -- call | import | none
+    symbol_id       INTEGER REFERENCES raw_symbol(id) ON DELETE SET NULL,  -- enclosing function from raw_antipattern_match; NULL = top level
+    fingerprint     TEXT NOT NULL,          -- sha256 hex (first 32), line-independent; user_finding_dismissal joins on it
+    suppressed      INTEGER NOT NULL DEFAULT 0,  -- 1 = suppressed, kept and counted
+    suppression     TEXT                    -- inline | repo | noise_budget; NULL when not suppressed (a noise-budget summary row is not suppressed)
+);
+CREATE INDEX ix_metric_antipattern_finding_commit ON metric_antipattern_finding(commit_sha, path);
+
 CREATE TABLE metric_dependency (
     commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
     lockfile_path   TEXT NOT NULL,
