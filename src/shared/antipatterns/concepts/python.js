@@ -23,6 +23,7 @@
 // the record's `unresolved` list, so rules can stay silent (§3.1).
 
 import { recordHead, span, namedChildrenOf, hasCommentWithin, normalise as normaliseWith } from './common.js';
+import * as shared from './securityShared.js';
 
 const FUNCTION_TYPES = new Set(['function_definition', 'lambda']);
 const CLASS_TYPES = new Set(['class_definition']);
@@ -784,6 +785,175 @@ function buildCompares(root, language, ctx) {
   return out;
 }
 
+// --- security matcher helpers (XLAP-031) ------------------------------------------
+//
+// The Python half of src/shared/security/matcher.js: what a call calls, its
+// arguments and keyword arguments, an argument's literal kind, and the parts
+// of a function scope (parameters, route parameters, assignments). The
+// matcher keeps the rule logic (sources, sanitisers, catalogues).
+
+const SECURITY_NODES = Object.freeze({
+  calls: new Set(['call']),
+  functions: new Set(['function_definition', 'lambda']),
+  member: 'attribute',
+  memberObject: 'object',
+  memberName: 'attribute',
+  statementStop: new Set(['expression_statement', 'block', 'module', 'if_statement', 'for_statement', 'while_statement']),
+});
+const SECURITY_LITERALS = new Set(['integer', 'float', 'true', 'false', 'none']);
+
+/** What a call calls: `name`, `receiver` (node or null), `calleeText`, `args` (argument list node), `fn` (callee node). */
+function securityCallTarget(call) {
+  const args = call.childForFieldName('arguments');
+  const fn = call.childForFieldName('function');
+  if (!fn) return null;
+  if (fn.type === SECURITY_NODES.member) {
+    return { name: fn.childForFieldName('attribute')?.text ?? null, receiver: fn.childForFieldName('object'), calleeText: fn.text, args, fn };
+  }
+  return { name: fn.text, receiver: null, calleeText: fn.text, args, fn };
+}
+
+/** Callee name and normalised receiver text, for a bare or attribute callee only. */
+function securityCalleeParts(call) {
+  const fn = call.childForFieldName('function');
+  if (!fn) return null;
+  if (fn.type === 'identifier') return { name: fn.text, receiver: null };
+  if (fn.type === SECURITY_NODES.member) {
+    const name = fn.childForFieldName('attribute');
+    const obj = fn.childForFieldName('object');
+    if (!name || !obj) return null;
+    return { name: name.text, receiver: shared.normaliseText(obj.text) };
+  }
+  return null;
+}
+
+function securityCalleeText(call) {
+  const target = securityCallTarget(call);
+  return target ? shared.normaliseText(shared.withoutTypeArguments(target.calleeText)) : null;
+}
+
+/** Keyword arguments → value node. */
+function securityCallOptions(args) {
+  const out = new Map();
+  for (const a of args) if (a.type === 'keyword_argument') out.set(a.childForFieldName('name').text, a.childForFieldName('value'));
+  return out;
+}
+
+const securityPositional = (args) => args.filter((a) => a.type !== 'keyword_argument');
+
+function securityIsStringy(node) {
+  return Boolean(node) && (node.type === 'string' || node.type === 'concatenated_string');
+}
+
+function securityStringInterpolated(node) {
+  if (node.type === 'concatenated_string') return node.namedChildren.some(securityStringInterpolated);
+  return node.namedChildren.some((c) => c.type === 'interpolation');
+}
+
+/** `'…'.format(x)`, `'…'.join(xs)`: interpolated; other calls nonliteral. */
+function securityFormatCallKind(node) {
+  const fn = node.childForFieldName('function');
+  if (!fn || fn.type !== SECURITY_NODES.member) return 'nonliteral';
+  const name = fn.childForFieldName('attribute')?.text;
+  const obj = fn.childForFieldName('object');
+  return (name === 'format' || name === 'join') && obj && securityIsStringy(obj) ? 'interpolated' : 'nonliteral';
+}
+
+/**
+ * literal | interpolated | nonliteral, ignoring sources. A name the scope
+ * only ever assigns constants counts as a constant, and so does
+ * `a if c else b` when both branches are.
+ */
+function securityLiteralKind(node, scope = null) {
+  if (!node) return 'nonliteral';
+  const t = node.type;
+  const kindOf = (n) => securityLiteralKind(n, scope);
+  if (t === 'parenthesized_expression') return kindOf(node.namedChildren[0]);
+  if (t === 'identifier') return scope?.literalNames.has(node.text) ? 'literal' : 'nonliteral';
+  if (t === 'ternary_expression' || t === 'conditional_expression') {
+    const [a, , c] = node.namedChildren;
+    return shared.branchKinds([a, c].map(kindOf));
+  }
+  if (SECURITY_LITERALS.has(t)) return 'literal';
+  if (t === 'string') return securityStringInterpolated(node) && !shared.substitutionsAllLiteral(node, kindOf) ? 'interpolated' : 'literal';
+  if (t === 'concatenated_string') return node.namedChildren.every((c) => kindOf(c) === 'literal') ? 'literal' : 'interpolated';
+  if (t === 'binary_operator') {
+    const op = node.childForFieldName('operator')?.type;
+    if (op === '+' || op === '%') return shared.combineKinds(node.childForFieldName('left'), node.childForFieldName('right'), kindOf, securityIsStringy, op === '%');
+    return 'nonliteral';
+  }
+  if (t === 'call') return securityFormatCallKind(node);
+  return 'nonliteral';
+}
+
+/** A parameter's name. */
+function securityParamName(p) {
+  if (p.type === 'identifier') return p.text;
+  const name = p.childForFieldName('name') ?? p.namedChildren.find((c) => c.type === 'identifier');
+  return name?.type === 'identifier' ? name.text : null;
+}
+
+/**
+ * Parameters that hold request values: every parameter of a function whose
+ * decorator matches a routeParameter source (FastAPI / Flask routes), except
+ * listed names and call defaults (`Depends(get_db)`, injected by the
+ * framework), plus any parameter whose default is a parameterDefault call
+ * (`Query()`).
+ *
+ * @param {object} fn  a function_definition or lambda node
+ * @param {{routeSources: Array<{decoratorRe: RegExp, except: Set<string>}>, defaultCallRe: RegExp|null}} catalogue
+ */
+function securitySourceParameters(fn, catalogue) {
+  const out = new Set();
+  const params = fn.childForFieldName('parameters')?.namedChildren ?? [];
+  if (catalogue.routeSources.length > 0 && fn.parent?.type === 'decorated_definition') {
+    const decorators = fn.parent.namedChildren.filter((c) => c.type === 'decorator').map((d) => {
+      const expr = d.namedChildren[0];
+      return shared.normaliseText(expr?.type === 'call' ? expr.childForFieldName('function').text : expr?.text ?? '');
+    });
+    for (const src of catalogue.routeSources) {
+      if (!decorators.some((d) => src.decoratorRe.test(d))) continue;
+      for (const p of params) {
+        const name = securityParamName(p);
+        if (!name || src.except.has(name)) continue;
+        const value = p.childForFieldName('value');
+        if (value && value.type === 'call') continue;
+        out.add(name);
+      }
+    }
+  }
+  if (catalogue.defaultCallRe) {
+    for (const p of params) {
+      const name = securityParamName(p);
+      if (name && p.type !== 'identifier' && catalogue.defaultCallRe.test(p.text)) out.add(name);
+    }
+  }
+  return out;
+}
+
+/** [target, value] pairs a function (or, with `isModule`, the module) assigns. */
+function securityScopeAssignments(fn, isModule) {
+  return shared.collectAssignments(isModule ? fn : fn.childForFieldName('body'), SECURITY_NODES.functions);
+}
+
+/** The security matcher's Python helpers (XLAP-031). */
+const security = Object.freeze({
+  nodes: SECURITY_NODES,
+  callTarget: securityCallTarget,
+  calleeParts: securityCalleeParts,
+  calleeText: securityCalleeText,
+  callArguments: shared.plainArguments,
+  callOptions: securityCallOptions,
+  positionalArguments: securityPositional,
+  isStringy: securityIsStringy,
+  literalKind: securityLiteralKind,
+  enclosingFunction: (node) => shared.enclosingOfType(node, SECURITY_NODES.functions),
+  scopeParameters: shared.parameterIdentifiers,
+  sourceParameters: securitySourceParameters,
+  scopeAssignments: securityScopeAssignments,
+  boundNames: shared.boundNames,
+});
+
 /**
  * The Python builders, one per concept kind. Kept as a plain mutable object
  * so `concepts()` looks each builder up when asked (and tests can observe that
@@ -799,4 +969,5 @@ export const python = {
   Branch: buildBranches,
   Assign: buildAssigns,
   Compare: buildCompares,
+  security,
 };

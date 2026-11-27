@@ -17,6 +17,7 @@
 // records. `ctx` is a per-tree cache created by `createContext`.
 
 import { recordHead, span, namedChildrenOf, hasCommentWithin, normalise as normaliseWith } from './common.js';
+import * as shared from './securityShared.js';
 
 const FUNCTION_TYPES = new Set([
   'function_declaration',
@@ -707,6 +708,145 @@ function buildCompares(root, language, ctx) {
   return out;
 }
 
+// --- security matcher helpers (XLAP-031) ------------------------------------------
+//
+// The JS-family half of src/shared/security/matcher.js: what a call calls, its
+// arguments and options object, an argument's literal kind, and the parts of a
+// function scope (parameters, assignments). The matcher keeps the rule logic
+// (sources, sanitisers, catalogues); every JS node type it needs lives here.
+
+const SECURITY_NODES = Object.freeze({
+  calls: new Set(['call_expression', 'new_expression']),
+  functions: new Set([
+    'function_declaration', 'function_expression', 'function', 'arrow_function', 'method_definition',
+    'generator_function_declaration', 'generator_function',
+  ]),
+  member: 'member_expression',
+  memberObject: 'object',
+  memberName: 'property',
+  statementStop: new Set([
+    'expression_statement', 'lexical_declaration', 'variable_declaration', 'statement_block', 'program',
+    'if_statement', 'for_statement', 'while_statement', 'class_body',
+  ]),
+});
+const SECURITY_LITERALS = new Set(['string', 'number', 'true', 'false', 'null', 'undefined', 'regex']);
+
+const securityCallee = (call) => call.childForFieldName(call.type === 'new_expression' ? 'constructor' : 'function');
+
+/**
+ * What a call or `new` calls: `name` (the callee's last name), `receiver`
+ * (the node it is called on, or null), `calleeText`, `args` (the argument
+ * list node) and `fn` (the callee node).
+ */
+function securityCallTarget(call) {
+  const args = call.childForFieldName('arguments');
+  const fn = securityCallee(call);
+  if (!fn) return null;
+  if (fn.type === SECURITY_NODES.member) {
+    return { name: fn.childForFieldName('property')?.text ?? null, receiver: fn.childForFieldName('object'), calleeText: fn.text, args, fn };
+  }
+  return { name: fn.text, receiver: null, calleeText: fn.text, args, fn };
+}
+
+/** Callee name and normalised receiver text, for a bare or member callee only. */
+function securityCalleeParts(call) {
+  const fn = securityCallee(call);
+  if (!fn) return null;
+  if (fn.type === 'identifier') return { name: fn.text, receiver: null };
+  if (fn.type === SECURITY_NODES.member) {
+    const name = fn.childForFieldName('property');
+    const obj = fn.childForFieldName('object');
+    if (!name || !obj) return null;
+    return { name: name.text, receiver: shared.normaliseText(obj.text) };
+  }
+  return null;
+}
+
+function securityCalleeText(call) {
+  const target = securityCallTarget(call);
+  return target ? shared.normaliseText(shared.withoutTypeArguments(target.calleeText)) : null;
+}
+
+/** Options-object properties (`{ shell: true }`) → value node. */
+function securityCallOptions(args) {
+  const out = new Map();
+  for (const a of args) {
+    if (a.type !== 'object') continue;
+    for (const p of a.namedChildren) {
+      if (p.type === 'pair') out.set(shared.stripQuotes(p.childForFieldName('key').text), p.childForFieldName('value'));
+      else if (p.type === 'shorthand_property_identifier') out.set(p.text, p);
+    }
+  }
+  return out;
+}
+
+const securityPositional = (args) => args.filter((a) => a.type !== 'keyword_argument');
+
+function securityIsStringy(node) {
+  return Boolean(node) && (node.type === 'string' || node.type === 'template_string');
+}
+
+/** `'…'.format(x)`, `'…'.join(xs)`, `util.format('…', x)`: interpolated; other calls nonliteral. */
+function securityFormatCallKind(node) {
+  const fn = node.childForFieldName('function');
+  if (!fn || fn.type !== SECURITY_NODES.member) return 'nonliteral';
+  const name = fn.childForFieldName('property')?.text;
+  const obj = fn.childForFieldName('object');
+  if ((name === 'format' || name === 'join') && obj && securityIsStringy(obj)) return 'interpolated';
+  if (name === 'format') {
+    const first = node.childForFieldName('arguments')?.namedChildren[0];
+    if (first && securityIsStringy(first)) return 'interpolated';
+  }
+  return 'nonliteral';
+}
+
+/**
+ * literal | interpolated | nonliteral, ignoring sources. A name the scope
+ * only ever assigns constants counts as a constant, and so does a conditional
+ * whose branches both are (`bun ? 'bun x' : 'npm x'`).
+ */
+function securityLiteralKind(node, scope = null) {
+  if (!node) return 'nonliteral';
+  const t = node.type;
+  const kindOf = (n) => securityLiteralKind(n, scope);
+  if (t === 'parenthesized_expression') return kindOf(node.namedChildren[0]);
+  if (t === 'identifier') return scope?.literalNames.has(node.text) ? 'literal' : 'nonliteral';
+  if (t === 'ternary_expression' || t === 'conditional_expression') {
+    const [, b, c] = node.namedChildren;
+    return shared.branchKinds([b, c].map(kindOf));
+  }
+  if (SECURITY_LITERALS.has(t)) return 'literal';
+  if (t === 'template_string') return shared.substitutionsAllLiteral(node, kindOf) ? 'literal' : 'interpolated';
+  if (t === 'binary_expression' && node.childForFieldName('operator')?.type === '+') {
+    return shared.combineKinds(node.childForFieldName('left'), node.childForFieldName('right'), kindOf, securityIsStringy);
+  }
+  if (t === 'call_expression') return securityFormatCallKind(node);
+  return 'nonliteral';
+}
+
+/** [target, value] pairs a function (or, with `isModule`, the module) assigns. */
+function securityScopeAssignments(fn, isModule) {
+  return shared.collectAssignments(isModule ? fn : fn.childForFieldName('body'), SECURITY_NODES.functions);
+}
+
+/** The security matcher's JS-family helpers (XLAP-031). */
+const security = Object.freeze({
+  nodes: SECURITY_NODES,
+  callTarget: securityCallTarget,
+  calleeParts: securityCalleeParts,
+  calleeText: securityCalleeText,
+  callArguments: shared.plainArguments,
+  callOptions: securityCallOptions,
+  positionalArguments: securityPositional,
+  isStringy: securityIsStringy,
+  literalKind: securityLiteralKind,
+  enclosingFunction: (node) => shared.enclosingOfType(node, SECURITY_NODES.functions),
+  scopeParameters: shared.parameterIdentifiers,
+  sourceParameters: () => new Set(),
+  scopeAssignments: securityScopeAssignments,
+  boundNames: shared.boundNames,
+});
+
 /**
  * The JS-family builders, one per concept kind. Kept as a plain mutable object
  * so `concepts()` looks each builder up when asked (and tests can observe that
@@ -722,4 +862,5 @@ export const jsFamily = {
   Branch: buildBranches,
   Assign: buildAssigns,
   Compare: buildCompares,
+  security,
 };

@@ -1,0 +1,2151 @@
+{
+  "tests/fixtures/antipatterns/concepts/sample.js": [],
+  "tests/fixtures/antipatterns/concepts/sample.py": [],
+  "tests/fixtures/antipatterns/concepts/sample.rb": [],
+  "tests/fixtures/antipatterns/concepts/sample.ts": [],
+  "tests/fixtures/antipatterns/concepts/sample.tsx": [],
+  "tests/fixtures/security/csharp/cs-code-eval/safe.cs": [],
+  "tests/fixtures/security/csharp/cs-code-eval/vulnerable.cs": [
+    {
+      "rule_id": "cs-code-eval",
+      "start_line": 10,
+      "end_line": 10,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "cs-code-eval",
+      "start_line": 15,
+      "end_line": 15,
+      "arg_kind": "nonliteral",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/csharp/cs-insecure-deserialiser/safe.cs": [],
+  "tests/fixtures/security/csharp/cs-insecure-deserialiser/vulnerable.cs": [
+    {
+      "rule_id": "cs-insecure-deserialiser",
+      "start_line": 9,
+      "end_line": 9,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "cs-insecure-deserialiser",
+      "start_line": 15,
+      "end_line": 15,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/csharp/cs-insecure-random/safe.cs": [],
+  "tests/fixtures/security/csharp/cs-insecure-random/vulnerable.cs": [
+    {
+      "rule_id": "cs-insecure-random",
+      "start_line": 9,
+      "end_line": 9,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "cs-insecure-random",
+      "start_line": 15,
+      "end_line": 15,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/csharp/cs-json-type-handling/safe.cs": [],
+  "tests/fixtures/security/csharp/cs-json-type-handling/vulnerable.cs": [
+    {
+      "rule_id": "cs-json-type-handling",
+      "start_line": 8,
+      "end_line": 8,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "cs-json-type-handling",
+      "start_line": 14,
+      "end_line": 14,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/csharp/cs-open-redirect/safe.cs": [],
+  "tests/fixtures/security/csharp/cs-open-redirect/vulnerable.cs": [
+    {
+      "rule_id": "cs-open-redirect",
+      "start_line": 8,
+      "end_line": 8,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "cs-open-redirect",
+      "start_line": 13,
+      "end_line": 13,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/csharp/cs-path-traversal/safe.cs": [],
+  "tests/fixtures/security/csharp/cs-path-traversal/vulnerable.cs": [
+    {
+      "rule_id": "cs-path-traversal",
+      "start_line": 9,
+      "end_line": 9,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "cs-path-traversal",
+      "start_line": 16,
+      "end_line": 16,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "cs-path-traversal",
+      "start_line": 22,
+      "end_line": 22,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/csharp/cs-process-start-info/safe.cs": [
+    {
+      "rule_id": "cs-process-start",
+      "start_line": 10,
+      "end_line": 10,
+      "arg_kind": "nonliteral",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "cs-process-start",
+      "start_line": 16,
+      "end_line": 16,
+      "arg_kind": "nonliteral",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/csharp/cs-process-start-info/vulnerable.cs": [
+    {
+      "rule_id": "cs-process-start-info",
+      "start_line": 12,
+      "end_line": 12,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "cs-process-start",
+      "start_line": 14,
+      "end_line": 14,
+      "arg_kind": "nonliteral",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "cs-process-start-info",
+      "start_line": 20,
+      "end_line": 20,
+      "arg_kind": "interpolated",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "cs-process-start",
+      "start_line": 21,
+      "end_line": 21,
+      "arg_kind": "nonliteral",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/csharp/cs-process-start/safe.cs": [],
+  "tests/fixtures/security/csharp/cs-process-start/vulnerable.cs": [
+    {
+      "rule_id": "cs-process-start",
+      "start_line": 9,
+      "end_line": 9,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "cs-process-start",
+      "start_line": 15,
+      "end_line": 15,
+      "arg_kind": "nonliteral",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/csharp/cs-sql-command-text/safe.cs": [],
+  "tests/fixtures/security/csharp/cs-sql-command-text/vulnerable.cs": [
+    {
+      "rule_id": "cs-sql-command-text",
+      "start_line": 8,
+      "end_line": 8,
+      "arg_kind": "interpolated",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "cs-sql-command-text",
+      "start_line": 16,
+      "end_line": 16,
+      "arg_kind": "interpolated",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/csharp/cs-sql-string/safe.cs": [],
+  "tests/fixtures/security/csharp/cs-sql-string/vulnerable.cs": [
+    {
+      "rule_id": "cs-sql-string",
+      "start_line": 14,
+      "end_line": 14,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "cs-sql-string",
+      "start_line": 20,
+      "end_line": 20,
+      "arg_kind": "interpolated",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "cs-sql-string",
+      "start_line": 26,
+      "end_line": 26,
+      "arg_kind": "interpolated",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/csharp/cs-ssrf/safe.cs": [],
+  "tests/fixtures/security/csharp/cs-ssrf/vulnerable.cs": [
+    {
+      "rule_id": "cs-ssrf",
+      "start_line": 11,
+      "end_line": 11,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "cs-ssrf",
+      "start_line": 16,
+      "end_line": 16,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "cs-ssrf",
+      "start_line": 16,
+      "end_line": 16,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/csharp/cs-tls-disabled/safe.cs": [],
+  "tests/fixtures/security/csharp/cs-tls-disabled/vulnerable.cs": [
+    {
+      "rule_id": "cs-tls-disabled",
+      "start_line": 9,
+      "end_line": 9,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "cs-tls-disabled",
+      "start_line": 15,
+      "end_line": 15,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "cs-tls-disabled",
+      "start_line": 22,
+      "end_line": 22,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/csharp/cs-weak-cipher/safe.cs": [],
+  "tests/fixtures/security/csharp/cs-weak-cipher/vulnerable.cs": [
+    {
+      "rule_id": "cs-weak-cipher",
+      "start_line": 7,
+      "end_line": 7,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "cs-weak-cipher",
+      "start_line": 13,
+      "end_line": 13,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "cs-weak-cipher",
+      "start_line": 19,
+      "end_line": 19,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/csharp/cs-weak-hash/safe.cs": [],
+  "tests/fixtures/security/csharp/cs-weak-hash/vulnerable.cs": [
+    {
+      "rule_id": "cs-weak-hash",
+      "start_line": 7,
+      "end_line": 7,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "cs-weak-hash",
+      "start_line": 13,
+      "end_line": 13,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "cs-weak-hash",
+      "start_line": 18,
+      "end_line": 18,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/csharp/cs-xxe/safe.cs": [],
+  "tests/fixtures/security/csharp/cs-xxe/vulnerable.cs": [
+    {
+      "rule_id": "cs-xxe",
+      "start_line": 7,
+      "end_line": 7,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "cs-xxe",
+      "start_line": 13,
+      "end_line": 13,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "cs-xxe",
+      "start_line": 20,
+      "end_line": 20,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/go/go-exec-shell/safe.go": [],
+  "tests/fixtures/security/go/go-exec-shell/vulnerable.go": [
+    {
+      "rule_id": "go-exec-shell",
+      "start_line": 11,
+      "end_line": 11,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "go-exec-shell",
+      "start_line": 13,
+      "end_line": 13,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/go/go-insecure-random/safe.go": [],
+  "tests/fixtures/security/go/go-insecure-random/vulnerable.go": [
+    {
+      "rule_id": "go-insecure-random",
+      "start_line": 10,
+      "end_line": 10,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "go-insecure-random",
+      "start_line": 14,
+      "end_line": 14,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/go/go-open-redirect/safe.go": [],
+  "tests/fixtures/security/go/go-open-redirect/vulnerable.go": [
+    {
+      "rule_id": "go-open-redirect",
+      "start_line": 7,
+      "end_line": 7,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "go-open-redirect",
+      "start_line": 12,
+      "end_line": 12,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/go/go-path-traversal/safe.go": [],
+  "tests/fixtures/security/go/go-path-traversal/vulnerable.go": [
+    {
+      "rule_id": "go-path-traversal",
+      "start_line": 11,
+      "end_line": 11,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "go-path-traversal",
+      "start_line": 14,
+      "end_line": 14,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/go/go-pprof-exposed/safe.go": [],
+  "tests/fixtures/security/go/go-pprof-exposed/vulnerable.go": [
+    {
+      "rule_id": "go-pprof-exposed",
+      "start_line": 6,
+      "end_line": 6,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/go/go-serve-file/safe.go": [],
+  "tests/fixtures/security/go/go-serve-file/vulnerable.go": [
+    {
+      "rule_id": "go-serve-file",
+      "start_line": 7,
+      "end_line": 7,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/go/go-sql-string-context/safe.go": [],
+  "tests/fixtures/security/go/go-sql-string-context/vulnerable.go": [
+    {
+      "rule_id": "go-sql-string-context",
+      "start_line": 11,
+      "end_line": 11,
+      "arg_kind": "interpolated",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "go-sql-string-context",
+      "start_line": 12,
+      "end_line": 12,
+      "arg_kind": "interpolated",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/go/go-sql-string/safe.go": [],
+  "tests/fixtures/security/go/go-sql-string/vulnerable.go": [
+    {
+      "rule_id": "go-sql-string",
+      "start_line": 12,
+      "end_line": 12,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "go-sql-string",
+      "start_line": 14,
+      "end_line": 14,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/go/go-ssrf/safe.go": [],
+  "tests/fixtures/security/go/go-ssrf/vulnerable.go": [
+    {
+      "rule_id": "go-ssrf",
+      "start_line": 10,
+      "end_line": 10,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "go-ssrf",
+      "start_line": 13,
+      "end_line": 13,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/go/go-template-unescaped/safe.go": [],
+  "tests/fixtures/security/go/go-template-unescaped/vulnerable.go": [
+    {
+      "rule_id": "go-template-unescaped",
+      "start_line": 10,
+      "end_line": 10,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "go-template-unescaped",
+      "start_line": 14,
+      "end_line": 14,
+      "arg_kind": "interpolated",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/go/go-tls-insecure-skip-verify/safe.go": [],
+  "tests/fixtures/security/go/go-tls-insecure-skip-verify/vulnerable.go": [
+    {
+      "rule_id": "go-tls-insecure-skip-verify",
+      "start_line": 10,
+      "end_line": 10,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "go-tls-insecure-skip-verify",
+      "start_line": 14,
+      "end_line": 14,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/go/go-tls-min-version/safe.go": [],
+  "tests/fixtures/security/go/go-tls-min-version/vulnerable.go": [
+    {
+      "rule_id": "go-tls-min-version",
+      "start_line": 7,
+      "end_line": 7,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "go-tls-min-version",
+      "start_line": 11,
+      "end_line": 11,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/go/go-weak-cipher/safe.go": [],
+  "tests/fixtures/security/go/go-weak-cipher/vulnerable.go": [
+    {
+      "rule_id": "go-weak-cipher",
+      "start_line": 10,
+      "end_line": 10,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "go-weak-cipher",
+      "start_line": 11,
+      "end_line": 11,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/go/go-weak-hash/safe.go": [],
+  "tests/fixtures/security/go/go-weak-hash/vulnerable.go": [
+    {
+      "rule_id": "go-weak-hash",
+      "start_line": 10,
+      "end_line": 10,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "go-weak-hash",
+      "start_line": 11,
+      "end_line": 11,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/go/go-weak-rsa-key/safe.go": [],
+  "tests/fixtures/security/go/go-weak-rsa-key/vulnerable.go": [
+    {
+      "rule_id": "go-weak-rsa-key",
+      "start_line": 10,
+      "end_line": 10,
+      "arg_kind": "literal",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/java/java-expression-injection/safe.java": [],
+  "tests/fixtures/security/java/java-expression-injection/vulnerable.java": [
+    {
+      "rule_id": "java-expression-injection",
+      "start_line": 11,
+      "end_line": 11,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "java-expression-injection",
+      "start_line": 15,
+      "end_line": 15,
+      "arg_kind": "interpolated",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/java/java-insecure-random/safe.java": [],
+  "tests/fixtures/security/java/java-insecure-random/vulnerable.java": [
+    {
+      "rule_id": "java-insecure-random",
+      "start_line": 6,
+      "end_line": 6,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "java-insecure-random",
+      "start_line": 11,
+      "end_line": 11,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/java/java-object-deserialise/safe.java": [],
+  "tests/fixtures/security/java/java-object-deserialise/vulnerable.java": [
+    {
+      "rule_id": "java-object-deserialise",
+      "start_line": 8,
+      "end_line": 8,
+      "arg_kind": "nonliteral",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "java-object-deserialise",
+      "start_line": 13,
+      "end_line": 13,
+      "arg_kind": "nonliteral",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "java-object-deserialise",
+      "start_line": 17,
+      "end_line": 17,
+      "arg_kind": "nonliteral",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/java/java-open-redirect/safe.java": [],
+  "tests/fixtures/security/java/java-open-redirect/vulnerable.java": [
+    {
+      "rule_id": "java-open-redirect",
+      "start_line": 9,
+      "end_line": 9,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "java-open-redirect",
+      "start_line": 13,
+      "end_line": 13,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/java/java-path-traversal/safe.java": [],
+  "tests/fixtures/security/java/java-path-traversal/vulnerable.java": [
+    {
+      "rule_id": "java-path-traversal",
+      "start_line": 12,
+      "end_line": 12,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "java-path-traversal",
+      "start_line": 17,
+      "end_line": 17,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "java-path-traversal",
+      "start_line": 22,
+      "end_line": 22,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/java/java-polymorphic-typing/safe.java": [],
+  "tests/fixtures/security/java/java-polymorphic-typing/vulnerable.java": [
+    {
+      "rule_id": "java-polymorphic-typing",
+      "start_line": 8,
+      "end_line": 8,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "java-polymorphic-typing",
+      "start_line": 14,
+      "end_line": 14,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "java-polymorphic-typing",
+      "start_line": 18,
+      "end_line": 18,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/java/java-runtime-exec/safe.java": [],
+  "tests/fixtures/security/java/java-runtime-exec/vulnerable.java": [
+    {
+      "rule_id": "java-runtime-exec",
+      "start_line": 7,
+      "end_line": 7,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "java-runtime-exec",
+      "start_line": 12,
+      "end_line": 12,
+      "arg_kind": "nonliteral",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/java/java-script-eval/safe.java": [],
+  "tests/fixtures/security/java/java-script-eval/vulnerable.java": [
+    {
+      "rule_id": "java-script-eval",
+      "start_line": 11,
+      "end_line": 11,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "java-script-eval",
+      "start_line": 15,
+      "end_line": 15,
+      "arg_kind": "interpolated",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/java/java-shell-command/safe.java": [],
+  "tests/fixtures/security/java/java-shell-command/vulnerable.java": [
+    {
+      "rule_id": "java-shell-command",
+      "start_line": 5,
+      "end_line": 5,
+      "arg_kind": "interpolated",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "java-shell-command",
+      "start_line": 10,
+      "end_line": 10,
+      "arg_kind": "nonliteral",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/java/java-sql-string/safe.java": [],
+  "tests/fixtures/security/java/java-sql-string/vulnerable.java": [
+    {
+      "rule_id": "java-sql-string",
+      "start_line": 16,
+      "end_line": 16,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "java-sql-string",
+      "start_line": 21,
+      "end_line": 21,
+      "arg_kind": "interpolated",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "java-sql-string",
+      "start_line": 25,
+      "end_line": 25,
+      "arg_kind": "interpolated",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "java-sql-string",
+      "start_line": 29,
+      "end_line": 29,
+      "arg_kind": "interpolated",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/java/java-ssrf/safe.java": [],
+  "tests/fixtures/security/java/java-ssrf/vulnerable.java": [
+    {
+      "rule_id": "java-ssrf",
+      "start_line": 11,
+      "end_line": 11,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "java-ssrf",
+      "start_line": 15,
+      "end_line": 15,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/java/java-tls-disabled/safe.java": [],
+  "tests/fixtures/security/java/java-tls-disabled/vulnerable.java": [
+    {
+      "rule_id": "java-tls-disabled",
+      "start_line": 10,
+      "end_line": 10,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "java-tls-disabled",
+      "start_line": 15,
+      "end_line": 15,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "java-tls-disabled",
+      "start_line": 20,
+      "end_line": 20,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "java-tls-disabled",
+      "start_line": 21,
+      "end_line": 21,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/java/java-weak-cipher/safe.java": [],
+  "tests/fixtures/security/java/java-weak-cipher/vulnerable.java": [
+    {
+      "rule_id": "java-weak-cipher",
+      "start_line": 5,
+      "end_line": 5,
+      "arg_kind": "literal",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "java-weak-cipher",
+      "start_line": 9,
+      "end_line": 9,
+      "arg_kind": "literal",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "java-weak-cipher",
+      "start_line": 13,
+      "end_line": 13,
+      "arg_kind": "literal",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/java/java-weak-hash/safe.java": [],
+  "tests/fixtures/security/java/java-weak-hash/vulnerable.java": [
+    {
+      "rule_id": "java-weak-hash",
+      "start_line": 5,
+      "end_line": 5,
+      "arg_kind": "literal",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "java-weak-hash",
+      "start_line": 9,
+      "end_line": 9,
+      "arg_kind": "literal",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/java/java-xxe/safe.java": [],
+  "tests/fixtures/security/java/java-xxe/vulnerable.java": [
+    {
+      "rule_id": "java-xxe",
+      "start_line": 7,
+      "end_line": 7,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "java-xxe",
+      "start_line": 12,
+      "end_line": 12,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/javascript/js-child-process-exec/safe.js": [],
+  "tests/fixtures/security/javascript/js-child-process-exec/vulnerable.js": [
+    {
+      "rule_id": "js-child-process-exec",
+      "start_line": 6,
+      "end_line": 6,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "js-child-process-exec",
+      "start_line": 10,
+      "end_line": 10,
+      "arg_kind": "interpolated",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/javascript/js-child-process-shell/safe.ts": [],
+  "tests/fixtures/security/javascript/js-child-process-shell/vulnerable.ts": [
+    {
+      "rule_id": "js-child-process-shell",
+      "start_line": 6,
+      "end_line": 6,
+      "arg_kind": "nonliteral",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "js-child-process-shell",
+      "start_line": 10,
+      "end_line": 10,
+      "arg_kind": "interpolated",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/javascript/js-dangerously-set-html/safe.tsx": [],
+  "tests/fixtures/security/javascript/js-dangerously-set-html/vulnerable.tsx": [
+    {
+      "rule_id": "js-dangerously-set-html",
+      "start_line": 3,
+      "end_line": 3,
+      "arg_kind": "nonliteral",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "js-dangerously-set-html",
+      "start_line": 9,
+      "end_line": 9,
+      "arg_kind": "interpolated",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/javascript/js-eval/safe.js": [],
+  "tests/fixtures/security/javascript/js-eval/vulnerable.js": [
+    {
+      "rule_id": "js-eval",
+      "start_line": 3,
+      "end_line": 3,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "js-eval",
+      "start_line": 7,
+      "end_line": 7,
+      "arg_kind": "nonliteral",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "js-eval",
+      "start_line": 11,
+      "end_line": 11,
+      "arg_kind": "interpolated",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/javascript/js-inner-html/safe.js": [],
+  "tests/fixtures/security/javascript/js-inner-html/vulnerable.js": [
+    {
+      "rule_id": "js-inner-html",
+      "start_line": 3,
+      "end_line": 3,
+      "arg_kind": "nonliteral",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "js-inner-html",
+      "start_line": 4,
+      "end_line": 4,
+      "arg_kind": "interpolated",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "js-inner-html",
+      "start_line": 5,
+      "end_line": 5,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/javascript/js-insecure-random/safe.js": [],
+  "tests/fixtures/security/javascript/js-insecure-random/vulnerable.js": [
+    {
+      "rule_id": "js-insecure-random",
+      "start_line": 3,
+      "end_line": 3,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "js-insecure-random",
+      "start_line": 6,
+      "end_line": 6,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/javascript/js-open-redirect/safe.js": [],
+  "tests/fixtures/security/javascript/js-open-redirect/vulnerable.js": [
+    {
+      "rule_id": "js-open-redirect",
+      "start_line": 4,
+      "end_line": 4,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "js-open-redirect",
+      "start_line": 8,
+      "end_line": 8,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "js-open-redirect",
+      "start_line": 11,
+      "end_line": 11,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/javascript/js-path-traversal/safe.js": [],
+  "tests/fixtures/security/javascript/js-path-traversal/vulnerable.js": [
+    {
+      "rule_id": "js-path-traversal",
+      "start_line": 8,
+      "end_line": 8,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "js-path-traversal",
+      "start_line": 11,
+      "end_line": 11,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/javascript/js-reflected-xss/safe.ts": [],
+  "tests/fixtures/security/javascript/js-reflected-xss/vulnerable.ts": [
+    {
+      "rule_id": "js-reflected-xss",
+      "start_line": 4,
+      "end_line": 4,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "js-reflected-xss",
+      "start_line": 8,
+      "end_line": 8,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "js-reflected-xss",
+      "start_line": 9,
+      "end_line": 9,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/javascript/js-sql-string/safe.ts": [],
+  "tests/fixtures/security/javascript/js-sql-string/vulnerable.ts": [
+    {
+      "rule_id": "js-sql-string",
+      "start_line": 5,
+      "end_line": 5,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "js-sql-string",
+      "start_line": 11,
+      "end_line": 11,
+      "arg_kind": "interpolated",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "js-sql-string",
+      "start_line": 15,
+      "end_line": 15,
+      "arg_kind": "interpolated",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/javascript/js-ssrf/safe.ts": [],
+  "tests/fixtures/security/javascript/js-ssrf/vulnerable.ts": [
+    {
+      "rule_id": "js-ssrf",
+      "start_line": 7,
+      "end_line": 7,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "js-ssrf",
+      "start_line": 8,
+      "end_line": 8,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "js-ssrf",
+      "start_line": 9,
+      "end_line": 9,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/javascript/js-string-timer/safe.js": [],
+  "tests/fixtures/security/javascript/js-string-timer/vulnerable.js": [
+    {
+      "rule_id": "js-string-timer",
+      "start_line": 3,
+      "end_line": 3,
+      "arg_kind": "interpolated",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "js-string-timer",
+      "start_line": 7,
+      "end_line": 7,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "js-string-timer",
+      "start_line": 8,
+      "end_line": 8,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/javascript/js-tls-disabled/safe.ts": [],
+  "tests/fixtures/security/javascript/js-tls-disabled/vulnerable.ts": [
+    {
+      "rule_id": "js-tls-disabled",
+      "start_line": 4,
+      "end_line": 4,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "js-tls-disabled",
+      "start_line": 5,
+      "end_line": 5,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "js-tls-disabled",
+      "start_line": 6,
+      "end_line": 6,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/javascript/js-unsafe-deserialise/safe.js": [],
+  "tests/fixtures/security/javascript/js-unsafe-deserialise/vulnerable.js": [
+    {
+      "rule_id": "js-unsafe-deserialise",
+      "start_line": 5,
+      "end_line": 5,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/javascript/js-vm-code/safe.js": [],
+  "tests/fixtures/security/javascript/js-vm-code/vulnerable.js": [
+    {
+      "rule_id": "js-vm-code",
+      "start_line": 5,
+      "end_line": 5,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "js-vm-code",
+      "start_line": 10,
+      "end_line": 10,
+      "arg_kind": "nonliteral",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "js-vm-code",
+      "start_line": 14,
+      "end_line": 14,
+      "arg_kind": "interpolated",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/javascript/js-weak-hash/safe.js": [],
+  "tests/fixtures/security/javascript/js-weak-hash/vulnerable.js": [
+    {
+      "rule_id": "js-weak-hash",
+      "start_line": 5,
+      "end_line": 5,
+      "arg_kind": "literal",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "js-weak-hash",
+      "start_line": 9,
+      "end_line": 9,
+      "arg_kind": "literal",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/python/py-django-debug/safe.py": [],
+  "tests/fixtures/security/python/py-django-debug/vulnerable.py": [],
+  "tests/fixtures/security/python/py-eval/safe.py": [],
+  "tests/fixtures/security/python/py-eval/vulnerable.py": [
+    {
+      "rule_id": "py-eval",
+      "start_line": 5,
+      "end_line": 5,
+      "arg_kind": "nonliteral",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "py-eval",
+      "start_line": 9,
+      "end_line": 9,
+      "arg_kind": "interpolated",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/python/py-insecure-random/safe.py": [],
+  "tests/fixtures/security/python/py-insecure-random/vulnerable.py": [
+    {
+      "rule_id": "py-insecure-random",
+      "start_line": 7,
+      "end_line": 7,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "py-insecure-random",
+      "start_line": 10,
+      "end_line": 10,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/python/py-jinja-autoescape/safe.py": [],
+  "tests/fixtures/security/python/py-jinja-autoescape/vulnerable.py": [
+    {
+      "rule_id": "py-jinja-autoescape",
+      "start_line": 5,
+      "end_line": 5,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "py-jinja-autoescape",
+      "start_line": 6,
+      "end_line": 6,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/python/py-mark-safe/safe.py": [],
+  "tests/fixtures/security/python/py-mark-safe/vulnerable.py": [
+    {
+      "rule_id": "py-mark-safe",
+      "start_line": 7,
+      "end_line": 7,
+      "arg_kind": "interpolated",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "py-mark-safe",
+      "start_line": 11,
+      "end_line": 11,
+      "arg_kind": "interpolated",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/python/py-open-redirect/safe.py": [],
+  "tests/fixtures/security/python/py-open-redirect/vulnerable.py": [
+    {
+      "rule_id": "py-open-redirect",
+      "start_line": 13,
+      "end_line": 13,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "py-open-redirect",
+      "start_line": 18,
+      "end_line": 18,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "py-open-redirect",
+      "start_line": 23,
+      "end_line": 23,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/python/py-os-system/safe.py": [],
+  "tests/fixtures/security/python/py-os-system/vulnerable.py": [
+    {
+      "rule_id": "py-os-system",
+      "start_line": 6,
+      "end_line": 6,
+      "arg_kind": "interpolated",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "py-os-system",
+      "start_line": 7,
+      "end_line": 7,
+      "arg_kind": "nonliteral",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/python/py-path-traversal/safe.py": [],
+  "tests/fixtures/security/python/py-path-traversal/vulnerable.py": [
+    {
+      "rule_id": "py-path-traversal",
+      "start_line": 8,
+      "end_line": 8,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "py-path-traversal",
+      "start_line": 13,
+      "end_line": 13,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/python/py-pickle-load/safe.py": [],
+  "tests/fixtures/security/python/py-pickle-load/vulnerable.py": [
+    {
+      "rule_id": "py-pickle-load",
+      "start_line": 8,
+      "end_line": 8,
+      "arg_kind": "nonliteral",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "py-pickle-load",
+      "start_line": 12,
+      "end_line": 12,
+      "arg_kind": "nonliteral",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/python/py-sql-string/safe.py": [],
+  "tests/fixtures/security/python/py-sql-string/vulnerable.py": [
+    {
+      "rule_id": "py-sql-string",
+      "start_line": 11,
+      "end_line": 11,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "py-sql-string",
+      "start_line": 16,
+      "end_line": 16,
+      "arg_kind": "interpolated",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "py-sql-string",
+      "start_line": 17,
+      "end_line": 17,
+      "arg_kind": "interpolated",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/python/py-ssrf/safe.py": [],
+  "tests/fixtures/security/python/py-ssrf/vulnerable.py": [
+    {
+      "rule_id": "py-ssrf",
+      "start_line": 9,
+      "end_line": 9,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "py-ssrf",
+      "start_line": 14,
+      "end_line": 14,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/python/py-subprocess-shell/safe.py": [],
+  "tests/fixtures/security/python/py-subprocess-shell/vulnerable.py": [
+    {
+      "rule_id": "py-subprocess-shell",
+      "start_line": 7,
+      "end_line": 7,
+      "arg_kind": "nonliteral",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "py-subprocess-shell",
+      "start_line": 8,
+      "end_line": 8,
+      "arg_kind": "interpolated",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/python/py-template-string/safe.py": [],
+  "tests/fixtures/security/python/py-template-string/vulnerable.py": [
+    {
+      "rule_id": "py-template-string",
+      "start_line": 11,
+      "end_line": 11,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "py-template-string",
+      "start_line": 16,
+      "end_line": 16,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "py-template-string",
+      "start_line": 20,
+      "end_line": 20,
+      "arg_kind": "interpolated",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/python/py-tls-disabled/safe.py": [],
+  "tests/fixtures/security/python/py-tls-disabled/vulnerable.py": [
+    {
+      "rule_id": "py-tls-disabled",
+      "start_line": 4,
+      "end_line": 4,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "py-tls-disabled",
+      "start_line": 5,
+      "end_line": 5,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "py-tls-disabled",
+      "start_line": 7,
+      "end_line": 7,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/python/py-weak-cipher/safe.py": [],
+  "tests/fixtures/security/python/py-weak-cipher/vulnerable.py": [
+    {
+      "rule_id": "py-weak-cipher",
+      "start_line": 7,
+      "end_line": 7,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "py-weak-cipher",
+      "start_line": 8,
+      "end_line": 8,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "py-weak-cipher",
+      "start_line": 13,
+      "end_line": 13,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "py-weak-cipher",
+      "start_line": 14,
+      "end_line": 14,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/python/py-weak-hash/safe.py": [],
+  "tests/fixtures/security/python/py-weak-hash/vulnerable.py": [
+    {
+      "rule_id": "py-weak-hash",
+      "start_line": 7,
+      "end_line": 7,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "py-weak-hash",
+      "start_line": 11,
+      "end_line": 11,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/python/py-xxe/safe.py": [],
+  "tests/fixtures/security/python/py-xxe/vulnerable.py": [
+    {
+      "rule_id": "py-xxe",
+      "start_line": 10,
+      "end_line": 10,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "py-xxe",
+      "start_line": 14,
+      "end_line": 14,
+      "arg_kind": "nonliteral",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "py-xxe",
+      "start_line": 18,
+      "end_line": 18,
+      "arg_kind": "nonliteral",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "py-xxe",
+      "start_line": 19,
+      "end_line": 19,
+      "arg_kind": "nonliteral",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/python/py-yaml-load/safe.py": [],
+  "tests/fixtures/security/python/py-yaml-load/vulnerable.py": [
+    {
+      "rule_id": "py-yaml-load",
+      "start_line": 6,
+      "end_line": 6,
+      "arg_kind": "nonliteral",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "py-yaml-load",
+      "start_line": 10,
+      "end_line": 10,
+      "arg_kind": "nonliteral",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "py-yaml-load",
+      "start_line": 14,
+      "end_line": 14,
+      "arg_kind": "nonliteral",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/ruby/rb-csrf-disabled/safe.rb": [],
+  "tests/fixtures/security/ruby/rb-csrf-disabled/vulnerable.rb": [
+    {
+      "rule_id": "rb-csrf-disabled",
+      "start_line": 3,
+      "end_line": 3,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "rb-csrf-disabled",
+      "start_line": 7,
+      "end_line": 7,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "rb-csrf-disabled",
+      "start_line": 11,
+      "end_line": 11,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/ruby/rb-dynamic-dispatch/safe.rb": [],
+  "tests/fixtures/security/ruby/rb-dynamic-dispatch/vulnerable.rb": [
+    {
+      "rule_id": "rb-dynamic-dispatch",
+      "start_line": 4,
+      "end_line": 4,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "rb-dynamic-dispatch",
+      "start_line": 5,
+      "end_line": 5,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "rb-dynamic-dispatch",
+      "start_line": 6,
+      "end_line": 6,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/ruby/rb-force-ssl-disabled/safe.rb": [],
+  "tests/fixtures/security/ruby/rb-force-ssl-disabled/vulnerable.rb": [
+    {
+      "rule_id": "rb-force-ssl-disabled",
+      "start_line": 3,
+      "end_line": 3,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "rb-force-ssl-disabled",
+      "start_line": 6,
+      "end_line": 6,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/ruby/rb-html-safe/safe.rb": [],
+  "tests/fixtures/security/ruby/rb-html-safe/vulnerable.rb": [
+    {
+      "rule_id": "rb-html-safe",
+      "start_line": 4,
+      "end_line": 4,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "rb-html-safe",
+      "start_line": 8,
+      "end_line": 8,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "rb-html-safe",
+      "start_line": 12,
+      "end_line": 12,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/ruby/rb-kernel-open/safe.rb": [],
+  "tests/fixtures/security/ruby/rb-kernel-open/vulnerable.rb": [
+    {
+      "rule_id": "rb-kernel-open",
+      "start_line": 4,
+      "end_line": 4,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "rb-kernel-open",
+      "start_line": 9,
+      "end_line": 9,
+      "arg_kind": "nonliteral",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/ruby/rb-marshal-load/safe.rb": [],
+  "tests/fixtures/security/ruby/rb-marshal-load/vulnerable.rb": [
+    {
+      "rule_id": "rb-marshal-load",
+      "start_line": 4,
+      "end_line": 4,
+      "arg_kind": "nonliteral",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "rb-marshal-load",
+      "start_line": 8,
+      "end_line": 8,
+      "arg_kind": "nonliteral",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/ruby/rb-mass-assignment/safe.rb": [],
+  "tests/fixtures/security/ruby/rb-mass-assignment/vulnerable.rb": [
+    {
+      "rule_id": "rb-mass-assignment",
+      "start_line": 4,
+      "end_line": 4,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "rb-mass-assignment",
+      "start_line": 8,
+      "end_line": 8,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/ruby/rb-open-redirect/safe.rb": [],
+  "tests/fixtures/security/ruby/rb-open-redirect/vulnerable.rb": [
+    {
+      "rule_id": "rb-open-redirect",
+      "start_line": 4,
+      "end_line": 4,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "rb-open-redirect",
+      "start_line": 9,
+      "end_line": 9,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/ruby/rb-render-dynamic/safe.rb": [],
+  "tests/fixtures/security/ruby/rb-render-dynamic/vulnerable.rb": [
+    {
+      "rule_id": "rb-render-dynamic",
+      "start_line": 4,
+      "end_line": 4,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "rb-render-dynamic",
+      "start_line": 8,
+      "end_line": 8,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "rb-render-dynamic",
+      "start_line": 12,
+      "end_line": 12,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/ruby/rb-shell-interpolation/safe.rb": [],
+  "tests/fixtures/security/ruby/rb-shell-interpolation/vulnerable.rb": [
+    {
+      "rule_id": "rb-shell-interpolation",
+      "start_line": 4,
+      "end_line": 4,
+      "arg_kind": "interpolated",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "rb-shell-interpolation",
+      "start_line": 5,
+      "end_line": 5,
+      "arg_kind": "interpolated",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "rb-shell-interpolation",
+      "start_line": 6,
+      "end_line": 6,
+      "arg_kind": "interpolated",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "rb-shell-interpolation",
+      "start_line": 7,
+      "end_line": 7,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/ruby/rb-sql-interpolation/safe.rb": [],
+  "tests/fixtures/security/ruby/rb-sql-interpolation/vulnerable.rb": [
+    {
+      "rule_id": "rb-sql-interpolation",
+      "start_line": 4,
+      "end_line": 4,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "rb-sql-interpolation",
+      "start_line": 5,
+      "end_line": 5,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "rb-sql-interpolation",
+      "start_line": 6,
+      "end_line": 6,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "rb-sql-interpolation",
+      "start_line": 10,
+      "end_line": 10,
+      "arg_kind": "interpolated",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/ruby/rb-yaml-load/safe.rb": [],
+  "tests/fixtures/security/ruby/rb-yaml-load/vulnerable.rb": [
+    {
+      "rule_id": "rb-yaml-load",
+      "start_line": 6,
+      "end_line": 6,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "rb-yaml-load",
+      "start_line": 7,
+      "end_line": 7,
+      "arg_kind": "source",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/rust/rs-command-shell/safe.rs": [],
+  "tests/fixtures/security/rust/rs-command-shell/vulnerable.rs": [
+    {
+      "rule_id": "rs-command-shell",
+      "start_line": 5,
+      "end_line": 5,
+      "arg_kind": "nonliteral",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "rs-command-shell",
+      "start_line": 9,
+      "end_line": 10,
+      "arg_kind": "interpolated",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/rust/rs-sql-format/safe.rs": [],
+  "tests/fixtures/security/rust/rs-sql-format/vulnerable.rs": [
+    {
+      "rule_id": "rs-sql-format",
+      "start_line": 3,
+      "end_line": 3,
+      "arg_kind": "interpolated",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "rs-sql-format",
+      "start_line": 7,
+      "end_line": 7,
+      "arg_kind": "interpolated",
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/rust/rs-tls-disabled/safe.rs": [],
+  "tests/fixtures/security/rust/rs-tls-disabled/vulnerable.rs": [
+    {
+      "rule_id": "rs-tls-disabled",
+      "start_line": 6,
+      "end_line": 6,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "rs-tls-disabled",
+      "start_line": 13,
+      "end_line": 13,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/rust/rs-unsafe-memory/safe.rs": [],
+  "tests/fixtures/security/rust/rs-unsafe-memory/vulnerable.rs": [
+    {
+      "rule_id": "rs-unsafe-memory",
+      "start_line": 5,
+      "end_line": 5,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "rs-unsafe-memory",
+      "start_line": 9,
+      "end_line": 9,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "rs-unsafe-memory",
+      "start_line": 14,
+      "end_line": 14,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ],
+  "tests/fixtures/security/rust/rs-weak-hash/safe.rs": [],
+  "tests/fixtures/security/rust/rs-weak-hash/vulnerable.rs": [
+    {
+      "rule_id": "rs-weak-hash",
+      "start_line": 5,
+      "end_line": 5,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    },
+    {
+      "rule_id": "rs-weak-hash",
+      "start_line": 6,
+      "end_line": 6,
+      "arg_kind": null,
+      "sanitised": 0,
+      "suppressed_inline": 0
+    }
+  ]
+}

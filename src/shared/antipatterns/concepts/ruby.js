@@ -34,6 +34,7 @@
 // null) and Call.dynamic; Loop.modifier; Branch.negated and Branch.modifier.
 
 import { recordHead, span, namedChildrenOf, hasCommentWithin, normalise as normaliseWith } from './common.js';
+import * as shared from './securityShared.js';
 
 const FUNCTION_TYPES = new Set(['method', 'singleton_method', 'lambda']);
 const CLASS_TYPES = new Set(['class', 'module']);
@@ -880,6 +881,138 @@ function buildCompares(root, language, ctx) {
   return out;
 }
 
+// --- security matcher helpers (XLAP-031) ------------------------------------------
+//
+// The Ruby half of src/shared/security/matcher.js. A `call` node is both a
+// method call and member access (`request.referer`); hash arguments
+// (`render inline: x`) are the call's options; `"…#{x}"`, backticks, `%x()`,
+// `+` and `%` build strings. Blocks are not scopes: they share their method's
+// local variables. The matcher keeps the rule logic (sources, sanitisers).
+
+const SECURITY_NODES = Object.freeze({
+  calls: new Set(['call']),
+  functions: new Set(['method', 'singleton_method', 'lambda']),
+  member: 'call',
+  memberObject: 'receiver',
+  memberName: 'method',
+  statementStop: new Set(['body_statement', 'program', 'block_body', 'then', 'else', 'do_block', 'block', 'begin', 'if', 'unless', 'while', 'until']),
+});
+const SECURITY_LITERALS = new Set([
+  'integer', 'float', 'rational', 'complex', 'true', 'false', 'nil', 'simple_symbol', 'hash_key_symbol', 'character',
+  'string_array', 'symbol_array', 'regex', 'constant',
+]);
+/** Ruby calls that keep a value's kind (`"x".freeze`, `x.to_s`). */
+const SECURITY_CONVERSIONS = new Set(['freeze', 'to_s', 'to_str', 'to_sym', 'dup', 'strip', 'downcase', 'upcase']);
+
+/** What a call calls: `name` (the method), `receiver` (node or null), `calleeText`, `args` (argument list node). */
+function securityCallTarget(call) {
+  const method = call.childForFieldName('method');
+  if (!method) return null;
+  const receiver = call.childForFieldName('receiver');
+  return { name: method.text, receiver, calleeText: receiver ? `${receiver.text}.${method.text}` : method.text, args: call.childForFieldName('arguments') };
+}
+
+/** Method name and normalised receiver text. */
+function securityCalleeParts(call) {
+  const method = call.childForFieldName('method');
+  if (!method) return null;
+  const recv = call.childForFieldName('receiver');
+  return { name: method.text, receiver: recv ? shared.normaliseText(recv.text) : null };
+}
+
+/** Normalised callee text (`ERB::Util.html_escape`, `params[:id].to_i`), or null. */
+function securityCalleeText(call) {
+  const m = call.childForFieldName('method');
+  if (!m) return null;
+  const r = call.childForFieldName('receiver');
+  return shared.normaliseText(r ? `${r.text}.${m.text}` : m.text);
+}
+
+/** Hash arguments → value node: `inline: x`, `:inline => x`, `"inline" => x`. */
+function securityCallOptions(args) {
+  const out = new Map();
+  for (const a of args) {
+    if (a.type !== 'pair') continue;
+    const key = a.childForFieldName('key');
+    if (key) out.set(shared.stripQuotes(key.text).replace(/^:|:$/g, ''), a.childForFieldName('value'));
+  }
+  return out;
+}
+
+const securityPositional = (args) => args.filter((a) => a.type !== 'keyword_argument' && a.type !== 'pair' && a.type !== 'block_argument');
+
+function securityIsStringy(node) {
+  return Boolean(node) && (node.type === 'string' || node.type === 'subshell' || node.type === 'chained_string');
+}
+
+/**
+ * literal | interpolated | nonliteral, ignoring sources. A name the scope
+ * only ever assigns constants counts as a constant, and so does a
+ * conditional whose branches both are.
+ */
+function securityLiteralKind(node, scope = null) {
+  if (!node) return 'nonliteral';
+  const t = node.type;
+  const kindOf = (n) => securityLiteralKind(n, scope);
+  if (t === 'parenthesized_expression') return kindOf(node.namedChildren[0]);
+  if (t === 'identifier') return scope?.literalNames.has(node.text) ? 'literal' : 'nonliteral';
+  if (t === 'ternary_expression' || t === 'conditional_expression') {
+    const [, b, c] = node.namedChildren;
+    return shared.branchKinds([b, c].map(kindOf));
+  }
+  return securityRubyKind(node, scope);
+}
+
+function securityRubyKind(node, scope) {
+  const t = node.type;
+  const kindOf = (n) => securityLiteralKind(n, scope);
+  if (SECURITY_LITERALS.has(t)) return 'literal';
+  if (t === 'string' || t === 'subshell' || t === 'delimited_symbol') return shared.substitutionsAllLiteral(node, kindOf) ? 'literal' : 'interpolated';
+  if (t === 'chained_string') return node.namedChildren.every((c) => securityRubyKind(c, scope) === 'literal') ? 'literal' : 'interpolated';
+  if (t === 'parenthesized_statements') return node.namedChildren.length === 1 ? kindOf(node.namedChildren[0]) : 'nonliteral';
+  if (t === 'conditional') return shared.branchKinds([node.childForFieldName('consequence'), node.childForFieldName('alternative')].map(kindOf));
+  if (t === 'binary') {
+    const op = node.childForFieldName('operator')?.type;
+    if (op === '+' || op === '%') return shared.combineKinds(node.childForFieldName('left'), node.childForFieldName('right'), kindOf, securityIsStringy, op === '%');
+    return 'nonliteral';
+  }
+  if (t === 'array') return shared.branchKinds(node.namedChildren.map(kindOf));
+  if (t === 'call') {
+    const method = node.childForFieldName('method')?.text;
+    const recv = node.childForFieldName('receiver');
+    const args = node.childForFieldName('arguments')?.namedChildren ?? [];
+    if (recv && SECURITY_CONVERSIONS.has(method) && args.length === 0) return kindOf(recv);
+    // `format("…%s", x)`, `sprintf(…)`: interpolated unless every argument is constant.
+    if (!recv && (method === 'format' || method === 'sprintf') && args[0] && securityIsStringy(args[0])) return shared.partsKind(args, kindOf);
+    // `[a, b].join(" ")`: interpolated unless every part is constant.
+    if (recv?.type === 'array' && method === 'join') return kindOf(recv) === 'literal' ? 'literal' : 'interpolated';
+  }
+  return 'nonliteral';
+}
+
+/** [target, value] pairs a method (or, with `isModule`, the file) assigns; a body-less method is its own body. */
+function securityScopeAssignments(fn, isModule) {
+  return shared.collectAssignments(isModule ? fn : fn.childForFieldName('body') ?? fn, SECURITY_NODES.functions);
+}
+
+/** The security matcher's Ruby helpers (XLAP-031). */
+const security = Object.freeze({
+  nodes: SECURITY_NODES,
+  callTarget: securityCallTarget,
+  calleeParts: securityCalleeParts,
+  calleeText: securityCalleeText,
+  callArguments: shared.plainArguments,
+  callOptions: securityCallOptions,
+  positionalArguments: securityPositional,
+  isStringy: securityIsStringy,
+  literalKind: securityLiteralKind,
+  enclosingFunction: (node) => shared.enclosingOfType(node, SECURITY_NODES.functions),
+  scopeParameters: shared.parameterIdentifiers,
+  sourceParameters: () => new Set(),
+  scopeAssignments: securityScopeAssignments,
+  boundNames: shared.boundNames,
+});
+
 /**
  * The Ruby builders, one per concept kind. A plain mutable object so
  * `concepts()` looks each builder up when asked (and tests can observe that
@@ -895,4 +1028,5 @@ export const ruby = {
   Branch: buildBranches,
   Assign: buildAssigns,
   Compare: buildCompares,
+  security,
 };

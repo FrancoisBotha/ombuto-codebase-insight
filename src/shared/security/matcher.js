@@ -58,36 +58,32 @@
 // (or a name bound to one); `"…#{x}"`, backticks, `%x()`, `+` and `%` build
 // strings; hash arguments (`render inline: x`) are the call's options; there
 // is no `require` tracking, so Ruby rules don't name a module.
+//
+// Per-family helpers (XLAP-031, epic 41 §3.2): for the JS family, Python and
+// Ruby, what a call calls, its arguments and options, an argument's literal
+// kind and the parts of a function scope come from the concept adapters'
+// `security` helpers (src/shared/antipatterns/concepts/<family>.js). Go, Rust,
+// Java and C# have no concept adapter; their helpers stay in this file.
 import { Query } from 'web-tree-sitter';
 import { createPathMatcher } from '../files/pathExclusions.js';
+import { jsFamily } from '../antipatterns/concepts/jsFamily.js';
+import { python } from '../antipatterns/concepts/python.js';
+import { ruby } from '../antipatterns/concepts/ruby.js';
+import {
+  withoutTypeArguments, normaliseText, stripQuotes, enclosingOfType, plainArguments, branchKinds, partsKind as partsKindOf,
+  substitutionsAllLiteral as substitutionsAllLiteralOf, combineKinds, boundNames, parameterIdentifiers, collectAssignments,
+} from '../antipatterns/concepts/securityShared.js';
 
 const FAMILY = Object.freeze({
   javascript: 'js', typescript: 'js', tsx: 'js', python: 'py', go: 'go', rust: 'rs', java: 'java', c_sharp: 'cs', ruby: 'rb',
 });
 
+/** Families whose helpers live behind a concept adapter. */
+const ADAPTERS = Object.freeze({ js: jsFamily.security, py: python.security, rb: ruby.security });
+
 const NODES = {
-  js: {
-    calls: new Set(['call_expression', 'new_expression']),
-    functions: new Set([
-      'function_declaration', 'function_expression', 'function', 'arrow_function', 'method_definition',
-      'generator_function_declaration', 'generator_function',
-    ]),
-    member: 'member_expression',
-    memberObject: 'object',
-    memberName: 'property',
-    statementStop: new Set([
-      'expression_statement', 'lexical_declaration', 'variable_declaration', 'statement_block', 'program',
-      'if_statement', 'for_statement', 'while_statement', 'class_body',
-    ]),
-  },
-  py: {
-    calls: new Set(['call']),
-    functions: new Set(['function_definition', 'lambda']),
-    member: 'attribute',
-    memberObject: 'object',
-    memberName: 'attribute',
-    statementStop: new Set(['expression_statement', 'block', 'module', 'if_statement', 'for_statement', 'while_statement']),
-  },
+  js: ADAPTERS.js.nodes,
+  py: ADAPTERS.py.nodes,
   go: {
     calls: new Set(['call_expression']),
     functions: new Set(['function_declaration', 'method_declaration', 'func_literal']),
@@ -132,31 +128,13 @@ const NODES = {
       'if_statement', 'for_statement', 'foreach_statement', 'while_statement', 'declaration_list',
     ]),
   },
-  // Blocks are not scopes: they share their method's local variables.
-  rb: {
-    calls: new Set(['call']),
-    functions: new Set(['method', 'singleton_method', 'lambda']),
-    member: 'call',
-    memberObject: 'receiver',
-    memberName: 'method',
-    statementStop: new Set(['body_statement', 'program', 'block_body', 'then', 'else', 'do_block', 'block', 'begin', 'if', 'unless', 'while', 'until']),
-  },
+  rb: ADAPTERS.rb.nodes,
 };
 
 /** Index nodes and the field holding the indexed value (Rust's has no fields: first child). */
 const SUBSCRIPTS = {
   subscript_expression: 'object', subscript: 'value', index_expression: 'operand', array_access: 'array', element_access_expression: 'expression',
 };
-
-/** Type or callee text without generic arguments (`List<int>` → `List`). */
-function withoutTypeArguments(text) {
-  let out = text;
-  for (let prev = ''; prev !== out;) {
-    prev = out;
-    out = out.replace(/<[^<>]*>/g, '');
-  }
-  return out;
-}
 
 /** The identifier of a C# `generic_name` (`DeserializeObject<T>` → `DeserializeObject`), else the node's text. */
 function simpleName(node) {
@@ -175,11 +153,13 @@ function constructedType(call, args) {
  * What a call node calls, in every family: `name` (the callee's last name),
  * `receiver` (the node it is called on, or null), `calleeText` (receiver
  * text and name, `Runtime.getRuntime().exec`), `args` (the argument list
- * node) and, for JS and Python, `fn` (the callee node).
+ * node) and, for JS and Python, `fn` (the callee node). The JS family,
+ * Python and Ruby answer from their adapters.
  *
  * @returns {{name: string|null, receiver: object|null, calleeText: string, args: object|null, fn?: object}|null}
  */
 function callTarget(call, fam) {
+  if (ADAPTERS[fam]) return ADAPTERS[fam].callTarget(call);
   const args = call.childForFieldName('arguments');
   if (fam === 'java') {
     if (call.type === 'object_creation_expression') return constructedType(call, args);
@@ -218,11 +198,11 @@ function callTarget(call, fam) {
 
 /** A call's argument expressions: comments dropped, C# `argument` wrappers unwrapped. */
 function callArguments(argsNode, fam) {
-  if (!argsNode) return [];
+  if (ADAPTERS[fam]) return ADAPTERS[fam].callArguments(argsNode);
+  if (fam !== 'cs') return plainArguments(argsNode);
   const out = [];
-  for (const a of argsNode.namedChildren) {
-    if (a.type === 'comment' || a.type === 'line_comment' || a.type === 'block_comment') continue;
-    if (fam === 'cs' && a.type === 'argument') {
+  for (const a of plainArguments(argsNode)) {
+    if (a.type === 'argument') {
       // `name: value` puts the label first; the value is the last named child.
       const value = a.namedChildren.at(-1);
       if (value) out.push(value);
@@ -242,17 +222,8 @@ function globToRegex(glob) {
   return new RegExp(`^${glob.split('*').map(escapeRegex).join('.*')}$`);
 }
 
-/** Receiver / callee text without whitespace and with `?.` read as `.`. */
-function normaliseText(text) {
-  return text.replace(/\s+/g, '').replace(/\?\./g, '.');
-}
-
 function normaliseModule(name) {
   return name.replace(/^node:/, '').replace(/::/g, '.').replace(/\//g, '.');
-}
-
-function stripQuotes(text) {
-  return text.replace(/^(['"`])(.*)\1$/s, '$2');
 }
 
 // --- compiling -------------------------------------------------------------------
@@ -559,15 +530,14 @@ function receiverModule(text, imports) {
 // --- argument evidence ----------------------------------------------------------------
 
 function isStringy(node, fam) {
+  if (ADAPTERS[fam]) return ADAPTERS[fam].isStringy(node);
   if (!node) return false;
   const t = node.type;
-  if (fam === 'js') return t === 'string' || t === 'template_string';
   if (fam === 'go') return t === 'interpreted_string_literal' || t === 'raw_string_literal';
   if (fam === 'rs') return t === 'string_literal' || t === 'raw_string_literal';
   if (fam === 'java') return t === 'string_literal' || t === 'text_block';
   if (fam === 'cs') return ['string_literal', 'verbatim_string_literal', 'raw_string_literal', 'interpolated_string_expression'].includes(t);
-  if (fam === 'rb') return t === 'string' || t === 'subshell' || t === 'chained_string';
-  return t === 'string' || t === 'concatenated_string';
+  return false;
 }
 
 const GO_LITERALS = new Set(['interpreted_string_literal', 'raw_string_literal', 'rune_literal', 'int_literal', 'float_literal', 'imaginary_literal', 'true', 'false', 'nil', 'iota']);
@@ -577,53 +547,9 @@ const RS_FORMAT_MACROS = new Set(['format', 'concat', 'format_args']);
 /** Rust conversions that keep a value's kind (`"x".to_string()`, `String::from("x")`). */
 const RS_CONVERSIONS = new Set(['to_string', 'to_owned', 'into', 'as_str', 'clone', 'String::from', 'String::new', 'str::to_string']);
 
-const RB_LITERALS = new Set([
-  'integer', 'float', 'rational', 'complex', 'true', 'false', 'nil', 'simple_symbol', 'hash_key_symbol', 'character',
-  'string_array', 'symbol_array', 'regex', 'constant',
-]);
-/** Ruby calls that keep a value's kind (`"x".freeze`, `x.to_s`). */
-const RB_CONVERSIONS = new Set(['freeze', 'to_s', 'to_str', 'to_sym', 'dup', 'strip', 'downcase', 'upcase']);
-
-/** Ruby literal | interpolated | nonliteral. */
-function rbLiteralKind(node, scope) {
-  const t = node.type;
-  if (RB_LITERALS.has(t)) return 'literal';
-  if (t === 'string' || t === 'subshell' || t === 'delimited_symbol') return substitutionsAllLiteral(node, 'rb', scope) ? 'literal' : 'interpolated';
-  if (t === 'chained_string') return node.namedChildren.every((c) => rbLiteralKind(c, scope) === 'literal') ? 'literal' : 'interpolated';
-  if (t === 'parenthesized_statements') return node.namedChildren.length === 1 ? literalKind(node.namedChildren[0], 'rb', scope) : 'nonliteral';
-  if (t === 'conditional') {
-    const kinds = [node.childForFieldName('consequence'), node.childForFieldName('alternative')].map((x) => literalKind(x, 'rb', scope));
-    if (kinds.every((k) => k === 'literal')) return 'literal';
-    return kinds.includes('interpolated') ? 'interpolated' : 'nonliteral';
-  }
-  if (t === 'binary') {
-    const op = node.childForFieldName('operator')?.type;
-    if (op === '+' || op === '%') return combine(node.childForFieldName('left'), node.childForFieldName('right'), 'rb', scope, op === '%');
-    return 'nonliteral';
-  }
-  if (t === 'array') {
-    const kinds = node.namedChildren.map((c) => literalKind(c, 'rb', scope));
-    if (kinds.every((k) => k === 'literal')) return 'literal';
-    return kinds.includes('interpolated') ? 'interpolated' : 'nonliteral';
-  }
-  if (t === 'call') {
-    const method = node.childForFieldName('method')?.text;
-    const recv = node.childForFieldName('receiver');
-    const args = node.childForFieldName('arguments')?.namedChildren ?? [];
-    if (recv && RB_CONVERSIONS.has(method) && args.length === 0) return literalKind(recv, 'rb', scope);
-    // `format("…%s", x)`, `sprintf(…)`: interpolated unless every argument is constant.
-    if (!recv && (method === 'format' || method === 'sprintf') && args[0] && isStringy(args[0], 'rb')) return partsKind(args, 'rb', scope);
-    // `[a, b].join(" ")`: interpolated unless every part is constant.
-    if (recv?.type === 'array' && method === 'join') return literalKind(recv, 'rb', scope) === 'literal' ? 'literal' : 'interpolated';
-  }
-  return 'nonliteral';
-}
-
 /** All parts constant → literal; a string part meets a non-constant → interpolated. */
 function partsKind(nodes, fam, scope) {
-  const kinds = nodes.map((n) => literalKind(n, fam, scope));
-  if (kinds.every((k) => k === 'literal')) return 'literal';
-  return 'interpolated';
+  return partsKindOf(nodes, (n) => literalKind(n, fam, scope));
 }
 
 /** `fmt.Sprintf("…%s", x)`, `strings.Join(xs, ",")`: interpolated unless every argument is constant. */
@@ -671,15 +597,6 @@ function rsCallKind(node, fam, scope) {
   return 'nonliteral';
 }
 
-function pyStringInterpolated(node) {
-  if (node.type === 'concatenated_string') return node.namedChildren.some(pyStringInterpolated);
-  return node.namedChildren.some((c) => c.type === 'interpolation');
-}
-
-const INTERPOLATION_PARTS = new Set([
-  'format_specifier', 'type_conversion', 'interpolation_brace', 'interpolation_alignment_clause', 'interpolation_format_clause',
-]);
-
 /** Java / C# constant node types. */
 const LITERALS = {
   java: new Set([
@@ -692,40 +609,28 @@ const LITERALS = {
   ]),
 };
 
-/** A template string / f-string / C# `$"…"` whose every substitution is itself constant. */
+/** A C# `$"…"` whose every substitution is itself constant. */
 function substitutionsAllLiteral(node, fam, scope) {
-  const subs = node.namedChildren.filter((c) => c.type === 'template_substitution' || c.type === 'interpolation');
-  return subs.every((s) => s.namedChildren.filter((c) => !INTERPOLATION_PARTS.has(c.type)).every((c) => literalKind(c, fam, scope) === 'literal'));
+  return substitutionsAllLiteralOf(node, (c) => literalKind(c, fam, scope));
 }
 
 /**
  * literal | interpolated | nonliteral, ignoring sources. A name the function
  * (or module) only ever assigns constants to counts as a constant, and so
- * does a conditional whose branches both are (`bun ? 'bun x' : 'npm x'`).
+ * does a conditional whose branches both are (`ok ? "a" : "b"`). The JS
+ * family, Python and Ruby answer from their adapters.
  */
 function literalKind(node, fam, scope = null) {
+  if (ADAPTERS[fam]) return ADAPTERS[fam].literalKind(node, scope);
   if (!node) return 'nonliteral';
   const t = node.type;
   if (t === 'parenthesized_expression') return literalKind(node.namedChildren[0], fam, scope);
   if (t === 'identifier') return scope?.literalNames.has(node.text) ? 'literal' : 'nonliteral';
   if (t === 'ternary_expression' || t === 'conditional_expression') {
-    const [a, b, c] = node.namedChildren;
-    // JS, Java, C#: condition ? a : b; Python: a if condition else b.
-    const branches = fam === 'py' ? [a, c] : [b, c];
-    const kinds = branches.map((x) => literalKind(x, fam, scope));
-    if (kinds.every((k) => k === 'literal')) return 'literal';
-    return kinds.includes('interpolated') ? 'interpolated' : 'nonliteral';
+    // Java, C#: condition ? a : b.
+    const [, b, c] = node.namedChildren;
+    return branchKinds([b, c].map((x) => literalKind(x, fam, scope)));
   }
-  if (fam === 'js') {
-    if (['string', 'number', 'true', 'false', 'null', 'undefined', 'regex'].includes(t)) return 'literal';
-    if (t === 'template_string') return substitutionsAllLiteral(node, fam, scope) ? 'literal' : 'interpolated';
-    if (t === 'binary_expression' && node.childForFieldName('operator')?.type === '+') {
-      return combine(node.childForFieldName('left'), node.childForFieldName('right'), fam, scope);
-    }
-    if (t === 'call_expression') return formatCallKind(node, fam);
-    return 'nonliteral';
-  }
-  if (fam === 'rb') return rbLiteralKind(node, scope);
   if (fam === 'go' || fam === 'rs') {
     if ((fam === 'go' ? GO_LITERALS : RS_LITERALS).has(t)) return 'literal';
     if (t === 'binary_expression' && node.childForFieldName('operator')?.type === '+') {
@@ -752,26 +657,12 @@ function literalKind(node, fam, scope = null) {
     if (NODES[fam].calls.has(t)) return formatCallKind(node, fam, scope);
     return 'nonliteral';
   }
-  if (['integer', 'float', 'true', 'false', 'none'].includes(t)) return 'literal';
-  if (t === 'string') return pyStringInterpolated(node) && !substitutionsAllLiteral(node, fam, scope) ? 'interpolated' : 'literal';
-  if (t === 'concatenated_string') return node.namedChildren.every((c) => literalKind(c, fam, scope) === 'literal') ? 'literal' : 'interpolated';
-  if (t === 'binary_operator') {
-    const op = node.childForFieldName('operator')?.type;
-    if (op === '+' || op === '%') return combine(node.childForFieldName('left'), node.childForFieldName('right'), fam, scope, op === '%');
-    return 'nonliteral';
-  }
-  if (t === 'call') return formatCallKind(node, fam);
   return 'nonliteral';
 }
 
-/** `a + b` (or Python `a % b`): literal when both are, interpolated when a string meets a non-constant. */
-function combine(left, right, fam, scope, leftMustBeString = false) {
-  const l = literalKind(left, fam, scope);
-  const r = literalKind(right, fam, scope);
-  if (l === 'literal' && r === 'literal') return 'literal';
-  const stringy = (n, k) => k === 'interpolated' || isStringy(n, fam);
-  if (leftMustBeString) return stringy(left, l) ? 'interpolated' : 'nonliteral';
-  return stringy(left, l) || stringy(right, r) ? 'interpolated' : 'nonliteral';
+/** `a + b`: literal when both are, interpolated when a string meets a non-constant. */
+function combine(left, right, fam, scope) {
+  return combineKinds(left, right, (n) => literalKind(n, fam, scope), (n) => isStringy(n, fam));
 }
 
 /** Java / C# string-building calls and the classes they are called on. */
@@ -781,32 +672,18 @@ const FORMAT_CALLS = {
 };
 
 /**
- * `'…'.format(x)`, `'…'.join(xs)`, `util.format('…', x)`, Java
- * `String.format("…", x)` / `"…".formatted(x)`, C# `string.Format("…", x)`:
- * interpolated; otherwise nonliteral. Java and C# format calls whose every
- * part is constant are literal.
+ * Java `String.format("…", x)` / `"…".formatted(x)`, C# `string.Format("…", x)`:
+ * interpolated, or literal when every part is constant; other calls are
+ * nonliteral. (The JS-family and Python forms live in their adapters.)
  */
 function formatCallKind(node, fam, scope = null) {
-  if (fam === 'java' || fam === 'cs') {
-    const target = callTarget(node, fam);
-    const f = FORMAT_CALLS[fam];
-    if (!target || !target.receiver || !f.names.has(target.name)) return 'nonliteral';
-    const onString = isStringy(target.receiver, fam);
-    if (!onString && !f.receivers.has(normaliseText(target.receiver.text))) return 'nonliteral';
-    const parts = [...(onString ? [target.receiver] : []), ...callArguments(target.args, fam)];
-    return parts.every((p) => literalKind(p, fam, scope) === 'literal') ? 'literal' : 'interpolated';
-  }
-  const fn = node.childForFieldName('function');
-  const nodes = NODES[fam];
-  if (!fn || fn.type !== nodes.member) return 'nonliteral';
-  const name = fn.childForFieldName(nodes.memberName)?.text;
-  const obj = fn.childForFieldName(nodes.memberObject);
-  if ((name === 'format' || name === 'join') && obj && isStringy(obj, fam)) return 'interpolated';
-  if (name === 'format' && fam === 'js') {
-    const first = node.childForFieldName('arguments')?.namedChildren[0];
-    if (first && isStringy(first, fam)) return 'interpolated';
-  }
-  return 'nonliteral';
+  const target = callTarget(node, fam);
+  const f = FORMAT_CALLS[fam];
+  if (!target || !target.receiver || !f.names.has(target.name)) return 'nonliteral';
+  const onString = isStringy(target.receiver, fam);
+  if (!onString && !f.receivers.has(normaliseText(target.receiver.text))) return 'nonliteral';
+  const parts = [...(onString ? [target.receiver] : []), ...callArguments(target.args, fam)];
+  return parts.every((p) => literalKind(p, fam, scope) === 'literal') ? 'literal' : 'interpolated';
 }
 
 /** Identifiers used as values in `node`'s subtree (not property names). */
@@ -952,12 +829,7 @@ function rbContainsSource(node, catalogue, scope) {
 
 /** A call node's callee text, normalised (`ERB::Util.html_escape`, `params[:id].to_i`), or null. */
 function calleeText(n, fam) {
-  if (fam === 'rb') {
-    const m = n.childForFieldName('method');
-    if (!m) return null;
-    const r = n.childForFieldName('receiver');
-    return normaliseText(r ? `${r.text}.${m.text}` : m.text);
-  }
+  if (ADAPTERS[fam]) return ADAPTERS[fam].calleeText(n);
   const target = callTarget(n, fam);
   return target ? normaliseText(withoutTypeArguments(target.calleeText)) : null;
 }
@@ -1017,59 +889,8 @@ export function classifyArgument(node, { catalogue, language, scope = null, cwe 
 // --- function scopes ---------------------------------------------------------------------
 
 function enclosingFunction(node, fam) {
-  const fns = NODES[fam].functions;
-  for (let n = node.parent; n; n = n.parent) if (fns.has(n.type)) return n;
-  return null;
-}
-
-/** Names bound by an assignment target (identifier or destructuring pattern). */
-function boundNames(target, out = []) {
-  if (!target) return out;
-  const t = target.type;
-  if (t === 'identifier' || t === 'shorthand_property_identifier_pattern' || t === 'instance_variable') out.push(target.text);
-  else if (t === 'pair_pattern') boundNames(target.childForFieldName('value'), out);
-  else if (['object_pattern', 'array_pattern', 'pattern_list', 'tuple_pattern', 'list_pattern', 'assignment_pattern', 'object_assignment_pattern'].includes(t)) {
-    for (const c of target.namedChildren) boundNames(c, out);
-  }
-  return out;
-}
-
-/** Python parameter → its name. */
-function paramName(p) {
-  if (p.type === 'identifier') return p.text;
-  const name = p.childForFieldName('name') ?? p.namedChildren.find((c) => c.type === 'identifier');
-  return name?.type === 'identifier' ? name.text : null;
-}
-
-function routeParameterNames(fn, catalogue) {
-  const out = new Set();
-  if (catalogue.routeSources.length === 0 || fn.parent?.type !== 'decorated_definition') return out;
-  const decorators = fn.parent.namedChildren.filter((c) => c.type === 'decorator').map((d) => {
-    const expr = d.namedChildren[0];
-    return normaliseText(expr?.type === 'call' ? expr.childForFieldName('function').text : expr?.text ?? '');
-  });
-  const params = fn.childForFieldName('parameters')?.namedChildren ?? [];
-  for (const src of catalogue.routeSources) {
-    if (!decorators.some((d) => src.decoratorRe.test(d))) continue;
-    for (const p of params) {
-      const name = paramName(p);
-      if (!name || src.except.has(name)) continue;
-      const value = p.childForFieldName('value');
-      // A call default (`Depends(get_db)`) is injected by the framework; only
-      // parameterDefault sources (`Query()`) make it a request value.
-      if (value && value.type === 'call') continue;
-      out.add(name);
-    }
-  }
-  return out;
-}
-
-/** A variable declarator's value (C# gives it no field name). */
-function declaratorValue(d) {
-  const v = d.childForFieldName('value');
-  if (v) return v;
-  const kids = d.namedChildren.filter((c) => c.type !== 'bracketed_argument_list' && c.type !== 'comment');
-  return kids.length > 1 ? kids.at(-1) : null;
+  if (ADAPTERS[fam]) return ADAPTERS[fam].enclosingFunction(node);
+  return enclosingOfType(node, NODES[fam].functions);
 }
 
 /** Annotation (Java) or attribute (C#) names on a declaration: last name only, without C#'s `Attribute` suffix. */
@@ -1118,19 +939,6 @@ function annotatedParameterNames(fn, catalogue, fam) {
   return out;
 }
 
-/** Every identifier in a function's parameter list (over-inclusive is safe: it only drops constants). */
-function parameterIdentifiers(fn) {
-  const out = new Set();
-  const params = fn.childForFieldName('parameters') ?? fn.childForFieldName('parameter');
-  const stack = params ? [params] : [];
-  while (stack.length) {
-    const n = stack.pop();
-    if (n.type === 'identifier' || n.type === 'shorthand_property_identifier_pattern') out.add(n.text);
-    for (const c of n.namedChildren) stack.push(c);
-  }
-  return out;
-}
-
 /**
  * Go `a, b := x, y`, `a = x`, `var a = x`, `const a = x` and `for k, v := range x`
  * → [target, value] pairs. With one value for several names (`v, err := f()`),
@@ -1154,48 +962,35 @@ function goAssignments(n) {
 /**
  * The names a function (or, for `fn` = the root node, the module) binds to a
  * request source, a sanitised value or only ever a constant. Nested
- * functions see their enclosing scopes' names.
+ * functions see their enclosing scopes' names. Parameters, request-source
+ * parameters and assignments come from the adapter for the JS family,
+ * Python and Ruby.
  */
 function buildScope(fn, ctx, parent) {
   const { catalogue, fam, imports } = ctx;
+  const adapter = ADAPTERS[fam] ?? null;
   const isModule = fn.parent === null;
-  const params = isModule ? new Set() : parameterIdentifiers(fn);
+  const params = isModule ? new Set() : adapter ? adapter.scopeParameters(fn) : parameterIdentifiers(fn);
   const scope = {
     sourceNames: new Set(parent?.sourceNames ?? []),
     sanitisedNames: new Set(parent?.sanitisedNames ?? []),
     literalNames: new Set([...(parent?.literalNames ?? [])].filter((n) => !params.has(n))),
   };
-  if (fam === 'py' && !isModule) {
-    for (const n of routeParameterNames(fn, catalogue)) scope.sourceNames.add(n);
-    if (catalogue.defaultCallRe) {
-      for (const p of fn.childForFieldName('parameters')?.namedChildren ?? []) {
-        const name = paramName(p);
-        if (name && p.type !== 'identifier' && catalogue.defaultCallRe.test(p.text)) scope.sourceNames.add(name);
-      }
-    }
+  if (adapter && !isModule) {
+    for (const n of adapter.sourceParameters(fn, catalogue)) scope.sourceNames.add(n);
   }
   if ((fam === 'java' || fam === 'cs') && !isModule) {
     for (const n of annotatedParameterNames(fn, catalogue, fam)) scope.sourceNames.add(n);
   }
-  const assignments = [];
-  const body = isModule ? fn : fn.childForFieldName('body') ?? (fam === 'rb' ? fn : null);
-  const stack = body ? [body] : [];
-  const fns = NODES[fam].functions;
-  while (stack.length) {
-    const n = stack.pop();
-    if (n.type === 'variable_declarator') assignments.push([n.childForFieldName('name'), declaratorValue(n)]);
-    else if (fam === 'go') assignments.push(...goAssignments(n));
-    else if (n.type === 'let_declaration') assignments.push([n.childForFieldName('pattern'), n.childForFieldName('value')]);
-    else if (n.type === 'assignment_expression' || n.type === 'assignment' || n.type === 'compound_assignment_expr' || n.type === 'operator_assignment') {
-      assignments.push([n.childForFieldName('left'), n.childForFieldName('right')]);
-    }
-    for (const c of n.namedChildren) if (!fns.has(c.type)) stack.push(c);
-  }
+  const assignments = adapter
+    ? adapter.scopeAssignments(fn, isModule)
+    : collectAssignments(isModule ? fn : fn.childForFieldName('body'), NODES[fam].functions, fam === 'go' ? goAssignments : null);
+  const namesOf = adapter ? adapter.boundNames : boundNames;
   // Two passes follow a value through two assignments (`a = req.query; b = a.id`).
   for (let pass = 0; pass < 2; pass++) {
     for (const [target, value] of assignments) {
       if (!target || !value) continue;
-      const names = boundNames(target);
+      const names = namesOf(target);
       if (names.length === 0) continue;
       if (containsSource(value, catalogue, scope, fam)) for (const x of names) scope.sourceNames.add(x);
       if (containsSanitiser(value, catalogue, scope, null, fam, imports)) for (const x of names) scope.sanitisedNames.add(x);
@@ -1208,7 +1003,7 @@ function buildScope(fn, ctx, parent) {
     const nonLiteral = new Set(params);
     const literal = new Set();
     for (const [target, value] of assignments) {
-      const names = boundNames(target);
+      const names = namesOf(target);
       const constant = target?.type === 'identifier' && value && literalKind(value, fam, scope) === 'literal';
       for (const x of names) (constant ? literal : nonLiteral).add(x);
     }
@@ -1229,16 +1024,11 @@ function scopeFor(node, ctx) {
 // --- call matching -------------------------------------------------------------------------
 
 function calleeParts(call, fam) {
+  if (ADAPTERS[fam]) return ADAPTERS[fam].calleeParts(call);
   if (fam === 'java' || fam === 'cs') {
     const target = callTarget(call, fam);
     if (!target || !target.name) return null;
     return { name: target.name, receiver: target.receiver ? normaliseText(withoutTypeArguments(target.receiver.text)) : null };
-  }
-  if (fam === 'rb') {
-    const method = call.childForFieldName('method');
-    if (!method) return null;
-    const recv = call.childForFieldName('receiver');
-    return { name: method.text, receiver: recv ? normaliseText(recv.text) : null };
   }
   let fn = call.childForFieldName(call.type === 'new_expression' ? 'constructor' : 'function');
   // Rust `sqlx::query_as::<_, T>(…)`: the callee is inside the turbofish.
@@ -1261,24 +1051,17 @@ function calleeParts(call, fam) {
   return null;
 }
 
-/** Keyword arguments (Python) or options-object properties (JS) → value node. */
+/**
+ * Named options → value node: Python keyword arguments, Ruby hash arguments,
+ * JS options-object properties (from the adapters). Other families have none.
+ */
 function callOptions(args, fam) {
-  const out = new Map();
-  for (const a of args) {
-    if (fam === 'py' && a.type === 'keyword_argument') out.set(a.childForFieldName('name').text, a.childForFieldName('value'));
-    else if (fam === 'rb' && a.type === 'pair') {
-      // `inline: x`, `:inline => x`, `"inline" => x`
-      const key = a.childForFieldName('key');
-      if (key) out.set(stripQuotes(key.text).replace(/^:|:$/g, ''), a.childForFieldName('value'));
-    }
-    else if (fam === 'js' && a.type === 'object') {
-      for (const p of a.namedChildren) {
-        if (p.type === 'pair') out.set(stripQuotes(p.childForFieldName('key').text), p.childForFieldName('value'));
-        else if (p.type === 'shorthand_property_identifier') out.set(p.text, p);
-      }
-    }
-  }
-  return out;
+  return ADAPTERS[fam] ? ADAPTERS[fam].callOptions(args) : new Map();
+}
+
+/** The arguments that count for an argument index (options and blocks dropped). */
+function positionalArguments(args, fam) {
+  return ADAPTERS[fam] ? ADAPTERS[fam].positionalArguments(args) : args.filter((a) => a.type !== 'keyword_argument');
 }
 
 function optionHolds(options, o) {
@@ -1347,8 +1130,7 @@ function matchCall(call, parts, compiled, ctx) {
   }
   if (m.contextRe && !contextNames(call, fam).some((n) => m.contextRe.test(n))) return null;
   if (m.argument) {
-    const positional = args.filter((a) => a.type !== 'keyword_argument' && !(fam === 'rb' && (a.type === 'pair' || a.type === 'block_argument')));
-    const arg = positional[m.argument.index];
+    const arg = positionalArguments(args, fam)[m.argument.index];
     return arg ? judgeArgument(arg, call, compiled, ctx) : null;
   }
   return { argKind: null, sanitised: false };
