@@ -24,8 +24,9 @@
 // (NFR-076): `evidence` lists the matched record, the records its `within`
 // predicates name and the records its `contains` predicates found (the
 // witnesses), as kinds and names only; `anchor` is a hash of the
-// normalised evidence, independent of line numbers (the fingerprint, §3.6, is
-// built from it in Transform). `symbol` is the enclosing Function record (its
+// normalised evidence, independent of line numbers and of local names (each
+// local is replaced by a placeholder; see canonicalLocals), so the fingerprint
+// Transform builds from it (§3.6) survives renames and moved code (NFR-075). `symbol` is the enclosing Function record (its
 // names and span) for the caller to map to raw_symbol, or null at top level.
 //
 // Every rule runs regardless of maturity, and no path is filtered here: raw_
@@ -107,16 +108,69 @@ function evidenceOf(rec) {
   return out;
 }
 
-/** The normalised, line-independent text a record is anchored on. */
+/** Words that are never a local name, so they stay in an anchor as written. */
+const NOT_LOCAL = new Set([
+  'true', 'false', 'null', 'undefined', 'this', 'super', 'self', 'nil', 'None', 'True', 'False', 'NaN', 'Infinity',
+  'and', 'or', 'not', 'in', 'is', 'of', 'typeof', 'instanceof', 'new', 'void', 'delete', 'await', 'yield', 'lambda',
+  'if', 'else', 'unless', 'then', 'defined',
+]);
+
+/**
+ * A lower-case-initial word that is not part of a longer word, a member name
+ * (`.x`, `?.x`, `&.x`), an instance / class / global variable (`@x`, `$x`), a
+ * scoped name (`::x`), a Ruby symbol (`:x` not after a word or a bracket) or a
+ * nested function's hash (`ƒx`).
+ */
+const LOCAL_NAME_RE = /(?<![\w$@.ƒ])(?<!::)(?<!(?:^|[^\w)\]]):)[a-z_][\w$]*/g;
+
+/**
+ * Normalised expression text with its local names replaced by placeholders
+ * numbered in order of first appearance (`a && b` and `x && y` both become
+ * `$0&&$1`), so renaming a local keeps the anchor (NFR-075). Member names,
+ * capitalised names (classes, constants), keywords and string contents stay as
+ * written. One `names` map is shared by every expression of one anchor, so two
+ * distinct locals never collapse into one placeholder.
+ *
+ * @param {string|null|undefined} text
+ * @param {Map<string, string>} names
+ */
+function canonicalLocals(text, names) {
+  if (!text) return text ?? '';
+  if (text.startsWith('#')) return text; // a long expression, already a hash
+  return text
+    .split('"')
+    .map((part, i) =>
+      i % 2 === 1
+        ? part // inside a string literal
+        : part.replace(LOCAL_NAME_RE, (w) => {
+            if (NOT_LOCAL.has(w)) return w;
+            if (!names.has(w)) names.set(w, `$${names.size}`);
+            return names.get(w);
+          }),
+    )
+    .join('"');
+}
+
+/**
+ * The normalised, line-independent text a record is anchored on. Local names
+ * are replaced by placeholders (canonicalLocals); a bare callee (`fetchUser`)
+ * and a function's qualified name are kept, a callee's receiver (`conn` in
+ * `conn.query`) is not.
+ */
 function anchorText(rec) {
+  const names = new Map();
+  const c = (s) => canonicalLocals(s, names);
   switch (rec.kind) {
     case 'Function': return rec.qualifiedName ?? rec.name ?? '';
     case 'Handler': return `${(rec.caughtTypes ?? []).join('|')}:${rec.bareCatchAll ? 1 : 0}`;
-    case 'Call': return rec.callee ?? rec.calleeName ?? '';
-    case 'Loop': return `${rec.loopKind}:${rec.iterable ?? rec.condition ?? ''}`;
-    case 'Branch': return `${rec.branchKind}:${rec.condition ?? ''}`;
+    case 'Call': {
+      const callee = rec.callee ?? rec.calleeName ?? '';
+      return callee.includes('.') ? c(callee) : callee;
+    }
+    case 'Loop': return `${rec.loopKind}:${c(rec.iterable ?? rec.condition ?? '')}`;
+    case 'Branch': return `${rec.branchKind}:${c(rec.condition ?? '')}`;
     case 'Assign':
-    case 'Compare': return `${rec.left ?? ''}${rec.operator ?? ''}${rec.right ?? ''}`;
+    case 'Compare': return `${c(rec.left ?? '')}${rec.operator ?? ''}${c(rec.right ?? '')}`;
     default: return '';
   }
 }
