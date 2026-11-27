@@ -1,0 +1,44 @@
+pub fn total(values: &[Option<u32>]) -> u32 {
+    let mut total = 0;
+    total += values[0].unwrap();
+    total += values[1].unwrap();
+    total += values[2].unwrap();
+    total += values[3].unwrap();
+    total += values[4].unwrap();
+    total += values[5].unwrap();
+    total += values[6].unwrap();
+    total += values[7].unwrap();
+    total += values[8].unwrap();
+    total += values[9].unwrap();
+    total += values[10].unwrap();
+    total += values[11].unwrap();
+    total += values[12].unwrap();
+    total += values[13].unwrap();
+    total += values[14].unwrap();
+    total += values[15].unwrap();
+    total += values[16].unwrap();
+    total += values[17].unwrap();
+    total += values[18].unwrap();
+    total += values[19].unwrap();
+    total += values[20].unwrap();
+    total += values[21].unwrap();
+    total += values[22].unwrap();
+    total += values[23].unwrap();
+    total += values[24].unwrap();
+    total += values[25].unwrap();
+    total += values[26].unwrap();
+    total += values[27].unwrap();
+    total += values[28].unwrap();
+    total += values[29].unwrap();
+    total += values[30].unwrap();
+    total += values[31].unwrap();
+    total += values[32].unwrap();
+    total += values[33].unwrap();
+    total += values[34].unwrap();
+    total += values[35].unwrap();
+    total += values[36].unwrap();
+    total += values[37].unwrap();
+    total += values[38].unwrap();
+    total += values[39].unwrap();
+    total
+}
