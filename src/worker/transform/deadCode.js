@@ -108,6 +108,7 @@
 import { isGeneratedPath } from '../../shared/files/fileHeuristics.js';
 import { isTestPath } from './fileMetrics.js';
 import { maskSource } from './smellLexer.js';
+import { rustTestRegions } from './rustTestRegions.js';
 import { SFC_LANGUAGES, componentName, sfcScriptSource } from '../parse/sfc.js';
 import { IMPORT_RESOLVERS } from './imports/index.js';
 import { mapBuiltToSource, packageSourceEntry, rootExports, stringLeaves } from './imports/javascript.js';
@@ -422,22 +423,6 @@ function hasTestAttribute(lines, startLine) {
   return false;
 }
 
-/** `#[cfg(test)]` or `#[cfg(all(…, test, …))]`; `not(test)` is production code. */
-const CFG_TEST = /#\[\s*cfg\s*\(\s*(?:test\s*\)|all\s*\([^\]]*\btest\b)/;
-const isCfgTest = (line) => CFG_TEST.test(line) && !/\bnot\s*\(\s*test\b/.test(line);
-
-/** A `#[cfg(test)]` attribute on a Rust item, on its own line or the attribute lines directly above. */
-function hasCfgTestAttribute(lines, startLine) {
-  if (isCfgTest(lines[startLine - 1] ?? '')) return true; // `#[cfg(test)] mod tests {`
-  for (let i = startLine - 2; i >= 0; i--) {
-    const line = lines[i].trim();
-    if (line === '' || line.startsWith('//')) continue;
-    if (!line.startsWith('#[')) return false;
-    if (isCfgTest(line)) return true;
-  }
-  return false;
-}
-
 /** `#[serde(…)]`, `#[clap(…)]`, `#[pyo3(…)]` attributes; the body may span lines. */
 const RUST_NAMING_ATTRIBUTE = /#\[\s*(?:serde|clap|pyo3)\s*\(([^\]]*)\)\s*\]/g;
 /** Keys of those attributes whose string value names a function (or a path ending in one). */
@@ -670,12 +655,12 @@ export function detectDeadCode({
     }
     return true;
   };
-  /** A Rust symbol nested (at any depth) in an inline module marked `#[cfg(test)]`. */
-  const inCfgTestModule = (s, lines) => {
-    for (let p = symbolById.get(s.parentId); p; p = symbolById.get(p.parentId)) {
-      if (p.kind === 'module' && hasCfgTestAttribute(lines, p.startLine ?? 1)) return true;
-    }
-    return false;
+  /** A Rust symbol nested (at any depth) in an inline module marked `#[cfg(test)]` (rustTestRegions). */
+  const testRegionCache = new Map(); // path → [{startLine, endLine}]
+  const inCfgTestModule = (f, s) => {
+    if (!testRegionCache.has(f.path)) testRegionCache.set(f.path, rustTestRegions(typeof f.content === 'string' ? f.content : ''));
+    const line = s.startLine ?? 1;
+    return testRegionCache.get(f.path).some((r) => r.startLine <= line && line <= r.endLine);
   };
   const exportsOf = (f) => {
     const kinds = f.language === 'python' ? PYTHON_EXPORT_KINDS : EXPORT_KINDS;
@@ -875,7 +860,7 @@ export function detectDeadCode({
       if (s.kind !== 'function' || s.isExported) continue;
       if (RUNTIME_NAMES.has(s.name) || /^__.*__$/.test(s.name)) continue;
       const startLine = s.startLine ?? 1;
-      if (f.language === 'rust' && (hasTestAttribute(lines, startLine) || inCfgTestModule(s, lines))) continue;
+      if (f.language === 'rust' && (hasTestAttribute(lines, startLine) || inCfgTestModule(f, s))) continue;
       if (f.language === 'python' && isDecorated(lines, startLine)) continue;
       if ((identifiersOf(f.path).get(s.name) ?? 0) > 1) continue;
       if (f.language === 'rust' && attributeNamesOf(f.path).has(s.name)) continue;
