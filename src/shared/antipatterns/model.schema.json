@@ -39,7 +39,7 @@
       "additionalProperties": false,
       "required": ["comments", "intentNames", "valueErrorTypes", "cleanupCalls", "noSideEffects", "fireAndForget"],
       "properties": {
-        "comments": { "description": "Comment texts that say a pattern is deliberate.", "$ref": "#/$defs/names" },
+        "comments": { "description": "Comment kinds (`line`, `block`; `*` for any) whose presence says a pattern is deliberate. Records hold comment kinds, never comment text.", "$ref": "#/$defs/names" },
         "intentNames": { "description": "Names that say a pattern is deliberate (`ignored`, `_`).", "$ref": "#/$defs/names" },
         "valueErrorTypes": { "description": "Exception types that signal a bad value, not a failure.", "$ref": "#/$defs/names" },
         "cleanupCalls": { "description": "Calls that release or close something.", "$ref": "#/$defs/names" },

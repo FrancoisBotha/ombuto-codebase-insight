@@ -20,6 +20,14 @@
 // condition). Inside a `within`, an eqField / neField predicate with
 // `otherIn: "inner"` reads `other` from the contained record (XLAP-014: a
 // Loop's iterable against the receiver of a Call in its body).
+// `allInModel` asks whether every item of a non-empty list
+// matches the model list (XLAP-017: only value-error types are caught).
+// `contains` asks whether the records of a kind inside a span field of the
+// record (not inside a function nested there) include one for which every
+// `where` predicate holds; the engine supplies them through `ctx.inside`
+// (XLAP-017: a resolved side-effecting call in a handler's protected code).
+// The first such record found while checking `where` is the match's witness,
+// which the engine adds to the evidence.
 //
 // Pipeline-free and synchronous: the worker, the tests and scripts share it.
 import fs from 'node:fs';
@@ -48,8 +56,8 @@ const COMMON_FIELDS = ['kind', 'language', 'startLine', 'endLine', 'start', 'end
 /** Fields per concept kind (concepts/index.js); predicates may only name these. */
 export const CONCEPT_FIELDS = Object.freeze({
   Function: ['name', 'qualifiedName', 'isAsync', 'isGenerator', 'accessor', 'params', 'body', 'enclosingClass'],
-  Handler: ['caughtTypes', 'bareCatchAll', 'binding', 'optionalBinding', 'statements', 'hasComment', 'bindingUsed',
-    'tryCalls', 'tryStatementCount', 'tryImportsOnly', 'inCleanup'],
+  Handler: ['caughtTypes', 'bareCatchAll', 'catchAll', 'binding', 'optionalBinding', 'statements', 'hasComment',
+    'commentKinds', 'bindingUsed', 'tryCalls', 'tryStatementCount', 'tryImportsOnly', 'tryBody', 'inCleanup'],
   Call: ['callee', 'calleeName', 'receiver', 'optional', 'isNew', 'args', 'position', 'discarded', 'awaited',
     'resolution', 'module', 'importedName', 'calleeAsync', 'api', 'handlerOf'],
   Loop: ['loopKind', 'iterable', 'variable', 'condition', 'awaitEach', 'body'],
@@ -158,6 +166,10 @@ function checkPredicate(p, kind, at, errors, innerKind = null) {
   if (p.any) return checkPredicates(p.any, kind, `${at}.any`, errors, innerKind);
   if (p.not) return checkPredicate(p.not, kind, `${at}.not`, errors, innerKind);
   if (p.within) return checkPredicates(p.where ?? [], p.within, `${at}.where`, errors, kind);
+  if (p.contains) {
+    checkField(kind, p.in, `${at}.in`, errors);
+    return checkPredicates(p.where ?? [], p.contains, `${at}.where`, errors, innerKind);
+  }
   checkField(kind, p.field, at, errors);
   if ('otherIn' in p) {
     if (p.op !== 'eqField' && p.op !== 'neField') errors.push(`${at}: otherIn is only for eqField / neField`);
@@ -188,6 +200,7 @@ function checkPredicate(p, kind, at, errors, innerKind = null) {
       break;
     case 'inModel':
     case 'notInModel':
+    case 'allInModel':
       if (!has('model')) errors.push(`${at}: op "${p.op}" needs a model`);
       break;
     case 'eqField':
@@ -199,7 +212,7 @@ function checkPredicate(p, kind, at, errors, innerKind = null) {
       break;
   }
   if (has('key') && p.op !== 'hasDuplicate') errors.push(`${at}: key is only for hasDuplicate`);
-  if (has('model') && p.op !== 'inModel' && p.op !== 'notInModel') errors.push(`${at}: model is only for inModel / notInModel`);
+  if (has('model') && !['inModel', 'notInModel', 'allInModel'].includes(p.op)) errors.push(`${at}: model is only for inModel / notInModel / allInModel`);
   if (has('other') && p.op !== 'eqField' && p.op !== 'neField') errors.push(`${at}: other is only for eqField / neField`);
 }
 
@@ -351,6 +364,29 @@ function compilePredicate(p) {
       return not(and(results.map(not)));
     };
   }
+  if (p.contains) {
+    const kind = p.contains;
+    const spanField = p.in;
+    const where = (p.where ?? []).map(compilePredicate);
+    return (rec, env) => {
+      const f = getField(rec, spanField);
+      if (!f.known || f.value === undefined) return UNKNOWN;
+      if (f.value === null) return false; // nothing there, so nothing inside it
+      if (typeof env.ctx?.inside !== 'function') return UNKNOWN;
+      const inner = env.ctx.inside(f.value, kind);
+      if (!Array.isArray(inner)) return UNKNOWN;
+      let unknown = false;
+      for (const r of inner) {
+        const res = and(where.map((w) => w(r, env)));
+        if (res === true) {
+          env.witnesses?.push(r);
+          return true;
+        }
+        if (res === UNKNOWN) unknown = true;
+      }
+      return unknown ? UNKNOWN : false;
+    };
+  }
   const { field, op, value } = p;
   if (op === 'exists' || op === 'missing') {
     return (rec) => {
@@ -382,6 +418,17 @@ function compilePredicate(p) {
         const items = Array.isArray(f.value) ? f.value : [f.value];
         const hit = items.some((x) => typeof x === 'string' && inList(x));
         return positive ? hit : !hit;
+      };
+    }
+    case 'allInModel': {
+      // Every item of a non-empty list matches; an empty list or a non-list is false.
+      const ref = p.model;
+      return (rec, env) => {
+        const f = getField(rec, field);
+        if (!f.known || f.value === undefined || !env.model) return UNKNOWN;
+        const inList = env.model[ref];
+        const items = Array.isArray(f.value) ? f.value : [];
+        return items.length > 0 && items.every((x) => typeof x === 'string' && inList(x));
       };
     }
     case 'eqField':
@@ -437,24 +484,33 @@ function needsGate(needs) {
 }
 
 /**
- * A rule plus `matches(record, ctx?)`. `ctx.enclosing(record, kind)` (from the
- * engine) returns the records of `kind` that contain `record`; without it a
- * `within` predicate is unknown.
+ * A rule plus `matches(record, ctx?)` and `evaluate(record, ctx?)`.
+ * `ctx.enclosing(record, kind)` (from the engine) returns the records of
+ * `kind` that contain `record`; without it a `within` predicate is unknown.
+ * `ctx.inside(span, kind)` returns the records of `kind` inside `span`, not
+ * inside a function nested there; without it a `contains` predicate is
+ * unknown. `evaluate` also returns the witnesses: the records `contains`
+ * predicates in `where` found.
  */
 function compileRule(rule, modelsByLanguage) {
   const where = rule.where.map(compilePredicate);
   const unless = rule.unless.map(compilePredicate);
   const gate = needsGate(rule.needs);
   const kinds = ruleConcepts(rule);
-  const matches = (record, ctx = {}) => {
-    if (!record || !kinds.includes(record.kind)) return false;
-    if (!gate(record)) return false;
-    const env = { model: modelsByLanguage.get(record.language) ?? null, ctx };
-    for (const f of where) if (f(record, env) !== true) return false;
-    for (const f of unless) if (f(record, env) !== false) return false;
-    return true;
+  const NO = Object.freeze({ matched: false, witnesses: Object.freeze([]) });
+  const evaluate = (record, ctx = {}) => {
+    if (!record || !kinds.includes(record.kind)) return NO;
+    if (!gate(record)) return NO;
+    const model = modelsByLanguage.get(record.language) ?? null;
+    const witnesses = [];
+    const whereEnv = { model, ctx, witnesses };
+    for (const f of where) if (f(record, whereEnv) !== true) return NO;
+    const env = { model, ctx };
+    for (const f of unless) if (f(record, env) !== false) return NO;
+    return { matched: true, witnesses };
   };
-  return Object.freeze({ ...rule, matches });
+  const matches = (record, ctx = {}) => evaluate(record, ctx).matched;
+  return Object.freeze({ ...rule, matches, evaluate });
 }
 
 // ---------------------------------------------------------------------------

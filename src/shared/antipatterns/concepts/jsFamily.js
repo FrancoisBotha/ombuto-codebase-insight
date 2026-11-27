@@ -19,7 +19,7 @@
 // Each builder takes (rootNode, language, ctx) and returns an array of plain
 // records. `ctx` is a per-tree cache created by `createContext`.
 
-import { recordHead, span, namedChildrenOf, hasCommentWithin, normalise as normaliseWith } from './common.js';
+import { recordHead, span, namedChildrenOf, hasCommentWithin, commentsWithin, commentKinds, normalise as normaliseWith } from './common.js';
 import * as shared from './securityShared.js';
 
 const FUNCTION_TYPES = new Set([
@@ -540,13 +540,14 @@ function statementKind(s) {
 
 function protectedBodyInfo(tryNode) {
   const body = tryNode?.childForFieldName('body');
-  if (!body) return { tryCalls: [], tryStatementCount: 0, tryImportsOnly: false };
+  if (!body) return { tryCalls: [], tryStatementCount: 0, tryImportsOnly: false, tryBody: null };
   const stmts = namedChildrenOf(body);
   const isImport = (s) => s.type === 'import_statement' || (/\brequire\s*\(|\bimport\s*\(/.test(s.text) && s.text.length < 300);
   return {
     tryCalls: calleeNames(body),
     tryStatementCount: stmts.length,
     tryImportsOnly: stmts.length > 0 && stmts.every(isImport),
+    tryBody: span(body),
   };
 }
 
@@ -560,10 +561,12 @@ function buildHandlers(root, language, ctx) {
     Object.assign(rec, {
       caughtTypes: [],
       bareCatchAll: true, // JS catches everything; there are no typed handlers
+      catchAll: true,
       binding,
       optionalBinding: !param,
       statements: namedChildrenOf(body).map(statementKind),
       hasComment: hasCommentWithin(c),
+      commentKinds: commentKinds(commentsWithin(c)),
       bindingUsed: body ? identifierUsed(body, binding) : false,
       ...protectedBodyInfo(c.parent),
       inCleanup: inFinally(c),

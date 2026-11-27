@@ -50,6 +50,34 @@ export function hasCommentWithin(node) {
   return false;
 }
 
+/** Comment nodes inside `node` (or `node` itself), in source order. */
+export function commentsWithin(node, out = []) {
+  if (node.type === 'comment') out.push(node);
+  else for (let i = 0; i < node.childCount; i++) commentsWithin(node.child(i), out);
+  return out;
+}
+
+/**
+ * The distinct kinds of the given comment nodes, sorted: `block` for
+ * `/* … *\/` and Ruby `=begin … =end`, `line` for the rest. Kinds only, never
+ * the comment text (records hold no source text).
+ */
+export function commentKinds(nodes) {
+  const kinds = new Set(nodes.map((c) => (/^(?:\/\*|=begin)/.test(c.text) ? 'block' : 'line')));
+  return [...kinds].sort();
+}
+
+/** The span of the statements `first` … `last`, or null when there are none. */
+export function spanOfRange(first, last) {
+  if (!first || !last) return null;
+  return {
+    startLine: first.startPosition.row + 1,
+    endLine: last.endPosition.row + 1,
+    start: first.startIndex,
+    end: last.endIndex,
+  };
+}
+
 function joinTokens(tokens) {
   let s = '';
   for (const t of tokens) {

@@ -1,8 +1,15 @@
 {
-  "shown.js": [5, 12],
-  "silent.js": [],
-  "shown.py": [5, 12],
-  "silent.py": [],
-  "Shown.java": [6, 13],
-  "Silent.java": []
+  "ambiguous.js": [],
+  "ambiguous.py": [],
+  "ambiguous.rb": [],
+  "negative.js": [],
+  "negative.py": [],
+  "negative.rb": [],
+  "positive.js": [10, 17, 24, 31],
+  "positive.py": [10, 17, 25],
+  "positive.rb": [7, 13, 20],
+  "positive.ts": [7],
+  "regression.js": [],
+  "regression.py": [],
+  "regression.rb": []
 }

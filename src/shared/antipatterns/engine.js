@@ -12,15 +12,18 @@
 // 3. Predicates. Each record is checked with the rule's compiled `matches`:
 //    the `needs` gate (a `resolved` rule never matches a name-only call),
 //    `where`, then `unless`, in three-valued logic, so uncertainty is silence.
-//    `within` predicates ask the engine for the records that contain this one.
+//    `within` predicates ask the engine for the records that contain this one;
+//    `contains` predicates ask for the records inside one of its spans (not
+//    inside a function nested there).
 // 4. Inline suppression. `insight-ignore: <rule-id>[, ...]` in a comment on
 //    the match's first line or the line above sets `suppressed_inline`. The
 //    comment is only read: the engine has no file-system access and never
 //    writes to the analysed repository (§3.1).
 //
 // Rows are shaped for raw_antipattern_match (§7) and hold no source text
-// (NFR-076): `evidence` lists the matched record and the records its `within`
-// predicates name, as kinds and names only; `anchor` is a hash of the
+// (NFR-076): `evidence` lists the matched record, the records its `within`
+// predicates name and the records its `contains` predicates found (the
+// witnesses), as kinds and names only; `anchor` is a hash of the
 // normalised evidence, independent of line numbers (the fingerprint, §3.6, is
 // built from it in Transform). `symbol` is the enclosing Function record (its
 // names and span) for the caller to map to raw_symbol, or null at top level.
@@ -179,7 +182,15 @@ export function matchBlob({ tree, language, path: _path, text, catalogue = null,
 
   const recordsOf = (kind) => concepts(tree, language, kind, options) ?? [];
   const enclosing = (rec, kind) => recordsOf(kind).filter((o) => contains(o, rec, true)).sort(byInnermost);
-  const ctx = Object.freeze({ enclosing });
+  // Records of `kind` inside span `s`, leaving out those inside a function
+  // nested in `s`: that code is defined there, not run there.
+  const inside = (s, kind) => {
+    if (!isSpan(s)) return [];
+    const within = (o) => s.start <= o.start && o.end <= s.end;
+    const nested = recordsOf('Function').filter(within);
+    return recordsOf(kind).filter((r) => within(r) && !nested.some((f) => f !== r && f.start <= r.start && r.end <= f.end));
+  };
+  const ctx = Object.freeze({ enclosing, inside });
 
   const symbolOf = (rec) => {
     if (rec.kind === 'Function') return rec;
@@ -192,8 +203,9 @@ export function matchBlob({ tree, language, path: _path, text, catalogue = null,
   for (const rule of active) {
     const kinds = withinKinds(rule.where);
     for (const rec of ruleConcepts(rule).flatMap(recordsOf)) {
-      if (!rule.matches(rec, ctx)) continue;
-      const outers = kinds.map((k) => enclosing(rec, k)[0]).filter(Boolean);
+      const { matched, witnesses } = typeof rule.evaluate === 'function' ? rule.evaluate(rec, ctx) : { matched: rule.matches(rec, ctx), witnesses: [] };
+      if (!matched) continue;
+      const outers = [...kinds.map((k) => enclosing(rec, k)[0]).filter(Boolean), ...witnesses];
       const fn = symbolOf(rec);
       hits.push({
         rule_id: rule.id,
@@ -201,7 +213,7 @@ export function matchBlob({ tree, language, path: _path, text, catalogue = null,
         end_line: rec.endLine,
         symbol: fn ? { name: fn.name ?? null, qualifiedName: fn.qualifiedName ?? null, startLine: fn.startLine, endLine: fn.endLine } : null,
         evidence: [rec, ...outers].map(evidenceOf),
-        basis: rec.resolution === 'resolved' ? 'resolved' : 'name',
+        basis: [rec, ...witnesses].some((r) => r.resolution === 'resolved') ? 'resolved' : 'name',
         anchor: shortHash([rule.id, ...[rec, ...outers].map((r) => `${r.kind}\u0000${anchorText(r)}`)].join('\u0001')),
         start: rec.start,
       });

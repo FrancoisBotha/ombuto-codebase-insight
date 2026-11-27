@@ -92,11 +92,12 @@
         { "$ref": "#/$defs/allPredicate" },
         { "$ref": "#/$defs/anyPredicate" },
         { "$ref": "#/$defs/notPredicate" },
-        { "$ref": "#/$defs/withinPredicate" }
+        { "$ref": "#/$defs/withinPredicate" },
+        { "$ref": "#/$defs/containsPredicate" }
       ]
     },
     "fieldPredicate": {
-      "description": "A test on one field of the record (a dotted path; the first part must be a field of the concept). `eq`/`ne`: equal to `value`. `in`/`notIn`: one of the `value` list. `matches`: the text matches the `value` regular expression. `exists`/`missing`: the field has a non-null value or not. `inModel`/`notInModel`: the value (or any item of a list) matches an entry of the library model list named by `model` (`*` is a wildcard in model entries). `eqField`/`neField`: equal to the field named by `other` (of the inner record when `otherIn` is `inner`).",
+      "description": "A test on one field of the record (a dotted path; the first part must be a field of the concept). `eq`/`ne`: equal to `value`. `in`/`notIn`: one of the `value` list. `matches`: the text matches the `value` regular expression. `exists`/`missing`: the field has a non-null value or not. `inModel`/`notInModel`: the value (or any item of a list) matches an entry of the library model list named by `model` (`*` is a wildcard in model entries). `allInModel`: the value is a non-empty list and every item matches such an entry. `eqField`/`neField`: equal to the field named by `other` (of the inner record when `otherIn` is `inner`).",
       "type": "object",
       "additionalProperties": false,
       "required": ["field", "op"],
@@ -104,7 +105,7 @@
         "field": { "$ref": "#/$defs/fieldPath" },
         "op": {
           "type": "string",
-          "enum": ["eq", "ne", "in", "notIn", "matches", "exists", "missing", "inModel", "notInModel", "eqField", "neField", "hasDuplicate"]
+          "enum": ["eq", "ne", "in", "notIn", "matches", "exists", "missing", "inModel", "notInModel", "allInModel", "eqField", "neField", "hasDuplicate"]
         },
         "value": { "description": "For eq, ne, in, notIn and matches." },
         "model": { "$ref": "#/$defs/modelRef" },
@@ -172,6 +173,17 @@
       "required": ["within"],
       "properties": {
         "within": { "$ref": "#/$defs/conceptKind" },
+        "where": { "type": "array", "items": { "$ref": "#/$defs/predicate" } }
+      }
+    },
+    "containsPredicate": {
+      "description": "The span named by `in` (a field of the record, for example a Handler's `tryBody`) holds a record of this concept kind, not inside a function nested there, for which every `where` predicate holds. A null span holds nothing. The first such record found while checking `where` is added to the finding's evidence.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contains", "in"],
+      "properties": {
+        "contains": { "$ref": "#/$defs/conceptKind" },
+        "in": { "$ref": "#/$defs/fieldPath" },
         "where": { "type": "array", "items": { "$ref": "#/$defs/predicate" } }
       }
     }

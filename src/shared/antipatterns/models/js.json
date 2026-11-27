@@ -31,11 +31,24 @@
   "collectionMutators": ["splice", "push", "pop", "shift", "unshift"],
   "copyIdioms": ["[...*]", "*.slice()", "Array.from(*)", "*.concat()", "structuredClone(*)", "Object.keys(*)", "Object.values(*)", "Object.entries(*)"],
   "intentSignals": {
-    "comments": [],
-    "intentNames": [],
+    "comments": ["*"],
+    "intentNames": ["_*", "ignore*", "Ignore*", "expected*", "Expected*", "unused*", "Unused*", "ok"],
     "valueErrorTypes": [],
-    "cleanupCalls": [],
-    "noSideEffects": [],
+    "cleanupCalls": [
+      "close", "closeSync", "closeQuietly", "dispose", "destroy", "release", "unlink", "unlinkSync", "rm", "rmSync",
+      "rmdir", "rmdirSync", "remove", "removeChild", "cleanup", "shutdown", "disconnect", "kill", "abort",
+      "unsubscribe", "off", "removeListener", "removeEventListener", "removeAllListeners", "terminate", "stop", "quit",
+      "end", "flush", "revokeObjectURL", "clearTimeout", "clearInterval", "cancel", "unref"
+    ],
+    "noSideEffects": [
+      "parse", "parseInt", "parseFloat", "Number", "String", "Boolean", "BigInt", "decodeURIComponent", "decodeURI",
+      "encodeURIComponent", "encodeURI", "atob", "btoa", "URL", "URLSearchParams", "Date", "valueOf", "toString",
+      "toISOString", "toJSON", "normalize", "getAttribute", "search", "match", "split", "trim", "replace",
+      "toLowerCase", "toUpperCase", "keys", "values", "entries", "push", "add", "get", "has", "resolve", "join",
+      "basename", "dirname", "extname", "relative", "isAbsolute", "format", "inspect", "exists", "existsSync", "stat",
+      "statSync", "lstat", "lstatSync", "access", "accessSync", "realpath", "realpathSync", "readFile", "readFileSync",
+      "readdir", "readdirSync", "fileURLToPath", "pathToFileURL", "createRequire", "require"
+    ],
     "fireAndForget": [
       "on*",
       "addEventListener",

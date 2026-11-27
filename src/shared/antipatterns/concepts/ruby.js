@@ -33,7 +33,7 @@
 // (inline|reference|null), Call.receiverConstant ({ specifier, nesting } or
 // null) and Call.dynamic; Loop.modifier; Branch.negated and Branch.modifier.
 
-import { recordHead, span, namedChildrenOf, hasCommentWithin, normalise as normaliseWith } from './common.js';
+import { recordHead, span, namedChildrenOf, hasCommentWithin, commentsWithin, commentKinds, spanOfRange, normalise as normaliseWith } from './common.js';
 import * as shared from './securityShared.js';
 
 const FUNCTION_TYPES = new Set(['method', 'singleton_method', 'lambda']);
@@ -70,6 +70,8 @@ const LITERAL_TYPES = new Set(['integer', 'float', 'rational', 'complex', 'nil',
 const DEFAULT_VALUES = new Set(['nil', 'false', '[]', '{}', '0', '-1', '""', "''"]);
 const STATEMENT_CONTAINERS = new Set(['program', 'body_statement', 'block_body', 'then', 'else', 'begin', 'do', 'ensure', 'parenthesized_statements']);
 const CLAUSES = new Set(['rescue', 'else', 'ensure']);
+// Classes that rescue every ordinary error: a bare `rescue` means StandardError.
+const CATCH_ALL_TYPES = new Set(['StandardError', 'Exception', 'Object']);
 const IMPLICIT_BLOCK_PARAMS = /^(?:it|_[1-9])$/;
 
 const field = (n, name) => n?.childForFieldName(name) ?? null;
@@ -439,7 +441,22 @@ function protectedInfo(stmts, ctx) {
   const tryCalls = [];
   for (const s of stmts) calleeNames(s, ctx, tryCalls);
   const isRequire = (s) => s.type === 'call' && !field(s, 'receiver') && REQUIRES.has(methodNameOf(s));
-  return { tryCalls, tryStatementCount: stmts.length, tryImportsOnly: stmts.length > 0 && stmts.every(isRequire) };
+  return {
+    tryCalls,
+    tryStatementCount: stmts.length,
+    tryImportsOnly: stmts.length > 0 && stmts.every(isRequire),
+    tryBody: spanOfRange(stmts[0], stmts[stmts.length - 1]),
+  };
+}
+
+/** True when the handler rescues every ordinary error; unresolved (null) when its classes can't be read. */
+function catchAllOf(bare, types, rec) {
+  if (bare || types.some((t) => CATCH_ALL_TYPES.has(t))) return true;
+  if (rec.unresolved.includes('caughtTypes')) {
+    rec.unresolved.push('catchAll');
+    return null;
+  }
+  return false;
 }
 
 function caughtTypesOf(rescue, rec) {
@@ -463,10 +480,12 @@ function buildHandlers(root, language, ctx) {
       Object.assign(rec, {
         caughtTypes: [],
         bareCatchAll: true,
+        catchAll: true,
         binding: null,
         optionalBinding: true,
         statements: [kind],
         hasComment: false,
+        commentKinds: [],
         bindingUsed: false,
         ...protectedInfo(protectedNode ? [protectedNode] : [], ctx),
         inCleanup: inEnsure(r),
@@ -485,10 +504,12 @@ function buildHandlers(root, language, ctx) {
     Object.assign(rec, {
       caughtTypes: types,
       bareCatchAll: !written,
+      catchAll: catchAllOf(!written, types, rec),
       binding,
       optionalBinding: !variable,
       statements: namedChildrenOf(body).map((s) => statementKind(s, ctx)),
       hasComment: hasCommentWithin(r),
+      commentKinds: commentKinds(commentsWithin(r)),
       bindingUsed: body ? identifierUsed(body, binding) : false,
       ...protectedInfo(r.parent ? protectedStatements(r.parent) : [], ctx),
       inCleanup: inEnsure(r),

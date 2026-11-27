@@ -2,9 +2,11 @@
 // `Handler` concept adapters for JS/TS, Python and Java, and the one
 // cross-language rule `error-handling/swallowed-exception` written over them.
 //
-// Fixtures live in tests/fixtures/antipatterns/swallowed-exception/. Each
-// file's expected start lines of *shown* findings are in expected.json; the
-// rule must show exactly those, and nothing in the `silent.*` files.
+// Fixtures live in tests/fixtures/antipatterns/swallowed-exception/spike/
+// (moved there by XLAP-017, which ported them to the catalogue fixtures
+// beside it). Each file's expected start lines of *shown* findings are in
+// expected.json; the rule must show exactly those, and nothing in the
+// `silent.*` files.
 import { describe, it, expect, beforeAll } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,7 +17,7 @@ import { handlers } from '../../../scripts/spikes/xlap-001/adapters.mjs';
 import { swallowedException } from '../../../scripts/spikes/xlap-001/rule.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
-const DIR = path.join(root, 'tests/fixtures/antipatterns/swallowed-exception');
+const DIR = path.join(root, 'tests/fixtures/antipatterns/swallowed-exception/spike');
 const expected = JSON.parse(fs.readFileSync(path.join(DIR, 'expected.json'), 'utf8'));
 
 let grammars;

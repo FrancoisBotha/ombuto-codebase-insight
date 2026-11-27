@@ -9,11 +9,22 @@
   "collectionMutators": ["delete", "delete_at", "delete_if", "reject!", "select!", "keep_if", "filter!", "slice!", "shift", "unshift", "pop", "push", "append", "prepend", "insert", "concat", "clear"],
   "copyIdioms": ["*.dup", "*.to_a", "*.clone", "*.keys", "*.values"],
   "intentSignals": {
-    "comments": [],
-    "intentNames": [],
-    "valueErrorTypes": [],
-    "cleanupCalls": [],
-    "noSideEffects": [],
+    "comments": ["*"],
+    "intentNames": ["_*", "ignore*", "expected*", "unused*", "ok"],
+    "valueErrorTypes": [
+      "ArgumentError", "KeyError", "IndexError", "TypeError", "RangeError", "StopIteration", "LoadError",
+      "JSON::ParserError", "Date::Error", "URI::InvalidURIError", "Errno::ENOENT", "Errno::EEXIST",
+      "ActiveRecord::RecordNotFound", "ActiveRecord::RecordNotUnique"
+    ],
+    "cleanupCalls": [
+      "close", "close!", "unlink", "rm", "rm_f", "rm_rf", "rmdir", "remove", "cleanup", "shutdown", "disconnect",
+      "disconnect!", "kill", "terminate", "stop", "release", "flush", "clear_active_connections!", "clear_cache!"
+    ],
+    "noSideEffects": [
+      "parse", "Integer", "Float", "Rational", "Date", "to_i", "to_f", "to_s", "to_sym", "to_date", "iso8601",
+      "constantize", "safe_constantize", "find", "find_by", "find_by!", "where", "exists?", "first", "last", "take",
+      "count", "pluck", "fetch", "dig", "connection", "strip", "split", "match", "match?"
+    ],
     "fireAndForget": []
   }
 }

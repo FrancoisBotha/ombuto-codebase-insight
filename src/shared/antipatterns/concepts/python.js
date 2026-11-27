@@ -26,7 +26,7 @@
 // Anything the adapter cannot determine is left null and its field named in
 // the record's `unresolved` list, so rules can stay silent (§3.1).
 
-import { recordHead, span, namedChildrenOf, hasCommentWithin, normalise as normaliseWith } from './common.js';
+import { recordHead, span, namedChildrenOf, hasCommentWithin, commentsWithin, commentKinds, normalise as normaliseWith } from './common.js';
 import * as shared from './securityShared.js';
 
 const FUNCTION_TYPES = new Set(['function_definition', 'lambda']);
@@ -54,6 +54,8 @@ const IMPORT_TYPES = new Set(['import_statement', 'import_from_statement', 'futu
 const DYNAMIC_IMPORTS = new Set(['__import__', 'import_module']);
 // Errors that only mean "this input value was malformed or absent" (XLAP-001 v3).
 const VALUE_ERRORS = new Set(['ValueError', 'JSONDecodeError', 'KeyError', 'IndexError', 'LookupError', 'UnicodeError', 'UnicodeDecodeError', 'UnicodeEncodeError', 'InvalidOperation']);
+// Types that catch every ordinary error: a handler naming one is a catch-all.
+const CATCH_ALL_TYPES = new Set(['Exception', 'BaseException', 'builtins.Exception', 'builtins.BaseException']);
 const CLEANUP_METHODS = new Set(['__exit__', '__aexit__', '__del__']);
 const GETTER_DECORATORS = new Set(['property', 'cached_property', 'functools.cached_property']);
 const DEFAULT_VALUES = new Set(['None', 'False', '[]', '{}', '()', '""', "''", '0', '-1']);
@@ -538,7 +540,7 @@ function isFlagAssign(s) {
 
 function protectedBodyInfo(tryNode) {
   const body = tryNode?.childForFieldName('body');
-  if (!body) return { tryCalls: [], tryStatementCount: 0, tryImportsOnly: false, optionalImport: false, tryWith: [] };
+  if (!body) return { tryCalls: [], tryStatementCount: 0, tryImportsOnly: false, optionalImport: false, tryWith: [], tryBody: null };
   const stmts = namedChildrenOf(body);
   return {
     tryCalls: calleeNames(body),
@@ -546,13 +548,19 @@ function protectedBodyInfo(tryNode) {
     tryImportsOnly: stmts.length > 0 && stmts.every(isImport),
     optionalImport: stmts.some(isImport) && stmts.every((s) => isImport(s) || isFlagAssign(s)),
     tryWith: inScope(body, new Set(['with_statement'])).flatMap(withItems),
+    tryBody: span(body),
   };
 }
 
 /** A comment next to the clause inside the try statement: between two except clauses, or before the first. */
 function commentBeside(clause) {
-  if (clause.parent?.type !== 'try_statement') return false;
-  return clause.previousSibling?.type === 'comment' || clause.nextSibling?.type === 'comment';
+  return commentsBeside(clause).length > 0;
+}
+
+/** The comment nodes directly before and after the clause inside the try statement. */
+function commentsBeside(clause) {
+  if (clause.parent?.type !== 'try_statement') return [];
+  return [clause.previousSibling, clause.nextSibling].filter((n) => n?.type === 'comment');
 }
 
 function inCleanup(node) {
@@ -585,12 +593,14 @@ function buildHandlers(root, language, ctx) {
     Object.assign(rec, {
       caughtTypes: types,
       bareCatchAll: types.length === 0,
+      catchAll: types.length === 0 || types.some((t) => CATCH_ALL_TYPES.has(t)),
       exceptGroup: c.type === 'except_group_clause' || tokenChild(c, '*'),
       valueErrorOnly: types.length > 0 && types.every((t) => VALUE_ERRORS.has(t.split('.').pop())),
       binding,
       optionalBinding: false, // Python has no binding-less catch idiom
       statements: namedChildrenOf(block).map(statementKind),
       hasComment: hasCommentWithin(c) || commentBeside(c),
+      commentKinds: commentKinds([...commentsWithin(c), ...commentsBeside(c)]),
       bindingUsed: block ? identifierUsed(block, binding) : false,
       ...protectedBodyInfo(c.parent),
       withContexts: withContexts(c),

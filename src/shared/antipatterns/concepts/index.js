@@ -29,9 +29,14 @@
 //   Function  name, qualifiedName, isAsync, isGenerator, accessor (get|set|null),
 //             params [{ name, rest, optional, hasDefault }], body (span),
 //             enclosingClass, enclosingFunction
-//   Handler   caughtTypes, bareCatchAll, binding, optionalBinding, statements,
-//             hasComment, bindingUsed, tryCalls, tryStatementCount,
-//             tryImportsOnly, inCleanup, enclosingFunction (XLAP-001 spike)
+//   Handler   caughtTypes, bareCatchAll, catchAll (catches every ordinary error:
+//             any JS catch, Python bare / Exception / BaseException, Ruby bare /
+//             StandardError / Exception), binding, optionalBinding, statements,
+//             hasComment, commentKinds (line|block, in or beside the handler),
+//             bindingUsed, tryCalls, tryStatementCount, tryImportsOnly,
+//             tryBody (span of the protected statements, or null), inCleanup,
+//             enclosingFunction (XLAP-001 spike; catchAll, commentKinds and
+//             tryBody XLAP-017)
 //   Call      callee, calleeName, receiver, optional, isNew, args [{ kind, name? }],
 //             position (statement|void|returned|assigned|argument|receiver|used),
 //             discarded, awaited, resolution (resolved|name|unresolved), module,

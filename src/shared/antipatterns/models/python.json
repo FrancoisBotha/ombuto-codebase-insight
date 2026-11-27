@@ -22,11 +22,27 @@
   "collectionMutators": ["append", "extend", "insert", "remove", "pop", "popitem", "clear", "add", "discard"],
   "copyIdioms": ["list(*)", "*[:]", "*.copy()", "tuple(*)", "set(*)", "dict(*)", "sorted(*)", "copy.copy(*)", "copy.deepcopy(*)"],
   "intentSignals": {
-    "comments": [],
-    "intentNames": [],
-    "valueErrorTypes": [],
-    "cleanupCalls": [],
-    "noSideEffects": [],
+    "comments": ["*"],
+    "intentNames": ["_*", "ignore*", "Ignore*", "expected*", "Expected*", "unused*", "Unused*", "ok"],
+    "valueErrorTypes": [
+      "ValueError", "KeyError", "IndexError", "LookupError", "UnicodeError", "UnicodeDecodeError", "UnicodeEncodeError",
+      "JSONDecodeError", "*.JSONDecodeError", "InvalidOperation", "*.InvalidOperation",
+      "ImportError", "ModuleNotFoundError", "StopIteration", "StopAsyncIteration", "GeneratorExit", "KeyboardInterrupt",
+      "FileNotFoundError", "FileExistsError", "ProcessLookupError", "CancelledError", "*.CancelledError",
+      "NotImplementedError", "AttributeError"
+    ],
+    "cleanupCalls": [
+      "close", "aclose", "unlink", "remove", "rmdir", "rmtree", "removedirs", "cleanup", "shutdown", "disconnect",
+      "kill", "terminate", "cancel", "stop", "release", "flush", "dispose", "delete", "unregister", "join"
+    ],
+    "noSideEffects": [
+      "loads", "load", "literal_eval", "int", "float", "str", "bool", "bytes", "Decimal", "fromisoformat", "strptime",
+      "fromtimestamp", "isoformat", "parse", "urlparse", "urlsplit", "unquote", "quote", "b64decode", "b64encode",
+      "decode", "encode", "getattr", "hasattr", "search", "match", "fullmatch", "group", "groups", "split", "strip",
+      "replace", "lower", "upper", "len", "abs", "round", "min", "max", "keys", "values", "items", "get", "index",
+      "append", "extend", "add", "exists", "isfile", "isdir", "stat", "realpath", "abspath", "import_module",
+      "__import__", "find_spec", "version", "getenv"
+    ],
     "fireAndForget": [
       "add_done_callback",
       "add_signal_handler",
