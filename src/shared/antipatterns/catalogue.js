@@ -200,6 +200,13 @@ export function validateRuleFile(catalogue, { file = null } = {}) {
     seen.add(r.id);
     if (r.theme !== catalogue.theme) errors.push(`${at}: theme "${r.theme}" is not the file's theme "${catalogue.theme}"`);
     if (!r.id.startsWith(`${r.theme}/`)) errors.push(`${at}: id must start with "${r.theme}/"`);
+    if (typeof r.textHint === 'string') {
+      try {
+        new RegExp(r.textHint, 'u');
+      } catch (err) {
+        errors.push(`${at}: textHint "${r.textHint}" is not a valid regular expression (${err instanceof Error ? err.message : String(err)})`);
+      }
+    }
     checkPredicates(r.where, r.concept, `${at} where`, errors);
     checkPredicates(r.unless, r.concept, `${at} unless`, errors);
   }

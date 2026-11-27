@@ -46,6 +46,11 @@
           "description": "The concept kind whose records the rule is matched against.",
           "$ref": "#/$defs/conceptKind"
         },
+        "textHint": {
+          "description": "A fast whole-file pre-check (a regular expression): the engine runs the rule only on files whose text matches it, before any concept record is built. It must match every file the rule can match. Without one the rule runs on every file of a language with an adapter.",
+          "type": "string",
+          "minLength": 1
+        },
         "where": {
           "description": "Every predicate must hold.",
           "type": "array",
