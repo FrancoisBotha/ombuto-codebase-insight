@@ -9,6 +9,9 @@
 //   looked through and recorded.
 // - Callees are resolved only through this file's imports and `require`s,
 //   and only when no enclosing function rebinds the name.
+// - A call records whether its callee is a same-file async function
+//   (`calleeAsync`), its `api` (`module:member`, or `global:<callee>`) and
+//   the calls its enclosing function is registered with (`handlerOf`).
 //
 // Anything the adapter cannot determine is left null and its field named in
 // the record's `unresolved` list, so rules can stay silent (§3.1).
@@ -249,6 +252,206 @@ function imports(ctx) {
   }
   ctx.imports = map;
   return map;
+}
+
+// --- async-ness of callees (XLAP-012) -----------------------------------------------
+//
+// `calleeAsync` is true / false only when the callee is a function declared
+// in this file that the call certainly reaches: a function declaration or a
+// `const` bound to a function in the nearest scope that binds the name, or a
+// method of the enclosing class called through `this`. Anything else (a
+// parameter, a `let`, a name assigned anywhere, an alias, an inherited or
+// decorated method, a computed name) is null. Async generators are false:
+// they return an iterator, not a promise.
+
+const FUNCTION_VALUES = new Set(['arrow_function', 'function_expression', 'function', 'generator_function']);
+const FIELD_TYPES = new Set(['public_field_definition', 'field_definition']);
+
+function unwrapValue(n) {
+  let v = n;
+  while (v && WRAPPERS.has(v.type)) v = namedChildrenOf(v)[0];
+  return v ?? null;
+}
+
+const isGeneratorFn = (fn) => fn.type.includes('generator') || tokenChild(fn, '*');
+const asyncOf = (fn) => (isGeneratorFn(fn) ? false : tokenChild(fn, 'async'));
+
+/** Identifiers assigned anywhere in the file (`x = …`, `x += …`, `x++`): never trusted as a declaration. */
+function reassigned(ctx) {
+  if (ctx.reassigned) return ctx.reassigned;
+  const names = new Set();
+  for (const a of ctx.root.descendantsOfType(['assignment_expression', 'augmented_assignment_expression', 'update_expression'])) {
+    const target = a.childForFieldName(a.type === 'update_expression' ? 'argument' : 'left');
+    if (target?.type === 'identifier') names.add(target.text);
+  }
+  ctx.reassigned = names;
+  return names;
+}
+
+/** One scope's declarations: name → function nodes, plus names bound any other way. */
+function scopeDeclarations(scope, ctx) {
+  ctx.declarations ??= new Map();
+  if (ctx.declarations.has(scope.id)) return ctx.declarations.get(scope.id);
+  const fns = new Map();
+  const other = new Set();
+  const addFn = (name, fn) => fns.set(name, [...(fns.get(name) ?? []), fn]);
+  const visit = (n) => {
+    if (n.type === 'function_declaration' || n.type === 'generator_function_declaration') {
+      const own = n.childForFieldName('name');
+      if (own) addFn(own.text, n);
+      return;
+    }
+    if (FUNCTION_TYPES.has(n.type) || CLASS_TYPES.has(n.type)) {
+      const own = n.childForFieldName('name');
+      if (CLASS_TYPES.has(n.type) && own) other.add(own.text);
+      return;
+    }
+    if (n.type === 'variable_declarator') {
+      const target = n.childForFieldName('name');
+      const value = unwrapValue(n.childForFieldName('value'));
+      const isConst = n.parent?.type === 'lexical_declaration' && tokenChild(n.parent, 'const');
+      if (target?.type === 'identifier' && isConst && value && FUNCTION_VALUES.has(value.type)) addFn(target.text, value);
+      else for (const x of patternNames(target)) other.add(x);
+    } else if (n.type === 'catch_clause') for (const x of patternNames(n.childForFieldName('parameter'))) other.add(x);
+    else if (n.type === 'for_in_statement') for (const x of patternNames(n.childForFieldName('left'))) other.add(x);
+    for (const c of namedChildrenOf(n)) visit(c);
+  };
+  if (scope.type === 'program') {
+    for (const name of imports(ctx).keys()) other.add(name);
+    for (const c of namedChildrenOf(scope)) visit(c);
+  } else {
+    for (const p of parameterNodes(scope)) for (const x of patternNames(p)) other.add(x);
+    const body = scope.childForFieldName('body');
+    if (body) visit(body);
+  }
+  const out = { fns, other };
+  ctx.declarations.set(scope.id, out);
+  return out;
+}
+
+/** The async-ness of a bare-name callee declared in this file, or null. */
+function nameAsync(name, call, ctx) {
+  let scope = ctx.root;
+  for (let fn = nearestAncestor(call, FUNCTION_TYPES); fn; fn = nearestAncestor(fn, FUNCTION_TYPES)) {
+    if (localBindings(fn, ctx).has(name)) {
+      scope = fn;
+      break;
+    }
+  }
+  if (reassigned(ctx).has(name)) return null;
+  const d = scopeDeclarations(scope, ctx);
+  const list = d.fns.get(name);
+  if (d.other.has(name) || !list || list.length !== 1) return null;
+  return asyncOf(list[0]);
+}
+
+/** The class member a `this` inside `call` refers to: { member, isStatic }, or null. */
+function thisOwner(call) {
+  for (let p = call.parent; p; p = p.parent) {
+    if (p.type === 'arrow_function') continue;
+    if (p.type === 'class_static_block' && p.parent?.type === 'class_body') return { body: p.parent, isStatic: true };
+    if ((p.type === 'method_definition' || FIELD_TYPES.has(p.type)) && p.parent?.type === 'class_body') {
+      return { body: p.parent, isStatic: tokenChild(p, 'static') };
+    }
+    if (FUNCTION_TYPES.has(p.type) || CLASS_TYPES.has(p.type) || p.type === 'program') return null;
+  }
+  return null;
+}
+
+/** The async-ness of `this.<name>()` when the enclosing class declares exactly one such member. */
+function thisMethodAsync(name, call) {
+  const owner = thisOwner(call);
+  if (!owner) return null;
+  const found = [];
+  const members = namedChildrenOf(owner.body);
+  members.forEach((m, i) => {
+    if (m.type !== 'method_definition' && !FIELD_TYPES.has(m.type)) return; // signatures, blocks, decorators
+    const memberName = propertyName(m.childForFieldName('name') ?? m.childForFieldName('property'));
+    if (memberName !== name || tokenChild(m, 'static') !== owner.isStatic) return;
+    // A decorator may wrap the member (in the TS grammar it can sit just before it in the class body).
+    const decorated = m.children.some((c) => c.type === 'decorator') || members[i - 1]?.type === 'decorator';
+    const value = m.type === 'method_definition' ? m : unwrapValue(m.childForFieldName('value'));
+    const usable = !decorated && value && FUNCTION_VALUES.has(value.type === 'method_definition' ? 'function' : value.type)
+      && value.childForFieldName('body') && !accessorOf(m);
+    found.push(usable ? value : null);
+  });
+  if (found.length !== 1 || !found[0]) return null;
+  return asyncOf(found[0]);
+}
+
+function calleeAsyncOf(parts, call, ctx) {
+  if (!parts) return null;
+  if (parts.length === 1 && !imports(ctx).has(parts[0])) return nameAsync(parts[0], call, ctx);
+  if (parts.length === 2 && parts[0] === 'this') return thisMethodAsync(parts[1], call);
+  return null;
+}
+
+/** True when the first name of a callee is a global: not imported, declared or rebound in this file. */
+function isGlobalName(name, call, ctx) {
+  if (name === 'this' || name === 'super' || name === 'import' || imports(ctx).has(name) || shadowed(name, call, ctx)) return false;
+  const d = scopeDeclarations(ctx.root, ctx);
+  return !d.fns.has(name) && !d.other.has(name) && !reassigned(ctx).has(name);
+}
+
+/** `module:member` for an imported callee (`node:` dropped, default and namespace imports looked through), `global:<callee>` for a global, else null. */
+function apiOf(parts, resolvedTo, call, ctx) {
+  if (!parts) return null;
+  if (resolvedTo) {
+    const member = resolvedTo.importedName.replace(/^(?:\*|default)\./, '');
+    return `${resolvedTo.module.replace(/^node:/, '')}:${member}`;
+  }
+  return isGlobalName(parts[0], call, ctx) ? `global:${parts.join('.')}` : null;
+}
+
+/** The simple name a call is made by (`a.b.on(...)` → `on`), or null. */
+function callNameOf(call) {
+  const target = call.childForFieldName('function');
+  const parts = nameParts(target);
+  if (parts) return parts[parts.length - 1];
+  return target?.type === 'member_expression' ? propertyName(target.childForFieldName('property')) : null;
+}
+
+/** Callback references passed to calls: `f` / `this.f` (also `this.f.bind(this)`) → call names. */
+function callbackReferences(ctx) {
+  if (ctx.callbacks) return ctx.callbacks;
+  const map = new Map();
+  for (const call of ctx.root.descendantsOfType('call_expression')) {
+    const name = callNameOf(call);
+    if (!name) continue;
+    for (const a of namedChildrenOf(call.childForFieldName('arguments'))) {
+      let ref = unwrapValue(a);
+      if (ref?.type === 'call_expression' && callNameOf(ref) === 'bind') ref = ref.childForFieldName('function')?.childForFieldName('object') ?? null;
+      const parts = ref?.type === 'identifier' || ref?.type === 'member_expression' ? nameParts(ref) : null;
+      if (!parts || (parts.length !== 1 && !(parts.length === 2 && parts[0] === 'this'))) continue;
+      const key = parts.join('.');
+      map.set(key, [...(map.get(key) ?? []), name]);
+    }
+  }
+  ctx.callbacks = map;
+  return map;
+}
+
+/**
+ * Names of the calls the call's enclosing function is registered with as a
+ * callback: passed inline (`el.on('x', () => {...})`) or by name
+ * (`el.on('x', handler)`, `this.handler`, `this.handler.bind(this)`).
+ */
+function handlerOfCall(call, ctx) {
+  const fn = nearestAncestor(call, FUNCTION_TYPES);
+  if (!fn) return [];
+  const out = new Set();
+  let p = fn.parent;
+  while (p && WRAPPERS.has(p.type)) p = p.parent;
+  if (p?.type === 'arguments' && p.parent?.type === 'call_expression') {
+    const name = callNameOf(p.parent);
+    if (name) out.add(name);
+  }
+  const own = declaredName(fn);
+  if (own) {
+    const key = fn.type === 'method_definition' || FIELD_TYPES.has(fn.parent?.type) ? `this.${own}` : own;
+    for (const n of callbackReferences(ctx).get(key) ?? []) out.add(n);
+  }
+  return [...out];
 }
 
 // --- Function ---------------------------------------------------------------------
@@ -496,7 +699,8 @@ function buildCalls(root, language, ctx) {
     let module = null;
     let importedName = null;
     const bound = parts && imp.get(parts[0]);
-    if (bound && !shadowed(parts[0], call, ctx)) {
+    const isResolved = bound && !shadowed(parts[0], call, ctx);
+    if (isResolved) {
       resolution = 'resolved';
       module = bound.module;
       importedName = [bound.imported, ...parts.slice(1)].join('.');
@@ -514,6 +718,9 @@ function buildCalls(root, language, ctx) {
       resolution,
       module,
       importedName,
+      calleeAsync: isNew || isResolved ? null : calleeAsyncOf(parts, call, ctx),
+      api: isNew ? null : apiOf(parts, isResolved ? { module, importedName } : null, call, ctx),
+      handlerOf: handlerOfCall(call, ctx),
       enclosingFunction: enclosingFunctionName(call, ctx),
     });
     if (!parts) rec.unresolved.push('callee');

@@ -35,7 +35,12 @@
 //   Call      callee, calleeName, receiver, optional, isNew, args [{ kind, name? }],
 //             position (statement|void|returned|assigned|argument|receiver|used),
 //             discarded, awaited, resolution (resolved|name|unresolved), module,
-//             importedName, enclosingFunction
+//             importedName, enclosingFunction,
+//             calleeAsync (true|false|null: the callee is a same-file function
+//             the call certainly reaches, async or not; XLAP-012),
+//             api (`module:member` for an imported callee, JS `global:<callee>`
+//             for an unbound global, else null), handlerOf (names of the calls /
+//             decorators the enclosing function is registered with as a callback)
 //   Loop      loopKind (for|for-in|for-of|while|do-while|forEach|map|…), iterable,
 //             variable, condition, awaitEach, body (span or null), enclosingFunction
 //   Branch    branchKind (if|switch), condition, chain [{ condition, pure, startLine,

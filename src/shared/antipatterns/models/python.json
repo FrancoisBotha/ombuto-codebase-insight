@@ -4,7 +4,20 @@
   "version": 2,
   "languages": ["python"],
   "ormQueries": [],
-  "asyncApis": [],
+  "asyncApis": [
+    "asyncio:sleep",
+    "asyncio:create_task",
+    "asyncio:ensure_future",
+    "asyncio:gather",
+    "asyncio:wait",
+    "asyncio:wait_for",
+    "asyncio:shield",
+    "asyncio:to_thread",
+    "asyncio:open_connection",
+    "asyncio:start_server",
+    "asyncio:create_subprocess_exec",
+    "asyncio:create_subprocess_shell"
+  ],
   "blockingCalls": [],
   "collectionMutators": ["append", "extend", "insert", "remove", "pop", "popitem", "clear", "add", "discard"],
   "copyIdioms": ["list(*)", "*[:]", "*.copy()", "tuple(*)", "set(*)", "dict(*)", "sorted(*)", "copy.copy(*)", "copy.deepcopy(*)"],
@@ -14,6 +27,20 @@
     "valueErrorTypes": [],
     "cleanupCalls": [],
     "noSideEffects": [],
-    "fireAndForget": []
+    "fireAndForget": [
+      "add_done_callback",
+      "add_signal_handler",
+      "add_reader",
+      "add_writer",
+      "connect",
+      "on_event",
+      "add_event_handler",
+      "listens_for",
+      "receiver",
+      "event",
+      "on",
+      "add_listener",
+      "subscribe"
+    ]
   }
 }

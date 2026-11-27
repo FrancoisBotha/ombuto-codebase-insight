@@ -51,7 +51,7 @@ export const CONCEPT_FIELDS = Object.freeze({
   Handler: ['caughtTypes', 'bareCatchAll', 'binding', 'optionalBinding', 'statements', 'hasComment', 'bindingUsed',
     'tryCalls', 'tryStatementCount', 'tryImportsOnly', 'inCleanup'],
   Call: ['callee', 'calleeName', 'receiver', 'optional', 'isNew', 'args', 'position', 'discarded', 'awaited',
-    'resolution', 'module', 'importedName'],
+    'resolution', 'module', 'importedName', 'calleeAsync', 'api', 'handlerOf'],
   Loop: ['loopKind', 'iterable', 'variable', 'condition', 'awaitEach', 'body'],
   Branch: ['branchKind', 'condition', 'chain', 'then', 'else', 'hasDefault'],
   Assign: ['operator', 'declaration', 'left', 'right', 'inSetter', 'propertySetter', 'inClassBody'],

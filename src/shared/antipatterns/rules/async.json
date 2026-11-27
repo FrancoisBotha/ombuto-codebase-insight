@@ -1,6 +1,36 @@
 {
   "$schema": "../catalogue.schema.json",
   "theme": "async",
-  "version": 1,
-  "rules": []
+  "version": 2,
+  "rules": [
+    {
+      "id": "async/floating-promise",
+      "theme": "async",
+      "category": "reliability",
+      "severity": "warning",
+      "concept": "Call",
+      "textHint": "async|fetch|Promise|promises|axios|ipcRenderer",
+      "where": [
+        { "field": "position", "op": "eq", "value": "statement" },
+        { "field": "awaited", "op": "eq", "value": false },
+        { "field": "enclosingFunction", "op": "exists" },
+        {
+          "any": [
+            { "field": "calleeAsync", "op": "eq", "value": true },
+            { "field": "api", "op": "inModel", "model": "asyncApis" }
+          ]
+        }
+      ],
+      "unless": [
+        { "field": "handlerOf", "op": "inModel", "model": "intentSignals.fireAndForget" }
+      ],
+      "needs": "name",
+      "message": "Starts async work and drops the result, so its errors are never seen, and the work may run out of order or be cut off (a Python coroutine never runs at all).",
+      "fix": "await the call (or return it). If it is meant to run in the background, mark that with `void` and a `.catch`, or keep the task (`t = asyncio.create_task(…)`) and handle its errors.",
+      "replacesSmells": [],
+      "source": "original",
+      "licence": "original",
+      "notes": "XLAP-012. Fires on a call in statement position, not awaited, inside a function, whose callee is resolved as async: an async function declared in the same file that the call certainly reaches (`calleeAsync`: a function declaration or a `const` bound to a function in the nearest scope binding the name, or a member of the enclosing class called through `this`, or the method's own `self` / `cls` in Python), or a modelled async API (`api` in `asyncApis`: `module:member` for imports, with `node:`, default and namespace imports looked through; `global:<callee>` for unbound JS globals such as `fetch` and `Promise.all`). Returned, assigned, voided, passed-on and `.then` / `.catch` calls are not in statement position. Silent: top-level module code (no enclosing function); calls in a function registered as a callback whose return value the caller ignores (`handlerOf` in `intentSignals.fireAndForget`: event handlers, lifecycle hooks, watchers, effects, timers, done callbacks), passed inline or by name; and whenever async-ness is unknown: parameters, `let` bindings, reassigned names, aliases, inherited, decorated or repeated members, other files' functions (cross-file async-ness is not resolved yet), unknown receivers. Async generators are not promises. Not modelled: handlers bound in Vue templates (`@click=\"save\"`). The text hint must match every file the rule can match: keep it in step with `asyncApis` (floatingPromise.test.js checks). Harness run (2026-11-27): `node scripts/antipatterns/label.mjs .` over this repository's HEAD (cc5861f3): 155 findings in the first run; most were calls in Vue lifecycle hooks, watchers and timer callbacks, now excused (regression.js). Second run: 60 findings (javascript 9, vue 51), all 60 sampled into a sheet; they are same-file async helpers called from store functions and from template-bound Vue handlers. Not labelled in this ticket (no reviewer), so no label file is committed. Fixtures: all 14 positive findings, none elsewhere. Maturity stays audit."
+    }
+  ]
 }

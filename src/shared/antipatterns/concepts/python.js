@@ -17,7 +17,11 @@
 // - Callees are resolved only through this file's module-level imports, and
 //   only when the name is bound once at module level and no enclosing
 //   function rebinds it. Receivers such as `self.x` or parameters stay
-//   `name`-resolved: the adapter does not infer types.
+//   `name`-resolved: the adapter does not infer types. A call does record
+//   whether its callee is a same-file coroutine function (`calleeAsync`,
+//   including `self.m()` within the class), its `api` (`module:member`) and
+//   the calls or decorators its enclosing function is registered with
+//   (`handlerOf`).
 //
 // Anything the adapter cannot determine is left null and its field named in
 // the record's `unresolved` list, so rules can stay silent (§3.1).
@@ -270,6 +274,156 @@ function imports(ctx) {
   for (const [name, b] of bound) if (b && !other.has(name)) map.set(name, b);
   ctx.imports = map;
   return map;
+}
+
+// --- async-ness of callees (XLAP-012) -----------------------------------------------
+//
+// `calleeAsync` is true / false only when the callee is a `def` in this file
+// that the call certainly reaches: the only binding of the name in the
+// nearest scope that binds it, or the only member of that name in the
+// enclosing class called through the method's own `self` / `cls`. A
+// decorator other than staticmethod / classmethod / abstractmethod may wrap
+// the function, so it makes the answer null; so do parameters, rebinding,
+// imports and nested functions' own `self`. Async generators are false.
+
+const TRANSPARENT_DECORATORS = new Set(['staticmethod', 'classmethod', 'abstractmethod', 'abc.abstractmethod', 'override', 'typing.override']);
+
+function pyAsyncOf(fn) {
+  if (isGenerator(fn)) return false;
+  if (decoratorsOf(fn).some((d) => !TRANSPARENT_DECORATORS.has(d))) return null;
+  return tokenChild(fn, 'async');
+}
+
+/** One scope's `def`s by name, plus names bound any other way (params, targets, imports, classes). */
+function scopeDeclarations(scope, ctx) {
+  ctx.declarations ??= new Map();
+  if (ctx.declarations.has(scope.id)) return ctx.declarations.get(scope.id);
+  const fns = new Map();
+  const other = new Set();
+  const visit = (n) => {
+    if (n.type === 'function_definition') {
+      const own = n.childForFieldName('name');
+      if (own) fns.set(own.text, [...(fns.get(own.text) ?? []), n]);
+      return;
+    }
+    for (const x of boundNames(n)) other.add(x);
+    for (const [x] of importBindings(n)) other.add(x);
+    if (SCOPE_TYPES.has(n.type)) return;
+    for (const c of namedChildrenOf(n)) visit(c);
+  };
+  if (scope.type === 'module') {
+    for (const c of namedChildrenOf(scope)) visit(c);
+  } else {
+    for (const p of parameterNodes(scope).map(paramRecord)) if (p?.name) other.add(p.name);
+    const body = scope.childForFieldName('body');
+    if (body) visit(body);
+  }
+  const out = { fns, other };
+  ctx.declarations.set(scope.id, out);
+  return out;
+}
+
+function declaredAsync(d, name) {
+  const list = d.fns.get(name);
+  if (d.other.has(name) || !list || list.length !== 1) return null;
+  return pyAsyncOf(list[0]);
+}
+
+/** The async-ness of a bare-name callee declared in this file, or null. */
+function nameAsync(name, call, ctx) {
+  for (let fn = nearestAncestor(call, FUNCTION_TYPES); fn; fn = nearestAncestor(fn, FUNCTION_TYPES)) {
+    if (localBindings(fn, ctx).has(name)) return declaredAsync(scopeDeclarations(fn, ctx), name);
+  }
+  if (imports(ctx).has(name)) return null;
+  return declaredAsync(scopeDeclarations(ctx.root, ctx), name);
+}
+
+/** The class whose method `fn` is, or null. */
+function classOfMethod(fn) {
+  const holder = fn.parent?.type === 'decorated_definition' ? fn.parent : fn;
+  const block = holder.parent;
+  return block?.type === 'block' && block.parent?.type === 'class_definition' ? block.parent : null;
+}
+
+/** The async-ness of `self.<name>()` / `cls.<name>()` when the enclosing class has exactly one such member. */
+function selfMethodAsync(receiver, name, call, ctx) {
+  let fn = nearestAncestor(call, FUNCTION_TYPES);
+  while (fn?.type === 'lambda') {
+    if (parameterNodes(fn).map(paramRecord).some((p) => p?.name === receiver)) return null;
+    fn = nearestAncestor(fn, FUNCTION_TYPES);
+  }
+  const cls = fn && classOfMethod(fn);
+  if (!cls || decoratorsOf(fn).includes('staticmethod')) return null;
+  const first = parameterNodes(fn).map(paramRecord).filter(Boolean)[0];
+  if (first?.name !== receiver || first.rest) return null;
+  const d = scopeDeclarations(cls, ctx);
+  return declaredAsync(d, name);
+}
+
+function calleeAsyncOf(parts, call, ctx) {
+  if (!parts) return null;
+  if (parts.length === 1) return nameAsync(parts[0], call, ctx);
+  if (parts.length === 2) return selfMethodAsync(parts[0], parts[1], call, ctx);
+  return null;
+}
+
+/** The simple name a call is made by (`a.b.connect(...)` → `connect`), or null. */
+function callNameOf(call) {
+  const target = call.childForFieldName('function');
+  const parts = nameParts(target);
+  if (parts) return parts[parts.length - 1].replace(/\(\)$/, '');
+  return target?.type === 'attribute' ? (target.childForFieldName('attribute')?.text ?? null) : null;
+}
+
+/** Callback references passed to calls: `f` / `self.f` → call names. */
+function callbackReferences(ctx) {
+  if (ctx.callbacks) return ctx.callbacks;
+  const map = new Map();
+  for (const call of ctx.root.descendantsOfType('call')) {
+    const name = callNameOf(call);
+    const args = call.childForFieldName('arguments');
+    if (!name || args?.type !== 'argument_list') continue;
+    for (const a of namedChildrenOf(args)) {
+      const ref = a.type === 'keyword_argument' ? a.childForFieldName('value') : a;
+      const parts = ref?.type === 'identifier' || ref?.type === 'attribute' ? nameParts(ref) : null;
+      if (!parts || parts.length > 2) continue;
+      const key = parts.length === 2 ? `self.${parts[1]}` : parts[0];
+      if (parts.length === 2 && parts[0] !== 'self' && parts[0] !== 'cls') continue;
+      map.set(key, [...(map.get(key) ?? []), name]);
+    }
+  }
+  ctx.callbacks = map;
+  return map;
+}
+
+/**
+ * Names of the calls or decorators the call's enclosing function is
+ * registered with: a lambda passed inline, a `def` passed by name (or as
+ * `self.f`), or a decorator (`@app.on_event("startup")` → `on_event`).
+ */
+function handlerOfCall(call, ctx) {
+  const fn = nearestAncestor(call, FUNCTION_TYPES);
+  if (!fn) return [];
+  const out = new Set();
+  let p = fn.parent;
+  while (p?.type === 'parenthesized_expression') p = p.parent;
+  if (p?.type === 'keyword_argument') p = p.parent;
+  if (p?.type === 'argument_list' && p.parent?.type === 'call') {
+    const name = callNameOf(p.parent);
+    if (name) out.add(name);
+  }
+  for (const d of decoratorsOf(fn)) out.add(d.split('.').pop().replace(/\(\)$/, ''));
+  const own = declaredName(fn);
+  if (own) {
+    const key = fn.type === 'function_definition' && classOfMethod(fn) ? `self.${own}` : own;
+    for (const n of callbackReferences(ctx).get(key) ?? []) out.add(n);
+  }
+  return [...out];
+}
+
+/** `module:member` for an imported callee (`import asyncio` → `asyncio:sleep`), else null. */
+function apiOf(resolved, module, importedName) {
+  return resolved ? `${module}:${importedName.replace(/^\*\./, '')}` : null;
 }
 
 // --- with-blocks -------------------------------------------------------------------
@@ -569,7 +723,8 @@ function buildCalls(root, language, ctx) {
     let module = null;
     let importedName = null;
     const bound = parts && imp.get(parts[0]);
-    if (bound && !shadowed(parts[0], call, ctx)) {
+    const isResolved = Boolean(bound && !shadowed(parts[0], call, ctx));
+    if (isResolved) {
       resolution = 'resolved';
       module = bound.module;
       importedName = [bound.imported, ...parts.slice(1)].join('.');
@@ -587,6 +742,9 @@ function buildCalls(root, language, ctx) {
       resolution,
       module,
       importedName,
+      calleeAsync: isResolved ? null : calleeAsyncOf(parts, call, ctx),
+      api: apiOf(isResolved, module, importedName),
+      handlerOf: handlerOfCall(call, ctx),
       withContexts: withContexts(call),
       enclosingFunction: enclosingFunctionName(call, ctx),
     });
