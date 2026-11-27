@@ -711,6 +711,57 @@ function buildBranches(root, language, ctx) {
 
 // --- Assign and Compare -------------------------------------------------------------------
 
+const ACCESSOR_DECORATOR = /(?:^|\.)(?:property|cached_property|setter|getter|deleter)$/;
+
+/** Definitions directly in a class body (decorated ones unwrapped). */
+function classMembers(cls) {
+  return namedChildrenOf(cls.childForFieldName('body')).map((c) => (c.type === 'decorated_definition' ? c.childForFieldName('definition') ?? c : c));
+}
+
+/** The class whose instance `obj` names at `node` (the first parameter of an enclosing method), or null. */
+function instanceClass(node, obj) {
+  const fn = nearestAncestor(node, new Set(['function_definition']));
+  if (!fn) return null;
+  const cls = nearestAncestor(fn, SCOPE_TYPES);
+  if (cls?.type !== 'class_definition') return null;
+  const first = namedChildrenOf(fn.childForFieldName('parameters'))[0];
+  const firstName = first?.type === 'identifier' ? first.text : (first?.type === 'typed_parameter' ? namedChildrenOf(first)[0]?.text : null);
+  return firstName === obj ? cls : null;
+}
+
+/** A base other than `object` (or a metaclass keyword) may bring descriptors. */
+function hasBases(cls) {
+  return namedChildrenOf(cls.childForFieldName('superclasses')).some((c) => c.text !== 'object');
+}
+
+/**
+ * Does assigning to `left` run a property setter or descriptor? true / false,
+ * or null when it can't be ruled out: an attribute of anything but the
+ * method's own instance, a class with bases or `__setattr__`, a subscript of
+ * the instance.
+ */
+function propertySetterOf(left) {
+  const obj = left.type === 'attribute' || left.type === 'subscript' ? left.childForFieldName(left.type === 'attribute' ? 'object' : 'value') : null;
+  if (left.type === 'subscript') return obj?.type === 'identifier' && instanceClass(left, obj.text) ? null : false;
+  if (left.type !== 'attribute') return false;
+  const cls = obj?.type === 'identifier' ? instanceClass(left, obj.text) : null;
+  if (!cls || hasBases(cls)) return null;
+  const name = left.childForFieldName('attribute')?.text;
+  let setter = false;
+  for (const m of classMembers(cls)) {
+    if (m.type === 'function_definition') {
+      const own = m.childForFieldName('name')?.text;
+      if (own === '__setattr__') return null;
+      if (own === name && decoratorsOf(m).some((d) => ACCESSOR_DECORATOR.test(d))) setter = true;
+    } else if (m.type === 'expression_statement') {
+      // `name = SomeDescriptor(...)` / `name = property(...)` at class level
+      const a = namedChildrenOf(m)[0];
+      if (a?.type === 'assignment' && a.childForFieldName('left')?.text === name && a.childForFieldName('right')?.type === 'call') setter = true;
+    }
+  }
+  return setter;
+}
+
 function buildAssigns(root, language, ctx) {
   const out = [];
   for (const n of root.descendantsOfType(['assignment', 'augmented_assignment', 'named_expression'])) {
@@ -732,6 +783,7 @@ function buildAssigns(root, language, ctx) {
     }
     const pattern = !leftNode || PATTERN_TYPES.has(leftNode.type);
     const fn = nearestAncestor(n, FUNCTION_TYPES);
+    const setter = pattern ? false : propertySetterOf(leftNode);
     const rec = recordHead('Assign', language, n);
     Object.assign(rec, {
       operator,
@@ -739,10 +791,13 @@ function buildAssigns(root, language, ctx) {
       left: pattern ? null : normalise(leftNode),
       right: normalise(rightNode),
       inSetter: accessorOf(fn) === 'set',
+      propertySetter: setter ?? false,
+      inClassBody: nearestAncestor(n, SCOPE_TYPES)?.type === 'class_definition',
       enclosingFunction: fn ? qualifiedName(fn, ctx) : null,
     });
     if (pattern || isImpure(leftNode)) rec.unresolved.push('left');
     if (rightNode && isImpure(rightNode)) rec.unresolved.push('right');
+    if (setter === null) rec.unresolved.push('propertySetter');
     out.push(rec);
   }
   return out;

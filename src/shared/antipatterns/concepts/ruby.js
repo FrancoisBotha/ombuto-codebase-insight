@@ -842,6 +842,19 @@ function buildBranches(root, language, ctx) {
 
 // --- Assign and Compare ------------------------------------------------------------------------------
 
+/**
+ * Does assigning to `left` call a writer method? `recv.x = …` always does
+ * (`attr_writer`, `attr_accessor` or `def x=`); `self[k] = …` may (`[]=`,
+ * null); locals, instance / class / global variables and constants don't.
+ */
+function propertySetterOf(left) {
+  if (left.type === 'call') return true;
+  if (left.type === 'element_reference') return field(left, 'object')?.type === 'self' ? null : false;
+  return false;
+}
+
+const BODY_SCOPES = new Set([...DEFINITION_SCOPES, ...BLOCK_TYPES, 'singleton_class']);
+
 function buildAssigns(root, language, ctx) {
   const out = [];
   for (const n of namedDescendants(root, ['assignment', 'operator_assignment'])) {
@@ -849,6 +862,7 @@ function buildAssigns(root, language, ctx) {
     const rightNode = field(n, 'right');
     const pattern = !leftNode || leftNode.type === 'left_assignment_list';
     const fn = nearestAncestor(n, FUNCTION_TYPES);
+    const setter = pattern ? false : propertySetterOf(leftNode);
     const rec = recordHead('Assign', language, n);
     Object.assign(rec, {
       operator: n.type === 'operator_assignment' ? (field(n, 'operator')?.text ?? null) : '=',
@@ -856,10 +870,13 @@ function buildAssigns(root, language, ctx) {
       left: pattern ? null : normalise(leftNode),
       right: normalise(rightNode),
       inSetter: accessorOf(fn) === 'set',
+      propertySetter: setter ?? false,
+      inClassBody: CLASS_TYPES.has(nearestAncestor(n, BODY_SCOPES)?.type),
       enclosingFunction: fn ? qualifiedName(fn, ctx) : null,
     });
     if (pattern || isImpure(leftNode, ctx)) rec.unresolved.push('left');
     if (rightNode && isImpure(rightNode, ctx)) rec.unresolved.push('right');
+    if (setter === null) rec.unresolved.push('propertySetter');
     out.push(rec);
   }
   return out;

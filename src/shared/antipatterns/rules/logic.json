@@ -1,7 +1,7 @@
 {
   "$schema": "../catalogue.schema.json",
   "theme": "logic",
-  "version": 2,
+  "version": 3,
   "rules": [
     {
       "id": "logic/duplicate-condition",
@@ -23,6 +23,32 @@
       "source": "original",
       "licence": "original",
       "notes": "XLAP-015. Fires on an if / else-if (JS family), if / elif (Python) or if / elsif (Ruby) chain in which two conditions normalise to the same text (comments, whitespace, quote style and outer parentheses ignored). The adapters mark a chain's `condition` unresolved when any condition in it is impure (a call, await, yield, assignment, update or walrus; in Ruby any method call except argument-less, block-less readers such as `x.empty?`), so `condition exists` keeps the rule silent then: a call between the two may change the answer. switch / case-when / match are not chains here. Not modelled: JS getters and Python properties, which look like plain member reads. Harness run (2026-11-27): the labelling harness (XLAP-010, scripts/antipatterns/label.mjs) does not exist yet, so the rule was run headless through matchBlob over this repository's src/ and scripts/ (605 JS/TS/Python/Ruby files): 0 findings, nothing to label; the same run finds all 12 positive-fixture findings. Re-run through the harness when XLAP-010 lands. Maturity stays audit."
+    },
+    {
+      "id": "logic/self-assign-or-compare",
+      "theme": "logic",
+      "category": "correctness",
+      "severity": "warning",
+      "concept": "Assign",
+      "alsoConcepts": ["Compare"],
+      "where": [
+        { "field": "operator", "op": "in", "value": ["=", ":=", "==", "===", "!=", "!==", "<>", "<", ">", "<=", ">=", "is", "is not"] },
+        { "field": "left", "op": "eqField", "other": "right" }
+      ],
+      "unless": [
+        { "field": "operator", "op": "in", "value": ["!=", "!==", "<>"] },
+        { "all": [{ "field": "kind", "op": "eq", "value": "Assign" }, { "field": "inSetter", "op": "eq", "value": true }] },
+        { "all": [{ "field": "kind", "op": "eq", "value": "Assign" }, { "field": "propertySetter", "op": "eq", "value": true }] },
+        { "all": [{ "field": "kind", "op": "eq", "value": "Assign" }, { "field": "inClassBody", "op": "eq", "value": true }] },
+        { "field": "left", "op": "matches", "value": "^(?:-?[0-9][0-9A-Za-z_.]*|\"[^\"]*\"|'[^']*'|:[A-Za-z_][A-Za-z0-9_]*[?!]?|true|false|null|undefined|nil|None|True|False|NaN)$" }
+      ],
+      "needs": "name",
+      "message": "Both sides are the same expression, so the assignment does nothing or the comparison always gives the same result. Almost always the wrong variable was typed.",
+      "fix": "Put the variable you meant on one side (for example `this.x = x` instead of `this.x = this.x`), or delete the line if it really is redundant.",
+      "replacesSmells": [],
+      "source": "ESLint no-self-assign and no-self-compare",
+      "licence": "MIT",
+      "notes": "Fires when both sides of a plain assignment or a comparison normalise to the same expression and neither side calls anything. Silent for: the NaN idiom (`x !== x`, `x != x`); property setters, where assigning a property to itself re-runs the setter (JS `set`, Python `@property` / `@x.setter` and descriptors, Ruby `attr_writer` / `attr_accessor` / `def x=`), and any assignment inside a setter; a member whose setter can't be ruled out (another object, a subclass, Python `__setattr__`); a name copied into a Python class body (`limit = limit`); compound assignments; literal operands (`1 == 1`, a deliberate constant)."
     }
   ]
 }

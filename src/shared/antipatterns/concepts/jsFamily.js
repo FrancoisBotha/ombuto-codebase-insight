@@ -655,6 +655,39 @@ function buildBranches(root, language, ctx) {
 
 const PATTERN_TYPES = new Set(['object_pattern', 'array_pattern']);
 
+/** The class whose method `this` refers to at `node`, or null (outside a class method, or in a plain function). */
+function thisClass(node) {
+  let fn = nearestAncestor(node, FUNCTION_TYPES);
+  while (fn?.type === 'arrow_function') fn = nearestAncestor(fn, FUNCTION_TYPES);
+  if (fn?.type !== 'method_definition' || fn.parent?.type !== 'class_body') return null;
+  return fn.parent.parent;
+}
+
+/** A class that extends another may inherit accessors; `implements` brings none. */
+function extendsAnother(cls) {
+  const heritage = namedChildrenOf(cls).find((c) => c.type === 'class_heritage');
+  if (!heritage) return false;
+  const parts = namedChildrenOf(heritage);
+  return !(parts.length && parts.every((c) => c.type === 'implements_clause'));
+}
+
+/**
+ * Does assigning to `left` run a property setter? true / false, or null when
+ * it can't be ruled out: a member of anything but `this` in a class method,
+ * a computed member of `this`, or a class that extends another.
+ */
+function propertySetterOf(left) {
+  if (left.type === 'subscript_expression') return left.childForFieldName('object')?.type === 'this' ? null : false;
+  if (left.type !== 'member_expression') return false;
+  if (left.childForFieldName('object')?.type !== 'this') return null;
+  const cls = thisClass(left);
+  if (!cls || extendsAnother(cls)) return null;
+  const name = propertyName(left.childForFieldName('property'));
+  if (name === null) return null;
+  const body = cls.childForFieldName('body');
+  return namedChildrenOf(body).some((m) => m.type === 'method_definition' && tokenChild(m, 'set') && propertyName(m.childForFieldName('name')) === name);
+}
+
 function buildAssigns(root, language, ctx) {
   const out = [];
   for (const n of root.descendantsOfType(['assignment_expression', 'augmented_assignment_expression', 'variable_declarator'])) {
@@ -675,6 +708,7 @@ function buildAssigns(root, language, ctx) {
     }
     const pattern = !leftNode || PATTERN_TYPES.has(leftNode.type);
     const fn = nearestAncestor(n, FUNCTION_TYPES);
+    const setter = pattern ? false : propertySetterOf(leftNode);
     const rec = recordHead('Assign', language, n);
     Object.assign(rec, {
       operator,
@@ -682,11 +716,14 @@ function buildAssigns(root, language, ctx) {
       left: pattern ? null : normalise(leftNode),
       right: normalise(rightNode),
       inSetter: accessorOf(fn) === 'set',
+      propertySetter: setter ?? false,
+      inClassBody: CLASS_TYPES.has(nearestAncestor(n, SCOPE_TYPES)?.type),
       enclosingFunction: fn ? qualifiedName(fn, ctx) : null,
     });
     if (pattern) rec.unresolved.push('left');
     else if (isImpure(leftNode)) rec.unresolved.push('left');
     if (rightNode && isImpure(rightNode)) rec.unresolved.push('right');
+    if (setter === null) rec.unresolved.push('propertySetter');
     out.push(rec);
   }
   return out;

@@ -52,7 +52,7 @@ export const CONCEPT_FIELDS = Object.freeze({
     'resolution', 'module', 'importedName'],
   Loop: ['loopKind', 'iterable', 'variable', 'condition', 'awaitEach', 'body'],
   Branch: ['branchKind', 'condition', 'chain', 'then', 'else', 'hasDefault'],
-  Assign: ['operator', 'declaration', 'left', 'right', 'inSetter'],
+  Assign: ['operator', 'declaration', 'left', 'right', 'inSetter', 'propertySetter', 'inClassBody'],
   Compare: ['operator', 'left', 'right'],
 });
 
@@ -128,11 +128,18 @@ function fieldRoot(p) {
   return p.split('.')[0];
 }
 
+/** `kind` is a concept kind, or the list of a rule's kinds (`concept` plus `alsoConcepts`): any one will do. */
 function checkField(kind, p, at, errors) {
   const root = fieldRoot(p);
-  if (!COMMON_FIELDS.includes(root) && !CONCEPT_FIELDS[kind].includes(root)) {
-    errors.push(`${at}: field "${p}" is not a field of ${kind}`);
+  const kinds = Array.isArray(kind) ? kind : [kind];
+  if (!COMMON_FIELDS.includes(root) && !kinds.some((k) => CONCEPT_FIELDS[k].includes(root))) {
+    errors.push(`${at}: field "${p}" is not a field of ${kinds.join(' or ')}`);
   }
+}
+
+/** The concept kinds a rule is matched against: `concept`, then `alsoConcepts`. */
+export function ruleConcepts(rule) {
+  return [rule.concept, ...(rule.alsoConcepts ?? [])];
 }
 
 function checkPredicates(list, kind, at, errors) {
@@ -210,8 +217,10 @@ export function validateRuleFile(catalogue, { file = null } = {}) {
         errors.push(`${at}: textHint "${r.textHint}" is not a valid regular expression (${err instanceof Error ? err.message : String(err)})`);
       }
     }
-    checkPredicates(r.where, r.concept, `${at} where`, errors);
-    checkPredicates(r.unless, r.concept, `${at} unless`, errors);
+    if (r.alsoConcepts?.includes(r.concept)) errors.push(`${at}: alsoConcepts repeats the concept "${r.concept}"`);
+    const kinds = ruleConcepts(r);
+    checkPredicates(r.where, kinds.length > 1 ? kinds : r.concept, `${at} where`, errors);
+    checkPredicates(r.unless, kinds.length > 1 ? kinds : r.concept, `${at} unless`, errors);
   }
   return errors;
 }
@@ -418,8 +427,9 @@ function compileRule(rule, modelsByLanguage) {
   const where = rule.where.map(compilePredicate);
   const unless = rule.unless.map(compilePredicate);
   const gate = needsGate(rule.needs);
+  const kinds = ruleConcepts(rule);
   const matches = (record, ctx = {}) => {
-    if (!record || record.kind !== rule.concept) return false;
+    if (!record || !kinds.includes(record.kind)) return false;
     if (!gate(record)) return false;
     const env = { model: modelsByLanguage.get(record.language) ?? null, ctx };
     for (const f of where) if (f(record, env) !== true) return false;
@@ -493,7 +503,7 @@ export function loadAntipatternCatalogue({ rulesDir = RULES_DIR, modelsDir = MOD
 
   const rules = catalogues.flatMap((c) => c.rules).map((r) => compileRule(r, modelsByLanguage));
   const byId = new Map(rules.map((r) => [r.id, r]));
-  const byConcept = new Map(CONCEPT_KINDS.map((k) => [k, Object.freeze(rules.filter((r) => r.concept === k))]));
+  const byConcept = new Map(CONCEPT_KINDS.map((k) => [k, Object.freeze(rules.filter((r) => ruleConcepts(r).includes(k)))]));
   const maturityByKey = new Map(mat.value.entries.map((e) => [`${e.rule}\u0000${e.language}`, e.maturity]));
 
   const versions = Object.freeze({

@@ -46,6 +46,13 @@
           "description": "The concept kind whose records the rule is matched against.",
           "$ref": "#/$defs/conceptKind"
         },
+        "alsoConcepts": {
+          "description": "Further concept kinds the rule is matched against, for a rule that is one idea over several concepts (`logic/self-assign-or-compare`: Assign and Compare). A predicate field must belong to at least one of the rule's kinds; on a record whose kind lacks it the field is unknown, so guard such predicates with `kind`.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/conceptKind" }
+        },
         "textHint": {
           "description": "A fast whole-file pre-check (a regular expression): the engine runs the rule only on files whose text matches it, before any concept record is built. It must match every file the rule can match. Without one the rule runs on every file of a language with an adapter.",
           "type": "string",

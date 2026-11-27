@@ -30,7 +30,7 @@
 // filter and the other suppressions.
 import { concepts, conceptLanguages } from './concepts/index.js';
 import { shortHash } from './concepts/common.js';
-import { loadAntipatternCatalogue } from './catalogue.js';
+import { loadAntipatternCatalogue, ruleConcepts } from './catalogue.js';
 
 let shippedCatalogue = null;
 
@@ -191,7 +191,7 @@ export function matchBlob({ tree, language, path: _path, text, catalogue = null,
   const hits = [];
   for (const rule of active) {
     const kinds = withinKinds(rule.where);
-    for (const rec of recordsOf(rule.concept)) {
+    for (const rec of ruleConcepts(rule).flatMap(recordsOf)) {
       if (!rule.matches(rec, ctx)) continue;
       const outers = kinds.map((k) => enclosing(rec, k)[0]).filter(Boolean);
       const fn = symbolOf(rec);

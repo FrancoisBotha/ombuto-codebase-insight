@@ -40,7 +40,10 @@
 //             variable, condition, awaitEach, body (span or null), enclosingFunction
 //   Branch    branchKind (if|switch), condition, chain [{ condition, pure, startLine,
 //             endLine }], then, else (spans), hasDefault, enclosingFunction
-//   Assign    operator, declaration, left, right, inSetter, enclosingFunction
+//   Assign    operator, declaration, left, right, inSetter, propertySetter (the
+//             assigned property runs a setter / writer / descriptor; unresolved
+//             when that can't be ruled out), inClassBody (directly in a class
+//             body, not a method), enclosingFunction
 //   Compare   operator, left, right, enclosingFunction
 //
 // Python adds (python.js): Function.decorators; Handler.exceptGroup,
