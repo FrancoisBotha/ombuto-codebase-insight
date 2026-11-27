@@ -55,8 +55,9 @@ import Database from 'better-sqlite3';
  * 41: metric_file.undocumented_exports dropped (DUPACC-008). Migrated in place from 40.
  * 42: verified duplication groups (DUPACC-004): shared_tokens, instance token/offset spans.
  *     Migrated from 41 by rebuilding the (derived) group tables from Schema.ddl.
+ * 43: the user_ layer and its dismissal table (XLAP-007). Migrated from 42 by adding what Schema.ddl has.
  */
-export const SCHEMA_VERSION = 42;
+export const SCHEMA_VERSION = 43;
 
 /**
  * In-place migrations, keyed by the version they upgrade from. A writable
@@ -66,6 +67,8 @@ export const SCHEMA_VERSION = 42;
  * database matching Schema.ddl; any other version mismatch still rebuilds.
  */
 const MIGRATIONS = Object.freeze({
+  // XLAP-007: the first user_ table, empty until the user dismisses a finding.
+  42: (db, { ddl }) => addMissingFromDdl(db, ddl),
   // DUPACC-004: groups gain shared_tokens, instances exact token/offset spans,
   // and distinct copies can share a physical start line. Old groups lack
   // verified common regions: they are dropped for reanalysis, never promoted.

@@ -17,13 +17,16 @@ function layerOf(table) {
   if (table.startsWith('metric_')) return 'metric';
   if (table.startsWith('report_')) return 'report';
   if (table.startsWith('ai_')) return 'ai';
+  if (table.startsWith('user_')) return 'user';
   if (table.startsWith('pipeline_') || table === 'schema_meta') return 'bookkeeping';
   if (table === 'guard_log') return 'guard';
   return null;
 }
 
-// Which layers each layer may hold foreign keys to.
+// Which layers each layer may hold foreign keys to. No layer lists 'user':
+// user_* tables have no foreign keys in either direction (XLAP-007).
 const MAY_REFERENCE = {
+  user: [],
   raw: ['raw'],
   metric: ['raw', 'metric'],
   report: ['raw', 'metric', 'report'],
@@ -526,6 +529,58 @@ describe('Schema.ddl', () => {
   it('documents diagram as a guard_log.request_kind (AIDIAG-002)', () => {
     const line = ddl.split('\n').find((l) => /^\s+request_kind\s/.test(l));
     expect(line).toMatch(/--.*\bdiagram\b/);
+  });
+
+  it('gives user_* tables no foreign keys in or out (XLAP-007)', () => {
+    const userTables = tables.filter((t) => layerOf(t) === 'user');
+    expect(userTables).toContain('user_finding_dismissal');
+    const violations = [];
+    for (const table of tables) {
+      for (const fk of db.prepare(`PRAGMA foreign_key_list("${table}")`).all()) {
+        if (layerOf(table) === 'user' || layerOf(fk.table) === 'user') violations.push(`${table} -> ${fk.table}`);
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it('has user_finding_dismissal keyed by fingerprint with plain-text commit (XLAP-007)', () => {
+    const cols = db.prepare('PRAGMA table_info(user_finding_dismissal)').all();
+    expect(cols.map((c) => c.name)).toEqual([
+      'fingerprint',
+      'rule_id',
+      'reason',
+      'path_at_dismissal',
+      'dismissed_at',
+      'commit_sha_at_dismissal',
+    ]);
+    const byName = Object.fromEntries(cols.map((c) => [c.name, c]));
+    expect(byName.fingerprint.pk).toBe(1);
+    expect(byName.dismissed_at.type).toBe('INTEGER');
+    for (const c of ['rule_id', 'reason', 'path_at_dismissal', 'dismissed_at', 'commit_sha_at_dismissal']) {
+      expect(byName[c].notnull, c).toBe(1);
+    }
+    const insert = (reason) =>
+      db
+        .prepare(
+          'INSERT INTO user_finding_dismissal (fingerprint, rule_id, reason, path_at_dismissal, dismissed_at, commit_sha_at_dismissal) VALUES (?, ?, ?, ?, ?, ?)',
+        )
+        .run(`fp-${reason}`, 'r', reason, 'src/a.js', 1, 'no-such-commit');
+    insert('not_a_problem');
+    insert('intended');
+    expect(() => insert('bogus')).toThrow(/CHECK/);
+    db.prepare('DELETE FROM user_finding_dismissal').run();
+  });
+
+  it('describes the user_ layer rules in the header (XLAP-007)', () => {
+    const header = ddl.slice(0, ddl.indexOf('PRAGMA foreign_keys'));
+    const block = header.slice(header.indexOf('user_*'));
+    expect(header).toContain('user_*');
+    expect(block).toMatch(/only by user actions/i);
+    expect(block).toMatch(/never by the ETL/i);
+    expect(block).toMatch(/no foreign keys/i);
+    expect(block).toMatch(/extractor-version/i);
+    expect(block).toMatch(/Delete data/);
+    expect(block).toMatch(/Forget repository/);
   });
 
   it('stays parseable by the Ombuto Code ER diagram parser', () => {

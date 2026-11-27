@@ -63,6 +63,15 @@ each tagged with provider, model and commit). Outbound AI traffic is recorded
 in **`guard_log`** (see §5). Nothing in `raw_*`, `metric_*` or `report_*` reads
 from either.
 
+User decisions live in a separate **`user_*`** layer (decided 2026-11-27, epic
+41 §7), e.g. `user_finding_dismissal`. These tables are written only by user actions in the app,
+never by the ETL. They have no foreign keys in or out: queries join them to
+findings by fingerprint at read time, through one shared helper
+(`src/main/queries/antipatternDismissals.js`), so `metric_*` stays derived from
+`raw_*` only. They are kept across extractor-version resets (FR-105: the reset
+path carries them into the fresh database). Delete data and Forget repository
+(epic 37) remove them, because both are deliberate deletions.
+
 **The pipeline** runs in an Electron `utilityProcess` worker — the only writer.
 Stages match the Indexing screen:
 1. **Extract files** — tree-sitter parse → `raw_*` (symbols, imports, functions,
@@ -84,7 +93,8 @@ commits, then recomputes the (cheap) transforms. Reopening an unchanged repo is
 just a database read. Because parsed rows are reused, an extractor that starts
 recording new facts would never see old blobs, so the pipeline records an
 extractor version in `schema_meta`; when it changes, the next run rebuilds from
-an empty database, as after an exclusions change (Epic 17, FR-105).
+an empty database, as after an exclusions change (Epic 17, FR-105). The
+rebuild empties every table except `schema_meta` and the `user_*` tables.
 
 **Snapshots and retention** (FR-088). Every analysed commit keeps its own
 `raw_snapshot` and `report_snapshot`, with its `raw_tree_entry`, `metric_*`

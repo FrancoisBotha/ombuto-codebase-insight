@@ -16,6 +16,13 @@
 --             nothing in raw_*/metric_*/report_* may reference ai_* or guard_log.
 --   guard_log outbound AI request audit log (Architecture §5).
 --   pipeline_*, schema_meta: bookkeeping for the ETL worker.
+--   user_*    user decisions (e.g. finding dismissals, epic 41 §7). Written
+--             only by user actions in the app, never by the ETL.
+--             No foreign keys in or out: joined to findings by fingerprint
+--             at read time (src/main/queries/antipatternDismissals.js).
+--             Kept across extractor-version resets (FR-105: the reset path
+--             carries them into the fresh database). Removed by Delete data
+--             and Forget repository (epic 37), both deliberate deletions.
 --
 -- Keys: parse output is keyed by blob SHA and history by commit SHA, so
 -- re-runs extract only new blobs/commits (incremental extraction). Metrics and
@@ -1741,4 +1748,22 @@ CREATE TABLE ai_report_narrative (
     guard_log_id    INTEGER REFERENCES guard_log(id),  -- the request that produced it; NULL for local providers
     created_at      INTEGER NOT NULL,
     PRIMARY KEY (commit_sha, sections_key)
+);
+
+-- -----------------------------------------------------------------------------
+-- User decisions (user_*: see the header; Architecture §3)
+-- -----------------------------------------------------------------------------
+
+-- Anti-pattern findings the user dismissed (epic 41 FR-211, XLAP-007), by
+-- finding fingerprint, so a dismissal survives re-analysis and code moves.
+-- Read only through src/main/queries/antipatternDismissals.js. The *_at_dismissal
+-- columns record where the finding was; commit_sha_at_dismissal is plain text,
+-- not a foreign key, because snapshots are pruned and reset (FR-088, FR-105).
+CREATE TABLE user_finding_dismissal (
+    fingerprint     TEXT PRIMARY KEY,
+    rule_id         TEXT NOT NULL,
+    reason          TEXT NOT NULL CHECK (reason IN ('not_a_problem', 'intended')),
+    path_at_dismissal TEXT NOT NULL,
+    dismissed_at    INTEGER NOT NULL,
+    commit_sha_at_dismissal TEXT NOT NULL
 );

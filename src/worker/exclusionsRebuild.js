@@ -41,10 +41,18 @@ export function exclusionsChangedSinceLastRun(db, exclusions) {
 }
 
 /**
- * Empties every data table, leaving the schema and schema_meta in place: the
- * same state as a freshly created insight.db. One transaction; foreign keys are
- * deferred to commit, by which point every table is empty. FTS5 shadow tables
- * are left to their virtual table, which is cleared with 'delete-all'.
+ * True for a user_* table (Architecture §3, epic 41 §7): user decisions such
+ * as dismissals, not analysis data, so a rebuild carries them across.
+ */
+const isUserTable =(name) => name.startsWith('user_');
+
+/**
+ * Empties every analysis table, leaving the schema, schema_meta and the user_*
+ * tables in place: a freshly created insight.db that already holds the user's
+ * decisions (FR-105). user_* tables have no foreign keys in or out, so keeping
+ * their rows never blocks the deletes. One transaction; foreign keys are
+ * deferred to commit, by which point every analysis table is empty. FTS5
+ * shadow tables are left to their virtual table, cleared with 'delete-all'.
  *
  * @param {import('better-sqlite3').Database} db
  */
@@ -52,7 +60,9 @@ export function clearAnalysisData(db) {
   const tables = db
     .prepare("SELECT name, type FROM pragma_table_list WHERE schema = 'main' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'")
     .all();
-  const plain = tables.filter((t) => t.type === 'table' && t.name !== 'schema_meta').map((t) => t.name);
+  const plain = tables
+    .filter((t) => t.type === 'table' && t.name !== 'schema_meta' && !isUserTable(t.name))
+    .map((t) => t.name);
   const virtual = tables
     .filter((t) => t.type === 'virtual')
     .map((t) => ({ name: t.name, sql: db.prepare("SELECT sql FROM sqlite_schema WHERE name = ?").get(t.name)?.sql ?? '' }))
