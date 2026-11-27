@@ -13,7 +13,9 @@
 //   line with "Undo". Restoring later: Repository Settings → Dismissed findings.
 // - No findings:"Checked N functions against M rules. Nothing worth flagging."
 // - Without anti-pattern answers (an older main process, no repository) the
-//   panel draws nothing. No severity colours: users never see `audit` here.
+//   panel draws nothing. No severity colours.
+// - `audit` findings appear only while the developer setting (Settings →
+//   Anti-patterns, XLAP-025, FR-213) is on, each marked "Unverified".
 // View model: src/renderer/lib/antipatternModel.js.
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useInsightStore } from '../../stores/insightStore.js';
@@ -125,12 +127,13 @@ const openCode = (row) => store.openFileAt(row.path, row.startLine, row.endLine)
         <div data-test="ap-rule-head" style="display:flex;align-items:center;gap:8px;padding:6px 16px 2px;font-size:.66rem;color:var(--om-text-muted)"><span style="font-family:var(--font-mono)">{{ r.ruleId }}</span><span style="font-family:var(--font-mono)">· {{ r.count }}</span></div>
         <div v-for="f in r.files" :key="f.path" data-test="ap-file" :data-path="f.path">
           <div style="padding:2px 16px 2px 24px;font-family:var(--font-mono);font-size:.64rem;color:var(--om-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="f.path">{{ f.path }}</div>
-          <div v-for="row in f.rows" :key="row.key" data-test="ap-row" :data-id="row.id" :data-dismissed="dismissed[row.key]" style="display:flex;flex-direction:column;gap:4px;padding:8px 16px 8px 24px;border-top:1px solid var(--om-border);font-size:.72rem">
+          <div v-for="row in f.rows" :key="row.key" data-test="ap-row" :data-id="row.id" :data-dismissed="dismissed[row.key]" :data-unverified="row.unverified ? 'true' : undefined" style="display:flex;flex-direction:column;gap:4px;padding:8px 16px 8px 24px;border-top:1px solid var(--om-border);font-size:.72rem">
             <div v-if="dismissed[row.key]" data-test="ap-dismissed" style="display:flex;align-items:center;gap:8px;font-size:.66rem;color:var(--om-text-muted)">
               <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="row.consequence">Dismissed as {{ DISMISS_LABELS[dismissed[row.key]] }} · {{ row.loc }}</span>
               <button data-test="ap-undo" type="button" :disabled="!!busy[row.key]" title="Show this finding again" @click="undo(row)" style="border:none;background:transparent;padding:0;font-family:inherit;font-size:.66rem;color:var(--om-mint);cursor:pointer">Undo</button>
             </div>
             <template v-else>
+            <span v-if="row.unverified" data-test="ap-unverified" title="An audit finding: this rule has not passed its precision gates for this language. Shown because of the developer setting in Settings → Anti-patterns." style="align-self:flex-start;font-size:.6rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;padding:0 6px;border-radius:999px;background:var(--om-tone-yellow-bg);color:var(--om-tone-yellow-fg)">Unverified</span>
             <span data-part="consequence" style="color:var(--om-text-strong);font-weight:500;line-height:1.4">{{ row.consequence }}</span>
             <span v-if="row.evidence" data-part="evidence" style="font-family:var(--font-mono);font-size:.66rem;color:var(--om-text-value);line-height:1.4">{{ row.evidence }}</span>
             <div v-if="row.noise" data-test="ap-noise" :data-id="row.id" style="font-size:.66rem;color:var(--om-text-muted);font-style:italic">{{ row.noiseText }}</div>

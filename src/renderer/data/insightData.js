@@ -1562,6 +1562,36 @@ export const restoreAntipatternFinding = (fingerprint) => antipatternCall('resto
 /** Repository Settings → Dismissed findings: the dismissals, newest first, or null. */
 export const fetchDismissedAntipatternFindings = () => antipatternCall('dismissals');
 
+// Rule health and the developer setting (XLAP-025 over the XLAP-024 bridge,
+// FR-213). The setting is app-wide; while on, main includes `audit` findings,
+// marked unverified, in every anti-pattern answer and in Rule health.
+
+/** Settings → Rule health: { includeAudit, snapshots, latestCommitSha, rules }, or null. */
+export const fetchAntipatternRuleHealth = () => antipatternCall('ruleHealth');
+
+/** FR-213: "Show unverified anti-pattern findings"; off unless main says on (no bridge or an error also reads as off). */
+export async function getShowAuditFindings() {
+  const api = bridge()?.settings;
+  if (typeof api?.showAuditFindings !== 'function') return false;
+  try {
+    return (await api.showAuditFindings()) === true;
+  } catch {
+    return false;
+  }
+}
+
+/** Saves the developer switch in main; the stored boolean, or null when it could not be saved. */
+export async function saveShowAuditFindings(enabled) {
+  const api = bridge()?.settings;
+  if (typeof api?.setShowAuditFindings !== 'function') return null;
+  try {
+    const value = await api.setShowAuditFindings(enabled);
+    return typeof value === 'boolean' ? value : null;
+  } catch {
+    return null;
+  }
+}
+
 // --- External service calls: read-only IPC (epic 35 FR-197) --------------------
 // The External Service Calls screen (stat strip, destinations, detail, Packages
 // and Declared tabs), from the EGRS-004 egress:* queries. Phone-home flags come

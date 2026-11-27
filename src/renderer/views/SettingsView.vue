@@ -19,6 +19,9 @@
 // The embedding model (epic 16 FR-100, SEMRET-007) is one file shared by all
 // repos, so it stays here in its own card (components/settings/EmbeddingModelSection.vue);
 // Repository Settings' Semantic search row links to it (`sanchor`).
+// Anti-patterns (epic 41 FR-213, XLAP-025): Rule health per rule × language for
+// the open repo, and the app-wide developer setting that reveals `audit`
+// findings, marked unverified (components/settings/RuleHealthSection.vue).
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { usePrivacyStore } from '../stores/privacyStore.js';
@@ -37,6 +40,7 @@ import WhatWasSentSection from '../components/settings/WhatWasSentSection.vue';
 import McpTab from '../components/settings/McpTab.vue';
 import AnalysisOptions from '../components/settings/AnalysisOptions.vue';
 import EmbeddingModelSection from '../components/settings/EmbeddingModelSection.vue';
+import RuleHealthSection from '../components/settings/RuleHealthSection.vue';
 import OmButton from '../components/ds/OmButton.vue';
 import OmBadge from '../components/ds/OmBadge.vue';
 import PromptsTab from '../components/settings/PromptsTab.vue';
@@ -263,6 +267,14 @@ const st = computed(() => {
         <div style="display:flex;flex-direction:column;gap:2px"><span style="font-size:.95rem;font-weight:600;color:var(--om-text-strong)">Embedding model</span><span style="font-size:.76rem;color:var(--om-text-muted)">The local model Semantic search uses. One download, shared by every repository.</span></div>
         <div style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px">
           <EmbeddingModelSection />
+        </div>
+      </div>
+
+      <!-- Anti-patterns: Rule health for the open repo and the app-wide developer setting (epic 41 FR-213, XLAP-025). -->
+      <div data-settings-rule-health style="display:flex;flex-direction:column;gap:12px">
+        <div style="display:flex;flex-direction:column;gap:2px"><span style="font-size:.95rem;font-weight:600;color:var(--om-text-strong)">Anti-patterns</span><span style="font-size:.76rem;color:var(--om-text-muted)">How each anti-pattern rule is doing in the open repository.</span></div>
+        <div style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px">
+          <RuleHealthSection />
         </div>
       </div>
 
