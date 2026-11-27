@@ -48,6 +48,10 @@
 // quality store keyed by repo + head SHA + finishing run, so a revisit with the
 // same key draws at once and fetches nothing; with a new key the kept figures
 // stay up with a right-aligned "Updating…" note until they are replaced.
+// Anti-patterns (XLAP-021, epic 41 FR-210): its own panel under the stat strip,
+// above the tabs (components/quality/AntipatternsPanel.vue). It reads the
+// antipatterns:* queries itself, re-reads when the key changes, and draws
+// nothing without them.
 import { computed, markRaw, onMounted, reactive, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
@@ -64,6 +68,7 @@ import { testMapEntryScope } from '../lib/stateTestApiModel.js';
 import { duplicationSummary, duplicationExplanations, duplicationFilterSummary, comparisonView, evidenceKey } from '../lib/duplicationReview.js';
 import { DEFAULT_MIN_SIMILARITY } from '../../shared/duplication/contract.js';
 import DuplicationCompare from '../components/quality/DuplicationCompare.vue';
+import AntipatternsPanel from '../components/quality/AntipatternsPanel.vue';
 import OmBadge from '../components/ds/OmBadge.vue';
 import MetricTip from '../components/ds/MetricTip.vue';
 
@@ -416,6 +421,7 @@ const CLONE_GRID = 'display:grid;grid-template-columns:112px minmax(0,2fr) 64px 
     <div data-test="q-stats" style="flex-shrink:0;background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:12px 16px;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px">
       <div v-for="s in cells" :key="s.k" data-test="q-stat" style="display:flex;flex-direction:column;gap:1px;border-left:1px solid var(--om-border);padding-left:12px;min-width:0"><span style="font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><MetricTip :metric="STAT_METRIC[s.k]" :value="s.v">{{ s.k }}</MetricTip></span><span style="font-family:var(--font-mono);font-size:1.05rem;color:var(--om-text-strong)">{{ s.v }}</span><span style="font-size:.6rem;color:var(--om-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ s.sub }}</span></div>
     </div>
+    <AntipatternsPanel :refresh-key="key" />
     <div style="flex-shrink:0;display:flex;border-bottom:1px solid var(--om-border);gap:4px">
       <button v-for="t in tabs" :key="t.k" data-test="q-tab" :data-tab="t.k" @click="t.pick" :style="{ display: 'flex', alignItems: 'center', gap: '7px', border: 'none', background: 'transparent', fontFamily: 'inherit', fontSize: '.8rem', fontWeight: 500, padding: '8px 12px 7px', cursor: 'pointer', color: t.fg, borderBottom: '2px solid ' + t.bd, marginBottom: '-1px', whiteSpace: 'nowrap' }">{{ t.l }}<span data-test="q-pill" style="font-family:var(--font-mono);font-size:.64rem;padding:0 6px;border-radius:999px;background:var(--om-tone-neutral-bg);color:var(--om-tone-neutral-fg)">{{ t.n }}</span></button>
     </div>

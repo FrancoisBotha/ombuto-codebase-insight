@@ -249,7 +249,8 @@
 // helper. All three read the same findings, so their counts agree. Null without a
 // repo or insight.db; zero counts / empty lists before Transform has run:
 //   ANTIPATTERN_STATS    ({ includeAudit }) → { commitSha, previousCommitSha, includeAudit, total,
-//                        changed, reached, dismissed, noiseBudgetRules, byTheme, bySeverity, byMaturity }
+//                        changed, reached, dismissed, noiseBudgetRules, checked: { functions, rules },
+//                        byTheme, bySeverity, byMaturity }
 //   ANTIPATTERN_FINDINGS ({ includeAudit, limit }) → { commitSha, previousCommitSha, includeAudit, total,
 //                        findings: [{ id, kind ('finding'|'noise_budget'), ruleId, theme, category, language,
 //                        path, startLine, endLine, severity, maturity, unverified, confidence, message, fix,

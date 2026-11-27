@@ -268,6 +268,7 @@ describe('antipatternQueries', () => {
         reached: 4,
         dismissed: 1,
         noiseBudgetRules: 1,
+        checked: { functions: 0, rules: expect.any(Number) },
         byTheme: { async: 1, performance: 0, logic: 3, collections: 1, 'error-handling': 1 },
         bySeverity: { error: 2, warning: 4 },
         byMaturity: { default: 5, warning: 1 },
@@ -309,6 +310,35 @@ describe('antipatternQueries', () => {
       expect(stat.total).toBe(5);
       expect(getAntipatternFindings(db, COMMIT_A).total).toBe(5);
       expect(getAntipatternGroups(db, COMMIT_A).themes.reduce((n, t) => n + t.count, 0)).toBe(5);
+    });
+  });
+
+  describe('getAntipatternStats checked (XLAP-021 empty state)', () => {
+    const file = db2 => (p, language, functions, isTest = 0) =>
+      db2
+        .prepare(
+          `INSERT INTO metric_file (commit_sha, path, module_path, language, loc, function_count, complexity_sum, complexity_max, is_test)
+           VALUES (?, ?, '.', ?, 10, ?, 0, 0, ?)`,
+        )
+        .run(COMMIT_A, p, language, functions, isTest);
+
+    it('counts the production functions in languages the rules run on, and the rules shown at warning or default', () => {
+      const add = file(db);
+      add('src/a.js', 'javascript', 7);
+      add('src/b.ts', 'typescript', 3);
+      add('app/c.py', 'python', 2);
+      add('src/a.test.js', 'javascript', 40, 1); // test code is not checked
+      add('Main.java', 'java', 50); // no adapter for Java
+      const stat = getAntipatternStats(db, COMMIT_A);
+      expect(stat.checked.functions).toBe(12);
+      expect(Number.isInteger(stat.checked.rules)).toBe(true);
+      expect(stat.checked.rules).toBeGreaterThanOrEqual(0);
+      // Audit rule × languages count only with the developer setting.
+      expect(getAntipatternStats(db, COMMIT_A, { includeAudit: true }).checked.rules).toBeGreaterThanOrEqual(stat.checked.rules);
+    });
+
+    it('answers zero for an unknown commit', () => {
+      expect(getAntipatternStats(db, 'f'.repeat(40)).checked.functions).toBe(0);
     });
   });
 

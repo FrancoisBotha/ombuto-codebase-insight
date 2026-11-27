@@ -1508,6 +1508,43 @@ export const fetchSecurityFinding = (id) =>
 export const fetchFileSecurityLines = (filePath) =>
   typeof filePath === 'string' && filePath !== '' ? securityCall('fileLines', filePath) : Promise.resolve(null);
 
+// --- Anti-pattern findings: read-only IPC (epic 41, XLAP-020) -------------------
+// The Code Quality Anti-patterns panel (XLAP-021). Each call resolves to null
+// when the bridge is absent or the query fails; before Transform has run, main
+// answers zero counts and empty lists. Dismissals are already applied by main.
+
+async function antipatternCall(name, ...args) {
+  const fn = bridge()?.antipatterns?.[name];
+  if (typeof fn !== 'function') return null;
+  try {
+    return (await fn(...args)) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The stat strip over the shown findings (total, changed, reached, dismissed,
+ * noise-budget rules) and what was checked ({ functions, rules }), or null.
+ * @param {{includeAudit?: boolean}} [options]
+ */
+export const fetchAntipatternStats = (options) =>
+  options === undefined ? antipatternCall('stats') : antipatternCall('stats', options);
+
+/**
+ * The shown findings in consequence order, or null.
+ * @param {{includeAudit?: boolean, limit?: number}} [options]
+ */
+export const fetchAntipatternFindings = (options) =>
+  options === undefined ? antipatternCall('findings') : antipatternCall('findings', options);
+
+/**
+ * The findings grouped theme → rule → file, with the noise-budget summary rows, or null.
+ * @param {{includeAudit?: boolean}} [options]
+ */
+export const fetchAntipatternGroups = (options) =>
+  options === undefined ? antipatternCall('groups') : antipatternCall('groups', options);
+
 // --- External service calls: read-only IPC (epic 35 FR-197) --------------------
 // The External Service Calls screen (stat strip, destinations, detail, Packages
 // and Declared tabs), from the EGRS-004 egress:* queries. Phone-home flags come

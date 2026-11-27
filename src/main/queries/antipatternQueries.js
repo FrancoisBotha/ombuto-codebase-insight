@@ -43,17 +43,41 @@ const reachRank = rankOf(REACH_ORDER);
 const severityRank = rankOf(SEVERITY_ORDER);
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
-let rulesById = null;
-/** Catalogue rule by id (loaded once); null when unknown or the catalogue fails to load. */
-function ruleOf(ruleId) {
-  if (rulesById === null) {
+let catalogue = null;
+/** The bundled catalogue (loaded once); an empty one when it fails to load. */
+function catalogueOf() {
+  if (catalogue === null) {
     try {
-      rulesById = loadAntipatternCatalogue().byId;
+      catalogue = loadAntipatternCatalogue();
     } catch {
-      rulesById = new Map();
+      catalogue = { rules: [], byId: new Map(), languages: [], maturityOf: () => AUDIT };
     }
   }
-  return rulesById.get(ruleId) ?? null;
+  return catalogue;
+}
+/** Catalogue rule by id; null when unknown or the catalogue fails to load. */
+const ruleOf = (ruleId) => catalogueOf().byId.get(ruleId) ?? null;
+
+/**
+ * What the panel's empty state says was checked (XLAP-021, §1 / §6): the
+ * functions in the commit's non-test files of a language the rules run on,
+ * and the rules with at least one language at a shown maturity.
+ */
+function checkedCounts(db, commitSha, includeAudit) {
+  const { rules, languages, maturityOf } = catalogueOf();
+  const shown = includeAudit ? [...SHOWN_MATURITIES, AUDIT] : SHOWN_MATURITIES;
+  const ruleCount = rules.filter((r) => languages.some((l) => shown.includes(maturityOf(r.id, l)))).length;
+  const functions =
+    languages.length === 0
+      ? 0
+      : db
+          .prepare(
+            `SELECT COALESCE(SUM(function_count), 0) FROM metric_file
+              WHERE commit_sha = ? AND is_test = 0 AND language IN (${languages.map(() => '?').join(', ')})`,
+          )
+          .pluck()
+          .get(commitSha, ...languages);
+  return { functions, rules: ruleCount };
 }
 
 function clampLimit(value) {
@@ -195,10 +219,13 @@ export function getAntipatternFindings(db, commitSha, options = {}) {
  * @param {{includeAudit?: boolean}} [options]
  * @returns {{commitSha: string, previousCommitSha: string|null, includeAudit: boolean, total: number,
  *           changed: number, reached: number, dismissed: number, noiseBudgetRules: number,
+ *           checked: {functions: number, rules: number},
  *           byTheme: Record<string, number>, bySeverity: {error: number, warning: number},
  *           byMaturity: {default: number, warning: number, audit?: number}}}
  *   byTheme has every catalogue theme (0 when none); audit is in byMaturity
- *   only with includeAudit.
+ *   only with includeAudit. checked (XLAP-021, the empty state) counts the
+ *   functions in non-test files of the catalogue's languages and the rules
+ *   with a language at a shown maturity.
  */
 export function getAntipatternStats(db, commitSha, options = {}) {
   const includeAudit = auditOn(options);
@@ -230,6 +257,7 @@ export function getAntipatternStats(db, commitSha, options = {}) {
     reached,
     dismissed,
     noiseBudgetRules,
+    checked: checkedCounts(db, commitSha, includeAudit),
     byTheme,
     bySeverity,
     byMaturity,
