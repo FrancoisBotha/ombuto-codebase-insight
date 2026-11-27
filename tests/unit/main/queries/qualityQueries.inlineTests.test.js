@@ -53,6 +53,36 @@ describe('qualityQueries · inline-tested files (TSAFE-006)', () => {
     expect(r.files.map((f) => f.path)).toContain('src/prod.rs');
   });
 
+  it('Transform stores the inline test modules on metric_file (TSAFE-007)', () => {
+    const rows = db
+      .prepare('SELECT path, inline_test_modules, inline_test_start_line, inline_test_end_line FROM metric_file WHERE commit_sha = ? ORDER BY path')
+      .all(COMMIT_A);
+    const byPath = Object.fromEntries(rows.map((r) => [r.path, r]));
+    expect(byPath['src/port.rs']).toMatchObject({ inline_test_modules: 1, inline_test_start_line: 3, inline_test_end_line: 7 });
+    expect(byPath['src/prod.rs']).toMatchObject({ inline_test_modules: 0, inline_test_start_line: null, inline_test_end_line: null });
+    expect(byPath['src/plain.rs'].inline_test_modules).toBe(0);
+  });
+
+  it('reads inline-tested files from metric_file, never from source text (NFR-044, TSAFE-007)', () => {
+    const log = [];
+    const recording = new Proxy(db, {
+      get(target, prop) {
+        if (prop === 'prepare' || prop === 'exec') {
+          return (sql, ...rest) => {
+            log.push(String(sql));
+            return target[prop](sql, ...rest);
+          };
+        }
+        const v = Reflect.get(target, prop, target);
+        return typeof v === 'function' ? v.bind(target) : v;
+      },
+    });
+    expect(getQualityStats(recording, COMMIT_A).tests.inlineTestedFiles).toBe(1);
+    expect(getUntestedFiles(recording, COMMIT_A).inlineTested).toEqual([{ path: 'src/port.rs', startLine: 3, endLine: 7, modules: 1 }]);
+    expect(log.length).toBeGreaterThan(0);
+    for (const sql of log) expect(sql).not.toMatch(/raw_blob_content/i);
+  });
+
   it('screen context states the Type Safety rules and inline tests', () => {
     const types = buildScreenContext(db, { screen: 'quality', tab: 'types' }, { commitSha: COMMIT_A });
     expect(types.text).toMatch(/Test files and Rust #\[cfg\(test\)\] modules are not checked/);

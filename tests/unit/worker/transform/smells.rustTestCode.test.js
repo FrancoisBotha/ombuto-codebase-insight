@@ -115,8 +115,9 @@ describe('per-file-rule scoring (TSAFE-005)', () => {
     }
   };
 
-  // Today: 0 for 40 findings (40 warning points per file against a limit of 2) and 50 for 1.
-  it.fails('TSAFE-005: a file with 40 unwrap calls contributes the same score points as one with 1', () => {
+  // Before TSAFE-005: 0 for 40 findings (40 warning points per file against a
+  // limit of 2) and 50 for 1. The it.fails marker was flipped in TSAFE-007.
+  it('TSAFE-005: a file with 40 unwrap calls contributes the same score points as one with 1', () => {
     const all = detectSmells({ path: 'src/many_unwraps.rs', language: 'rust', content: read('src/many_unwraps.rs') });
     expect(all).toHaveLength(40);
     expect(smellsPart(all)).toBe(smellsPart(all.slice(0, 1)));

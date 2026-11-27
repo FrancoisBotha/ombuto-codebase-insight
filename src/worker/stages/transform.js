@@ -46,7 +46,9 @@
 //      RAILS-008) or imports it, or when a Rust source file holds an inline
 //      #[cfg(test)] module (rustTestRegions, TSAFE-004), 0 otherwise, NULL for test, non-code,
 //      generated and vendored files (src/worker/transform/testMapping.js,
-//      where the mapping rules are documented; CQUAL-005, FR-046);
+//      where the mapping rules are documented; CQUAL-005, FR-046); and, for
+//      Rust source files, metric_file.inline_test_modules plus the first
+//      module's start / end lines (TSAFE-007);
 //   6. builds the module graph from those edges (src/worker/transform/modules.js):
 //      metric_module per folder-level module (folder at MODULE_DEPTH) with
 //      file_count, loc, fan_in, fan_out, instability, bus_factor (from the
@@ -292,6 +294,9 @@ export function transformCommit(ctx) {
         @churnCommits, @churnLines, @firstCommitAt, @lastCommitAt, @authorCount, @busFactor,
         @topOwnerId, @topOwnerShare, @todoCount, @isTest, NULL)`),
     updateHasTest: db.prepare('UPDATE metric_file SET has_test = ? WHERE commit_sha = ? AND path = ?'),
+    updateInlineTests: db.prepare(
+      'UPDATE metric_file SET inline_test_modules = ?, inline_test_start_line = ?, inline_test_end_line = ? WHERE commit_sha = ? AND path = ?',
+    ),
     deleteOwnership: db.prepare('DELETE FROM metric_ownership WHERE commit_sha = ?'),
     insertOwnership: db.prepare(`
       INSERT INTO metric_ownership (commit_sha, path, author_id, lines_owned, commit_count, share)
@@ -567,19 +572,27 @@ export function transformCommit(ctx) {
   });
 
   // 5b. metric_file.has_test from test naming conventions, test imports and
-  // Rust inline test modules (rustTestRegions, read once per Rust file).
+  // Rust inline test modules (rustTestRegions, read once per Rust file). The
+  // inline modules are stored on Rust source files (inline_test_*, TSAFE-007)
+  // so readers never need the source text (NFR-044).
+  const testFiles = files.map((f) => ({
+    path: f.path,
+    language: f.language,
+    isGenerated: f.is_generated === 1,
+    ...(f.language === 'rust' ? { inlineTestRegions: rustTestRegions(q.textAt.pluck().get(commitSha, f.path) ?? '') } : {}),
+  }));
   const hasTest = mapTestsToSources({
-    files: files.map((f) => ({
-      path: f.path,
-      language: f.language,
-      isGenerated: f.is_generated === 1,
-      ...(f.language === 'rust' ? { inlineTestRegions: rustTestRegions(q.textAt.pluck().get(commitSha, f.path) ?? '') } : {}),
-    })),
+    files: testFiles,
     importEdges: edges,
     railsAppRoots: railsApps.map((a) => a.appRoot),
   });
   for (const [path, value] of hasTest) {
     if (value !== null) q.updateHasTest.run(value, commitSha, path);
+  }
+  for (const f of testFiles) {
+    if (!f.inlineTestRegions || hasTest.get(f.path) === null) continue;
+    const first = f.inlineTestRegions[0];
+    q.updateInlineTests.run(f.inlineTestRegions.length, first?.startLine ?? null, first?.endLine ?? null, commitSha, f.path);
   }
 
   // 6. metric_module, metric_module_edge and metric_cycle, replaced wholesale.

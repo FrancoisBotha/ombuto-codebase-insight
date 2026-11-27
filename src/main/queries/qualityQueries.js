@@ -24,7 +24,6 @@
 import { TODO_AGE_CTE, todoAgeDays } from './todoAge.js';
 import { DEFAULT_QUALITY_LIMIT, MAX_QUALITY_LIMIT, clampLimit } from './qualityLimits.js';
 import { getDuplication, getDuplicationCoverage } from './duplicationQueries.js';
-import { rustTestRegions } from '../../worker/transform/rustTestRegions.js';
 
 export { DEFAULT_QUALITY_LIMIT, MAX_QUALITY_LIMIT, getDuplication };
 
@@ -330,32 +329,24 @@ export function getDocsTodos(db, commitSha, options = {}) {
 
 /**
  * Source files tested by inline tests (TSAFE-006, epic 40 §4.6): Rust files
- * with has_test = 1 whose stored text holds a rustTestRegions module (the
- * rule Transform's testMapping.js applies, TSAFE-004; no column stores why a
- * file is tested). A file whose text is not stored is not listed. By path;
- * startLine / endLine span the first test module, `modules` counts them.
+ * with has_test = 1 and at least one inline test module, as Transform stored
+ * them (metric_file.inline_test_*, TSAFE-007; the rustTestRegions rule
+ * testMapping.js applies, TSAFE-004). Never reads source text (NFR-044). By
+ * path; startLine / endLine span the first test module, `modules` counts them.
  *
  * @param {import('better-sqlite3').Database} db
  * @param {string} commitSha
  * @returns {Array<{path: string, startLine: number, endLine: number, modules: number}>}
  */
 export function getInlineTestedFiles(db, commitSha) {
-  const out = [];
-  const rows = db
+  return db
     .prepare(
-      `SELECT m.path, c.content
-       FROM metric_file m
-       JOIN raw_tree_entry e ON e.commit_sha = m.commit_sha AND e.path = m.path
-       JOIN raw_blob_content c ON c.blob_sha = e.blob_sha
-       WHERE m.commit_sha = ? AND m.has_test = 1 AND m.language = 'rust' AND c.content LIKE '%cfg%test%'
-       ORDER BY m.path`,
+      `SELECT path, inline_test_start_line AS startLine, inline_test_end_line AS endLine, inline_test_modules AS modules
+       FROM metric_file
+       WHERE commit_sha = ? AND has_test = 1 AND inline_test_modules > 0
+       ORDER BY path`,
     )
-    .iterate(commitSha);
-  for (const r of rows) {
-    const regions = rustTestRegions(r.content);
-    if (regions.length) out.push({ path: r.path, startLine: regions[0].startLine, endLine: regions[0].endLine, modules: regions.length });
-  }
-  return out;
+    .all(commitSha);
 }
 
 /**

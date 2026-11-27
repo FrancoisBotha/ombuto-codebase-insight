@@ -746,6 +746,9 @@ CREATE TABLE metric_file (
     todo_count      INTEGER,                -- raw_todo rows of the blob; NULL = not analysed (unparsed, generated or vendored)
     is_test         INTEGER NOT NULL,       -- from path conventions (test folders, *.test.*, *_test.*, ...)
     has_test        INTEGER,                -- a test maps to it by name or imports it (rules: src/worker/transform/testMapping.js); NULL = not analysed (test, non-code, generated or vendored file)
+    inline_test_modules    INTEGER,         -- Rust #[cfg(test)] modules with a body (src/worker/transform/rustTestRegions.js) in a Rust source file; with has_test = 1 the file is tested by inline tests; NULL = not a Rust source file or not analysed
+    inline_test_start_line INTEGER,         -- first line of the first inline test module; NULL when inline_test_modules is 0 or NULL
+    inline_test_end_line   INTEGER,         -- last line of the first inline test module; NULL when inline_test_modules is 0 or NULL
     PRIMARY KEY (commit_sha, path)
 );
 CREATE INDEX ix_metric_file_module ON metric_file(commit_sha, module_path);

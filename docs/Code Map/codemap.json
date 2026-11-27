@@ -1,7 +1,7 @@
 {
   "repo": "ombuto-codebase-insight",
-  "generated_at": "2026-11-26T13:31:31Z",
-  "generated_from_commit": "0773bfee679ce40ed1e9b98ee305cad4bca5d0a7",
+  "generated_at": "2026-11-27T06:11:22Z",
+  "generated_from_commit": "83fbcd5a0190e4c0cd31fa30b44e9f3c9fc46eb2",
   "working_tree_dirty": true,
   "scope": [
     "src/main",
@@ -226,6 +226,7 @@
         "tests/unit/renderer/diagramSvg.aiFooter.test.js",
         "tests/unit/renderer/diagramSvg.test.js",
         "tests/unit/renderer/duplicationReview.test.js",
+        "tests/unit/renderer/duplicationSimilarityFilter.test.js",
         "tests/unit/renderer/egressAudit.test.js",
         "tests/unit/renderer/egressExpected.test.js",
         "tests/unit/renderer/egressExplain.test.js",
@@ -713,6 +714,8 @@
         "tests/unit/main/queries/duplicationCoverage.pipeline.test.js",
         "tests/unit/main/queries/duplicationQueries.test.js",
         "tests/unit/main/queries/duplicationReview.pipeline.test.js",
+        "tests/unit/main/queries/duplicationSimilarity.pipeline.test.js",
+        "tests/unit/main/queries/duplicationSimilarity.test.js",
         "tests/unit/main/queries/fileQueries.test.js",
         "tests/unit/main/queries/flowQueries.test.js",
         "tests/unit/main/queries/historyQueries.hasTest.test.js",
@@ -723,6 +726,7 @@
         "tests/unit/main/queries/originQueries.test.js",
         "tests/unit/main/queries/ownershipQueries.test.js",
         "tests/unit/main/queries/qualityQueries.duplication.test.js",
+        "tests/unit/main/queries/qualityQueries.inlineTests.test.js",
         "tests/unit/main/queries/qualityQueries.test.js",
         "tests/unit/main/queries/railsQueries.test.js",
         "tests/unit/main/queries/repoQueries.test.js",
@@ -748,6 +752,7 @@
         "tests/unit/worker/loadReportingQuality.test.js",
         "tests/unit/worker/loadReportingSecrets.test.js",
         "tests/unit/worker/loadReportingSecurity.test.js",
+        "tests/unit/worker/loadReportingSmellPairs.test.js",
         "tests/unit/worker/loadReportingStructure.test.js",
         "tests/unit/worker/stageSwitches.runner.test.js"
       ],
@@ -1046,7 +1051,8 @@
         "tests/unit/renderer/PromptsTab.test.js",
         "tests/unit/spikes/aidiag001.test.js",
         "tests/unit/spikes/semret001.test.js",
-        "tests/unit/worker/aiEnrichment.test.js"
+        "tests/unit/worker/aiEnrichment.test.js",
+        "tests/unit/worker/loadReportingSmellPairs.test.js"
       ],
       "tests_indirect": [
         "tests/unit/main/ai/guard/guardDecisions.test.js",
@@ -1245,6 +1251,7 @@
         "tests/unit/main/openRepo.test.js",
         "tests/unit/main/queries/duplicationCoverage.pipeline.test.js",
         "tests/unit/main/queries/duplicationReview.pipeline.test.js",
+        "tests/unit/main/queries/duplicationSimilarity.pipeline.test.js",
         "tests/unit/main/queries/historyQueries.test.js",
         "tests/unit/main/queries/ownershipQueries.test.js",
         "tests/unit/main/queries/secretQueries.test.js",
@@ -1315,6 +1322,7 @@
         "tests/unit/worker/loadReportingQuality.test.js",
         "tests/unit/worker/loadReportingSecrets.test.js",
         "tests/unit/worker/loadReportingSecurity.test.js",
+        "tests/unit/worker/loadReportingSmellPairs.test.js",
         "tests/unit/worker/loadReportingStructure.test.js",
         "tests/unit/worker/onlineLookupsContext.test.js",
         "tests/unit/worker/openapi.pipeline.test.js",
@@ -1513,6 +1521,7 @@
         "tests/integration/shallowHistory.test.js",
         "tests/unit/main/queries/duplicationCoverage.pipeline.test.js",
         "tests/unit/main/queries/duplicationReview.pipeline.test.js",
+        "tests/unit/main/queries/duplicationSimilarity.pipeline.test.js",
         "tests/unit/shared/security/goRustRules.test.js",
         "tests/unit/shared/security/javaCsharpRules.test.js",
         "tests/unit/shared/security/matcher.test.js",
@@ -1774,7 +1783,7 @@
       "boundary": "Analysis worker (utilityProcess)",
       "lane": 4,
       "path": "src/worker/transform",
-      "role": "Pure-ish metric computations used by the transform stage: complexity bands, churn, ownership, import/type/call/infra edges, modules, cochange, smells, test mapping, duplication (detect/verify/persist), dead code, SQL schema, state machines, routes, entry points, flow reach, Rails, security findings, egress.",
+      "role": "Pure-ish metric computations used by the transform stage: complexity bands, churn, ownership, import/type/call/infra edges, modules, cochange, smells, test mapping, duplication (detect/verify/persist), dead code, SQL schema, state machines, routes, entry points, flow reach, Rails, security findings, egress, Rust inline-test regions (#[cfg(test)] modules skipped by smells, counted as tests).",
       "entrypoints": [
         "detectDeadCode (deadCode.js)",
         "resolveImportEdges (importEdges.js)",
@@ -1785,6 +1794,7 @@
       "tests": [
         "tests/unit/main/queries/duplicationCoverage.pipeline.test.js",
         "tests/unit/main/queries/duplicationReview.pipeline.test.js",
+        "tests/unit/main/queries/duplicationSimilarity.pipeline.test.js",
         "tests/unit/main/queries/moduleQueries.test.js",
         "tests/unit/shared/help/externalHelp.test.js",
         "tests/unit/shared/help/glossary.test.js",
@@ -1827,12 +1837,15 @@
         "tests/unit/worker/transform/railsRouteHandlers.test.js",
         "tests/unit/worker/transform/routeDocs.test.js",
         "tests/unit/worker/transform/rubyConstants.test.js",
+        "tests/unit/worker/transform/rustTestRegions.test.js",
         "tests/unit/worker/transform/securityFindings.test.js",
         "tests/unit/worker/transform/smellLexer.ruby.test.js",
         "tests/unit/worker/transform/smellLexer.test.js",
+        "tests/unit/worker/transform/smells.rustTestCode.test.js",
         "tests/unit/worker/transform/smells.test.js",
         "tests/unit/worker/transform/sqlSchema.test.js",
         "tests/unit/worker/transform/stateMachines.test.js",
+        "tests/unit/worker/transform/testMapping.inline.test.js",
         "tests/unit/worker/transform/testMapping.links.test.js",
         "tests/unit/worker/transform/testMapping.rails.test.js",
         "tests/unit/worker/transform/testMapping.ruby.test.js",
@@ -2042,6 +2055,10 @@
         {
           "path": "src/worker/transform/importEdges.js",
           "symbol": "resolveImportEdges"
+        },
+        {
+          "path": "src/worker/transform/rustTestRegions.js",
+          "symbol": "rustTestRegions"
         }
       ]
     },
@@ -2457,6 +2474,7 @@
         "tests/unit/mcp/server.test.js",
         "tests/unit/schema.test.js",
         "tests/unit/scripts/deadcodeBaseline.test.js",
+        "tests/unit/scripts/qualityBaseline.test.js",
         "tests/unit/shared/duplicationSchema.test.js",
         "tests/unit/shared/files/fileHeuristics.test.js",
         "tests/unit/shared/files/languageByExtension.test.js",
@@ -2523,6 +2541,7 @@
         "tests/unit/worker/transform/deadCode.accuracy.test.js",
         "tests/unit/worker/transform/duplicationGrouping.test.js",
         "tests/unit/worker/transform/railsFramework.test.js",
+        "tests/unit/worker/transform/smells.rustTestCode.test.js",
         "tests/unit/worker/typeEdges.pipeline.test.js"
       ],
       "tests_indirect": [
@@ -2739,6 +2758,8 @@
         "tests/unit/main/queries/commitHistoryQueries.test.js",
         "tests/unit/main/queries/duplicationCoverage.pipeline.test.js",
         "tests/unit/main/queries/duplicationQueries.test.js",
+        "tests/unit/main/queries/duplicationSimilarity.pipeline.test.js",
+        "tests/unit/main/queries/duplicationSimilarity.test.js",
         "tests/unit/main/queries/historyQueries.test.js",
         "tests/unit/main/queries/ownershipQueries.test.js",
         "tests/unit/main/queries/qualityQueries.duplication.test.js",
@@ -2810,6 +2831,7 @@
         "tests/unit/renderer/diagramSvg.aiFooter.test.js",
         "tests/unit/renderer/diagramSvg.test.js",
         "tests/unit/renderer/duplicationReview.test.js",
+        "tests/unit/renderer/duplicationSimilarityFilter.test.js",
         "tests/unit/renderer/generateDiagram.test.js",
         "tests/unit/renderer/gitDiagramModel.test.js",
         "tests/unit/renderer/healthScoreLanding.test.js",
@@ -2857,6 +2879,7 @@
         "tests/unit/shared/help/railsHelp.test.js",
         "tests/unit/shared/help/repoSettingsHelp.test.js",
         "tests/unit/shared/help/toolAccessHelp.test.js",
+        "tests/unit/shared/help/typeSafetyTestsHelp.test.js",
         "tests/unit/shared/hotspotMetrics.test.js",
         "tests/unit/shared/inferenceProtocol.test.js",
         "tests/unit/shared/pipeline/stageSwitches.test.js",
@@ -2907,6 +2930,7 @@
         "tests/unit/worker/loadReportingQuality.test.js",
         "tests/unit/worker/loadReportingSecrets.test.js",
         "tests/unit/worker/loadReportingSecurity.test.js",
+        "tests/unit/worker/loadReportingSmellPairs.test.js",
         "tests/unit/worker/loadReportingStructure.test.js",
         "tests/unit/worker/onlineLookupsContext.test.js",
         "tests/unit/worker/parse/duplicationEvidence.test.js",

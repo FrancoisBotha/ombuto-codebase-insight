@@ -48,7 +48,9 @@
 //        the field.
 //   Otherwise it is 0. Generated or vendored test files never map.
 //   testReasons lists which rules hold per source file: 'naming', 'import',
-//   'inline' (the Tests tab's "why tested"; no column stores it).
+//   'inline' (the Tests tab's "why tested"). Only the inline rule is stored:
+//   Transform writes metric_file.inline_test_* for Rust source files
+//   (TSAFE-007), so readers never need the source text (NFR-044).
 //
 //   Ruby (RUBY-007, epic 30 FR-182) needs no rules of its own: RSpec
 //   spec/**/x_spec.rb and Minitest test/**/x_test.rb / test_x.rb give the

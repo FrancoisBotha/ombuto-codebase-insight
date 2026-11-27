@@ -108,12 +108,15 @@ describe('quality-baseline', () => {
   it('reports each quality part, its weight and the quality score the pipeline computes', () =>
     withDb((db) => {
       const { quality } = qualityBaseline(db);
-      // Smell points 1×3 + 46×1 + 1×0.25 = 49.25 over 4 source files against a limit of 2: 0.
-      expect(quality.parts).toEqual({ duplication: null, dead_code: 100, smells: 0, docs_todo: 75, tests: 50 });
+      // TSAFE-005 counts each (file, rule) pair once at its highest severity:
+      // 1 error × 3 + 4 warning × 1 = 7 points over 4 source files = 1.75 per
+      // file against a limit of 2: 100 × (1 − 1.75 / 2) = 12.5. (Counting every
+      // occurrence, 49.25 points, gave 0 before TSAFE-005.)
+      expect(quality.parts).toEqual({ duplication: null, dead_code: 100, smells: 12.5, docs_todo: 75, tests: 50 });
       expect(Object.keys(quality.partWeights).sort()).toEqual(['dead_code', 'docs_todo', 'smells', 'tests']);
       expect(quality.inputs).toMatchObject({ deadCode: 0, todos: 3 });
-      // Renormalised without duplication: (100×0.15 + 0×0.15 + 75×0.15 + 50×0.3) / 0.75.
-      expect(quality.score).toBe(55);
+      // Renormalised without duplication: (100×0.15 + 12.5×0.15 + 75×0.15 + 50×0.3) / 0.75.
+      expect(quality.score).toBe(57.5);
     }));
 
   it('reports a named commit when asked', () =>
@@ -132,12 +135,12 @@ describe('quality-baseline', () => {
     expect(out).toMatch(/Untested files:\s+2/);
     expect(out).toMatch(/rust\/unwrap\s+warning\s+44/);
     expect(out).toMatch(/File-rule pairs:\s+5/);
-    expect(out).toMatch(/smells\s+0/);
+    expect(out).toMatch(/smells\s+12\.50/);
     expect(out).toMatch(/tests\s+50/);
-    expect(out).toMatch(/Quality score:\s+55/);
+    expect(out).toMatch(/Quality score:\s+57\.50/);
     expect(sha256(dbFile)).toBe(before);
     const json = JSON.parse(execFileSync(process.execPath, [SCRIPT, dbFile, '--json'], { encoding: 'utf8' }));
-    expect(json.quality.score).toBe(55);
+    expect(json.quality.score).toBe(57.5);
   });
 
   it('reads a database at an older schema through a migrated temporary copy, leaving the original as it was', async () => {
@@ -152,7 +155,7 @@ describe('quality-baseline', () => {
       const before = sha256(oldFile);
       const out = execFileSync(process.execPath, [SCRIPT, oldFile], { encoding: 'utf8' });
       expect(out).toMatch(/schema 41/);
-      expect(out).toMatch(/Quality score:\s+55/);
+      expect(out).toMatch(/Quality score:\s+57\.50/);
       expect(sha256(oldFile)).toBe(before);
       const r = new Database(oldFile, { readonly: true });
       expect(r.prepare("SELECT value FROM schema_meta WHERE key = 'schema_version'").pluck().get()).toBe('41');

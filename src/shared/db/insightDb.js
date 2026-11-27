@@ -56,8 +56,11 @@ import Database from 'better-sqlite3';
  * 42: verified duplication groups (DUPACC-004): shared_tokens, instance token/offset spans.
  *     Migrated from 41 by rebuilding the (derived) group tables from Schema.ddl.
  * 43: the user_ layer and its dismissal table (XLAP-007). Migrated from 42 by adding what Schema.ddl has.
+ * 44: metric_file.inline_test_modules / inline_test_start_line / inline_test_end_line (TSAFE-007), so the
+ *     Tests tab lists inline-tested Rust files without reading source text (NFR-044). Migrated from 43 by
+ *     adding what Schema.ddl has; the columns are NULL until Transform runs again.
  */
-export const SCHEMA_VERSION = 43;
+export const SCHEMA_VERSION = 44;
 
 /**
  * In-place migrations, keyed by the version they upgrade from. A writable
@@ -67,6 +70,8 @@ export const SCHEMA_VERSION = 43;
  * database matching Schema.ddl; any other version mismatch still rebuilds.
  */
 const MIGRATIONS = Object.freeze({
+  // TSAFE-007: three nullable metric_file columns; Transform fills them on the next run.
+  43: (db, { ddl }) => addMissingFromDdl(db, ddl),
   // XLAP-007: the first user_ table, empty until the user dismisses a finding.
   42: (db, { ddl }) => addMissingFromDdl(db, ddl),
   // DUPACC-004: groups gain shared_tokens, instances exact token/offset spans,
