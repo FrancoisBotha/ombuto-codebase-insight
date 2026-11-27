@@ -116,6 +116,9 @@ const IPC = {
   SECURITY_FINDINGS: 'security:findings',
   SECURITY_FINDING: 'security:finding',
   SECURITY_FILE_LINES: 'security:fileLines',
+  ANTIPATTERN_STATS: 'antipatterns:stats',
+  ANTIPATTERN_FINDINGS: 'antipatterns:findings',
+  ANTIPATTERN_GROUPS: 'antipatterns:groups',
   MODELS_LIST: 'models:list',
   MODEL_DOWNLOAD: 'models:download',
   MODEL_DOWNLOAD_EVENT: 'models:download-event',
@@ -444,6 +447,11 @@ const IPC = {
  *   finding: (id: number) => Promise<object|null>,
  *   fileLines: (path: string) => Promise<object|null>,
  * }} security  Security findings (epic 29); the shapes are documented in src/main/queries/securityQueries.js
+ * @property {{
+ *   stats: (options?: { includeAudit?: boolean }) => Promise<object|null>,
+ *   findings: (options?: { includeAudit?: boolean, limit?: number }) => Promise<object|null>,
+ *   groups: (options?: { includeAudit?: boolean }) => Promise<object|null>,
+ * }} antipatterns  Anti-pattern findings (epic 41); the shapes are documented in src/main/queries/antipatternQueries.js
  * @property {{
  *   thresholds: () => Promise<'10/20'|'15/30'>,
  *   setThresholds: (preset: '10/20'|'15/30') => Promise<'10/20'|'15/30'>,
@@ -790,6 +798,15 @@ const api = {
       options === undefined ? ipcRenderer.invoke(IPC.SECURITY_FINDINGS) : ipcRenderer.invoke(IPC.SECURITY_FINDINGS, options),
     finding: (id) => ipcRenderer.invoke(IPC.SECURITY_FINDING, id),
     fileLines: (filePath) => ipcRenderer.invoke(IPC.SECURITY_FILE_LINES, filePath),
+  },
+  // Anti-pattern findings (epic 41): read-only; options are passed only when given.
+  antipatterns: {
+    stats: (options) =>
+      options === undefined ? ipcRenderer.invoke(IPC.ANTIPATTERN_STATS) : ipcRenderer.invoke(IPC.ANTIPATTERN_STATS, options),
+    findings: (options) =>
+      options === undefined ? ipcRenderer.invoke(IPC.ANTIPATTERN_FINDINGS) : ipcRenderer.invoke(IPC.ANTIPATTERN_FINDINGS, options),
+    groups: (options) =>
+      options === undefined ? ipcRenderer.invoke(IPC.ANTIPATTERN_GROUPS) : ipcRenderer.invoke(IPC.ANTIPATTERN_GROUPS, options),
   },
   // Flow reach (epic 27 FR-168 / FR-169): read-only; plain objects.
   flow: {

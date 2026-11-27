@@ -74,6 +74,18 @@ describe('ipcChannels', () => {
     }
   });
 
+  it('defines the epic 41 anti-pattern finding channels, documented in the header (XLAP-020)', async () => {
+    expect(IPC.ANTIPATTERN_STATS).toBe('antipatterns:stats');
+    expect(IPC.ANTIPATTERN_FINDINGS).toBe('antipatterns:findings');
+    expect(IPC.ANTIPATTERN_GROUPS).toBe('antipatterns:groups');
+    const fs = await import('node:fs');
+    const text = fs.readFileSync(new URL('../../src/shared/ipcChannels.js', import.meta.url), 'utf8');
+    const header = text.slice(0, text.indexOf('export const IPC'));
+    for (const key of ['ANTIPATTERN_STATS', 'ANTIPATTERN_FINDINGS', 'ANTIPATTERN_GROUPS']) {
+      expect(header).toMatch(new RegExp(`^//\\s+${key}\\b`, 'm'));
+    }
+  });
+
   it('defines the settings channels for the secret scan switch (epic 9 FR-060), documented in the header', async () => {
     expect(IPC.SETTINGS_SECRET_SCAN_GET).toBe('settings:secret-scan:get');
     expect(IPC.SETTINGS_SECRET_SCAN_SET).toBe('settings:secret-scan:set');

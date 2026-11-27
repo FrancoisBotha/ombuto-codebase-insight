@@ -297,6 +297,31 @@ describe('preload bridge', () => {
     ]);
   });
 
+  it('routes the epic 41 anti-pattern finding queries to their channels, passing options only when given (XLAP-020)', async () => {
+    for (const fn of ['stats', 'findings', 'groups']) expect(typeof api.antipatterns[fn]).toBe('function');
+    await api.antipatterns.stats();
+    await api.antipatterns.stats({ includeAudit: true });
+    await api.antipatterns.findings();
+    await api.antipatterns.findings({ includeAudit: true, limit: 50 });
+    await api.antipatterns.groups();
+    await api.antipatterns.groups({ includeAudit: true });
+    expect(invoke.mock.calls).toEqual([
+      [IPC.ANTIPATTERN_STATS],
+      [IPC.ANTIPATTERN_STATS, { includeAudit: true }],
+      [IPC.ANTIPATTERN_FINDINGS],
+      [IPC.ANTIPATTERN_FINDINGS, { includeAudit: true, limit: 50 }],
+      [IPC.ANTIPATTERN_GROUPS],
+      [IPC.ANTIPATTERN_GROUPS, { includeAudit: true }],
+    ]);
+  });
+
+  it('registers main handlers for the epic 41 anti-pattern finding channels (XLAP-020)', () => {
+    const main = fs.readFileSync(MAIN, 'utf8');
+    expect(main).toContain('ipcMain.handle(IPC.ANTIPATTERN_STATS');
+    expect(main).toContain('ipcMain.handle(IPC.ANTIPATTERN_FINDINGS');
+    expect(main).toContain('ipcMain.handle(IPC.ANTIPATTERN_GROUPS');
+  });
+
   it('registers main handlers for the epic 29 security findings channels (SECF-010)', () => {
     const main = fs.readFileSync(MAIN, 'utf8');
     expect(main).toContain('ipcMain.handle(IPC.SECURITY_STATS');

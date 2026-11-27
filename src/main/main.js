@@ -77,6 +77,7 @@ import { getDependencySummary, getDependencies, getDependencyAdvisories, getDepe
 import { getSecretFindings, getFileSecretLines } from './queries/secretQueries.js';
 import { getFlowReach, listFlowReach, getEntryPoints } from './queries/flowQueries.js';
 import { getSecurityStats, getSecurityFindings, getSecurityFinding, getFileSecurityLines } from './queries/securityQueries.js';
+import { getAntipatternStats, getAntipatternFindings, getAntipatternGroups } from './queries/antipatternQueries.js';
 import { createDiagramHandlers } from './diagrams/diagramIpc.js';
 import { createDiagramExportHandlers } from './diagrams/diagramExportIpc.js';
 import { createModelDownloader } from './models/modelDownloader.js';
@@ -719,6 +720,26 @@ ipcMain.handle(IPC.SECURITY_FILE_LINES, (_e, filePath) => {
   requireString(filePath, 'path');
   return query((db, repo) => getFileSecurityLines(db, repo.headSha, filePath));
 });
+
+// --- Anti-pattern findings: Code Quality Anti-patterns panel (epic 41 FR-210) ----
+// Read-only over the analysed commit's anti-pattern findings; dismissals are
+// applied by the queries (antipatternQueries.js) through the shared helper. includeAudit is the
+// developer setting (audit findings, unverified): only `true` turns it on. Null
+// without a repo or insight.db; zero counts / empty lists before Transform has run.
+
+ipcMain.handle(IPC.ANTIPATTERN_STATS, (_e, options) =>
+  query((db, repo) => getAntipatternStats(db, repo.headSha, { includeAudit: options?.includeAudit === true })),
+);
+
+ipcMain.handle(IPC.ANTIPATTERN_FINDINGS, (_e, options) =>
+  query((db, repo) =>
+    getAntipatternFindings(db, repo.headSha, { includeAudit: options?.includeAudit === true, limit: optionalLimit(options?.limit) }),
+  ),
+);
+
+ipcMain.handle(IPC.ANTIPATTERN_GROUPS, (_e, options) =>
+  query((db, repo) => getAntipatternGroups(db, repo.headSha, { includeAudit: options?.includeAudit === true })),
+);
 
 // --- Flow reach: Flows panel, Hotspots column, entry points (epic 27 FR-167 to FR-169) ---
 // Read-only over metric_entry_point* / metric_flow_* for the analysed commit.

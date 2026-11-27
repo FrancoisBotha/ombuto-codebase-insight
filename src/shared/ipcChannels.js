@@ -241,6 +241,26 @@
 //   SECURITY_FILE_LINES (path: string) → { path, suppressed, lines: [{ id, line, startLine, endLine,
 //                       ruleId, title, severity, confidence }] } for the Files gutter
 //
+// Epic 41 anti-pattern finding channels (read-only, over metric_antipattern_finding
+// with the rule message and fix from the bundled catalogue; see
+// src/main/queries/antipatternQueries.js). Shown: unsuppressed `warning` and
+// `default` findings, plus `audit` ones (unverified) only with includeAudit: true
+// (the developer setting); dismissed fingerprints are dropped through the shared
+// helper. All three read the same findings, so their counts agree. Null without a
+// repo or insight.db; zero counts / empty lists before Transform has run:
+//   ANTIPATTERN_STATS    ({ includeAudit }) → { commitSha, previousCommitSha, includeAudit, total,
+//                        changed, reached, dismissed, noiseBudgetRules, byTheme, bySeverity, byMaturity }
+//   ANTIPATTERN_FINDINGS ({ includeAudit, limit }) → { commitSha, previousCommitSha, includeAudit, total,
+//                        findings: [{ id, kind ('finding'|'noise_budget'), ruleId, theme, category, language,
+//                        path, startLine, endLine, severity, maturity, unverified, confidence, message, fix,
+//                        evidence, entryPointsReached, reach, symbolId, fingerprint, suppressed, changed,
+//                        noiseBudget: { findings, budget, hidden } | null }] }, by production reach, then
+//                        severity, then changed since the last snapshot
+//   ANTIPATTERN_GROUPS   ({ includeAudit }) → { commitSha, previousCommitSha, includeAudit, total,
+//                        themes: [{ theme, count, rules: [{ ruleId, count, severity, maturity, unverified,
+//                        message, fix, noiseBudget, files: [{ path, count, findings }] }] }],
+//                        noiseBudget: [{ id, ruleId, theme, path, startLine, findings, budget, hidden, label }] }
+//
 // Epic 27 flow reach channels (read-only, over metric_entry_point /
 // metric_flow_entry_file / metric_flow_file / metric_entry_point_cap /
 // metric_entry_point_user; see src/main/queries/flowQueries.js). Tests are
@@ -840,6 +860,9 @@ export const IPC = Object.freeze({
   SECURITY_FINDINGS: 'security:findings',
   SECURITY_FINDING: 'security:finding',
   SECURITY_FILE_LINES: 'security:fileLines',
+  ANTIPATTERN_STATS: 'antipatterns:stats',
+  ANTIPATTERN_FINDINGS: 'antipatterns:findings',
+  ANTIPATTERN_GROUPS: 'antipatterns:groups',
   MODELS_LIST: 'models:list',
   MODEL_DOWNLOAD: 'models:download',
   MODEL_DOWNLOAD_EVENT: 'models:download-event',
