@@ -5,7 +5,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { buildReportModel, DEFAULT_ARCHITECTURE_MODULES } from '../../../../src/main/report/reportModel.js';
 import { REPORT_SECTION_KEYS } from '../../../../src/shared/report/reportSections.js';
-import { WEIGHTS_VERSION } from '../../../../src/shared/report/healthScore.js';
+import { SMELL_COUNTING_RULE, WEIGHTS_VERSION } from '../../../../src/shared/report/healthScore.js';
 import { buildReportFixture, CURRENT, PREVIOUS, ALICE, BOB, HEAD_AT } from './reportFixture.js';
 
 const ALL = [...REPORT_SECTION_KEYS];
@@ -178,7 +178,15 @@ describe('buildReportModel (SHARE-001)', () => {
     it('has counts for smells, duplication, dead code and TODO age', async () => {
       const q = (await build()).sections.quality;
       expect(q.available).toBe(true);
-      expect(q.smells).toEqual({ count: expect.any(Number), bySeverity: { info: expect.any(Number), warning: expect.any(Number), error: expect.any(Number) } });
+      expect(q.smells).toEqual({
+        count: expect.any(Number),
+        bySeverity: { info: expect.any(Number), warning: expect.any(Number), error: expect.any(Number) },
+        // TSAFE-005: the score counts distinct (path, rule_id) pairs at their highest severity.
+        scoredPairs: expect.any(Number),
+        scoredBySeverity: { info: expect.any(Number), warning: expect.any(Number), error: expect.any(Number) },
+        countingRule: SMELL_COUNTING_RULE,
+      });
+      expect(q.smells.scoredPairs).toBeLessThanOrEqual(q.smells.count);
       expect(q.duplication).toMatchObject({ clusters: 0, instances: 0, duplicatedLines: 0 });
       expect(q.deadCode.count).toBe(3);
       // DEADC-012: the confident count, with the uncounted findings beside it.

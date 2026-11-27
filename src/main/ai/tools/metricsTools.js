@@ -17,6 +17,9 @@
 //   list_dependencies      100 by default, at most 500 (packages or secret findings)
 //   list_quality_findings  100 by default, at most 500
 //
+// Smells (TSAFE-005): get_overview's description states the quality score's
+// counting rule (each smell rule once per file, at its highest severity).
+//
 // Secret findings are only ever the masked previews the Dependencies >
 // Secrets screen shows (secretQueries reads metric_secret_finding, never
 // file contents).
@@ -83,7 +86,10 @@ const def = (d) => Object.freeze({ scope: 'metrics', ...d });
 export const METRICS_TOOLS = Object.freeze([
   def({
     name: 'get_overview',
-    description: 'Health score, sub-scores, summary counts, top risks and top hotspots, as the Overview screen shows them.',
+    description:
+      'Health score, sub-scores, summary counts, top risks and top hotspots, as the Overview screen shows them. ' +
+      "The quality sub-score's smells part counts each smell rule once per file and rule, at its highest severity " +
+      '(detail.smells: file-rule pairs by severity); detail.smell_occurrences counts every finding and is not scored.',
     rowCap: 1,
     inputSchema: schema({}),
     handler(_args, { db, commit, ownershipRisksSetting }) {

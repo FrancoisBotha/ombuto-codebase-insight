@@ -10,7 +10,7 @@
 // is not written and is left out of the health score, and the weights of the
 // sub-scores that remain are renormalised to sum to 1.
 //
-// Provisional sub-scores (provisional-6, equal weights):
+// Provisional sub-scores (provisional-7, equal weights):
 //   complexity           functions by band (metric_function.band): low and
 //                        moderate count fully, high counts half, very high
 //                        counts nothing;
@@ -27,8 +27,9 @@
 //                        rate: duplication (the Code Quality duplicated-line
 //                        share: verified instance lines once per path over
 //                        the eligible lines, tests included; DUPACC-006),
-//                        dead code, smells (SMELL_POINTS by
-//                        severity), TODOs per source file, and tests (share of
+//                        dead code, smells (each distinct (path, rule_id)
+//                        pair once, SMELL_POINTS of its highest severity, per
+//                        source file; TSAFE-005), TODOs per source file, and tests (share of
 //                        source files with a test). Exports without a doc
 //                        comment do not count (DUPACC-008). Without a current
 //                        verified duplication analysis (legacy or unavailable)
@@ -41,6 +42,15 @@
 // (line_count × (instances − 1) of every stored cluster, legacy or not, per
 // source line) with the verified coverage share above. Trends across the two
 // are not comparable (src/main/queries/trendQueries.js).
+//
+// provisional-7 (TSAFE-005) scores smells once per file and rule:
+//   smells part = 100 × (1 − rate / QUALITY_LIMITS.smells), where
+//   rate = Σ over distinct (path, rule_id) of SMELL_POINTS[max severity]
+//          / source files.
+// provisional-6 summed SMELL_POINTS over every occurrence, so one common rule
+// (40 `rust/unwrap` calls in one file) saturated the part. metric_smell still
+// holds one row per occurrence; the occurrence counts go into
+// detail.smell_occurrences for display and are not scored.
 //   dependencies         mean credit per checked package version
 //                        (metric_dependency, check_status = 'checked'), direct
 //                        dependencies weighted DEPENDENCY_DIRECT_WEIGHT,
@@ -64,7 +74,7 @@
 // Pure: no I/O.
 
 /** Id of the scoring formula, stored in report_snapshot.weights_version. Bump it when the formula changes. */
-export const WEIGHTS_VERSION = 'provisional-6';
+export const WEIGHTS_VERSION = 'provisional-7';
 
 /** Weight per sub-score key (report_subscore.score_key). Relative; renormalised over the sub-scores present. */
 export const WEIGHTS = Object.freeze({
@@ -105,12 +115,17 @@ export const QUALITY_PARTS = Object.freeze({ duplication: 0.25, dead_code: 0.15,
  * Rate at which a quality part reaches 0: the share of eligible lines inside
  * verified duplicates (every copy counts, so 0.4 is about 0.2 redundant lines
  * per line for pairs, provisional-5's limit), dead-code findings per source
- * file, smell points per source file, TODOs per source file.
+ * file, smell points (one per distinct file and rule) per source file, TODOs
+ * per source file.
  */
 export const QUALITY_LIMITS = Object.freeze({ duplication: 0.4, dead_code: 0.5, smells: 2, docs_todo: 3 });
 
-/** Points per smell by metric_smell.severity for the quality sub-score. */
+/** Points per distinct (path, rule_id) smell pair by its highest metric_smell.severity for the quality sub-score. */
 export const SMELL_POINTS = Object.freeze({ error: 3, warning: 1, info: 0.25 });
+
+/** The smell counting rule (TSAFE-005), as reports and the AI context state it. */
+export const SMELL_COUNTING_RULE =
+  'The quality score counts each smell rule once per file, at its highest severity; the finding counts show every occurrence.';
 
 /** Share of files counted as "the busiest" for churn concentration. */
 export const CHURN_TOP_SHARE = 0.1;
@@ -267,7 +282,11 @@ const count = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
  *          duplication?: {available: boolean, status?: string|null, algorithmVersion?: string|null, reason?: string|null,
  *                         duplicatedLines?: number, totalLines?: number, includesTests?: boolean},
  *          deadCode?: number, smells?: {error?: number, warning?: number, info?: number},
+ *          smellOccurrences?: {error?: number, warning?: number, info?: number},
  *          todos?: number, deadCodePossibleDynamicUse?: number, deadCodeTestOnlyUse?: number}} input
+ *        smells: distinct (path, rule_id) pairs by their highest severity
+ *          (TSAFE-005); the part scores SMELL_POINTS per pair. smellOccurrences:
+ *          every metric_smell row by severity, for display only (never scored).
  *        deadCode: confident dead-code findings only (DEADC-012). The uncertain
  *          counts (possible dynamic use, test_only_use) go into the detail and
  *          are never scored.
@@ -280,7 +299,9 @@ export function qualityScore(input) {
   const sourceLoc = count(input.sourceLoc);
   const duplication = duplicationInput(input.duplication);
   const deadCode = count(input.deadCode);
-  const smells = { error: count(input.smells?.error), warning: count(input.smells?.warning), info: count(input.smells?.info) };
+  const bySeverity = (v) => ({ error: count(v?.error), warning: count(v?.warning), info: count(v?.info) });
+  const smells = bySeverity(input.smells);
+  const smellOccurrences = bySeverity(input.smellOccurrences);
   const todos = count(input.todos);
 
   const smellPoints = smells.error * SMELL_POINTS.error + smells.warning * SMELL_POINTS.warning + smells.info * SMELL_POINTS.info;
@@ -313,6 +334,9 @@ export function qualityScore(input) {
       dead_code_possible_dynamic_use: count(input.deadCodePossibleDynamicUse),
       dead_code_test_only_use: count(input.deadCodeTestOnlyUse),
       smells,
+      smell_pairs: smells.error + smells.warning + smells.info,
+      smell_occurrences: smellOccurrences,
+      smell_counting: 'per_file_rule',
       todos,
       parts,
       part_weights: partWeights,

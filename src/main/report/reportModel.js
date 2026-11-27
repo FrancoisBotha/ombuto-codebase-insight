@@ -33,6 +33,8 @@ import { getDiagram } from '../diagrams/diagramQueries.js';
 import { stageReason } from '../diagrams/diagramContext.js';
 import { SECRET_RULES, SEVERITY_PROVIDER } from '../../shared/secretRules.js';
 import { riskLevel } from '../../shared/report/scoreTone.js';
+import { SMELL_COUNTING_RULE } from '../../shared/report/healthScore.js';
+import { smellScoreInput } from '../../worker/report/providers.js';
 import {
   REPORT_SECTION_KEYS,
   REPORT_SECTION_LABELS,
@@ -288,12 +290,25 @@ function todoAges(db, commitSha, headAt) {
   return { count: rows.length, oldestDays, unknownAge, byAge };
 }
 
+/** The smell pairs the quality score counts, by highest severity, and the counting rule (TSAFE-005). */
+function scoredSmells(ctx) {
+  const { smells } = smellScoreInput(ctx.db, ctx.commitSha);
+  const scoredBySeverity = { info: smells.info ?? 0, warning: smells.warning ?? 0, error: smells.error ?? 0 };
+  return {
+    scoredPairs: scoredBySeverity.info + scoredBySeverity.warning + scoredBySeverity.error,
+    scoredBySeverity,
+    countingRule: SMELL_COUNTING_RULE,
+  };
+}
+
 function qualitySection(ctx) {
   const stats = getQualityStats(ctx.db, ctx.commitSha);
   if (!stats.available) return unavailable('quality', 'Code quality was not analysed for this commit.');
   const d = stats.duplication;
   return section('quality', true, null, {
-    smells: stats.smells,
+    // TSAFE-005: `count` / `bySeverity` are occurrences; the quality score counts
+    // `scoredPairs` distinct (path, rule_id) pairs, each at its highest severity.
+    smells: { ...stats.smells, ...scoredSmells(ctx) },
     // DUPACC-006: the Code Quality coverage with its availability, completeness and test scope;
     // `available: false` (a legacy analysis) is rendered as unavailable, never as 0%.
     duplication: {

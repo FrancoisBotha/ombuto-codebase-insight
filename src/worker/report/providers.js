@@ -22,7 +22,8 @@
 // has_import_edge = 0), both category 'structure'.
 //
 // Quality (CQUAL-006, FR-048): the 'quality' sub-score (duplication, dead
-// code, smells, TODOs and test mapping, qualityScore), large
+// code, smells, TODOs and test mapping, qualityScore; smells count once per
+// distinct (path, rule_id) at the highest severity, TSAFE-005), large
 // duplication cluster risks and untested hotspot risks (report_hotspot files
 // with has_test = 0), both category 'quality'. Duplication follows the
 // verified query contract (DUPACC-006): the sub-score uses the Code Quality
@@ -180,10 +181,7 @@ function qualityInputs({ db, commitSha, files }) {
             COALESCE(SUM(reason = 'test_only_use'), 0) AS test_only
      FROM metric_dead_code WHERE commit_sha = ?`,
   );
-  const smells = {};
-  for (const r of db.prepare('SELECT severity, COUNT(*) AS n FROM metric_smell WHERE commit_sha = ? GROUP BY severity').all(commitSha)) {
-    smells[r.severity] = r.n;
-  }
+  const { smells, smellOccurrences } = smellScoreInput(db, commitSha);
   let todos = 0;
   for (const f of files) todos += f.todoCount ?? 0;
   return {
@@ -193,8 +191,44 @@ function qualityInputs({ db, commitSha, files }) {
     deadCodePossibleDynamicUse: dead.dynamic,
     deadCodeTestOnlyUse: dead.test_only,
     smells,
+    smellOccurrences,
     todos,
   };
+}
+
+/** Rank of a metric_smell.severity for "highest severity" (unknown severities rank 0 and are not scored). */
+const SEVERITY_RANK_SQL = "CASE severity WHEN 'error' THEN 3 WHEN 'warning' THEN 2 WHEN 'info' THEN 1 ELSE 0 END";
+const RANK_SEVERITY = Object.freeze({ 3: 'error', 2: 'warning', 1: 'info' });
+
+/**
+ * The smells input of the quality sub-score (TSAFE-005): `smells` counts the
+ * distinct (path, rule_id) pairs of the commit by their highest severity, so
+ * qualityScore scores SMELL_POINTS[max severity] once per pair; a file with 40
+ * findings of one rule counts as one. `smellOccurrences` counts every
+ * metric_smell row by severity, for display only.
+ *
+ * @param {import('better-sqlite3').Database} db
+ * @param {string} commitSha
+ * @returns {{smells: Record<string, number>, smellOccurrences: Record<string, number>}}
+ */
+export function smellScoreInput(db, commitSha) {
+  const smells = {};
+  const pairs = db
+    .prepare(
+      `SELECT top, COUNT(*) AS n FROM (
+         SELECT MAX(${SEVERITY_RANK_SQL}) AS top FROM metric_smell WHERE commit_sha = ? GROUP BY path, rule_id
+       ) GROUP BY top`,
+    )
+    .all(commitSha);
+  for (const r of pairs) {
+    const severity = RANK_SEVERITY[r.top];
+    if (severity) smells[severity] = r.n;
+  }
+  const smellOccurrences = {};
+  for (const r of db.prepare('SELECT severity, COUNT(*) AS n FROM metric_smell WHERE commit_sha = ? GROUP BY severity').all(commitSha)) {
+    smellOccurrences[r.severity] = r.n;
+  }
+  return { smells, smellOccurrences };
 }
 
 /**

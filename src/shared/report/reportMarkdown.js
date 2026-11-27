@@ -188,7 +188,14 @@ function quality(s) {
   const td = s.todos ?? {};
   const tests = s.tests ?? {};
   const rows = [
-    ['Smells', `${num(sm.count ?? 0)} (${num(sev.error ?? 0)} error, ${num(sev.warning ?? 0)} warning, ${num(sev.info ?? 0)} info)`],
+    // TSAFE-005: the counts are occurrences; the score counts each file and rule once.
+    [
+      'Smells',
+      `${num(sm.count ?? 0)} (${num(sev.error ?? 0)} error, ${num(sev.warning ?? 0)} warning, ${num(sev.info ?? 0)} info)` +
+        (Number.isFinite(sm.scoredPairs) && sm.count > 0
+          ? `; the score counts ${plural(sm.scoredPairs, 'file-rule pair')} (each rule once per file, at its highest severity)`
+          : ''),
+    ],
     [
       'Duplication',
       d.available === false

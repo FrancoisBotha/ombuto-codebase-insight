@@ -428,7 +428,9 @@ function qualityBody(s) {
   const t = s.tests ?? {};
   const join = (parts) => parts.filter(Boolean).join(', ');
   return facts([
-    ['Code smells', esc(`${int(smells.count)}${isNum(smells.count) && smells.count > 0 ? ` (${join([`${int(sev.error ?? 0)} error`, `${int(sev.warning ?? 0)} warning`, `${int(sev.info ?? 0)} info`])})` : ''}`)],
+    // TSAFE-005: the counts are occurrences; the score counts each file and rule once.
+    ['Code smells', esc(`${int(smells.count)}${isNum(smells.count) && smells.count > 0 ? ` (${join([`${int(sev.error ?? 0)} error`, `${int(sev.warning ?? 0)} warning`, `${int(sev.info ?? 0)} info`])})` : ''}${
+      isNum(smells.scoredPairs) && smells.count > 0 ? `; the score counts ${plural(smells.scoredPairs, 'file-rule pair')} (each rule once per file, at its highest severity)` : ''}`)],
     ['Duplication', d.available === false
       ? esc(duplicationUnavailableText(d))
       : esc(`${pct(d.share)} of lines (${[`${plural(d.duplicatedLines, 'duplicated line')} in ${plural(d.clusters, 'cluster')}`, ...duplicationQualifiers(d)].join('; ')})`)],

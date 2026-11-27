@@ -12,8 +12,8 @@ import {
 } from '../../../../src/shared/report/healthScore.js';
 
 describe('healthScore · constants', () => {
-  it("exports WEIGHTS_VERSION = 'provisional-6' (DUPACC-006: verified duplication share)", () => {
-    expect(WEIGHTS_VERSION).toBe('provisional-6');
+  it("exports WEIGHTS_VERSION = 'provisional-7' (TSAFE-005: smells once per file and rule)", () => {
+    expect(WEIGHTS_VERSION).toBe('provisional-7');
   });
 
   it('weights complexity, churn concentration, ownership, structure, quality, dependencies and secrets equally', () => {
