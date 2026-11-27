@@ -1,0 +1,44 @@
+# Anti-pattern labels (epic 41 §3.5)
+
+Committed labels for the anti-pattern graduation gates. Each `*.json` file
+here holds **ids and labels only, never source text** (NFR-076):
+
+```json
+{
+  "version": 1,
+  "labels": [
+    {"repo": "librechat", "rule": "async/floating-promise", "language": "javascript",
+     "fingerprint": "<32 hex: metric_antipattern_finding.fingerprint>", "reviewer": "fb",
+     "label": "TRUE_DEFECT", "wouldFix": true}
+  ],
+  "reviews": [
+    {"rule": "async/floating-promise", "language": "javascript", "reviewer": "fb",
+     "messageUnderstood": true, "worstThreeEmbarrassing": false}
+  ]
+}
+```
+
+- `label`: `TRUE_DEFECT` | `VALID_RISK` | `INTENTIONAL` | `FALSE_POSITIVE` | `UNSURE`.
+- `wouldFix`: the reviewer would fix it.
+- `idiom`: a slug (`guard-clause`) naming the idiom behind a `FALSE_POSITIVE`
+  (required) or `INTENTIONAL` (optional), so repeats can be counted.
+- `reviews`: per reviewer and rule × language, whether the message and fix
+  were understood without explanation, and whether any of the reviewer's
+  "worst 3" findings is embarrassing.
+
+The format and the gates are in `src/shared/antipatterns/gates.js`.
+
+## Workflow
+
+1. `node scripts/antipatterns/label.mjs <repo>… [--name <corpus-name>]…`
+   writes a labelling sheet (`sheet.md`, `sheet.json`) to a new folder in the
+   OS temp dir. The sheet holds source text: never commit it.
+2. Fill in `sheet.json` (reviewer, labels, would-fix, idioms, reviews).
+3. `node scripts/antipatterns/label.mjs --import <sheet.json>` merges the ids
+   and labels into `scripts/antipatterns/labels/<reviewer>.json`.
+4. `node scripts/antipatterns/label.mjs --report` prints precision, would-fix
+   rate, agreement and the gate verdict per rule × language.
+
+`tests/unit/antipatterns/maturity.test.js` (NFR-074) fails when
+`src/shared/antipatterns/maturity.json` promotes a rule × language beyond
+what the files here support.
