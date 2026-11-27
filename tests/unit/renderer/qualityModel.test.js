@@ -16,6 +16,9 @@ import {
   todoRows,
   untestedRows,
   testTiles,
+  inlineTestedRows,
+  INLINE_TESTS_TAG,
+  SMELL_SECTION_NOTE,
   ROW_CAP,
   visibleRows,
   remainingRows,
@@ -215,6 +218,42 @@ describe('qualityModel', () => {
     const tiles = testTiles(STATS);
     expect(tiles.map((t) => t.v)).toEqual(['0.50', '5', '10', '6']);
     expect(testTiles(null).every((t) => t.v === '—')).toBe(true);
+  });
+});
+
+// TSAFE-006 (epic 40 §4.6): the Type Safety note and inline-tested files.
+describe('qualityModel · Type Safety note and inline tests (TSAFE-006)', () => {
+  const INLINE = { ...STATS, tests: { ...STATS.tests, inlineTestedFiles: 3 } };
+
+  it('the Type Safety note says test code is not checked and each rule counts once per file', () => {
+    expect(SMELL_SECTION_NOTE).toMatch(/Test files and Rust #\[cfg\(test\)\] modules are not checked/);
+    expect(SMELL_SECTION_NOTE).toMatch(/each smell rule once per file/);
+  });
+
+  it('the Test : source stat sub-label mentions files tested by inline tests', () => {
+    const cell = qualityStatCells(INLINE).find((c) => c.k === 'Test : source files');
+    expect(cell.sub).toBe('5 / 10 · 3 with inline tests');
+    // None: the sub-label stays as before.
+    expect(qualityStatCells(STATS).find((c) => c.k === 'Test : source files').sub).toBe('5 / 10');
+  });
+
+  it('the Test : source tile mentions inline tests', () => {
+    expect(testTiles(INLINE)[0].sub).toBe('file counts, not line coverage · 3 with inline tests');
+    expect(testTiles(STATS)[0].sub).toBe('file counts, not line coverage');
+  });
+
+  it('marks inline-tested files with an "inline tests" tag, by path', () => {
+    const rows = inlineTestedRows({
+      inlineTested: [
+        { path: 'src/z.rs', startLine: 40, endLine: 60, modules: 1 },
+        { path: 'src/a.rs', startLine: 3, endLine: 9, modules: 2 },
+      ],
+    });
+    expect(INLINE_TESTS_TAG).toBe('inline tests');
+    expect(rows.map((r) => r.path)).toEqual(['src/a.rs', 'src/z.rs']);
+    expect(rows[0]).toMatchObject({ key: 'src/a.rs', startLine: 3, endLine: 9, tag: 'inline tests', tone: 'green', modules: '2 test modules' });
+    expect(rows[1].modules).toBe('1 test module');
+    expect(inlineTestedRows(null)).toEqual([]);
   });
 });
 

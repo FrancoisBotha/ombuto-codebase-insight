@@ -23,6 +23,10 @@
 // first, with "Show 100 more" and "Show all N" centred under its last row;
 // they go when nothing more remains. A tab's lists start capped again whenever
 // its data is replaced.
+// Epic 40 (TSAFE-006): Type Safety notes that test files and Rust
+// #[cfg(test)] modules are not checked and that each rule counts once per
+// file toward the score; Tests lists the source files tested by inline tests
+// (tagged "inline tests") under the untested ones.
 // Duplication review (DUPACC-007, epic 38): the verified match kind (Exact,
 // Structural, Changed literals or Evidence unavailable; no "Near", no Dice
 // percentage), the shared token size apart from each location's line span,
@@ -53,7 +57,7 @@ import {
 } from '../data/insightData.js';
 import {
   qualityStatCells, qualityTabs, cloneRows, deadCodeRows, deadCodeGroups, deadCodeCounts, deadReasonFilters,
-  DEAD_CODE_EXCLUSIONS, smellRows, todoRows, untestedRows, testTiles,
+  DEAD_CODE_EXCLUSIONS, SMELL_SECTION_NOTE, smellRows, todoRows, untestedRows, inlineTestedRows, testTiles,
   ROW_CAP, rowCap,
 } from '../lib/qualityModel.js';
 import { testMapEntryScope } from '../lib/stateTestApiModel.js';
@@ -243,6 +247,7 @@ const rules = computed(() => res.value?.smells?.rules ?? []);
 const todos = computed(() => todoRows(res.value?.docs));
 const tags = computed(() => res.value?.docs?.tags ?? []);
 const untested = computed(() => untestedRows(res.value?.untested));
+const inlineTested = computed(() => inlineTestedRows(res.value?.untested));
 const tiles = computed(() => testTiles(stats.value));
 const dupInfo = computed(() => duplicationSummary(res.value?.dup));
 const dupExplain = computed(() => duplicationExplanations(res.value?.dup?.definitions));
@@ -267,7 +272,7 @@ const resetMinSim = () => setMinSim(DEFAULT_MIN_SIMILARITY);
 // --- row caps --------------------------------------------------------------------
 
 /** Tab key → the lists it draws. */
-const TAB_LISTS = { dup: ['dup'], dead: ['dead', 'deadTests'], types: ['smells'], docs: ['todos'], tests: ['untested'] };
+const TAB_LISTS = { dup: ['dup'], dead: ['dead', 'deadTests'], types: ['smells'], docs: ['todos'], tests: ['untested', 'inlineTested'] };
 /** List → rows shown (Infinity once "Show all" is picked). */
 const shown = reactive(Object.fromEntries(Object.values(TAB_LISTS).flat().map((l) => [l, ROW_CAP])));
 for (const k of TAB_KEYS) {
@@ -284,6 +289,7 @@ const cap = computed(() => ({
   smells: rowCap(smells.value, shown.smells, res.value.smells?.total),
   todos: rowCap(todos.value, shown.todos, tagTotal(res.value.docs?.tags)),
   untested: rowCap(untested.value, shown.untested, res.value.untested?.untestedFiles),
+  inlineTested: rowCap(inlineTested.value, shown.inlineTested, res.value.untested?.inlineTestedFiles),
 }));
 const showMore = (l) => { shown[l] += ROW_CAP; };
 const showAll = (l) => { shown[l] = Infinity; };
@@ -519,6 +525,7 @@ const CLONE_GRID = 'display:grid;grid-template-columns:112px minmax(0,2fr) 64px 
       <div style="display:flex;align-items:center;gap:8px;padding:12px 16px 8px;flex-wrap:wrap"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);margin-right:auto" data-test="q-section"><MetricTip metric="smells">Type Safety &amp; Language Smells · signals, not a type checker</MetricTip></span>
         <span v-for="r in rules" :key="r.ruleId" style="font-family:var(--font-mono);font-size:.64rem;padding:1px 8px;border-radius:999px;background:var(--om-tone-neutral-bg);color:var(--om-tone-neutral-fg)">{{ r.ruleId }} {{ r.count }}</span>
       </div>
+      <div data-test="q-types-note" style="padding:0 16px 8px;font-size:.64rem;color:var(--om-text-muted);line-height:1.45">{{ SMELL_SECTION_NOTE }}</div>
       <div v-for="m in cap.smells.visible" :key="m.key" data-test="q-smell" :data-path="m.path" @click="open(m)" v-hover="'background:var(--om-card-raised)'" style="display:grid;grid-template-columns:72px minmax(0,1fr) minmax(0,1.2fr) 120px;gap:12px;padding:7px 16px;border-top:1px solid var(--om-border);align-items:center;font-size:.72rem;cursor:pointer">
         <span><OmBadge kind="flag" :tone="m.tone">{{ m.severity }}</OmBadge></span>
         <span style="font-family:var(--font-mono);color:var(--om-text-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="m.loc">{{ m.loc }}</span>
@@ -550,13 +557,23 @@ const CLONE_GRID = 'display:grid;grid-template-columns:112px minmax(0,2fr) 64px 
         <div v-for="t in tiles" :key="t.k" data-test="q-test-tile" style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:10px 14px;display:flex;flex-direction:column;gap:1px"><span style="font-size:.6rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)"><MetricTip :metric="STAT_METRIC[t.k]" :value="t.v">{{ t.k }}</MetricTip></span><span style="font-family:var(--font-mono);font-size:1.2rem;color:var(--om-text-strong)">{{ t.v }}</span><span style="font-size:.6rem;color:var(--om-text-muted)">{{ t.sub }}</span></div>
       </div>
       <div style="flex-shrink:0;background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;overflow:hidden">
-        <div style="display:flex;justify-content:space-between;padding:12px 16px 8px"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)" data-test="q-section"><MetricTip metric="untested_files">Source Files Without Tests · by churn</MetricTip></span><span style="display:flex;align-items:center;gap:10px"><span style="font-size:.64rem;color:var(--om-text-muted)">matched by test naming and imports</span><button data-test="q-test-map" type="button" title="Open the test map of the repository (Diagrams → Test map)" @click="openTestMap" style="display:flex;align-items:center;gap:4px;border:none;background:transparent;padding:0;font-family:inherit;font-size:.68rem;color:var(--om-mint);cursor:pointer"><span class="mdi mdi-test-tube"></span>Test map</button></span></div>
+        <div style="display:flex;justify-content:space-between;padding:12px 16px 8px"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)" data-test="q-section"><MetricTip metric="untested_files">Source Files Without Tests · by churn</MetricTip></span><span style="display:flex;align-items:center;gap:10px"><span style="font-size:.64rem;color:var(--om-text-muted)">matched by test naming, imports and Rust inline tests</span><button data-test="q-test-map" type="button" title="Open the test map of the repository (Diagrams → Test map)" @click="openTestMap" style="display:flex;align-items:center;gap:4px;border:none;background:transparent;padding:0;font-family:inherit;font-size:.68rem;color:var(--om-mint);cursor:pointer"><span class="mdi mdi-test-tube"></span>Test map</button></span></div>
         <div v-for="u in cap.untested.visible" :key="u.key" data-test="q-untested" :data-path="u.path" @click="open(u)" v-hover="'background:var(--om-card-raised)'" style="display:flex;align-items:center;gap:10px;padding:7px 16px;border-top:1px solid var(--om-border);font-size:.72rem;cursor:pointer">
           <span style="font-family:var(--font-mono);color:var(--om-text-strong);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ u.path }}</span>
           <span style="font-family:var(--font-mono);font-size:.66rem;color:var(--om-text-muted)">{{ u.churn }}<template v-if="u.lines"> · {{ u.lines }}</template></span>
         </div>
         <div v-if="cap.untested.more" data-test="q-rowcap" data-list="untested" style="display:flex;justify-content:center;gap:16px;padding:8px 16px;border-top:1px solid var(--om-border)"><button data-test="q-more" data-list="untested" type="button" @click="showMore('untested')" style="border:none;background:transparent;padding:0;font-family:inherit;font-size:.68rem;color:var(--om-text-muted);cursor:pointer">{{ cap.untested.moreLabel }}</button><button data-test="q-all" data-list="untested" type="button" @click="showAll('untested')" style="border:none;background:transparent;padding:0;font-family:inherit;font-size:.68rem;color:var(--om-text-muted);cursor:pointer">{{ cap.untested.allLabel }}</button></div>
         <div v-if="!untested.length" data-test="q-empty" style="padding:14px 16px;border-top:1px solid var(--om-border);font-size:.75rem;color:var(--om-text-muted)">Every source file has a test.</div>
+      </div>
+      <!-- Tested by inline tests (TSAFE-006): Rust files with their own #[cfg(test)] module -->
+      <div v-if="inlineTested.length" data-test="q-inline-section" style="flex-shrink:0;background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;overflow:hidden">
+        <div style="display:flex;justify-content:space-between;padding:12px 16px 8px"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)" data-test="q-section"><MetricTip metric="untested_files">Source Files Tested by Inline Tests · {{ res.untested?.inlineTestedFiles ?? inlineTested.length }}</MetricTip></span><span style="font-size:.64rem;color:var(--om-text-muted)">their own #[cfg(test)] module counts as a test</span></div>
+        <div v-for="u in cap.inlineTested.visible" :key="u.key" data-test="q-inline-tested" :data-path="u.path" @click="open(u)" v-hover="'background:var(--om-card-raised)'" style="display:flex;align-items:center;gap:10px;padding:7px 16px;border-top:1px solid var(--om-border);font-size:.72rem;cursor:pointer">
+          <span style="font-family:var(--font-mono);color:var(--om-text-strong);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ u.path }}</span>
+          <span v-if="u.modules" style="font-family:var(--font-mono);font-size:.66rem;color:var(--om-text-muted)">{{ u.modules }}</span>
+          <OmBadge data-test="q-inline-tag" kind="flag" :tone="u.tone">{{ u.tag }}</OmBadge>
+        </div>
+        <div v-if="cap.inlineTested.more" data-test="q-rowcap" data-list="inlineTested" style="display:flex;justify-content:center;gap:16px;padding:8px 16px;border-top:1px solid var(--om-border)"><button data-test="q-more" data-list="inlineTested" type="button" @click="showMore('inlineTested')" style="border:none;background:transparent;padding:0;font-family:inherit;font-size:.68rem;color:var(--om-text-muted);cursor:pointer">{{ cap.inlineTested.moreLabel }}</button><button data-test="q-all" data-list="inlineTested" type="button" @click="showAll('inlineTested')" style="border:none;background:transparent;padding:0;font-family:inherit;font-size:.68rem;color:var(--om-text-muted);cursor:pointer">{{ cap.inlineTested.allLabel }}</button></div>
       </div>
     </template>
     </template>

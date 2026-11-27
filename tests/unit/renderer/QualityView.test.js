@@ -287,6 +287,39 @@ describe('QualityView (real data)', () => {
     wrapper.unmount();
   });
 
+  // TSAFE-006 (epic 40 §4.6): the Type Safety note and inline-tested files.
+  it('says on Type Safety that test code is not checked and each rule counts once per file', async () => {
+    bridge();
+    const { wrapper, store } = mountView();
+    await flushPromises();
+    await pickTab(wrapper, store, 'types');
+    const note = wrapper.find('[data-test="q-types-note"]');
+    expect(note.exists()).toBe(true);
+    expect(note.text()).toContain('Test files and Rust #[cfg(test)] modules are not checked');
+    expect(note.text()).toContain('once per file');
+    wrapper.unmount();
+  });
+
+  it('marks files tested by inline tests on Tests and in the Test : source sub-label', async () => {
+    bridge();
+    window.insight.quality.stats = vi.fn(async () => ({ ...STATS, tests: { ...STATS.tests, inlineTestedFiles: 1 } }));
+    window.insight.quality.untested = vi.fn(async () => ({
+      ...UNTESTED, inlineTestedFiles: 1, inlineTested: [{ path: 'src/port.rs', startLine: 3, endLine: 7, modules: 1 }],
+    }));
+    const { wrapper, store } = mountView();
+    await flushPromises();
+    expect(wrapper.find('[data-test="q-stats"]').text()).toContain('2 / 5 · 1 with inline tests');
+    await pickTab(wrapper, store, 'tests');
+    await flushPromises();
+    const rows = wrapper.findAll('[data-test="q-inline-tested"]');
+    expect(rows.map((r) => r.attributes('data-path'))).toEqual(['src/port.rs']);
+    expect(rows[0].find('[data-test="q-inline-tag"]').text()).toBe('inline tests');
+    const spy = vi.spyOn(store, 'openFileAt');
+    await rows[0].trigger('click');
+    expect(spy).toHaveBeenCalledWith('src/port.rs', 3, 7);
+    wrapper.unmount();
+  });
+
   it('renders the loading state and then empty states on a repo with no findings (AC6)', async () => {
     bridge({ empty: true });
     const { wrapper, store } = mountView();

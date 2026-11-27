@@ -7,6 +7,9 @@
 // view can open Files at those lines (insightStore.openFileAt).
 import { formatRepoAge } from './overviewModel.js';
 import { duplicationRows } from './duplicationReview.js';
+import { SMELL_SECTION_NOTE, INLINE_TESTS_TAG } from '../../shared/help/qualityRules.js';
+
+export { SMELL_SECTION_NOTE, INLINE_TESTS_TAG };
 
 const DASH = '—';
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -14,6 +17,8 @@ const num = (v) => (isNum(v) ? v.toLocaleString() : DASH);
 const plural = (n, one, many = `${one}s`) => `${num(n)} ${n === 1 ? one : many}`;
 const fileName = (p) => String(p ?? '').split('/').pop();
 const ratio = (v) => (isNum(v) ? v.toFixed(2) : DASH);
+/** " · 3 with inline tests" when some files are tested by inline tests (TSAFE-006), else ''. */
+const inlineNote = (t) => (isNum(t?.inlineTestedFiles) && t.inlineTestedFiles > 0 ? ` · ${num(t.inlineTestedFiles)} with ${INLINE_TESTS_TAG}` : '');
 
 /** TODO rows at least this old (in days) get the amber highlight (epic 7 §6: 2 years). */
 export const TODO_AMBER_DAYS = 730;
@@ -97,7 +102,7 @@ export function qualityStatCells(stats) {
     {
       k: 'Test : source files',
       v: t ? ratio(t.testToSourceRatio) : DASH,
-      sub: t ? `${num(t.testFiles)} / ${num(t.sourceFiles)}` : '',
+      sub: t ? `${num(t.testFiles)} / ${num(t.sourceFiles)}${inlineNote(t)}` : '',
     },
     {
       k: 'Untested files',
@@ -267,6 +272,23 @@ export function untestedRows(untested) {
   }));
 }
 
+/**
+ * Source files tested by inline tests (TSAFE-006, epic 40 §4.6) → rows tagged
+ * "inline tests", by path. Each opens Files at its first test module.
+ */
+export function inlineTestedRows(untested) {
+  const files = [...(untested?.inlineTested ?? [])].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  return files.map((f) => ({
+    key: f.path,
+    path: f.path,
+    startLine: f.startLine ?? 1,
+    endLine: f.endLine ?? f.startLine ?? 1,
+    tag: INLINE_TESTS_TAG,
+    tone: MISSING_TESTS_TONES.tested,
+    modules: isNum(f.modules) ? plural(f.modules, 'test module') : '',
+  }));
+}
+
 // --- row caps (CQPERF-004, epic 24) ---------------------------------------------
 // Each list draws at most ROW_CAP rows at first, with "Show 100 more" and
 // "Show all N" beneath it. Measured before choosing the cap (happy-dom, three
@@ -315,7 +337,7 @@ export function rowCap(rows, shown, total) {
 export function testTiles(stats) {
   const t = stats?.tests;
   return [
-    { k: 'Test : source files', v: t ? ratio(t.testToSourceRatio) : DASH, sub: 'file counts, not line coverage' },
+    { k: 'Test : source files', v: t ? ratio(t.testToSourceRatio) : DASH, sub: `file counts, not line coverage${inlineNote(t)}` },
     { k: 'Test files', v: num(t?.testFiles), sub: 'matched by naming or imports' },
     { k: 'Source files', v: num(t?.sourceFiles), sub: 'files that can have a test' },
     { k: 'Untested files', v: num(t?.untestedFiles), sub: 'no test maps to them' },

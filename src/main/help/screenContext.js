@@ -31,6 +31,7 @@ import { getDependencySummary, getDependencies } from '../queries/dependencyQuer
 import { getSecretFindings } from '../queries/secretQueries.js';
 import { getCommitStats, getCommitInsights, getCommitList } from '../queries/commitHistoryQueries.js';
 import { getRunStatus } from '../queries/repoQueries.js';
+import { SMELL_SECTION_NOTE, INLINE_TESTS_RULE, INLINE_TESTS_TAG } from '../../shared/help/qualityRules.js';
 
 /** NFR-042: the most estimated tokens a screen summary may take. */
 export const SCREEN_CONTEXT_MAX_TOKENS = 2000;
@@ -426,7 +427,12 @@ function qualityTab(db, sha, tab) {
     }
     case 'types': {
       const r = getSmells(db, sha, { limit });
-      return { heading: 'Type Safety tab', lines: [`${r.total} smells`], rows: r.findings.map((f) => `- ${f.path}:${f.line} [${f.severity}] ${f.ruleId}: ${oneLine(f.message, 100)}`) };
+      // TSAFE-006: the same note the tab shows (test code not checked, per-file-rule scoring).
+      return {
+        heading: 'Type Safety tab',
+        lines: [`${r.total} smells`, SMELL_SECTION_NOTE],
+        rows: r.findings.map((f) => `- ${f.path}:${f.line} [${f.severity}] ${f.ruleId}: ${oneLine(f.message, 100)}`),
+      };
     }
     case 'docs': {
       const r = getDocsTodos(db, sha, { limit });
@@ -440,8 +446,14 @@ function qualityTab(db, sha, tab) {
       const r = getUntestedFiles(db, sha, { limit });
       return {
         heading: 'Tests tab',
-        lines: [`Untested source files: ${r.untestedFiles} of ${r.sourceFiles}; ${r.testFiles} test files`],
-        rows: r.files.map((f) => `- ${f.path}: ${orNa(f.loc)} loc, churn ${orNa(f.churnCommits)} commits`),
+        lines: [
+          `Untested source files: ${r.untestedFiles} of ${r.sourceFiles}; ${r.testFiles} test files; ${r.inlineTestedFiles} source files tested by ${INLINE_TESTS_TAG}`,
+          `Tests map to source files by test naming and imports. ${INLINE_TESTS_RULE}`,
+        ],
+        rows: [
+          ...r.files.map((f) => `- ${f.path}: ${orNa(f.loc)} loc, churn ${orNa(f.churnCommits)} commits`),
+          ...r.inlineTested.map((f) => `- ${f.path}: tested by ${INLINE_TESTS_TAG} (line ${f.startLine})`),
+        ],
       };
     }
     default: {
@@ -480,7 +492,7 @@ function qualityBuilder(db, sha, d) {
       `Dead code: ${s.deadCode.count} confident findings (${s.deadCode.unreferencedExports} unreferenced exports, ${s.deadCode.unimportedFiles} unimported files, ${s.deadCode.unusedPrivates} unused privates); not counted: ${s.deadCode.possibleDynamicUse} possible dynamic use, ${s.deadCode.testOnlyUse} used only by tests`,
       `Smells: ${s.smells.count} (${s.smells.bySeverity.error} error, ${s.smells.bySeverity.warning} warning, ${s.smells.bySeverity.info} info)`,
       `TODOs: ${s.docsTodos.todos} TODO-style comments`,
-      `Tests: ${s.tests.untestedFiles} untested of ${s.tests.sourceFiles} source files, ${s.tests.testFiles} test files`,
+      `Tests: ${s.tests.untestedFiles} untested of ${s.tests.sourceFiles} source files, ${s.tests.testFiles} test files, ${s.tests.inlineTestedFiles} source files with ${INLINE_TESTS_TAG}`,
     ],
   };
   return { facts, blocks: [strip, qualityTab(db, sha, tab)] };
