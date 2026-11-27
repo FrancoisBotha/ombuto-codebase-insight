@@ -119,6 +119,9 @@ const IPC = {
   ANTIPATTERN_STATS: 'antipatterns:stats',
   ANTIPATTERN_FINDINGS: 'antipatterns:findings',
   ANTIPATTERN_GROUPS: 'antipatterns:groups',
+  ANTIPATTERN_DISMISS: 'antipatterns:dismiss',
+  ANTIPATTERN_RESTORE: 'antipatterns:restore',
+  ANTIPATTERN_DISMISSALS: 'antipatterns:dismissals',
   MODELS_LIST: 'models:list',
   MODEL_DOWNLOAD: 'models:download',
   MODEL_DOWNLOAD_EVENT: 'models:download-event',
@@ -451,7 +454,11 @@ const IPC = {
  *   stats: (options?: { includeAudit?: boolean }) => Promise<object|null>,
  *   findings: (options?: { includeAudit?: boolean, limit?: number }) => Promise<object|null>,
  *   groups: (options?: { includeAudit?: boolean }) => Promise<object|null>,
+ *   dismiss: (fingerprint: string, reason: 'not_a_problem'|'intended') => Promise<object|null>,
+ *   restore: (fingerprint: string) => Promise<{ fingerprint: string, restored: boolean }|null>,
+ *   dismissals: () => Promise<object[]|null>,
  * }} antipatterns  Anti-pattern findings (epic 41); the shapes are documented in src/main/queries/antipatternQueries.js
+ *   and, for dismissals, src/main/queries/antipatternDismissals.js
  * @property {{
  *   thresholds: () => Promise<'10/20'|'15/30'>,
  *   setThresholds: (preset: '10/20'|'15/30') => Promise<'10/20'|'15/30'>,
@@ -807,6 +814,10 @@ const api = {
       options === undefined ? ipcRenderer.invoke(IPC.ANTIPATTERN_FINDINGS) : ipcRenderer.invoke(IPC.ANTIPATTERN_FINDINGS, options),
     groups: (options) =>
       options === undefined ? ipcRenderer.invoke(IPC.ANTIPATTERN_GROUPS) : ipcRenderer.invoke(IPC.ANTIPATTERN_GROUPS, options),
+    // Dismissals (XLAP-022): write only the per-repo database's user_ layer.
+    dismiss: (fingerprint, reason) => ipcRenderer.invoke(IPC.ANTIPATTERN_DISMISS, { fingerprint, reason }),
+    restore: (fingerprint) => ipcRenderer.invoke(IPC.ANTIPATTERN_RESTORE, fingerprint),
+    dismissals: () => ipcRenderer.invoke(IPC.ANTIPATTERN_DISMISSALS),
   },
   // Flow reach (epic 27 FR-168 / FR-169): read-only; plain objects.
   flow: {

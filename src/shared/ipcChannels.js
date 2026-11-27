@@ -260,6 +260,16 @@
 //                        themes: [{ theme, count, rules: [{ ruleId, count, severity, maturity, unverified,
 //                        message, fix, noiseBudget, files: [{ path, count, findings }] }] }],
 //                        noiseBudget: [{ id, ruleId, theme, path, startLine, findings, budget, hidden, label }] }
+// Dismissals (XLAP-022, FR-211; src/main/queries/antipatternDismissals.js), by
+// fingerprint. Dismiss and restore write only the user_ dismissal table in the
+// per-repo database (never the analysed repository); every channel above hides a
+// dismissal on its next read, without a re-run. Null without a repo or insight.db:
+//   ANTIPATTERN_DISMISS    ({ fingerprint, reason: 'not_a_problem'|'intended' }) → { fingerprint, ruleId,
+//                          reason, pathAtDismissal, dismissedAt, commitShaAtDismissal }, or null when no
+//                          snapshot has the fingerprint
+//   ANTIPATTERN_RESTORE    (fingerprint: string) → { fingerprint, restored }
+//   ANTIPATTERN_DISMISSALS () → [{ fingerprint, ruleId, message, reason, path (last known), pathAtDismissal,
+//                          dismissedAt, commitShaAtDismissal, inCommit }], newest first
 //
 // Epic 27 flow reach channels (read-only, over metric_entry_point /
 // metric_flow_entry_file / metric_flow_file / metric_entry_point_cap /
@@ -863,6 +873,9 @@ export const IPC = Object.freeze({
   ANTIPATTERN_STATS: 'antipatterns:stats',
   ANTIPATTERN_FINDINGS: 'antipatterns:findings',
   ANTIPATTERN_GROUPS: 'antipatterns:groups',
+  ANTIPATTERN_DISMISS: 'antipatterns:dismiss',
+  ANTIPATTERN_RESTORE: 'antipatterns:restore',
+  ANTIPATTERN_DISMISSALS: 'antipatterns:dismissals',
   MODELS_LIST: 'models:list',
   MODEL_DOWNLOAD: 'models:download',
   MODEL_DOWNLOAD_EVENT: 'models:download-event',

@@ -78,6 +78,7 @@ import { getSecretFindings, getFileSecretLines } from './queries/secretQueries.j
 import { getFlowReach, listFlowReach, getEntryPoints } from './queries/flowQueries.js';
 import { getSecurityStats, getSecurityFindings, getSecurityFinding, getFileSecurityLines } from './queries/securityQueries.js';
 import { getAntipatternStats, getAntipatternFindings, getAntipatternGroups } from './queries/antipatternQueries.js';
+import { dismissFinding, restoreFinding, listDismissedFindings, DISMISSAL_REASONS } from './queries/antipatternDismissals.js';
 import { createDiagramHandlers } from './diagrams/diagramIpc.js';
 import { createDiagramExportHandlers } from './diagrams/diagramExportIpc.js';
 import { createModelDownloader } from './models/modelDownloader.js';
@@ -740,6 +741,37 @@ ipcMain.handle(IPC.ANTIPATTERN_FINDINGS, (_e, options) =>
 ipcMain.handle(IPC.ANTIPATTERN_GROUPS, (_e, options) =>
   query((db, repo) => getAntipatternGroups(db, repo.headSha, { includeAudit: options?.includeAudit === true })),
 );
+
+// Dismiss / restore (XLAP-022, FR-211): user actions, so they get a short-lived
+// writable connection to the per-repo insight.db in userData (the readonly
+// session one must exist first: a writable open would create an empty
+// insight.db). Only the user_ layer's dismissal table is written; never the analysed
+// repository. The session connection sees the change on its next read.
+function withWritableInsightDb(fn) {
+  return query((_db, repo) => {
+    const db = openInsightDb(repo.path);
+    try {
+      return fn(db, repo);
+    } finally {
+      db.close();
+    }
+  });
+}
+
+ipcMain.handle(IPC.ANTIPATTERN_DISMISS, (_e, args) => {
+  requireString(args?.fingerprint, 'fingerprint');
+  if (!DISMISSAL_REASONS.includes(args?.reason)) throw new TypeError(`reason must be one of ${DISMISSAL_REASONS.join(', ')}`);
+  return withWritableInsightDb((db, repo) =>
+    dismissFinding(db, { commitSha: repo.headSha ?? null, fingerprint: args.fingerprint, reason: args.reason }),
+  );
+});
+
+ipcMain.handle(IPC.ANTIPATTERN_RESTORE, (_e, fingerprint) => {
+  requireString(fingerprint, 'fingerprint');
+  return withWritableInsightDb((db) => restoreFinding(db, fingerprint));
+});
+
+ipcMain.handle(IPC.ANTIPATTERN_DISMISSALS, () => query((db, repo) => listDismissedFindings(db, repo.headSha ?? null)));
 
 // --- Flow reach: Flows panel, Hotspots column, entry points (epic 27 FR-167 to FR-169) ---
 // Read-only over metric_entry_point* / metric_flow_* for the analysed commit.
