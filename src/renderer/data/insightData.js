@@ -1545,6 +1545,23 @@ export const fetchAntipatternFindings = (options) =>
 export const fetchAntipatternGroups = (options) =>
   options === undefined ? antipatternCall('groups') : antipatternCall('groups', options);
 
+// Dismiss / restore (XLAP-023 over the XLAP-022 bridge, FR-211). They write only
+// the per-repo database's user_ layer, never the analysed repository; null when
+// the bridge is absent or the call fails.
+
+/**
+ * Dismisses a finding by fingerprint; the dismissal record, or null when nothing was saved.
+ * @param {string} fingerprint
+ * @param {'not_a_problem'|'intended'} reason
+ */
+export const dismissAntipatternFinding = (fingerprint, reason) => antipatternCall('dismiss', fingerprint, reason);
+
+/** Restores a dismissed finding: { fingerprint, restored }, or null. @param {string} fingerprint */
+export const restoreAntipatternFinding = (fingerprint) => antipatternCall('restore', fingerprint);
+
+/** Repository Settings → Dismissed findings: the dismissals, newest first, or null. */
+export const fetchDismissedAntipatternFindings = () => antipatternCall('dismissals');
+
 // --- External service calls: read-only IPC (epic 35 FR-197) --------------------
 // The External Service Calls screen (stat strip, destinations, detail, Packages
 // and Declared tabs), from the EGRS-004 egress:* queries. Phone-home flags come

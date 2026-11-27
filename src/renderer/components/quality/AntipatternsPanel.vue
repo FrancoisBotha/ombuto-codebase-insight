@@ -8,13 +8,18 @@
 //   entry points reaching the finding's file), the fix and "Open in code".
 // - A rule over its noise budget is one summary row, saying how many findings
 //   it stands for.
-// - No findings: "Checked N functions against M rules. Nothing worth flagging."
+// - Each row has "Not a problem" and "Intended" (XLAP-023, FR-211): one click
+//   dismisses the finding by fingerprint and the row collapses to a quiet
+//   line with "Undo". Restoring later: Repository Settings → Dismissed findings.
+// - No findings:"Checked N functions against M rules. Nothing worth flagging."
 // - Without anti-pattern answers (an older main process, no repository) the
 //   panel draws nothing. No severity colours: users never see `audit` here.
 // View model: src/renderer/lib/antipatternModel.js.
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useInsightStore } from '../../stores/insightStore.js';
-import { fetchAntipatternStats, fetchAntipatternGroups, fetchFlowReach } from '../../data/insightData.js';
+import {
+  fetchAntipatternStats, fetchAntipatternGroups, fetchFlowReach, dismissAntipatternFinding, restoreAntipatternFinding,
+} from '../../data/insightData.js';
 import { antipatternGroupsView, antipatternEmptyText } from '../../lib/antipatternModel.js';
 import { flowPanelView } from '../../lib/flowReachModel.js';
 
@@ -37,6 +42,7 @@ async function load() {
   groups.value = gr;
   loaded.value = true;
   for (const k of Object.keys(open)) delete open[k];
+  for (const k of Object.keys(dismissed)) delete dismissed[k];
 }
 onMounted(load);
 watch(() => props.refreshKey, () => load());
@@ -62,6 +68,44 @@ async function toggleReach(row) {
   const v = flowPanelView(r);
   open[row.key] = { status: 'loaded', groups: v.has ? v.groups : [] };
 }
+// --- dismiss (XLAP-023, FR-211): quiet, the row collapses with an undo ---------
+// Restoring later is in Repository Settings → Dismissed findings. The rows
+// dismissed here stay drawn (collapsed) until the next load, which no longer
+// returns them.
+
+const DISMISS_LABELS = Object.freeze({ not_a_problem: 'not a problem', intended: 'intended' });
+/** Row key → reason, for rows dismissed in this panel since the last load. */
+const dismissed = reactive({});
+/** Row keys with a dismiss or undo in flight. */
+const busy = reactive({});
+
+async function dismiss(row, reason) {
+  const fp = row.finding?.fingerprint;
+  if (!fp || busy[row.key] || dismissed[row.key]) return;
+  busy[row.key] = true;
+  try {
+    const r = await dismissAntipatternFinding(fp, reason);
+    if (r) {
+      dismissed[row.key] = reason;
+      delete open[row.key];
+    }
+  } finally {
+    delete busy[row.key];
+  }
+}
+
+async function undo(row) {
+  const fp = row.finding?.fingerprint;
+  if (!fp || busy[row.key] || !dismissed[row.key]) return;
+  busy[row.key] = true;
+  try {
+    const r = await restoreAntipatternFinding(fp);
+    if (r) delete dismissed[row.key];
+  } finally {
+    delete busy[row.key];
+  }
+}
+
 const openEntry = (e) => store.openFileAt(e.path, e.line, e.line);
 const openCode = (row) => store.openFileAt(row.path, row.startLine, row.endLine);
 </script>
@@ -81,7 +125,12 @@ const openCode = (row) => store.openFileAt(row.path, row.startLine, row.endLine)
         <div data-test="ap-rule-head" style="display:flex;align-items:center;gap:8px;padding:6px 16px 2px;font-size:.66rem;color:var(--om-text-muted)"><span style="font-family:var(--font-mono)">{{ r.ruleId }}</span><span style="font-family:var(--font-mono)">· {{ r.count }}</span></div>
         <div v-for="f in r.files" :key="f.path" data-test="ap-file" :data-path="f.path">
           <div style="padding:2px 16px 2px 24px;font-family:var(--font-mono);font-size:.64rem;color:var(--om-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="f.path">{{ f.path }}</div>
-          <div v-for="row in f.rows" :key="row.key" data-test="ap-row" :data-id="row.id" style="display:flex;flex-direction:column;gap:4px;padding:8px 16px 8px 24px;border-top:1px solid var(--om-border);font-size:.72rem">
+          <div v-for="row in f.rows" :key="row.key" data-test="ap-row" :data-id="row.id" :data-dismissed="dismissed[row.key]" style="display:flex;flex-direction:column;gap:4px;padding:8px 16px 8px 24px;border-top:1px solid var(--om-border);font-size:.72rem">
+            <div v-if="dismissed[row.key]" data-test="ap-dismissed" style="display:flex;align-items:center;gap:8px;font-size:.66rem;color:var(--om-text-muted)">
+              <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="row.consequence">Dismissed as {{ DISMISS_LABELS[dismissed[row.key]] }} · {{ row.loc }}</span>
+              <button data-test="ap-undo" type="button" :disabled="!!busy[row.key]" title="Show this finding again" @click="undo(row)" style="border:none;background:transparent;padding:0;font-family:inherit;font-size:.66rem;color:var(--om-mint);cursor:pointer">Undo</button>
+            </div>
+            <template v-else>
             <span data-part="consequence" style="color:var(--om-text-strong);font-weight:500;line-height:1.4">{{ row.consequence }}</span>
             <span v-if="row.evidence" data-part="evidence" style="font-family:var(--font-mono);font-size:.66rem;color:var(--om-text-value);line-height:1.4">{{ row.evidence }}</span>
             <div v-if="row.noise" data-test="ap-noise" :data-id="row.id" style="font-size:.66rem;color:var(--om-text-muted);font-style:italic">{{ row.noiseText }}</div>
@@ -102,6 +151,12 @@ const openCode = (row) => store.openFileAt(row.path, row.startLine, row.endLine)
             </div>
             <span v-if="row.fix" data-part="fix" style="color:var(--om-text-value);line-height:1.4"><span style="font-weight:600;color:var(--om-text-muted)">Fix: </span>{{ row.fix }}</span>
             <button data-part="jump" type="button" :title="'Open ' + row.loc + ' in Files'" @click="openCode(row)" style="align-self:flex-start;display:flex;align-items:center;gap:4px;border:none;background:transparent;padding:0;font-family:var(--font-mono);font-size:.64rem;color:var(--om-mint);cursor:pointer"><span class="mdi mdi-code-tags" aria-hidden="true"></span>{{ row.loc }}</button>
+            <div v-if="row.finding?.fingerprint" data-test="ap-dismiss" style="display:flex;align-items:center;gap:8px">
+              <span style="font-size:.62rem;color:var(--om-text-muted)">Dismiss:</span>
+              <button data-test="ap-dismiss-not-a-problem" type="button" :disabled="!!busy[row.key]" title="Hide this finding: it is not a problem" @click="dismiss(row, 'not_a_problem')" style="border:1px solid var(--om-border);background:transparent;color:var(--om-text-value);font-family:inherit;font-size:.62rem;padding:1px 8px;border-radius:999px;cursor:pointer">Not a problem</button>
+              <button data-test="ap-dismiss-intended" type="button" :disabled="!!busy[row.key]" title="Hide this finding: the code is like this on purpose" @click="dismiss(row, 'intended')" style="border:1px solid var(--om-border);background:transparent;color:var(--om-text-value);font-family:inherit;font-size:.62rem;padding:1px 8px;border-radius:999px;cursor:pointer">Intended</button>
+            </div>
+            </template>
           </div>
         </div>
       </div>

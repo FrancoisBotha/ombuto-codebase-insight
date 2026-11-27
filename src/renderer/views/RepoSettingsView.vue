@@ -33,6 +33,9 @@
 // Expected external services (epic 35 §3, EGRS-006): the repo's allowlist of
 // host patterns and environment variable names, after Suppressions; changes
 // apply at once (components/settings/ExpectedServicesSection.vue).
+// Dismissed findings (epic 41 FR-211, XLAP-023): the anti-pattern findings
+// dismissed from the Code Quality screen, each with "Restore"; applies at once
+// (components/settings/DismissedFindingsSection.vue).
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
@@ -45,6 +48,7 @@ import OmButton from '../components/ds/OmButton.vue';
 import EntryPointsSection from '../components/settings/EntryPointsSection.vue';
 import SecuritySuppressionsSection from '../components/settings/SecuritySuppressionsSection.vue';
 import ExpectedServicesSection from '../components/settings/ExpectedServicesSection.vue';
+import DismissedFindingsSection from '../components/settings/DismissedFindingsSection.vue';
 import TitleBarSwatches from '../components/settings/TitleBarSwatches.vue';
 import AnalysisOptions from '../components/settings/AnalysisOptions.vue';
 
@@ -342,6 +346,10 @@ const HEADING_STYLE = 'font-size:.66rem;font-weight:600;text-transform:uppercase
         <!-- Expected external services: the repo's allowlist for the External Service Calls screen (EGRS-006, epic 35 §3). -->
         <div data-repo-settings-section="expected-services">
           <ExpectedServicesSection />
+        </div>
+        <!-- Dismissed findings: restore anti-pattern findings dismissed from Code Quality (XLAP-023, epic 41 FR-211). -->
+        <div data-repo-settings-section="dismissed-findings">
+          <DismissedFindingsSection />
         </div>
         <!-- Appearance: the per-repo title bar colour (REPSET-004), last since REPSET-007. The column's 12px gap spaces it from Suppressions. -->
         <div data-repo-settings-section="appearance">
