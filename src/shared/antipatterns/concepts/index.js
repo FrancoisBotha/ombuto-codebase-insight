@@ -32,13 +32,21 @@
 //             endLine }], then, else (spans), hasDefault, enclosingFunction
 //   Assign    operator, declaration, left, right, inSetter, enclosingFunction
 //   Compare   operator, left, right, enclosingFunction
+//
+// Python adds (python.js): Function.decorators; Handler.exceptGroup,
+// valueErrorOnly, optionalImport (imports plus literal flag assignments),
+// tryWith (with-items in the protected body), withContexts (with-items whose
+// body holds the handler); Call.withContexts and position `context` (a `with`
+// item); Loop.comprehension (list|set|dict|generator, with loopKind
+// `comprehension`); Branch branchKind `match`; Assign declaration `annotated`.
 
 import { deepFreeze } from './common.js';
 import { jsFamily } from './jsFamily.js';
+import { python } from './python.js';
 
 export const CONCEPT_KINDS = Object.freeze(['Function', 'Handler', 'Call', 'Loop', 'Branch', 'Assign', 'Compare']);
 
-const FAMILIES = [jsFamily];
+const FAMILIES = [jsFamily, python];
 
 function adapterFor(language) {
   return FAMILIES.find((f) => f.languages.includes(language)) ?? null;

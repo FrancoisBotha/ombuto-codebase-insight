@@ -1,0 +1,802 @@
+// Concept adapter for Python (epic 41 §3.2). Reads the tree-sitter tree
+// Extract files already parsed and builds the same language-neutral records
+// as the JS-family adapter; every Python quirk lives here, never in a rule:
+//
+// - `for` / `async for` / `while` and list, set, dict and generator
+//   comprehensions are Loops (one comprehension record per `for` clause).
+// - `async def` sets Function.isAsync; `@property` / `@x.setter` set the
+//   accessor; a `yield` makes a generator.
+// - Comments beside an except block belong to the Handler: tree-sitter puts a
+//   comment between `except X:` and its block, or one between two except
+//   clauses, outside the block, so both are looked for.
+// - Handlers record value-error-only types, optional-import try bodies, the
+//   with-blocks inside the protected code and around the handler, and treat
+//   `__exit__` / `__aexit__` / `__del__` as cleanup.
+// - A call's position says whether its result is discarded; `await` is
+//   looked through and a `with` item is the `context` position.
+// - Callees are resolved only through this file's module-level imports, and
+//   only when the name is bound once at module level and no enclosing
+//   function rebinds it. Receivers such as `self.x` or parameters stay
+//   `name`-resolved: the adapter does not infer types.
+//
+// Anything the adapter cannot determine is left null and its field named in
+// the record's `unresolved` list, so rules can stay silent (§3.1).
+
+import { recordHead, span, namedChildrenOf, hasCommentWithin, normalise as normaliseWith } from './common.js';
+
+const FUNCTION_TYPES = new Set(['function_definition', 'lambda']);
+const CLASS_TYPES = new Set(['class_definition']);
+const SCOPE_TYPES = new Set([...FUNCTION_TYPES, ...CLASS_TYPES]);
+
+const GRAMMAR = {
+  functionTypes: SCOPE_TYPES,
+  parenTypes: new Set(['parenthesized_expression']),
+  quoteTokens: new Set(['string_start', 'string_end']),
+};
+const normalise = (node) => normaliseWith(node, GRAMMAR);
+
+const IMPURE = new Set(['call', 'await', 'yield', 'named_expression', 'assignment', 'augmented_assignment']);
+const COMPARE_OPERATORS = new Set(['==', '!=', '<>', '<', '>', '<=', '>=', 'is', 'is not']);
+const COMPREHENSIONS = new Map([
+  ['list_comprehension', 'list'],
+  ['set_comprehension', 'set'],
+  ['dictionary_comprehension', 'dict'],
+  ['generator_expression', 'generator'],
+]);
+const LITERAL_TYPES = new Set(['string', 'concatenated_string', 'integer', 'float', 'true', 'false', 'none', 'ellipsis']);
+const PATTERN_TYPES = new Set(['pattern_list', 'tuple_pattern', 'list_pattern', 'tuple', 'list', 'list_splat_pattern', 'expression_list']);
+const IMPORT_TYPES = new Set(['import_statement', 'import_from_statement', 'future_import_statement']);
+const DYNAMIC_IMPORTS = new Set(['__import__', 'import_module']);
+// Errors that only mean "this input value was malformed or absent" (XLAP-001 v3).
+const VALUE_ERRORS = new Set(['ValueError', 'JSONDecodeError', 'KeyError', 'IndexError', 'LookupError', 'UnicodeError', 'UnicodeDecodeError', 'UnicodeEncodeError', 'InvalidOperation']);
+const CLEANUP_METHODS = new Set(['__exit__', '__aexit__', '__del__']);
+const GETTER_DECORATORS = new Set(['property', 'cached_property', 'functools.cached_property']);
+const DEFAULT_VALUES = new Set(['None', 'False', '[]', '{}', '()', '""', "''", '0', '-1']);
+
+const same = (a, b) => a != null && b != null && a.id === b.id;
+const tokenChild = (node, type) => node.children.some((c) => !c.isNamed && c.type === type);
+
+function fieldChildren(node, field) {
+  const out = [];
+  for (let i = 0; i < node.childCount; i++) if (node.fieldNameForChild(i) === field) out.push(node.child(i));
+  return out;
+}
+
+/** Descendants of `types` inside `node`, not entering nested functions or classes. */
+function inScope(node, types, out = []) {
+  for (const c of namedChildrenOf(node)) {
+    if (types.has(c.type)) out.push(c);
+    if (!SCOPE_TYPES.has(c.type)) inScope(c, types, out);
+  }
+  return out;
+}
+
+export function createContext(root) {
+  return { root, qualified: new Map(), bindings: new Map(), imports: null };
+}
+
+// --- functions, classes and scope --------------------------------------------
+
+function nearestAncestor(node, types) {
+  for (let p = node.parent; p; p = p.parent) if (types.has(p.type)) return p;
+  return null;
+}
+
+/** The name a function or class goes by, or null when it is anonymous. */
+function declaredName(node) {
+  const own = node.childForFieldName('name');
+  if (own) return own.text;
+  let c = node;
+  let p = node.parent;
+  while (p?.type === 'parenthesized_expression') {
+    c = p;
+    p = p.parent;
+  }
+  if (p?.type === 'assignment' && same(p.childForFieldName('right'), c)) {
+    const left = p.childForFieldName('left');
+    if (left?.type === 'identifier') return left.text;
+  }
+  return null;
+}
+
+function qualifiedName(node, ctx) {
+  if (ctx.qualified.has(node.id)) return ctx.qualified.get(node.id);
+  const parent = nearestAncestor(node, SCOPE_TYPES);
+  const own = declaredName(node) ?? '<anonymous>';
+  const q = parent ? `${qualifiedName(parent, ctx)}.${own}` : own;
+  ctx.qualified.set(node.id, q);
+  return q;
+}
+
+function enclosingFunctionName(node, ctx) {
+  const fn = nearestAncestor(node, FUNCTION_TYPES);
+  return fn ? qualifiedName(fn, ctx) : null;
+}
+
+/** Decorator names (`property`, `size.setter`, `app.route()`), call arguments left out. */
+function decoratorsOf(fn) {
+  const p = fn.parent;
+  if (fn.type !== 'function_definition' || p?.type !== 'decorated_definition') return [];
+  const out = [];
+  for (const d of namedChildrenOf(p)) {
+    if (d.type !== 'decorator') continue;
+    const parts = nameParts(namedChildrenOf(d)[0]);
+    if (parts) out.push(parts.join('.'));
+  }
+  return out;
+}
+
+function accessorOf(fn) {
+  if (fn?.type !== 'function_definition') return null;
+  const decorators = decoratorsOf(fn);
+  if (decorators.some((d) => d.endsWith('.setter'))) return 'set';
+  if (decorators.some((d) => GETTER_DECORATORS.has(d))) return 'get';
+  return null;
+}
+
+/** Identifiers a binding target introduces (attributes and subscripts bind nothing). */
+function patternNames(n, out = []) {
+  if (!n) return out;
+  if (n.type === 'identifier') out.push(n.text);
+  else if (n.type !== 'attribute' && n.type !== 'subscript') for (const c of namedChildrenOf(n)) patternNames(c, out);
+  return out;
+}
+
+function paramRecord(p) {
+  switch (p.type) {
+    case 'identifier':
+      return { name: p.text, rest: false, optional: false, hasDefault: false };
+    case 'default_parameter':
+    case 'typed_default_parameter': {
+      const n = p.childForFieldName('name');
+      return { name: n?.type === 'identifier' ? n.text : null, rest: false, optional: false, hasDefault: true };
+    }
+    case 'typed_parameter': {
+      const inner = namedChildrenOf(p).find((c) => c.type !== 'type');
+      return inner ? paramRecord(inner) : { name: null, rest: false, optional: false, hasDefault: false };
+    }
+    case 'list_splat_pattern':
+    case 'dictionary_splat_pattern': {
+      const inner = namedChildrenOf(p)[0];
+      return { name: inner?.type === 'identifier' ? inner.text : null, rest: true, optional: false, hasDefault: false };
+    }
+    case 'keyword_separator':
+    case 'positional_separator':
+      return null; // bare `*` and `/` are markers, not parameters
+    default:
+      return { name: null, rest: false, optional: false, hasDefault: false };
+  }
+}
+
+const parameterNodes = (fn) => namedChildrenOf(fn.childForFieldName('parameters'));
+
+/** Names an import statement binds: local name → { module, imported }. */
+function importBindings(stmt) {
+  const out = [];
+  if (stmt.type === 'import_statement') {
+    for (const n of fieldChildren(stmt, 'name')) {
+      if (n.type === 'aliased_import') {
+        const alias = n.childForFieldName('alias');
+        const name = n.childForFieldName('name');
+        if (alias && name) out.push([alias.text, { module: name.text, imported: '*' }]);
+      } else {
+        const first = n.type === 'dotted_name' ? namedChildrenOf(n)[0] : n;
+        if (first) out.push([first.text, { module: first.text, imported: '*' }]); // `import a.b` binds `a`
+      }
+    }
+  } else if (stmt.type === 'import_from_statement') {
+    const module = stmt.childForFieldName('module_name')?.text ?? null;
+    if (module == null) return out;
+    for (const n of fieldChildren(stmt, 'name')) {
+      if (n.type === 'aliased_import') {
+        const alias = n.childForFieldName('alias');
+        const name = n.childForFieldName('name');
+        if (alias && name) out.push([alias.text, { module, imported: name.text }]);
+      } else out.push([n.text, { module, imported: n.text }]);
+    }
+  }
+  return out;
+}
+
+/** Names bound by one statement-level node (not imports), for scope tracking. */
+function boundNames(n) {
+  switch (n.type) {
+    case 'assignment':
+    case 'augmented_assignment':
+      return patternNames(n.childForFieldName('left'));
+    case 'named_expression':
+      return patternNames(n.childForFieldName('name'));
+    case 'for_statement':
+    case 'for_in_clause':
+      return patternNames(n.childForFieldName('left'));
+    case 'as_pattern_target':
+      return patternNames(n);
+    case 'function_definition':
+    case 'class_definition': {
+      const own = n.childForFieldName('name');
+      return own ? [own.text] : [];
+    }
+    default:
+      return [];
+  }
+}
+
+/** Names bound inside one function (params, targets, local imports), nested scopes excluded. */
+function localBindings(fn, ctx) {
+  if (ctx.bindings.has(fn.id)) return ctx.bindings.get(fn.id);
+  const names = new Set();
+  for (const p of parameterNodes(fn).map(paramRecord)) if (p?.name) names.add(p.name);
+  const visit = (n) => {
+    for (const x of boundNames(n)) names.add(x);
+    for (const [x] of importBindings(n)) names.add(x);
+    if (SCOPE_TYPES.has(n.type)) return; // a nested scope's own bindings don't reach this one
+    for (const c of namedChildrenOf(n)) visit(c);
+  };
+  const body = fn.childForFieldName('body');
+  if (body) visit(body);
+  ctx.bindings.set(fn.id, names);
+  return names;
+}
+
+function shadowed(name, node, ctx) {
+  for (let fn = nearestAncestor(node, FUNCTION_TYPES); fn; fn = nearestAncestor(fn, FUNCTION_TYPES)) {
+    if (localBindings(fn, ctx).has(name)) return true;
+  }
+  return false;
+}
+
+/**
+ * Module-level import bindings: local name → { module, imported }. A name
+ * imported from two places (the `try: import ujson as json / except: import
+ * json` idiom) or also assigned at module level is ambiguous and left out.
+ */
+function imports(ctx) {
+  if (ctx.imports) return ctx.imports;
+  const bound = new Map();
+  const other = new Set();
+  const visit = (n) => {
+    for (const [name, b] of importBindings(n)) {
+      const prev = bound.get(name);
+      if (prev === undefined) bound.set(name, b);
+      else if (prev && (prev.module !== b.module || prev.imported !== b.imported)) bound.set(name, null);
+    }
+    for (const x of boundNames(n)) other.add(x);
+    if (SCOPE_TYPES.has(n.type)) return;
+    for (const c of namedChildrenOf(n)) visit(c);
+  };
+  for (const c of namedChildrenOf(ctx.root)) visit(c);
+  const map = new Map();
+  for (const [name, b] of bound) if (b && !other.has(name)) map.set(name, b);
+  ctx.imports = map;
+  return map;
+}
+
+// --- with-blocks -------------------------------------------------------------------
+
+/** Normalised context expressions of one with-statement's items (`as` targets left out). */
+function withItems(withStmt) {
+  const out = [];
+  const clause = namedChildrenOf(withStmt).find((c) => c.type === 'with_clause');
+  for (const item of namedChildrenOf(clause).filter((c) => c.type === 'with_item')) {
+    let v = item.childForFieldName('value');
+    if (v?.type === 'as_pattern') v = namedChildrenOf(v)[0];
+    if (v) out.push(normalise(v));
+  }
+  return out;
+}
+
+/** Context expressions of the with-blocks whose body holds `node`, outermost first, within its function. */
+function withContexts(node) {
+  const out = [];
+  let c = node;
+  for (let p = node.parent; p && !SCOPE_TYPES.has(p.type); c = p, p = p.parent) {
+    if (p.type === 'with_statement' && same(p.childForFieldName('body'), c)) out.unshift(...withItems(p));
+  }
+  return out;
+}
+
+// --- Function ---------------------------------------------------------------------
+
+function isGenerator(fn) {
+  const body = fn.childForFieldName('body');
+  if (!body) return false;
+  if (body.type === 'yield') return true;
+  return inScope(body, new Set(['yield'])).length > 0;
+}
+
+function buildFunctions(root, language, ctx) {
+  const out = [];
+  for (const fn of root.descendantsOfType([...FUNCTION_TYPES])) {
+    const body = fn.childForFieldName('body');
+    if (!body) continue;
+    const rec = recordHead('Function', language, fn);
+    const name = declaredName(fn);
+    const params = parameterNodes(fn).map(paramRecord).filter(Boolean);
+    const cls = nearestAncestor(fn, CLASS_TYPES);
+    Object.assign(rec, {
+      name,
+      qualifiedName: qualifiedName(fn, ctx),
+      isAsync: tokenChild(fn, 'async'),
+      isGenerator: isGenerator(fn),
+      accessor: accessorOf(fn),
+      decorators: decoratorsOf(fn),
+      params,
+      body: span(body),
+      enclosingClass: cls ? declaredName(cls) : null,
+      enclosingFunction: enclosingFunctionName(fn, ctx),
+    });
+    if (name === null) rec.unresolved.push('name');
+    if (params.some((p) => p.name === null)) rec.unresolved.push('params');
+    out.push(rec);
+  }
+  return out;
+}
+
+// --- Handler ------------------------------------------------------------------------
+
+function identifierUsed(node, name) {
+  if (!name) return false;
+  if (node.type === 'identifier' && node.text === name) return true;
+  for (let i = 0; i < node.namedChildCount; i++) if (identifierUsed(node.namedChild(i), name)) return true;
+  return false;
+}
+
+function simpleCalleeName(call) {
+  const fn = call.childForFieldName('function');
+  if (fn?.type === 'identifier') return fn.text;
+  if (fn?.type === 'attribute') return fn.childForFieldName('attribute')?.text ?? null;
+  return null;
+}
+
+/** Simple callee names of calls in `node`, not descending into nested functions. */
+function calleeNames(node) {
+  return inScope(node, new Set(['call'])).map(simpleCalleeName).filter(Boolean);
+}
+
+function statementKind(s) {
+  const t = s.type;
+  if (t === 'pass_statement') return 'pass';
+  if (t === 'expression_statement' && namedChildrenOf(s).length === 1 && namedChildrenOf(s)[0].type === 'ellipsis') return 'pass';
+  if (t === 'continue_statement') return 'continue';
+  if (t === 'break_statement') return 'break';
+  if (t === 'return_statement') {
+    const v = namedChildrenOf(s)[0];
+    if (!v || DEFAULT_VALUES.has(v.text.replace(/\s+/g, ''))) return 'return-default';
+  }
+  return 'other';
+}
+
+/** `import x`, `from x import y`, or a statement that only calls `__import__` / `importlib.import_module`. */
+function isImport(s) {
+  if (IMPORT_TYPES.has(s.type)) return true;
+  if (s.type !== 'expression_statement') return false;
+  let v = namedChildrenOf(s)[0];
+  if (v?.type === 'assignment') v = v.childForFieldName('right');
+  return v?.type === 'call' && DYNAMIC_IMPORTS.has(simpleCalleeName(v));
+}
+
+/** `HAS_X = True`: a flag set beside an optional import. */
+function isFlagAssign(s) {
+  const a = s.type === 'expression_statement' ? namedChildrenOf(s)[0] : null;
+  return a?.type === 'assignment' && a.childForFieldName('left')?.type === 'identifier' && LITERAL_TYPES.has(a.childForFieldName('right')?.type);
+}
+
+function protectedBodyInfo(tryNode) {
+  const body = tryNode?.childForFieldName('body');
+  if (!body) return { tryCalls: [], tryStatementCount: 0, tryImportsOnly: false, optionalImport: false, tryWith: [] };
+  const stmts = namedChildrenOf(body);
+  return {
+    tryCalls: calleeNames(body),
+    tryStatementCount: stmts.length,
+    tryImportsOnly: stmts.length > 0 && stmts.every(isImport),
+    optionalImport: stmts.some(isImport) && stmts.every((s) => isImport(s) || isFlagAssign(s)),
+    tryWith: inScope(body, new Set(['with_statement'])).flatMap(withItems),
+  };
+}
+
+/** A comment next to the clause inside the try statement: between two except clauses, or before the first. */
+function commentBeside(clause) {
+  if (clause.parent?.type !== 'try_statement') return false;
+  return clause.previousSibling?.type === 'comment' || clause.nextSibling?.type === 'comment';
+}
+
+function inCleanup(node) {
+  for (let p = node.parent; p; p = p.parent) {
+    if (p.type === 'finally_clause') return true;
+    if (SCOPE_TYPES.has(p.type)) break;
+  }
+  const fn = nearestAncestor(node, new Set(['function_definition']));
+  return !!fn && CLEANUP_METHODS.has(fn.childForFieldName('name')?.text);
+}
+
+function caught(clause, block) {
+  let v = clause.childForFieldName('value') ?? namedChildrenOf(clause).find((n) => n.type !== 'block' && !same(n, block)) ?? null;
+  let alias = clause.childForFieldName('alias');
+  if (v?.type === 'as_pattern') {
+    alias = v.childForFieldName('alias');
+    v = namedChildrenOf(v)[0] ?? null;
+  }
+  if (alias?.type === 'as_pattern_target') alias = namedChildrenOf(alias)[0] ?? null;
+  const list = !v ? [] : v.type === 'tuple' || v.type === 'parenthesized_expression' ? namedChildrenOf(v) : [v];
+  return { types: list.map(normalise), hasAlias: !!alias, binding: alias?.type === 'identifier' ? alias.text : null };
+}
+
+function buildHandlers(root, language, ctx) {
+  const out = [];
+  for (const c of root.descendantsOfType(['except_clause', 'except_group_clause'])) {
+    const block = namedChildrenOf(c).find((n) => n.type === 'block') ?? null;
+    const { types, hasAlias, binding } = caught(c, block);
+    const rec = recordHead('Handler', language, c);
+    Object.assign(rec, {
+      caughtTypes: types,
+      bareCatchAll: types.length === 0,
+      exceptGroup: c.type === 'except_group_clause' || tokenChild(c, '*'),
+      valueErrorOnly: types.length > 0 && types.every((t) => VALUE_ERRORS.has(t.split('.').pop())),
+      binding,
+      optionalBinding: false, // Python has no binding-less catch idiom
+      statements: namedChildrenOf(block).map(statementKind),
+      hasComment: hasCommentWithin(c) || commentBeside(c),
+      bindingUsed: block ? identifierUsed(block, binding) : false,
+      ...protectedBodyInfo(c.parent),
+      withContexts: withContexts(c),
+      inCleanup: inCleanup(c),
+      enclosingFunction: enclosingFunctionName(c, ctx),
+    });
+    if (hasAlias && binding === null) rec.unresolved.push('binding');
+    out.push(rec);
+  }
+  return out;
+}
+
+// --- Call --------------------------------------------------------------------------
+
+function stringValue(n) {
+  if (n?.type !== 'string' || n.descendantsOfType('interpolation').length) return null;
+  return namedChildrenOf(n).filter((c) => c.type === 'string_content').map((c) => c.text).join('');
+}
+
+/** Name parts of a callee or receiver expression (`a.b().c` → ['a', 'b()', 'c']), or null. */
+function nameParts(n) {
+  switch (n?.type) {
+    case 'identifier':
+      return [n.text];
+    case 'attribute': {
+      const obj = nameParts(n.childForFieldName('object'));
+      const attr = n.childForFieldName('attribute');
+      return obj && attr ? [...obj, attr.text] : null;
+    }
+    case 'subscript': {
+      const obj = nameParts(n.childForFieldName('value'));
+      const key = stringValue(n.childForFieldName('subscript'));
+      return obj && key != null ? [...obj, key] : null;
+    }
+    case 'call': {
+      const parts = nameParts(n.childForFieldName('function'));
+      return parts ? [...parts.slice(0, -1), `${parts[parts.length - 1]}()`] : null;
+    }
+    default:
+      return null;
+  }
+}
+
+function argumentRecord(a) {
+  switch (a.type) {
+    case 'keyword_argument': {
+      const value = a.childForFieldName('value');
+      return { ...(value ? argumentRecord(value) : { kind: 'expression' }), keyword: a.childForFieldName('name')?.text ?? null };
+    }
+    case 'identifier':
+      return { kind: 'identifier', name: a.text };
+    case 'string':
+    case 'concatenated_string':
+      return a.descendantsOfType('interpolation').length ? { kind: 'template' } : { kind: 'literal' };
+    case 'lambda':
+      return { kind: 'function' };
+    case 'dictionary':
+      return { kind: 'object' };
+    case 'list':
+    case 'tuple':
+    case 'set':
+      return { kind: 'array' };
+    case 'list_splat':
+    case 'dictionary_splat': {
+      const inner = namedChildrenOf(a)[0];
+      return inner?.type === 'identifier' ? { kind: 'spread', name: inner.text } : { kind: 'spread' };
+    }
+    case 'attribute': {
+      const parts = nameParts(a);
+      return parts ? { kind: 'member', name: parts.join('.') } : { kind: 'member' };
+    }
+    case 'call':
+      return { kind: 'call' };
+    case 'await':
+      return { kind: 'await' };
+    default:
+      return LITERAL_TYPES.has(a.type) ? { kind: 'literal' } : { kind: 'expression' };
+  }
+}
+
+function callArguments(call) {
+  const args = call.childForFieldName('arguments');
+  if (!args) return [];
+  if (args.type !== 'argument_list') return [argumentRecord(args)]; // `f(x for x in xs)`
+  return namedChildrenOf(args).map(argumentRecord);
+}
+
+/** Where the call's value goes, looking through parentheses and `await`. */
+function callPosition(call) {
+  let c = call;
+  let awaited = false;
+  let p = c.parent;
+  while (p && (p.type === 'parenthesized_expression' || p.type === 'await')) {
+    if (p.type === 'await') awaited = true;
+    c = p;
+    p = p.parent;
+  }
+  let position = 'used';
+  if (!p) position = 'used';
+  else if (p.type === 'expression_statement') position = 'statement';
+  else if (p.type === 'return_statement') position = 'returned';
+  else if (p.type === 'lambda' && same(p.childForFieldName('body'), c)) position = 'returned';
+  else if ((p.type === 'assignment' || p.type === 'augmented_assignment') && same(p.childForFieldName('right'), c)) position = 'assigned';
+  else if (p.type === 'named_expression' && same(p.childForFieldName('value'), c)) position = 'assigned';
+  else if (p.type === 'argument_list' || (p.type === 'keyword_argument' && same(p.childForFieldName('value'), c))) position = 'argument';
+  else if (p.type === 'attribute' && same(p.childForFieldName('object'), c)) position = 'receiver';
+  else if (p.type === 'subscript' && same(p.childForFieldName('value'), c)) position = 'receiver';
+  else if (p.type === 'with_item' && same(p.childForFieldName('value'), c)) position = 'context';
+  else if (p.type === 'as_pattern' && p.parent?.type === 'with_item' && same(namedChildrenOf(p)[0], c)) position = 'context';
+  return { position, awaited };
+}
+
+function buildCalls(root, language, ctx) {
+  const out = [];
+  const imp = imports(ctx);
+  for (const call of root.descendantsOfType('call')) {
+    const target = call.childForFieldName('function');
+    const parts = nameParts(target);
+    let calleeName = parts ? parts[parts.length - 1] : null;
+    let receiver = parts ? parts.slice(0, -1) : null;
+    if (!parts && target?.type === 'attribute') {
+      calleeName = target.childForFieldName('attribute')?.text ?? null;
+      receiver = null;
+    } else if (!parts && target?.type === 'subscript') {
+      receiver = nameParts(target.childForFieldName('value'));
+    }
+    const rec = recordHead('Call', language, call);
+    const { position, awaited } = callPosition(call);
+    let resolution = parts ? 'name' : 'unresolved';
+    let module = null;
+    let importedName = null;
+    const bound = parts && imp.get(parts[0]);
+    if (bound && !shadowed(parts[0], call, ctx)) {
+      resolution = 'resolved';
+      module = bound.module;
+      importedName = [bound.imported, ...parts.slice(1)].join('.');
+    }
+    Object.assign(rec, {
+      callee: parts ? parts.join('.') : null,
+      calleeName,
+      receiver,
+      optional: false, // Python has no optional chaining
+      isNew: false, // constructors are plain calls in Python
+      args: callArguments(call),
+      position,
+      discarded: position === 'statement',
+      awaited,
+      resolution,
+      module,
+      importedName,
+      withContexts: withContexts(call),
+      enclosingFunction: enclosingFunctionName(call, ctx),
+    });
+    if (!parts) rec.unresolved.push('callee');
+    if (calleeName === null) rec.unresolved.push('calleeName');
+    if (receiver === null) rec.unresolved.push('receiver');
+    out.push(rec);
+  }
+  return out;
+}
+
+// --- Loop ----------------------------------------------------------------------------
+
+const singleName = (n) => (n?.type === 'identifier' ? n.text : null);
+
+function loopRecord(language, node, ctx, fields) {
+  const rec = recordHead('Loop', language, node);
+  Object.assign(rec, { iterable: null, variable: null, condition: null, awaitEach: false, comprehension: null, ...fields, enclosingFunction: enclosingFunctionName(node, ctx) });
+  return rec;
+}
+
+function buildLoops(root, language, ctx) {
+  const out = [];
+  for (const n of root.descendantsOfType(['for_statement', 'while_statement', ...COMPREHENSIONS.keys()])) {
+    const body = n.childForFieldName('body');
+    if (n.type === 'for_statement') {
+      const variable = singleName(n.childForFieldName('left'));
+      const rec = loopRecord(language, n, ctx, {
+        loopKind: 'for',
+        iterable: normalise(n.childForFieldName('right')),
+        variable,
+        awaitEach: tokenChild(n, 'async'),
+        body: body ? span(body) : null,
+      });
+      if (variable === null) rec.unresolved.push('variable');
+      out.push(rec);
+    } else if (n.type === 'while_statement') {
+      out.push(loopRecord(language, n, ctx, {
+        loopKind: 'while',
+        condition: normalise(n.childForFieldName('condition')),
+        body: body ? span(body) : null,
+      }));
+    } else {
+      for (const clause of namedChildrenOf(n).filter((c) => c.type === 'for_in_clause')) {
+        const variable = singleName(clause.childForFieldName('left'));
+        const rec = loopRecord(language, n, ctx, {
+          loopKind: 'comprehension',
+          comprehension: COMPREHENSIONS.get(n.type),
+          iterable: normalise(clause.childForFieldName('right')),
+          variable,
+          awaitEach: tokenChild(clause, 'async'),
+          body: body ? span(body) : null,
+        });
+        if (variable === null) rec.unresolved.push('variable');
+        out.push(rec);
+      }
+    }
+  }
+  return out;
+}
+
+// --- Branch ---------------------------------------------------------------------------
+
+function isImpure(n) {
+  if (IMPURE.has(n.type)) return true;
+  if (SCOPE_TYPES.has(n.type)) return false;
+  for (let i = 0; i < n.namedChildCount; i++) if (isImpure(n.namedChild(i))) return true;
+  return false;
+}
+
+const chainEntry = (cond, at = cond) => ({ condition: normalise(cond), pure: !isImpure(cond), startLine: at.startPosition.row + 1, endLine: at.endPosition.row + 1 });
+
+/** `case _:` or a bare capture `case x:` matches anything. */
+function irrefutable(pattern) {
+  const inner = namedChildrenOf(pattern);
+  if (inner.length === 0) return pattern.text === '_';
+  return inner.length === 1 && inner[0].type === 'dotted_name' && namedChildrenOf(inner[0]).length === 1;
+}
+
+function buildBranches(root, language, ctx) {
+  const out = [];
+  for (const n of root.descendantsOfType(['if_statement', 'match_statement'])) {
+    const rec = recordHead('Branch', language, n);
+    if (n.type === 'if_statement') {
+      const chain = [chainEntry(n.childForFieldName('condition'))];
+      let elseNode = null;
+      for (const alt of fieldChildren(n, 'alternative')) {
+        if (alt.type === 'elif_clause') chain.push(chainEntry(alt.childForFieldName('condition'), alt));
+        else if (alt.type === 'else_clause') elseNode = alt.childForFieldName('body');
+      }
+      const then = n.childForFieldName('consequence');
+      Object.assign(rec, { branchKind: 'if', condition: chain[0].condition, chain, then: then ? span(then) : null, else: elseNode ? span(elseNode) : null, hasDefault: !!elseNode });
+    } else {
+      const subjects = fieldChildren(n, 'subject');
+      const chain = [];
+      let hasDefault = false;
+      for (const c of namedChildrenOf(n.childForFieldName('body')).filter((x) => x.type === 'case_clause')) {
+        const patterns = namedChildrenOf(c).filter((x) => x.type === 'case_pattern');
+        const guardClause = c.childForFieldName('guard');
+        const guard = guardClause ? namedChildrenOf(guardClause)[0] : null;
+        if (!guard && patterns.length === 1 && irrefutable(patterns[0])) {
+          hasDefault = true;
+          continue;
+        }
+        const pattern = patterns.map(normalise).join(',');
+        chain.push({
+          condition: guard ? `${pattern} if ${normalise(guard)}` : pattern,
+          pure: guard ? !isImpure(guard) : true,
+          startLine: c.startPosition.row + 1,
+          endLine: (c.childForFieldName('consequence') ?? c).startPosition.row + 1,
+        });
+      }
+      Object.assign(rec, { branchKind: 'match', condition: subjects.map(normalise).join(','), chain, then: null, else: null, hasDefault });
+      if (subjects.some(isImpure)) rec.unresolved.push('condition');
+    }
+    if (rec.chain.some((c) => !c.pure) && !rec.unresolved.includes('condition')) rec.unresolved.push('condition');
+    rec.enclosingFunction = enclosingFunctionName(n, ctx);
+    out.push(rec);
+  }
+  return out;
+}
+
+// --- Assign and Compare -------------------------------------------------------------------
+
+function buildAssigns(root, language, ctx) {
+  const out = [];
+  for (const n of root.descendantsOfType(['assignment', 'augmented_assignment', 'named_expression'])) {
+    let leftNode;
+    let rightNode;
+    let operator = '=';
+    let declaration = null;
+    if (n.type === 'named_expression') {
+      leftNode = n.childForFieldName('name');
+      rightNode = n.childForFieldName('value');
+      operator = ':=';
+    } else {
+      leftNode = n.childForFieldName('left');
+      rightNode = n.childForFieldName('right');
+      if (!rightNode) continue; // `x: int` assigns nothing
+      while (rightNode.type === 'assignment' && rightNode.childForFieldName('right')) rightNode = rightNode.childForFieldName('right'); // a = b = c
+      if (n.type === 'augmented_assignment') operator = n.childForFieldName('operator')?.text ?? null;
+      else if (n.childForFieldName('type')) declaration = 'annotated';
+    }
+    const pattern = !leftNode || PATTERN_TYPES.has(leftNode.type);
+    const fn = nearestAncestor(n, FUNCTION_TYPES);
+    const rec = recordHead('Assign', language, n);
+    Object.assign(rec, {
+      operator,
+      declaration,
+      left: pattern ? null : normalise(leftNode),
+      right: normalise(rightNode),
+      inSetter: accessorOf(fn) === 'set',
+      enclosingFunction: fn ? qualifiedName(fn, ctx) : null,
+    });
+    if (pattern || isImpure(leftNode)) rec.unresolved.push('left');
+    if (rightNode && isImpure(rightNode)) rec.unresolved.push('right');
+    out.push(rec);
+  }
+  return out;
+}
+
+function buildCompares(root, language, ctx) {
+  const out = [];
+  for (const n of root.descendantsOfType('comparison_operator')) {
+    const operands = [];
+    const operators = [];
+    for (let i = 0; i < n.childCount; i++) {
+      const c = n.child(i);
+      if (n.fieldNameForChild(i) === 'operators') operators.push(c.type);
+      else if (c.isNamed && c.type !== 'comment') operands.push(c);
+    }
+    // `a < b <= c` is two comparisons: (a < b) and (b <= c).
+    for (let i = 0; i < operators.length && i + 1 < operands.length; i++) {
+      const operator = operators[i];
+      if (!COMPARE_OPERATORS.has(operator)) continue; // membership (`in`, `not in`) is not a comparison of values
+      const left = operands[i];
+      const right = operands[i + 1];
+      const rec = {
+        kind: 'Compare',
+        language,
+        startLine: left.startPosition.row + 1,
+        endLine: right.endPosition.row + 1,
+        start: left.startIndex,
+        end: right.endIndex,
+        unresolved: [],
+        operator,
+        left: normalise(left),
+        right: normalise(right),
+        enclosingFunction: enclosingFunctionName(n, ctx),
+      };
+      if (isImpure(left)) rec.unresolved.push('left');
+      if (isImpure(right)) rec.unresolved.push('right');
+      out.push(rec);
+    }
+  }
+  return out;
+}
+
+/**
+ * The Python builders, one per concept kind. Kept as a plain mutable object
+ * so `concepts()` looks each builder up when asked (and tests can observe that
+ * only the requested kind is built).
+ */
+export const python = {
+  languages: Object.freeze(['python']),
+  createContext,
+  Function: buildFunctions,
+  Handler: buildHandlers,
+  Call: buildCalls,
+  Loop: buildLoops,
+  Branch: buildBranches,
+  Assign: buildAssigns,
+  Compare: buildCompares,
+};
