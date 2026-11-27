@@ -1,14 +1,24 @@
 // Language-neutral concept interface for anti-pattern rules (epic 41 §3.2).
 //
-//   concepts(tree, language, kind) → frozen array of records, or null
+//   concepts(tree, language, kind, options?) → frozen array of records, or null
 //
 // `tree` is the tree-sitter tree Extract files already parsed (nothing is
 // parsed twice); `language` is the raw_blob.language id; `kind` is one of
 // CONCEPT_KINDS. A language with no adapter returns null, so a rule can tell
 // "not checked" from "nothing found".
 //
-// Records are built lazily: only the kind asked for is built, once per tree,
-// and cached until the tree is garbage-collected. They hold names, kinds,
+// `options` carries what the caller knows beyond this one file. Adapters
+// ignore options they don't use. Known options:
+//
+//   resolveModel(specifier, nesting) → repo path | null       (Ruby, XLAP-004)
+//             The caller's epic 31 answer for a constant reference (as
+//             written, with its lexical nesting, innermost first): the file
+//             it resolves to when that file is an ActiveRecord model, else
+//             null. Calls on such a constant are `resolved`.
+//
+// Records are built lazily: only the kind asked for is built, once per tree
+// and options object (pass the same object to reuse them), and cached until
+// the tree is garbage-collected. They hold names, kinds,
 // spans and normalised expressions only, never other source text, so they
 // may be kept after the tree is deleted.
 //
@@ -43,10 +53,11 @@
 import { deepFreeze } from './common.js';
 import { jsFamily } from './jsFamily.js';
 import { python } from './python.js';
+import { ruby } from './ruby.js';
 
 export const CONCEPT_KINDS = Object.freeze(['Function', 'Handler', 'Call', 'Loop', 'Branch', 'Assign', 'Compare']);
 
-const FAMILIES = [jsFamily, python];
+const FAMILIES = [jsFamily, python, ruby];
 
 function adapterFor(language) {
   return FAMILIES.find((f) => f.languages.includes(language)) ?? null;
@@ -57,17 +68,23 @@ export function conceptLanguages() {
   return FAMILIES.flatMap((f) => f.languages);
 }
 
-/** tree → { contexts: Map<language, ctx>, records: Map<key, records> } */
+/** tree → options (or NO_OPTIONS) → { contexts: Map<language, ctx>, records: Map<key, records> } */
 const cache = new WeakMap();
+const NO_OPTIONS = Object.freeze({});
 
-export function concepts(tree, language, kind) {
+export function concepts(tree, language, kind, options = NO_OPTIONS) {
   if (!CONCEPT_KINDS.includes(kind)) throw new TypeError(`Unknown concept kind: ${kind}`);
   const adapter = adapterFor(language);
   if (!adapter) return null;
-  let entry = cache.get(tree);
+  let perOptions = cache.get(tree);
+  if (!perOptions) {
+    perOptions = new WeakMap();
+    cache.set(tree, perOptions);
+  }
+  let entry = perOptions.get(options);
   if (!entry) {
     entry = { contexts: new Map(), records: new Map() };
-    cache.set(tree, entry);
+    perOptions.set(options, entry);
   }
   const key = `${language}\u0000${kind}`;
   let records = entry.records.get(key);
@@ -75,7 +92,7 @@ export function concepts(tree, language, kind) {
     const root = tree.rootNode;
     let ctx = entry.contexts.get(language);
     if (!ctx) {
-      ctx = adapter.createContext(root);
+      ctx = adapter.createContext(root, options);
       entry.contexts.set(language, ctx);
     }
     records = deepFreeze(adapter[kind](root, language, ctx));
