@@ -1,13 +1,13 @@
 {
   "$schema": "../model.schema.json",
   "family": "ruby",
-  "version": 1,
+  "version": 2,
   "languages": ["ruby"],
   "ormQueries": [],
   "asyncApis": [],
   "blockingCalls": [],
-  "collectionMutators": [],
-  "copyIdioms": [],
+  "collectionMutators": ["delete", "delete_at", "delete_if", "reject!", "select!", "keep_if", "filter!", "slice!", "shift", "unshift", "pop", "push", "append", "prepend", "insert", "concat", "clear"],
+  "copyIdioms": ["*.dup", "*.to_a", "*.clone", "*.keys", "*.values"],
   "intentSignals": {
     "comments": [],
     "intentNames": [],

@@ -96,7 +96,7 @@
       ]
     },
     "fieldPredicate": {
-      "description": "A test on one field of the record (a dotted path; the first part must be a field of the concept). `eq`/`ne`: equal to `value`. `in`/`notIn`: one of the `value` list. `matches`: the text matches the `value` regular expression. `exists`/`missing`: the field has a non-null value or not. `inModel`/`notInModel`: the value (or any item of a list) matches an entry of the library model list named by `model` (`*` is a wildcard in model entries). `eqField`/`neField`: equal to the field named by `other`.",
+      "description": "A test on one field of the record (a dotted path; the first part must be a field of the concept). `eq`/`ne`: equal to `value`. `in`/`notIn`: one of the `value` list. `matches`: the text matches the `value` regular expression. `exists`/`missing`: the field has a non-null value or not. `inModel`/`notInModel`: the value (or any item of a list) matches an entry of the library model list named by `model` (`*` is a wildcard in model entries). `eqField`/`neField`: equal to the field named by `other` (of the inner record when `otherIn` is `inner`).",
       "type": "object",
       "additionalProperties": false,
       "required": ["field", "op"],
@@ -112,6 +112,11 @@
         "key": {
           "description": "For hasDuplicate only. `hasDuplicate`: the field is a list holding two equal items, compared by this field of each item (a dotted path), or as whole items without it. A missing key value can't be compared, so with no duplicate among the rest the answer is unknown.",
           "$ref": "#/$defs/fieldPath"
+        },
+        "otherIn": {
+          "description": "For eqField / neField inside a `within`'s `where` only: `inner` reads `other` from the record the `within` was asked about (the contained record), not from the enclosing one. Lets a rule compare, for example, a Loop's iterable with the receiver of a Call in its body.",
+          "type": "string",
+          "enum": ["inner"]
         }
       }
     },

@@ -17,7 +17,9 @@
 // excuse that is true *or unknown* silences the rule. Uncertainty means
 // silence (§3.1). `hasDuplicate` asks whether a list field holds two equal
 // items, compared by `key` when given (XLAP-015: a Branch chain repeating a
-// condition).
+// condition). Inside a `within`, an eqField / neField predicate with
+// `otherIn: "inner"` reads `other` from the contained record (XLAP-014: a
+// Loop's iterable against the receiver of a Call in its body).
 //
 // Pipeline-free and synchronous: the worker, the tests and scripts share it.
 import fs from 'node:fs';
@@ -142,16 +144,28 @@ export function ruleConcepts(rule) {
   return [rule.concept, ...(rule.alsoConcepts ?? [])];
 }
 
-function checkPredicates(list, kind, at, errors) {
-  list.forEach((p, i) => checkPredicate(p, kind, `${at}[${i}]`, errors));
+/**
+ * `kind` is the concept the predicates test; `innerKind` is the concept of
+ * the record the nearest enclosing `within` was asked about (null outside a
+ * `within`), which `otherIn: "inner"` reads from.
+ */
+function checkPredicates(list, kind, at, errors, innerKind = null) {
+  list.forEach((p, i) => checkPredicate(p, kind, `${at}[${i}]`, errors, innerKind));
 }
 
-function checkPredicate(p, kind, at, errors) {
-  if (p.all) return checkPredicates(p.all, kind, `${at}.all`, errors);
-  if (p.any) return checkPredicates(p.any, kind, `${at}.any`, errors);
-  if (p.not) return checkPredicate(p.not, kind, `${at}.not`, errors);
-  if (p.within) return checkPredicates(p.where ?? [], p.within, `${at}.where`, errors);
+function checkPredicate(p, kind, at, errors, innerKind = null) {
+  if (p.all) return checkPredicates(p.all, kind, `${at}.all`, errors, innerKind);
+  if (p.any) return checkPredicates(p.any, kind, `${at}.any`, errors, innerKind);
+  if (p.not) return checkPredicate(p.not, kind, `${at}.not`, errors, innerKind);
+  if (p.within) return checkPredicates(p.where ?? [], p.within, `${at}.where`, errors, kind);
   checkField(kind, p.field, at, errors);
+  if ('otherIn' in p) {
+    if (p.op !== 'eqField' && p.op !== 'neField') errors.push(`${at}: otherIn is only for eqField / neField`);
+    else if (innerKind === null) errors.push(`${at}: otherIn "inner" is only allowed inside a within`);
+    else if ('other' in p) checkField(innerKind, p.other, at, errors);
+    else errors.push(`${at}: op "${p.op}" needs an other field`);
+    return;
+  }
   const has = (k) => k in p;
   switch (p.op) {
     case 'eq':
@@ -332,7 +346,8 @@ function compilePredicate(p) {
       if (typeof env.ctx?.enclosing !== 'function') return UNKNOWN;
       const outers = env.ctx.enclosing(rec, kind);
       if (!Array.isArray(outers)) return UNKNOWN;
-      const results = outers.map((o) => and(where.map((f) => f(o, env))));
+      const inner = { ...env, inner: rec };
+      const results = outers.map((o) => and(where.map((f) => f(o, inner))));
       return not(and(results.map(not)));
     };
   }
@@ -372,9 +387,12 @@ function compilePredicate(p) {
     case 'eqField':
     case 'neField': {
       const positive = op === 'eqField';
-      return (rec) => {
+      const fromInner = p.otherIn === 'inner';
+      return (rec, env) => {
         const a = getField(rec, field);
-        const b = getField(rec, p.other);
+        const otherRec = fromInner ? env?.inner : rec;
+        if (!otherRec) return UNKNOWN;
+        const b = getField(otherRec, p.other);
         if (!a.known || !b.known || a.value === undefined || b.value === undefined) return UNKNOWN;
         return positive === same(a.value, b.value);
       };

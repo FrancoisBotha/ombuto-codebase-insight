@@ -1,0 +1,15 @@
+{
+  "ambiguous.js": [],
+  "ambiguous.py": [],
+  "ambiguous.rb": [],
+  "negative.js": [],
+  "negative.py": [],
+  "negative.rb": [],
+  "positive.js": [6, 12, 18, 25, 31, 36],
+  "positive.py": [8, 13, 18, 22, 29, 34],
+  "positive.rb": [6, 11, 16, 21, 26],
+  "positive.ts": [5, 11],
+  "regression.js": [],
+  "regression.py": [],
+  "regression.rb": []
+}

@@ -1,13 +1,13 @@
 {
   "$schema": "../model.schema.json",
   "family": "python",
-  "version": 1,
+  "version": 2,
   "languages": ["python"],
   "ormQueries": [],
   "asyncApis": [],
   "blockingCalls": [],
-  "collectionMutators": [],
-  "copyIdioms": [],
+  "collectionMutators": ["append", "extend", "insert", "remove", "pop", "popitem", "clear", "add", "discard"],
+  "copyIdioms": ["list(*)", "*[:]", "*.copy()", "tuple(*)", "set(*)", "dict(*)", "sorted(*)", "copy.copy(*)", "copy.deepcopy(*)"],
   "intentSignals": {
     "comments": [],
     "intentNames": [],

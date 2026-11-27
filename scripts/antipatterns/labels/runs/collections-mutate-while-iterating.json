@@ -1,0 +1,83 @@
+{
+  "kind": "insight-antipattern-harness-run",
+  "version": 1,
+  "ticket": "XLAP-014",
+  "rule": "collections/mutate-while-iterating",
+  "harness": "scripts/antipatterns/label.mjs",
+  "ranAt": "2026-11-27T12:46:03.539Z",
+  "seed": "XLAP-014",
+  "perPair": 60,
+  "repos": [
+    {
+      "name": "ombuto-codebase-insight",
+      "head": "32b5b51f850f14e4d763b99049d42919673459a4",
+      "findings": {
+        "javascript": 0,
+        "typescript": 0,
+        "tsx": 0,
+        "python": 0,
+        "ruby": 0
+      }
+    },
+    {
+      "name": "librechat",
+      "head": "000349681e4d80b7c7d2fc4a1f6b68f775bc943d",
+      "findings": {
+        "javascript": 0,
+        "typescript": 0,
+        "tsx": 0,
+        "python": 0,
+        "ruby": 0
+      }
+    },
+    {
+      "name": "jefffinance",
+      "head": "788b35a80f3c31eb2eafa72c1e9d2d3e3247c89b",
+      "findings": {
+        "javascript": 0,
+        "typescript": 0,
+        "tsx": 0,
+        "python": 0,
+        "ruby": 0
+      }
+    },
+    {
+      "name": "jeff-seo",
+      "head": "0634ea362eb61910862a5f29ed540ebce12938f9",
+      "findings": {
+        "javascript": 0,
+        "typescript": 0,
+        "tsx": 0,
+        "python": 0,
+        "ruby": 0
+      }
+    },
+    {
+      "name": "oshili-doc",
+      "head": "d187d0633ca8a39eca14c672a06842a0dfb2e3cd",
+      "findings": {
+        "javascript": 0,
+        "typescript": 0,
+        "tsx": 0,
+        "python": 0,
+        "ruby": 0
+      }
+    },
+    {
+      "name": "ombuto-opportunity-solution-tree",
+      "head": "ce9da72d6a6d763e90059aa279bbb78d396c5cb6",
+      "findings": {
+        "javascript": 0,
+        "typescript": 0,
+        "tsx": 0,
+        "python": 0,
+        "ruby": 0
+      }
+    }
+  ],
+  "totalFindings": 0,
+  "sampled": [],
+  "labelled": 0,
+  "maturity": "audit",
+  "note": "Corpus run of the harness at the heads above (production paths only; inline- and repo-suppressed findings left out). Labels come in the graduation rounds (XLAP-018, XLAP-019); with fewer than 50 findings the rule stays audit (§3.5)."
+}

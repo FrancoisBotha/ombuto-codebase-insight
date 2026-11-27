@@ -1,6 +1,36 @@
 {
   "$schema": "../catalogue.schema.json",
   "theme": "collections",
-  "version": 1,
-  "rules": []
+  "version": 2,
+  "rules": [
+    {
+      "id": "collections/mutate-while-iterating",
+      "theme": "collections",
+      "category": "correctness",
+      "severity": "warning",
+      "concept": "Call",
+      "textHint": "(?:\\.|\\[\\s*['\"])\\s*(?:splice|push|pop|shift|unshift|append|extend|insert|remove|clear|add|discard|delete|reject!|select!|keep_if|filter!|slice!|prepend|concat)",
+      "where": [
+        { "field": "calleeName", "op": "inModel", "model": "collectionMutators" },
+        { "field": "receiver.0", "op": "matches", "value": "^[A-Za-z_$][A-Za-z0-9_$]*$" },
+        { "field": "receiver.0", "op": "notIn", "value": ["this", "self", "super"] },
+        { "field": "receiver.1", "op": "missing" },
+        {
+          "within": "Loop",
+          "where": [
+            { "field": "iterable", "op": "eqField", "other": "receiver.0", "otherIn": "inner" },
+            { "field": "iterable", "op": "notInModel", "model": "copyIdioms" }
+          ]
+        }
+      ],
+      "unless": [],
+      "needs": "name",
+      "message": "Changes the collection this loop is iterating over, so items are skipped, visited twice, or the loop throws (Python: RuntimeError, collection changed size).",
+      "fix": "Iterate over a copy ([...x], x.slice(), list(x), x[:], x.dup), collect the changes and apply them after the loop, or use a filter (filter, a comprehension, reject!).",
+      "replacesSmells": [],
+      "source": "original",
+      "licence": "original",
+      "notes": "XLAP-014. The loop iterable and the mutation receiver must be the same plain identifier (no this/self, member chains, subscripts, aliases or call results), and the call a modelled mutator (models/<family>.json collectionMutators). A copy (copyIdioms) is never a plain identifier, so it is silent twice over. Not modelled yet: statement and operator mutations (Python `del x[k]`, Ruby `x << y`, JS `delete x[k]`), JS Map/Set delete (well defined while iterating). Known unexcused cases to watch in labelling: a mutation followed by `break` / `return`, and a mutation inside a closure that runs after the loop."
+    }
+  ]
 }

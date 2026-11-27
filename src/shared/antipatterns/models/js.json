@@ -1,13 +1,13 @@
 {
   "$schema": "../model.schema.json",
   "family": "js",
-  "version": 1,
+  "version": 2,
   "languages": ["javascript", "typescript", "tsx"],
   "ormQueries": [],
   "asyncApis": [],
   "blockingCalls": [],
-  "collectionMutators": [],
-  "copyIdioms": [],
+  "collectionMutators": ["splice", "push", "pop", "shift", "unshift"],
+  "copyIdioms": ["[...*]", "*.slice()", "Array.from(*)", "*.concat()", "structuredClone(*)", "Object.keys(*)", "Object.values(*)", "Object.entries(*)"],
   "intentSignals": {
     "comments": [],
     "intentNames": [],
