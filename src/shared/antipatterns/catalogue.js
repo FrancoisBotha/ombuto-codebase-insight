@@ -15,7 +15,9 @@
 // unknown (the field is in the record's `unresolved`, absent, or the record's
 // language has no model). `where` needs every predicate true; an `unless`
 // excuse that is true *or unknown* silences the rule. Uncertainty means
-// silence (§3.1).
+// silence (§3.1). `hasDuplicate` asks whether a list field holds two equal
+// items, compared by `key` when given (XLAP-015: a Branch chain repeating a
+// condition).
 //
 // Pipeline-free and synchronous: the worker, the tests and scripts share it.
 import fs from 'node:fs';
@@ -175,6 +177,7 @@ function checkPredicate(p, kind, at, errors) {
     default:
       break;
   }
+  if (has('key') && p.op !== 'hasDuplicate') errors.push(`${at}: key is only for hasDuplicate`);
   if (has('model') && p.op !== 'inModel' && p.op !== 'notInModel') errors.push(`${at}: model is only for inModel / notInModel`);
   if (has('other') && p.op !== 'eqField' && p.op !== 'neField') errors.push(`${at}: other is only for eqField / neField`);
 }
@@ -365,6 +368,28 @@ function compilePredicate(p) {
         const b = getField(rec, p.other);
         if (!a.known || !b.known || a.value === undefined || b.value === undefined) return UNKNOWN;
         return positive === same(a.value, b.value);
+      };
+    }
+    case 'hasDuplicate': {
+      // True when two items (or their `key` values) are equal. A missing key
+      // value can't be compared: with no duplicate among the rest, unknown.
+      const key = p.key ?? null;
+      return (rec) => {
+        const f = getField(rec, field);
+        if (!f.known || !Array.isArray(f.value)) return UNKNOWN;
+        const seen = new Set();
+        let missing = false;
+        for (const item of f.value) {
+          const v = key === null ? item : getField(item ?? {}, key).value;
+          if (v === undefined || v === null) {
+            missing = true;
+            continue;
+          }
+          const k = typeof v === 'object' ? `o${canonical(v)}` : `${typeof v}:${String(v)}`;
+          if (seen.has(k)) return true;
+          seen.add(k);
+        }
+        return missing ? UNKNOWN : false;
       };
     }
     default:

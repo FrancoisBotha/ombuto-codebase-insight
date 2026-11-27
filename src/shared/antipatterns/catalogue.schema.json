@@ -97,11 +97,15 @@
         "field": { "$ref": "#/$defs/fieldPath" },
         "op": {
           "type": "string",
-          "enum": ["eq", "ne", "in", "notIn", "matches", "exists", "missing", "inModel", "notInModel", "eqField", "neField"]
+          "enum": ["eq", "ne", "in", "notIn", "matches", "exists", "missing", "inModel", "notInModel", "eqField", "neField", "hasDuplicate"]
         },
         "value": { "description": "For eq, ne, in, notIn and matches." },
         "model": { "$ref": "#/$defs/modelRef" },
-        "other": { "$ref": "#/$defs/fieldPath" }
+        "other": { "$ref": "#/$defs/fieldPath" },
+        "key": {
+          "description": "For hasDuplicate only. `hasDuplicate`: the field is a list holding two equal items, compared by this field of each item (a dotted path), or as whole items without it. A missing key value can't be compared, so with no duplicate among the rest the answer is unknown.",
+          "$ref": "#/$defs/fieldPath"
+        }
       }
     },
     "fieldPath": {

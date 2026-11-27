@@ -1,6 +1,28 @@
 {
   "$schema": "../catalogue.schema.json",
   "theme": "logic",
-  "version": 1,
-  "rules": []
+  "version": 2,
+  "rules": [
+    {
+      "id": "logic/duplicate-condition",
+      "theme": "logic",
+      "category": "correctness",
+      "severity": "warning",
+      "concept": "Branch",
+      "textHint": "\\b(?:elif|elsif|else)\\b",
+      "where": [
+        { "field": "branchKind", "op": "eq", "value": "if" },
+        { "field": "condition", "op": "exists" },
+        { "field": "chain", "op": "hasDuplicate", "key": "condition" }
+      ],
+      "unless": [],
+      "needs": "name",
+      "message": "Repeats an earlier condition in the same if / else-if chain, so the later branch can never run.",
+      "fix": "Change the repeated condition to the one that was meant, or merge the two branches and remove the unreachable one.",
+      "replacesSmells": [],
+      "source": "original",
+      "licence": "original",
+      "notes": "XLAP-015. Fires on an if / else-if (JS family), if / elif (Python) or if / elsif (Ruby) chain in which two conditions normalise to the same text (comments, whitespace, quote style and outer parentheses ignored). The adapters mark a chain's `condition` unresolved when any condition in it is impure (a call, await, yield, assignment, update or walrus; in Ruby any method call except argument-less, block-less readers such as `x.empty?`), so `condition exists` keeps the rule silent then: a call between the two may change the answer. switch / case-when / match are not chains here. Not modelled: JS getters and Python properties, which look like plain member reads. Harness run (2026-11-27): the labelling harness (XLAP-010, scripts/antipatterns/label.mjs) does not exist yet, so the rule was run headless through matchBlob over this repository's src/ and scripts/ (605 JS/TS/Python/Ruby files): 0 findings, nothing to label; the same run finds all 12 positive-fixture findings. Re-run through the harness when XLAP-010 lands. Maturity stays audit."
+    }
+  ]
 }
