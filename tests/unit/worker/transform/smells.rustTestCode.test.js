@@ -24,6 +24,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { detectSmells } from '../../../../src/worker/transform/smells.js';
 import { mapTestsToSources } from '../../../../src/worker/transform/testMapping.js';
 import { isTestPath } from '../../../../src/worker/transform/fileMetrics.js';
+import { rustTestRegions } from '../../../../src/worker/transform/rustTestRegions.js';
 import { SUBSCORE_PROVIDERS } from '../../../../src/worker/report/providers.js';
 import { openInsightDb } from '../../../../src/shared/db/insightDb.js';
 
@@ -73,10 +74,11 @@ describe('smells skip test code (TSAFE-003)', () => {
 
 describe('inline tests count as tests (TSAFE-004)', () => {
   const hasTest = (rel) =>
-    mapTestsToSources({ files: [{ path: rel, language: 'rust', isGenerated: false, content: read(rel) }] }).get(rel);
+    mapTestsToSources({
+      files: [{ path: rel, language: 'rust', isGenerated: false, inlineTestRegions: rustTestRegions(read(rel)) }],
+    }).get(rel);
 
-  // Today: 0, only separate test files map to a source.
-  it.fails('TSAFE-004: marks a Rust file with a #[cfg(test)] module as tested', () => {
+  it('TSAFE-004: marks a Rust file with a #[cfg(test)] module as tested', () => {
     expect(hasTest('src/port.rs')).toBe(1);
   });
 

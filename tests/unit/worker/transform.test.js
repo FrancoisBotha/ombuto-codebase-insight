@@ -405,6 +405,18 @@ describe('transform stage · todo_count, has_test', () => {
     expect(fileRow('README.md').has_test).toBeNull();
   });
 
+  it('has_test: 1 for a Rust file with an inline #[cfg(test)] module, read from its content (TSAFE-004)', () => {
+    const rust = [
+      { path: 'src/port.rs', language: 'rust', content: 'pub fn p() {}\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn t() {}\n}\n' },
+      { path: 'src/real.rs', language: 'rust', content: '#[cfg(not(test))]\nmod real {\n    fn f() {}\n}\n' },
+    ];
+    seedCommit(db, { commitSha: COMMIT_B, files: rust, runStatus: null });
+    db.transaction(() => runTransform({ db, commitSha: COMMIT_B }))();
+    const row = (p) => db.prepare('SELECT has_test FROM metric_file WHERE commit_sha = ? AND path = ?').get(COMMIT_B, p);
+    expect(row('src/port.rs').has_test).toBe(1);
+    expect(row('src/real.rs').has_test).toBe(0);
+  });
+
   it('keeps the counts NULL for files that were not parsed (not analysed)', () => {
     run();
     expect(fileRow('src/broken.js')).toMatchObject({ todo_count: null });

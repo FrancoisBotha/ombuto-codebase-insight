@@ -38,7 +38,17 @@
 //        tests/unit/worker/a.test.js → src/worker/a.js rather than src/main/a.js).
 //     2. Import. Some test file imports it: a metric_import_edge from a test
 //        file to the source file (only imports that resolved to repo files).
+//     3. Inline tests (TSAFE-004, epic 40). A Rust source file holding at
+//        least one inline test module: a rustTestRegions range
+//        (./rustTestRegions.js: `#[cfg(test)]` / `#[cfg(all(..., test))]`
+//        modules with a body, never `not(test)`). The caller passes the
+//        ranges per file as `inlineTestRegions` (Transform step 5b computes
+//        them once per Rust file from its content); this holds whether or
+//        not a separate test file also maps to it. Other languages ignore
+//        the field.
 //   Otherwise it is 0. Generated or vendored test files never map.
+//   testReasons lists which rules hold per source file: 'naming', 'import',
+//   'inline' (the Tests tab's "why tested"; no column stores it).
 //
 //   Ruby (RUBY-007, epic 30 FR-182) needs no rules of its own: RSpec
 //   spec/**/x_spec.rb and Minitest test/**/x_test.rb / test_x.rb give the
@@ -277,20 +287,54 @@ export function testSourceLinks({ files, importEdges = [], railsAppRoots = [] })
   return [...links.values()].sort((a, b) => cmp(a.testPath, b.testPath) || cmp(a.sourcePath, b.sourcePath));
 }
 
+/** True for a Rust source file with at least one inline test region (rule 3). */
+function hasInlineTests(file) {
+  return file.language === 'rust' && Array.isArray(file.inlineTestRegions) && file.inlineTestRegions.length > 0;
+}
+
+/**
+ * Why each source file (isSourceFile) is tested, under the rules in this
+ * module's header: the rules that hold, in the order 'naming', 'import',
+ * 'inline' (empty when untested). Files that are not source files are
+ * absent.
+ *
+ * @param {{files: Array<{path: string, language: string|null, isGenerated?: boolean|number,
+ *                        inlineTestRegions?: Array<{startLine: number, endLine: number}>}>,
+ *          importEdges?: Array<{fromPath: string, toPath: string}>,
+ *          railsAppRoots?: string[]}} input  inlineTestRegions: rustTestRegions of a Rust file's text
+ * @returns {Map<string, Array<'naming'|'import'|'inline'>>}
+ */
+export function testReasons({ files, importEdges = [], railsAppRoots = [] }) {
+  const flags = new Map(); // path -> { naming, import, inline }
+  for (const f of files) {
+    if (isSourceFile(f)) flags.set(f.path, { naming: false, import: false, inline: hasInlineTests(f) });
+  }
+  for (const l of testSourceLinks({ files, importEdges, railsAppRoots })) {
+    const s = flags.get(l.sourcePath);
+    if (l.byName) s.naming = true;
+    if (l.byImport) s.import = true;
+  }
+  const result = new Map();
+  for (const [p, s] of flags) result.set(p, ['naming', 'import', 'inline'].filter((r) => s[r]));
+  return result;
+}
+
 /**
  * has_test for every file: 1 or 0 for source files (isSourceFile), NULL for
  * every other file (test, non-code, generated or vendored). See the rules in
- * this module's header; 1 means some testSourceLinks link reaches the file.
+ * this module's header; 1 means some testSourceLinks link reaches the file
+ * or it is a Rust file with inline tests (testReasons is not empty).
  *
- * @param {{files: Array<{path: string, language: string|null, isGenerated?: boolean|number}>,
+ * @param {{files: Array<{path: string, language: string|null, isGenerated?: boolean|number,
+ *                        inlineTestRegions?: Array<{startLine: number, endLine: number}>}>,
  *          importEdges?: Array<{fromPath: string, toPath: string}>,
- *          railsAppRoots?: string[]}} input
+ *          railsAppRoots?: string[]}} input  inlineTestRegions: rustTestRegions of a Rust file's text
  * @returns {Map<string, 0|1|null>}
  */
 export function mapTestsToSources({ files, importEdges = [], railsAppRoots = [] }) {
+  const reasons = testReasons({ files, importEdges, railsAppRoots });
   const result = new Map();
-  for (const f of files) result.set(f.path, isSourceFile(f) ? 0 : null);
-  for (const l of testSourceLinks({ files, importEdges, railsAppRoots })) result.set(l.sourcePath, 1);
+  for (const f of files) result.set(f.path, reasons.has(f.path) ? (reasons.get(f.path).length > 0 ? 1 : 0) : null);
   return result;
 }
 

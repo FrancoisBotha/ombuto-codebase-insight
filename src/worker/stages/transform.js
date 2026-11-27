@@ -43,7 +43,8 @@
 //      src/worker/transform/railsAppRecord.js). With those edges it then fills
 //      metric_file.has_test: 1 when a test file maps to the source file by
 //      naming convention (Rails spec / test paths inside those app roots,
-//      RAILS-008) or imports it, 0 otherwise, NULL for test, non-code,
+//      RAILS-008) or imports it, or when a Rust source file holds an inline
+//      #[cfg(test)] module (rustTestRegions, TSAFE-004), 0 otherwise, NULL for test, non-code,
 //      generated and vendored files (src/worker/transform/testMapping.js,
 //      where the mapping rules are documented; CQUAL-005, FR-046);
 //   6. builds the module graph from those edges (src/worker/transform/modules.js):
@@ -202,6 +203,7 @@ import { computeModuleGraph } from '../transform/modules.js';
 import { loadCochange } from '../transform/cochange.js';
 import { detectSmells } from '../transform/smells.js';
 import { mapTestsToSources } from '../transform/testMapping.js';
+import { rustTestRegions } from '../transform/rustTestRegions.js';
 import { isGeneratedPath } from '../../shared/files/fileHeuristics.js';
 import { loadDuplicationAnalysis, persistDuplicationAnalysis } from '../transform/duplication.js';
 import { detectDeadCode } from '../transform/deadCode.js';
@@ -564,9 +566,15 @@ export function transformCommit(ctx) {
     readText: (p) => q.textAt.pluck().get(commitSha, p) ?? null,
   });
 
-  // 5b. metric_file.has_test from test naming conventions and test imports.
+  // 5b. metric_file.has_test from test naming conventions, test imports and
+  // Rust inline test modules (rustTestRegions, read once per Rust file).
   const hasTest = mapTestsToSources({
-    files: files.map((f) => ({ path: f.path, language: f.language, isGenerated: f.is_generated === 1 })),
+    files: files.map((f) => ({
+      path: f.path,
+      language: f.language,
+      isGenerated: f.is_generated === 1,
+      ...(f.language === 'rust' ? { inlineTestRegions: rustTestRegions(q.textAt.pluck().get(commitSha, f.path) ?? '') } : {}),
+    })),
     importEdges: edges,
     railsAppRoots: railsApps.map((a) => a.appRoot),
   });
