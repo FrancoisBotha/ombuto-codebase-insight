@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "rule": "performance/query-in-loop",
+  "ticket": "XLAP-011",
+  "date": "2026-11-28",
+  "command": "node scripts/antipatterns/label.mjs <librechat> <jefffinance> <ombuto-codebase-insight> --name librechat --name jefffinance --name ombuto-codebase-insight",
+  "corpus": [
+    { "repo": "librechat", "commit": "000349681e4d", "rawMatches": 2, "nonProduction": 2, "findings": { "javascript": 0, "typescript": 0, "tsx": 0 } },
+    { "repo": "jefffinance", "commit": "788b35a80f3c", "rawMatches": 0, "nonProduction": 0, "findings": { "python": 0 } },
+    { "repo": "ombuto-codebase-insight", "commit": "66fd46970c4b", "rawMatches": 10, "nonProduction": 10, "findings": { "javascript": 0, "typescript": 0, "python": 0, "ruby": 0 } }
+  ],
+  "sampled": 0,
+  "labelled": 0,
+  "maturity": { "javascript": "audit", "typescript": "audit", "tsx": "audit", "python": "audit", "ruby": "audit" },
+  "decision": "Stays audit: 0 findings to label (gate needs >= 50 across >= 3 repos). librechat's 2 raw matches are one-off migration scripts under config/, which no request entry point reaches; this repo's 10 are the rule's own test fixtures. No Rails or Django / SQLAlchemy app is in the corpus yet, and Ruby calls are resolved only when Extract files passes resolveModel; graduation (XLAP-018/019) needs those apps."
+}

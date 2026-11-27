@@ -10,6 +10,14 @@
 //                      NON_PRODUCTION_DIRS (any depth, any case) and the run's
 //                      excluded paths give no row (§3.1);
 //   unknown rule       a rule the catalogue no longer has gives no row;
+//   rule scope         a match in a file one of the rule's `silentPaths`
+//                      matches (jobs, migrations, seeds, …) gives no row; a
+//                      rule with `reachFrom` keeps a match only when a
+//                      production entry point of one of those kinds reaches
+//                      it (findingReach over those entry points alone), so
+//                      unreached code and code reached only from other kinds
+//                      (jobs, CLI commands) give no row. The row's reach still
+//                      counts every production entry point (XLAP-011);
 //   security overlap   a construct a security rule also reports (a
 //                      metric_security_finding at the same path, start and end
 //                      line) keeps only the security finding: no row here;
@@ -128,6 +136,20 @@ function repoSuppressionMatcher(rules) {
   return (ruleId, path) => matchers.get(ruleId)?.(String(path ?? '')) ?? false;
 }
 
+const silentPathCache = new WeakMap();
+
+/** True when one of the rule's `silentPaths` matches the path (case-insensitive). */
+function inSilentPath(rule, filePath) {
+  if (!Array.isArray(rule.silentPaths) || rule.silentPaths.length === 0) return false;
+  let res = silentPathCache.get(rule);
+  if (!res) {
+    res = rule.silentPaths.map((p) => new RegExp(p, 'iu'));
+    silentPathCache.set(rule, res);
+  }
+  const p = String(filePath).replace(/\\/g, '/');
+  return res.some((re) => re.test(p));
+}
+
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const byPosition = (a, b) => cmp(a.path, b.path) || a.startLine - b.startLine || a.endLine - b.endLine || (a.id ?? 0) - (b.id ?? 0);
 
@@ -148,7 +170,8 @@ function parseEvidence(text) {
  *                symbolId: number|null, qualifiedName: string|null, evidence: string, basis: 'resolved'|'name',
  *                anchor: string, suppressedInline: number|boolean, isGenerated?: number|boolean}>} input.matches
  *   raw_antipattern_match rows per commit path, with the enclosing raw_symbol's qualified name
- * @param {Map<string, {id: string, theme: string, category: string, severity: string, concept: string}>} input.rules
+ * @param {Map<string, {id: string, theme: string, category: string, severity: string, concept: string,
+ *                      reachFrom?: string[], silentPaths?: string[]}>} input.rules
  * @param {(ruleId: string, language: string) => 'audit'|'warning'|'default'} [input.maturityOf]
  * @param {(path: string) => boolean} [input.isExcludedPath]  the run's path exclusions
  * @param {Array<{path: string, startLine: number, endLine: number}>} [input.securityFindings]  the commit's metric_security_finding rows
@@ -163,7 +186,7 @@ function parseEvidence(text) {
  *            evidence: string, entryPointsReached: number, reach: string, symbolId: number|null,
  *            fingerprint: string, suppressed: 0|1, suppression: 'inline'|'repo'|'noise_budget'|null}>,
  *            stats: {matches: number, findings: number, nonProduction: number, unknownRule: number,
- *                    overlapSecurity: number, suppressed: number, suppressedInline: number, suppressedRepo: number,
+ *                    outOfScope: number, unreached: number, overlapSecurity: number, suppressed: number, suppressedInline: number, suppressedRepo: number,
  *                    suppressedNoiseBudget: number, noiseBudgetRules: string[], reached: number}}}
  */
 export function computeAntipatternFindings({
@@ -184,6 +207,8 @@ export function computeAntipatternFindings({
     findings: 0,
     nonProduction: 0,
     unknownRule: 0,
+    outOfScope: 0,
+    unreached: 0,
     overlapSecurity: 0,
     suppressed: 0,
     suppressedInline: 0,
@@ -207,6 +232,10 @@ export function computeAntipatternFindings({
       stats.unknownRule++;
       continue;
     }
+    if (inSilentPath(rule, m.path)) {
+      stats.outOfScope++;
+      continue;
+    }
     if (security.has(`${m.path}\u0000${m.startLine}\u0000${m.endLine}`)) {
       stats.overlapSecurity++;
       continue;
@@ -215,8 +244,25 @@ export function computeAntipatternFindings({
   }
 
   const reachOf = kept.length ? findingReach({ entries, entryFiles, callEdges, symbols }) : null;
+  // Reach from the entry-point kinds a rule requires, one walk per kind set.
+  const scopedReach = new Map();
+  const reachFromKinds = (kinds) => {
+    const key = [...kinds].sort().join('\u0000');
+    if (!scopedReach.has(key)) {
+      const only = new Set(kinds);
+      scopedReach.set(key, findingReach({ entries: entries.filter((e) => only.has(e.kind)), entryFiles, callEdges, symbols }));
+    }
+    return scopedReach.get(key);
+  };
+  const inScope = kept.filter(({ m, rule }) => {
+    if (!Array.isArray(rule.reachFrom) || rule.reachFrom.length === 0) return true;
+    if (reachFromKinds(rule.reachFrom)(m.path, m.symbolId ?? null).entryPointsReached > 0) return true;
+    stats.unreached++;
+    return false;
+  });
+
   const ordinals = new Map();
-  const findings = kept.map(({ m, rule }) => {
+  const findings = inScope.map(({ m, rule }) => {
     const qualifiedName = m.symbolId == null ? null : m.qualifiedName ?? null;
     const key = [m.ruleId, m.path, qualifiedName ?? '', m.anchor].join('\u0000');
     const ordinal = ordinals.get(key) ?? 0;

@@ -8,6 +8,7 @@
 // holding a copy of the code.
 
 const MAX_NORMALISED = 200;
+const SQL_IN_LIST = /\bIN\s*\(/;
 
 /** 32-bit FNV-1a of `s`, base 36. Stable across runs; not a security hash. */
 export function shortHash(s) {
@@ -91,9 +92,14 @@ function joinTokens(tokens) {
  * Normalised text of an expression node, or null for a missing node.
  *
  * @param {object} node tree-sitter node
- * @param {{ functionTypes: Set<string>, parenTypes: Set<string>, quoteTokens: Set<string> }} grammar
+ * @param {{ functionTypes: Set<string>, parenTypes: Set<string>, quoteTokens: Set<string>, opaqueFunctions?: boolean }} grammar
+ *   `opaqueFunctions`: nested function bodies become a bare `ƒ` instead of a
+ *   hash of their text (cheaper, for text that is only searched, never compared)
+ *   `stringTypes`: string literal node types to mask: each becomes `""`, or
+ *   `"IN(?)"` when it holds an SQL IN list (`… IN (`), so no literal text is kept
+ * @param {number} [max]  longer results collapse to a hash (default 200)
  */
-export function normalise(node, grammar) {
+export function normalise(node, grammar, max = MAX_NORMALISED) {
   if (!node) return null;
   let n = node;
   while (grammar.parenTypes.has(n.type)) {
@@ -102,13 +108,18 @@ export function normalise(node, grammar) {
     n = inner[0];
   }
   const s = joinTokens(collectTokens(n, grammar, []));
-  return s.length > MAX_NORMALISED ? `#${shortHash(s)}` : s;
+  return s.length > max ? `#${shortHash(s)}` : s;
 }
 
 function collectTokens(n, grammar, out) {
   if (n.type === 'comment') return out;
   if (grammar.functionTypes.has(n.type)) {
-    out.push(`ƒ${shortHash(joinTokens(collectTokens(n, { ...grammar, functionTypes: new Set() }, [])))}`);
+    if (grammar.opaqueFunctions) out.push('ƒ');
+    else out.push(`ƒ${shortHash(joinTokens(collectTokens(n, { ...grammar, functionTypes: new Set() }, [])))}`);
+    return out;
+  }
+  if (grammar.stringTypes?.has(n.type)) {
+    out.push(SQL_IN_LIST.test(n.text) ? '"IN(?)"' : '""');
     return out;
   }
   if (n.childCount === 0) {

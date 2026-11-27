@@ -73,6 +73,19 @@
           "type": "string",
           "enum": ["resolved", "name"]
         },
+        "reachFrom": {
+          "description": "Entry-point kinds (metric_entry_point.kind, epic 27) the finding must be reached from. Transform keeps a match only when at least one production entry point of these kinds reaches its enclosing function (by call) or its file (top-level code or a handler with no symbol); otherwise it gives no finding. Without it, reach is recorded but not required.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "enum": ["main", "http_route", "cli_command", "job", "message", "ipc", "event", "public_api", "user"] }
+        },
+        "silentPaths": {
+          "description": "Regular expressions (case-insensitive) over the repo path; Transform gives no finding of this rule in a matching file (e.g. jobs, migrations, seeds), in addition to the production-only filter.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        },
         "message": { "description": "States the consequence, in plain words.", "type": "string", "minLength": 10 },
         "fix": { "description": "What to do instead.", "type": "string", "minLength": 10 },
         "replacesSmells": {
@@ -130,6 +143,7 @@
       "type": "string",
       "enum": [
         "ormQueries",
+        "ormBatching",
         "asyncApis",
         "blockingCalls",
         "collectionMutators",

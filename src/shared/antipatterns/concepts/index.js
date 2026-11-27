@@ -38,6 +38,8 @@
 //             enclosingFunction (XLAP-001 spike; catchAll, commentKinds and
 //             tryBody XLAP-017)
 //   Call      callee, calleeName, receiver, optional, isNew, args [{ kind, name? }],
+//             chainArgs (normalised argument lists of every call in the call's
+//             chain, first call first, never hashed: searched, never stored),
 //             position (statement|void|returned|assigned|argument|receiver|used),
 //             discarded, awaited, resolution (resolved|name|unresolved), module,
 //             importedName, enclosingFunction,

@@ -3,7 +3,27 @@
   "family": "python",
   "version": 2,
   "languages": ["python"],
-  "ormQueries": [],
+  "ormQueries": [
+    {
+      "framework": "Django",
+      "calls": ["*.objects.*"]
+    },
+    {
+      "framework": "SQLAlchemy",
+      "calls": [
+        "session.query", "session.execute", "session.scalars", "session.scalar",
+        "*.session.query", "*.session.get", "*.session.execute", "*.session.scalars", "*.session.scalar"
+      ]
+    },
+    {
+      "framework": "Flask-SQLAlchemy",
+      "calls": ["*.query.*"]
+    }
+  ],
+  "ormBatching": [
+    "*__in=*", "*.in_(*", "*.select_related(*", "*.prefetch_related(*", "*joinedload(*", "*selectinload(*",
+    "*subqueryload(*", "*.in_bulk(*", "*\"IN(?)\"*"
+  ],
   "asyncApis": [
     "asyncio:sleep",
     "asyncio:create_task",

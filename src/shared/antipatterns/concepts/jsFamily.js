@@ -39,6 +39,7 @@ const GRAMMAR = {
   quoteTokens: new Set(["'", '"']),
 };
 const normalise = (node) => normaliseWith(node, GRAMMAR);
+const CHAIN_GRAMMAR = { ...GRAMMAR, opaqueFunctions: true, stringTypes: new Set(['string', 'template_string']) };
 
 // Nodes that look through to the value they wrap when classifying a call's position.
 const WRAPPERS = new Set(['parenthesized_expression', 'non_null_expression', 'as_expression', 'satisfies_expression', 'type_assertion']);
@@ -681,6 +682,38 @@ function callPosition(call) {
   return { position, awaited };
 }
 
+/** The call whose callee is a member of `c`'s value (`c.then(…)`), or null. */
+function chainedOn(c) {
+  const m = c.parent;
+  if (m?.type !== 'member_expression' || !same(m.childForFieldName('object'), c)) return null;
+  const next = m.parent;
+  return next?.type === 'call_expression' && same(next.childForFieldName('function'), m) ? next : null;
+}
+
+/** The call `c` is chained on (`a.find(x)` in `a.find(x).lean()`), or null. */
+function receiverCall(c) {
+  const f = c.type === 'call_expression' ? c.childForFieldName('function') : null;
+  const o = f?.type === 'member_expression' ? f.childForFieldName('object') : null;
+  return o?.type === 'call_expression' ? o : null;
+}
+
+/**
+ * Normalised argument lists of every call in `call`'s chain, first call
+ * first (`A.find(x).where(y).lean()` → `(x)(y)()`), never collapsed to a hash;
+ * nested functions are a bare `ƒ`. Searched by rules (e.g. for `$in`), never
+ * stored.
+ */
+function chainArgs(call) {
+  let top = call;
+  for (let n = chainedOn(top); n; n = chainedOn(top)) top = n;
+  const out = [];
+  for (let c = top; c; c = receiverCall(c)) {
+    const args = c.childForFieldName('arguments');
+    if (args) out.push(normaliseWith(args, CHAIN_GRAMMAR, Infinity));
+  }
+  return out.reverse().join('');
+}
+
 function buildCalls(root, language, ctx) {
   const out = [];
   const imp = imports(ctx);
@@ -715,6 +748,7 @@ function buildCalls(root, language, ctx) {
       optional: hasOptionalChain(target),
       isNew,
       args: callArguments(call),
+      chainArgs: chainArgs(call),
       position,
       discarded: position === 'statement',
       awaited,

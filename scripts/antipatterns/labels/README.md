@@ -39,6 +39,15 @@ The format and the gates are in `src/shared/antipatterns/gates.js`.
 4. `node scripts/antipatterns/label.mjs --report` prints precision, would-fix
    rate, agreement and the gate verdict per rule × language.
 
+## Harness run records
+
+`runs/<theme>-<rule>.json` records a harness run of a rule ticket (e.g.
+XLAP-011): the corpus names, findings per language, how many were labelled
+and the resulting maturity, as counts only (no paths, lines or source text).
+The rule's tests check that the recorded maturity agrees with `maturity.json`.
+These files are not label files: `--report` and the gates ignore the
+subfolder.
+
 `tests/unit/antipatterns/maturity.test.js` (NFR-074) fails when
 `src/shared/antipatterns/maturity.json` promotes a rule × language beyond
 what the files here support.

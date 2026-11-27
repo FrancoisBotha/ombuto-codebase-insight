@@ -3,7 +3,17 @@
   "family": "ruby",
   "version": 2,
   "languages": ["ruby"],
-  "ormQueries": [],
+  "ormQueries": [
+    {
+      "framework": "ActiveRecord",
+      "calls": [
+        "*.find", "*.find_by", "*.find_by!", "*.where", "*.where().not", "*.exists?", "*.count", "*.pluck",
+        "*.first", "*.last", "*.sum", "*.find_or_create_by", "*.find_or_initialize_by",
+        "*.update_all", "*.delete_all", "*.destroy_all"
+      ]
+    }
+  ],
+  "ormBatching": ["*.includes*", "*.preload*", "*.eager_load*", "*\"IN(?)\"*"],
   "asyncApis": [],
   "blockingCalls": [],
   "collectionMutators": ["delete", "delete_at", "delete_if", "reject!", "select!", "keep_if", "filter!", "slice!", "shift", "unshift", "pop", "push", "append", "prepend", "insert", "concat", "clear"],

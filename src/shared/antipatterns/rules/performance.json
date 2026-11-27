@@ -1,6 +1,50 @@
 {
   "$schema": "../catalogue.schema.json",
   "theme": "performance",
-  "version": 1,
-  "rules": []
+  "version": 2,
+  "rules": [
+    {
+      "id": "performance/query-in-loop",
+      "theme": "performance",
+      "category": "performance",
+      "severity": "warning",
+      "concept": "Call",
+      "textHint": "find|where|exists|count|pluck|first|last|sum|update|delete|destroy|objects|query|session|prisma",
+      "where": [
+        { "field": "callee", "op": "inModel", "model": "ormQueries" },
+        {
+          "within": "Loop",
+          "where": [
+            { "field": "body", "op": "exists" },
+            { "field": "iterable", "op": "exists" },
+            { "not": { "field": "iterable", "op": "matches", "value": "^(?:\\[(?!\\.\\.\\.)|\\{|%[wiWI]|\"|-?\\d|x?range\\(|Array\\.from\\(\\{|(?:new )?Array\\(|[\\w.@]+\\.\\.\\.?[\\w.@]+$)" } }
+          ]
+        }
+      ],
+      "unless": [
+        { "field": "chainArgs", "op": "inModel", "model": "ormBatching" },
+        { "within": "Loop", "where": [{ "field": "iterable", "op": "inModel", "model": "ormBatching" }] },
+        {
+          "within": "Call",
+          "where": [
+            { "field": "resolution", "op": "eq", "value": "resolved" },
+            { "field": "callee", "op": "inModel", "model": "ormQueries" }
+          ]
+        },
+        { "field": "enclosingFunction", "op": "matches", "value": "(?:Job|Worker|Migration|Seeder|Seeds?)(?:[.#:]|$)" }
+      ],
+      "needs": "resolved",
+      "reachFrom": ["http_route"],
+      "silentPaths": [
+        "(?:^|/)(?:jobs|workers|migrate|migrations|seeds|seeders)/",
+        "(?:^|/)seeds?\\.[a-z]+$"
+      ],
+      "message": "Runs a database query once for every item of the loop, so this request gets slower as the data grows (N+1 queries).",
+      "fix": "Load the rows for all items in one query before the loop (an IN list such as `$in` / `__in` / `where(id: ids)`, or eager loading with `includes` / `preload` / `select_related` / `prefetch_related` / `include`), then look each item up in memory.",
+      "replacesSmells": [],
+      "source": "original",
+      "licence": "original",
+      "notes": "Epic 41 §3.4. Fires only for a call resolved to a modelled ORM query (models/<family>.json ormQueries: ActiveRecord model constants via epic 31, Django .objects, SQLAlchemy session, Flask-SQLAlchemy .query, Prisma client, Sequelize / TypeORM / Mongoose model) inside a loop over a collection (not a literal or range, body known), in a function an HTTP route reaches (reachFrom). Silent when the loop's collection or the query's call chain already batches (ormBatching), for the inner calls of a query chain (one finding per chain), in Job / Worker / Migration / Seeder classes and in job, migration and seed paths (silentPaths)."
+    }
+  ]
 }

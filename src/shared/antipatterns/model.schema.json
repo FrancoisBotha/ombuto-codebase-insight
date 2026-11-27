@@ -30,6 +30,10 @@
       "type": "array",
       "items": { "$ref": "#/$defs/ormFramework" }
     },
+    "ormBatching": {
+      "description": "Normalised-text patterns (`*` wildcards over the whole text) of ORM idioms that batch: eager loading (`includes`, `select_related`) and IN lists (`$in`, `__in`). Matched against a loop's collection and a query call's chain arguments.",
+      "$ref": "#/$defs/names"
+    },
     "asyncApis": { "description": "Library calls that return a promise / awaitable.", "$ref": "#/$defs/names" },
     "blockingCalls": { "description": "Calls that block the event loop or worker.", "$ref": "#/$defs/names" },
     "collectionMutators": { "description": "Methods / statements that change a collection in place.", "$ref": "#/$defs/names" },

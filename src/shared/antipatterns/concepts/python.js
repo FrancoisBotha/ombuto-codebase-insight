@@ -39,6 +39,7 @@ const GRAMMAR = {
   quoteTokens: new Set(['string_start', 'string_end']),
 };
 const normalise = (node) => normaliseWith(node, GRAMMAR);
+const CHAIN_GRAMMAR = { ...GRAMMAR, opaqueFunctions: true, stringTypes: new Set(['string', 'concatenated_string']) };
 
 const IMPURE = new Set(['call', 'await', 'yield', 'named_expression', 'assignment', 'augmented_assignment']);
 const COMPARE_OPERATORS = new Set(['==', '!=', '<>', '<', '>', '<=', '>=', 'is', 'is not']);
@@ -713,6 +714,38 @@ function callPosition(call) {
   return { position, awaited };
 }
 
+/** The call whose callee is an attribute of `c`'s value (`c.filter(…)`), or null. */
+function chainedOn(c) {
+  const a = c.parent;
+  if (a?.type !== 'attribute' || !same(a.childForFieldName('object'), c)) return null;
+  const next = a.parent;
+  return next?.type === 'call' && same(next.childForFieldName('function'), a) ? next : null;
+}
+
+/** The call `c` is chained on (`q.filter(x)` in `q.filter(x).first()`), or null. */
+function receiverCall(c) {
+  const f = c.childForFieldName('function');
+  const o = f?.type === 'attribute' ? f.childForFieldName('object') : null;
+  return o?.type === 'call' ? o : null;
+}
+
+/**
+ * Normalised argument lists of every call in `call`'s chain, first call
+ * first (`M.objects.filter(a=1).first()` → `(a=1)()`), never collapsed to a
+ * hash; nested functions are a bare `ƒ`. Searched by rules (e.g. for `__in`),
+ * never stored.
+ */
+function chainArgs(call) {
+  let top = call;
+  for (let n = chainedOn(top); n; n = chainedOn(top)) top = n;
+  const out = [];
+  for (let c = top; c; c = receiverCall(c)) {
+    const args = c.childForFieldName('arguments');
+    if (args) out.push(normaliseWith(args, CHAIN_GRAMMAR, Infinity));
+  }
+  return out.reverse().join('');
+}
+
 function buildCalls(root, language, ctx) {
   const out = [];
   const imp = imports(ctx);
@@ -746,6 +779,7 @@ function buildCalls(root, language, ctx) {
       optional: false, // Python has no optional chaining
       isNew: false, // constructors are plain calls in Python
       args: callArguments(call),
+      chainArgs: chainArgs(call),
       position,
       discarded: position === 'statement',
       awaited,

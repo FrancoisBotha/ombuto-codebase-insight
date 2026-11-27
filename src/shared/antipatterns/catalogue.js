@@ -58,8 +58,8 @@ export const CONCEPT_FIELDS = Object.freeze({
   Function: ['name', 'qualifiedName', 'isAsync', 'isGenerator', 'accessor', 'params', 'body', 'enclosingClass'],
   Handler: ['caughtTypes', 'bareCatchAll', 'catchAll', 'binding', 'optionalBinding', 'statements', 'hasComment',
     'commentKinds', 'bindingUsed', 'tryCalls', 'tryStatementCount', 'tryImportsOnly', 'tryBody', 'inCleanup'],
-  Call: ['callee', 'calleeName', 'receiver', 'optional', 'isNew', 'args', 'position', 'discarded', 'awaited',
-    'resolution', 'module', 'importedName', 'calleeAsync', 'api', 'handlerOf'],
+  Call: ['callee', 'calleeName', 'receiver', 'optional', 'isNew', 'args', 'chainArgs', 'position', 'discarded',
+    'awaited', 'resolution', 'module', 'importedName', 'calleeAsync', 'api', 'handlerOf'],
   Loop: ['loopKind', 'iterable', 'variable', 'condition', 'awaitEach', 'body'],
   Branch: ['branchKind', 'condition', 'chain', 'then', 'else', 'hasDefault'],
   Assign: ['operator', 'declaration', 'left', 'right', 'inSetter', 'propertySetter', 'inClassBody'],
@@ -244,6 +244,13 @@ export function validateRuleFile(catalogue, { file = null } = {}) {
         errors.push(`${at}: textHint "${r.textHint}" is not a valid regular expression (${err instanceof Error ? err.message : String(err)})`);
       }
     }
+    for (const re of r.silentPaths ?? []) {
+      try {
+        new RegExp(re, 'iu');
+      } catch (err) {
+        errors.push(`${at}: silentPaths "${re}" is not a valid regular expression (${err instanceof Error ? err.message : String(err)})`);
+      }
+    }
     if (r.alsoConcepts?.includes(r.concept)) errors.push(`${at}: alsoConcepts repeats the concept "${r.concept}"`);
     const kinds = ruleConcepts(r);
     checkPredicates(r.where, kinds.length > 1 ? kinds : r.concept, `${at} where`, errors);
@@ -299,6 +306,7 @@ function globToRegExp(glob) {
 function compileModel(model) {
   const lists = {
     ormQueries: model.ormQueries.flatMap((f) => f.calls),
+    ormBatching: model.ormBatching ?? [],
     asyncApis: model.asyncApis,
     blockingCalls: model.blockingCalls,
     collectionMutators: model.collectionMutators,

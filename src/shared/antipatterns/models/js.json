@@ -3,7 +3,35 @@
   "family": "js",
   "version": 2,
   "languages": ["javascript", "typescript", "tsx"],
-  "ormQueries": [],
+  "ormQueries": [
+    {
+      "framework": "Prisma",
+      "calls": [
+        "prisma.*.findUnique", "prisma.*.findUniqueOrThrow", "prisma.*.findFirst", "prisma.*.findFirstOrThrow",
+        "prisma.*.findMany", "prisma.*.count", "prisma.*.aggregate", "prisma.*.groupBy",
+        "prisma.*.create", "prisma.*.update", "prisma.*.upsert", "prisma.*.delete",
+        "prisma.*.updateMany", "prisma.*.deleteMany", "prisma.$queryRaw", "prisma.$executeRaw"
+      ]
+    },
+    {
+      "framework": "Mongoose",
+      "calls": [
+        "*.findOne", "*.findById", "*.findOneAndUpdate", "*.findByIdAndUpdate", "*.findOneAndDelete",
+        "*.findByIdAndDelete", "*.countDocuments", "*.updateOne", "*.updateMany", "*.deleteOne", "*.deleteMany"
+      ]
+    },
+    {
+      "framework": "Sequelize",
+      "calls": ["*.findByPk", "*.findAll", "*.findAndCountAll", "*.findOrCreate"]
+    },
+    {
+      "framework": "TypeORM",
+      "calls": ["*.findOneBy", "*.findBy", "*.findOneOrFail", "*.findOneByOrFail", "*.findAndCount", "*.findAndCountBy", "*.countBy"]
+    }
+  ],
+  "ormBatching": [
+    "*$in:*", "*Op.in]*", "*{in:*", "*,in:*", "*:In(*", "*include:*", "*relations:*", "*.populate(*", "*\"IN(?)\"*"
+  ],
   "asyncApis": [
     "global:fetch",
     "global:Promise.all",

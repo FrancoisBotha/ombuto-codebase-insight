@@ -50,6 +50,7 @@ const GRAMMAR = {
   quoteTokens: new Set(['"']),
 };
 const normalise = (node) => normaliseWith(node, GRAMMAR);
+const CHAIN_GRAMMAR = { ...GRAMMAR, opaqueFunctions: true, stringTypes: new Set(['string', 'heredoc_body', 'delimited_symbol']) };
 
 const COMPARE_OPERATORS = new Set(['==', '!=', '===', '<', '>', '<=', '>=']);
 const DISPATCH = new Set(['send', 'public_send', '__send__']);
@@ -680,6 +681,24 @@ function valuePosition(node) {
   }
 }
 
+/**
+ * Normalised argument lists (blocks left out) of every call in `node`'s
+ * chain, first call first (`User.where(a: 1).first` → `(a:1)`), never
+ * collapsed to a hash. Searched by rules (e.g. for an `IN (?)` list), never
+ * stored.
+ */
+function chainArgs(node) {
+  if (node.type !== 'call') return '';
+  let top = node;
+  while (top.parent?.type === 'call' && same(field(top.parent, 'receiver'), top)) top = top.parent;
+  const out = [];
+  for (let c = top; c?.type === 'call'; c = field(c, 'receiver')) {
+    const args = field(c, 'arguments');
+    if (args) out.push(normaliseWith(args, CHAIN_GRAMMAR, Infinity));
+  }
+  return out.reverse().join('');
+}
+
 function callRecord(node, language, ctx) {
   const isIdent = node.type === 'identifier';
   const m = isIdent ? node.text : methodNameOf(node);
@@ -713,6 +732,7 @@ function callRecord(node, language, ctx) {
     optional: field(node, 'operator')?.type === '&.',
     isNew: m === 'new',
     args: isIdent ? [] : callArguments(node, ctx),
+    chainArgs: chainArgs(node),
     block: block ? 'inline' : blockArg ? 'reference' : null,
     position,
     discarded: position === 'statement',
