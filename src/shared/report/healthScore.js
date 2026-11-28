@@ -10,10 +10,12 @@
 // is not written and is left out of the health score, and the weights of the
 // sub-scores that remain are renormalised to sum to 1.
 //
-// Provisional sub-scores (provisional-9, equal weights):
-//   complexity           functions by band (metric_function.band): low and
-//                        moderate count fully, high counts half, very high
-//                        counts nothing;
+// Provisional sub-scores (provisional-10, equal weights):
+//   complexity           lines of code by function band (metric_function.band),
+//                        over functions with no function or method ancestor:
+//                        low and moderate lines count fully, high half, very
+//                        high nothing (provisional-10, SCORE-002; before, each
+//                        function counted once whatever its length);
 //   churn_concentration  how much of the churn (metric_file.churn_commits)
 //                        the busiest 10% of files hold, above an even spread:
 //                        an even spread is 100, all churn in the top files 0;
@@ -95,7 +97,7 @@
 // Pure: no I/O.
 
 /** Id of the scoring formula, stored in report_snapshot.weights_version. Bump it when the formula changes. */
-export const WEIGHTS_VERSION = 'provisional-9';
+export const WEIGHTS_VERSION = 'provisional-10';
 
 /** Weight per sub-score key (report_subscore.score_key). Relative; renormalised over the sub-scores present. */
 export const WEIGHTS = Object.freeze({
@@ -167,23 +169,32 @@ const round3 = (x) => Math.round(x * 1000) / 1000;
 const clamp100 = (x) => Math.min(100, Math.max(0, x));
 
 /**
- * Complexity sub-score from function counts per band.
+ * Complexity sub-score weighted by function length (provisional-10,
+ * SCORE-002): 100 × Σ(BAND_CREDIT[band] × lines) / Σ lines, so it answers
+ * "how much of the code lives in complex functions". The caller passes the
+ * functions with no function or method ancestor (SCORE-001), each function's
+ * lines being end_line − start_line + 1.
  *
- * @param {{low?: number, moderate?: number, high?: number, very_high?: number}} bands
+ * @param {{low?: {functions: number, lines: number}, moderate?: {functions: number, lines: number},
+ *          high?: {functions: number, lines: number}, very_high?: {functions: number, lines: number}}} bands
  * @returns {{score: number, detail: object} | null}  null when there are no functions
  */
 export function complexityScore(bands) {
-  const counts = {
-    low: bands?.low ?? 0,
-    moderate: bands?.moderate ?? 0,
-    high: bands?.high ?? 0,
-    very_high: bands?.very_high ?? 0,
-  };
-  const functions = counts.low + counts.moderate + counts.high + counts.very_high;
-  if (functions === 0) return null;
+  const counts = {};
+  const linesByBand = {};
+  for (const band of Object.keys(BAND_CREDIT)) {
+    counts[band] = count(bands?.[band]?.functions);
+    linesByBand[band] = count(bands?.[band]?.lines);
+  }
+  const functions = Object.values(counts).reduce((n, v) => n + v, 0);
+  const lines = Object.values(linesByBand).reduce((n, v) => n + v, 0);
+  if (functions === 0 || lines === 0) return null;
   let credit = 0;
-  for (const [band, n] of Object.entries(counts)) credit += BAND_CREDIT[band] * n;
-  return { score: round1(clamp100((100 * credit) / functions)), detail: { functions, ...counts, band_credit: { ...BAND_CREDIT } } };
+  for (const [band, l] of Object.entries(linesByBand)) credit += BAND_CREDIT[band] * l;
+  return {
+    score: round1(clamp100((100 * credit) / lines)),
+    detail: { functions, ...counts, lines, lines_by_band: linesByBand, band_credit: { ...BAND_CREDIT } },
+  };
 }
 
 /**

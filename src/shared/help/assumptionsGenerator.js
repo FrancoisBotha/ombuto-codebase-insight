@@ -655,7 +655,7 @@ function scoreEntries(sources, problems) {
     );
   }
   for (const [k, v] of Object.entries(s.BAND_CREDIT)) {
-    out.push(constEntry(`health.constant.BAND_CREDIT.${k}`, HS, `A function in the ${k} complexity band earns credit ${v} in the complexity sub-score.`, provisional, 'BAND_CREDIT', k, v));
+    out.push(constEntry(`health.constant.BAND_CREDIT.${k}`, HS, `Each line of a function in the ${k} complexity band earns credit ${v} in the complexity sub-score.`, provisional, 'BAND_CREDIT', k, v));
   }
   out.push(
     constEntry('health.constant.CHURN_TOP_SHARE', HS, `Churn concentration measures the share of churn held by the busiest ${pct(s.CHURN_TOP_SHARE)} of files (at least one file).`, provisional, 'CHURN_TOP_SHARE', null, s.CHURN_TOP_SHARE),

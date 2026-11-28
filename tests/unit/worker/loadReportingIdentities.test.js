@@ -116,7 +116,7 @@ describe('load_reporting · human identities (AUTHID-007)', () => {
   });
 
   it('WEIGHTS_VERSION is unchanged (input correction, not a formula change)', () => {
-    expect(WEIGHTS_VERSION).toBe('provisional-9');
+    expect(WEIGHTS_VERSION).toBe('provisional-10');
   });
 });
 

@@ -1084,9 +1084,9 @@
     {
       "id": "health.weights_version",
       "area": "health score",
-      "statement": "Scores are computed with scoring method `provisional-9`; trends against a snapshot scored with another method show \"Not comparable\".",
+      "statement": "Scores are computed with scoring method `provisional-10`; trends against a snapshot scored with another method show \"Not comparable\".",
       "why": "Every snapshot stores the method that scored it (report_snapshot.weights_version), so a formula change is not read as the code improving or getting worse.",
-      "effect": "WEIGHTS_VERSION = \"provisional-9\"",
+      "effect": "WEIGHTS_VERSION = \"provisional-10\"",
       "source": "src/shared/report/healthScore.js#WEIGHTS_VERSION"
     },
     {
@@ -1284,7 +1284,7 @@
     {
       "id": "health.constant.BAND_CREDIT.low",
       "area": "health score",
-      "statement": "A function in the low complexity band earns credit 1 in the complexity sub-score.",
+      "statement": "Each line of a function in the low complexity band earns credit 1 in the complexity sub-score.",
       "why": "The formula is provisional (healthScore.js); the value is the one the code scores with.",
       "effect": "BAND_CREDIT.low = 1",
       "source": "src/shared/report/healthScore.js#BAND_CREDIT"
@@ -1292,7 +1292,7 @@
     {
       "id": "health.constant.BAND_CREDIT.moderate",
       "area": "health score",
-      "statement": "A function in the moderate complexity band earns credit 1 in the complexity sub-score.",
+      "statement": "Each line of a function in the moderate complexity band earns credit 1 in the complexity sub-score.",
       "why": "The formula is provisional (healthScore.js); the value is the one the code scores with.",
       "effect": "BAND_CREDIT.moderate = 1",
       "source": "src/shared/report/healthScore.js#BAND_CREDIT"
@@ -1300,7 +1300,7 @@
     {
       "id": "health.constant.BAND_CREDIT.high",
       "area": "health score",
-      "statement": "A function in the high complexity band earns credit 0.5 in the complexity sub-score.",
+      "statement": "Each line of a function in the high complexity band earns credit 0.5 in the complexity sub-score.",
       "why": "The formula is provisional (healthScore.js); the value is the one the code scores with.",
       "effect": "BAND_CREDIT.high = 0.5",
       "source": "src/shared/report/healthScore.js#BAND_CREDIT"
@@ -1308,7 +1308,7 @@
     {
       "id": "health.constant.BAND_CREDIT.very_high",
       "area": "health score",
-      "statement": "A function in the very_high complexity band earns credit 0 in the complexity sub-score.",
+      "statement": "Each line of a function in the very_high complexity band earns credit 0 in the complexity sub-score.",
       "why": "The formula is provisional (healthScore.js); the value is the one the code scores with.",
       "effect": "BAND_CREDIT.very_high = 0",
       "source": "src/shared/report/healthScore.js#BAND_CREDIT"
@@ -1716,9 +1716,9 @@
     {
       "id": "health.complexity",
       "area": "health score",
-      "statement": "Complexity: every function's cyclomatic complexity puts it in a band (low 1–5, moderate 6–10, high 11–20, very high 21+); the sub-score is 100 × the average band credit. Not analysed when the commit has no functions.",
-      "why": "Very complex functions are where defects and review cost concentrate; banding keeps one huge function from dominating.",
-      "effect": "Inputs: metric_function.band. Functions the parser does not see (unsupported languages) do not count.",
+      "statement": "Complexity: every function's cyclomatic complexity puts it in a band (low 1–5, moderate 6–10, high 11–20, very high 21+); the sub-score is 100 × Σ(band credit × lines) / Σ lines, where a function's lines are end_line − start_line + 1, over functions not nested inside another function or method. Not analysed when the commit has no functions.",
+      "why": "Very complex functions are where defects and review cost concentrate; weighting by length answers how much of the code lives in complex functions, so a few long very complex functions are not hidden by many short simple ones. Banding keeps one huge cyclomatic value from dominating.",
+      "effect": "Inputs: metric_function.band and raw_symbol.start_line / end_line. A nested function is left out (its lines are already inside its parent's); a class method counts. Functions the parser does not see (unsupported languages) do not count.",
       "source": "src/shared/report/healthScore.js#complexityScore"
     },
     {
@@ -1807,6 +1807,14 @@
       "statement": "Scoring method provisional-9 (DEPCK-002, epic 47 FR-231) applies the deprecated, licence and major-behind credits of the dependencies sub-score only to packages the registry answered for; a registry-unchecked package gets its advisory credit only.",
       "why": "A package with no registry answer used to score as up to date, licensed and maintained.",
       "effect": "The dependencies sub-score detail counts registry_not_checked and registry_not_checked_direct. Trends across provisional-8 and provisional-9 snapshots show \"Not comparable\" (\"scoring method changed\").",
+      "source": "src/shared/report/healthScore.js#WEIGHTS_VERSION"
+    },
+    {
+      "id": "health.history.provisional-10",
+      "area": "health score",
+      "statement": "Scoring method provisional-10 (SCORE-002, epic 50 FR-244) weights the complexity sub-score by function length: 100 × Σ(band credit × lines) / Σ lines over functions not nested in a function or method, instead of the average band credit per function.",
+      "why": "A few very long, very complex functions barely moved a per-function average (pdfme scored 97 beside three critical complexity risks).",
+      "effect": "The complexity sub-score detail adds lines and lines_by_band. Trends across provisional-9 and provisional-10 snapshots show \"Not comparable\" (\"scoring method changed\").",
       "source": "src/shared/report/healthScore.js#WEIGHTS_VERSION"
     },
     {

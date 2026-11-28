@@ -156,22 +156,52 @@ export function historyWindowAuthorCount(db, commitSha) {
 /** A source file for ownership (KRISK-001, FR-220 / FR-227): a test can map to it (has_test not NULL). */
 const isSourceFile = (f) => f.hasTest !== null && f.hasTest !== undefined;
 
-/** Function counts per complexity band for the commit's functions. */
+/**
+ * Function count and lines (end_line − start_line + 1) per complexity band,
+ * over the commit's functions with no function or method ancestor
+ * (raw_symbol.parent_id walked through any intermediate symbol): a nested
+ * function's lines are already inside its parent's (SCORE-001, SCORE-002).
+ */
 function bandCounts(db, commitSha) {
+  // Every symbol of the commit's blobs (a parent is always in its child's blob).
+  const symbols = new Map();
+  for (const s of db
+    .prepare(
+      `SELECT DISTINCT s.id AS id, s.parent_id AS parent_id, s.kind AS kind
+         FROM raw_symbol s
+         JOIN raw_tree_entry t ON t.blob_sha = s.blob_sha
+        WHERE t.commit_sha = ?`,
+    )
+    .all(commitSha)) {
+    symbols.set(s.id, s);
+  }
+  const nested = (id) => {
+    const seen = new Set();
+    for (let p = symbols.get(id)?.parent_id; p !== null && p !== undefined && !seen.has(p); p = symbols.get(p)?.parent_id) {
+      seen.add(p);
+      const kind = symbols.get(p)?.kind;
+      if (kind === 'function' || kind === 'method') return true;
+    }
+    return false;
+  };
   const rows = db
     .prepare(
-      `SELECT m.band AS band, COUNT(*) AS n
-         FROM (SELECT DISTINCT f.symbol_id AS symbol_id
-                 FROM raw_function f
-                 JOIN raw_tree_entry t ON t.blob_sha = f.blob_sha
-                WHERE t.commit_sha = ?) s
-         JOIN metric_function m ON m.symbol_id = s.symbol_id
-        GROUP BY m.band`,
+      `SELECT DISTINCT f.symbol_id AS symbol_id, m.band AS band, s.start_line AS start_line, s.end_line AS end_line
+         FROM raw_function f
+         JOIN raw_tree_entry t ON t.blob_sha = f.blob_sha
+         JOIN raw_symbol s ON s.id = f.symbol_id
+         JOIN metric_function m ON m.symbol_id = f.symbol_id
+        WHERE t.commit_sha = ?`,
     )
     .all(commitSha);
-  const counts = {};
-  for (const r of rows) counts[r.band] = r.n;
-  return counts;
+  const bands = {};
+  for (const r of rows) {
+    if (nested(r.symbol_id)) continue;
+    const b = (bands[r.band] ??= { functions: 0, lines: 0 });
+    b.functions++;
+    b.lines += Math.max(1, r.end_line - r.start_line + 1);
+  }
+  return bands;
 }
 
 /** The commit's metric_module rows (module path, loc, cycle id), ordered by path. */

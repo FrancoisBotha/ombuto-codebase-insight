@@ -144,14 +144,14 @@ describe('metrics.json score entries are generated (AC3)', () => {
   it('follows a healthScore.js change into the generated text', () => {
     const sources = collectSources();
     sources.score.QUALITY_PARTS = { ...sources.score.QUALITY_PARTS, tests: 0.35, duplication: 0.2 };
-    sources.score.WEIGHTS_VERSION = 'provisional-10';
+    sources.score.WEIGHTS_VERSION = 'provisional-11';
     const manual = loadManual();
-    manual.entries.push({ id: 'health.history.provisional-10', area: 'health score', summary: 'reweighted tests', statement: 's', why: 'w', effect: 'e', source: 'src/shared/report/healthScore.js' });
+    manual.entries.push({ id: 'health.history.provisional-11', area: 'health score', summary: 'reweighted tests', statement: 's', why: 'w', effect: 'e', source: 'src/shared/report/healthScore.js' });
     const { metrics } = generateScoreMetrics(sources, manual, loadMetrics());
     expect(metrics.subscore_quality.formula).toContain('0.35 × tests');
     expect(metrics.subscore_quality.long).toContain('tests 35%');
-    expect(metrics.health_score.long).toContain('weights_version provisional-10');
-    expect(metrics.health_score.long).toContain('provisional-10 reweighted tests');
+    expect(metrics.health_score.long).toContain('weights_version provisional-11');
+    expect(metrics.health_score.long).toContain('provisional-11 reweighted tests');
   });
 
   it('fails the drift check when a generated metrics.json entry is edited by hand', () => {
