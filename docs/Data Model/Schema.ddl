@@ -1598,7 +1598,8 @@ CREATE TABLE metric_dependency (
     version         TEXT NOT NULL,
     is_direct       INTEGER NOT NULL,
     is_dev          INTEGER NOT NULL,
-    check_status    TEXT NOT NULL,          -- checked | not_checked (offline or lookups disabled)
+    check_status    TEXT NOT NULL,          -- checked | not_checked: the advisory (OSV) answer only (offline or lookups disabled)
+    registry_status TEXT NOT NULL DEFAULT 'not_checked',  -- checked | not_checked: lookups on and fresh raw_package + raw_package_version (used version) rows; not_checked = latest_version to license_flag are NULL
     latest_version  TEXT,
     is_outdated     INTEGER,
     major_behind    INTEGER,

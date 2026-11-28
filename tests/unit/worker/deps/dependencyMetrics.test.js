@@ -7,6 +7,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { transformDependencies } from '../../../../src/worker/deps/dependencyMetrics.js';
 import { runDepsSecrets } from '../../../../src/worker/stages/depsSecrets.js';
 import { ADVISORY_FRESHNESS_SECONDS } from '../../../../src/worker/deps/advisoryLookups.js';
+import { REGISTRY_FRESHNESS_SECONDS } from '../../../../src/worker/deps/registryLookups.js';
 import { makeTempDb, seedCommit, fakeBlobSha, COMMIT_A } from '../../main/queries/seedInsightDb.js';
 
 const NOW = 1_800_000_000;
@@ -118,8 +119,9 @@ function seedRaw(db) {
   q.run('npm', 'vendored', '1.0.0', '[]', FRESH);
 }
 
-const COLS = `lockfile_path, ecosystem, package, version, is_direct, is_dev, check_status, latest_version, is_outdated,
-  major_behind, is_deprecated, license, license_flag, advisory_count, max_severity`;
+const COLS = `lockfile_path, ecosystem, package, version, is_direct, is_dev, check_status, registry_status, latest_version,
+  is_outdated, major_behind, is_deprecated, license, license_flag, advisory_count, max_severity`;
+const REGISTRY_NULLS = { latest_version: null, is_outdated: null, major_behind: null, is_deprecated: null, license: null, license_flag: null };
 
 describe('dependency transform: metric_dependency and metric_dependency_advisory', () => {
   let t;
@@ -170,6 +172,7 @@ describe('dependency transform: metric_dependency and metric_dependency_advisory
       is_direct: 1,
       is_dev: 0,
       check_status: 'checked',
+      registry_status: 'checked',
       latest_version: '4.17.21',
       is_outdated: 1,
       major_behind: 0,
@@ -264,6 +267,106 @@ describe('dependency transform: metric_dependency and metric_dependency_advisory
     }
     expect(links()).toEqual([]);
     expect(result).toMatchObject({ checked: 0, notChecked: 8 });
+  });
+
+  describe('registry_status (DEPCK-001, epic 47 FR-230)', () => {
+    const REG_STALE = NOW - REGISTRY_FRESHNESS_SECONDS - 60;
+    /** Extra package-lock.json entries, each with a fresh advisory answer and the given registry rows. */
+    function seedRegistryCases() {
+      const entry = db.prepare('INSERT INTO raw_lockfile_entry (blob_sha, package, version, is_direct, is_dev) VALUES (?, ?, ?, 1, 0)');
+      const pkg = db.prepare("INSERT INTO raw_package (ecosystem, package, latest_version, fetched_at) VALUES ('npm', ?, ?, ?)");
+      const ver = db.prepare(
+        "INSERT INTO raw_package_version (ecosystem, package, version, license, is_deprecated, deprecation_msg, published_at, fetched_at) VALUES ('npm', ?, ?, 'MIT', 0, NULL, NULL, ?)",
+      );
+      const query = db.prepare("INSERT INTO raw_advisory_query (ecosystem, package, version, advisory_ids, fetched_at) VALUES ('npm', ?, '1.0.0', '[]', ?)");
+      const cases = {
+        'no-package-row': { pkg: null, ver: FRESH },
+        'no-version-row': { pkg: FRESH, ver: null },
+        'stale-package-row': { pkg: REG_STALE, ver: FRESH },
+        'stale-version-row': { pkg: FRESH, ver: REG_STALE },
+        'registry-only': { pkg: FRESH, ver: FRESH, noAdvisory: true },
+      };
+      for (const [name, c] of Object.entries(cases)) {
+        entry.run(sha('package-lock.json'), name, '1.0.0');
+        if (c.pkg !== null) pkg.run(name, '2.0.0', c.pkg);
+        if (c.ver !== null) ver.run(name, '1.0.0', c.ver);
+        if (!c.noAdvisory) query.run(name, FRESH);
+      }
+    }
+
+    it('is checked when lookups are on and both raw_package and the used raw_package_version are fresh', () => {
+      transform();
+      for (const [path, pkg] of [
+        ['package-lock.json', 'lodash'],
+        ['package-lock.json', 'chalk'],
+        ['package-lock.json', 'left-pad'],
+        ['package-lock.json', 'gpl-thing'],
+        ['api/requirements.txt', 'requests'],
+      ]) {
+        expect(row(path, pkg)).toMatchObject({ registry_status: 'checked' });
+      }
+      expect(row('package-lock.json', 'chalk')).toMatchObject({ latest_version: '5.3.0', major_behind: 3, license: 'MIT', is_deprecated: 0 });
+    });
+
+    it('is not_checked, with NULL registry columns, when either registry row is missing or stale; check_status is unchanged', () => {
+      seedRegistryCases();
+      transform();
+      for (const pkg of ['no-package-row', 'no-version-row', 'stale-package-row', 'stale-version-row']) {
+        expect(row('package-lock.json', pkg)).toMatchObject({
+          check_status: 'checked',
+          registry_status: 'not_checked',
+          ...REGISTRY_NULLS,
+          advisory_count: 0,
+          max_severity: null,
+        });
+      }
+      // Stale registry rows (offline-pkg) and no registry rows (stale-pkg).
+      expect(row('web/package-lock.json', 'offline-pkg')).toMatchObject({ registry_status: 'not_checked', ...REGISTRY_NULLS });
+      expect(row('web/package-lock.json', 'stale-pkg')).toMatchObject({ registry_status: 'not_checked', ...REGISTRY_NULLS });
+    });
+
+    it('check_status keeps its meaning: it follows the advisory answer alone', () => {
+      seedRegistryCases();
+      transform();
+      // A fresh registry answer without an advisory answer: registry checked, advisory not.
+      expect(row('package-lock.json', 'registry-only')).toMatchObject({
+        check_status: 'not_checked',
+        registry_status: 'checked',
+        latest_version: '2.0.0',
+        is_outdated: 1,
+        major_behind: 1,
+        is_deprecated: 0,
+        license: 'MIT',
+        license_flag: 'ok',
+        advisory_count: 0,
+        max_severity: null,
+      });
+      expect(new Set(rows().map((r) => r.check_status))).toEqual(new Set(['checked', 'not_checked']));
+    });
+
+    it('is not_checked for every package with lookups off, even with fresh registry rows', () => {
+      const result = transform({ onlineLookups: false });
+      for (const r of rows()) expect(r).toMatchObject({ registry_status: 'not_checked', ...REGISTRY_NULLS });
+      expect(result).toMatchObject({ registryChecked: 0, registryNotChecked: 8 });
+    });
+
+    it('returns registryChecked / registryNotChecked and the progress message states both not-checked counts', () => {
+      seedRegistryCases();
+      const messages = [];
+      const result = transform({ progress: (p) => messages.push(p.message) });
+      // 8 seeded rows: 6 registry-checked (lodash ×2, chalk, left-pad, gpl-thing, requests), 2 not (offline-pkg, stale-pkg).
+      // Registry cases: 1 checked (registry-only), 4 not.
+      expect(result).toMatchObject({
+        dependencies: 13,
+        checked: 10,
+        notChecked: 3,
+        registryChecked: 7,
+        registryNotChecked: 6,
+      });
+      expect(messages).toHaveLength(1);
+      expect(messages[0]).toContain('3 not checked for advisories');
+      expect(messages[0]).toContain('6 not checked against the registry');
+    });
   });
 
   it('is idempotent: a re-run replaces the commit rows', () => {
