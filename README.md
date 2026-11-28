@@ -196,7 +196,7 @@ Whichever you choose, the same guardrails apply: an egress guard checks prompts 
 A local **MCP server** gives Claude Code, Codex and other agents read-only access to the analysis over stdio, with no network listener:
 
 ```bash
-ELECTRON_RUN_AS_NODE=1 npx electron src/mcp/server.js --repo /path/to/repo
+npx ombuto-codebase-insight mcp --repo /path/to/repo
 ```
 
 <br clear="right">
