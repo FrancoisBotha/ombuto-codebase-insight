@@ -44,6 +44,13 @@
 // row is written with action failed_closed and nothing is sent. If guard_log
 // can't be written, nothing is sent either.
 //
+// Local LLM only (epic 43 LOCLLM-001): while providerSettings.getLocalLlmOnly()
+// is on, no remote client is built. providerFor, describe and supportsTools
+// refuse (when the stored active provider is remote anyway, e.g. forced into
+// the store), and listOpenRouterModels and testCli always refuse, with a
+// ProviderError of code local_only. Nothing is fetched or spawned, and no
+// guard_log row is written, since nothing was sent.
+//
 // Secrets (NFR-020): API keys stay inside the clients (read from the key
 // store at call time, used only in request headers). Nothing here reads a key,
 // logs, or stores flagged values: guard_log findings carry spans, never the
@@ -54,7 +61,7 @@ import { createOllamaProvider, isRemoteOllamaEndpoint } from '../providers/ollam
 import { createRemoteClient, listOpenRouterModels as listOpenRouterModelsInternal } from '../providers/remote/internal.js';
 import { createCliProvider } from '../providers/cli/cliProvider.js';
 import { isCliProviderId } from '../providers/cli/cliTemplates.js';
-import { DIRECT_ACTIVE_PROVIDER } from '../../settings/providerSettingsStore.js';
+import { DIRECT_ACTIVE_PROVIDER, LOCAL_ONLY_ERROR_CODE } from '../../settings/providerSettingsStore.js';
 import { runGuard as defaultRunGuard, DECISIONS, GUARD_ACTIONS, redactText } from './guard.js';
 import { runLlmGuard, LlmGuardFailure, LLM_GUARD_FAILURES, DEFAULT_LLM_GUARD_TIMEOUT_MS } from './llmGuard.js';
 import { insertGuardLog, setGuardLogAction } from './guardLog.js';
@@ -80,6 +87,9 @@ export const GUARD_ERROR_CODES = Object.freeze({
   BLOCKED: 'guard_blocked',
   FAILED_CLOSED: 'guard_failed_closed',
 });
+
+/** The ProviderError code of a request "Local LLM only" refuses (epic 43). */
+export { LOCAL_ONLY_ERROR_CODE };
 
 /** The trivial prompt the Settings → Local CLI "Test" sends (LCLI-005): no code, no question, no repo data. */
 export const CLI_TEST_PROMPT = composePrompt('cli.connectionTest')[0].content;
@@ -544,25 +554,50 @@ export function createGuardedSend({
   const askBeforeEachRequest = () =>
     providerSettings.getActiveProvider() === DIRECT_ACTIVE_PROVIDER && providerSettings.getAskBeforeEachRequest?.() === true;
 
+  /** "Local LLM only" (epic 43); an unreadable setting counts as on, so a failure never sends. */
+  function localOnly() {
+    if (typeof providerSettings.getLocalLlmOnly !== 'function') return false;
+    try {
+      return providerSettings.getLocalLlmOnly() === true;
+    } catch {
+      return true;
+    }
+  }
+
+  function localOnlyRefusal(what, provider) {
+    return new ProviderError(`"Local LLM only" is on, so ${what} was not sent. Turn it off in Settings → LLM Provider to use an external LLM service.`, {
+      code: LOCAL_ONLY_ERROR_CODE,
+      ...(provider ? { provider } : {}),
+    });
+  }
+
+  /** The remote kind of the active provider; throws local_only instead when "Local LLM only" is on. */
+  function allowedRemoteKind(what) {
+    const kind = remoteKind();
+    if (kind && localOnly()) throw localOnlyRefusal(what, providerSettings.getActiveProvider());
+    return kind;
+  }
+
   return {
-    /** True when the active provider sends requests off this machine. */
+    /** True when the active provider sends requests off this machine (callers then get local_only while "Local LLM only" is on). */
     isRemoteActive: () => remoteKind() !== null,
 
-    /** describe() of the active remote provider (with guarded: true), or null when it is local. */
+    /** describe() of the active remote provider (with guarded: true), or null when it is local. Throws local_only while "Local LLM only" is on. */
     describe() {
-      const kind = remoteKind();
+      const kind = allowedRemoteKind('the request');
       return kind ? { ...buildClient(kind).describe(), guarded: true } : null;
     },
 
     /**
      * Whether the active remote provider and model take tool calls (TOOLS-008,
      * FR-203), for Ask's Investigate switch: { supported, reason }. Needs no
-     * database and sends no code or question. Never throws.
+     * database and sends no code or question. Rejects only with local_only,
+     * while "Local LLM only" is on and a remote provider is stored as active.
      *
      * @param {{signal?: AbortSignal}} [opts]
      */
     async supportsTools(opts) {
-      const kind = remoteKind();
+      const kind = allowedRemoteKind('the tool support check');
       if (!kind) return { supported: false, reason: 'No remote provider is active.' };
       try {
         const client = buildClient(kind);
@@ -577,11 +612,13 @@ export function createGuardedSend({
     /**
      * OpenRouter's model list for the model picker (GUARD-005, FR-068), fetched
      * with the stored key. Sends no code or question, so there is nothing to
-     * guard; the key stays in the request header. Throws a ProviderError.
+     * guard; the key stays in the request header. Throws a ProviderError
+     * (local_only while "Local LLM only" is on, without a fetch).
      *
      * @param {{signal?: AbortSignal}} [opts]
      */
-    listOpenRouterModels({ signal } = {}) {
+    async listOpenRouterModels({ signal } = {}) {
+      if (localOnly()) throw localOnlyRefusal('the OpenRouter model list request', 'openrouter');
       return listOpenRouterModelsInternal({ keyStore, fetch, signal });
     },
 
@@ -593,12 +630,14 @@ export function createGuardedSend({
      * no code, question or repository data, so there is nothing to guard and
      * no guard_log row (like listOpenRouterModels). The run timeout is capped
      * at CLI_TEST_TIMEOUT_MS. Resolves { provider, model, text, durationMs };
-     * throws the runner's ProviderError.
+     * throws the runner's ProviderError (local_only while "Local LLM only" is
+     * on, without running the CLI).
      *
      * @param {{id: string, signal?: AbortSignal}} opts
      */
     async testCli({ id, signal } = {}) {
       if (!isCliProviderId(id)) throw new TypeError(`Unknown CLI provider: ${id}`);
+      if (localOnly()) throw localOnlyRefusal('the CLI test', id);
       const client = createCliProvider({
         ...cli,
         id,
@@ -620,6 +659,7 @@ export function createGuardedSend({
 
     /**
      * The guarded provider for the active remote provider, or null when it is local.
+     * Throws a local_only ProviderError (no client, no guard_log row) while "Local LLM only" is on.
      *
      * @param {object} opts
      * @param {import('better-sqlite3').Database} opts.db  the repo's writable insight.db (guard_log is written there)
@@ -628,7 +668,7 @@ export function createGuardedSend({
      * @param {string} [opts.repoPath]  the repo root (default: getRepoPath()); a CLI's cwd in bypass mode
      */
     providerFor({ db, requestKind = 'ask', confirm, repoPath } = {}) {
-      const kind = remoteKind();
+      const kind = allowedRemoteKind('the request');
       if (!kind) return null;
       if (!db || typeof db.prepare !== 'function') throw new TypeError('The guarded send path needs an open insight.db');
       if (!REQUEST_KINDS.includes(requestKind)) throw new TypeError(`requestKind must be one of ${REQUEST_KINDS.join(', ')}`);

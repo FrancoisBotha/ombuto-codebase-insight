@@ -27,6 +27,8 @@
 // - latest (CMAP-003): the latest ok map plus the latest failed run when it is
 //   newer. stale: the changed, added and removed modules of the latest map's
 //   lock against the analysed commit's fingerprints.
+// - Local LLM only (epic 43 LOCLLM-001): while it is on, start refuses with
+//   code local_only before anything runs or is logged.
 // Every handler answers { ok: false, code, message } instead of throwing.
 import crypto from 'node:crypto';
 import path from 'node:path';
@@ -117,6 +119,16 @@ export function createCodemapHandlers({
   /** repoId → the run's entry (state, progress, handle). */
   const runs = new Map();
   const pending = new Set();
+
+  /** "Local LLM only"; false with a store that doesn't have it, true when it can't be read (fails closed). */
+  function localOnly() {
+    if (typeof providerSettings.getLocalLlmOnly !== 'function') return false;
+    try {
+      return providerSettings.getLocalLlmOnly() === true;
+    } catch {
+      return true;
+    }
+  }
   let nextRunId = 1;
 
   const send = (type, entry) => {
@@ -271,13 +283,21 @@ export function createCodemapHandlers({
 
     /**
      * CODEMAP_START ({ provider?, mode? }) → { ok: true, runId, provider, mode, startedAt, guardLogId } | a failure
-     * (no_repo, bad_request, busy, unsupported_provider, cli_not_installed, invalid_template, no_analysis, log_failed).
+     * (local_only, no_repo, bad_request, busy, unsupported_provider, cli_not_installed, invalid_template, no_analysis, log_failed).
      */
     async start(request) {
       if (request !== undefined && request !== null && !isPlainObject(request)) return fail('bad_request', 'The start request must be an object.');
       const req = request ?? {};
       if (req.provider !== undefined && typeof req.provider !== 'string') return fail('bad_request', '"provider" must be a string.');
       if (req.mode !== undefined && req.mode !== 'full' && req.mode !== 'update') return fail('bad_request', '"mode" must be "full" or "update".');
+      // "Local LLM only" (epic 43 LOCLLM-001): the code map runs a CLI that sends the prompt to its own
+      // provider, so nothing runs (and no guard_log row is written) while it is on.
+      if (localOnly()) {
+        return fail(
+          'local_only',
+          '"Local LLM only" is on: the code map runs Claude Code or Gemini CLI, which send the prompt to an external LLM service, so it was not started.',
+        );
+      }
       const repo = currentRepo();
       if (!repo) return fail('no_repo', 'No repository is open.');
       if (isActive(repo.repoId)) return fail('busy', 'A code map run is already going for this repository.');

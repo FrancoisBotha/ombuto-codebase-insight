@@ -57,6 +57,14 @@
 //   falls back to Lexical itself when it can't search by meaning. askAgain
 //   re-runs a stored answer's question in another mode as a new answer.
 //   MODELS_LIST also lists the embedding models with their download state.
+// - Local LLM only (epic 43 LOCLLM-001): PROVIDER_SETTINGS_GET/SET read and save
+//   localLlmOnly (the store moves a remote active provider to embedded when it
+//   is turned on). While it is on, selecting OpenRouter, the Direct API or a
+//   CLI, or Ollama with a non-loopback endpoint, is refused with code
+//   local_only and nothing in the patch is saved; the privacy mode carries
+//   localLlmOnly: true; and a remote provider found in the store anyway is
+//   refused (local_only) before Ask, summaries or any other caller reach
+//   guardedSend, which refuses it too.
 // - Investigate with tools (epic 36 TOOLS-008, FR-202, FR-203): ASK_START with
 //   investigate: true runs the Investigate graph (./investigateGraph.js) instead
 //   of the Ask graph, with the registry as main scopes it and the tools'
@@ -79,8 +87,10 @@ import {
   ACTIVE_PROVIDERS,
   DIRECT_ACTIVE_PROVIDER,
   DIRECT_PROVIDERS,
+  LOCAL_ONLY_ERROR_CODE,
   OPENROUTER_DATA_COLLECTION,
   OPENROUTER_SORTS,
+  isRemoteProviderId,
 } from '../settings/providerSettingsStore.js';
 import { KEY_PROVIDERS } from '../settings/apiKeyStore.js';
 import { runAsk as defaultRunAsk } from './askGraph.js';
@@ -327,6 +337,18 @@ export function createAiHandlers({
   const remoteSettingsSupported = () => has('getOpenRouterConfig') && has('getDirectProvider');
   const isRemoteEndpoint = (endpoint) => validateOllamaEndpoint(endpoint).remote === true;
 
+  /** "Local LLM only" (epic 43); false with a store that doesn't have it, true when it can't be read (fails closed). */
+  function localOnlyOn() {
+    if (!has('getLocalLlmOnly')) return false;
+    try {
+      return providerSettings.getLocalLlmOnly() === true;
+    } catch {
+      return true;
+    }
+  }
+
+  const LOCAL_ONLY_REFUSED = 'is turned off while "Local LLM only" is on. Turn it off in Settings → LLM Provider to use an external LLM service.';
+
   /** { openrouter, anthropic, openai } booleans, never a key (NFR-020). */
   function keyStatus() {
     let status = null;
@@ -354,6 +376,7 @@ export function createAiHandlers({
       ollama: { ...ollamaConfig, remote: ollamaRemote },
       cpuOnly: providerSettings.getCpuOnly(),
     };
+    if (has('getLocalLlmOnly')) view.localLlmOnly = localOnlyOn();
     if (remoteSettingsSupported()) {
       const directProvider = providerSettings.getDirectProvider();
       view.openRouter = providerSettings.getOpenRouterConfig();
@@ -492,8 +515,10 @@ export function createAiHandlers({
    */
   function currentMode() {
     const { payload, readiness, probe } = describeActive();
-    if (!probe) return { ...payload, readiness };
-    return { ...payload, readiness: probeCache?.key === probe.key ? probeCache.readiness : R.READY };
+    // "Local LLM only" (epic 43): reported only while it is on, for the badge.
+    const localOnly = localOnlyOn() ? { localLlmOnly: true } : {};
+    if (!probe) return { ...payload, readiness, ...localOnly };
+    return { ...payload, readiness: probeCache?.key === probe.key ? probeCache.readiness : R.READY, ...localOnly };
   }
 
   const modeKey = () => {
@@ -698,6 +723,9 @@ export function createAiHandlers({
    */
   function activeProvider() {
     if (remoteActive()) {
+      if (localOnlyOn()) {
+        return fail(LOCAL_ONLY_ERROR_CODE, `The active provider ${LOCAL_ONLY_REFUSED} Choose a local provider in Settings → LLM Provider.`);
+      }
       if (!guardedSend) return fail('remote_unavailable', 'Remote providers are not available yet. Choose a local provider in Settings → LLM Provider.');
       return { ok: true, remote: true };
     }
@@ -1099,27 +1127,49 @@ export function createAiHandlers({
      */
     setProviderSettings(patch) {
       if (!isPlainObject(patch)) return fail('bad_request', 'Provider settings must be an object.');
-      const { activeProvider: active, ollama, cpuOnly, openRouter, direct } = patch;
+      const { activeProvider: active, ollama, cpuOnly, openRouter, direct, localLlmOnly } = patch;
+      if (localLlmOnly !== undefined) {
+        if (typeof localLlmOnly !== 'boolean') return fail('bad_request', '"Local LLM only" must be true or false.');
+        if (!has('setLocalLlmOnly')) return fail('bad_request', '"Local LLM only" is not available.');
+      }
       if (active !== undefined && !selectableProviders.includes(active)) {
         return fail('bad_request', `The provider must be one of ${selectableProviders.join(', ')}.`);
       }
       if (ollama !== undefined && !isPlainObject(ollama)) return fail('bad_request', 'The Ollama settings must be an object.');
+      let endpointRemote = false;
       if (ollama?.endpoint !== undefined) {
         const checked = validateOllamaEndpoint(ollama.endpoint);
         if (!checked.ok) return fail(checked.code, checked.message);
         if (checked.remote && !guardedSend) return fail('not_loopback', `"${String(ollama.endpoint).trim()}" ${REMOTE_OLLAMA_REFUSED}`);
+        endpointRemote = checked.remote === true;
       }
       if (ollama?.model !== undefined && typeof ollama.model !== 'string') return fail('bad_request', 'The Ollama model must be a string.');
       if (cpuOnly !== undefined && typeof cpuOnly !== 'boolean') return fail('bad_request', '"Use CPU only" must be true or false.');
       const remoteProblem = checkRemotePatch(openRouter, direct);
       if (remoteProblem) return remoteProblem;
+      // "Local LLM only" as it will be after this patch (epic 43): refuse anything that would send off the machine.
+      const localOnlyAfter = localLlmOnly ?? localOnlyOn();
+      if (localOnlyAfter) {
+        const activeAfter = active ?? providerSettings.getActiveProvider();
+        if (active !== undefined && isRemoteProviderId(active)) return fail(LOCAL_ONLY_ERROR_CODE, `${badgeFor(active, false) ?? active} ${LOCAL_ONLY_REFUSED}`);
+        const endpointAfterRemote = ollama?.endpoint !== undefined ? endpointRemote : isRemoteEndpoint(providerSettings.getOllamaConfig().endpoint);
+        if (activeAfter === PROVIDER_IDS.OLLAMA && endpointAfterRemote) {
+          return fail(LOCAL_ONLY_ERROR_CODE, `Ollama on an endpoint that is not on this machine ${LOCAL_ONLY_REFUSED}`);
+        }
+      }
       return watchingMode(() => {
         try {
+          // Turning it off goes first, so a remote provider can be picked in the same patch;
+          // turning it on goes last, so it sees the provider this patch leaves active.
+          if (localLlmOnly === false) providerSettings.setLocalLlmOnly(false);
+          // Leaving Ollama goes first, so a remote endpoint saved in the same patch isn't refused.
+          if (active !== undefined && active !== PROVIDER_IDS.OLLAMA) providerSettings.setActiveProvider(active);
           if (ollama?.endpoint !== undefined) providerSettings.setOllamaEndpoint(ollama.endpoint);
           if (ollama?.model !== undefined) providerSettings.setOllamaModel(ollama.model);
           if (cpuOnly !== undefined) providerSettings.setCpuOnly(cpuOnly);
           applyRemotePatch(openRouter, direct);
-          if (active !== undefined) providerSettings.setActiveProvider(active);
+          if (active === PROVIDER_IDS.OLLAMA) providerSettings.setActiveProvider(active);
+          if (localLlmOnly === true) providerSettings.setLocalLlmOnly(true);
         } catch (err) {
           return fail(err?.code ?? 'bad_request', messageOf(err));
         }
@@ -1219,9 +1269,13 @@ export function createAiHandlers({
     /** PROVIDER_RUNTIME_STATUS: the active provider and the embedded runtime (backend in use, cpuOnly). */
     async runtimeStatus() {
       const active = providerSettings.getActiveProvider();
-      const described =
-        (guardedSend?.isRemoteActive() ? guardedSend.describe() : null) ??
-        (active === PROVIDER_IDS.OLLAMA ? providers.ollama : providers.embedded).describe();
+      let remoteDescribed = null;
+      try {
+        remoteDescribed = guardedSend?.isRemoteActive() ? guardedSend.describe() : null;
+      } catch {
+        remoteDescribed = null; // refused while "Local LLM only" is on
+      }
+      const described = remoteDescribed ?? (active === PROVIDER_IDS.OLLAMA ? providers.ollama : providers.embedded).describe();
       let status = null;
       try {
         status = await providers.embedded.status();

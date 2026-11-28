@@ -19,7 +19,14 @@
 // - the selected CLI (epic 13 LCLI-005): the one Settings → Local CLI shows,
 //   tests and activates ('cli:claude' by default);
 // - the code map run timeout (epic 26 CMAP-002, FR-163): 5 to 60 minutes,
-//   default 30, apart from the CLI run timeout.
+//   default 30, apart from the CLI run timeout;
+// - "Local LLM only" (epic 43 LOCLLM-001): localLlmOnly, default off. Turning
+//   it on moves a remote active provider (OpenRouter, Direct API, a CLI, Ollama
+//   on a non-loopback endpoint) to embedded; the endpoint value is kept. While
+//   it is on, setActiveProvider refuses the remote ids, Ollama can't be made
+//   active with a non-loopback endpoint, and a non-loopback endpoint can't be
+//   saved while Ollama is active. Each refusal throws an Error with code
+//   'local_only' and stores nothing.
 // Model ids live here, never in code: the remote models default to '' (none
 // chosen). API keys are NOT here: they live in the safeStorage key store
 // (apiKeyStore.js, NFR-020).
@@ -83,7 +90,23 @@ export const MIN_CODEMAP_TIMEOUT_MS = 5 * 60_000;
 export const MAX_CODEMAP_TIMEOUT_MS = 60 * 60_000;
 export const DEFAULT_CODEMAP_TIMEOUT_MS = 30 * 60_000;
 
+/** "Local LLM only" (epic 43): off by default. */
+export const DEFAULT_LOCAL_LLM_ONLY = false;
+
+/** The error code of a change "Local LLM only" refuses. */
+export const LOCAL_ONLY_ERROR_CODE = 'local_only';
+
+/** True for an active provider id that sends requests off this machine whatever its config (Ollama depends on its endpoint). */
+export const isRemoteProviderId = (id) => id === PROVIDER_IDS.OPENROUTER || id === DIRECT_ACTIVE_PROVIDER || isCliProviderId(id);
+
+function localOnlyError(message) {
+  const err = new Error(message);
+  err.code = LOCAL_ONLY_ERROR_CODE;
+  return err;
+}
+
 const ACTIVE_KEY = 'activeProvider';
+const LOCAL_LLM_ONLY_KEY = 'localLlmOnly';
 const ENDPOINT_KEY = 'ollamaEndpoint';
 const MODEL_KEY = 'ollamaModel';
 const CPU_ONLY_KEY = 'cpuOnly';
@@ -151,12 +174,49 @@ export function createProviderSettingsStore({ store } = {}) {
       return ACTIVE_PROVIDERS.includes(value) ? value : DEFAULT_ACTIVE_PROVIDER;
     },
 
-    /** Stores an ACTIVE_PROVIDERS value and returns it; throws on anything else, keeping the stored value. */
+    /**
+     * Stores an ACTIVE_PROVIDERS value and returns it; throws on anything else, keeping the stored value.
+     * While "Local LLM only" is on, a remote id, or Ollama with a non-loopback endpoint, is refused (code local_only).
+     */
     setActiveProvider(value) {
       if (!ACTIVE_PROVIDERS.includes(value)) {
         throw new TypeError(`active provider must be one of ${ACTIVE_PROVIDERS.join(', ')}`);
       }
+      if (api.getLocalLlmOnly()) {
+        if (isRemoteProviderId(value)) {
+          throw localOnlyError(`"Local LLM only" is on: ${value} sends requests to an external LLM service and can't be selected.`);
+        }
+        if (value === PROVIDER_IDS.OLLAMA && api.isOllamaRemote()) {
+          throw localOnlyError(
+            `"Local LLM only" is on: Ollama can't be selected while its endpoint (${api.getOllamaEndpoint()}) is not on this machine. Use localhost, 127.0.0.1 or ::1.`,
+          );
+        }
+      }
       store.set(ACTIVE_KEY, value);
+      return value;
+    },
+
+    // --- Local LLM only (epic 43) -----------------------------------------------------
+
+    /** "Local LLM only"; false when unset or corrupt. */
+    getLocalLlmOnly() {
+      return store.get(LOCAL_LLM_ONLY_KEY, DEFAULT_LOCAL_LLM_ONLY) === true;
+    },
+
+    /**
+     * Stores the boolean and returns it; throws on anything else, keeping the stored value. Turning it on while a
+     * remote provider (OpenRouter, Direct API, a CLI, Ollama on a non-loopback endpoint) is active makes embedded
+     * the active provider; the Ollama endpoint is kept.
+     */
+    setLocalLlmOnly(value) {
+      if (typeof value !== 'boolean') throw new TypeError('"Local LLM only" must be a boolean');
+      if (value) {
+        const active = api.getActiveProvider();
+        if (isRemoteProviderId(active) || (active === PROVIDER_IDS.OLLAMA && api.isOllamaRemote())) {
+          store.set(ACTIVE_KEY, PROVIDER_IDS.EMBEDDED);
+        }
+      }
+      store.set(LOCAL_LLM_ONLY_KEY, value);
       return value;
     },
 
@@ -179,6 +239,11 @@ export function createProviderSettingsStore({ store } = {}) {
         const err = new TypeError(checked.message);
         err.code = checked.code;
         throw err;
+      }
+      if (checked.remote && api.getLocalLlmOnly() && api.getActiveProvider() === PROVIDER_IDS.OLLAMA) {
+        throw localOnlyError(
+          `"Local LLM only" is on: ${checked.endpoint} is not on this machine, so it can't be saved while Ollama is the active provider. Use localhost, 127.0.0.1 or ::1.`,
+        );
       }
       store.set(ENDPOINT_KEY, checked.endpoint);
       return checked.endpoint;
@@ -517,6 +582,7 @@ export async function openProviderSettingsStore({ cwd, name = 'provider-settings
       [CLI_BYPASS_TEMPLATES_KEY]: {},
       [CLI_SELECTED_KEY]: DEFAULT_SELECTED_CLI,
       [CODEMAP_TIMEOUT_KEY]: DEFAULT_CODEMAP_TIMEOUT_MS,
+      [LOCAL_LLM_ONLY_KEY]: DEFAULT_LOCAL_LLM_ONLY,
     },
   });
   return createProviderSettingsStore({ store });
