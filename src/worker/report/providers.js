@@ -22,8 +22,10 @@
 // has_import_edge = 0), both category 'structure'.
 //
 // Quality (CQUAL-006, FR-048): the 'quality' sub-score (duplication, dead
-// code, smells, TODOs and test mapping, qualityScore; smells count once per
-// distinct (path, rule_id) at the highest severity, TSAFE-005), large
+// code, anti-patterns, TODOs and test mapping, qualityScore; anti-patterns
+// count once per distinct (path, rule_id) at the highest severity, over
+// `default`, high-confidence, unsuppressed findings not dismissed (read
+// through notDismissed(), XLAP-026); smells are shown but not scored), large
 // duplication cluster risks and untested hotspot risks (report_hotspot files
 // with has_test = 0), both category 'quality'. Duplication follows the
 // verified query contract (DUPACC-006): the sub-score uses the Code Quality
@@ -79,6 +81,8 @@ import { computeDuplicationCoverage, duplicationAnalysisOf, isCurrentAnalysis } 
 import { DUPLICATION_VERSION, groupMatchKind } from '../../shared/duplication/contract.js';
 import { BAND_CUTOFFS, bandOf } from '../transform/complexityBands.js';
 import { orderNewestFirst } from '../transform/churn.js';
+import { DEFAULT_MATURITY, loadAntipatternCatalogue } from '../../shared/antipatterns/catalogue.js';
+import { notDismissed } from '../../main/queries/antipatternDismissals.js';
 
 /**
  * Distinct authors (raw_author ids) of the commits reachable from `commitSha`
@@ -170,7 +174,7 @@ export function coverageCounts(files) {
  * getDuplicationCoverage): verified spans once per path over the eligible
  * lines, tests included, current algorithm version only (DUPACC-006).
  */
-function qualityInputs({ db, commitSha, files }) {
+function qualityInputs({ db, commitSha, files, antipatternCatalogue }) {
   const one = (sql) => db.prepare(sql).get(commitSha);
   const duplication = computeDuplicationCoverage(db, commitSha);
   // Confident dead code only (DEADC-012): possible dynamic use and test_only_use
@@ -181,7 +185,9 @@ function qualityInputs({ db, commitSha, files }) {
             COALESCE(SUM(reason = 'test_only_use'), 0) AS test_only
      FROM metric_dead_code WHERE commit_sha = ?`,
   );
+  // Smells are shown, not scored (XLAP-026); the antipatterns part replaces them.
   const { smells, smellOccurrences } = smellScoreInput(db, commitSha);
+  const antipatterns = antipatternScoreInput(db, commitSha, files, antipatternCatalogue ?? bundledCatalogue());
   let todos = 0;
   for (const f of files) todos += f.todoCount ?? 0;
   return {
@@ -190,10 +196,69 @@ function qualityInputs({ db, commitSha, files }) {
     deadCode: dead.confident,
     deadCodePossibleDynamicUse: dead.dynamic,
     deadCodeTestOnlyUse: dead.test_only,
+    antipatterns: antipatterns?.pairs ?? null,
+    antipatternFindings: antipatterns?.findings ?? 0,
     smells,
     smellOccurrences,
     todos,
   };
+}
+
+let catalogue = null;
+/** The bundled anti-pattern catalogue (loaded once); an empty one (nothing at default) when it fails to load. */
+function bundledCatalogue() {
+  if (catalogue === null) {
+    try {
+      catalogue = loadAntipatternCatalogue();
+    } catch {
+      catalogue = { rules: [], maturityOf: () => DEFAULT_MATURITY };
+    }
+  }
+  return catalogue;
+}
+
+/**
+ * The antipatterns input of the quality sub-score (XLAP-026, epic 41 §3.6,
+ * FR-212): the distinct (path, rule_id) pairs of the commit's
+ * metric_antipattern_finding rows at `default` maturity, high confidence, not
+ * suppressed and not dismissed, by their highest severity (epic 40's
+ * per-file-rule formula: qualityScore scores SMELL_POINTS once per pair).
+ * Dismissals are applied here, as findings are read, through the shared
+ * helper notDismissed(). `findings` counts the scored rows, for display.
+ *
+ * Null when no catalogue rule is at `default` for any of the repo's languages
+ * (metric_file.language): nothing was checked, so the part is left out rather
+ * than scored 100.
+ *
+ * @param {import('better-sqlite3').Database} db
+ * @param {string} commitSha
+ * @param {Array<{language?: string|null}>} files  the commit's metric_file rows
+ * @param {{rules: Array<{id: string}>, maturityOf: (ruleId: string, language: string) => string}} [antipatternCatalogue]
+ *   default: the bundled catalogue
+ * @returns {{pairs: {error: number, warning: number}, findings: number} | null}
+ */
+export function antipatternScoreInput(db, commitSha, files, antipatternCatalogue = bundledCatalogue()) {
+  const languages = [...new Set((files ?? []).map((f) => f.language).filter((l) => typeof l === 'string' && l !== ''))];
+  const { rules, maturityOf } = antipatternCatalogue;
+  const atDefault = rules.some((r) => languages.some((l) => maturityOf(r.id, l) === 'default'));
+  if (!atDefault) return null;
+  const scored = `FROM metric_antipattern_finding AS f
+     WHERE f.commit_sha = ? AND f.maturity = 'default' AND f.confidence = 'high' AND f.suppressed = 0
+       AND ${notDismissed('f')}`;
+  const pairs = { error: 0, warning: 0 };
+  const rows = db
+    .prepare(
+      `SELECT top, COUNT(*) AS n FROM (
+         SELECT MAX(${SEVERITY_RANK_SQL}) AS top ${scored} GROUP BY f.path, f.rule_id
+       ) GROUP BY top`,
+    )
+    .all(commitSha);
+  for (const r of rows) {
+    const severity = RANK_SEVERITY[r.top];
+    if (severity === 'error' || severity === 'warning') pairs[severity] = r.n;
+  }
+  const findings = db.prepare(`SELECT COUNT(*) ${scored}`).pluck().get(commitSha);
+  return { pairs, findings };
 }
 
 /** Rank of a metric_smell.severity for "highest severity" (unknown severities rank 0 and are not scored). */

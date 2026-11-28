@@ -17,8 +17,9 @@
 //   list_dependencies      100 by default, at most 500 (packages or secret findings)
 //   list_quality_findings  100 by default, at most 500
 //
-// Smells (TSAFE-005): get_overview's description states the quality score's
-// counting rule (each smell rule once per file, at its highest severity).
+// Anti-patterns (XLAP-026): get_overview's description states the quality
+// score's counting rule (each anti-pattern rule once per file, at its highest
+// severity; smells are no longer scored).
 //
 // Secret findings are only ever the masked previews the Dependencies >
 // Secrets screen shows (secretQueries reads metric_secret_finding, never
@@ -88,8 +89,10 @@ export const METRICS_TOOLS = Object.freeze([
     name: 'get_overview',
     description:
       'Health score, sub-scores, summary counts, top risks and top hotspots, as the Overview screen shows them. ' +
-      "The quality sub-score's smells part counts each smell rule once per file and rule, at its highest severity " +
-      '(detail.smells: file-rule pairs by severity); detail.smell_occurrences counts every finding and is not scored.',
+      "The quality sub-score's antipatterns part counts each anti-pattern rule once per file and rule, at its highest severity, " +
+      'over default, high-confidence findings that are not suppressed or dismissed (detail.antipatterns: file-rule pairs by severity; ' +
+      'null when no rule is at default for the repo\'s languages, and the part is left out). Smells are not scored: ' +
+      'detail.smells (file-rule pairs) and detail.smell_occurrences are for display only.',
     rowCap: 1,
     inputSchema: schema({}),
     handler(_args, { db, commit, ownershipRisksSetting }) {

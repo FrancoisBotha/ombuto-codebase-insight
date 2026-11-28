@@ -12,6 +12,11 @@
 // that returns null (inputs missing) writes no row and is left out of the
 // health score; the remaining weights are renormalised.
 //
+// Anti-pattern findings (XLAP-026, FR-212) are read for the quality sub-score
+// through the shared dismissal helper (notDismissed(),
+// src/main/queries/antipatternDismissals.js, via providers.js), so a dismissal
+// counts on the next re-run of this stage without re-running Transform.
+//
 // Snapshot fields:
 //   - file_count, loc, languages: over metric_file (languages is JSON
 //     {language: loc}, keys sorted; files without a language are left out);

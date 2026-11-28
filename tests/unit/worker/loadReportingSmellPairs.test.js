@@ -1,22 +1,17 @@
-// TSAFE-005 (epic 40 §4.5): the smells part of the quality sub-score counts
-// each distinct (path, rule_id) pair once, at its highest severity
-// (SMELL_POINTS[max severity] per pair, over source files, against
-// QUALITY_LIMITS.smells). metric_smell keeps one row per occurrence and the
-// occurrence counts are still returned for display. The formula change bumps
-// WEIGHTS_VERSION, so trends show a weights comparability boundary; reports
-// and the AI metrics tool state the counting rule.
+// TSAFE-005 (epic 40 §4.5): smells are counted once per distinct (path,
+// rule_id) pair, at its highest severity. metric_smell keeps one row per
+// occurrence and the occurrence counts are still returned for display. Since
+// XLAP-026 (epic 41 §3.6) smells are no longer scored: the antipatterns part
+// (tests/unit/worker/loadReportingAntipatterns.test.js) replaced the smells
+// part, so the pairs are listed in the detail but never change the score. Each
+// formula change bumps WEIGHTS_VERSION, so trends show a weights comparability
+// boundary; reports and the AI metrics tool state the counting rule.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { runPipeline } from '../../../src/worker/stageRunner.js';
 import { transformStage } from '../../../src/worker/stages/transform.js';
 import { loadReportingStage, runLoadReporting } from '../../../src/worker/stages/loadReporting.js';
 import { smellScoreInput } from '../../../src/worker/report/providers.js';
-import {
-  QUALITY_LIMITS,
-  SMELL_COUNTING_RULE,
-  SMELL_POINTS,
-  WEIGHTS_VERSION,
-  qualityScore,
-} from '../../../src/shared/report/healthScore.js';
+import { SMELL_COUNTING_RULE, WEIGHTS_VERSION, qualityScore } from '../../../src/shared/report/healthScore.js';
 import { getHealthTrend } from '../../../src/main/queries/trendQueries.js';
 import { renderReportMarkdown } from '../../../src/shared/report/reportMarkdown.js';
 import { renderReportHtml } from '../../../src/shared/report/reportHtml.js';
@@ -32,7 +27,7 @@ const FILES = [
   { path: 'README.md', lines: 4 },
 ];
 
-describe('quality · smells scored once per file and rule (TSAFE-005)', () => {
+describe('quality · smells counted once per file and rule (TSAFE-005), not scored (XLAP-026)', () => {
   let t;
   let db;
   beforeEach(() => {
@@ -63,7 +58,9 @@ describe('quality · smells scored once per file and rule (TSAFE-005)', () => {
     return { score: row.score, detail: JSON.parse(row.detail) };
   };
 
-  it('providers.js supplies SMELL_POINTS per distinct (path, rule_id) at its highest severity', () => {
+  it('providers.js supplies the distinct (path, rule_id) pairs at their highest severity, unscored', () => {
+    reload();
+    const clean = quality();
     unwraps('src/a.rs', 3);
     insert('src/a.rs', 50, 'rust/unsafe', 'warning');
     insert('src/a.rs', 51, 'rust/unsafe', 'error'); // same pair: counted once, as error
@@ -80,9 +77,9 @@ describe('quality · smells scored once per file and rule (TSAFE-005)', () => {
     expect(detail.smells).toEqual({ error: 1, warning: 2, info: 1 });
     expect(detail.smell_pairs).toBe(4);
     expect(detail.smell_occurrences).toEqual({ error: 1, warning: 5, info: 2 });
-    const points = SMELL_POINTS.error + 2 * SMELL_POINTS.warning + SMELL_POINTS.info;
-    const expected = Math.round(10 * Math.min(100, Math.max(0, 100 * (1 - points / detail.source_files / QUALITY_LIMITS.smells)))) / 10;
-    expect(detail.parts.smells).toBe(expected);
+    expect(detail.parts).not.toHaveProperty('smells');
+    expect(detail.smell_counting).toBe('not_scored');
+    expect(quality().score).toBe(clean.score);
   });
 
   it('a file with 40 unwrap findings scores the same as a file with 1; the occurrence count is still returned', () => {
@@ -96,20 +93,23 @@ describe('quality · smells scored once per file and rule (TSAFE-005)', () => {
     const forty = quality();
 
     expect(forty.score).toBe(one.score);
-    expect(forty.detail.parts.smells).toBe(one.detail.parts.smells);
+    expect(forty.detail.parts).toEqual(one.detail.parts);
     expect(forty.detail.smells).toEqual(one.detail.smells);
     expect(one.detail.smell_occurrences.warning).toBe(1);
     expect(forty.detail.smell_occurrences.warning).toBe(40);
   });
 
-  it('qualityScore scores only the pair counts; occurrences go into the detail unscored', () => {
-    const base = { sourceFiles: 2, testFiles: 2, untestedFiles: 0, sourceLoc: 400, smells: { warning: 1 } };
-    const few = qualityScore({ ...base, smellOccurrences: { warning: 1 } });
-    const many = qualityScore({ ...base, smellOccurrences: { warning: 40 } });
+  it('qualityScore scores neither the pair counts nor the occurrences; both go into the detail', () => {
+    const base = { sourceFiles: 2, testFiles: 2, untestedFiles: 0, sourceLoc: 400 };
+    const none = qualityScore(base);
+    const few = qualityScore({ ...base, smells: { warning: 1 }, smellOccurrences: { warning: 1 } });
+    const many = qualityScore({ ...base, smells: { warning: 2 }, smellOccurrences: { warning: 40 } });
     expect(many.score).toBe(few.score);
-    expect(many.detail.parts.smells).toBe(few.detail.parts.smells);
+    expect(few.score).toBe(none.score);
+    expect(many.detail.parts).toEqual(few.detail.parts);
     expect(many.detail.smell_occurrences).toEqual({ error: 0, warning: 40, info: 0 });
-    expect(many.detail.smell_counting).toBe('per_file_rule');
+    expect(many.detail.smell_pairs).toBe(2);
+    expect(many.detail.smell_counting).toBe('not_scored');
   });
 });
 
@@ -130,8 +130,18 @@ describe('WEIGHTS_VERSION and the trend boundary (TSAFE-005)', () => {
     db.prepare("INSERT INTO report_subscore (commit_sha, score_key, score, weight, detail) VALUES (?, 'complexity', 80, 1, '{}')").run(sha);
   }
 
-  it('is bumped past provisional-6', () => {
-    expect(WEIGHTS_VERSION).toBe('provisional-7');
+  it('is bumped past provisional-7 (XLAP-026: antipatterns replace smells)', () => {
+    expect(WEIGHTS_VERSION).toBe('provisional-8');
+  });
+
+  it('a provisional-7 snapshot against the current one is a weights boundary (XLAP-026)', () => {
+    snapshot(COMMIT_B, T, 50, 'provisional-7');
+    snapshot(COMMIT_A, T + 100, 80, WEIGHTS_VERSION);
+    const trend = getHealthTrend(db, COMMIT_A);
+    expect(trend.comparability.comparable).toBe(false);
+    expect(trend.comparability.boundaries).toEqual([
+      expect.objectContaining({ kind: 'weights', previous: 'provisional-7', current: WEIGHTS_VERSION }),
+    ]);
   });
 
   it('a provisional-6 snapshot against the current one is a weights boundary: deltas are not comparable', () => {

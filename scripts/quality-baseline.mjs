@@ -10,8 +10,9 @@
 //     (is_test = 1), tested (has_test = 1) and untested (has_test = 0) files;
 //   - smells: metric_smell findings by severity and by (rule, severity), the
 //     distinct (path, rule) pairs counted once at their highest severity (the
-//     TSAFE-005 scoring input), and the findings that lie in a test path
-//     (fileMetrics.isTestPath, the TSAFE-003 exclusion);
+//     TSAFE-005 scoring input until XLAP-026 replaced the smells part with the
+//     antipatterns part; listed, not scored), and the findings that lie in a
+//     test path (fileMetrics.isTestPath, the TSAFE-003 exclusion);
 //   - dead code, TODOs and duplication as the quality provider reads them.
 //
 // The parts and score come from the Load reporting quality provider
@@ -30,7 +31,7 @@ import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 import { DEFAULT_DDL_PATH, SCHEMA_VERSION, canMigrateInPlace, migrateInPlace } from '../src/shared/db/insightDb.js';
 import { SUBSCORE_PROVIDERS } from '../src/worker/report/providers.js';
-import { QUALITY_LIMITS, SMELL_POINTS } from '../src/shared/report/healthScore.js';
+import { SMELL_POINTS } from '../src/shared/report/healthScore.js';
 import { isTestPath } from '../src/worker/transform/fileMetrics.js';
 
 const SEVERITIES = ['error', 'warning', 'info'];
@@ -46,9 +47,9 @@ function latestCommit(db) {
 /** The commit's metric_file rows in the shape the Load reporting stage passes to providers. */
 function loadFiles(db, sha) {
   return db
-    .prepare('SELECT path, loc, is_test, has_test, todo_count FROM metric_file WHERE commit_sha = ? ORDER BY path')
+    .prepare('SELECT path, language, loc, is_test, has_test, todo_count FROM metric_file WHERE commit_sha = ? ORDER BY path')
     .all(sha)
-    .map((r) => ({ path: r.path, loc: r.loc, isTest: r.is_test === 1, hasTest: r.has_test, todoCount: r.todo_count }));
+    .map((r) => ({ path: r.path, language: r.language, loc: r.loc, isTest: r.is_test === 1, hasTest: r.has_test, todoCount: r.todo_count }));
 }
 
 function fileCounts(files) {
@@ -147,6 +148,7 @@ export function qualityBaseline(db, { commitSha = null } = {}) {
           deadCodeTestOnlyUse: d.dead_code_test_only_use,
           todos: d.todos,
           smells: d.smells,
+          antipatterns: d.antipatterns,
           duplication: d.duplication,
         },
       }
@@ -182,7 +184,7 @@ export function formatQualityBaseline(r) {
     kv('Pairs by max severity', sev(s.fileRulePairs.bySeverity)),
     kv('Pair points', pairPoints),
     kv('Pair points per file', perFile(pairPoints)),
-    kv('Limit (per file)', QUALITY_LIMITS.smells),
+    kv('Scored', 'no (the antipatterns part replaced smells, XLAP-026)'),
     kv('In test paths', `${s.inTestPaths.total} findings, ${s.inTestPaths.fileRulePairs} file-rule pairs`),
     '',
     'Smells by rule:',

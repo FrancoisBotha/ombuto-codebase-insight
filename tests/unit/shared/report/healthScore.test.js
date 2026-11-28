@@ -9,11 +9,14 @@ import {
   complexityScore,
   ownershipBusFactorScore,
   qualityScore,
+  QUALITY_LIMITS,
+  QUALITY_PARTS,
+  SMELL_POINTS,
 } from '../../../../src/shared/report/healthScore.js';
 
 describe('healthScore · constants', () => {
-  it("exports WEIGHTS_VERSION = 'provisional-7' (TSAFE-005: smells once per file and rule)", () => {
-    expect(WEIGHTS_VERSION).toBe('provisional-7');
+  it("exports WEIGHTS_VERSION = 'provisional-8' (XLAP-026: the antipatterns part replaces smells)", () => {
+    expect(WEIGHTS_VERSION).toBe('provisional-8');
   });
 
   it('weights complexity, churn concentration, ownership, structure, quality, dependencies and secrets equally', () => {
@@ -128,5 +131,58 @@ describe('healthScore · quality dead_code part (DEADC-012)', () => {
     const r = qualityScore({ ...base, deadCodePossibleDynamicUse: 3, deadCodeTestOnlyUse: 4 });
     expect(r.detail).toMatchObject({ dead_code: 2, dead_code_possible_dynamic_use: 3, dead_code_test_only_use: 4 });
     expect(qualityScore(base).detail).toMatchObject({ dead_code_possible_dynamic_use: 0, dead_code_test_only_use: 0 });
+  });
+});
+
+describe('healthScore · quality antipatterns part (XLAP-026, FR-212)', () => {
+  const base = { sourceFiles: 10, testFiles: 10, untestedFiles: 0, sourceLoc: 1000 };
+  const partOf = (rate, limit) => Math.round(10 * Math.min(100, Math.max(0, 100 * (1 - rate / limit)))) / 10;
+
+  it('QUALITY_PARTS has antipatterns at 0.15 instead of smells; the limit is renamed', () => {
+    expect(QUALITY_PARTS).toEqual({ duplication: 0.25, dead_code: 0.15, antipatterns: 0.15, docs_todo: 0.15, tests: 0.3 });
+    expect(QUALITY_PARTS).not.toHaveProperty('smells');
+    expect(QUALITY_LIMITS.antipatterns).toBe(2);
+    expect(QUALITY_LIMITS).not.toHaveProperty('smells');
+  });
+
+  it('scores SMELL_POINTS per distinct (path, rule) pair over source files, against QUALITY_LIMITS.antipatterns', () => {
+    const r = qualityScore({ ...base, antipatterns: { error: 1, warning: 2 }, antipatternFindings: 9 });
+    const points = SMELL_POINTS.error + 2 * SMELL_POINTS.warning;
+    expect(r.detail.parts.antipatterns).toBe(partOf(points / 10, QUALITY_LIMITS.antipatterns));
+    expect(r.detail.parts).not.toHaveProperty('smells');
+    expect(r.detail).toMatchObject({
+      antipatterns: { error: 1, warning: 2 },
+      antipattern_pairs: 3,
+      antipattern_findings: 9,
+      antipattern_counting: 'per_file_rule',
+    });
+    // No duplication analysis in `base`: the other four parts are renormalised.
+    expect(r.detail.part_weights).toEqual({ dead_code: 0.2, antipatterns: 0.2, docs_todo: 0.2, tests: 0.4 });
+    expect(qualityScore({ ...base, antipatterns: {} }).detail.parts.antipatterns).toBe(100);
+  });
+
+  it('is null and left out, with the other weights renormalised, when no rule × language is at default', () => {
+    for (const input of [{ ...base }, { ...base, antipatterns: null }]) {
+      const r = qualityScore(input);
+      expect(r.detail.parts.antipatterns).toBeNull();
+      expect(r.detail.antipatterns).toBeNull();
+      expect(r.detail.part_weights).not.toHaveProperty('antipatterns');
+      const others = Object.entries(QUALITY_PARTS).filter(([k]) => k !== 'antipatterns' && k !== 'duplication');
+      const total = others.reduce((n, [, w]) => n + w, 0);
+      for (const [k, w] of others) expect(r.detail.part_weights[k]).toBeCloseTo(w / total, 3);
+      // no evidence is not a perfect score: the other parts alone decide it
+      expect(r.score).toBe(100);
+    }
+    const bad = qualityScore({ ...base, deadCode: 5 });
+    expect(bad.detail.parts.antipatterns).toBeNull();
+    expect(bad.score).toBeLessThan(100);
+  });
+
+  it('smells are no longer a score input; they stay in the detail, unscored', () => {
+    const plain = qualityScore({ ...base, antipatterns: { warning: 1 } });
+    const smelly = qualityScore({ ...base, antipatterns: { warning: 1 }, smells: { error: 50 }, smellOccurrences: { error: 400 } });
+    expect(smelly.score).toBe(plain.score);
+    expect(smelly.detail.parts).toEqual(plain.detail.parts);
+    expect(smelly.detail).toMatchObject({ smells: { error: 50, warning: 0, info: 0 }, smell_pairs: 50, smell_counting: 'not_scored' });
   });
 });

@@ -98,7 +98,11 @@ describe('per-file-rule scoring (TSAFE-005)', () => {
     for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
   });
 
-  /** The smells part the quality provider computes for one tested source file holding `findings`. */
+  /**
+   * The quality score and smell pairs the quality provider computes for one
+   * tested source file holding `findings`. Since XLAP-026 smells are not scored
+   * (the antipatterns part replaced them), so any count leaves the score alone.
+   */
   const smellsPart = (findings) => {
     const [repoDir, userDataPath] = dirs;
     const db = openInsightDb(repoDir, { userDataPath });
@@ -109,7 +113,8 @@ describe('per-file-rule scoring (TSAFE-005)', () => {
       for (const s of findings) ins.run(SHA, 'src/many_unwraps.rs', s.line, s.language, s.ruleId, s.severity, s.message);
       const files = [{ path: 'src/many_unwraps.rs', loc: 44, isTest: false, hasTest: 1, todoCount: 0 }];
       const quality = SUBSCORE_PROVIDERS.find((p) => p.key === 'quality');
-      return quality.compute({ db, commitSha: SHA, files }).detail.parts.smells;
+      const r = quality.compute({ db, commitSha: SHA, files });
+      return { score: r.score, smellPairs: r.detail.smell_pairs, scoredParts: Object.keys(r.detail.parts) };
     } finally {
       db.close();
     }
@@ -120,6 +125,9 @@ describe('per-file-rule scoring (TSAFE-005)', () => {
   it('TSAFE-005: a file with 40 unwrap calls contributes the same score points as one with 1', () => {
     const all = detectSmells({ path: 'src/many_unwraps.rs', language: 'rust', content: read('src/many_unwraps.rs') });
     expect(all).toHaveLength(40);
-    expect(smellsPart(all)).toBe(smellsPart(all.slice(0, 1)));
+    const many = smellsPart(all);
+    expect(many).toEqual(smellsPart(all.slice(0, 1)));
+    expect(many.smellPairs).toBe(1);
+    expect(many.scoredParts).not.toContain('smells');
   });
 });

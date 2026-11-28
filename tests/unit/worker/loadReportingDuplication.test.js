@@ -126,7 +126,8 @@ describe('load_reporting · verified duplication semantics (DUPACC-006)', () => 
       expect(detail.duplicated_lines).toBeNull();
       expect(detail.parts.duplication).toBeNull();
       expect(detail.part_weights).not.toHaveProperty('duplication');
-      const others = Object.entries(QUALITY_PARTS).filter(([k]) => k !== 'duplication');
+      // The antipatterns part is left out too when no rule is at default (XLAP-026).
+      const others = Object.entries(QUALITY_PARTS).filter(([k]) => k !== 'duplication' && detail.parts[k] !== null);
       const total = others.reduce((n, [, w]) => n + w, 0);
       expect(score).toBeCloseTo(others.reduce((n, [k, w]) => n + (detail.parts[k] * w) / total, 0), 0);
       expect(dupRisks()).toEqual([]);
@@ -152,7 +153,11 @@ describe('load_reporting · verified duplication semantics (DUPACC-006)', () => 
       const bare = qualityScore({ ...base, duplicatedLines: 300 });
       expect(bare.detail.parts.duplication).toBeNull();
       expect(bare.detail.duplication.status).toBe('unavailable');
-      const verified = qualityScore({ ...base, duplication: { available: true, status: 'complete', algorithmVersion: DUPLICATION_VERSION, duplicatedLines: 100, totalLines: 400 } });
+      const verified = qualityScore({
+        ...base,
+        antipatterns: {},
+        duplication: { available: true, status: 'complete', algorithmVersion: DUPLICATION_VERSION, duplicatedLines: 100, totalLines: 400 },
+      });
       expect(verified.detail.parts.duplication).toBe(round1(100 * (1 - 0.25 / QUALITY_LIMITS.duplication)));
       expect(verified.detail.part_weights).toEqual({ ...QUALITY_PARTS });
     });

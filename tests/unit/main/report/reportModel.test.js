@@ -90,7 +90,7 @@ describe('buildReportModel (SHARE-001)', () => {
     it('has the score, tone, weights_version, provisional and every sub-score with its status', async () => {
       const h = (await build()).sections.health;
       expect(h.available).toBe(true);
-      expect(h.score).toBeCloseTo(61.2);
+      expect(h.score).toBeCloseTo(60.3); // provisional-8 (XLAP-026): the fixture's smells no longer count
       expect(h.tone).toBeTypeOf('string');
       expect(h.weightsVersion).toBe(WEIGHTS_VERSION);
       expect(h.provisional).toBe(true);
@@ -123,7 +123,7 @@ describe('buildReportModel (SHARE-001)', () => {
       const t = (await build()).sections.trend;
       expect(t.available).toBe(true);
       expect(t.previous).toMatchObject({ shortSha: PREVIOUS.slice(0, 7), healthScore: 60 });
-      expect(t.health).toMatchObject({ current: 61.2, previous: 60, delta: 1.2, direction: 'up' });
+      expect(t.health).toMatchObject({ current: 60.3, previous: 60, delta: 0.3, direction: 'up' });
       expect(t.newRisks.length).toBeGreaterThan(0);
       expect(t.resolvedRisks.map((r) => r.title)).toEqual(['Old resolved risk in src/gone.js']);
       expect(t.counts.resolved.total).toBe(1);
