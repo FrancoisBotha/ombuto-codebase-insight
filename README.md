@@ -1,94 +1,203 @@
-# ombuto-codebase-insight
+<div align="center">
 
-Scaffolded with [Ombuto Code](https://ombutocode.com) via `npx create-ombutocode`.
+<img src="resources/icons/icon.png" alt="Ombuto Codebase Insight" width="112">
 
-> Replace this README with one that describes your actual product when you
-> have one. Until then, this file documents what you just installed and how
-> to get it onto GitHub.
+# Ombuto Codebase Insight
 
-## Launch Ombuto Code
+### Know where the risk lives, *before you touch the code.*
 
-From this folder:
+A local-first desktop app that reads a git repository's **structure and its history**, then shows you where the risk, complexity and knowledge gaps are, and why.
 
-**Windows**
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-3e7d4f.svg)](LICENSE)
+[![Node.js 24 LTS](https://img.shields.io/badge/node-24%20LTS-3e7d4f.svg?logo=node.js&logoColor=white)](https://nodejs.org)
+[![Electron](https://img.shields.io/badge/electron-desktop-1c1b17.svg?logo=electron&logoColor=white)](https://www.electronjs.org)
+[![Local-first](https://img.shields.io/badge/analysis-100%25%20local-3e7d4f.svg)](#-privacy)
+[![Status: early access](https://img.shields.io/badge/status-early%20access-d4a56d.svg)](#-get-started)
 
-```cmd
-.ombutocode\buildandrun.bat
-```
+[**Website**](https://ombutocode.com/insight) · [**Get started**](#-get-started) · [**Features**](#-features) · [**Privacy**](#-privacy) · [**Ombuto Code**](https://ombutocode.com)
 
-**macOS / Linux**
+<br>
+
+<img src="docs/readme/overview.png" alt="Ombuto Codebase Insight: Overview screen with health score, hotspot map and top hotspots" width="100%">
+
+<sub>Ombuto Codebase Insight analysing the open-source <a href="https://github.com/honojs/hono">hono</a> repository. Contributor names and findings are blurred.</sub>
+
+</div>
+
+---
+
+## Why
+
+You've just joined, inherited or been asked to review a codebase: tens or hundreds of thousands of lines, years of git history, and authors who may have left. Line counts and linters don't tell you **where to look first**.
+
+Ombuto Codebase Insight answers the questions you actually have:
+
+| Question | Where you'll find the answer |
+|---|---|
+| Which files are risky to change? | **Hotspots**: churn × complexity, plus fix commits |
+| Who understands this part? | **Ownership**: bus factor per file and module |
+| How do the modules really depend on each other? | **Architecture**: import graph, cycles, fan-in/out, instability |
+| What's coupled without anyone saying so? | **Co-change**: files that change together but never import each other |
+| Is the supply chain safe? | **Dependencies**: advisories, licences, deprecations, committed secrets |
+| Where is this actually implemented? | **Ask**: plain-language answers that cite files and lines |
+
+It combines what the code **is** (parsed with tree-sitter) with how it **got that way** (git history), and gives you a short list of priorities instead of raw totals. Every number drills down to a per-file view with the file's code, metrics, history and dependencies.
+
+## ✨ Features
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### 🔥 Hotspots & history
+Churn × complexity map, ownership and bus factor, code age, fix-commit counts, and co-change coupling across the full history.
+
+</td>
+<td width="50%" valign="top">
+
+### 🧭 Architecture
+Module dependency graph with import cycles, fan-in, fan-out and instability per module. Flow reach and chokepoints from every entry point.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### 🧹 Code quality
+Duplication verified on ordered source tokens and labelled honestly (**exact**, **structural** or **changed literals**), with side-by-side compare. Dead code, smells, aging TODOs and untested files sorted by churn.
+
+</td>
+<td valign="top">
+
+### 📦 Dependencies & secrets
+Lockfiles parsed into a package list with OSV advisories, versions behind, licences and deprecations, plus a local scan for committed secrets.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### 🗺️ Diagrams
+Schema, class, infrastructure, dependency, call-graph, request-flow, state-machine, test and API diagrams **computed from the code**. AI-assisted sequence, C4 and domain diagrams contain only elements found in the code. Export to Mermaid, PlantUML, SVG or PNG.
+
+</td>
+<td valign="top">
+
+### 💬 Ask the codebase *(optional AI)*
+Answers grounded in the code, with citations to specific files and lines. **Investigate with tools** lets the model query the analysis step by step, with every step shown. AI output is always labelled and kept apart from computed facts.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### 📊 Overview & health score
+A health score with its parts shown, the top hotspots and the key risks, each linked to its evidence.
+
+</td>
+<td valign="top">
+
+### 📤 Share report & badges
+A self-contained health report as HTML, PDF or Markdown, plus README badges. Contributor names stay hidden unless you include them.
+
+</td>
+</tr>
+</table>
+
+### More screens
+
+| Hotspots | Architecture |
+|:---:|:---:|
+| <img src="docs/readme/hotspots.png" alt="Hotspots: churn by complexity treemap"> | <img src="docs/readme/architecture.png" alt="Architecture: module dependency graph"> |
+| **Code Quality** | **Ask the Codebase** |
+| <img src="docs/readme/quality.png" alt="Code Quality: verified duplication groups"> | <img src="docs/readme/ask.png" alt="Ask: an answer with line citations"> |
+
+## 🚀 Get started
+
+> **Early access.** Ombuto Codebase Insight runs from source today. A one-line `npx ombuto-codebase-insight` install is on the way.
+
+**You need:** [Node.js 24 LTS](https://nodejs.org) and git.
 
 ```bash
-bash .ombutocode/buildandrun
+git clone https://github.com/FrancoisBotha/ombuto-codebase-insight
+cd ombuto-codebase-insight
+npm install
+npm start
 ```
 
-First launch takes a little longer — it installs Electron + Vue dependencies
-and builds the renderer. Subsequent launches are quick.
+Then click **Open Folder**, pick any local git repository, and watch the analysis pipeline run. You can explore partial results before it finishes. Results are cached in a local database, so reopening is instant and later analyses only process what changed.
 
-## Link this project to a GitHub repo
-
-The installer initialised a local Git repository and made an initial commit,
-but it didn't push anywhere. Push to a new GitHub repo of your own:
-
-### Option 1 — GitHub CLI (one-liner)
-
-If you have [`gh`](https://cli.github.com) installed and authenticated:
+<details>
+<summary><b>Coming soon: <code>npx ombuto-codebase-insight</code></b></summary>
+<br>
 
 ```bash
-gh repo create ombuto-codebase-insight --private --source=. --remote=origin --push
+npx ombuto-codebase-insight            # run the latest version
+npm i -g ombuto-codebase-insight       # or install it once
+ombuto-codebase-insight ~/code/my-repo # and open a repo directly
 ```
 
-That creates the repo, wires it up as `origin`, and pushes your initial
-commit in one step. Use `--public` instead of `--private` if you want it open.
+</details>
 
-### Option 2 — Web + Git
+## 🔒 Privacy
 
-1. Open <https://github.com/new>.
-2. Repository name: `ombuto-codebase-insight` (or any name you like).
-3. **Do NOT** tick "Add a README", "Add .gitignore", or "Add a license" —
-   your project already has those, and an initial commit on GitHub would
-   force you to merge histories before your first push.
-4. Click **Create repository**.
-5. Back in this folder:
+- **Analysis is local.** Parsing, history, metrics and diagrams run on your machine and are stored in a local database. No account and no upload.
+- **Read-only.** Ombuto Codebase Insight never modifies your repository.
+- **Online lookups are a switch.** Dependency advisories and registry checks send package names and versions only. Turn them off and nothing is sent.
+- **AI is your choice.** Analysis never needs AI. With a local model, no code leaves your machine. With a cloud model, an egress guard scans each request for secrets before it's sent.
 
-   ```bash
-   git remote add origin <repo-url>
-   git branch -M main
-   git push -u origin main
-   ```
+<img src="docs/readme/pipeline.png" alt="Analysis pipeline with per-stage progress and switches" width="560" align="right">
 
-   `<repo-url>` is what GitHub shows after creation — HTTPS or SSH form,
-   either works.
+### Languages
 
-If `git remote add origin …` says "remote origin already exists" (some
-older `create-ombutocode` versions added one), use this instead:
+Symbols, imports, calls, complexity and smells come from tree-sitter grammars bundled with the app:
+
+**JavaScript · TypeScript (+ TSX) · Python · Java · C# · Go · Rust · Ruby (+ Rails) · SQL schema**
+
+Git history, churn and ownership work for every language in the repo.
+
+### Bring your own model
+
+Built-in local model · Ollama · OpenRouter · Anthropic · OpenAI · Gemini · Claude Code CLI · Codex CLI
+
+### Use it from your agent
+
+A local **MCP server** gives Claude Code, Codex and other agents read-only access to the analysis over stdio, with no network listener:
 
 ```bash
-git remote set-url origin <repo-url>
-git push -u origin main
+ELECTRON_RUN_AS_NODE=1 npx electron src/mcp/server.js --repo /path/to/repo
 ```
 
-### What gets pushed (and what doesn't)
+<br clear="right">
 
-The `.gitignore` is already configured so:
+## 🛠️ Development
 
-- **Pushed:** `docs/` (your spec, first-class), the `.ombutocode/`
-  workbench source + templates + config, and any application source
-  code you add.
-- **Not pushed:** `.ombutocode/data/` (your local SQLite databases),
-  `.ombutocode/logs/`, `.ombutocode/run-output/`, `node_modules/`, and
-  build output. These are local-only — every developer regenerates them
-  on first launch.
+```bash
+npm run electron:dev   # Vite dev server + Electron with hot reload
+npm test               # Vitest unit and integration suites
+npm run build          # Production renderer build
+```
 
-This means collaborators cloning your repo get the same `docs/` and
-workbench, but their own scheduler state and database. If you want
-teammates to start with the same backlog of tickets, you'll need to
-either regenerate them from the shared epics or hand-export the DB
-separately.
+| Where | What |
+|---|---|
+| `src/main/` | Electron main process: IPC, queries, AI, reports |
+| `src/worker/` | Analysis pipeline: extract, transform, load reporting |
+| `src/renderer/` | Vue 3 UI |
+| `src/shared/` | Code shared by main, worker and renderer |
+| `src/mcp/` | Local stdio MCP server |
+| `docs/` | PRD, architecture, data model (`Schema.ddl`), epics and test strategy |
 
-## Next steps
+Built with Electron, Vue 3, Vite, better-sqlite3 and web-tree-sitter. Developed with [Ombuto Code](https://ombutocode.com), the agentic engineering workbench: every feature is specified as an epic in [`docs/Epics/`](docs/Epics/) and delivered as tickets.
 
-Open the app and read [GettingStarted.md](GettingStarted.md) — it walks
-through the Plan → Build flow end to end: defining a PRD, sketching an
-architecture, initiating the project stack, generating epics, and letting
-coding agents work the backlog.
+## 🌱 Related
+
+**[Ombuto Code](https://ombutocode.com)** is the sibling product: an open-source desktop workbench that takes you from requirements to running code with multi-agent development and humans in the loop.
+
+## 📄 License
+
+[Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for attribution. Third-party components keep their own licences. The vendored tree-sitter grammars and their licence files are in [`resources/grammars/`](resources/grammars/).
+
+<div align="center">
+<br>
+<sub><b>ombuto</b>: the Oshiwambo word for "seed".</sub>
+</div>
