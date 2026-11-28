@@ -1,7 +1,7 @@
 {
   "$schema": "../catalogue.schema.json",
   "theme": "error-handling",
-  "version": 2,
+  "version": 3,
   "rules": [
     {
       "id": "error-handling/swallowed-exception",
@@ -61,7 +61,10 @@
       "replacesSmells": ["ruby/swallowed-rescue", "py/bare-except"],
       "source": "original",
       "licence": "original",
-      "notes": "XLAP-017: the XLAP-001 spike rule v3 (scripts/spikes/xlap-001/rule.mjs), narrowed. Fires only for a catch-all handler (any JS catch; Python bare except, Exception or BaseException; Ruby bare rescue, StandardError or Exception) whose body does nothing (empty or pass / ... / nil / ;) and doesn't read the error, when the protected code, outside any function nested there, makes a resolved call (an import binding in JS and Python, an ActiveRecord model constant in Ruby) that is not in the family's intentSignals.noSideEffects model. Unless excuses, one per spike excuse, in order: a comment in or beside the handler (intentSignals.comments, by comment kind); an optional binding (ES2019 catch {}, Ruby rescue with no variable or the rescue modifier); an intent-named binding (intentSignals.intentNames); only value-error or expected types caught (intentSignals.valueErrorTypes, also holding the spike's expected types: missing imports, missing files, iteration end); best-effort cleanup (a intentSignals.cleanupCalls call and nothing but cleanup or no-side-effect calls); an optional import (the protected code only imports); no side effect (every protected call is in intentSignals.noSideEffects); in finally / ensure, or a Python __exit__ / __del__. The fallback variant (return a default, continue, break) is never this rule. Unresolved callees, bindings or rescued classes keep it silent. Headless matchBlob scan (2026-11-27) of this repository's src/ and scripts/ (608 JS/TS/Python/Ruby files): 0 findings. Stays audit for every language in epic 41 (spike: 0 of 31 naive findings worth fixing)."
+      "removedLanguages": [
+        { "language": "python", "ticket": "XLAP-019", "reason": "Failed two fix-and-relabel rounds (epic 41 §3.5): round-1 precision 25.0 %, round-2 precision 50.0 % and would-fix 50.0 % over 2 findings, both from one repo (gate 90 % / 75 %)." }
+      ],
+      "notes": "XLAP-017: the XLAP-001 spike rule v3 (scripts/spikes/xlap-001/rule.mjs), narrowed. Fires only for a catch-all handler (any JS catch; Python bare except, Exception or BaseException; Ruby bare rescue, StandardError or Exception) whose body does nothing (empty or pass / ... / nil / ;) and doesn't read the error, when the protected code, outside any function nested there, makes a resolved call (an import binding in JS and Python, an ActiveRecord model constant in Ruby) that is not in the family's intentSignals.noSideEffects model. Unless excuses, one per spike excuse, in order: a comment in or beside the handler (intentSignals.comments, by comment kind); an optional binding (ES2019 catch {}, Ruby rescue with no variable or the rescue modifier); an intent-named binding (intentSignals.intentNames); only value-error or expected types caught (intentSignals.valueErrorTypes, also holding the spike's expected types: missing imports, missing files, iteration end); best-effort cleanup (a intentSignals.cleanupCalls call and nothing but cleanup or no-side-effect calls); an optional import (the protected code only imports); no side effect (every protected call is in intentSignals.noSideEffects); in finally / ensure, or a Python __exit__ / __del__. The fallback variant (return a default, continue, break) is never this rule. Unresolved callees, bindings or rescued classes keep it silent. Headless matchBlob scan (2026-11-27) of this repository's src/ and scripts/ (608 JS/TS/Python/Ruby files): 0 findings. Stays audit for every language in epic 41 (spike: 0 of 31 naive findings worth fixing). Labelling round 2 (XLAP-019, epic §13, runs/round-2.json): removed from python after failing two fix-and-relabel rounds (removedLanguages). It still runs on the JS family and Ruby (audit), which have had no findings to label."
     }
   ]
 }

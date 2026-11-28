@@ -32,7 +32,7 @@ const trees = [];
 
 beforeAll(async () => {
   grammars = await ensureGrammarsLoaded();
-  catalogue = loadAntipatternCatalogue();
+  catalogue = loadAntipatternCatalogue({ includeRemoved: true }); // XLAP-019 removed this rule from some languages; its fixtures stay the record
 });
 
 afterAll(() => {
@@ -46,7 +46,7 @@ function parse(language, text) {
 }
 
 const lines = (language, text, rule = FLOATING) =>
-  matchBlob({ tree: parse(language, text), language, path: `src/sample.${language}`, text })
+  matchBlob({ tree: parse(language, text), language, path: `src/sample.${language}`, text, catalogue })
     .filter((r) => r.rule_id === rule)
     .map((r) => r.start_line);
 
@@ -136,7 +136,9 @@ describe('AC3: every false-positive idiom seen has an unless predicate or model 
     const recorded = new Map(idioms.map((i) => [`${i.rule} ${i.idiom}`, i]));
     const open = new Set(openIdioms.map((i) => `${i.rule} ${i.idiom}`));
     const { labels } = collectLabels(readLabelDir(LABELS_DIR));
-    const seen = new Set(labels.filter((l) => l.label === 'FALSE_POSITIVE').map((l) => `${l.rule} ${l.idiom}`));
+    // Round 1's reviewers only: later rounds record their own idioms (XLAP-019 runs/round-2.json).
+    const reviewers = new Set(readRound().reviewers);
+    const seen = new Set(labels.filter((l) => l.label === 'FALSE_POSITIVE' && reviewers.has(l.reviewer)).map((l) => `${l.rule} ${l.idiom}`));
     expect(seen.size).toBeGreaterThan(0);
     for (const s of seen) expect(recorded.has(s) || open.has(s), s).toBe(true);
     // Every idiom seen in round 1 is fixed: none is left open.

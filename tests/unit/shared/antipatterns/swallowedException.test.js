@@ -38,7 +38,7 @@ const trees = [];
 
 beforeAll(async () => {
   grammars = await ensureGrammarsLoaded();
-  catalogue = loadAntipatternCatalogue();
+  catalogue = loadAntipatternCatalogue({ includeRemoved: true }); // XLAP-019 removed this rule from some languages; its fixtures stay the record
 });
 
 afterAll(() => {
@@ -52,7 +52,7 @@ function parse(language, text) {
 }
 
 function findings(language, text, options = language === 'ruby' ? RUBY_OPTIONS : undefined) {
-  return matchBlob({ tree: parse(language, text), language, path: `src/sample.${language}`, text, options }).filter((r) => r.rule_id === RULE_ID);
+  return matchBlob({ tree: parse(language, text), language, path: `src/sample.${language}`, text, options, catalogue }).filter((r) => r.rule_id === RULE_ID);
 }
 
 const lines = (language, text, options) => findings(language, text, options).map((r) => r.start_line);

@@ -108,6 +108,21 @@
         },
         "source": { "description": "Where the idea came from (tool and check, or `original`).", "type": "string", "minLength": 3 },
         "licence": { "description": "Licence of the source the idea came from.", "type": "string", "enum": ["Apache-2.0", "MIT", "MPL-2.0", "original"] },
+        "removedLanguages": {
+          "description": "Languages the rule was removed from after failing two fix-and-relabel rounds (epic 41 §3.5, XLAP-019). The engine does not run the rule on them, and maturity.json may have no entry for them. Each entry names the graduation ticket and the reason (the round statistics are in scripts/antipatterns/labels/runs/round-<n>.json). The rule's fixtures for that language stay as a record of what it matched.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["language", "ticket", "reason"],
+            "properties": {
+              "language": { "description": "A raw_blob.language id covered by a library model.", "type": "string", "pattern": "^[a-z_]+$" },
+              "ticket": { "type": "string", "pattern": "^[A-Z]+-[0-9]+$" },
+              "reason": { "type": "string", "minLength": 20 }
+            }
+          }
+        },
         "notes": { "type": "string" }
       }
     },

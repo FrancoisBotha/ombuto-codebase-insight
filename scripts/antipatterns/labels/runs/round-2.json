@@ -1,0 +1,645 @@
+{
+  "kind": "insight-antipattern-labelling-round",
+  "version": 1,
+  "ticket": "XLAP-019",
+  "round": 2,
+  "date": "2026-11-28",
+  "command": "node scripts/antipatterns/label.mjs <nine repos> --name <corpus-name>… --seed XLAP-019 (one run over all nine; up to 60 findings per rule × language, so all 26 were sampled)",
+  "seed": "XLAP-019",
+  "perPair": 60,
+  "rules": "all 7 catalogue rules, with the XLAP-018 fixes",
+  "corpus": [
+    {
+      "repo": "ombuto-codebase-insight",
+      "role": "named",
+      "source": "local",
+      "status": "run",
+      "head": "75dd54cdaa715e032a124136ead4f685758eb9c8",
+      "findings": 6,
+      "note": "The XLAP-019 worktree at the round-1 fixes (75dd54cd, XLAP-018)."
+    },
+    {
+      "repo": "librechat",
+      "role": "named",
+      "source": "local",
+      "status": "run",
+      "head": "000349681e4d80b7c7d2fc4a1f6b68f775bc943d",
+      "findings": 10
+    },
+    {
+      "repo": "jefffinance",
+      "role": "named",
+      "source": "local",
+      "status": "run",
+      "head": "788b35a80f3c31eb2eafa72c1e9d2d3e3247c89b",
+      "findings": 0
+    },
+    {
+      "repo": "jeff-seo",
+      "role": "named",
+      "source": "local",
+      "status": "run",
+      "head": "0634ea362eb61910862a5f29ed540ebce12938f9",
+      "findings": 0
+    },
+    {
+      "repo": "oshili-doc",
+      "role": "named",
+      "source": "local",
+      "status": "run",
+      "head": "d187d0633ca8a39eca14c672a06842a0dfb2e3cd",
+      "findings": 7
+    },
+    {
+      "repo": "ombuto-opportunity-solution-tree",
+      "role": "named",
+      "source": "local",
+      "status": "run",
+      "head": "ce9da72d6a6d763e90059aa279bbb78d396c5cb6",
+      "findings": 1
+    },
+    {
+      "repo": "sales-warz",
+      "role": "rails",
+      "source": "local",
+      "status": "run",
+      "head": "67c751f4c43c18b7ffbbeae09d13a6b7fb9affd3",
+      "findings": 0
+    },
+    {
+      "repo": "longcli-bench",
+      "role": "python-orm",
+      "source": "local",
+      "status": "run",
+      "head": "2015f37b5c458f2562354de6b415e9182c91af64",
+      "findings": 2
+    },
+    {
+      "repo": "full-stack-fastapi-template",
+      "role": "python-orm",
+      "source": "cloned",
+      "status": "run",
+      "origin": "https://github.com/fastapi/full-stack-fastapi-template",
+      "clone": "git clone --depth 1 https://github.com/fastapi/full-stack-fastapi-template.git <os.tmpdir()>/xlap019-corpus/full-stack-fastapi-template",
+      "location": "os-temp-dir",
+      "approval": "Approved by the owner in the XLAP-019 ticket (acceptance criterion 4 names it as the owner-approved Python ORM app). Cloned read-only: nothing was written to it, and the harness reads only its HEAD.",
+      "head": "f8c6c147b12bb1c4d3253cc1b06f8b5ef81b10dd",
+      "committed": "2026-11-26",
+      "findings": 0,
+      "note": "FastAPI backend with the SQLModel ORM (backend/pyproject.toml: sqlmodel>=0.0.46, a SQLAlchemy wrapper; backend/app/models.py declares SQLModel table models; routes query through a Session dependency: session.exec(select(...)), session.get, session.add / commit), plus a React + TypeScript frontend.",
+      "noFindings": {
+        "performance/query-in-loop": "No query runs inside a loop over a collection: every route makes one count query and one paged select (session.exec(statement).all()), and its only loops are list comprehensions that build response models from rows already loaded. SQLModel session.exec and a bare session.get are also not in models/python.json ormQueries, so they would not resolve as queries; that is a recall gap, not a false positive, and there is no loop to show it.",
+        "async/floating-promise": "The backend is synchronous (def routes; the one async def, the health check, awaits nothing and calls no coroutine), so no Python coroutine is dropped. The TypeScript frontend gave no finding: its async work goes through TanStack Query (useQuery / useMutation), whose callbacks are not same-file async functions called in statement position.",
+        "async/blocking-call-in-async": "The only async function is the health-check route, which returns True and makes no modelled blocking call (time.sleep, requests.*, subprocess.*).",
+        "collections/mutate-while-iterating": "No loop mutates the collection it iterates (the loops are comprehensions and a for over URL schemes / hosts in core/config.py).",
+        "error-handling/swallowed-exception": "Every handler names a narrow type and acts on it: except InvalidTokenError, ValidationError raises HTTPException 403 (api/deps.py), and utils.py returns None for an invalid token, which is not a catch-all.",
+        "logic/duplicate-condition": "No if / elif chain repeats a condition.",
+        "logic/self-assign-or-compare": "No assignment or comparison has the same expression on both sides."
+      }
+    }
+  ],
+  "reviewerNote": "Both round-2 reviewers are AI agents, as in round 1: claude-c labelled while recording the round; claude-d is a separate agent session that labelled the blank sheet without seeing claude-c's labels or the round-1 label files. Neither is the owner. Round 1 asked for a human to label the round-2 sample before any maturity decision; no human labels are committed. No pair is promoted, so no maturity decision rests on them; the removals rest on precision so far below the gate that one more reviewer could not lift it (see removed).",
+  "roundFailure": "A pair fails a round when that round's labels (its two reviewers) miss the audit → warning precision (≥ 90 %) or would-fix (≥ 75 %) gate. A pair with no findings in a round has not failed it: it has too few findings and stays audit (§3.5). A pair that fails rounds 1 and 2 is removed from the catalogue for that language (§3.5).",
+  "sampled": 26,
+  "reviewers": [
+    "claude-c",
+    "claude-d"
+  ],
+  "pairs": [
+    {
+      "rule": "async/floating-promise",
+      "language": "javascript",
+      "round1": {
+        "sampled": 45,
+        "precision": 0.111,
+        "wouldFix": 0.111
+      },
+      "round2": {
+        "sampled": 4,
+        "repos": [
+          "librechat",
+          "ombuto-codebase-insight"
+        ],
+        "precision": 0.75,
+        "wouldFix": 0.625,
+        "agreement": 1,
+        "byLabel": {
+          "TRUE_DEFECT": 4,
+          "VALID_RISK": 2,
+          "INTENTIONAL": 2,
+          "FALSE_POSITIVE": 0,
+          "UNSURE": 0
+        },
+        "idioms": {
+          "background-refresh": 1
+        },
+        "verdict": "audit",
+        "failed": true
+      }
+    },
+    {
+      "rule": "async/floating-promise",
+      "language": "typescript",
+      "round1": {
+        "sampled": 60,
+        "precision": 0.158,
+        "wouldFix": 0.15
+      },
+      "round2": {
+        "sampled": 15,
+        "repos": [
+          "librechat",
+          "ombuto-opportunity-solution-tree",
+          "oshili-doc"
+        ],
+        "precision": 0.8,
+        "wouldFix": 0.5,
+        "agreement": 0.867,
+        "byLabel": {
+          "TRUE_DEFECT": 0,
+          "VALID_RISK": 24,
+          "INTENTIONAL": 2,
+          "FALSE_POSITIVE": 4,
+          "UNSURE": 0
+        },
+        "idioms": {
+          "callee-catches-errors": 2,
+          "callee-handles-errors": 1,
+          "tokenizer-warm-up": 1
+        },
+        "verdict": "audit",
+        "failed": true
+      }
+    },
+    {
+      "rule": "async/floating-promise",
+      "language": "vue",
+      "round1": {
+        "sampled": 60,
+        "precision": 0.042,
+        "wouldFix": 0.017
+      },
+      "round2": {
+        "sampled": 5,
+        "repos": [
+          "ombuto-codebase-insight",
+          "oshili-doc"
+        ],
+        "precision": 0.2,
+        "wouldFix": 0.2,
+        "agreement": 1,
+        "byLabel": {
+          "TRUE_DEFECT": 0,
+          "VALID_RISK": 2,
+          "INTENTIONAL": 0,
+          "FALSE_POSITIVE": 8,
+          "UNSURE": 0
+        },
+        "idioms": {
+          "callee-never-rejects": 4,
+          "callee-returns-error-result": 2,
+          "awaits-only-next-tick": 1
+        },
+        "verdict": "audit",
+        "failed": true
+      }
+    },
+    {
+      "rule": "error-handling/swallowed-exception",
+      "language": "python",
+      "round1": {
+        "sampled": 6,
+        "precision": 0.25,
+        "wouldFix": 0.25
+      },
+      "round2": {
+        "sampled": 2,
+        "repos": [
+          "longcli-bench"
+        ],
+        "precision": 0.5,
+        "wouldFix": 0.5,
+        "agreement": 0.5,
+        "byLabel": {
+          "TRUE_DEFECT": 0,
+          "VALID_RISK": 2,
+          "INTENTIONAL": 1,
+          "FALSE_POSITIVE": 1,
+          "UNSURE": 0
+        },
+        "idioms": {
+          "pure-call-fallback-chain": 1,
+          "try-fallback-chain": 1
+        },
+        "verdict": "audit",
+        "failed": true
+      }
+    }
+  ],
+  "worstThree": [
+    {
+      "rule": "async/floating-promise",
+      "language": "javascript",
+      "reviewer": "claude-c",
+      "findings": [
+        {
+          "repo": "ombuto-codebase-insight",
+          "fingerprint": "fc32748eb5673010658c3e69620e16e8"
+        },
+        {
+          "repo": "ombuto-codebase-insight",
+          "fingerprint": "cdddcc0508d4d24e3d11a2ccf919955c"
+        },
+        {
+          "repo": "librechat",
+          "fingerprint": "5062f14e8249a2f14e78db52ad29a763"
+        }
+      ],
+      "embarrassing": false
+    },
+    {
+      "rule": "async/floating-promise",
+      "language": "typescript",
+      "reviewer": "claude-c",
+      "findings": [
+        {
+          "repo": "librechat",
+          "fingerprint": "bcb761316668268a2b82e151f339784e"
+        },
+        {
+          "repo": "ombuto-opportunity-solution-tree",
+          "fingerprint": "9cdc0fd055345d17209f97d36163e0bd"
+        },
+        {
+          "repo": "librechat",
+          "fingerprint": "d6c5fa3fbc9c669c7ac0932b1de49c68"
+        }
+      ],
+      "embarrassing": true
+    },
+    {
+      "rule": "async/floating-promise",
+      "language": "vue",
+      "reviewer": "claude-c",
+      "findings": [
+        {
+          "repo": "ombuto-codebase-insight",
+          "fingerprint": "46d7bb8ff006d88ac52d3eb109073abf"
+        },
+        {
+          "repo": "ombuto-codebase-insight",
+          "fingerprint": "4c41836fdcb69c39f7a029d14545bd25"
+        },
+        {
+          "repo": "ombuto-codebase-insight",
+          "fingerprint": "84a8cde307986a7ad4836bd5e92b5ec8"
+        }
+      ],
+      "embarrassing": true
+    },
+    {
+      "rule": "error-handling/swallowed-exception",
+      "language": "python",
+      "reviewer": "claude-c",
+      "findings": [
+        {
+          "repo": "longcli-bench",
+          "fingerprint": "ca2e4a8273bbd8e99924d6aa5f8c71a3"
+        },
+        {
+          "repo": "longcli-bench",
+          "fingerprint": "7650a88e4c2a7198f7d1288263825e4a"
+        }
+      ],
+      "embarrassing": false
+    },
+    {
+      "rule": "async/floating-promise",
+      "language": "javascript",
+      "reviewer": "claude-d",
+      "findings": [
+        {
+          "repo": "ombuto-codebase-insight",
+          "fingerprint": "fc32748eb5673010658c3e69620e16e8"
+        },
+        {
+          "repo": "ombuto-codebase-insight",
+          "fingerprint": "cdddcc0508d4d24e3d11a2ccf919955c"
+        },
+        {
+          "repo": "librechat",
+          "fingerprint": "5062f14e8249a2f14e78db52ad29a763"
+        }
+      ],
+      "embarrassing": false
+    },
+    {
+      "rule": "async/floating-promise",
+      "language": "typescript",
+      "reviewer": "claude-d",
+      "findings": [
+        {
+          "repo": "ombuto-opportunity-solution-tree",
+          "fingerprint": "9cdc0fd055345d17209f97d36163e0bd"
+        },
+        {
+          "repo": "librechat",
+          "fingerprint": "bcb761316668268a2b82e151f339784e"
+        },
+        {
+          "repo": "librechat",
+          "fingerprint": "1e565c45012aede3cd6a0c893bf4af92"
+        }
+      ],
+      "embarrassing": true
+    },
+    {
+      "rule": "async/floating-promise",
+      "language": "vue",
+      "reviewer": "claude-d",
+      "findings": [
+        {
+          "repo": "ombuto-codebase-insight",
+          "fingerprint": "5dfe7bf8f560152f8b9a0f93fd600720"
+        },
+        {
+          "repo": "ombuto-codebase-insight",
+          "fingerprint": "84a8cde307986a7ad4836bd5e92b5ec8"
+        },
+        {
+          "repo": "ombuto-codebase-insight",
+          "fingerprint": "46d7bb8ff006d88ac52d3eb109073abf"
+        }
+      ],
+      "embarrassing": true
+    },
+    {
+      "rule": "error-handling/swallowed-exception",
+      "language": "python",
+      "reviewer": "claude-d",
+      "findings": [
+        {
+          "repo": "longcli-bench",
+          "fingerprint": "ca2e4a8273bbd8e99924d6aa5f8c71a3"
+        },
+        {
+          "repo": "longcli-bench",
+          "fingerprint": "7650a88e4c2a7198f7d1288263825e4a"
+        }
+      ],
+      "embarrassing": true
+    }
+  ],
+  "decisions": [
+    {
+      "rule": "async/floating-promise",
+      "language": "tsx",
+      "maturity": "audit",
+      "reason": "no round-2 finding (round 1: 2 labelled, precision 0.0 %; every one now excused); too few findings to label (§3.5), so it has not failed a second round"
+    },
+    {
+      "rule": "async/floating-promise",
+      "language": "python",
+      "maturity": "audit",
+      "reason": "no round-2 finding (round 1: 1 labelled, precision 0.0 %; every one now excused); too few findings to label (§3.5), so it has not failed a second round"
+    },
+    {
+      "rule": "async/floating-promise",
+      "language": "ruby",
+      "maturity": "audit",
+      "reason": "no finding in production code on the round-1 or round-2 corpus: nothing to label (§3.5: too few real findings)"
+    },
+    {
+      "rule": "async/blocking-call-in-async",
+      "language": "javascript",
+      "maturity": "audit",
+      "reason": "no finding in production code on the round-1 or round-2 corpus: nothing to label (§3.5: too few real findings)"
+    },
+    {
+      "rule": "async/blocking-call-in-async",
+      "language": "typescript",
+      "maturity": "audit",
+      "reason": "no finding in production code on the round-1 or round-2 corpus: nothing to label (§3.5: too few real findings)"
+    },
+    {
+      "rule": "async/blocking-call-in-async",
+      "language": "tsx",
+      "maturity": "audit",
+      "reason": "no finding in production code on the round-1 or round-2 corpus: nothing to label (§3.5: too few real findings)"
+    },
+    {
+      "rule": "async/blocking-call-in-async",
+      "language": "python",
+      "maturity": "audit",
+      "reason": "no finding in production code on the round-1 or round-2 corpus: nothing to label (§3.5: too few real findings)"
+    },
+    {
+      "rule": "async/blocking-call-in-async",
+      "language": "ruby",
+      "maturity": "audit",
+      "reason": "no finding in production code on the round-1 or round-2 corpus: nothing to label (§3.5: too few real findings)"
+    },
+    {
+      "rule": "async/blocking-call-in-async",
+      "language": "vue",
+      "maturity": "audit",
+      "reason": "no finding in production code on the round-1 or round-2 corpus: nothing to label (§3.5: too few real findings)"
+    },
+    {
+      "rule": "collections/mutate-while-iterating",
+      "language": "javascript",
+      "maturity": "audit",
+      "reason": "no finding in production code on the round-1 or round-2 corpus: nothing to label (§3.5: too few real findings)"
+    },
+    {
+      "rule": "collections/mutate-while-iterating",
+      "language": "typescript",
+      "maturity": "audit",
+      "reason": "no finding in production code on the round-1 or round-2 corpus: nothing to label (§3.5: too few real findings)"
+    },
+    {
+      "rule": "collections/mutate-while-iterating",
+      "language": "tsx",
+      "maturity": "audit",
+      "reason": "no finding in production code on the round-1 or round-2 corpus: nothing to label (§3.5: too few real findings)"
+    },
+    {
+      "rule": "collections/mutate-while-iterating",
+      "language": "python",
+      "maturity": "audit",
+      "reason": "no finding in production code on the round-1 or round-2 corpus: nothing to label (§3.5: too few real findings)"
+    },
+    {
+      "rule": "collections/mutate-while-iterating",
+      "language": "ruby",
+      "maturity": "audit",
+      "reason": "no finding in production code on the round-1 or round-2 corpus: nothing to label (§3.5: too few real findings)"
+    },
+    {
+      "rule": "collections/mutate-while-iterating",
+      "language": "vue",
+      "maturity": "audit",
+      "reason": "no finding in production code on the round-1 or round-2 corpus: nothing to label (§3.5: too few real findings)"
+    },
+    {
+      "rule": "error-handling/swallowed-exception",
+      "language": "javascript",
+      "maturity": "audit",
+      "reason": "no finding in production code on the round-1 or round-2 corpus: nothing to label (§3.5: too few real findings)"
+    },
+    {
+      "rule": "error-handling/swallowed-exception",
+      "language": "typescript",
+      "maturity": "audit",
+      "reason": "no finding in production code on the round-1 or round-2 corpus: nothing to label (§3.5: too few real findings)"
+    },
+    {
+      "rule": "error-handling/swallowed-exception",
+      "language": "tsx",
+      "maturity": "audit",
+      "reason": "no finding in production code on the round-1 or round-2 corpus: nothing to label (§3.5: too few real findings)"
+    },
+    {
+      "rule": "error-handling/swallowed-exception",
+      "language": "ruby",
+      "maturity": "audit",
+      "reason": "no finding in production code on the round-1 or round-2 corpus: nothing to label (§3.5: too few real findings)"
+    },
+    {
+      "rule": "error-handling/swallowed-exception",
+      "language": "vue",
+      "maturity": "audit",
+      "reason": "no finding in production code on the round-1 or round-2 corpus: nothing to label (§3.5: too few real findings)"
+    },
+    {
+      "rule": "logic/duplicate-condition",
+      "language": "javascript",
+      "maturity": "audit",
+      "reason": "no finding in production code on the round-1 or round-2 corpus: nothing to label (§3.5: too few real findings)"
+    },
+    {
+      "rule": "logic/duplicate-condition",
+      "language": "typescript",
+      "maturity": "audit",
+      "reason": "no finding in production code on the round-1 or round-2 corpus: nothing to label (§3.5: too few real findings)"
+    },
+    {
+      "rule": "logic/duplicate-condition",
+      "language": "tsx",
+      "maturity": "audit",
+      "reason": "no finding in production code on the round-1 or round-2 corpus: nothing to label (§3.5: too few real findings)"
+    },
+    {
+      "rule": "logic/duplicate-condition",
+      "language": "python",
+      "maturity": "audit",
+      "reason": "no finding in production code on the round-1 or round-2 corpus: nothing to label (§3.5: too few real findings)"
+    },
+    {
+      "rule": "logic/duplicate-condition",
+      "language": "ruby",
+      "maturity": "audit",
+      "reason": "no finding in production code on the round-1 or round-2 corpus: nothing to label (§3.5: too few real findings)"
+    },
+    {
+      "rule": "logic/duplicate-condition",
+      "language": "vue",
+      "maturity": "audit",
+      "reason": "no finding in production code on the round-1 or round-2 corpus: nothing to label (§3.5: too few real findings)"
+    },
+    {
+      "rule": "logic/self-assign-or-compare",
+      "language": "javascript",
+      "maturity": "audit",
+      "reason": "no finding in production code on the round-1 or round-2 corpus: nothing to label (§3.5: too few real findings)"
+    },
+    {
+      "rule": "logic/self-assign-or-compare",
+      "language": "typescript",
+      "maturity": "audit",
+      "reason": "no finding in production code on the round-1 or round-2 corpus: nothing to label (§3.5: too few real findings)"
+    },
+    {
+      "rule": "logic/self-assign-or-compare",
+      "language": "tsx",
+      "maturity": "audit",
+      "reason": "no finding in production code on the round-1 or round-2 corpus: nothing to label (§3.5: too few real findings)"
+    },
+    {
+      "rule": "logic/self-assign-or-compare",
+      "language": "python",
+      "maturity": "audit",
+      "reason": "no finding in production code on the round-1 or round-2 corpus: nothing to label (§3.5: too few real findings)"
+    },
+    {
+      "rule": "logic/self-assign-or-compare",
+      "language": "ruby",
+      "maturity": "audit",
+      "reason": "no finding in production code on the round-1 or round-2 corpus: nothing to label (§3.5: too few real findings)"
+    },
+    {
+      "rule": "logic/self-assign-or-compare",
+      "language": "vue",
+      "maturity": "audit",
+      "reason": "no finding in production code on the round-1 or round-2 corpus: nothing to label (§3.5: too few real findings)"
+    },
+    {
+      "rule": "performance/query-in-loop",
+      "language": "javascript",
+      "maturity": "audit",
+      "reason": "no finding in production code on the round-1 or round-2 corpus: nothing to label (§3.5: too few real findings)"
+    },
+    {
+      "rule": "performance/query-in-loop",
+      "language": "typescript",
+      "maturity": "audit",
+      "reason": "no finding in production code on the round-1 or round-2 corpus: nothing to label (§3.5: too few real findings)"
+    },
+    {
+      "rule": "performance/query-in-loop",
+      "language": "tsx",
+      "maturity": "audit",
+      "reason": "no finding in production code on the round-1 or round-2 corpus: nothing to label (§3.5: too few real findings)"
+    },
+    {
+      "rule": "performance/query-in-loop",
+      "language": "python",
+      "maturity": "audit",
+      "reason": "no finding in production code on the round-1 or round-2 corpus: nothing to label (§3.5: too few real findings)"
+    },
+    {
+      "rule": "performance/query-in-loop",
+      "language": "ruby",
+      "maturity": "audit",
+      "reason": "no finding in production code on the round-1 or round-2 corpus: nothing to label (§3.5: too few real findings)"
+    },
+    {
+      "rule": "performance/query-in-loop",
+      "language": "vue",
+      "maturity": "audit",
+      "reason": "no finding in production code on the round-1 or round-2 corpus: nothing to label (§3.5: too few real findings)"
+    }
+  ],
+  "removed": [
+    {
+      "rule": "async/floating-promise",
+      "language": "javascript",
+      "reason": "Failed two fix-and-relabel rounds (epic 41 §3.5): round-1 precision 11.1 %, round-2 precision 75.0 % and would-fix 62.5 % over 4 findings (gate 90 % / 75 %)."
+    },
+    {
+      "rule": "async/floating-promise",
+      "language": "typescript",
+      "reason": "Failed two fix-and-relabel rounds (epic 41 §3.5): round-1 precision 15.8 %, round-2 precision 80.0 % and would-fix 50.0 % over 15 findings (gate 90 % / 75 %); callee-catches-errors seen again, and both reviewers called their worst 3 embarrassing."
+    },
+    {
+      "rule": "async/floating-promise",
+      "language": "vue",
+      "reason": "Failed two fix-and-relabel rounds (epic 41 §3.5): round-1 precision 4.2 %, round-2 precision 20.0 % and would-fix 20.0 % over 5 findings (gate 90 % / 75 %); callees that never reject or return errors as values, and both reviewers called their worst 3 embarrassing."
+    },
+    {
+      "rule": "error-handling/swallowed-exception",
+      "language": "python",
+      "reason": "Failed two fix-and-relabel rounds (epic 41 §3.5): round-1 precision 25.0 %, round-2 precision 50.0 % and would-fix 50.0 % over 2 findings, both from one repo (gate 90 % / 75 %)."
+    }
+  ]
+}

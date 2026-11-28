@@ -52,7 +52,7 @@ const FILES = {
 const h = {};
 
 beforeAll(async () => {
-  h.catalogue = loadAntipatternCatalogue();
+  h.catalogue = loadAntipatternCatalogue({ includeRemoved: true }); // XLAP-019 removed this rule from some languages; its fixtures stay the record
   h.grammars = await loadGrammars({ languages: ['javascript', 'typescript', 'tsx', 'python', 'ruby'] });
   h.dir = fs.mkdtempSync(path.join(os.tmpdir(), 'insight-xlap018-'));
   h.userData = fs.mkdtempSync(path.join(os.tmpdir(), 'insight-xlap018-ud-'));

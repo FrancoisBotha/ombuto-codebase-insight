@@ -445,6 +445,116 @@ Labelled INTENTIONAL, with no fix needed:
 - **Schema.** `raw_antipattern_never_rejects` is in `Schema.ddl`, at schema version 47 (migrated in place from 46) and extractor version 36.
 - **Maturity.** `maturity.json` is unchanged: every pair stays `audit`.
 
+### Labelling round 2 (XLAP-019, 2026-11-28)
+**Corpus.** The harness ran all 7 rules, with the round-1 fixes, over round 1's eight repositories and one new one, in one run. Command: `node scripts/antipatterns/label.mjs <repo>… --name …`, seed `XLAP-019`, up to 60 findings per rule × language. The record is `scripts/antipatterns/labels/runs/round-2.json`.
+- The eight round-1 repos were at the same heads as in round 1. The exception is this repository, at 75dd54cd (the round-1 fixes).
+- **fastapi/full-stack-fastapi-template** is the owner-approved Python ORM app (ticket AC4), at commit `f8c6c147b12bb1c4d3253cc1b06f8b5ef81b10dd` (2026-11-26).
+  - It was cloned read-only into the OS temp dir: `git clone --depth 1 https://github.com/fastapi/full-stack-fastapi-template.git <tmp>/xlap019-corpus/…`. Nothing was written to it.
+  - It is a FastAPI backend on the SQLModel ORM (`sqlmodel` in `backend/pyproject.toml`, a SQLAlchemy wrapper), plus a React and TypeScript frontend.
+- Findings per repo: this repo 6, LibreChat 10, jefffinance 0, jeff-seo 0, oshili-doc 7, opportunity-solution-tree 1, sales-warz 0, longcli-bench 2, full-stack-fastapi-template 0. That is 26 in all, and all 26 were sampled.
+
+**full-stack-fastapi-template produced no findings, for any rule.** Why, per rule (also in `round-2.json`, `noFindings`):
+- `performance/query-in-loop`: no query runs inside a loop over a collection.
+  - Each route makes one count query and one paged select (`session.exec(statement).all()`).
+  - Its only loops are list comprehensions that build response models from rows already loaded.
+  - SQLModel's `session.exec` and a bare `session.get` are also not in `models/python.json` `ormQueries`. That is a recall gap, not a false positive, and there is no loop here to show it.
+- `async/floating-promise`: the backend is synchronous. Its one `async def`, the health check, awaits nothing. The frontend's async work goes through TanStack Query hooks, not same-file async functions called in statement position.
+- `async/blocking-call-in-async`: the health check makes no blocking call.
+- `collections/mutate-while-iterating`: no loop mutates what it iterates.
+- `error-handling/swallowed-exception`: every handler names a narrow type and acts on it (raises a 403, or returns `None` for an invalid token).
+- `logic/duplicate-condition`, `logic/self-assign-or-compare`: nothing matches.
+
+**Reviewers.** Two new reviewers labelled all 26 findings: `claude-c` and `claude-d`. Their labels are committed in `scripts/antipatterns/labels/claude-c.json` and `claude-d.json`, as ids and labels only.
+- Both are AI agents. `claude-d` labelled the blank sheet in a separate session, without seeing `claude-c`'s labels or round 1's.
+- They gave the same label to 23 of the 26 findings.
+- **Neither is the owner.** Round 1 asked for a human to label this sample before any maturity decision. No human labels are committed.
+  - No pair is promoted, so no promotion rests on these labels.
+  - The removals below rest on precision so far below the gate that a third reviewer could not lift it: even all-positive labels from a third reviewer would leave every removed pair below 90 % precision or 75 % would-fix.
+
+**What fails a round.** A pair fails a round when that round's two reviewers' labels miss the audit → warning precision gate (≥ 90 %) or would-fix gate (≥ 75 %). A pair with no findings in a round has not failed that round: it has too few findings, so it stays `audit` (§3.5).
+
+**Report per rule × language.** Precision, would-fix and agreement are over the two reviewers' labels of that round.
+
+| Rule | Language | Round 1 precision / would-fix (findings) | Round 2 findings | Repos | Precision | Would-fix | Agreement | Decision |
+|---|---|---|---|---|---|---|---|---|
+| `async/floating-promise` | javascript | 11.1 % / 11.1 % (45) | 4 | 2 | 75.0 % | 62.5 % | 100 % | **removed**: failed rounds 1 and 2 |
+| `async/floating-promise` | typescript | 15.8 % / 15.0 % (60) | 15 | 3 | 80.0 % | 50.0 % | 86.7 % | **removed**: failed rounds 1 and 2 |
+| `async/floating-promise` | tsx | 0 % / 0 % (2) | 0 | – | – | – | – | audit: no round-2 finding, so it has not failed round 2 |
+| `async/floating-promise` | vue | 4.2 % / 1.7 % (60) | 5 | 2 | 20.0 % | 20.0 % | 100 % | **removed**: failed rounds 1 and 2 |
+| `async/floating-promise` | python | 0 % / 0 % (1) | 0 | – | – | – | – | audit: no round-2 finding, so it has not failed round 2 |
+| `async/floating-promise` | ruby | – | 0 | – | – | – | – | audit: nothing to label |
+| `async/blocking-call-in-async` | javascript | – | 0 | – | – | – | – | audit: nothing to label |
+| `async/blocking-call-in-async` | typescript | – | 0 | – | – | – | – | audit: nothing to label |
+| `async/blocking-call-in-async` | tsx | – | 0 | – | – | – | – | audit: nothing to label |
+| `async/blocking-call-in-async` | vue | – | 0 | – | – | – | – | audit: nothing to label |
+| `async/blocking-call-in-async` | python | – | 0 | – | – | – | – | audit: nothing to label |
+| `async/blocking-call-in-async` | ruby | – | 0 | – | – | – | – | audit: nothing to label |
+| `collections/mutate-while-iterating` | javascript | – | 0 | – | – | – | – | audit: nothing to label |
+| `collections/mutate-while-iterating` | typescript | – | 0 | – | – | – | – | audit: nothing to label |
+| `collections/mutate-while-iterating` | tsx | – | 0 | – | – | – | – | audit: nothing to label |
+| `collections/mutate-while-iterating` | vue | – | 0 | – | – | – | – | audit: nothing to label |
+| `collections/mutate-while-iterating` | python | – | 0 | – | – | – | – | audit: nothing to label |
+| `collections/mutate-while-iterating` | ruby | – | 0 | – | – | – | – | audit: nothing to label |
+| `error-handling/swallowed-exception` | javascript | – | 0 | – | – | – | – | audit: nothing to label |
+| `error-handling/swallowed-exception` | typescript | – | 0 | – | – | – | – | audit: nothing to label |
+| `error-handling/swallowed-exception` | tsx | – | 0 | – | – | – | – | audit: nothing to label |
+| `error-handling/swallowed-exception` | vue | – | 0 | – | – | – | – | audit: nothing to label |
+| `error-handling/swallowed-exception` | python | 25.0 % / 25.0 % (6) | 2 | 1 | 50.0 % | 50.0 % | 50 % | **removed**: failed rounds 1 and 2 |
+| `error-handling/swallowed-exception` | ruby | – | 0 | – | – | – | – | audit: nothing to label |
+| `logic/duplicate-condition` | javascript | – | 0 | – | – | – | – | audit: nothing to label |
+| `logic/duplicate-condition` | typescript | – | 0 | – | – | – | – | audit: nothing to label |
+| `logic/duplicate-condition` | tsx | – | 0 | – | – | – | – | audit: nothing to label |
+| `logic/duplicate-condition` | vue | – | 0 | – | – | – | – | audit: nothing to label |
+| `logic/duplicate-condition` | python | – | 0 | – | – | – | – | audit: nothing to label |
+| `logic/duplicate-condition` | ruby | – | 0 | – | – | – | – | audit: nothing to label |
+| `logic/self-assign-or-compare` | javascript | – | 0 | – | – | – | – | audit: nothing to label |
+| `logic/self-assign-or-compare` | typescript | – | 0 | – | – | – | – | audit: nothing to label |
+| `logic/self-assign-or-compare` | tsx | – | 0 | – | – | – | – | audit: nothing to label |
+| `logic/self-assign-or-compare` | vue | – | 0 | – | – | – | – | audit: nothing to label |
+| `logic/self-assign-or-compare` | python | – | 0 | – | – | – | – | audit: nothing to label |
+| `logic/self-assign-or-compare` | ruby | – | 0 | – | – | – | – | audit: nothing to label |
+| `performance/query-in-loop` | javascript | – | 0 | – | – | – | – | audit: nothing to label |
+| `performance/query-in-loop` | typescript | – | 0 | – | – | – | – | audit: nothing to label |
+| `performance/query-in-loop` | tsx | – | 0 | – | – | – | – | audit: nothing to label |
+| `performance/query-in-loop` | vue | – | 0 | – | – | – | – | audit: nothing to label |
+| `performance/query-in-loop` | python | – | 0 | – | – | – | – | audit: nothing to label (none on the FastAPI app either; see above) |
+| `performance/query-in-loop` | ruby | – | 0 | – | – | – | – | audit: nothing to label |
+
+**Maturity decisions.** `maturity.json` is unchanged and promotes nothing. Every pair still in the catalogue stays `audit`.
+- No pair reached 50 labelled findings in round 2.
+- None of the four labelled pairs reached 90 % precision.
+- `maturity.test.js` (NFR-074) passes over all four label files.
+
+**Worst 3 per pair.** Each round-2 reviewer named their worst 3 findings per labelled pair, as ids in `round-2.json` (`worstThree`). No rule is promoted, so the "none is embarrassing" gate decides nothing this round. For the record:
+- floating-promise × javascript: neither reviewer found their worst 3 embarrassing. These were the `loadRecents()` background refresh, the `pickCite` preview and a LibreChat `processRun`.
+- floating-promise × typescript: both reviewers found theirs embarrassing. Examples: `startRecording` and `changeRole`, whose callees catch every error and show a toast.
+- floating-promise × vue: both reviewers found theirs embarrassing. Examples: `add()` handlers whose callees return errors as values, and a tooltip `show()` that awaits only `nextTick`.
+- swallowed-exception × python: claude-d found theirs embarrassing, claude-c did not. The `cats_gui.py` fallback chain calls a pure function, so "a call that changes something" is wrong there.
+
+**Removed from the catalogue.** These four pairs failed rounds 1 and 2:
+- **`async/floating-promise` × javascript, typescript and vue: removed.**
+  - What still fires is mostly real, but not enough of it would be fixed.
+    - Both LibreChat `processRun(true)` TRUE_DEFECTs still fire, and so do several store fetches with no `catch` (oshili-doc `fetchBlockouts`, `initAuthorities`, `loadPractices`).
+    - But would-fix is 50–62.5 % in JS/TS: unawaited export and TTS handlers are risks nobody would change.
+  - Vue is 20 % precise. Its callees never reject or return errors as values (`callee-never-rejects` 4×, `callee-returns-error-result` 2×): the round-1 cross-file excuse does not see through `export const f = () => wrapper()`, or through a function passed as an argument.
+  - TypeScript still shows `callee-catches-errors` (2×). The callee's `await` sits outside its `try`, but the awaited helper catches everything itself (`startRecording`), or the `catch` reloads (`changeRole`).
+- **`error-handling/swallowed-exception` × python: removed.** Its 2 findings come from one repo, at 50 % precision. One of them (`cats_gui.py`) catches around a pure function in a course scaffold.
+
+How a removal works:
+- Each removal is a `removedLanguages` entry on the rule, with the ticket and reason (`catalogue.schema.json`, `rules/async.json` v5, `rules/error-handling.json` v3).
+- The engine does not run the rule on a removed language, and `catalogue.runsOn(rule, language)` is false for it.
+- Transform drops a removed pair by blob language too: a `.vue` script is matched as javascript or typescript.
+- `maturity.json` may not name a removed pair: the loader rejects it.
+- The catalogue version changes, so the extractor version changes and every blob is re-matched.
+
+What stays:
+- floating-promise keeps running on tsx, python and ruby (`audit`). Those had no round-2 finding, so they have not failed a second round.
+- swallowed-exception keeps running on the JS family and Ruby (`audit`). Those have never had a finding to label.
+- The removed languages' fixtures stay as the record of what the rule matched. Their tests load the catalogue with `includeRemoved: true`.
+- Re-adding a removed language needs a reworked rule and a fresh labelling round, through a new ticket.
+
+**Tests.** `tests/unit/antipatterns/labellingRound2.test.js` checks `round-2.json` against the label files, the FastAPI clone record, the removals and the worst-3 record.
+
 ### NFR measurements (XLAP-032, 2026-11-28)
 - **NFR-073 timing, LibreChat @ 000349681 (4,915 files, 4,496 blobs matched):** adapters + rules as a share of Extract files 0.7 % (1.13 s of 172.46 s), adding 0.7 % to the stage. Limit ≤ 10 %: pass. Measured with `node scripts/antipatterns/benchmark.mjs <repo> [--runs N]`. It times every engine call (text hints, concept adapters, predicates, inline suppression) inside a headless Extract files run into a throw-away database. The shipped catalogue had one rule (`logic/duplicate-condition`), so re-run this as rules land and record the final figure at closeout (XLAP-033).
 - **NFR-075 fingerprint stability:** `tests/unit/antipatterns/fingerprintStability.test.js` applies a mutation corpus to every rule fixture: renamed locals, intermediate assignments, functions moved within the file, unrelated lines inserted above, and all four together. 60 of 60 findings kept their fingerprint (100 %), with no duplicates. Before this ticket, renaming locals kept 1 of 12, because the anchor hashed condition text that includes local names. The engine's anchor now replaces local names with placeholders numbered in order of first appearance. Member names, capitalised names, keywords and literals are kept, and a bare callee is kept. Extractor version 35.

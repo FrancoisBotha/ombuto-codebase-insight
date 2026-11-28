@@ -58,6 +58,20 @@ under `openIdioms`, why it is still open; round 1 leaves none open), and
 files; `labellingRound1.crossFile.test.js` runs the cross-file and pip-install
 fixes through Extract files and Transform.
 
+`runs/round-2.json` records labelling round 2 (XLAP-019). Round 2 has its
+own reviewers (`claude-c`, `claude-d`), so each round's labels can be told
+apart. Besides the corpus, the record holds:
+- `pairs`: per rule × language, the round-1 and round-2 statistics;
+- `worstThree`: each reviewer's worst 3 findings per pair, as ids;
+- `decisions`: the maturity of every pair still in the catalogue, with the reason;
+- `removed`: the pairs that failed two rounds. These are removed through the rule's
+  `removedLanguages` (`src/shared/antipatterns/catalogue.schema.json`).
+
+A cloned corpus repo also records its `origin`, `clone` command, `location`
+(`os-temp-dir`) and the owner's `approval`. A repo with no findings records
+why, per rule, under `noFindings`.
+`tests/unit/antipatterns/labellingRound2.test.js` checks the record.
+
 `tests/unit/antipatterns/maturity.test.js` (NFR-074) fails when
 `src/shared/antipatterns/maturity.json` promotes a rule × language beyond
 what the files here support.

@@ -296,6 +296,7 @@ function parseEvidence(text) {
  * @param {Map<string, {id: string, theme: string, category: string, severity: string, concept: string,
  *                      reachFrom?: string[], reachBy?: 'any'|'call', silentPaths?: string[]}>} input.rules
  * @param {(ruleId: string, language: string) => 'audit'|'warning'|'default'} [input.maturityOf]
+ * @param {(ruleId: string, language: string) => boolean} [input.runsOn]  false for a rule × blob language removed from the catalogue (XLAP-019, §3.5): no row
  * @param {(path: string) => boolean} [input.isExcludedPath]  the run's path exclusions
  * @param {Array<{path: string, startLine: number, endLine: number}>} [input.securityFindings]  the commit's metric_security_finding rows
  * @param {Array<{ruleId: string, path?: string|null}>} [input.suppressions]  the repo's anti-pattern suppression rules
@@ -311,7 +312,7 @@ function parseEvidence(text) {
  *            category: string, language: string, severity: string, maturity: string, confidence: string,
  *            evidence: string, entryPointsReached: number, reach: string, symbolId: number|null,
  *            fingerprint: string, suppressed: 0|1, suppression: 'inline'|'repo'|'noise_budget'|null}>,
- *            stats: {matches: number, findings: number, nonProduction: number, unknownRule: number,
+ *            stats: {matches: number, findings: number, nonProduction: number, unknownRule: number, removed: number,
  *                    outOfScope: number, unreached: number, overlapSecurity: number, suppressed: number, suppressedInline: number, suppressedRepo: number,
  *                    suppressedNoiseBudget: number, noiseBudgetRules: string[], reached: number, outOfReach: number}}}
  */
@@ -319,6 +320,7 @@ export function computeAntipatternFindings({
   matches = [],
   rules,
   maturityOf = () => 'audit',
+  runsOn = () => true,
   isExcludedPath = () => false,
   securityFindings = [],
   suppressions = [],
@@ -336,6 +338,7 @@ export function computeAntipatternFindings({
     findings: 0,
     nonProduction: 0,
     unknownRule: 0,
+    removed: 0,
     outOfScope: 0,
     neverRejects: 0,
     unreached: 0,
@@ -363,6 +366,11 @@ export function computeAntipatternFindings({
     const rule = rules?.get(m.ruleId);
     if (!rule) {
       stats.unknownRule++;
+      continue;
+    }
+    // A .vue blob is matched as its script language; the blob language decides here.
+    if (!runsOn(m.ruleId, m.language ?? '')) {
+      stats.removed++;
       continue;
     }
     if (inSilentPath(rule, m.path)) {
@@ -577,6 +585,7 @@ export function loadAntipatternFindings(
     matches,
     rules: cat.byId,
     maturityOf: cat.maturityOf,
+    runsOn: cat.runsOn ?? (() => true),
     isExcludedPath,
     securityFindings,
     suppressions,

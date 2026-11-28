@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "labels": [
+    {"repo":"librechat","rule":"async/floating-promise","language":"javascript","fingerprint":"5062f14e8249a2f14e78db52ad29a763","reviewer":"claude-d","label":"TRUE_DEFECT","wouldFix":true},
+    {"repo":"librechat","rule":"async/floating-promise","language":"javascript","fingerprint":"e06251b74f2113bf2f98c879e878fcce","reviewer":"claude-d","label":"TRUE_DEFECT","wouldFix":true},
+    {"repo":"ombuto-codebase-insight","rule":"async/floating-promise","language":"javascript","fingerprint":"cdddcc0508d4d24e3d11a2ccf919955c","reviewer":"claude-d","label":"VALID_RISK","wouldFix":false},
+    {"repo":"ombuto-codebase-insight","rule":"async/floating-promise","language":"javascript","fingerprint":"fc32748eb5673010658c3e69620e16e8","reviewer":"claude-d","label":"INTENTIONAL","wouldFix":false,"idiom":"background-refresh"},
+    {"repo":"librechat","rule":"async/floating-promise","language":"typescript","fingerprint":"1e565c45012aede3cd6a0c893bf4af92","reviewer":"claude-d","label":"INTENTIONAL","wouldFix":false,"idiom":"callee-handles-errors"},
+    {"repo":"librechat","rule":"async/floating-promise","language":"typescript","fingerprint":"46466a64ed50e12dad83a7846bc686f6","reviewer":"claude-d","label":"VALID_RISK","wouldFix":false},
+    {"repo":"librechat","rule":"async/floating-promise","language":"typescript","fingerprint":"664188cfc00131b4b232a5d054f06700","reviewer":"claude-d","label":"VALID_RISK","wouldFix":true},
+    {"repo":"librechat","rule":"async/floating-promise","language":"typescript","fingerprint":"bcb761316668268a2b82e151f339784e","reviewer":"claude-d","label":"FALSE_POSITIVE","wouldFix":false,"idiom":"callee-catches-errors"},
+    {"repo":"librechat","rule":"async/floating-promise","language":"typescript","fingerprint":"c58ceb920a9209f4a85d8aa9d5854939","reviewer":"claude-d","label":"VALID_RISK","wouldFix":false},
+    {"repo":"librechat","rule":"async/floating-promise","language":"typescript","fingerprint":"d6c5fa3fbc9c669c7ac0932b1de49c68","reviewer":"claude-d","label":"VALID_RISK","wouldFix":true},
+    {"repo":"librechat","rule":"async/floating-promise","language":"typescript","fingerprint":"ebc6736e2340beec6e0fc680b36bb84e","reviewer":"claude-d","label":"VALID_RISK","wouldFix":false},
+    {"repo":"librechat","rule":"async/floating-promise","language":"typescript","fingerprint":"ecb68a72f1f14254ac93f62a4b64ce89","reviewer":"claude-d","label":"VALID_RISK","wouldFix":false},
+    {"repo":"ombuto-opportunity-solution-tree","rule":"async/floating-promise","language":"typescript","fingerprint":"9cdc0fd055345d17209f97d36163e0bd","reviewer":"claude-d","label":"FALSE_POSITIVE","wouldFix":false,"idiom":"callee-catches-errors"},
+    {"repo":"oshili-doc","rule":"async/floating-promise","language":"typescript","fingerprint":"4d8a5770dddea09cf869c5b3fdd7fb9c","reviewer":"claude-d","label":"VALID_RISK","wouldFix":true},
+    {"repo":"oshili-doc","rule":"async/floating-promise","language":"typescript","fingerprint":"54f7a98f538f82c018d0811a21a3de79","reviewer":"claude-d","label":"VALID_RISK","wouldFix":true},
+    {"repo":"oshili-doc","rule":"async/floating-promise","language":"typescript","fingerprint":"8179f9409f1a5e7967014472b150d2fe","reviewer":"claude-d","label":"VALID_RISK","wouldFix":true},
+    {"repo":"oshili-doc","rule":"async/floating-promise","language":"typescript","fingerprint":"b60f34903d9f0e6c957a0b496ef71a10","reviewer":"claude-d","label":"VALID_RISK","wouldFix":true},
+    {"repo":"oshili-doc","rule":"async/floating-promise","language":"typescript","fingerprint":"b7dfa92f25f91e52e988c0bd7e30d902","reviewer":"claude-d","label":"VALID_RISK","wouldFix":true},
+    {"repo":"oshili-doc","rule":"async/floating-promise","language":"typescript","fingerprint":"fe1fe3d74650dac094f45c9045ba9c99","reviewer":"claude-d","label":"VALID_RISK","wouldFix":true},
+    {"repo":"ombuto-codebase-insight","rule":"async/floating-promise","language":"vue","fingerprint":"46d7bb8ff006d88ac52d3eb109073abf","reviewer":"claude-d","label":"FALSE_POSITIVE","wouldFix":false,"idiom":"callee-never-rejects"},
+    {"repo":"ombuto-codebase-insight","rule":"async/floating-promise","language":"vue","fingerprint":"4c41836fdcb69c39f7a029d14545bd25","reviewer":"claude-d","label":"FALSE_POSITIVE","wouldFix":false,"idiom":"callee-never-rejects"},
+    {"repo":"ombuto-codebase-insight","rule":"async/floating-promise","language":"vue","fingerprint":"5dfe7bf8f560152f8b9a0f93fd600720","reviewer":"claude-d","label":"FALSE_POSITIVE","wouldFix":false,"idiom":"callee-returns-error-result"},
+    {"repo":"ombuto-codebase-insight","rule":"async/floating-promise","language":"vue","fingerprint":"84a8cde307986a7ad4836bd5e92b5ec8","reviewer":"claude-d","label":"FALSE_POSITIVE","wouldFix":false,"idiom":"callee-returns-error-result"},
+    {"repo":"oshili-doc","rule":"async/floating-promise","language":"vue","fingerprint":"be002a11ce09c2c6b6e5b95ab0c4161a","reviewer":"claude-d","label":"VALID_RISK","wouldFix":true},
+    {"repo":"longcli-bench","rule":"error-handling/swallowed-exception","language":"python","fingerprint":"7650a88e4c2a7198f7d1288263825e4a","reviewer":"claude-d","label":"VALID_RISK","wouldFix":true},
+    {"repo":"longcli-bench","rule":"error-handling/swallowed-exception","language":"python","fingerprint":"ca2e4a8273bbd8e99924d6aa5f8c71a3","reviewer":"claude-d","label":"FALSE_POSITIVE","wouldFix":false,"idiom":"pure-call-fallback-chain"}
+  ],
+  "reviews": [
+    {"rule":"async/floating-promise","language":"javascript","reviewer":"claude-d","messageUnderstood":true,"worstThreeEmbarrassing":false},
+    {"rule":"async/floating-promise","language":"typescript","reviewer":"claude-d","messageUnderstood":true,"worstThreeEmbarrassing":true},
+    {"rule":"async/floating-promise","language":"vue","reviewer":"claude-d","messageUnderstood":true,"worstThreeEmbarrassing":true},
+    {"rule":"error-handling/swallowed-exception","language":"python","reviewer":"claude-d","messageUnderstood":true,"worstThreeEmbarrassing":true}
+  ]
+}

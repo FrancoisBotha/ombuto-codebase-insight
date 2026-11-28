@@ -29,7 +29,10 @@
 // The first such record found while checking `where` is the match's witness,
 // which the engine adds to the evidence. A rule's `reachFrom` lists the
 // entry-point kinds that must reach a finding, and `reachBy` (XLAP-013) how;
-// Transform applies them (antipatternFindings.js).
+// Transform applies them (antipatternFindings.js). A rule's
+// `removedLanguages` (XLAP-019) lists the languages it was removed from after
+// two failed fix-and-relabel rounds (§3.5); `runsOn(ruleId, language)` is
+// false for them and the engine skips the rule there.
 //
 // Pipeline-free and synchronous: the worker, the tests and scripts share it.
 import fs from 'node:fs';
@@ -50,6 +53,8 @@ export const MATURITY_SCHEMA_PATH = path.join(HERE, 'maturity.schema.json');
 
 export const THEMES = Object.freeze(['async', 'performance', 'logic', 'collections', 'error-handling']);
 export const MATURITY_LEVELS = Object.freeze(['audit', 'warning', 'default']);
+/** Blob languages whose embedded scripts the engine matches as a modelled language (single-file components). */
+export const SCRIPT_HOST_LANGUAGES = Object.freeze(['vue']);
 /** A rule × language with no maturity entry. */
 export const DEFAULT_MATURITY = 'audit';
 
@@ -530,17 +535,23 @@ function compileRule(rule, modelsByLanguage) {
 /**
  * Loads, validates and compiles the rules, models and maturity.
  *
- * @param {{rulesDir?: string, modelsDir?: string, maturityPath?: string}} [opts]
+ * `includeRemoved` keeps each rule running on the languages it was removed
+ * from (`runsOn` true for every rule), so tests can still run a removed
+ * language's fixtures as the record of what the rule matched. The app never
+ * sets it.
+ *
+ * @param {{rulesDir?: string, modelsDir?: string, maturityPath?: string, includeRemoved?: boolean}} [opts]
  * @returns {{
  *   rules: object[], byId: Map<string, object>, byConcept: Map<string, object[]>,
  *   rulesFor: (kind: string) => object[],
  *   models: Map<string, object>, languages: string[],
  *   maturityOf: (ruleId: string, language: string) => 'audit'|'warning'|'default',
+ *   runsOn: (ruleId: string, language: string) => boolean,
  *   versions: {catalogue: string, models: string, maturity: string}, version: string,
  * }}
  * @throws {AntipatternCatalogueError} naming each failing file and problem
  */
-export function loadAntipatternCatalogue({ rulesDir = RULES_DIR, modelsDir = MODELS_DIR, maturityPath = MATURITY_PATH } = {}) {
+export function loadAntipatternCatalogue({ rulesDir = RULES_DIR, modelsDir = MODELS_DIR, maturityPath = MATURITY_PATH, includeRemoved = false } = {}) {
   const fail = (errors) => {
     throw new AntipatternCatalogueError('anti-pattern catalogue failed validation:', errors);
   };
@@ -585,6 +596,26 @@ export function loadAntipatternCatalogue({ rulesDir = RULES_DIR, modelsDir = MOD
   for (const m of validateMaturity(mat.value, { ruleIds: new Set(ruleOwner.keys()), languages: new Set(modelOwner.keys()) })) {
     errors.push(`${maturityName}: ${m}`);
   }
+  // A pair removed from the catalogue (§3.5: two failed rounds) names its
+  // language once, and has no maturity entry. The language is a blob
+  // language: `vue` too, whose script the engine matches as javascript or
+  // typescript.
+  const removedPairs = new Set();
+  for (const [i, c] of catalogues.entries()) {
+    for (const r of c.rules) {
+      for (const x of r.removedLanguages ?? []) {
+        const key = `${r.id}\u0000${x.language}`;
+        if (!modelOwner.has(x.language) && !SCRIPT_HOST_LANGUAGES.includes(x.language)) {
+          errors.push(`${ruleFiles[i].file}: rule ${r.id}: removed language "${x.language}" has no library model`);
+        }
+        if (removedPairs.has(key)) errors.push(`${ruleFiles[i].file}: rule ${r.id}: language "${x.language}" is removed twice`);
+        removedPairs.add(key);
+      }
+    }
+  }
+  for (const e of mat.value.entries) {
+    if (removedPairs.has(`${e.rule}\u0000${e.language}`)) errors.push(`${maturityName}: ${e.rule} × ${e.language} was removed from the catalogue, so it can have no maturity`);
+  }
   if (errors.length) fail(errors);
 
   const rules = catalogues.flatMap((c) => c.rules).map((r) => compileRule(r, modelsByLanguage));
@@ -606,6 +637,7 @@ export function loadAntipatternCatalogue({ rulesDir = RULES_DIR, modelsDir = MOD
     models: modelsByLanguage,
     languages: [...modelOwner.keys()],
     maturityOf: (ruleId, language) => maturityByKey.get(`${ruleId}\u0000${language}`) ?? DEFAULT_MATURITY,
+    runsOn: (ruleId, language) => byId.has(ruleId) && (includeRemoved || !removedPairs.has(`${ruleId}\u0000${language}`)),
     versions,
     version: `rules:${versions.catalogue};models:${versions.models};maturity:${versions.maturity}`,
   };

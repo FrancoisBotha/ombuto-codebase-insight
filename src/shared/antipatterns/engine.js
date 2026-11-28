@@ -231,6 +231,7 @@ export function matchBlob({ tree, language, path: _path, text, catalogue = null,
   const cat = catalogue ?? defaultCatalogue();
   const source = typeof text === 'string' ? text : '';
   const active = cat.rules.filter((r) => {
+    if (cat.runsOn && !cat.runsOn(r.id, language)) return false; // removed from this language (§3.5, XLAP-019)
     const re = hintOf(r);
     return !re || re.test(source);
   });

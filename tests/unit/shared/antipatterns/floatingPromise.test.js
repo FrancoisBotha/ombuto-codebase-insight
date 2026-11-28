@@ -31,7 +31,7 @@ const trees = [];
 
 beforeAll(async () => {
   grammars = await ensureGrammarsLoaded();
-  catalogue = loadAntipatternCatalogue();
+  catalogue = loadAntipatternCatalogue({ includeRemoved: true }); // XLAP-019 removed this rule from some languages; its fixtures stay the record
 });
 
 afterAll(() => {
@@ -46,7 +46,7 @@ function parse(language, text) {
 
 function findings(language, text) {
   const tree = parse(language, text);
-  return matchBlob({ tree, language, path: `src/sample.${language}`, text }).filter((r) => r.rule_id === RULE_ID);
+  return matchBlob({ tree, language, path: `src/sample.${language}`, text, catalogue }).filter((r) => r.rule_id === RULE_ID);
 }
 
 const lines = (language, text) => findings(language, text).map((r) => r.start_line);
