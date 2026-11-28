@@ -25,12 +25,19 @@
 // Every generated entry's `effect` ends with the exact value it documents
 // (`QUALITY_PARTS.tests = 0.3`), so the check can read it back.
 //
+// XLAP-029: the generator also writes the text (short, long, formula) of
+// metrics.json's health_score and subscore_quality entries
+// (generateScoreMetrics, applyGeneratedMetrics), and each Code Quality part's
+// formula (`quality.formula.<part>`), for the Assumptions & scoring help
+// section (assumptionsHelp.js).
+//
 // checkAssumptions() is the NFR-079 drift check. It reports a problem when the
 // committed register differs from the generator's output, when any rule,
 // excuse, model entry, maturity value, gate threshold, path rule or score
 // constant is missing from or differs in the register, when metrics.json no
 // longer states a healthScore.js weight, limit, point value or credit, or the
-// weights_version, when a sub-score, quality part or weights_version has no
+// weights_version, when metrics.json's generated entries differ from the
+// generator output, when a sub-score, quality part or weights_version has no
 // hand-written entry, and when any entry names a source that does not exist.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -527,7 +534,17 @@ function noiseBudgetEntry(sources) {
   );
 }
 
-function scoreEntries(sources) {
+/** Each Code Quality part's formula in words, from the healthScore.js constants (qualityScore). */
+const PART_FORMULAS = Object.freeze({
+  duplication: (s) => `100 × (1 − duplicated share ÷ ${s.QUALITY_LIMITS.duplication}), at least 0, where the duplicated share is verified duplicated lines ÷ eligible lines`,
+  dead_code: (s) => `100 × (1 − (confident dead-code findings ÷ source files) ÷ ${s.QUALITY_LIMITS.dead_code}), at least 0`,
+  antipatterns: (s) =>
+    `100 × (1 − ((${s.SMELL_POINTS.error} × error pairs + ${s.SMELL_POINTS.warning} × warning pairs) ÷ source files) ÷ ${s.QUALITY_LIMITS.antipatterns}), at least 0, where a pair is a distinct (file, rule) of scored findings at its highest severity`,
+  docs_todo: (s) => `100 × (1 − (TODOs ÷ source files) ÷ ${s.QUALITY_LIMITS.docs_todo}), at least 0`,
+  tests: () => '100 × (1 − untested source files ÷ source files)',
+});
+
+function scoreEntries(sources, problems) {
   const s = sources.score;
   const out = [];
   const constEntry = (id, area, statement, why, name, key, value) =>
@@ -572,6 +589,27 @@ function scoreEntries(sources) {
         'QUALITY_LIMITS',
         k,
         v,
+      ),
+    );
+  }
+  // XLAP-029: each part's formula, for the Assumptions & scoring help screen.
+  for (const k of Object.keys(s.QUALITY_PARTS)) {
+    const formula = PART_FORMULAS[k];
+    if (!formula) {
+      problems.push(`no formula text for quality part ${k} (assumptionsGenerator.js PART_FORMULAS)`);
+      continue;
+    }
+    const limited = Object.hasOwn(s.QUALITY_LIMITS, k);
+    out.push(
+      entry(
+        `quality.formula.${k}`,
+        QS,
+        `The ${PART_LABELS[k] ?? k} part = ${formula(s)}.`,
+        limited
+          ? 'Each part is 100 with no findings and falls linearly to 0 at its limit, never below (healthScore.js qualityScore).'
+          : 'The part is the share itself; it has no limit (healthScore.js qualityScore).',
+        limited ? `QUALITY_LIMITS.${k} = ${valueText(s.QUALITY_LIMITS[k])}` : `QUALITY_PARTS.${k} = ${valueText(s.QUALITY_PARTS[k])}`,
+        `${HEALTH_SRC}#qualityScore`,
       ),
     );
   }
@@ -629,7 +667,7 @@ export function generateAssumptions(sources, manual) {
     ...gateEntries(sources),
     ...pathEntries(sources),
     noiseBudgetEntry(sources),
-    ...scoreEntries(sources),
+    ...scoreEntries(sources, problems),
     ...(manual.entries ?? []).map((e) => Object.fromEntries(ENTRY_FIELDS.map((f) => [f, e[f]]))),
   ];
   const seen = new Set();
@@ -648,6 +686,149 @@ export function renderRegister(entries) {
     entries,
   };
   return `${JSON.stringify(register, null, 2)}\n`;
+}
+
+// --- metrics.json score entries (XLAP-029) ------------------------------------------------
+//
+// metrics.json's health_score and subscore_quality text (short, long, formula)
+// is generated from the healthScore.js constants and the hand-written
+// scoring-method history, so the glossary, the tooltips, the help panel and the
+// Assumptions & scoring section can't disagree with the code. The script
+// rewrites only those fields; the rest of the file stays hand-written.
+
+/** The metrics.json entries whose text the generator writes. */
+export const GENERATED_METRIC_IDS = Object.freeze(['health_score', 'subscore_quality']);
+/** What a generated metrics.json entry's `generatedBy` names. */
+export const METRICS_GENERATED_BY = 'scripts/generate-assumptions.mjs';
+
+const NUMBER_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+const numberWord = (n) => NUMBER_WORDS[n] ?? String(n);
+const capitalise = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const andList = (xs) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
+const pctTight = (v) => `${pctNum(v)}%`;
+
+/** What each Code Quality part counts, as metrics.json subscore_quality states it. */
+const PART_METRIC_TEXT = Object.freeze({
+  duplication: (s) =>
+    `the Code Quality duplicated-line share: verified copies over the eligible lines, tests included; 0 at ${pctTight(s.QUALITY_LIMITS.duplication)}; left out, with the other parts renormalised, when the analysis predates verified duplication`,
+  dead_code: (s) => `0 at ${s.QUALITY_LIMITS.dead_code} confident findings per source file; possible dynamic use and used only by tests are not counted`,
+  antipatterns: (s) =>
+    `default, high-confidence findings that are not suppressed or dismissed, each rule once per file at its highest severity, error ${s.SMELL_POINTS.error} and warning ${s.SMELL_POINTS.warning} points; 0 at ${s.QUALITY_LIMITS.antipatterns} points per source file; left out, with the other parts renormalised, when no rule is at default for the repo's languages; smells are listed but not scored`,
+  docs_todo: (s) => `0 at ${s.QUALITY_LIMITS.docs_todo} TODOs per source file`,
+  tests: () => 'the share of source files a test maps to',
+});
+
+/** How the quality sub-score's tooltip names each part. */
+const PART_SHORT_LABELS = Object.freeze({ tests: 'test coverage of source files' });
+
+/** "GOOD from 80, FAIR from 60 and POOR below 60" from a glossary band list. */
+function bandWords(thresholds) {
+  const bands = [...(thresholds ?? [])].sort((a, b) => b.min - a.min);
+  if (!bands.length) return '';
+  const lowest = bands.at(-1);
+  const upper = bands.slice(0, -1).map((b) => `${b.label} from ${b.min}`);
+  return andList([...upper, upper.length ? `${lowest.label} below ${bands.at(-2).min}` : `${lowest.label}`]);
+}
+
+/**
+ * The generated text of metrics.json's health_score and subscore_quality.
+ *
+ * @param {ReturnType<typeof collectSources>} sources
+ * @param {{entries: object[]}} manual  the scoring-method history (`health.history.*`, with a `summary`)
+ * @param {object[]} metrics  metrics.json (the health score's display bands)
+ * @returns {{metrics: Record<string, {short: string, long: string, formula: string, generatedBy: string}>, problems: string[]}}
+ */
+export function generateScoreMetrics(sources, manual, metrics) {
+  const s = sources.score;
+  const problems = [];
+  const keys = Object.keys(s.WEIGHTS);
+  const labels = keys.map((k) => (SUBSCORE_LABELS[k] ?? k).toLowerCase());
+  const weights = Object.values(s.WEIGHTS);
+  const equal = weights.every((w) => w === weights[0]);
+  const history = (manual.entries ?? []).filter((e) => typeof e.id === 'string' && e.id.startsWith('health.history.'));
+  for (const e of history) if (typeof e.summary !== 'string' || !e.summary.trim()) problems.push(`hand-written entry ${e.id} has no summary for metrics.json health_score`);
+  const historyText = history.map((e) => `${e.id.slice('health.history.'.length)} ${e.summary ?? ''}`.trim()).join(', ');
+  const hs = (metrics ?? []).find((m) => m.id === 'health_score');
+  if (!hs) problems.push('metrics.json has no health_score entry to generate');
+
+  const health = {
+    short: 'Overall code health from 0 to 100: the weighted mean of the sub-scores that were analysed. Higher is healthier.',
+    long:
+      `The health score combines the ${numberWord(keys.length)} sub-scores (${andList(labels)}) into one number from 0 to 100. Each sub-score is 0..100 with higher healthier. ` +
+      `The formula is PROVISIONAL: its id is weights_version ${s.WEIGHTS_VERSION} (${historyText ? `${historyText}; ` : ''}trends against an earlier formula show "Not comparable"), and ` +
+      (equal
+        ? `all ${numberWord(keys.length)} sub-scores have equal weights (${weights[0]}).`
+        : `the sub-scores are weighted ${andList(keys.map((k) => `${k} ${s.WEIGHTS[k]}`))}.`) +
+      ' A sub-score with no inputs is "Not analysed": it is left out and the weights of the sub-scores that remain are renormalised to sum to 1, so a missing signal never counts as perfect.' +
+      (hs ? ` The badge reads ${bandWords(hs.thresholds)}.` : '') +
+      ' Open the sub-scores to see which signal pulls the score down.',
+    formula: `sum(sub-score × weight) / sum(weight) over the analysed sub-scores; weights_version ${s.WEIGHTS_VERSION}, ${
+      equal ? 'equal weights' : `weights ${keys.map((k) => `${k} ${s.WEIGHTS[k]}`).join(', ')}`
+    }`,
+    generatedBy: METRICS_GENERATED_BY,
+  };
+
+  const parts = Object.entries(s.QUALITY_PARTS);
+  const clauses = [];
+  for (const [k, w] of parts) {
+    const text = PART_METRIC_TEXT[k];
+    if (!text) problems.push(`no metrics.json text for quality part ${k} (assumptionsGenerator.js PART_METRIC_TEXT)`);
+    clauses.push(`${PART_LABELS[k] ?? k} ${pctTight(w)}${text ? ` (${text(s)})` : ''}`);
+  }
+  const quality = {
+    short: `Health sub-score (0–100): weighted mix of ${andList(parts.map(([k]) => PART_SHORT_LABELS[k] ?? PART_LABELS[k] ?? k))}.`,
+    long: `${capitalise(numberWord(parts.length))} parts, each 100 with no findings and falling to 0 at a limit: ${andList(clauses)}. Not analysed without source files.`,
+    formula: parts.map(([k, w]) => `${w} × ${k}`).join(' + '),
+    generatedBy: METRICS_GENERATED_BY,
+  };
+  return { metrics: { health_score: health, subscore_quality: quality }, problems };
+}
+
+/**
+ * metrics.json's text with the generated fields of the generated entries
+ * replaced (a missing field is added after the entry's `name`). Every other
+ * byte, and the file's line endings, stay as they were.
+ *
+ * @param {string} text  metrics.json
+ * @param {Record<string, Record<string, string>>} generated  id → field → value
+ */
+export function applyGeneratedMetrics(text, generated) {
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  const lines = text.split(/\r?\n/);
+  for (const [id, fields] of Object.entries(generated)) {
+    const start = lines.findIndex((l) => l.trim() === `"id": ${JSON.stringify(id)},`);
+    if (start < 0) throw new Error(`metrics.json has no ${id} entry`);
+    const indent = /^\s*/.exec(lines[start])[0];
+    const endOf = () => {
+      const i = lines.findIndex((l, j) => j > start && l.startsWith(`${indent.slice(2)}}`));
+      return i < 0 ? lines.length : i;
+    };
+    for (const [field, value] of Object.entries(fields)) {
+      const end = endOf();
+      const prefix = `${indent}${JSON.stringify(field)}: `;
+      const line = `${prefix}${JSON.stringify(value)}`;
+      const i = lines.findIndex((l, j) => j > start && j < end && l.startsWith(prefix));
+      if (i >= 0) lines[i] = `${line}${lines[i].trimEnd().endsWith(',') ? ',' : ''}`;
+      else {
+        const name = lines.findIndex((l, j) => j > start && j < end && l.startsWith(`${indent}"name": `));
+        lines.splice((name < 0 ? start : name) + 1, 0, `${line},`);
+      }
+    }
+  }
+  return lines.join(eol);
+}
+
+/** Problems when metrics.json's generated entries differ from the generator output. */
+function generatedMetricsProblems(sources, manual, metrics) {
+  const { metrics: generated, problems } = generateScoreMetrics(sources, manual, metrics);
+  const byId = new Map((metrics ?? []).map((m) => [m.id, m]));
+  for (const id of GENERATED_METRIC_IDS) {
+    const m = byId.get(id);
+    if (!m) continue; // metricsProblems reports the missing entry
+    const differ = Object.entries(generated[id]).filter(([f, v]) => m[f] !== v).map(([f]) => f);
+    if (differ.length) problems.push(`metrics.json ${id} differs from the generator output (run npm run generate:assumptions to regenerate): ${differ.join(', ')}`);
+  }
+  return problems;
 }
 
 // --- drift check ----------------------------------------------------------------------
@@ -841,6 +1022,7 @@ export function checkAssumptions({ sources = collectSources(), manual = loadManu
   }
   out.push(...itemProblems(sources, ids));
   out.push(...metricsProblems(metrics, sources.score));
+  out.push(...generatedMetricsProblems(sources, manual, metrics));
 
   const manualIds = new Set((manual.entries ?? []).map((e) => e.id));
   for (const k of Object.keys(sources.score.WEIGHTS)) if (!manualIds.has(`health.${k}`)) out.push(`no hand-written entry health.${k} for the ${k} sub-score`);

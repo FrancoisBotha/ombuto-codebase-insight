@@ -71,6 +71,7 @@ import DuplicationCompare from '../components/quality/DuplicationCompare.vue';
 import AntipatternsPanel from '../components/quality/AntipatternsPanel.vue';
 import OmBadge from '../components/ds/OmBadge.vue';
 import MetricTip from '../components/ds/MetricTip.vue';
+import { requestOpenAssumptions } from '../lib/helpEvents.js';
 
 const store = useInsightStore();
 const repo = useRepoStore();
@@ -386,7 +387,7 @@ const CLONE_GRID = 'display:grid;grid-template-columns:112px minmax(0,2fr) 64px 
 </script>
 
 <template>
-  <div style="display:flex;align-items:center;gap:12px;padding:10px 20px;border-bottom:1px solid var(--om-border);flex-shrink:0;flex-wrap:wrap"><div style="display:flex;flex-direction:column;gap:2px;margin-right:auto"><div style="font-size:1.05rem;font-weight:600;color:var(--om-text-strong)">Code Quality</div><div style="font-family:var(--font-mono);font-size:.7rem;color:var(--om-text-muted)">Duplication · dead code · anti-patterns · type safety · documentation · tests</div></div><div v-if="updating" data-test="q-updating" role="status" style="margin-left:auto;display:flex;align-items:center;gap:6px;font-size:.7rem;color:var(--om-text-muted)"><span class="mdi mdi-loading mdi-spin" aria-hidden="true" style="color:var(--om-teal)"></span>Updating…</div></div>
+  <div style="display:flex;align-items:center;gap:12px;padding:10px 20px;border-bottom:1px solid var(--om-border);flex-shrink:0;flex-wrap:wrap"><div style="display:flex;flex-direction:column;gap:2px;margin-right:auto"><div style="font-size:1.05rem;font-weight:600;color:var(--om-text-strong)">Code Quality</div><div style="font-family:var(--font-mono);font-size:.7rem;color:var(--om-text-muted)">Duplication · dead code · anti-patterns · type safety · documentation · tests</div><a data-test="q-assumptions-link" @click="requestOpenAssumptions('quality')" title="How the quality score is built: each part's weight, limit, formula and what it counts, in Help" style="font-size:.66rem;cursor:pointer;white-space:nowrap">Assumptions & scoring ›</a></div><div v-if="updating" data-test="q-updating" role="status" style="margin-left:auto;display:flex;align-items:center;gap:6px;font-size:.7rem;color:var(--om-text-muted)"><span class="mdi mdi-loading mdi-spin" aria-hidden="true" style="color:var(--om-teal)"></span>Updating…</div></div>
 
   <div v-if="state.loading" data-test="q-loading" aria-busy="true" role="status" style="flex:1;overflow:hidden;padding:16px 20px;display:flex;flex-direction:column;gap:14px">
     <div style="display:flex;align-items:center;gap:8px;font-size:.75rem;color:var(--om-text-muted)"><span class="mdi mdi-loading mdi-spin" aria-hidden="true" style="color:var(--om-teal)"></span>Loading code quality…</div>

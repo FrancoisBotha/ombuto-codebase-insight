@@ -21,10 +21,13 @@ export const FIXED_HELP_CONTEXT_SIZE = 8192;
 //      entries named in the question are kept. Without this step the real
 //      Overview material (15 entries named by its screen data) cannot fit a
 //      2,048-token input allowance.
+//   6. assumption-register entries (XLAP-029), least relevant first: they
+//      are only there for a "why was this flagged / scored" question, so
+//      they go last.
 // Never cut: screen data (already capped by NFR-042), the two core help
 // sections, entries named in the question and every registry rule/marker line.
 export const HELP_TRIM_ORDER = Object.freeze(['glossary long text', 'unmentioned glossary entries', 'history', 'help sections',
-  'glossary entries named only in the screen data']);
+  'glossary entries named only in the screen data', 'assumption register entries']);
 
 export async function helpPromptBudget(provider) {
   let contextSize;
@@ -48,7 +51,7 @@ function named(entry, text) {
 
 /** tokenBudget is the input allowance AFTER reserving the answer and safety. */
 export function buildBudgetedHelpMessages(input, tokenBudget) {
-  const material = { ...input, glossary: [...(input.glossary ?? [])], history: [...(input.history ?? [])] };
+  const material = { ...input, glossary: [...(input.glossary ?? [])], assumptions: [...(input.assumptions ?? [])], history: [...(input.history ?? [])] };
   const cuts = [];
   const retry = { role: 'user', content: buildRetryMessage() };
   const mark = (source) => { if (!cuts.includes(source)) cuts.push(source); };
@@ -60,7 +63,7 @@ export function buildBudgetedHelpMessages(input, tokenBudget) {
   // Reserve the correction even on attempt 1. Retry sends only that correction,
   // not the ungrounded answer (which could consume the whole answer reserve).
   const fits = () => estimatePromptTokens([...compose(), retry]) + PROMPT_FRAMING_TOKENS <= tokenBudget;
-  const result = () => ({ messages: compose(), cuts, glossary: material.glossary, helpText: material.helpText });
+  const result = () => ({ messages: compose(), cuts, glossary: material.glossary, assumptions: material.assumptions, helpText: material.helpText });
   if (fits()) return result();
 
   for (let i = 0; i < material.glossary.length; i++) {
@@ -96,6 +99,12 @@ export function buildBudgetedHelpMessages(input, tokenBudget) {
     if (named(entry, input.question ?? '')) continue;
     material.glossary = material.glossary.filter(m => m !== entry);
     mark(HELP_TRIM_ORDER[4]);
+    if (fits()) return result();
+  }
+  // Best first (assumptionsForQuestion), so drop from the end.
+  while (material.assumptions.length) {
+    material.assumptions.pop();
+    mark(HELP_TRIM_ORDER[5]);
     if (fits()) return result();
   }
   throw new HelpError('The provider context is too small for this screen data and the required help rules. Choose a model with a larger context in Settings.', 'help_context_too_small');

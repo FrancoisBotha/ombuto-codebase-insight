@@ -6,7 +6,9 @@
 //                                        └─────────────────┘ once, when the answer cites no source
 //   generate → END when cancelled.
 //
-//   loadHelp      the screen's bundled help and the glossary entries for the screen
+//   loadHelp      the screen's bundled help and the glossary entries for the screen,
+//                 and the relevant assumption-register entries for a "why was this
+//                 flagged / scored" question (XLAP-029)
 //   buildContext  the screen context (HELP-007, built in main from the query
 //                 modules) and the prompt: only that material, the session's
 //                 earlier turns on this screen and the question; the model is
@@ -17,7 +19,7 @@
 //                 other remote provider is refused. Local providers do not log
 //   generate      streams the answer through the provider; Cancel aborts it
 //   validate      keeps the answer's valid source markers (help, glossary:<id>,
-//                 screen data); one retry when there are none
+//                 assumption:<id>, screen data); one retry when there are none
 //
 // LangGraph is orchestration only: the nodes are fixed code in ./helpNodes/
 // (one module per node), the model never chooses tools, and the provider is our
@@ -63,6 +65,7 @@ function compile({ Annotation, StateGraph, START, END }) {
     title: last(),
     helpText: last(),
     glossary: last(),
+    assumptions: last(),
     screenData: last(),
     messages: last(),
     tokenBudget: last(),

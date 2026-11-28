@@ -5,6 +5,7 @@ import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import { getHelpPanel, saveHelpPanel } from '../data/insightData.js';
 import { HELP_PANEL_DEFAULTS, clampHelpPanelWidth } from '../../shared/help/helpPanel.js';
+import { ASSUMPTIONS_TOPIC } from '../../shared/help/assumptionsHelp.js';
 
 export const HELP_TABS = Object.freeze(['about', 'ask']);
 
@@ -19,6 +20,13 @@ export const useHelpStore = defineStore('help', () => {
   const focus = ref(null);
   /** { id, key }: a help heading to scroll to (TOOLS-010, the Investigate section). */
   const sectionFocus = ref(null);
+  /**
+   * The About tab's help topic in place of the screen's help: null, or
+   * 'assumptions' (XLAP-029, Assumptions & scoring). Following the screen clears it.
+   */
+  const topic = ref(null);
+  /** { id, key }: the Assumptions & scoring anchor to scroll to. */
+  const assumptionsFocus = ref(null);
   let touched = false;
   let focusSeq = 0;
 
@@ -57,6 +65,7 @@ export const useHelpStore = defineStore('help', () => {
   /** MetricTip "More in help": open on About, scrolled to the metric. */
   function openAt(metricId) {
     setTab('about');
+    topic.value = null;
     sectionFocus.value = null;
     focus.value = typeof metricId === 'string' && metricId ? { id: metricId, key: ++focusSeq } : null;
     setOpen(true);
@@ -70,6 +79,7 @@ export const useHelpStore = defineStore('help', () => {
    */
   function openSection(section, question = null) {
     setTab('about');
+    topic.value = null;
     const valid = typeof section === 'string' && section;
     if (typeof question === 'string' && question) {
       sectionFocus.value = null;
@@ -81,5 +91,27 @@ export const useHelpStore = defineStore('help', () => {
     setOpen(true);
   }
 
-  return { open, width, tab, focus, sectionFocus, load, setOpen, toggle, setTab, resize, commitWidth, openAt, openSection };
+  /**
+   * Open About on Assumptions & scoring (XLAP-029), scrolled to `anchor`
+   * (requestOpenAssumptions), or at the top when there is none.
+   */
+  function openAssumptions(anchor = null) {
+    setTab('about');
+    focus.value = null;
+    sectionFocus.value = null;
+    topic.value = ASSUMPTIONS_TOPIC;
+    assumptionsFocus.value = typeof anchor === 'string' && anchor ? { id: anchor, key: ++focusSeq } : null;
+    setOpen(true);
+  }
+
+  /** Back from Assumptions & scoring to the screen's help. */
+  function closeAssumptions() {
+    topic.value = null;
+    assumptionsFocus.value = null;
+  }
+
+  return {
+    open, width, tab, focus, sectionFocus, topic, assumptionsFocus,
+    load, setOpen, toggle, setTab, resize, commitWidth, openAt, openSection, openAssumptions, closeAssumptions,
+  };
 });

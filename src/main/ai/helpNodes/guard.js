@@ -25,6 +25,6 @@ export async function guardNode(state, config) {
   ctx.run.provider = provider;
   if (provider.needsLoad?.()) emitStep(config, 'loadModel', state);
   const tokenBudget = await helpPromptBudget(provider);
-  const { messages, glossary, helpText } = buildBudgetedHelpMessages(state, tokenBudget);
-  return { provider: described.provider, model: described.model, guarded, messages, glossary, helpText, tokenBudget };
+  const { messages, glossary, assumptions, helpText } = buildBudgetedHelpMessages(state, tokenBudget);
+  return { provider: described.provider, model: described.model, guarded, messages, glossary, assumptions, helpText, tokenBudget };
 }

@@ -35,6 +35,8 @@
 // marked "Scoring method changed" on the health score trend and the Since Last
 // Snapshot card, and the Quality bar lists its parts (Anti-patterns in place
 // of smells).
+// XLAP-029 (epic 41 §3.7a): "How scores are computed" by the Health Score
+// title and an (i) on each score bar open Help's Assumptions & scoring.
 // Layout (OVHS-008, FR-194), top to bottom: the summary strip; Health | Hotspot
 // Map (the map fills the rest of the row); Top Hotspots | Key Risks; Since Last
 // Snapshot; Recent Activity at full width.
@@ -57,6 +59,7 @@ import {
 import OmButton from '../components/ds/OmButton.vue';
 import OmBadge from '../components/ds/OmBadge.vue';
 import MetricTip from '../components/ds/MetricTip.vue';
+import { requestOpenAssumptions } from '../lib/helpEvents.js';
 
 const TOP_LIMIT = 6;
 const TREEMAP_LIMIT = 200;
@@ -139,6 +142,8 @@ const openSubscore = (s) => {
   if (s.repoSettings) store.openRepoSettings();
   else if (s.link) store.go(s.link.id, s.link.extra);
 };
+// XLAP-029: Help's Assumptions & scoring, at the health score or one sub-score.
+const openAssumptions = (anchor) => requestOpenAssumptions(anchor);
 // Navigation hint on the "Off for this repo" link. HELP-004: the sub-score row
 // itself has no native title; its label carries the MetricTip, and "Open …"
 // sits on the arrow icon.
@@ -287,7 +292,7 @@ const headLabel = computed(() => {
 
     <div style="display:grid;grid-template-columns:minmax(260px,300px) minmax(0,1fr);gap:14px">
       <div data-test="ov-health" style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:16px;display:flex;flex-direction:column;gap:14px">
-        <div style="display:flex;justify-content:space-between;align-items:center"><MetricTip metric="health_score" :value="scoreValue" :note="tooltip"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Health Score</span></MetricTip><span class="mdi mdi-function-variant" style="color:var(--om-text-muted)" :title="`Computed from ${analysedCount} deterministic signals`"></span></div>
+        <div style="display:flex;justify-content:space-between;align-items:center"><MetricTip metric="health_score" :value="scoreValue" :note="tooltip"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Health Score</span></MetricTip><span style="display:flex;align-items:center;gap:8px"><a data-test="ov-assumptions-link" @click="openAssumptions('health')" title="Every sub-score's weight, limit and formula, in Help" style="font-size:.64rem;cursor:pointer;white-space:nowrap">How scores are computed</a><span class="mdi mdi-function-variant" style="color:var(--om-text-muted)" :title="`Computed from ${analysedCount} deterministic signals`"></span></span></div>
         <div style="display:flex;align-items:flex-end;gap:10px">
           <MetricTip metric="health_score" :value="scoreValue" :note="tooltip" style="font-size:3.4rem;font-weight:300;line-height:.9;color:var(--om-text-strong);font-family:var(--font-mono)"><span data-test="ov-score">{{ score }}</span></MetricTip>
           <div style="display:flex;flex-direction:column;gap:4px;padding-bottom:2px">
@@ -299,7 +304,7 @@ const headLabel = computed(() => {
         </div>
         <div style="display:flex;flex-direction:column;gap:9px">
           <div v-for="s in subscores" :key="s.key" data-test="ov-subscore" :data-link="s.link ? s.link.id : s.repoSettings ? 'repo-settings' : null" @click="openSubscore(s)" :style="{ display: 'flex', flexDirection: 'column', gap: '3px', cursor: s.link || s.repoSettings ? 'pointer' : 'default' }">
-            <div style="display:flex;justify-content:space-between;font-size:.72rem"><span style="color:var(--om-text-label)"><MetricTip :metric="s.metric" :value="s.value">{{ s.label }}</MetricTip><span v-if="s.link" class="mdi mdi-arrow-right" :title="`Open ${s.label}`" style="margin-left:4px;color:var(--om-text-muted)"></span></span><a v-if="s.off" data-test="ov-subscore-off-link" @click.stop="openSubscore(s)" :title="OWNERSHIP_OFF_TIP" style="display:flex;align-items:center;gap:4px;cursor:pointer;color:var(--om-text-muted)">{{ s.v }}<span class="mdi mdi-cog-outline"></span></a><span v-else style="display:flex;align-items:baseline;gap:8px"><MetricTip v-if="trend.subscores[s.key]" metric="trend_delta"><span data-test="ov-subscore-trend" :data-tone="trend.subscores[s.key].tone" :title="trend.subscores[s.key].tip" :style="{ fontFamily: 'var(--font-mono)', fontSize: '.62rem', color: trend.subscores[s.key].fg, whiteSpace: 'nowrap' }">{{ trend.subscores[s.key].text }}</span></MetricTip><span data-test="ov-subscore-value" :style="s.analysed ? { fontFamily: 'var(--font-mono)', color: s.fg } : { color: 'var(--om-text-placeholder)' }">{{ s.v }}</span></span></div>
+            <div style="display:flex;justify-content:space-between;font-size:.72rem"><span style="color:var(--om-text-label)"><MetricTip :metric="s.metric" :value="s.value">{{ s.label }}</MetricTip><span v-if="s.link" class="mdi mdi-arrow-right" :title="`Open ${s.label}`" style="margin-left:4px;color:var(--om-text-muted)"></span><button type="button" data-test="ov-subscore-assumptions" :data-anchor="`health.${s.key}`" @click.stop="openAssumptions(`health.${s.key}`)" :title="`How ${s.label} is computed`" :aria-label="`How ${s.label} is computed`" class="mdi mdi-information-outline" style="margin-left:4px;border:none;background:transparent;padding:0;font-size:.72rem;line-height:1;color:var(--om-text-muted);cursor:pointer"></button></span><a v-if="s.off" data-test="ov-subscore-off-link" @click.stop="openSubscore(s)" :title="OWNERSHIP_OFF_TIP" style="display:flex;align-items:center;gap:4px;cursor:pointer;color:var(--om-text-muted)">{{ s.v }}<span class="mdi mdi-cog-outline"></span></a><span v-else style="display:flex;align-items:baseline;gap:8px"><MetricTip v-if="trend.subscores[s.key]" metric="trend_delta"><span data-test="ov-subscore-trend" :data-tone="trend.subscores[s.key].tone" :title="trend.subscores[s.key].tip" :style="{ fontFamily: 'var(--font-mono)', fontSize: '.62rem', color: trend.subscores[s.key].fg, whiteSpace: 'nowrap' }">{{ trend.subscores[s.key].text }}</span></MetricTip><span data-test="ov-subscore-value" :style="s.analysed ? { fontFamily: 'var(--font-mono)', color: s.fg } : { color: 'var(--om-text-placeholder)' }">{{ s.v }}</span></span></div>
             <div style="height:4px;border-radius:2px;background:var(--om-inset);overflow:hidden"><div :style="{ height: '100%', width: s.w, background: s.fg }"></div></div>
             <div v-if="s.partsText" data-test="ov-subscore-parts" :title="`Quality parts: ${s.partsText}`" style="font-family:var(--font-mono);font-size:.6rem;color:var(--om-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ s.partsText }}</div>
           </div>

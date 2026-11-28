@@ -44,6 +44,7 @@ import {
   renderDiagramSnippets,
   renderExplanationSnippets,
   renderGlossary,
+  renderAssumptions,
   renderGuardPayload,
   renderSkeletonEdges,
   renderSkeletonElements,
@@ -555,6 +556,19 @@ const HELP_SYSTEM = {
     locked('helpHeading', `### Source ${SOURCE_MARKERS.help}: this screen's help`, MARKER_REASON, { when: truthy('helpText'), note: 'Sent when the screen has help.' }),
     placeholder('helpText', "screen's help", "The screen's help file.", { sep: '\n', when: truthy('helpText') }),
     placeholder('glossary', 'glossary entries', 'One "### Source [glossary:<id>]" block per glossary entry of the screen.', { optional: true, render: renderGlossary }),
+    // XLAP-029 (epic 41 §3.7a): for a question about why something was or was
+    // not flagged or scored, the most relevant assumption-register entries.
+    // Absent for every other question, so those prompts are byte-for-byte what they were.
+    locked(
+      'assumptionMarkers',
+      `### Assumption register: why the analysis flags, leaves out or scores something. Mark a statement that comes from one of these entries with [assumption:<id>] (with its id), for example ${SOURCE_MARKERS.assumption('quality.tests')}.`,
+      MARKER_REASON,
+      { when: has('assumptions'), note: 'Sent when the question asks why something was or was not flagged or scored.' },
+    ),
+    placeholder('assumptions', 'assumption register entries', 'One "### Source [assumption:<id>]" block per relevant entry of the assumption register.', {
+      optional: true,
+      render: renderAssumptions,
+    }),
     locked('screenDataHeading', `### Source ${SOURCE_MARKERS.screenData}: what the screen shows now`, MARKER_REASON, {
       when: truthy('screenData'),
       note: 'Sent when the screen describes what it shows.',

@@ -10,6 +10,9 @@
 // MetricTip "More in help" (helpStore.openAt) lands here on About, scrolled to
 // the metric; helpStore.openSection lands on a section or common question
 // (EGRS-009: the External Service Calls "Why?" link). Styled like the Architecture / Diagrams inspector panels.
+// XLAP-029: helpStore.openAssumptions shows Assumptions & scoring
+// (./AssumptionsHelp.vue) on About in place of the screen's help; every screen's
+// help links to it, and following the screen goes back to the screen's help.
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useInsightStore } from '../../stores/insightStore.js';
 import { useHelpStore } from '../../stores/helpStore.js';
@@ -17,6 +20,8 @@ import { screenHelp } from '../../lib/helpPanelModel.js';
 import { HELP_PANEL_MAX_WIDTH, HELP_PANEL_MIN_WIDTH } from '../../../shared/help/helpPanel.js';
 import AskMarkdown from '../AskMarkdown.vue';
 import HelpChat from './HelpChat.vue';
+import AssumptionsHelp from './AssumptionsHelp.vue';
+import { ASSUMPTIONS_TOPIC, ASSUMPTIONS_TITLE } from '../../../shared/help/assumptionsHelp.js';
 
 const store = useInsightStore();
 const help = useHelpStore();
@@ -31,6 +36,7 @@ watch(
   () => {
     help.focus = null;
     help.sectionFocus = null;
+    help.closeAssumptions();
     if (body.value) body.value.scrollTop = 0;
   },
 );
@@ -157,7 +163,8 @@ const eyebrow = 'margin:0 0 6px;font-size:.6rem;font-weight:600;text-transform:u
       <button type="button" role="tab" data-help-tab="ask" :aria-selected="String(help.tab === 'ask')" :style="tabStyle(help.tab === 'ask')" @click="help.setTab('ask')">Ask about this screen</button>
     </div>
     <div ref="body" role="tabpanel" style="flex:1;min-height:0;overflow:auto">
-      <div v-if="help.tab === 'about'" data-help-about style="padding:14px 16px 24px;display:flex;flex-direction:column;gap:16px">
+      <AssumptionsHelp v-if="help.tab === 'about' && help.topic === ASSUMPTIONS_TOPIC" :screen-title="content.title" />
+      <div v-else-if="help.tab === 'about'" data-help-about style="padding:14px 16px 24px;display:flex;flex-direction:column;gap:16px">
         <h2 data-help-title style="margin:0;font-size:.95rem;font-weight:600;color:var(--om-text-strong)">{{ content.title }}</h2>
         <section v-for="s in content.sections" :key="s.heading" :data-help-section="s.heading">
           <h3 :style="eyebrow">{{ s.heading }}</h3>
@@ -180,6 +187,7 @@ const eyebrow = 'margin:0 0 6px;font-size:.6rem;font-weight:600;text-transform:u
           </template>
           <AskMarkdown v-else :text="s.body" />
         </section>
+        <button type="button" data-help-assumptions-link @click="help.openAssumptions()" :title="`What every finding and score rests on: ${ASSUMPTIONS_TITLE}`" style="align-self:flex-start;border:none;background:transparent;padding:0;font-family:inherit;font-size:.72rem;color:var(--om-mint);cursor:pointer">How findings and scores are computed: Assumptions & scoring ›</button>
       </div>
       <HelpChat v-else :title="content.title" />
     </div>

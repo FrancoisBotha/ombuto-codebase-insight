@@ -1218,6 +1218,46 @@
       "source": "src/shared/report/healthScore.js#QUALITY_LIMITS"
     },
     {
+      "id": "quality.formula.duplication",
+      "area": "quality score",
+      "statement": "The duplication part = 100 × (1 − duplicated share ÷ 0.4), at least 0, where the duplicated share is verified duplicated lines ÷ eligible lines.",
+      "why": "Each part is 100 with no findings and falls linearly to 0 at its limit, never below (healthScore.js qualityScore).",
+      "effect": "QUALITY_LIMITS.duplication = 0.4",
+      "source": "src/shared/report/healthScore.js#qualityScore"
+    },
+    {
+      "id": "quality.formula.dead_code",
+      "area": "quality score",
+      "statement": "The dead code part = 100 × (1 − (confident dead-code findings ÷ source files) ÷ 0.5), at least 0.",
+      "why": "Each part is 100 with no findings and falls linearly to 0 at its limit, never below (healthScore.js qualityScore).",
+      "effect": "QUALITY_LIMITS.dead_code = 0.5",
+      "source": "src/shared/report/healthScore.js#qualityScore"
+    },
+    {
+      "id": "quality.formula.antipatterns",
+      "area": "quality score",
+      "statement": "The anti-patterns part = 100 × (1 − ((3 × error pairs + 1 × warning pairs) ÷ source files) ÷ 2), at least 0, where a pair is a distinct (file, rule) of scored findings at its highest severity.",
+      "why": "Each part is 100 with no findings and falls linearly to 0 at its limit, never below (healthScore.js qualityScore).",
+      "effect": "QUALITY_LIMITS.antipatterns = 2",
+      "source": "src/shared/report/healthScore.js#qualityScore"
+    },
+    {
+      "id": "quality.formula.docs_todo",
+      "area": "quality score",
+      "statement": "The TODOs part = 100 × (1 − (TODOs ÷ source files) ÷ 3), at least 0.",
+      "why": "Each part is 100 with no findings and falls linearly to 0 at its limit, never below (healthScore.js qualityScore).",
+      "effect": "QUALITY_LIMITS.docs_todo = 3",
+      "source": "src/shared/report/healthScore.js#qualityScore"
+    },
+    {
+      "id": "quality.formula.tests",
+      "area": "quality score",
+      "statement": "The tests part = 100 × (1 − untested source files ÷ source files).",
+      "why": "The part is the share itself; it has no limit (healthScore.js qualityScore).",
+      "effect": "QUALITY_PARTS.tests = 0.3",
+      "source": "src/shared/report/healthScore.js#qualityScore"
+    },
+    {
       "id": "quality.points.error",
       "area": "quality score",
       "statement": "Each distinct (file, rule) pair of anti-pattern findings counts once, at its highest severity: `error` is worth 3 points.",

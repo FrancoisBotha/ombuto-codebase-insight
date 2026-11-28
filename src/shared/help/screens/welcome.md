@@ -30,14 +30,14 @@ The first nine screens have number shortcuts. See **Settings** → **Keyboard** 
   - When it was last analysed, for example "Analysed 3d ago", or "Not analysed yet".
   - What changed at the last analysis, for example "1 new critical". This is red when new critical risks appeared, yellow for new warnings and green otherwise. There is no change line after the first analysis.
   - When you last opened it, for example "Opened 2h ago".
-- The close (X) button at the end of a row is **Remove from recents**.
+- The close (X) button at the end of a row is **Forget repository**.
 
 ## What to do next
 
 - Click **Open Folder…**, or drop a folder on the drop zone, to open a new repository.
 - Click a row in **Recent Repositories** to reopen it.
 - If the repository already has a finished analysis for its current commit, the app goes straight to **Overview**. Otherwise it starts an analysis and shows **Analysis Pipeline**.
-- Use **Remove from recents** to drop a repository you no longer need from the list.
+- Use **Forget repository** to drop a repository you no longer need from the list.
 
 ## Common questions
 

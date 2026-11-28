@@ -1,5 +1,5 @@
 {
-  "$comment": "Hand-written part of the assumption register (XLAP-028, epic 41 §3.7a). scripts/generate-assumptions.mjs merges it with the entries generated from the code into assumptions.json. `excuses` gives the plain-words statement and the reason for each rule excuse; `match` is the excuse exactly as the rule catalogue writes it (an `unless` predicate, {crossFile}, {silentPath} or {reachFrom, reachBy}). `entries` are register entries {id, area, statement, why, effect, source}; `source` is a repo path, optionally `#symbol`, and must exist (NFR-079).",
+  "$comment": "Hand-written part of the assumption register (XLAP-028, epic 41 §3.7a). scripts/generate-assumptions.mjs merges it with the entries generated from the code into assumptions.json. `excuses` gives the plain-words statement and the reason for each rule excuse; `match` is the excuse exactly as the rule catalogue writes it (an `unless` predicate, {crossFile}, {silentPath} or {reachFrom, reachBy}). `entries` are register entries {id, area, statement, why, effect, source}; `source` is a repo path, optionally `#symbol`, and must exist (NFR-079). A scoring-method history entry (`health.history.<weights_version>`) also has a `summary`: the phrase metrics.json health_score lists it with (XLAP-029, generated); it is not copied into the register.",
   "excuses": [
     {
       "rule": "async/floating-promise",
@@ -485,6 +485,7 @@
     {
       "id": "health.history.provisional-6",
       "area": "health score",
+      "summary": "measured duplication with verified groups",
       "statement": "Scoring method provisional-6 (DUPACC-006) measured duplication as the share of eligible lines in verified duplicate instances, instead of provisional-5's line count × (instances − 1) over every stored cluster.",
       "why": "The old rate counted unverified clusters and could exceed the real duplicated share.",
       "effect": "Trends across provisional-5 and provisional-6 snapshots show \"Not comparable\".",
@@ -493,6 +494,7 @@
     {
       "id": "health.history.provisional-7",
       "area": "health score",
+      "summary": "counted each smell rule once per file",
       "statement": "Scoring method provisional-7 (TSAFE-005) counted each smell rule once per file at its highest severity, instead of every occurrence.",
       "why": "One common rule in one file (40 `rust/unwrap` calls) used to saturate the smells part.",
       "effect": "Trends across provisional-6 and provisional-7 snapshots show \"Not comparable\".",
@@ -501,6 +503,7 @@
     {
       "id": "health.history.provisional-8",
       "area": "health score",
+      "summary": "scores anti-patterns instead of smells",
       "statement": "Scoring method provisional-8 (XLAP-026, epic 41 FR-212) replaced the smells part of the quality sub-score with the anti-patterns part: same weight, same per-file-rule formula and limit. Smells are no longer scored.",
       "why": "Smells are per-language text heuristics that can't judge harm; graduated anti-patterns have measured precision.",
       "effect": "Every repo's quality score moves; repos that scored badly on smells jump up. Trends across provisional-7 and provisional-8 snapshots show \"Not comparable\" (\"scoring method changed\").",

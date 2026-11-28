@@ -9,7 +9,7 @@ import { useInsightStore } from './stores/insightStore.js';
 import { useRepoStore } from './stores/repoStore.js';
 import { useHelpStore } from './stores/helpStore.js';
 import { isHelpShortcut } from './lib/helpPanelModel.js';
-import { OPEN_HELP_EVENT } from './lib/helpEvents.js';
+import { OPEN_HELP_EVENT, OPEN_ASSUMPTIONS_EVENT } from './lib/helpEvents.js';
 import { formatRelative } from './lib/indexingModel.js';
 import { NAV } from './lib/constants.js';
 import { palItems } from './lib/palette.js';
@@ -49,6 +49,8 @@ const help = useHelpStore();
 const S = store.state;
 // MetricTip "More in help" (epic 21 FR-148) opens the help panel at the metric.
 const onOpenHelp = (e) => help.openAt(e?.detail?.metricId);
+// XLAP-029: Code Quality, Overview and the score bars open Assumptions & scoring.
+const onOpenAssumptions = (e) => help.openAssumptions(e?.detail?.anchor ?? null);
 
 const VIEWS = {
   welcome: WelcomeView, indexing: IndexingView, overview: OverviewView, inventory: InventoryView,
@@ -152,6 +154,7 @@ onMounted(() => {
   help.load();
   window.addEventListener('keydown', onKey);
   window.addEventListener(OPEN_HELP_EVENT, onOpenHelp);
+  window.addEventListener(OPEN_ASSUMPTIONS_EVENT, onOpenAssumptions);
   window.addEventListener('mouseup', onMouseUp);
   offNavCommand = window.insight?.nav?.onCommand?.((dir) => {
     if (dir === 'back' || dir === 'forward') navDispatch.fromAppCommand(dir);
@@ -161,6 +164,7 @@ onBeforeUnmount(() => {
   repoStore.stop();
   window.removeEventListener('keydown', onKey);
   window.removeEventListener(OPEN_HELP_EVENT, onOpenHelp);
+  window.removeEventListener(OPEN_ASSUMPTIONS_EVENT, onOpenAssumptions);
   window.removeEventListener('mouseup', onMouseUp);
   offNavCommand?.();
   offNavCommand = null;

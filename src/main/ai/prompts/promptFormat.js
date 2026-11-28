@@ -48,6 +48,8 @@ export const SOURCE_MARKERS = Object.freeze({
   help: '[help]',
   screenData: '[screen data]',
   glossary: (id) => `[glossary:${id}]`,
+  // XLAP-029: an entry of the assumption register (src/shared/help/assumptions.json).
+  assumption: (id) => `[assumption:${id}]`,
 });
 
 /** A code fence one backtick longer than the longest run of backticks in `text`. */
@@ -134,6 +136,13 @@ function glossaryBlock(m) {
   const lines = [`${m.name}: ${m.short}`, m.long];
   if (m.formula) lines.push(`Computed as: ${m.formula}`);
   return lines.join('\n');
+}
+
+/** Help (XLAP-029): one "### Source [assumption:<id>]" block per assumption-register entry. */
+export function renderAssumptions(entries) {
+  return list(entries)
+    .map((e) => `### Source ${SOURCE_MARKERS.assumption(e.id)}\n${e.statement}\nWhy: ${e.why}\nEffect: ${e.effect}\nEnforced by: ${e.source}`)
+    .join('\n\n');
 }
 
 /** Help: one "### Source [glossary:<id>]" block per glossary entry. */
