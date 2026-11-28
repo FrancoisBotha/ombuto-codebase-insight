@@ -1,7 +1,7 @@
 {
   "$schema": "../model.schema.json",
   "family": "ruby",
-  "version": 2,
+  "version": 3,
   "languages": ["ruby"],
   "ormQueries": [
     {
@@ -35,6 +35,7 @@
       "constantize", "safe_constantize", "find", "find_by", "find_by!", "where", "exists?", "first", "last", "take",
       "count", "pluck", "fetch", "dig", "connection", "strip", "split", "match", "match?"
     ],
-    "fireAndForget": []
+    "fireAndForget": [],
+    "neverRejects": []
   }
 }

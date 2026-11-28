@@ -7,5 +7,6 @@
   "positive.py": [11, 12, 16, 17, 26, 30],
   "positive.ts": [4],
   "regression.js": [],
-  "regression.py": []
+  "regression.py": [],
+  "regression.ts": []
 }

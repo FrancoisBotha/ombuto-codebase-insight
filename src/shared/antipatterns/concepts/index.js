@@ -45,6 +45,18 @@
 //             importedName, enclosingFunction,
 //             calleeAsync (true|false|null: the callee is a same-file function
 //             the call certainly reaches, async or not; XLAP-012),
+//             calleeHandlesErrors (JS: true|false for a same-file async
+//             callee, true when every await in it is inside a try whose
+//             catch doesn't throw; null otherwise; XLAP-018),
+//             calleeAwaits (JS: true|false for a same-file async callee:
+//             it awaits something itself; null otherwise; XLAP-018),
+//             awaitedImports (JS: for a same-file async callee, the relative
+//             imports [{ module, name }] its awaits outside a non-throwing
+//             catch wait on; null when anything else is awaited; Transform
+//             checks them against other files' exportFacts; XLAP-018),
+//             combinedCalls (JS: the callee names a Promise.all / allSettled /
+//             any / race combines from an array literal, `?` for a non-call;
+//             null otherwise; XLAP-018),
 //             api (`module:member` for an imported callee, JS `global:<callee>`
 //             for an unbound global, else null), handlerOf (names of the calls /
 //             decorators the enclosing function is registered with as a callback)
@@ -114,4 +126,39 @@ export function concepts(tree, language, kind, options = NO_OPTIONS) {
     entry.records.set(key, records);
   }
   return records;
+}
+
+const NO_FACTS = Object.freeze({ neverRejects: Object.freeze([]) });
+
+/**
+ * Per-file facts that rules in other files read through Transform (XLAP-018):
+ * `neverRejects`, the sorted names of the file's exported functions whose
+ * promise never rejects (JS family; see jsFamily.js). Languages without the
+ * fact give empty lists. Shares the context `concepts()` built for the tree.
+ *
+ * @returns {{neverRejects: string[]}}
+ */
+export function exportFacts(tree, language, options = NO_OPTIONS) {
+  const adapter = adapterFor(language);
+  if (!adapter || typeof adapter.exportFacts !== 'function') return NO_FACTS;
+  let perOptions = cache.get(tree);
+  if (!perOptions) {
+    perOptions = new WeakMap();
+    cache.set(tree, perOptions);
+  }
+  let entry = perOptions.get(options);
+  if (!entry) {
+    entry = { contexts: new Map(), records: new Map() };
+    perOptions.set(options, entry);
+  }
+  const key = `${language}\u0000exportFacts`;
+  if (!entry.records.has(key)) {
+    let ctx = entry.contexts.get(language);
+    if (!ctx) {
+      ctx = adapter.createContext(tree.rootNode, options);
+      entry.contexts.set(language, ctx);
+    }
+    entry.records.set(key, deepFreeze(adapter.exportFacts(tree.rootNode, language, ctx)));
+  }
+  return entry.records.get(key);
 }

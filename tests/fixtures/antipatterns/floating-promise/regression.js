@@ -59,3 +59,84 @@ export function setup(onMounted, watch, useEffect, onRunEvent, source) {
   }
   return onRunEvent(onEvent);
 }
+
+// Labelling round 1 (XLAP-018), idiom callee-catches-errors: the same-file
+// async callee catches around every await and doesn't rethrow, so its
+// promise doesn't reject on them and dropping it loses no error (Vue / Pinia
+// store savers, JHipster retrieveX helpers).
+export function toolStore(api, state) {
+  async function saveAgents() {
+    state.error = null;
+    try {
+      await api.invoke('agents:write', state.tools);
+    } catch (e) {
+      state.error = e.message;
+    }
+  }
+
+  const retrieveTeam = async (teamId) => {
+    try {
+      state.team = await api.find(teamId);
+    } catch (error) {
+      state.alert = error.response;
+    }
+  };
+
+  function addTool(tool) {
+    state.tools = [...state.tools, tool];
+    saveAgents();
+    return tool;
+  }
+
+  function open(teamId) {
+    if (teamId) retrieveTeam(teamId);
+  }
+
+  return { addTool, open };
+}
+
+export class Saver {
+  async flush() {
+    try {
+      await this.api.write(this.buffer);
+    } catch (err) {
+      this.lastError = err;
+    }
+  }
+
+  push(item) {
+    this.buffer.push(item);
+    this.flush();
+  }
+}
+
+// Labelling round 1 (XLAP-018), idiom promise-chain-handled: the call in
+// statement position is the `.catch` / `.then` on a modelled async API,
+// so its rejection is handled.
+import fsp from 'fs/promises';
+
+export async function cleanup(tempPath) {
+  try {
+    return await fsp.readFile(tempPath, 'utf8');
+  } finally {
+    fsp.unlink(tempPath).catch(() => {});
+  }
+}
+
+export function warm(url) {
+  fetch(url).then(() => {}, () => {});
+}
+
+// Labelling round 1 (XLAP-018), idiom callee-never-awaits: the same-file
+// async callee awaits nothing, so all its work is done before the call
+// returns (LibreChat's StreamRunManager.addContentData).
+export class RunManager {
+  async addContentData(data) {
+    this.content[data.index] = data;
+    this.send(data);
+  }
+
+  onImage(image) {
+    this.addContentData({ type: 'image', index: 0, image });
+  }
+}

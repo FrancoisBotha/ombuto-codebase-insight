@@ -85,7 +85,9 @@ import { loadAntipatternCatalogue } from '../shared/antipatterns/catalogue.js';
 // 34 = anti-pattern rule matches in raw_antipattern_match (XLAP-008).
 // 35 = raw_antipattern_match.anchor replaces local names by placeholders, so
 //      renaming a local keeps a finding's fingerprint (XLAP-032, NFR-075).
-export const EXTRACT_VERSION = 35;
+// 36 = raw_antipattern_never_rejects: a blob's exports whose promise never
+//      rejects, for floating-promise's cross-file excuse (XLAP-018).
+export const EXTRACT_VERSION = 36;
 
 /** Version of the bundled security rule catalogue (every rule file's content). */
 export const SECURITY_CATALOGUE_VERSION = loadCatalogues().version;

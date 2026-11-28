@@ -48,7 +48,8 @@
         "valueErrorTypes": { "description": "Exception types that signal a bad value, not a failure.", "$ref": "#/$defs/names" },
         "cleanupCalls": { "description": "Calls that release or close something.", "$ref": "#/$defs/names" },
         "noSideEffects": { "description": "Calls known to have no side effect.", "$ref": "#/$defs/names" },
-        "fireAndForget": { "description": "Markers that a call is meant to run detached.", "$ref": "#/$defs/names" }
+        "fireAndForget": { "description": "Markers that a call is meant to run detached.", "$ref": "#/$defs/names" },
+        "neverRejects": { "description": "Library calls whose promise resolves even when the work fails (React Query `invalidateQueries`), so dropping it loses no error (XLAP-018).", "$ref": "#/$defs/names" }
       }
     }
   },

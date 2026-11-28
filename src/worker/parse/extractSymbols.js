@@ -93,6 +93,7 @@ import { extractStateMachines } from './stateMachines/index.js';
 import { extractStatusAssignments } from './statusAssignments/index.js';
 import { extractEntryPoints } from './entryPoints/index.js';
 import { SFC_LANGUAGES, applySfcSymbols, sfcScriptSource, textLineCount } from './sfc.js';
+import { exportFacts } from '../../shared/antipatterns/concepts/index.js';
 
 const FUNCTION_KINDS = new Set(['function', 'method']);
 /** Symbol kinds that can own references added by spec.ownerRefs. */
@@ -454,7 +455,10 @@ function attachSyntheticCallers(entryPoints, symbols, spec) {
  * `matchAntipatterns` (XLAP-008) is called with `{ tree, language, path, text }`
  * on the cleanly parsed tree, before it is deleted, so the anti-pattern engine
  * never parses a blob twice; its rows come back as `antipatternMatches` (empty
- * when it is not given, the parse failed or it threw).
+ * when it is not given, the parse failed or it threw). With it, the blob's
+ * anti-pattern export facts (XLAP-018: the exported functions whose promise
+ * never rejects, concepts/index.js exportFacts) come back as
+ * `antipatternNeverRejects` (names; empty for other languages or on a throw).
  *
  * @param {object} args
  * @param {string|null} args.language   raw_blob.language
@@ -493,6 +497,7 @@ export function parseSource({
 }) {
   const empty = {
     antipatternMatches: [],
+    antipatternNeverRejects: [],
     symbols: [],
     imports: [],
     fingerprints: [],
@@ -581,7 +586,16 @@ export function parseSource({
         antipatternMatches = [];
       }
     }
-    return { status: 'parsed', error: null, symbols, imports, fingerprints, duplicationTokens, evidenceFingerprints, todos, routes, routeSkips, stateMachines, statusAssignments, entryPoints, antipatternMatches };
+    let antipatternNeverRejects = [];
+    if (typeof matchAntipatterns === 'function') {
+      try {
+        antipatternNeverRejects = [...exportFacts(tree, language).neverRejects];
+      } catch {
+        // Like a match failure: the blob gets no facts, and the parse goes on.
+        antipatternNeverRejects = [];
+      }
+    }
+    return { status: 'parsed', error: null, symbols, imports, fingerprints, duplicationTokens, evidenceFingerprints, todos, routes, routeSkips, stateMachines, statusAssignments, entryPoints, antipatternMatches, antipatternNeverRejects };
   } catch (err) {
     return { status: 'error', error: errorMessage(err), ...empty };
   } finally {

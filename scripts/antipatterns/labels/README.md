@@ -48,6 +48,16 @@ The rule's tests check that the recorded maturity agrees with `maturity.json`.
 These files are not label files: `--report` and the gates ignore the
 subfolder.
 
+`runs/round-<n>.json` records a labelling round (XLAP-018 round 1): the
+corpus and how each repo was obtained, the reviewers, per rule × language
+statistics before and after the round's fixes, and every false-positive
+idiom seen with the fix and regression fixture that now keeps it silent (or,
+under `openIdioms`, why it is still open; round 1 leaves none open), and
+`afterFixes`, the counts of a harness re-run with the fixes.
+`tests/unit/antipatterns/labellingRound1.test.js` checks it against the label
+files; `labellingRound1.crossFile.test.js` runs the cross-file and pip-install
+fixes through Extract files and Transform.
+
 `tests/unit/antipatterns/maturity.test.js` (NFR-074) fails when
 `src/shared/antipatterns/maturity.json` promotes a rule × language beyond
 what the files here support.

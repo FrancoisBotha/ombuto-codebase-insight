@@ -794,6 +794,11 @@ function buildCalls(root, language, ctx) {
       module,
       importedName,
       calleeAsync: isResolved ? null : calleeAsyncOf(parts, call, ctx),
+      // Not modelled for Python yet (labelling round 1 saw no Python finding): never excuses.
+      calleeHandlesErrors: null,
+      calleeAwaits: null,
+      awaitedImports: null,
+      combinedCalls: null,
       api: apiOf(isResolved, module, importedName),
       handlerOf: handlerOfCall(call, ctx),
       resolvedName,

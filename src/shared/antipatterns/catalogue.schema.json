@@ -85,6 +85,13 @@
           "type": "string",
           "enum": ["any", "call"]
         },
+        "crossFileUnless": {
+          "description": "Excuses Transform applies across the commit's files, after the per-file `unless` (XLAP-018). `awaitedImportsNeverReject`: no finding when the matched Call's `awaitedImports` is a list whose every entry resolves (relative to the file, with the JS-family extensions and index files) to a commit file whose `exportFacts` list that name under `neverRejects`.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "enum": ["awaitedImportsNeverReject"] }
+        },
         "silentPaths": {
           "description": "Regular expressions (case-insensitive) over the repo path; Transform gives no finding of this rule in a matching file (e.g. jobs, migrations, seeds), in addition to the production-only filter.",
           "type": "array",
@@ -158,7 +165,8 @@
         "intentSignals.valueErrorTypes",
         "intentSignals.cleanupCalls",
         "intentSignals.noSideEffects",
-        "intentSignals.fireAndForget"
+        "intentSignals.fireAndForget",
+        "intentSignals.neverRejects"
       ]
     },
     "allPredicate": {

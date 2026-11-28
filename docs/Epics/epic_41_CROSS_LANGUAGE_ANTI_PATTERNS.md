@@ -3,7 +3,7 @@
 Status: TICKETS
 Owner: human
 Created: 2026-11-27
-Last Updated: 2026-11-27
+Last Updated: 2026-11-28
 Depends On: epic_07_CODE_QUALITY, epic_40_TYPE_SAFETY_SCORING_AND_RUST_INLINE_TESTS, epic_27_FLOW_REACH_AND_CHOKEPOINTS, epic_29_SECURITY_CODE_FINDINGS, epic_30_RUBY_LANGUAGE_SUPPORT, epic_31_RAILS_CONVENTIONS, epic_35_EXTERNAL_SERVICE_CALLS, epic_39_DEAD_CODE_ACCURACY
 
 ---
@@ -44,7 +44,7 @@ These rules govern every requirement in this epic.
   - a specific fix
   - no known legitimate reason for the pattern
 - **Uncertainty means silence.** When a rule needs something it can't resolve (callee, receiver model, async-ness, loop iterable), it reports nothing. There is no "info" severity.
-- **Production code only.** Excluded: test paths (`isTestPath`), generated and vendored paths, minified files, and `fixtures/ examples/ samples/ scripts/ migrations/ e2e/ demos/ benchmarks/ mocks/ testdata/ docs/` folders.
+- **Production code only.** Excluded: test paths (`isTestPath`), generated and vendored paths, minified files, `fixtures/ examples/ samples/ scripts/ migrations/ e2e/ demos/ benchmarks/ mocks/ testdata/ docs/` folders, hidden folders (a path segment starting with `.`, e.g. `.ombutocode/`, `.github/`: tool state and vendored tool copies) scratch folders (`tmp`, `temp`, `scratch` or `sandbox` as a word of the folder name, e.g. `rebase-tmp/`, `sandbox-test/`) and `pip install --target` folders (a folder holding a `*.dist-info` folder, e.g. a task's `libs/`; never the repo root, and `*.egg-info` doesn't count). The last three were added by labelling round 1 (§13).
 - **Rules earn visibility.** Every rule × language starts in `audit` (never shown) and moves up only through the gates in §3.5.
 - **The analysed repository is never modified.** Dismissals and all other user decisions live in the app's per-repo database (§7), never in files of the repository. `insight-ignore` comments are only read, if the developer wrote them. The app never offers to insert them.
 - **Noise budget.** When one rule's findings in one repo exceed its budget, they collapse into one summary row and the rule is flagged in Rule health. A flood means the rule doesn't fit the codebase, not that the codebase is bad.
@@ -329,6 +329,121 @@ XLAP-001 is the spike. It was implemented on 2026-11-26, before its ticket exist
 | Help | **028** assumption register + generator + NFR-079 drift test · **029** Assumptions & scoring help section · **030** anti-pattern help, glossary, Ask, report |
 | Refactor and NFRs | **031** security matcher helpers behind adapters · **032** fingerprint stability + timing |
 | Closeout | **033** labels, gate decisions, timing, before/after scores, code map |
+
+### Labelling round 1 (XLAP-018, 2026-11-28)
+**Corpus.** The harness ran all 7 rules on the HEAD of each repository: this repository (7163c189), LibreChat (00034968), jefffinance (788b35a8), jeff-seo (0634ea36), oshili-doc (d187d063), ombuto-opportunity-solution-tree (ce9da72d), **sales-warz** (67c751f4), the Rails app, and **longcli-bench** (2015f37b), the Python ORM app.
+- sales-warz is a Rails 8.1 app with ActiveRecord models. It was already on this machine.
+- longcli-bench is terminal-bench with a SQLAlchemy 2 ORM: `sqlalchemy>=2.0.25` in `pyproject.toml`, and `terminal_bench/db.py` declares `declarative_base` models and writes them through a `sessionmaker` session. It was also already on this machine, with a clean worktree.
+- Nothing was cloned. AC1 asks for the owner's written approval only for a repository that is not already on this machine, so no approval was needed.
+- Command: `node scripts/antipatterns/label.mjs <repo>… --name …`, seed `XLAP-018`, up to 60 findings per rule × language. The seven repos ran together and longcli-bench ran on its own. The after-fix run covered all eight together.
+- The record is `scripts/antipatterns/labels/runs/round-1.json`.
+
+**Reviewers.** Two reviewers labelled all 174 sampled findings: 165 from the seven repos and 9 from longcli-bench. Their labels are committed in `scripts/antipatterns/labels/claude-a.json` and `claude-b.json`, as ids and labels only (NFR-076).
+- Both reviewers are AI agents. `claude-b` labelled each blank sheet in a separate session, without seeing `claude-a`'s labels.
+- They gave the same label to 162 of the 174 findings (93 %).
+- **Neither is the owner.** A human should label the round-2 sample before any maturity decision (XLAP-019).
+
+**Report per rule × language.**
+- *Before* counts the findings in production code.
+- Precision and would-fix are over both reviewers' labels (§3.5).
+- *After fixes* is a re-run of the harness over all eight repos with this ticket's fixes. It counts every finding, labelled or not.
+
+| Rule | Language | Findings before | Sampled | Repos | Precision | Would-fix | Agreement | After fixes | Verdict |
+|---|---|---|---|---|---|---|---|---|---|
+| `async/floating-promise` | javascript | 45 | 45 | 8 | 11.1 % | 11.1 % | 91.1 % | 4 | audit: precision far below 90 %; relabel in round 2 |
+| `async/floating-promise` | typescript | > 60 | 60 | 3 | 15.8 % | 15.0 % | 93.3 % | 15 | audit: precision far below 90 %; relabel in round 2 |
+| `async/floating-promise` | tsx | 2 | 2 | 1 | 0 % | 0 % | 100 % | 0 | audit: precision far below 90 %; relabel in round 2 |
+| `async/floating-promise` | vue | > 60 | 60 | 6 | 4.2 % | 1.7 % | 95.0 % | 5 | audit: precision far below 90 %; relabel in round 2 |
+| `async/floating-promise` | python | 1 | 1 | 1 | 0 % | 0 % | 100 % | 0 | audit: one finding (vendored, now excused) |
+| `async/floating-promise` | ruby | 0 | 0 | – | – | – | – | 0 | audit: nothing to label |
+| `async/blocking-call-in-async` | javascript | 0 | 0 | – | – | – | – | 0 | audit: nothing to label |
+| `async/blocking-call-in-async` | typescript | 0 | 0 | – | – | – | – | 0 | audit: nothing to label |
+| `async/blocking-call-in-async` | tsx | 0 | 0 | – | – | – | – | 0 | audit: nothing to label |
+| `async/blocking-call-in-async` | vue | 0 | 0 | – | – | – | – | 0 | audit: nothing to label |
+| `async/blocking-call-in-async` | python | 0 | 0 | – | – | – | – | 0 | audit: nothing to label |
+| `async/blocking-call-in-async` | ruby | 0 | 0 | – | – | – | – | 0 | audit: nothing to label |
+| `collections/mutate-while-iterating` | javascript | 0 | 0 | – | – | – | – | 0 | audit: nothing to label |
+| `collections/mutate-while-iterating` | typescript | 0 | 0 | – | – | – | – | 0 | audit: nothing to label |
+| `collections/mutate-while-iterating` | tsx | 0 | 0 | – | – | – | – | 0 | audit: nothing to label |
+| `collections/mutate-while-iterating` | vue | 0 | 0 | – | – | – | – | 0 | audit: nothing to label |
+| `collections/mutate-while-iterating` | python | 0 | 0 | – | – | – | – | 0 | audit: nothing to label |
+| `collections/mutate-while-iterating` | ruby | 0 | 0 | – | – | – | – | 0 | audit: nothing to label |
+| `error-handling/swallowed-exception` | javascript | 0 | 0 | – | – | – | – | 0 | audit: nothing to label |
+| `error-handling/swallowed-exception` | typescript | 0 | 0 | – | – | – | – | 0 | audit: nothing to label |
+| `error-handling/swallowed-exception` | tsx | 0 | 0 | – | – | – | – | 0 | audit: nothing to label |
+| `error-handling/swallowed-exception` | vue | 0 | 0 | – | – | – | – | 0 | audit: nothing to label |
+| `error-handling/swallowed-exception` | python | 6 | 6 | 1 | 25.0 % | 25.0 % | 83.3 % | 2 | audit: precision far below 90 %, one repo; relabel in round 2 |
+| `error-handling/swallowed-exception` | ruby | 0 | 0 | – | – | – | – | 0 | audit: nothing to label |
+| `logic/duplicate-condition` | javascript | 0 | 0 | – | – | – | – | 0 | audit: nothing to label |
+| `logic/duplicate-condition` | typescript | 0 | 0 | – | – | – | – | 0 | audit: nothing to label |
+| `logic/duplicate-condition` | tsx | 0 | 0 | – | – | – | – | 0 | audit: nothing to label |
+| `logic/duplicate-condition` | vue | 0 | 0 | – | – | – | – | 0 | audit: nothing to label |
+| `logic/duplicate-condition` | python | 0 | 0 | – | – | – | – | 0 | audit: nothing to label |
+| `logic/duplicate-condition` | ruby | 0 | 0 | – | – | – | – | 0 | audit: nothing to label |
+| `logic/self-assign-or-compare` | javascript | 0 | 0 | – | – | – | – | 0 | audit: nothing to label |
+| `logic/self-assign-or-compare` | typescript | 0 | 0 | – | – | – | – | 0 | audit: nothing to label |
+| `logic/self-assign-or-compare` | tsx | 0 | 0 | – | – | – | – | 0 | audit: nothing to label |
+| `logic/self-assign-or-compare` | vue | 0 | 0 | – | – | – | – | 0 | audit: nothing to label |
+| `logic/self-assign-or-compare` | python | 0 | 0 | – | – | – | – | 0 | audit: nothing to label |
+| `logic/self-assign-or-compare` | ruby | 0 | 0 | – | – | – | – | 0 | audit: nothing to label |
+| `performance/query-in-loop` | javascript | 0 | 0 | – | – | – | – | 0 | audit: nothing to label |
+| `performance/query-in-loop` | typescript | 0 | 0 | – | – | – | – | 0 | audit: nothing to label |
+| `performance/query-in-loop` | tsx | 0 | 0 | – | – | – | – | 0 | audit: nothing to label |
+| `performance/query-in-loop` | vue | 0 | 0 | – | – | – | – | 0 | audit: nothing to label |
+| `performance/query-in-loop` | python | 0 | 0 | – | – | – | – | 0 | audit: nothing to label |
+| `performance/query-in-loop` | ruby | 0 | 0 | – | – | – | – | 0 | audit: nothing to label |
+
+- **Totals.** 497 findings before the fixes, 26 after.
+  - Per repo, before → after: this repo 60 → 6, LibreChat 27 → 10, jefffinance 7 → 0, jeff-seo 7 → 0, oshili-doc 244 → 7, opportunity-solution-tree 102 → 1, sales-warz 41 → 0, longcli-bench 9 → 2.
+  - floating-promise fired in every repo. swallowed-exception fired only on longcli-bench.
+- **What still fires.** 18 of the 174 sampled findings still fire after the fixes. Both reviewers labelled 13 of those 18 TRUE_DEFECT or VALID_RISK.
+  - The two TRUE_DEFECTs still fire. They are LibreChat `chatV1.js:681` and `chatV2.js:519`: `processRun(true)` reassigns `response`, and the next line reads `response.run` before that happens.
+  - longcli-bench's two that still fire are both swallowed-exception, in Python:
+    - `terminal_bench/harness/harness.py`: copying and echoing the per-turn instruction fails silently. Both reviewers labelled it VALID_RISK.
+    - `cats_gui.py`, a course scaffold in a task folder, tries each diff function until one doesn't raise. claude-a labelled it VALID_RISK (it catches `BaseException`), claude-b INTENTIONAL.
+- **The other five rules** had no findings in production code, so they had nothing to label. They stay `audit` (§3.5: too few real findings).
+  - query-in-loop gave no finding on either the Rails app (sales-warz) or the Python ORM app (longcli-bench).
+
+**False-positive idioms and their fixes.** Every idiom seen has a fix and a regression fixture, and none is left open. The fixtures:
+- single-file: `tests/fixtures/antipatterns/floating-promise/regression.{js,ts}`;
+- cross-file: `tests/fixtures/antipatterns/floating-promise-cross-file/regression.{js,ts}`, run through Extract files and Transform in `tests/unit/antipatterns/labellingRound1.crossFile.test.js`;
+- path cases: `labellingRound1.test.js` and `labellingRound1.crossFile.test.js`.
+
+| Idiom (reviewer slugs) | Findings | Fix |
+|---|---|---|
+| vendored-tool-copy | 78 | **path** (every rule): a hidden folder (`.ombutocode/src/`, `.jeffcode/src/`, `.github/`) is not production code (`isNonProductionPath`; §3.1 updated) |
+| scratch-worktree-copy | 23 | **path** (every rule): a folder with `tmp`, `temp`, `scratch` or `sandbox` as a word of its name (oshili-doc's committed `rebase-tmp/` and `sandbox-test/` copies) |
+| vendored-pip-install / vendored-third-party | 7 | **path** (every rule): a folder that holds a `*.dist-info` folder is a `pip install --target` copy (longcli-bench's task `libs/` with werkzeug, itsdangerous, engineio; `pipInstallDirs`; §3.1 updated). The repo root never counts. `*.egg-info` doesn't count either, since `pip install -e .` leaves one next to the repo's own package |
+| callee-catches-errors | 54 | **unless** `calleeHandlesErrors`: the same-file async callee puts every await inside a try whose catch doesn't throw, and returns no unawaited promise. Examples: JHipster `retrieveX`, store savers, Mongoose hooks |
+| callee-never-awaits / sync-body-async-fn | 9 | **unless** `calleeAwaits = false`: the callee has a body, awaits nothing and returns no value (LibreChat `addContentData`). An empty stub, or a callee that returns a promise it started (`initEncoding`), still fires |
+| promise-chain-handled / already-caught | 1 | **unless** `calleeName` in `then`, `catch`: `fs.unlink(p).catch(() => {})` used to match the `fs/promises:*` wildcard |
+| invalidate-queries-never-rejects | 1 | **model** `intentSignals.neverRejects` (React Query `invalidateQueries`, `refetchQueries`, `resetQueries`) and `combinedCalls`, for a `Promise.all` over calls that never reject |
+| callee-never-rejects | 6 | **unless, cross-file** (`crossFileUnless: awaitedImportsNeverReject`, `rules/async.json` v4). Details below |
+
+How the callee-never-rejects fix works:
+- **The idiom.** The same-file async callee awaits only the repo's own wrappers from another file, and those never reject (`insightData.js` `getHealthScore`, `getRepoPreferences`, `setApiKey`, `saveProviderSettings`).
+- **Extract files** records two things:
+  - each JS blob's exports that never reject, in `raw_antipattern_never_rejects` (from `exportFacts`). An export qualifies when it is an async function that catches every await, or when it returns only `p.then(ok, fail)`, `p.catch(fn)`, `Promise.resolve(<literal>)` or a same-file function of that kind;
+  - the callee's relative `awaitedImports`, in the match evidence.
+- **Transform** resolves those imports across the commit's files. It drops the finding when every one of them never rejects.
+- **What still fires.** A callee that awaits a package, a member call or an import that can reject still fires, so both TRUE_DEFECTs still fire.
+- **Result.** 5 of the 6 findings are now silent. The one left is `ExpectedServicesSection.vue` `add()`. It awaits a Pinia store method that in turn awaits a function passed in as an argument, and the excuse deliberately doesn't resolve that. One finding is within the "no idiom more than twice" gate.
+
+Labelled INTENTIONAL, with no fix needed:
+- tokenizer warm-up `initEncoding` (claude-a)
+- the `loadRecents()` refresh after opening a repo (claude-b)
+- React Query invalidation (claude-a; now excused by the model)
+- the `cats_gui.py` fallback chain (claude-b, `try-fallback-chain`)
+
+**Code changes.**
+- **JS adapter.** New Call fields `calleeHandlesErrors`, `calleeAwaits`, `awaitedImports` and `combinedCalls`, plus per-file `exportFacts`.
+  - The Python adapter sets the four Call fields to null: round 1 saw no Python idiom they would excuse.
+  - A function now "hands on" a promise only when it returns the call itself, not when a call appears in the returned value's condition.
+- **Rules.** Three new `unless` excuses and one `crossFileUnless` in `rules/async.json` (v4). The catalogue schema has the new `crossFileUnless` field.
+- **Models.** `intentSignals.neverRejects` in the models (v3) and in the model schema.
+- **Production paths.** Hidden, scratch and `pip install --target` folders are now non-production.
+- **Schema.** `raw_antipattern_never_rejects` is in `Schema.ddl`, at schema version 47 (migrated in place from 46) and extractor version 36.
+- **Maturity.** `maturity.json` is unchanged: every pair stays `audit`.
 
 ### NFR measurements (XLAP-032, 2026-11-28)
 - **NFR-073 timing, LibreChat @ 000349681 (4,915 files, 4,496 blobs matched):** adapters + rules as a share of Extract files 0.7 % (1.13 s of 172.46 s), adding 0.7 % to the stage. Limit ≤ 10 %: pass. Measured with `node scripts/antipatterns/benchmark.mjs <repo> [--runs N]`. It times every engine call (text hints, concept adapters, predicates, inline suppression) inside a headless Extract files run into a throw-away database. The shipped catalogue had one rule (`logic/duplicate-condition`), so re-run this as rules land and record the final figure at closeout (XLAP-033).

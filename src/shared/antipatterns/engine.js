@@ -92,7 +92,9 @@ const byInnermost = (a, b) => b.start - a.start || a.end - b.end;
 const EVIDENCE_FIELDS = {
   Function: ['name', 'qualifiedName', 'isAsync'],
   Handler: ['caughtTypes', 'bareCatchAll', 'binding'],
-  Call: ['callee', 'calleeName', 'module', 'position', 'awaited'],
+  // awaitedImports (XLAP-018): relative module specifiers and imported names
+  // only; Transform resolves them across files (antipatternFindings.js).
+  Call: ['callee', 'calleeName', 'module', 'position', 'awaited', 'awaitedImports'],
   Loop: ['loopKind', 'variable'],
   Branch: ['branchKind'],
   Assign: ['operator'],

@@ -114,13 +114,17 @@
 //      normalised anchor hash and the inline suppression flag. A blob the
 //      engine throws on gets no rows and never stops the stage. No source text
 //      is stored (NFR-076). The catalogue, model and maturity versions are
-//      part of the extractor version (XLAP-008, FR-207);
+//      part of the extractor version (XLAP-008, FR-207). The same parse
+//      gives the blob's anti-pattern export facts, written to
+//      raw_antipattern_never_rejects: the names of its exported functions whose
+//      promise never rejects (JS family; XLAP-018), for Transform's
+//      cross-file excuse;
 //   5. writes one raw_tree_entry row per path → blob.
 //
 // Incremental extraction (epic 14 FR-087, TREND-001): a blob whose sha is
 // already in raw_blob is neither read with cat-file nor parsed again. Its
 // content is immutable, so its raw_blob, raw_blob_content, raw_symbol,
-// raw_function, raw_type_ref, raw_call, raw_route, raw_entry_point, raw_state_machine, raw_state_transition, raw_status_assignment, raw_security_match, raw_antipattern_match, raw_import, raw_fingerprint, raw_todo, raw_sql_statement,
+// raw_function, raw_type_ref, raw_call, raw_route, raw_entry_point, raw_state_machine, raw_state_transition, raw_status_assignment, raw_security_match, raw_antipattern_match, raw_antipattern_never_rejects, raw_import, raw_fingerprint, raw_todo, raw_sql_statement,
 // raw_infra_node, raw_infra_link, raw_openapi_file and raw_openapi_operation rows still hold; the
 // new commit reuses them through its raw_tree_entry rows, and they count
 // towards rows_written exactly as a fresh parse would, so the figure matches a
@@ -371,6 +375,7 @@ function parseBlob(
 ) {
   const empty = {
     antipatternMatches: [],
+    antipatternNeverRejects: [],
     symbols: [],
     imports: [],
     fingerprints: [],
@@ -547,6 +552,9 @@ export function runExtractFiles(ctx, deps = {}) {
     insertAntipatternMatch: db.prepare(`
       INSERT INTO raw_antipattern_match (blob_sha, rule_id, start_line, end_line, symbol_id, evidence, basis, anchor, suppressed_inline)
       VALUES (@blobSha, @ruleId, @startLine, @endLine, @symbolId, @evidence, @basis, @anchor, @suppressedInline)`),
+    // A blob's exports that never reject (XLAP-018), replaced wholesale per blob.
+    deleteAntipatternNeverRejects: db.prepare('DELETE FROM raw_antipattern_never_rejects WHERE blob_sha = ?'),
+    insertAntipatternNeverRejects: db.prepare('INSERT OR IGNORE INTO raw_antipattern_never_rejects (blob_sha, name) VALUES (?, ?)'),
     // Incremental extraction: a known blob's stored rows, counted as a fresh parse would write them.
     storedRows: db.prepare(`
       SELECT 1
@@ -564,6 +572,7 @@ export function runExtractFiles(ctx, deps = {}) {
         + (SELECT count(*) FROM raw_status_assignment WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_security_match WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_antipattern_match WHERE blob_sha = @sha)
+        + (SELECT count(*) FROM raw_antipattern_never_rejects WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_import WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_fingerprint WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_todo WHERE blob_sha = @sha)
@@ -822,6 +831,19 @@ export function runExtractFiles(ctx, deps = {}) {
     return n;
   };
 
+  /** Writes a blob's exports that never reject (names only; XLAP-018) and returns the row count. */
+  const writeAntipatternNeverRejects = (blobSha, parsed) => {
+    q.deleteAntipatternNeverRejects.run(blobSha);
+    if (parsed.status !== 'parsed') return 0;
+    let n = 0;
+    for (const name of new Set(parsed.antipatternNeverRejects ?? [])) {
+      if (typeof name !== 'string' || name === '') continue;
+      q.insertAntipatternNeverRejects.run(blobSha, name);
+      n++;
+    }
+    return n;
+  };
+
   /** Writes a blob's imports in document order and returns the row count. */
   const writeImports = (blobSha, imports) => {
     q.deleteImports.run(blobSha);
@@ -1057,6 +1079,7 @@ export function runExtractFiles(ctx, deps = {}) {
       rows += writeRouteSkips(b.sha, parsed.routeSkips ?? []);
       rows += writeSecurityMatches(b, { text, language, isBinary, isGenerated: isGen, parsed, symbolIds });
       rows += writeAntipatternMatches(b.sha, parsed, symbolIds);
+      rows += writeAntipatternNeverRejects(b.sha, parsed);
       rows += writeStateMachines(b.sha, parsed.stateMachines ?? []);
       rows += writeStatusAssignments(b.sha, parsed.statusAssignments ?? []);
       rows += writeImports(b.sha, parsed.imports ?? []);

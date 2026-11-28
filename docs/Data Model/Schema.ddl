@@ -430,6 +430,23 @@ CREATE TABLE raw_antipattern_match (
 );
 CREATE INDEX ix_raw_antipattern_match_blob ON raw_antipattern_match(blob_sha);
 
+-- Exported functions of a blob whose promise never rejects (XLAP-018, epic 41
+-- §3.5, labelling round 1: callee-never-rejects). Extract files asks the
+-- anti-pattern concept adapter for the blob's export facts
+-- (src/shared/antipatterns/concepts/index.js exportFacts; JS family only): an
+-- exported async function whose every await is inside a try whose catch
+-- doesn't throw, or an exported function returning only `p.then(ok, fail)`,
+-- `p.catch(fn)`, `Promise.resolve(<literal>)` or such a same-file function.
+-- Transform reads them for a rule's cross-file excuse
+-- (antipatternFindings.js awaitedImportsNeverReject): a dropped call whose
+-- callee awaits only these exports gives no finding. One row per name; names
+-- only, never source text (NFR-076).
+CREATE TABLE raw_antipattern_never_rejects (
+    blob_sha        TEXT NOT NULL REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,
+    name            TEXT NOT NULL,          -- the exported name (`getHealthScore`)
+    PRIMARY KEY (blob_sha, name)
+);
+
 -- OpenAPI / Swagger files a blob holds (STAPI-007, epic 20 FR-142, NFR-040;
 -- rules in src/worker/parse/openapi.js). A candidate is a .yml / .yaml blob
 -- with `openapi:` or `swagger:` as a root key (read with the vendored

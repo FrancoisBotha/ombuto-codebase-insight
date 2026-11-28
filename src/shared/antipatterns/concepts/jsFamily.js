@@ -13,7 +13,11 @@
 //   `import fs from 'node:fs'` or `const { readFileSync } = require('fs')`),
 //   with the `node:` prefix dropped.
 // - A call records whether its callee is a same-file async function
-//   (`calleeAsync`), its `api` (`module:member`, or `global:<callee>`) and
+//   (`calleeAsync`), whether that callee guards every `await` with a
+//   catch that doesn't rethrow (`calleeHandlesErrors`) and whether it awaits
+//   anything at all (`calleeAwaits`, both XLAP-018), the relative imports
+//   that callee awaits outside a catch (`awaitedImports`, XLAP-018), the calls a
+//   `Promise.all([...])` combines (`combinedCalls`, XLAP-018), its `api` (`module:member`, or `global:<callee>`) and
 //   the calls its enclosing function is registered with (`handlerOf`).
 // - `inAsyncFunction`: the innermost function around a call is async (a
 //   sync callback inside an async function is not).
@@ -335,8 +339,8 @@ function scopeDeclarations(scope, ctx) {
   return out;
 }
 
-/** The async-ness of a bare-name callee declared in this file, or null. */
-function nameAsync(name, call, ctx) {
+/** The function node of a bare-name callee declared in this file, or null. */
+function nameCallee(name, call, ctx) {
   let scope = ctx.root;
   for (let fn = nearestAncestor(call, FUNCTION_TYPES); fn; fn = nearestAncestor(fn, FUNCTION_TYPES)) {
     if (localBindings(fn, ctx).has(name)) {
@@ -348,7 +352,7 @@ function nameAsync(name, call, ctx) {
   const d = scopeDeclarations(scope, ctx);
   const list = d.fns.get(name);
   if (d.other.has(name) || !list || list.length !== 1) return null;
-  return asyncOf(list[0]);
+  return list[0];
 }
 
 /** The class member a `this` inside `call` refers to: { member, isStatic }, or null. */
@@ -364,8 +368,8 @@ function thisOwner(call) {
   return null;
 }
 
-/** The async-ness of `this.<name>()` when the enclosing class declares exactly one such member. */
-function thisMethodAsync(name, call) {
+/** The function node of `this.<name>()` when the enclosing class declares exactly one such member, or null. */
+function thisMethodCallee(name, call) {
   const owner = thisOwner(call);
   if (!owner) return null;
   const found = [];
@@ -382,14 +386,341 @@ function thisMethodAsync(name, call) {
     found.push(usable ? value : null);
   });
   if (found.length !== 1 || !found[0]) return null;
-  return asyncOf(found[0]);
+  return found[0];
 }
 
-function calleeAsyncOf(parts, call, ctx) {
+/** The same-file function a call certainly reaches (see calleeAsync above), or null. */
+function calleeFunctionOf(parts, call, ctx) {
   if (!parts) return null;
-  if (parts.length === 1 && !imports(ctx).has(parts[0])) return nameAsync(parts[0], call, ctx);
-  if (parts.length === 2 && parts[0] === 'this') return thisMethodAsync(parts[1], call);
+  if (parts.length === 1 && !imports(ctx).has(parts[0])) return nameCallee(parts[0], call, ctx);
+  if (parts.length === 2 && parts[0] === 'this') return thisMethodCallee(parts[1], call);
   return null;
+}
+
+// --- errors handled inside the callee (XLAP-018) -------------------------------------
+//
+// Labelling round 1: most floating-promise findings called a same-file async
+// helper that already catches its own errors (`try { await … } catch (e) {
+// report(e) }`: the JHipster `retrieveX` pattern, Vue store savers). Its
+// promise doesn't reject on those awaits, so dropping it loses no error.
+// `calleeHandlesErrors` is true only when the callee's body (outside nested
+// functions) has at least one await and every await sits in the block of a
+// try whose catch clause doesn't throw; false otherwise; null when the
+// callee isn't a same-file async function.
+
+/** Nodes of `types` inside `body`, skipping nested functions and classes. */
+function ownDescendants(body, types) {
+  const out = [];
+  const visit = (n) => {
+    for (const c of namedChildrenOf(n)) {
+      if (FUNCTION_TYPES.has(c.type) || CLASS_TYPES.has(c.type)) continue;
+      if (types.has(c.type)) out.push(c);
+      visit(c);
+    }
+  };
+  visit(body);
+  return out;
+}
+
+const THROWS = new Set(['throw_statement']);
+const RETURNS = new Set(['return_statement']);
+const CALLS = new Set(['call_expression', 'new_expression']);
+const AWAITS = new Set(['await_expression', 'for_in_statement']);
+
+/** True when `n` lies in the block of a try (below `fn`) whose catch clause doesn't throw. */
+function guardedByCatch(n, fn) {
+  for (let c = n, p = n.parent; p && !same(p, fn); c = p, p = p.parent) {
+    if (p.type !== 'try_statement' || !same(p.childForFieldName('body'), c)) continue;
+    const body = p.childForFieldName('handler')?.childForFieldName('body');
+    if (body && ownDescendants(body, THROWS).length === 0) return true;
+  }
+  return false;
+}
+
+/** The awaits and `for await` loops in a function's own body (an arrow's expression body included). */
+function ownAwaits(fn) {
+  const body = fn.childForFieldName('body');
+  if (!body) return [];
+  const found = ownDescendants(body, AWAITS);
+  if (AWAITS.has(body.type)) found.unshift(body);
+  return found.filter((n) => n.type === 'await_expression' || tokenChild(n, 'await'));
+}
+
+/**
+ * True when a function with a block body returns a call it doesn't await:
+ * `return p()` hands on a promise whose rejection no catch in the function
+ * sees (`return await p()` doesn't; nor does `return next()` on a callback
+ * parameter, the Mongoose / Node hook idiom).
+ */
+function handsOnPromise(fn, body) {
+  const params = new Set(parameterNodes(fn).flatMap((p) => patternNames(p)));
+  const callsParam = (c) => c.type === 'call_expression' && c.childForFieldName('function')?.type === 'identifier' && params.has(c.childForFieldName('function').text);
+  return ownDescendants(body, RETURNS).some((r) => namedChildrenOf(r).some((v) => returnedCalls(v).some((c) => !callsParam(c))));
+}
+
+const RESULT_OPERATORS = new Set(['??', '||', '&&']);
+
+/**
+ * The calls whose value an expression evaluates to: the expression itself,
+ * a branch of `c ? a : b`, an operand of `??` / `||` / `&&`, the last of a
+ * comma sequence (XLAP-018). A call only inside a condition or an argument
+ * (`!Array.isArray(v) ? v : null`) isn't returned; an awaited one isn't
+ * either.
+ */
+function returnedCalls(n) {
+  const v = unwrapValue(n);
+  if (!v || v.type === 'comment') return [];
+  if (CALLS.has(v.type)) return [v];
+  if (v.type === 'ternary_expression') return [...returnedCalls(v.childForFieldName('consequence')), ...returnedCalls(v.childForFieldName('alternative'))];
+  if (v.type === 'binary_expression' && RESULT_OPERATORS.has(v.childForFieldName('operator')?.type)) {
+    return [...returnedCalls(v.childForFieldName('left')), ...returnedCalls(v.childForFieldName('right'))];
+  }
+  if (v.type === 'sequence_expression') return returnedCalls(namedChildrenOf(v).at(-1));
+  return [];
+}
+
+function calleeHandlesErrorsOf(fn) {
+  if (!fn || asyncOf(fn) !== true) return null;
+  const body = fn.childForFieldName('body');
+  if (body?.type !== 'statement_block') return false;
+  const awaits = ownAwaits(fn);
+  return !handsOnPromise(fn, body) && awaits.length > 0 && awaits.every((a) => guardedByCatch(a, fn));
+}
+
+// `calleeAwaits` (XLAP-018): whether a same-file async callee awaits anything
+// itself (null when the callee isn't one). Labelling round 1 found async
+// helpers that never await (LibreChat's `addContentData`, which sends an
+// event and returns): all their work is done before the call returns, so
+// nothing runs out of order or is cut off when the promise is dropped. Null,
+// not false, when that can't be told: an empty body is a placeholder (a
+// base-class stub an override fills in), and a callee that returns a value
+// may be handing on a promise it started (`return this.loading[k]`, an
+// expression-bodied arrow).
+function calleeAwaitsOf(fn) {
+  if (!fn || asyncOf(fn) !== true) return null;
+  if (ownAwaits(fn).length > 0) return true;
+  const body = fn.childForFieldName('body');
+  if (body?.type !== 'statement_block') return null;
+  if (namedChildrenOf(body).every((c) => c.type === 'comment')) return null;
+  const returnsValue = ownDescendants(body, RETURNS).some((r) => namedChildrenOf(r).some((c) => c.type !== 'comment'));
+  return returnsValue ? null : false;
+}
+
+/**
+ * For `Promise.all` / `allSettled` / `any` / `race` over an array literal:
+ * the simple callee name of each element (`?` for an element that isn't a
+ * call), so a rule can tell that every combined promise is one that never
+ * rejects (XLAP-018). Null for any other call.
+ */
+function combinedCallsOf(parts, call) {
+  if (!parts || parts.length !== 2 || parts[0] !== 'Promise' || !['all', 'allSettled', 'any', 'race'].includes(parts[1])) return null;
+  const first = unwrapValue(namedChildrenOf(call.childForFieldName('arguments'))[0]);
+  if (first?.type !== 'array') return null;
+  return namedChildrenOf(first)
+    .filter((e) => e.type !== 'comment')
+    .map((e) => {
+      const v = unwrapValue(e);
+      return v?.type === 'call_expression' ? (callNameOf(v) ?? '?') : '?';
+    });
+}
+
+// --- awaits of other files' exports (XLAP-018) ----------------------------------------
+//
+// Labelling round 1, callee-never-rejects: a same-file async helper that
+// awaits only the repo's own wrappers from another file (`await
+// getHealthScore()` from src/renderer/data/insightData.js), which catch and
+// resolve to a fallback, so the helper's promise never rejects on them. One
+// blob can't tell that, so the adapter records both halves and Transform
+// joins them across the commit's files (antipatternFindings.js):
+//
+// - `awaitedImports` on a Call: for a same-file async callee, the relative
+//   imports ({ module, name }, a named import called by its bare name) its
+//   awaits outside a non-throwing catch wait on, in order, each once. An
+//   await of another same-file async function adds that function's awaited
+//   imports; `await Promise.all / allSettled([...])` and `.map(async fn)`
+//   add their elements'. Null when any such await waits on something else
+//   (a package, a member call, a parameter; `await x` counts as the call a
+//   `const x` of the same function was set to), on `for await`, when the callee
+//   hands on a promise it doesn't await (`return p()`), or when the callee
+//   isn't a same-file async function.
+// - `exportFacts(tree).neverRejects`: the names of the file's exported
+//   functions whose promise never rejects: an async function whose every
+//   await is inside a try whose catch doesn't throw (as calleeHandlesErrors),
+//   or a function returning only `p.then(ok, fail)`, `p.catch(fn)`,
+//   `Promise.resolve(<literal>)`, a literal, or a call to a same-file
+//   function that never rejects. Synchronous throws are not modelled, as for
+//   calleeHandlesErrors.
+
+const isRelativeModule = (m) => typeof m === 'string' && (m.startsWith('./') || m.startsWith('../'));
+const IN_PROGRESS = Symbol('in progress');
+const SETTLE_COMBINATORS = new Set(['all', 'allSettled']);
+
+/** The node an `await` waits on, unwrapped. */
+const awaitedValue = (a) => unwrapValue(namedChildrenOf(a).find((c) => c.type !== 'comment'));
+
+/** The value of `const <name> = …` declared once in `fn`'s own body and never reassigned, or null. */
+function constInitialiser(name, fn, ctx) {
+  const body = fn.childForFieldName('body');
+  if (!body || reassigned(ctx).has(name)) return null;
+  const found = ownDescendants(body, new Set(['variable_declarator'])).filter((d) => d.childForFieldName('name')?.type === 'identifier' && d.childForFieldName('name').text === name);
+  if (found.length !== 1 || !(found[0].parent?.type === 'lexical_declaration' && tokenChild(found[0].parent, 'const'))) return null;
+  return unwrapValue(found[0].childForFieldName('value'));
+}
+
+/** The imports `await <call>` waits on (see above), or null. `fn` is the function the await is in. */
+function awaitTargets(call, ctx, fn = null) {
+  // `const pending = save(x); …; await pending` (ApiKeyField's save).
+  if (call?.type === 'identifier' && fn) {
+    const init = constInitialiser(call.text, fn, ctx);
+    return init?.type === 'call_expression' ? awaitTargets(init, ctx, fn) : null;
+  }
+  if (call?.type !== 'call_expression') return null;
+  const target = call.childForFieldName('function');
+  const parts = nameParts(target);
+  const args = namedChildrenOf(call.childForFieldName('arguments')).filter((c) => c.type !== 'comment');
+  if (parts?.length === 1) {
+    const bound = imports(ctx).get(parts[0]);
+    if (bound && !shadowed(parts[0], call, ctx)) {
+      return isRelativeModule(bound.module) && bound.imported !== '*' && bound.imported !== 'default' ? [{ module: bound.module, name: bound.imported }] : null;
+    }
+  }
+  if (parts?.length === 2 && parts[0] === 'Promise' && SETTLE_COMBINATORS.has(parts[1]) && isGlobalName('Promise', call, ctx)) {
+    const first = unwrapValue(args[0]);
+    if (first?.type === 'array') {
+      const out = [];
+      for (const e of namedChildrenOf(first).filter((c) => c.type !== 'comment')) {
+        const t = awaitTargets(unwrapValue(e), ctx, fn);
+        if (!t) return null;
+        out.push(...t);
+      }
+      return out;
+    }
+    // `xs.map(async (x) => …)`: every element is that function's promise.
+    if (first?.type === 'call_expression' && propertyName(first.childForFieldName('function')?.childForFieldName('property')) === 'map') {
+      const mapper = unwrapValue(namedChildrenOf(first.childForFieldName('arguments')).find((c) => c.type !== 'comment'));
+      return mapper && FUNCTION_VALUES.has(mapper.type) ? awaitedImportsOf(mapper, ctx) : null;
+    }
+    return null;
+  }
+  const callee = calleeFunctionOf(parts, call, ctx);
+  return callee ? awaitedImportsOf(callee, ctx) : null;
+}
+
+/** `awaitedImports` of an async function (see above), memoised per file; null in a cycle. */
+function awaitedImportsOf(fn, ctx) {
+  if (!fn || asyncOf(fn) !== true) return null;
+  ctx.awaitedImports ??= new Map();
+  const memo = ctx.awaitedImports;
+  if (memo.has(fn.id)) {
+    const v = memo.get(fn.id);
+    return v === IN_PROGRESS ? null : v;
+  }
+  memo.set(fn.id, IN_PROGRESS);
+  const result = (() => {
+    const body = fn.childForFieldName('body');
+    if (!body) return null;
+    if (body.type === 'statement_block' ? handsOnPromise(fn, body) : CALLS.has(unwrapValue(body)?.type)) return null;
+    const out = [];
+    for (const a of ownAwaits(fn)) {
+      if (guardedByCatch(a, fn)) continue;
+      if (a.type !== 'await_expression') return null; // for await
+      const t = awaitTargets(awaitedValue(a), ctx, fn);
+      if (!t) return null;
+      for (const x of t) if (!out.some((o) => o.module === x.module && o.name === x.name)) out.push(x);
+    }
+    return out;
+  })();
+  memo.set(fn.id, result);
+  return result;
+}
+
+const PLAIN_VALUES = new Set([...LITERAL_TYPES, 'array', 'object', 'template_string']);
+
+/** True when a returned expression is a promise (or value) that never rejects. */
+function neverRejectingValue(n, ctx) {
+  const v = unwrapValue(n);
+  if (!v) return false;
+  if (LITERAL_TYPES.has(v.type)) return true;
+  if (v.type === 'ternary_expression') {
+    return neverRejectingValue(v.childForFieldName('consequence'), ctx) && neverRejectingValue(v.childForFieldName('alternative'), ctx);
+  }
+  if (v.type !== 'call_expression') return false;
+  const target = v.childForFieldName('function');
+  const args = namedChildrenOf(v.childForFieldName('arguments')).filter((c) => c.type !== 'comment');
+  if (target?.type === 'member_expression') {
+    const prop = propertyName(target.childForFieldName('property'));
+    if (prop === 'then' && args.length >= 2) return true;
+    if (prop === 'catch' && args.length >= 1) return true;
+  }
+  const parts = nameParts(target);
+  if (parts?.length === 2 && parts[0] === 'Promise' && parts[1] === 'resolve' && isGlobalName('Promise', v, ctx)) {
+    return args.length === 0 || PLAIN_VALUES.has(unwrapValue(args[0])?.type);
+  }
+  const fn = calleeFunctionOf(parts, v, ctx);
+  return fn ? functionNeverRejects(fn, ctx) : false;
+}
+
+/** True when the promise a function returns never rejects (see above), memoised; false in a cycle. */
+function functionNeverRejects(fn, ctx) {
+  ctx.neverRejects ??= new Map();
+  const memo = ctx.neverRejects;
+  if (memo.has(fn.id)) return memo.get(fn.id) === true;
+  memo.set(fn.id, false);
+  let ok = false;
+  const body = fn.childForFieldName('body');
+  if (isGeneratorFn(fn) || !body) ok = false;
+  else if (asyncOf(fn)) ok = calleeHandlesErrorsOf(fn) === true;
+  else {
+    // A function that returns only literals hands out no promise: not a fact worth a row.
+    const values = body.type !== 'statement_block'
+      ? [body]
+      : ownDescendants(body, RETURNS).map((r) => namedChildrenOf(r).find((c) => c.type !== 'comment')).filter(Boolean);
+    ok = values.some((x) => !LITERAL_TYPES.has(unwrapValue(x)?.type)) && values.every((x) => neverRejectingValue(x, ctx));
+  }
+  memo.set(fn.id, ok);
+  return ok;
+}
+
+/** The file's exported functions: [exported name, function node]. */
+function exportedFunctions(ctx) {
+  const out = [];
+  const top = scopeDeclarations(ctx.root, ctx);
+  for (const s of namedChildrenOf(ctx.root)) {
+    if (s.type !== 'export_statement' || tokenChild(s, 'default')) continue;
+    const decl = s.childForFieldName('declaration');
+    if (decl?.type === 'function_declaration') {
+      const name = decl.childForFieldName('name');
+      if (name) out.push([name.text, decl]);
+    } else if (decl?.type === 'lexical_declaration' && tokenChild(decl, 'const')) {
+      for (const d of namedChildrenOf(decl)) {
+        if (d.type !== 'variable_declarator') continue;
+        const name = d.childForFieldName('name');
+        const value = unwrapValue(d.childForFieldName('value'));
+        if (name?.type === 'identifier' && value && FUNCTION_VALUES.has(value.type)) out.push([name.text, value]);
+      }
+    } else if (!decl && !s.childForFieldName('source')) {
+      // `export { a, b as c }` of functions declared in this file.
+      const clause = namedChildrenOf(s).find((c) => c.type === 'export_clause');
+      for (const spec of namedChildrenOf(clause).filter((c) => c.type === 'export_specifier')) {
+        const local = spec.childForFieldName('name');
+        const alias = spec.childForFieldName('alias') ?? local;
+        const fns = local && top.fns.get(local.text);
+        if (fns?.length === 1 && !top.other.has(local.text) && !reassigned(ctx).has(local.text)) out.push([alias.text, fns[0]]);
+      }
+    }
+  }
+  return out;
+}
+
+/** Per-file facts other files' rules read through Transform (XLAP-018). */
+function buildExportFacts(root, language, ctx) {
+  const reassignedNames = reassigned(ctx);
+  const names = new Set();
+  for (const [name, fn] of exportedFunctions(ctx)) {
+    if (reassignedNames.has(name)) continue;
+    if (functionNeverRejects(fn, ctx)) names.add(name);
+  }
+  return { neverRejects: [...names].sort() };
 }
 
 /** True when the first name of a callee is a global: not imported, declared or rebound in this file. */
@@ -756,6 +1087,7 @@ function buildCalls(root, language, ctx) {
       resolvedName = resolvedNameOf(bound.module, bound.imported, parts.slice(1));
     }
     const fn = nearestAncestor(call, FUNCTION_TYPES);
+    const calleeFn = isNew || isResolved ? null : calleeFunctionOf(parts, call, ctx);
     Object.assign(rec, {
       callee: parts ? parts.join('.') : null,
       calleeName,
@@ -770,7 +1102,11 @@ function buildCalls(root, language, ctx) {
       resolution,
       module,
       importedName,
-      calleeAsync: isNew || isResolved ? null : calleeAsyncOf(parts, call, ctx),
+      calleeAsync: calleeFn ? asyncOf(calleeFn) : null,
+      calleeHandlesErrors: calleeHandlesErrorsOf(calleeFn),
+      calleeAwaits: calleeAwaitsOf(calleeFn),
+      awaitedImports: awaitedImportsOf(calleeFn, ctx),
+      combinedCalls: isNew ? null : combinedCallsOf(parts, call),
       api: isNew ? null : apiOf(parts, isResolved ? { module, importedName } : null, call, ctx),
       handlerOf: handlerOfCall(call, ctx),
       resolvedName,
@@ -1160,5 +1496,6 @@ export const jsFamily = {
   Branch: buildBranches,
   Assign: buildAssigns,
   Compare: buildCompares,
+  exportFacts: buildExportFacts,
   security,
 };

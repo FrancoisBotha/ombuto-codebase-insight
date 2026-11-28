@@ -1,0 +1,348 @@
+{
+  "kind": "insight-antipattern-labelling-round",
+  "version": 1,
+  "ticket": "XLAP-018",
+  "round": 1,
+  "date": "2026-11-28",
+  "command": "node scripts/antipatterns/label.mjs <repo>… --name <corpus-name>… --seed XLAP-018 (the seven repos together; longcli-bench, the Python ORM app, on its own, then all eight together for the after-fix counts)",
+  "seed": "XLAP-018",
+  "perPair": 60,
+  "rules": "all 7 catalogue rules",
+  "corpus": [
+    {
+      "repo": "ombuto-codebase-insight",
+      "role": "named",
+      "source": "local",
+      "status": "run",
+      "head": "7163c1893ff5461c179b0a5f3c4df5f476006139",
+      "findings": {
+        "before": 60,
+        "after": 6
+      }
+    },
+    {
+      "repo": "librechat",
+      "role": "named",
+      "source": "local",
+      "status": "run",
+      "head": "000349681e4d80b7c7d2fc4a1f6b68f775bc943d",
+      "findings": {
+        "before": 27,
+        "after": 10
+      }
+    },
+    {
+      "repo": "jefffinance",
+      "role": "named",
+      "source": "local",
+      "status": "run",
+      "head": "788b35a80f3c31eb2eafa72c1e9d2d3e3247c89b",
+      "findings": {
+        "before": 7,
+        "after": 0
+      }
+    },
+    {
+      "repo": "jeff-seo",
+      "role": "named",
+      "source": "local",
+      "status": "run",
+      "head": "0634ea362eb61910862a5f29ed540ebce12938f9",
+      "findings": {
+        "before": 7,
+        "after": 0
+      }
+    },
+    {
+      "repo": "oshili-doc",
+      "role": "named",
+      "source": "local",
+      "status": "run",
+      "head": "d187d0633ca8a39eca14c672a06842a0dfb2e3cd",
+      "findings": {
+        "before": 244,
+        "after": 7
+      }
+    },
+    {
+      "repo": "ombuto-opportunity-solution-tree",
+      "role": "named",
+      "source": "local",
+      "status": "run",
+      "head": "ce9da72d6a6d763e90059aa279bbb78d396c5cb6",
+      "findings": {
+        "before": 102,
+        "after": 1
+      }
+    },
+    {
+      "repo": "sales-warz",
+      "role": "rails",
+      "source": "local",
+      "status": "run",
+      "head": "67c751f4c43c18b7ffbbeae09d13a6b7fb9affd3",
+      "findings": {
+        "before": 41,
+        "after": 0
+      },
+      "note": "Rails 8.1 app (Gemfile: rails ~> 8.1.3, sqlite3, ActiveRecord models in app/models) already on this machine, so nothing was cloned."
+    },
+    {
+      "repo": "longcli-bench",
+      "role": "python-orm",
+      "source": "local",
+      "status": "run",
+      "head": "2015f37b5c458f2562354de6b415e9182c91af64",
+      "findings": {
+        "before": 9,
+        "after": 2
+      },
+      "note": "A Python app with a SQLAlchemy 2 ORM: terminal-bench (pyproject: sqlalchemy>=2.0.25, psycopg2; terminal_bench/db.py declares declarative_base models and writes them through a sessionmaker session). It was already on this machine, with a clean worktree, so nothing was cloned and no approval was needed (AC1 asks for approval only for a repo that is not on this machine). Run alone with the same command and seed: node scripts/antipatterns/label.mjs <longcli-bench> --name longcli-bench --seed XLAP-018. Its 9 findings were all sampled and labelled by both reviewers."
+    }
+  ],
+  "sampled": 174,
+  "reviewers": [
+    "claude-a",
+    "claude-b"
+  ],
+  "reviewerNote": "Both reviewers are AI agents: claude-a labelled while fixing the rules; claude-b is a separate agent session that labelled the blank sheet without seeing claude-a's labels. Neither is the owner. Before any graduation decision (XLAP-019), a human reviewer should label the round-2 sample.",
+  "pairs": [
+    {
+      "rule": "async/floating-promise",
+      "language": "javascript",
+      "findingsBefore": 45,
+      "sampled": 45,
+      "repos": 8,
+      "precision": 0.111,
+      "wouldFix": 0.111,
+      "agreement": 0.911,
+      "sampledStillFiring": 4,
+      "findingsAfter": 4
+    },
+    {
+      "rule": "async/floating-promise",
+      "language": "python",
+      "findingsBefore": 1,
+      "sampled": 1,
+      "repos": 1,
+      "precision": 0,
+      "wouldFix": 0,
+      "agreement": 1,
+      "sampledStillFiring": 0,
+      "findingsAfter": 0
+    },
+    {
+      "rule": "async/floating-promise",
+      "language": "tsx",
+      "findingsBefore": 2,
+      "sampled": 2,
+      "repos": 1,
+      "precision": 0,
+      "wouldFix": 0,
+      "agreement": 1,
+      "sampledStillFiring": 0,
+      "findingsAfter": 0
+    },
+    {
+      "rule": "async/floating-promise",
+      "language": "typescript",
+      "findingsBefore": null,
+      "sampled": 60,
+      "repos": 3,
+      "precision": 0.158,
+      "wouldFix": 0.15,
+      "agreement": 0.933,
+      "sampledStillFiring": 10,
+      "findingsAfter": 15
+    },
+    {
+      "rule": "async/floating-promise",
+      "language": "vue",
+      "findingsBefore": null,
+      "sampled": 60,
+      "repos": 6,
+      "precision": 0.042,
+      "wouldFix": 0.017,
+      "agreement": 0.95,
+      "sampledStillFiring": 2,
+      "findingsAfter": 5
+    },
+    {
+      "rule": "error-handling/swallowed-exception",
+      "language": "python",
+      "findingsBefore": 6,
+      "sampled": 6,
+      "repos": 1,
+      "precision": 0.25,
+      "wouldFix": 0.25,
+      "agreement": 0.833,
+      "sampledStillFiring": 2,
+      "findingsAfter": 2
+    }
+  ],
+  "pairsNote": "Every other rule × language had 0 findings in production code on the corpus, so nothing was sampled for them. typescript and vue had 443 findings together before the fixes (more than 60 each); the harness samples 60 per pair and does not keep the per-language total of unsampled findings. findingsAfter is the after-fix run over all eight repos together (all its findings, labelled or not); sampledStillFiring counts the labelled findings among them.",
+  "idioms": [
+    {
+      "rule": "async/floating-promise",
+      "idiom": "vendored-tool-copy",
+      "labelledBy": [
+        "claude-a",
+        "claude-b"
+      ],
+      "findings": 78,
+      "fix": "path",
+      "change": "isNonProductionPath (src/worker/transform/antipatternFindings.js): a file under a hidden folder (a segment starting with `.`, e.g. `.ombutocode/src/`, `.jeffcode/src/`) is not production code, for every rule.",
+      "fixture": "tests/unit/antipatterns/labellingRound1.test.js"
+    },
+    {
+      "rule": "async/floating-promise",
+      "idiom": "scratch-worktree-copy",
+      "labelledBy": [
+        "claude-b"
+      ],
+      "findings": 23,
+      "fix": "path",
+      "change": "isNonProductionPath: a file under a folder with `tmp`, `temp`, `scratch` or `sandbox` as a word of its name (oshili-doc `rebase-tmp/`, `sandbox-test/`) is not production code, for every rule.",
+      "fixture": "tests/unit/antipatterns/labellingRound1.test.js"
+    },
+    {
+      "rule": "async/floating-promise",
+      "idiom": "callee-catches-errors",
+      "labelledBy": [
+        "claude-a",
+        "claude-b"
+      ],
+      "findings": 54,
+      "fix": "unless",
+      "change": "Call.calleeHandlesErrors (JS adapter): the same-file async callee puts every await inside a try whose catch doesn't throw, and returns no unawaited promise; unless calleeHandlesErrors eq true.",
+      "fixture": "tests/fixtures/antipatterns/floating-promise/regression.js"
+    },
+    {
+      "rule": "async/floating-promise",
+      "idiom": "callee-never-awaits",
+      "labelledBy": [
+        "claude-a"
+      ],
+      "findings": 9,
+      "fix": "unless",
+      "change": "Call.calleeAwaits (JS adapter): false when the same-file async callee has a body, awaits nothing and returns no value; unless calleeAwaits eq false.",
+      "fixture": "tests/fixtures/antipatterns/floating-promise/regression.js"
+    },
+    {
+      "rule": "async/floating-promise",
+      "idiom": "sync-body-async-fn",
+      "labelledBy": [
+        "claude-b"
+      ],
+      "findings": 9,
+      "fix": "unless",
+      "change": "Same findings and fix as callee-never-awaits (claude-b's name for it): unless calleeAwaits eq false.",
+      "fixture": "tests/fixtures/antipatterns/floating-promise/regression.js"
+    },
+    {
+      "rule": "async/floating-promise",
+      "idiom": "promise-chain-handled",
+      "labelledBy": [
+        "claude-a"
+      ],
+      "findings": 1,
+      "fix": "unless",
+      "change": "unless calleeName in [then, catch]: the statement is the `.then` / `.catch` on a modelled async API, whose `api` the `fs/promises:*` wildcard used to match.",
+      "fixture": "tests/fixtures/antipatterns/floating-promise/regression.ts"
+    },
+    {
+      "rule": "async/floating-promise",
+      "idiom": "already-caught",
+      "labelledBy": [
+        "claude-b"
+      ],
+      "findings": 1,
+      "fix": "unless",
+      "change": "Same finding and fix as promise-chain-handled (claude-b's name for it).",
+      "fixture": "tests/fixtures/antipatterns/floating-promise/regression.ts"
+    },
+    {
+      "rule": "async/floating-promise",
+      "idiom": "invalidate-queries-never-rejects",
+      "labelledBy": [
+        "claude-b"
+      ],
+      "findings": 1,
+      "fix": "model",
+      "change": "models/js.json intentSignals.neverRejects (invalidateQueries, refetchQueries, resetQueries) and Call.combinedCalls (the callees a Promise.all / allSettled / any / race combines); unless combinedCalls allInModel intentSignals.neverRejects. claude-a labelled the same finding INTENTIONAL (query-invalidation-kickoff).",
+      "fixture": "tests/fixtures/antipatterns/floating-promise/regression.ts"
+    },
+    {
+      "rule": "async/floating-promise",
+      "idiom": "callee-never-rejects",
+      "labelledBy": [
+        "claude-b"
+      ],
+      "findings": 6,
+      "fix": "unless",
+      "change": "A cross-file unless (rules/async.json v4 crossFileUnless awaitedImportsNeverReject), because one blob cannot tell. Extract files writes raw_antipattern_never_rejects (concepts exportFacts, JS family): the exports whose promise never rejects (an async function catching every await, or one returning p.then(ok, fail), p.catch(fn), Promise.resolve(<literal>) or such a same-file function; insightData.js getHealthScore, getRepoPreferences, setApiKey, saveProviderSettings). The Call record's awaitedImports lists the relative imports the same-file async callee awaits outside a catch. Transform resolves them across the commit's files and drops the match when every one never rejects. A callee awaiting a package, a member call or an import that can reject still fires: both TRUE_DEFECTs (LibreChat processRun) still fire (2 of 2). After the fix 5 of the 6 findings are silent. The one left (ExpectedServicesSection add) awaits a Pinia store method that awaits a function passed in as an argument; that needs the store's file and higher-order resolution, which the excuse deliberately doesn't do. One finding is within the gate's 'no idiom more than twice'.",
+      "fixture": "tests/fixtures/antipatterns/floating-promise-cross-file/regression.js"
+    },
+    {
+      "rule": "async/floating-promise",
+      "idiom": "vendored-pip-install",
+      "labelledBy": [
+        "claude-a"
+      ],
+      "findings": 3,
+      "fix": "path",
+      "change": "antipatternFindings.js pipInstallDirs: a folder that holds a *.dist-info folder is a pip install --target copy of third-party packages (longcli-bench task libs/ and libs/flask_package/: werkzeug, itsdangerous, engineio), so files anywhere under it are not production code, for every rule. The repo root never counts, and *.egg-info does not (pip install -e . leaves one next to the repo's own package).",
+      "fixture": "tests/unit/antipatterns/labellingRound1.crossFile.test.js"
+    },
+    {
+      "rule": "async/floating-promise",
+      "idiom": "vendored-third-party",
+      "labelledBy": [
+        "claude-b"
+      ],
+      "findings": 3,
+      "fix": "path",
+      "change": "Same findings and fix as vendored-pip-install (claude-b's name for it): pipInstallDirs.",
+      "fixture": "tests/unit/antipatterns/labellingRound1.crossFile.test.js"
+    },
+    {
+      "rule": "error-handling/swallowed-exception",
+      "idiom": "vendored-pip-install",
+      "labelledBy": [
+        "claude-a"
+      ],
+      "findings": 4,
+      "fix": "path",
+      "change": "antipatternFindings.js pipInstallDirs: a folder that holds a *.dist-info folder is a pip install --target copy of third-party packages (longcli-bench task libs/ and libs/flask_package/: werkzeug, itsdangerous, engineio), so files anywhere under it are not production code, for every rule. The repo root never counts, and *.egg-info does not (pip install -e . leaves one next to the repo's own package).",
+      "fixture": "tests/unit/antipatterns/labellingRound1.crossFile.test.js"
+    },
+    {
+      "rule": "error-handling/swallowed-exception",
+      "idiom": "vendored-third-party",
+      "labelledBy": [
+        "claude-b"
+      ],
+      "findings": 4,
+      "fix": "path",
+      "change": "Same findings and fix as vendored-pip-install (claude-b's name for it): pipInstallDirs.",
+      "fixture": "tests/unit/antipatterns/labellingRound1.crossFile.test.js"
+    }
+  ],
+  "openIdioms": [],
+  "maturity": {
+    "javascript": "audit",
+    "typescript": "audit",
+    "tsx": "audit",
+    "vue": "audit",
+    "python": "audit",
+    "ruby": "audit"
+  },
+  "decision": "Every rule × language stays audit. floating-promise is the only rule with findings in the JS corpus, and swallowed-exception fired only on the Python ORM app. Before the fixes, round-1 precision was 0–16 % per pair, far below the 90 % gate; most findings were vendored copies and callees that already catch. After the fixes, 497 findings fall to 26, and 18 of the 174 sampled findings still fire, 13 of them labelled TRUE_DEFECT or VALID_RISK by both reviewers. Every false-positive idiom seen has a fix and a regression fixture; none is left open. Round 2 (XLAP-019) relabels the new sample. The other rules had 0 production findings (query-in-loop none on the Rails or the Python ORM app), so they have nothing to label and stay audit (§3.5: too few real findings).",
+  "afterFixes": {
+    "findings": 26,
+    "sampledStillFiring": 18,
+    "bothReviewersPositive": 13,
+    "trueDefectsStillFiring": 2,
+    "calleeNeverRejectsStillFiring": 1
+  }
+}

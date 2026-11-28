@@ -61,7 +61,7 @@ export const CONCEPT_FIELDS = Object.freeze({
   Handler: ['caughtTypes', 'bareCatchAll', 'catchAll', 'binding', 'optionalBinding', 'statements', 'hasComment',
     'commentKinds', 'bindingUsed', 'tryCalls', 'tryStatementCount', 'tryImportsOnly', 'tryBody', 'inCleanup'],
   Call: ['callee', 'calleeName', 'receiver', 'optional', 'isNew', 'args', 'chainArgs', 'position', 'discarded',
-    'awaited', 'resolution', 'module', 'importedName', 'calleeAsync', 'api', 'handlerOf', 'resolvedName',
+    'awaited', 'resolution', 'module', 'importedName', 'calleeAsync', 'calleeHandlesErrors', 'calleeAwaits', 'combinedCalls', 'api', 'handlerOf', 'resolvedName',
     'inAsyncFunction'],
   Loop: ['loopKind', 'iterable', 'variable', 'condition', 'awaitEach', 'body'],
   Branch: ['branchKind', 'condition', 'chain', 'then', 'else', 'hasDefault'],
@@ -314,6 +314,7 @@ function compileModel(model) {
     blockingCalls: model.blockingCalls,
     collectionMutators: model.collectionMutators,
     copyIdioms: model.copyIdioms,
+    'intentSignals.neverRejects': [], // optional in the schema (XLAP-018)
   };
   for (const [k, v] of Object.entries(model.intentSignals)) lists[`intentSignals.${k}`] = v;
   const out = {};
