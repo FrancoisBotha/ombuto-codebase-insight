@@ -847,7 +847,7 @@
     "id": "secret_findings",
     "name": "Secrets",
     "short": "Possible committed secrets: provider keys (critical) and high-entropy strings (warning). Only a masked preview is shown.",
-    "long": "The scan runs provider-specific patterns and a keyword-anchored generic rule for strings with high Shannon entropy (at least 3.5 bits per character). Lockfiles, generated, vendored, minified and binary files are skipped. First seen is the commit git blame names for the line.",
+    "long": "The scan runs provider-specific patterns and a keyword-anchored generic rule for strings with high Shannon entropy (at least 3.5 bits per character). The generic rule skips client keys that are public by design: an Algolia search key (apiKey next to appId and indexName, or in an algolia / docsearch block), a Stripe publishable key (pk_live_, pk_test_), a Firebase web apiKey (in an object with authDomain or projectId) and a Sentry DSN. Admin and secret keys of the same shape are still reported, and a Firebase key shaped like a Google API key is still reported by the GCP API key rule. Lockfiles, generated, vendored, minified and binary files are skipped. First seen is the commit git blame names for the line.",
     "computedFrom": ["src/worker/secrets/scanSecrets.js", "src/shared/secretRules.js", "metric_secret_finding"],
     "direction": "higher_worse",
     "thresholds": [],

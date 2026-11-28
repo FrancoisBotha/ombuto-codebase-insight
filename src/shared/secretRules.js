@@ -36,6 +36,147 @@ function isOrdinaryValue(value) {
   return false;
 }
 
+// --- known public client keys (FR-254) -------------------------------------
+//
+// Some keys are public by design: they ship to every browser that loads the
+// page. The generic rule must not report them. Each check is tied to the
+// provider's own key name and config shape, so a same-shaped admin or secret
+// key next to them is still reported.
+
+/** Lines either side of an Algolia apiKey searched for appId and indexName. */
+const ALGOLIA_NEARBY_LINES = 3;
+/** Characters scanned back / forward for the enclosing object. */
+const OBJECT_SCAN_LIMIT = 4000;
+
+const STRIPE_PUBLISHABLE = /^pk_(?:live|test)_/;
+const SENTRY_DSN = /^https:\/\/([A-Za-z0-9]+)(?::[A-Za-z0-9]+)?@[A-Za-z0-9.-]+(?::\d+)?\/(?:[A-Za-z0-9._-]+\/)*\d+\/?$/;
+const SENTRY_DSN_ASSIGNED = /(?<![A-Za-z0-9])dsn['"]?\s*(?::=|=>|[:=])\s*['"`]?(https:\/\/[^\s'"`]+)/gi;
+const APP_ID_KEY = /(?<![A-Za-z0-9])app_?id['"]?\s*(?::=|=>|[:=])/i;
+const INDEX_NAME_KEY = /(?<![A-Za-z0-9])index_?name['"]?\s*(?::=|=>|[:=])/i;
+const ALGOLIA_OBJECT_NAME = /(?<![A-Za-z0-9_$])['"]?(?:algolia|docsearch)['"]?\s*(?:[:=]|\()\s*$/i;
+const FIREBASE_SIBLING_KEY = /(?<![A-Za-z0-9])['"]?(?:authDomain|projectId)['"]?\s*[:=]/;
+
+/** Last segment of a dotted / quoted key name: `themeConfig.algolia.apiKey` -> `apiKey`. */
+function bareKeyName(keyName) {
+  if (typeof keyName !== 'string') return '';
+  const parts = keyName.replace(/['"`]/g, '').split('.');
+  return parts[parts.length - 1];
+}
+
+/**
+ * `context` is the surrounding source: a string, or `{ text, index }` with
+ * the value's offset in `text`. Without an offset the value is looked up in
+ * the text; -1 means "not located" and the checks use the whole text.
+ */
+function normaliseContext(context, value) {
+  if (context && typeof context === 'object' && typeof context.text === 'string') {
+    const index = Number.isInteger(context.index) ? context.index : context.text.indexOf(value);
+    return { text: context.text, index };
+  }
+  const text = typeof context === 'string' ? context : '';
+  return { text, index: text.indexOf(value) };
+}
+
+/** The lines within `radius` lines of `index` (the whole text when index is -1). */
+function nearbyLines(text, index, radius) {
+  if (index < 0) return text;
+  let from = index;
+  for (let n = 0; from > 0; from--) {
+    if (text[from - 1] === '\n' && ++n > radius) break;
+  }
+  let to = index;
+  for (let n = 0; to < text.length; to++) {
+    if (text[to] === '\n' && ++n > radius) break;
+  }
+  return text.slice(from, to);
+}
+
+/**
+ * The innermost `{ ... }` around `index`: its body and the text just before
+ * the opening brace. Brace counting ignores strings; good enough for config
+ * objects. Null when there is none within OBJECT_SCAN_LIMIT.
+ */
+function enclosingObject(text, index) {
+  if (index < 0) return null;
+  let depth = 0;
+  let open = -1;
+  for (let i = index - 1; i >= 0 && index - i <= OBJECT_SCAN_LIMIT; i--) {
+    const ch = text[i];
+    if (ch === '}') depth++;
+    else if (ch === '{') {
+      if (depth === 0) {
+        open = i;
+        break;
+      }
+      depth--;
+    }
+  }
+  if (open === -1) return null;
+  depth = 0;
+  let close = Math.min(text.length, open + OBJECT_SCAN_LIMIT * 2);
+  for (let i = index; i < text.length && i - open <= OBJECT_SCAN_LIMIT * 2; i++) {
+    const ch = text[i];
+    if (ch === '{') depth++;
+    else if (ch === '}') {
+      if (depth === 0) {
+        close = i;
+        break;
+      }
+      depth--;
+    }
+  }
+  // Only the object's own keys count: drop nested objects from the body.
+  let body = text.slice(open + 1, close);
+  for (let prev = ''; prev !== body; ) {
+    prev = body;
+    body = body.replace(/\{[^{}]*\}/g, '');
+  }
+  return { body, before: text.slice(Math.max(0, open - 200), open) };
+}
+
+function isSentryDsn(value, key, text, index) {
+  if (/dsn$/i.test(key) && SENTRY_DSN.test(value)) return true;
+  // The generic rule may capture only the DSN's key part: look for a DSN
+  // assignment on the value's own line.
+  for (const m of nearbyLines(text, index, 0).matchAll(SENTRY_DSN_ASSIGNED)) {
+    const url = m[1];
+    const dsn = SENTRY_DSN.exec(url);
+    if (dsn && (url === value || dsn[1] === value)) return true;
+  }
+  return false;
+}
+
+function isAlgoliaSearchKey(key, text, index) {
+  if (key.toLowerCase() !== 'apikey') return false;
+  const near = nearbyLines(text, index, ALGOLIA_NEARBY_LINES);
+  if (APP_ID_KEY.test(near) && INDEX_NAME_KEY.test(near)) return true;
+  const obj = enclosingObject(text, index);
+  return obj !== null && ALGOLIA_OBJECT_NAME.test(obj.before);
+}
+
+function isFirebaseWebKey(key, text, index) {
+  if (key.toLowerCase() !== 'apikey') return false;
+  const obj = index < 0 ? { body: text } : enclosingObject(text, index);
+  return obj !== null && FIREBASE_SIBLING_KEY.test(obj.body);
+}
+
+/**
+ * True when a generic-rule match is a client key that is public by design
+ * (FR-254): an Algolia search key, a Stripe publishable key, a Firebase web
+ * apiKey or a Sentry DSN. Admin and secret keys of the same shape are not.
+ *
+ * @param {{ value: string, keyName?: string, context?: string | { text: string, index?: number } }} match
+ *   value: the matched secret; keyName: the key it is assigned to;
+ *   context: the surrounding source (or the whole text with the value's offset).
+ */
+export function isPublicClientKey({ value, keyName, context } = {}) {
+  if (typeof value !== 'string' || value === '') return false;
+  if (STRIPE_PUBLISHABLE.test(value)) return true;
+  const key = bareKeyName(keyName);
+  const { text, index } = normaliseContext(context, value);
+  return isSentryDsn(value, key, text, index) || isAlgoliaSearchKey(key, text, index) || isFirebaseWebKey(key, text, index);
+}
+
 /**
  * Rule catalogue. Each rule has one or more patterns; `group` is the capture
  * group holding the secret (0 = whole match). Patterns use the `d` flag so
@@ -174,10 +315,13 @@ const RULES = [
     severity: SEVERITY_ENTROPY,
     patterns: [
       {
-        regex: /(?<![A-Za-z0-9])[A-Za-z0-9_.-]*?(?:api[_.-]?key|apikey|secret|token|passw(?:or)?d|pwd|credentials?|auth[_.-]?key|access[_.-]?key|private[_.-]?key)[A-Za-z0-9_.-]*['"]?\s*(?::=|=>|[:=])\s*['"]?([A-Za-z0-9+/=_-]{16,})(?![A-Za-z0-9+/=_-])/dgi,
-        group: 1,
+        regex: /(?<![A-Za-z0-9])([A-Za-z0-9_.-]*?(?:api[_.-]?key|apikey|secret|token|passw(?:or)?d|pwd|credentials?|auth[_.-]?key|access[_.-]?key|private[_.-]?key|admin[_.-]?key)[A-Za-z0-9_.-]*)['"]?\s*(?::=|=>|[:=])\s*['"]?([A-Za-z0-9+/=_-]{16,})(?![A-Za-z0-9+/=_-])/dgi,
+        group: 2,
+        keyGroup: 1,
       },
     ],
+    // Known public client keys are not findings (FR-254).
+    publicClientKeys: true,
     accept: (secret) =>
       secret.length >= GENERIC_MIN_LENGTH &&
       !isOrdinaryValue(secret) &&
@@ -262,7 +406,7 @@ export function detect(text, options = {}) {
 
   for (const rule of RULES) {
     if (!includeEntropy && rule.severity === SEVERITY_ENTROPY) continue;
-    for (const { regex, group } of rule.patterns) {
+    for (const { regex, group, keyGroup } of rule.patterns) {
       regex.lastIndex = 0;
       for (const m of text.matchAll(regex)) {
         const secret = m[group];
@@ -270,6 +414,12 @@ export function detect(text, options = {}) {
         const [start, end] = m.indices[group];
         if (rule.accept && !rule.accept(secret)) continue;
         if (overlaps(start, end)) continue;
+        if (
+          rule.publicClientKeys &&
+          isPublicClientKey({ value: secret, keyName: keyGroup ? m[keyGroup] : '', context: { text, index: start } })
+        ) {
+          continue;
+        }
         accepted.push({ start, end, rule, secret });
       }
     }
