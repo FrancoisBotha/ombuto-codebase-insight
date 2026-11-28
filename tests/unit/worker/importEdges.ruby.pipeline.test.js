@@ -152,19 +152,21 @@ describe('Ruby imports on the plain gem fixture', () => {
 
   it('Architecture shows the Ruby module edges, with the lib ↔ lib/acme_billing cycle', () => {
     expect(run().status).toBe('done');
-    const graph = getModuleGraph(db, fixture.headSha);
-    const pairs = graph.edges.map((e) => [e.from, e.to, e.inCycle]);
+    // The spec edges are test-only (epic 48 FR-235), listed with includeTestOnly (FR-237).
+    const graph = getModuleGraph(db, fixture.headSha, { includeTestOnly: true });
+    const pairs = graph.edges.map((e) => [e.from, e.to, e.inCycle, e.testOnly]);
     expect(pairs).toEqual(
       expect.arrayContaining([
-        ['bin', 'lib/acme_billing', false],
-        ['lib', 'generated/acme_billing', false],
-        ['lib', 'lib/acme_billing', true],
-        ['lib/acme_billing', 'lib', true],
-        ['spec', 'lib', false],
-        ['spec/acme_billing', 'spec', false],
+        ['bin', 'lib/acme_billing', false, false],
+        ['lib', 'generated/acme_billing', false, false],
+        ['lib', 'lib/acme_billing', true, false],
+        ['lib/acme_billing', 'lib', true, false],
+        ['spec', 'lib', false, true],
+        ['spec/acme_billing', 'spec', false, true],
       ]),
     );
     expect(pairs).toHaveLength(6);
+    expect(getModuleGraph(db, fixture.headSha).edges).toHaveLength(4);
     expect(graph.cycles).toEqual([{ cycleId: expect.any(Number), moduleCount: 2, edgeCount: 2 }]);
     const cycleOf = new Map(graph.modules.map((m) => [m.path, m.cycleId]));
     expect(cycleOf.get('lib')).toBe(graph.cycles[0].cycleId);

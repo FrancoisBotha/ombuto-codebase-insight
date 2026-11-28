@@ -353,12 +353,16 @@ const IPC = {
  * @typedef {{ path: string, fileCount: number, loc: number, fanIn: number, fanOut: number, instability: number|null,
  *             busFactor: number, cycleId: number|null }} ModuleStats
  * @typedef {{ commitSha: string|null, modules: ModuleStats[],
- *             edges: Array<{ from: string, to: string, importCount: number, inCycle: boolean }>,
+ *             edges: Array<{ from: string, to: string, importCount: number, inCycle: boolean, testOnly: boolean }>,
  *             cycles: Array<{ cycleId: number, moduleCount: number, edgeCount: number }>,
  *             unresolvedImports: { resolved: number|null, unresolved: number, total: number|null, share: number } | null }} ModuleGraph
+ *           edges leave out test-only edges unless ModuleGraphOptions.includeTestOnly (epic 48 FR-237)
+ * @typedef {{ includeTestOnly?: boolean }} ModuleGraphOptions  includeTestOnly default false
+ * @typedef {{ path: string, importCount: number, inCycle: boolean, cycleId: number|null, testOnly: boolean,
+ *             importPairs: Array<{ from: string, to: string, importCount: number }> }} ModuleNeighbour
+ *           importPairs: up to 10 (from file, to file) imports behind a test-only edge; [] for a production edge
  * @typedef {{ commitSha: string|null, path: string, module: ModuleStats|null,
- *             imports: Array<{ path: string, importCount: number, inCycle: boolean, cycleId: number|null }>,
- *             importedBy: Array<{ path: string, importCount: number, inCycle: boolean, cycleId: number|null }> }} ModuleDetail
+ *             imports: ModuleNeighbour[], importedBy: ModuleNeighbour[] }} ModuleDetail
  * @typedef {{ commitSha: string|null, path: string, modulePath: string|null, inCycle: boolean, cycleId: number|null,
  *             imports: Array<{ path: string, modulePath: string, importCount: number, inCycle: boolean }>,
  *             importers: Array<{ path: string, modulePath: string, importCount: number, inCycle: boolean }> }} FileDependencies
@@ -411,7 +415,7 @@ const IPC = {
  *   cochange: (path: string, options?: { limit?: number }) => Promise<Cochange>,
  * }} hotspots
  * @property {{
- *   moduleGraph: () => Promise<ModuleGraph>,
+ *   moduleGraph: (options?: ModuleGraphOptions) => Promise<ModuleGraph>,
  *   module: (modulePath: string) => Promise<ModuleDetail>,
  * }} architecture
  * @property {{
@@ -774,7 +778,7 @@ const api = {
       options === undefined ? ipcRenderer.invoke(IPC.COCHANGE, filePath) : ipcRenderer.invoke(IPC.COCHANGE, filePath, options),
   },
   architecture: {
-    moduleGraph: () => ipcRenderer.invoke(IPC.MODULE_GRAPH),
+    moduleGraph: (options) => (options === undefined ? ipcRenderer.invoke(IPC.MODULE_GRAPH) : ipcRenderer.invoke(IPC.MODULE_GRAPH, options)),
     module: (modulePath) => ipcRenderer.invoke(IPC.MODULE_DETAIL, modulePath),
   },
   history: {

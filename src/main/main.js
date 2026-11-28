@@ -586,7 +586,11 @@ ipcMain.handle(IPC.TOP_HOTSPOTS, (_e, options) =>
 
 const headSha = () => opener?.current()?.headSha ?? null;
 
-ipcMain.handle(IPC.MODULE_GRAPH, () => query((db, repo) => getModuleGraph(db, repo.headSha)) ?? emptyModuleGraph(headSha()));
+// options.includeTestOnly (default false) adds the test-only edges (epic 48 FR-237).
+ipcMain.handle(IPC.MODULE_GRAPH, (_e, options) => {
+  const includeTestOnly = options?.includeTestOnly === true;
+  return query((db, repo) => getModuleGraph(db, repo.headSha, { includeTestOnly })) ?? emptyModuleGraph(headSha());
+});
 
 ipcMain.handle(IPC.MODULE_DETAIL, (_e, modulePath) => {
   requireString(modulePath, 'module path');

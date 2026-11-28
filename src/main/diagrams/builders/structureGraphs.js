@@ -5,7 +5,10 @@
 // metric_cycle through getModuleGraph.
 //   node  'module:<path>', ordered by path, ref the module, size its LOC;
 //         attrs fileCount, loc, fanIn, fanOut, instability, cycleId, inCycle.
-//   edge  'imports:<from>-><to>', weight the import count, attrs.inCycle.
+//   edge  'imports:<from>-><to>', weight the import count, attrs.inCycle and
+//         attrs.testOnly. Test-only edges (epic 48 FR-235) are left out
+//         unless options.includeTestOnly is true; Mermaid and PlantUML then
+//         draw them dashed (FR-237). The card counts production edges.
 //   notes imports_unresolved (Transform's unresolved in-repo imports).
 //
 // Import neighbourhood (scope file; options.hops 1 or 2): metric_import_edge
@@ -40,8 +43,8 @@ const fileNode = (path, attrs, size) => ({
 
 // --- module graph ------------------------------------------------------------------
 
-function collectModuleGraph(ctx) {
-  const graph = getModuleGraph(ctx.db, ctx.commitSha);
+function collectModuleGraph(ctx, _scope, options = {}) {
+  const graph = getModuleGraph(ctx.db, ctx.commitSha, { includeTestOnly: options?.includeTestOnly === true });
   const elements = graph.modules.map((m) => ({
     id: `module:${m.path}`,
     label: m.path,
@@ -65,7 +68,7 @@ function collectModuleGraph(ctx) {
     to: `module:${e.to}`,
     kind: 'imports',
     weight: e.importCount,
-    attrs: { inCycle: e.inCycle },
+    attrs: { inCycle: e.inCycle, testOnly: e.testOnly },
   }));
   const unresolved = graph.unresolvedImports?.unresolved ?? 0;
   return {

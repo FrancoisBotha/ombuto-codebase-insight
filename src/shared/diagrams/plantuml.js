@@ -238,7 +238,7 @@ function routeSurfaceDiagram(model, o) {
 
 // --- component ---------------------------------------------------------------------
 
-const PLANTUML_ARROWS = { solid: '-->', dotted: '..>', line: '--', 'dotted-line': '..', cycle: '-[#c0392b]->' };
+const PLANTUML_ARROWS = { solid: '-->', dotted: '..>', dashed: '-[dashed]->', line: '--', 'dotted-line': '..', cycle: '-[#c0392b]->' };
 
 function componentText(model, el) {
   if (model.type === 'test_map') return testMapNodeText(el);

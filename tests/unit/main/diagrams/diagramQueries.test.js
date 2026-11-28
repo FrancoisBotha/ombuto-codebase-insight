@@ -15,6 +15,7 @@ import {
   DEFAULT_GIT_COMMITS,
   GIT_GRAPH_MAX_COMMITS,
 } from '../../../../src/shared/diagrams/diagramModel.js';
+import { toMermaid, toPlantUml } from '../../../../src/shared/diagrams/diagramSource.js';
 import { makeTempDb, seedCommit, seedSymbol, seedHistory, fakeBlobSha, COMMIT_A, COMMIT_B } from '../queries/seedInsightDb.js';
 
 const blob = (path, commitSha = COMMIT_A) => fakeBlobSha(`${commitSha}:${path}`);
@@ -472,6 +473,38 @@ describe('diagramQueries', () => {
         ['module:src/models', 'module:src/util', 1, true],
         ['module:src/util', 'module:src/models', 1, true],
       ]);
+    });
+
+    it('omits test-only module edges by default and draws them dashed with includeTestOnly (epic 48 FR-237)', () => {
+      ctx.db
+        .prepare('INSERT INTO metric_module_edge (commit_sha, from_module, to_module, import_count, in_cycle, test_only) VALUES (?, ?, ?, ?, 0, 1)')
+        .run(COMMIT_A, 'src/util', 'src/api', 4);
+      const byDefault = getDiagram(ctx.db, COMMIT_A, 'module_graph');
+      expect(byDefault.edges.map((e) => [e.from, e.to])).toEqual([
+        ['module:src/api', 'module:src/models'],
+        ['module:src/models', 'module:src/util'],
+        ['module:src/util', 'module:src/models'],
+      ]);
+      expect(byDefault.edges.every((e) => e.attrs.testOnly === false)).toBe(true);
+      expect(toMermaid(byDefault).text).not.toContain('-.->');
+      expect(toPlantUml(byDefault).text).not.toContain('[dashed]');
+      // The card counts production edges only.
+      const card = listDiagrams(ctx.db, COMMIT_A).groups.find((g) => g.type === 'module_graph').diagrams[0];
+      expect(card.counts.edges).toBe(3);
+
+      const withTests = getDiagram(ctx.db, COMMIT_A, 'module_graph', null, { includeTestOnly: true });
+      const testEdge = withTests.edges.find((e) => e.from === 'module:src/util' && e.to === 'module:src/api');
+      expect(testEdge).toMatchObject({ kind: 'imports', weight: 4, attrs: { inCycle: false, testOnly: true } });
+      expect(withTests.edges).toHaveLength(4);
+
+      const mermaid = toMermaid(withTests).text.split('\n').map((l) => l.trim());
+      expect(mermaid.filter((l) => l.includes('-.->'))).toHaveLength(1);
+      expect(mermaid.find((l) => l.includes('-.->'))).toMatch(/^\w+ -\.->\|"4"\| \w+$/);
+      const plantuml = toPlantUml(withTests).text.split('\n');
+      expect(plantuml.filter((l) => l.includes('-[dashed]->'))).toHaveLength(1);
+      expect(plantuml.find((l) => l.includes('-[dashed]->'))).toMatch(/^\w+ -\[dashed\]-> \w+ : 4$/);
+      // Production edges keep their arrows.
+      expect(plantuml.filter((l) => l.includes('-[#c0392b]->'))).toHaveLength(2);
     });
 
     it('builds a file import neighbourhood at 1 and 2 hops', () => {

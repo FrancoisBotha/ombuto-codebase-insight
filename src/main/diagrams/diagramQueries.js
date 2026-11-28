@@ -17,8 +17,10 @@
 // getDiagram(type, scope, options): one model. options.limit caps boxes or
 // nodes (default DEFAULT_BOX_LIMIT / DEFAULT_NODE_LIMIT); over it the
 // largest elements are kept and completeness says "showing N of M".
-// options.hops (import neighbourhood, 1 or 2) and options.commits (git
-// graph, capped at GIT_GRAPH_MAX_COMMITS). An unknown type or a scope the
+// options.hops (import neighbourhood, 1 or 2), options.commits (git
+// graph, capped at GIT_GRAPH_MAX_COMMITS) and options.includeTestOnly
+// (module graph, default false: adds the test-only edges, epic 48
+// FR-237). An unknown type or a scope the
 // type does not take throws a TypeError; an unavailable type returns an
 // empty model with available false and the reason.
 //
@@ -229,7 +231,7 @@ export function listDiagrams(db, commitSha) {
  * @param {string} commitSha
  * @param {string} type        one of DIAGRAM_TYPES, CALL_DIAGRAM_TYPES, TEST_DIAGRAM_TYPES, API_DIAGRAM_TYPES, STATE_DIAGRAM_TYPES or SURFACE_DIAGRAM_TYPES
  * @param {object|null} [scope]
- * @param {{limit?: number, hops?: number, commits?: number}|null} [options]
+ * @param {{limit?: number, hops?: number, commits?: number, includeTestOnly?: boolean}|null} [options]
  */
 export function getDiagram(db, commitSha, type, scope = null, options = null) {
   requireType(type);

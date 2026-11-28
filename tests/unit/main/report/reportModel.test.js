@@ -261,7 +261,9 @@ describe('buildReportModel (SHARE-001)', () => {
       expect(a.diagram.type).toBe('module_graph');
       // config/app.env is not code, so config is no module (STRAC-003, FR-236).
       expect(a.diagram.nodes.map((n) => n.id).sort()).toEqual(['module:src', 'module:src/api', 'module:tests']);
-      expect(a.diagram.edges.length).toBe(2);
+      // The tests -> src edge is test-only, hidden by default (epic 48 FR-237).
+      expect(a.diagram.edges.length).toBe(1);
+      expect(a.diagram.edges.every((e) => e.attrs.testOnly === false)).toBe(true);
       expect(a).toMatchObject({ shownModules: 3, totalModules: 3, limit: DEFAULT_ARCHITECTURE_MODULES, truncated: false, note: null });
     });
 

@@ -185,12 +185,14 @@ describe('preload bridge', () => {
     expect(typeof api.files.dependencies).toBe('function');
     expect(typeof api.hotspots.cochange).toBe('function');
     await api.architecture.moduleGraph();
+    await api.architecture.moduleGraph({ includeTestOnly: true });
     await api.architecture.module('src/a');
     await api.files.dependencies('src/a/one.js');
     await api.hotspots.cochange('src/a/one.js');
     await api.hotspots.cochange('src/a/one.js', { limit: 5 });
     expect(invoke.mock.calls).toEqual([
       [IPC.MODULE_GRAPH],
+      [IPC.MODULE_GRAPH, { includeTestOnly: true }],
       [IPC.MODULE_DETAIL, 'src/a'],
       [IPC.FILE_DEPENDENCIES, 'src/a/one.js'],
       [IPC.COCHANGE, 'src/a/one.js'],
