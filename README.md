@@ -8,12 +8,12 @@
 
 **Comprehension debt is the new tech debt.** Ombuto Codebase Insight is a local-first desktop app that marries **state-of-the-art static code analysis** and your **git history** with **LLM codebase-insight best practices**, then shows you where the risk, complexity and knowledge gaps are, and why.
 
-Bring the model you trust, from a **local-only embedded model** to **OpenRouter** or **frontier models**. Every AI request is **guardrailed**, and analysis always runs on your machine.
+Bring the model you trust, from a **local-only embedded model** to **OpenRouter** or **frontier models**. Every AI request is **guardrailed**, and static analysis always runs on your machine.
 
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-3e7d4f.svg)](LICENSE)
 [![Node.js 24 LTS](https://img.shields.io/badge/node-24%20LTS-3e7d4f.svg?logo=node.js&logoColor=white)](https://nodejs.org)
 [![Electron](https://img.shields.io/badge/electron-desktop-1c1b17.svg?logo=electron&logoColor=white)](https://www.electronjs.org)
-[![Local-first](https://img.shields.io/badge/analysis-100%25%20local-3e7d4f.svg)](#-privacy)
+[![Local-first](https://img.shields.io/badge/static%20analysis-100%25%20local-3e7d4f.svg)](#-privacy)
 [![Status: early access](https://img.shields.io/badge/status-early%20access-d4a56d.svg)](#-get-started)
 
 [**Website**](https://ombutocode.com/insight) · [**Get started**](#-get-started) · [**Features**](#-features) · [**Privacy**](#-privacy) · [**Ombuto Code**](https://ombutocode.com)
@@ -162,10 +162,10 @@ ombuto-codebase-insight ~/code/my-repo # and open a repo directly
 
 ## 🔒 Privacy
 
-- **Analysis is local.** Parsing, history, metrics and diagrams run on your machine and are stored in a local database. No account and no upload.
+- **Static analysis is local.** Parsing, history, metrics and diagrams run on your machine and are stored in a local database. No account and no upload.
 - **Read-only.** Ombuto Codebase Insight never modifies your repository.
 - **Online lookups are a switch.** Dependency advisories and registry checks send package names and versions only. Turn them off and nothing is sent.
-- **AI is your choice.** Analysis never needs AI. With a local model, no code leaves your machine. With a cloud model, an egress guard scans each request for secrets before it's sent.
+- **AI is your choice.** Static analysis never needs AI. With a local model, no code leaves your machine. With a cloud model, an egress guard scans each request for secrets before it's sent.
 
 <img src="docs/readme/pipeline.png" alt="Analysis pipeline with per-stage progress and switches" width="560" align="right">
 
