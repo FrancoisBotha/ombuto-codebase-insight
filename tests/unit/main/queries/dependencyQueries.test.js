@@ -64,10 +64,11 @@ function seedDeps(db, commitSha = COMMIT_A, { imports = true } = {}) {
   seedCommit(db, { commitSha, files: FILES, stages: { deps_secrets: { status: 'done' } } });
   const dep = db.prepare(
     `INSERT INTO metric_dependency (commit_sha, lockfile_path, ecosystem, package, version, is_direct, is_dev, check_status,
-       latest_version, is_outdated, major_behind, is_deprecated, license, license_flag, advisory_count, max_severity)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       latest_version, is_outdated, major_behind, is_deprecated, license, license_flag, advisory_count, max_severity, registry_status)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
-  for (const d of DEPS) dep.run(commitSha, ...d);
+  // An advisory-checked row in DEPS is registry-checked too; an unchecked one is neither.
+  for (const d of DEPS) dep.run(commitSha, ...d, d[6]);
   const adv = db.prepare(
     `INSERT OR IGNORE INTO raw_advisory (id, ecosystem, package, summary, severity, cvss_score, affected, published_at, fetched_at)
      VALUES (?, ?, ?, ?, ?, ?, '[]', ?, 1700000000)`,
@@ -106,6 +107,8 @@ describe('dependencyQueries', () => {
         licenseIssues: 2,
         deprecated: 1,
         notChecked: 2,
+        registryNotChecked: 2,
+        registryNotCheckedDirect: 2,
         critical: 1,
         high: 0,
         moderate: 1,
@@ -143,6 +146,7 @@ describe('dependencyQueries', () => {
         isDirect: true,
         isDev: false,
         checkStatus: 'checked',
+        registryStatus: 'checked',
         isOutdated: true,
         majorBehind: 0,
         isDeprecated: false,
@@ -166,7 +170,8 @@ describe('dependencyQueries', () => {
         licenseFlag: null,
         advisoryCount: 0,
         maxSeverity: null,
-        flags: ['not_checked'],
+        registryStatus: 'not_checked',
+        flags: ['not_checked', 'registry_not_checked'],
       });
     });
 
@@ -185,9 +190,71 @@ describe('dependencyQueries', () => {
       expect(pick('license_issues')).toEqual(['@scope/gpl-lib', 'vitest']);
       expect(pick('deprecated')).toEqual(['request']);
       expect(pick('not_checked')).toEqual(['Requests', 'python-dateutil']);
+      expect(pick('registry_not_checked')).toEqual(['Requests', 'python-dateutil']);
       expect(pick('all')).toHaveLength(7);
       expect(pick('nonsense')).toHaveLength(7);
-      expect(DEPENDENCY_FILTERS).toEqual(['all', 'vulnerable', 'major_behind', 'license_issues', 'deprecated', 'not_checked']);
+      expect(DEPENDENCY_FILTERS).toEqual(['all', 'vulnerable', 'major_behind', 'license_issues', 'deprecated', 'not_checked', 'registry_not_checked']);
+    });
+
+    describe('registry status (DEPCK-004, epic 47 FR-232)', () => {
+      /** An advisory-checked package version the registry did not answer for. */
+      function seedRegistryUnchecked(db, { isDirect = 1, latest = null, lockfile = 'package-lock.json', registryStatus = 'not_checked' } = {}) {
+        db.prepare(
+          `INSERT INTO metric_dependency (commit_sha, lockfile_path, ecosystem, package, version, is_direct, is_dev, check_status,
+             registry_status, latest_version, is_outdated, major_behind, is_deprecated, license, license_flag, advisory_count, max_severity)
+           VALUES (?, ?, 'npm', 'typescript', '4.9.5', ?, 0, 'checked', ?, ?, ?, ?, ?, ?, ?, 0, NULL)`,
+        ).run(
+          COMMIT_A, lockfile, isDirect, registryStatus, latest,
+          latest === null ? null : 1, latest === null ? null : 1, latest === null ? null : 0, latest === null ? null : 'GPL-3.0', latest === null ? null : 'copyleft',
+        );
+      }
+
+      it('flags a registry-unchecked package registry_not_checked and the filter finds it', () => {
+        seedDeps(ctx.db);
+        seedRegistryUnchecked(ctx.db);
+        const r = getDependencies(ctx.db, COMMIT_A);
+        expect(r.rows.find((x) => x.package === 'typescript')).toMatchObject({
+          checkStatus: 'checked',
+          registryStatus: 'not_checked',
+          latestVersion: null,
+          flags: ['registry_not_checked'],
+        });
+        const names = getDependencies(ctx.db, COMMIT_A, { filter: 'registry_not_checked' }).rows.map((x) => x.package).sort();
+        expect(names).toEqual(['Requests', 'python-dateutil', 'typescript']);
+        expect(getDependencies(ctx.db, COMMIT_A, { filter: 'not_checked' }).rows.map((x) => x.package)).not.toContain('typescript');
+      });
+
+      it('reads latestVersion and every registry-derived column as null for a registry-unchecked row (an older snapshot)', () => {
+        seedDeps(ctx.db);
+        seedRegistryUnchecked(ctx.db, { latest: '5.4.0' });
+        const ts = getDependencies(ctx.db, COMMIT_A).rows.find((x) => x.package === 'typescript');
+        expect(ts).toMatchObject({
+          registryStatus: 'not_checked',
+          latestVersion: null,
+          isOutdated: null,
+          majorBehind: null,
+          isDeprecated: null,
+          license: null,
+          licenseFlag: null,
+          flags: ['registry_not_checked'],
+        });
+      });
+
+      it('is registry-checked when any lockfile row of the version is, with that row\'s registry values', () => {
+        seedDeps(ctx.db);
+        seedRegistryUnchecked(ctx.db, { latest: null });
+        seedRegistryUnchecked(ctx.db, { latest: '5.4.0', lockfile: 'web/package-lock.json', registryStatus: 'checked', isDirect: 0 });
+        const ts = getDependencies(ctx.db, COMMIT_A).rows.find((x) => x.package === 'typescript');
+        expect(ts).toMatchObject({ registryStatus: 'checked', latestVersion: '5.4.0', isOutdated: true, majorBehind: 1, licenseFlag: 'copyleft' });
+        expect(ts.flags).toEqual(['outdated', 'major_behind', 'license_issue']);
+      });
+
+      it('counts registryNotChecked and registryNotCheckedDirect in the summary', () => {
+        seedDeps(ctx.db);
+        seedRegistryUnchecked(ctx.db, { isDirect: 0 });
+        const c = getDependencySummary(ctx.db, COMMIT_A).counts;
+        expect(c).toMatchObject({ notChecked: 2, registryNotChecked: 3, registryNotCheckedDirect: 2 });
+      });
     });
 
     it('searches package names case-insensitively, as a literal substring', () => {

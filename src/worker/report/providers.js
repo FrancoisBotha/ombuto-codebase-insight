@@ -12,14 +12,25 @@
 // Risk provider: `{ id, collect(ctx) }`. `collect` returns a list of
 // `{ category, severity, score?, title, detail, targetKind, targetRef }` (see
 // report_risk in docs/Data Model/Schema.ddl); `detail` is computed text,
-// never AI. `score` (default 0, higher = worse) orders risks within a
-// severity. The stage ranks all risks by severity, then score, then target,
-// and keeps the first RISK_LIMIT.
+// never AI. `score` (default 0, higher = worse) orders risks only inside one
+// category: scores of different providers are not comparable. The stage
+// ranks the risks with rankRisks (loadReporting.js, epic 45 FR-221): by
+// severity, then the risk's position inside its category (severity, score,
+// target), then RISK_CATEGORY_PRIORITY; at most RISK_CATEGORY_CAP per category
+// (relaxed only to fill the list) and RISK_LIMIT in all.
+//
+// Severity calibration (KRISK-003, FR-222): an ownership risk is critical only
+// for a siloed, large file that is also a top OWNERSHIP_CRITICAL_HOTSPOT_RANK
+// hotspot (high otherwise); an untested hotspot is critical up to rank
+// UNTESTED_HOTSPOT_CRITICAL_RANK, high below.
 //
 // Structure (MODST-005, FR-041): the 'structure' sub-score (code outside
 // import cycles, from metric_module), cycle risks (one per metric_cycle row)
 // and hidden-coupling risks (the strongest metric_cochange pairs with
-// has_import_edge = 0), both category 'structure'.
+// has_import_edge = 0), both category 'structure'. Hidden coupling (the
+// sub-score's hidden_coupling_pairs and the risks) is between two fileRole
+// 'source' files only (STRAC-006, FR-238); a risk also needs
+// HIDDEN_COUPLING_MIN_CO_COMMITS shared commits.
 //
 // Quality (CQUAL-006, FR-048): the 'quality' sub-score (duplication, dead
 // code, anti-patterns, TODOs and test mapping, qualityScore; anti-patterns
@@ -50,10 +61,16 @@
 // `path:start-end`): the top high-confidence, unsuppressed rows of
 // metric_security_finding, at the rule's severity. No sub-score.
 //
-// Ownership (OVHS-006, FR-150): the 'ownership' sub-score and the single-owner
+// Ownership (OVHS-006, FR-150): single-owner risks (category 'ownership') are
+// raised only for source files, files a test can map to that are not tests
+// (KRISK-001, FR-220). The 'ownership' sub-score and the single-owner
 // risks are left out when ctx.ownershipRisks === false (the repo's
 // "single-owner risks" setting, resolved by the stage: 'auto' is off with at
-// most one author in the history window, see historyWindowAuthorCount).
+// most one human identity in the history window, see historyWindowAuthorCount).
+// Identities (AUTHID-007, epic 46 FR-225 / FR-227): owners and author counts
+// are human identities (metric_author); the sub-score covers source files with
+// a bus factor, bus factor 0 ("no human owner") scoring no credit, and such a
+// source file raises a "No human owner" risk instead of "Single owner".
 //
 // The hotspot provider (HOTSPOT_PROVIDER, one) ranks report_hotspot.
 //
@@ -79,31 +96,51 @@ import { formatSecurityRef } from '../../shared/report/securityRef.js';
 import { churnComplexityScore, compareRankValues, hotspotReason } from '../../shared/history/hotspotMetrics.js';
 import { computeDuplicationCoverage, duplicationAnalysisOf, isCurrentAnalysis } from '../../shared/duplication/coverage.js';
 import { DUPLICATION_VERSION, groupMatchKind } from '../../shared/duplication/contract.js';
+import { duplicationIncompleteText } from '../../shared/report/duplicationText.js';
 import { BAND_CUTOFFS, bandOf } from '../transform/complexityBands.js';
 import { orderNewestFirst } from '../transform/churn.js';
+import { fileRole } from '../../shared/files/fileRoles.js';
 import { DEFAULT_MATURITY, loadAntipatternCatalogue } from '../../shared/antipatterns/catalogue.js';
 import { notDismissed } from '../../main/queries/antipatternDismissals.js';
 
 /**
- * Distinct authors (raw_author ids) of the commits reachable from `commitSha`
- * inside the snapshot's history window (committed at or after
- * raw_snapshot.history_since; NULL = full history). 0 without history. Decides
- * the 'auto' single-owner risks setting (OVHS-006).
+ * The history's commits (raw_commit) with their author's human identity
+ * (AUTHID-007, epic 46 FR-225): raw_commit.author_id joined to metric_author,
+ * `identityId` = metric_author.identity_id for a human, null for a bot or
+ * agent. An author record without a metric_author row (Transform has not
+ * resolved it) counts as its own human identity.
+ *
+ * @param {import('better-sqlite3').Database} db
+ * @returns {Array<{sha: string, parentShas: string[], committedAt: number, identityId: number|null}>}
+ */
+export function commitsWithHumanIdentity(db) {
+  return db
+    .prepare(
+      `SELECT c.sha, c.parent_shas, c.committed_at, c.author_id, m.identity_id, m.kind
+         FROM raw_commit c LEFT JOIN metric_author m ON m.author_id = c.author_id`,
+    )
+    .all()
+    .map((r) => ({
+      sha: r.sha,
+      parentShas: r.parent_shas === '' ? [] : r.parent_shas.split(' '),
+      committedAt: r.committed_at,
+      identityId: r.kind === null || r.kind === undefined ? r.author_id : r.kind === 'human' ? r.identity_id : null,
+    }));
+}
+
+/**
+ * Distinct human identities (commitsWithHumanIdentity) of the commits
+ * reachable from `commitSha` inside the snapshot's history window (committed
+ * at or after raw_snapshot.history_since; NULL = full history). Bots and
+ * agents do not count, so one human with several bots is a solo repo. 0
+ * without history. Decides the 'auto' single-owner risks setting (OVHS-006).
  *
  * @param {import('better-sqlite3').Database} db
  * @param {string} commitSha
  * @returns {number}
  */
 export function historyWindowAuthorCount(db, commitSha) {
-  const commits = db
-    .prepare('SELECT sha, parent_shas, committed_at, author_id FROM raw_commit')
-    .all()
-    .map((r) => ({
-      sha: r.sha,
-      parentShas: r.parent_shas === '' ? [] : r.parent_shas.split(' '),
-      committedAt: r.committed_at,
-      authorId: r.author_id,
-    }));
+  const commits = commitsWithHumanIdentity(db);
   if (commits.length === 0) return 0;
   const since = db.prepare('SELECT history_since FROM raw_snapshot WHERE commit_sha = ?').pluck().get(commitSha) ?? null;
   const bySha = new Map(commits.map((c) => [c.sha, c]));
@@ -111,27 +148,60 @@ export function historyWindowAuthorCount(db, commitSha) {
   for (const sha of orderNewestFirst(commitSha, commits)) {
     const c = bySha.get(sha);
     if (!c || (since !== null && c.committedAt < since)) continue;
-    authors.add(c.authorId);
+    if (c.identityId !== null) authors.add(c.identityId);
   }
   return authors.size;
 }
 
-/** Function counts per complexity band for the commit's functions. */
+/** A source file for ownership (KRISK-001, FR-220 / FR-227): a test can map to it (has_test not NULL). */
+const isSourceFile = (f) => f.hasTest !== null && f.hasTest !== undefined;
+
+/**
+ * Function count and lines (end_line − start_line + 1) per complexity band,
+ * over the commit's functions with no function or method ancestor
+ * (raw_symbol.parent_id walked through any intermediate symbol): a nested
+ * function's lines are already inside its parent's (SCORE-001, SCORE-002).
+ */
 function bandCounts(db, commitSha) {
+  // Every symbol of the commit's blobs (a parent is always in its child's blob).
+  const symbols = new Map();
+  for (const s of db
+    .prepare(
+      `SELECT DISTINCT s.id AS id, s.parent_id AS parent_id, s.kind AS kind
+         FROM raw_symbol s
+         JOIN raw_tree_entry t ON t.blob_sha = s.blob_sha
+        WHERE t.commit_sha = ?`,
+    )
+    .all(commitSha)) {
+    symbols.set(s.id, s);
+  }
+  const nested = (id) => {
+    const seen = new Set();
+    for (let p = symbols.get(id)?.parent_id; p !== null && p !== undefined && !seen.has(p); p = symbols.get(p)?.parent_id) {
+      seen.add(p);
+      const kind = symbols.get(p)?.kind;
+      if (kind === 'function' || kind === 'method') return true;
+    }
+    return false;
+  };
   const rows = db
     .prepare(
-      `SELECT m.band AS band, COUNT(*) AS n
-         FROM (SELECT DISTINCT f.symbol_id AS symbol_id
-                 FROM raw_function f
-                 JOIN raw_tree_entry t ON t.blob_sha = f.blob_sha
-                WHERE t.commit_sha = ?) s
-         JOIN metric_function m ON m.symbol_id = s.symbol_id
-        GROUP BY m.band`,
+      `SELECT DISTINCT f.symbol_id AS symbol_id, m.band AS band, s.start_line AS start_line, s.end_line AS end_line
+         FROM raw_function f
+         JOIN raw_tree_entry t ON t.blob_sha = f.blob_sha
+         JOIN raw_symbol s ON s.id = f.symbol_id
+         JOIN metric_function m ON m.symbol_id = f.symbol_id
+        WHERE t.commit_sha = ?`,
     )
     .all(commitSha);
-  const counts = {};
-  for (const r of rows) counts[r.band] = r.n;
-  return counts;
+  const bands = {};
+  for (const r of rows) {
+    if (nested(r.symbol_id)) continue;
+    const b = (bands[r.band] ??= { functions: 0, lines: 0 });
+    b.functions++;
+    b.lines += Math.max(1, r.end_line - r.start_line + 1);
+  }
+  return bands;
 }
 
 /** The commit's metric_module rows (module path, loc, cycle id), ordered by path. */
@@ -142,9 +212,36 @@ function moduleRows(db, commitSha) {
     .map((r) => ({ modulePath: r.module_path, loc: r.loc, cycleId: r.cycle_id }));
 }
 
-/** Number of metric_cochange pairs without an import edge (hidden coupling). */
+/**
+ * Hidden-coupling pairs (STRAC-006, FR-238): metric_cochange pairs with
+ * has_import_edge = 0 and at least `minCoCommits` shared commits whose two
+ * files are both fileRole 'source' (a source file and its test, or a
+ * manifest, is no hidden coupling). The role uses metric_file.language, else
+ * the path. Strongest first: highest confidence, then most co-commits, then
+ * path.
+ */
+function hiddenCouplingPairs(db, commitSha, minCoCommits = 0) {
+  return db
+    .prepare(
+      `SELECT c.path_a, c.path_b, c.co_commits, c.support, c.confidence,
+              fa.language AS language_a, fb.language AS language_b
+         FROM metric_cochange c
+         LEFT JOIN metric_file fa ON fa.commit_sha = c.commit_sha AND fa.path = c.path_a
+         LEFT JOIN metric_file fb ON fb.commit_sha = c.commit_sha AND fb.path = c.path_b
+        WHERE c.commit_sha = ? AND c.has_import_edge = 0 AND c.co_commits >= ?
+        ORDER BY c.confidence DESC, c.co_commits DESC, c.path_a, c.path_b`,
+    )
+    .all(commitSha, minCoCommits)
+    .filter(
+      (p) =>
+        fileRole({ path: p.path_a, language: p.language_a ?? undefined }) === 'source' &&
+        fileRole({ path: p.path_b, language: p.language_b ?? undefined }) === 'source',
+    );
+}
+
+/** Number of hidden-coupling pairs (two source files, no import edge). */
 function hiddenCouplingCount(db, commitSha) {
-  return db.prepare('SELECT COUNT(*) AS n FROM metric_cochange WHERE commit_sha = ? AND has_import_edge = 0').get(commitSha).n;
+  return hiddenCouplingPairs(db, commitSha).length;
 }
 
 /**
@@ -300,13 +397,17 @@ export function smellScoreInput(db, commitSha) {
  * The commit's package versions from metric_dependency, one per (ecosystem,
  * package, version): a version listed by several lockfiles is merged (direct
  * if any lockfile has it direct, dev only if every lockfile has it dev,
- * checked if any lockfile row is checked), with its lockfile paths. Ordered by
- * ecosystem, package, version.
+ * checked if any lockfile row is checked, registry-checked if any lockfile row
+ * is registry-checked), with its lockfile paths. The advisory fields come from
+ * the first advisory-checked row, the registry fields (latest version, majors
+ * behind, deprecation, licence) from the first registry-checked row; they stay
+ * NULL when no row is registry-checked (DEPCK-002). Ordered by ecosystem,
+ * package, version.
  */
 function dependencyRows(db, commitSha) {
   const rows = db
     .prepare(
-      `SELECT lockfile_path, ecosystem, package, version, is_direct, is_dev, check_status, latest_version,
+      `SELECT lockfile_path, ecosystem, package, version, is_direct, is_dev, check_status, registry_status, latest_version,
               major_behind, is_deprecated, license, license_flag, advisory_count, max_severity
          FROM metric_dependency WHERE commit_sha = ?
         ORDER BY ecosystem, package, version, lockfile_path`,
@@ -324,6 +425,7 @@ function dependencyRows(db, commitSha) {
         isDirect: false,
         isDev: true,
         checkStatus: 'not_checked',
+        registryStatus: 'not_checked',
         latestVersion: null,
         majorBehind: null,
         isDeprecated: null,
@@ -339,15 +441,16 @@ function dependencyRows(db, commitSha) {
     d.isDirect = d.isDirect || r.is_direct === 1;
     d.isDev = d.isDev && r.is_dev === 1;
     if (r.check_status === 'checked' && d.checkStatus !== 'checked') {
+      Object.assign(d, { checkStatus: 'checked', advisoryCount: r.advisory_count, maxSeverity: r.max_severity });
+    }
+    if (r.registry_status === 'checked' && d.registryStatus !== 'checked') {
       Object.assign(d, {
-        checkStatus: 'checked',
+        registryStatus: 'checked',
         latestVersion: r.latest_version,
         majorBehind: r.major_behind,
         isDeprecated: r.is_deprecated === null ? null : r.is_deprecated === 1,
         license: r.license,
         licenseFlag: r.license_flag,
-        advisoryCount: r.advisory_count,
-        maxSeverity: r.max_severity,
       });
     }
   }
@@ -399,10 +502,15 @@ export const SUBSCORE_PROVIDERS = Object.freeze([
     key: 'ownership',
     label: 'Ownership / bus factor',
     // Left out (null) when single-owner risks are not counted for the repo (OVHS-006).
+    // Source files with a known bus factor only (AUTHID-007, FR-227); bus factor 0 scores no credit.
     compute: ({ files, ownershipRisks }) =>
       ownershipRisks === false
         ? null
-        : ownershipBusFactorScore(files.filter((f) => f.busFactor !== null).map((f) => ({ busFactor: f.busFactor, loc: f.loc }))),
+        : ownershipBusFactorScore(
+            files
+              .filter((f) => isSourceFile(f) && f.busFactor !== null && f.busFactor !== undefined)
+              .map((f) => ({ busFactor: f.busFactor, loc: f.loc })),
+          ),
   }),
   Object.freeze({
     key: 'structure',
@@ -505,10 +613,20 @@ export const OWNERSHIP_SILOED_SHARE = 0.9;
 /** Lines of code from which a single-owner file's risk is raised. */
 export const OWNERSHIP_LOC = Object.freeze({ high: 200, critical: 1000 });
 
-/** Severity of a bus-factor-1 file's ownership risk. */
-export function ownershipSeverity(topOwnerShare, loc) {
+/** Hotspot rank up to which a large siloed file's risk is critical (KRISK-003, FR-222); high below. */
+export const OWNERSHIP_CRITICAL_HOTSPOT_RANK = 50;
+
+/**
+ * Severity of a bus-factor-1 file's ownership risk. Critical needs a siloed
+ * share, OWNERSHIP_LOC.critical lines and a report_hotspot rank <=
+ * OWNERSHIP_CRITICAL_HOTSPOT_RANK (a file that changes); the same file is
+ * high otherwise (`hotspotRank` null / undefined: not a ranked hotspot).
+ */
+export function ownershipSeverity(topOwnerShare, loc, hotspotRank = null) {
   if (topOwnerShare >= OWNERSHIP_SILOED_SHARE) {
-    if (loc >= OWNERSHIP_LOC.critical) return 'critical';
+    if (loc >= OWNERSHIP_LOC.critical) {
+      return Number.isFinite(hotspotRank) && hotspotRank <= OWNERSHIP_CRITICAL_HOTSPOT_RANK ? 'critical' : 'high';
+    }
     if (loc >= OWNERSHIP_LOC.high) return 'high';
     return 'medium';
   }
@@ -519,22 +637,55 @@ export function ownershipSeverity(topOwnerShare, loc) {
  * Ownership risks: one per file with bus factor 1 (one author owns at least
  * half its lines, from blame). Score = loc x top owner share (siloed lines).
  * Files without history or blame (bus_factor / top_owner_share NULL) and
- * empty files produce nothing. None when single-owner risks are not counted
- * for the repo (ctx.ownershipRisks === false, OVHS-006).
+ * empty files produce nothing. Only source files qualify (KRISK-001, FR-220):
+ * files that can have a test (metric_file.has_test not NULL) and are not test
+ * files, so docs, config, data fixtures and tests produce nothing. None when
+ * single-owner risks are not counted for the repo (ctx.ownershipRisks ===
+ * false, OVHS-006). Severity uses the file's ctx.hotspots rank (KRISK-003).
+ *
+ * Owners are human identities (AUTHID-007, epic 46 FR-225 / FR-227): the
+ * detail names the top owner identity's metric_author.display_name (else its
+ * raw_author name). A source file with bus factor 0 (blamed, but no line last
+ * written by a human) raises "No human owner for <path>" instead, with the
+ * single-owner severity rules at a full (siloed) share; score = loc.
  */
-function ownershipRisks({ db, files, ownershipRisks: counted }) {
+function ownershipRisks({ db, files, hotspots = [], ownershipRisks: counted }) {
   if (counted === false) return [];
   const candidates = files.filter(
-    (f) => f.churnCommits !== null && f.busFactor === 1 && f.topOwnerShare !== null && f.loc > 0,
+    (f) =>
+      isSourceFile(f) &&
+      !f.isTest &&
+      f.churnCommits !== null &&
+      f.loc > 0 &&
+      (f.busFactor === 0 || (f.busFactor === 1 && f.topOwnerShare !== null)),
   );
   if (candidates.length === 0) return [];
-  const nameOf = db.prepare('SELECT name FROM raw_author WHERE id = ?');
+  const nameOf = db.prepare(
+    `SELECT COALESCE(m.display_name, a.name) AS name
+       FROM raw_author a LEFT JOIN metric_author m ON m.author_id = a.id
+      WHERE a.id = ?`,
+  );
+  const rankOf = new Map(hotspots.map((h) => [h.path, h.rank]));
   return candidates.map((f) => {
+    const rank = rankOf.get(f.path) ?? null;
+    if (f.busFactor === 0) {
+      return {
+        category: 'ownership',
+        severity: ownershipSeverity(1, f.loc, rank),
+        score: f.loc,
+        title: `No human owner for ${f.path}`,
+        detail:
+          `No current line was last written by a human: bots or agents wrote all of them (bus factor 0); ` +
+          `${plural(f.loc, 'line')} of code.`,
+        targetKind: 'file',
+        targetRef: f.path,
+      };
+    }
     const owner = (f.topOwnerId === null ? null : nameOf.get(f.topOwnerId)?.name) || 'One author';
     const pct = Math.round(f.topOwnerShare * 100);
     return {
       category: 'ownership',
-      severity: ownershipSeverity(f.topOwnerShare, f.loc),
+      severity: ownershipSeverity(f.topOwnerShare, f.loc, rank),
       score: f.loc * f.topOwnerShare,
       title: `Single owner for ${f.path}`,
       detail:
@@ -609,6 +760,9 @@ function cycleRisks({ db, commitSha }) {
 /** Most hidden-coupling risks offered per commit (the strongest pairs). */
 export const HIDDEN_COUPLING_LIMIT = 5;
 
+/** Fewest shared commits for a hidden-coupling pair to be a risk (STRAC-006). */
+export const HIDDEN_COUPLING_MIN_CO_COMMITS = 5;
+
 /** Confidence from which a hidden-coupling pair's risk is medium rather than low. */
 export const HIDDEN_COUPLING_MEDIUM_CONFIDENCE = 0.75;
 
@@ -620,20 +774,13 @@ export function hiddenCouplingSeverity({ confidence }) {
 /**
  * Hidden-coupling risks (category 'structure'): the HIDDEN_COUPLING_LIMIT
  * strongest metric_cochange pairs with has_import_edge = 0 (files that change
- * together but neither imports the other), strongest = highest confidence,
- * then most co-commits, then path. Score = confidence x co-commits. Targets
- * the pair's first file (path_a).
+ * together but neither imports the other) between two source files, with at
+ * least HIDDEN_COUPLING_MIN_CO_COMMITS shared commits; strongest = highest
+ * confidence, then most co-commits, then path. Score = confidence x
+ * co-commits. Targets the pair's first file (path_a).
  */
 function hiddenCouplingRisks({ db, commitSha }) {
-  const pairs = db
-    .prepare(
-      `SELECT path_a, path_b, co_commits, support, confidence
-         FROM metric_cochange
-        WHERE commit_sha = ? AND has_import_edge = 0
-        ORDER BY confidence DESC, co_commits DESC, path_a, path_b
-        LIMIT ?`,
-    )
-    .all(commitSha, HIDDEN_COUPLING_LIMIT);
+  const pairs = hiddenCouplingPairs(db, commitSha, HIDDEN_COUPLING_MIN_CO_COMMITS).slice(0, HIDDEN_COUPLING_LIMIT);
   return pairs.map((p) => ({
     category: 'structure',
     severity: hiddenCouplingSeverity({ confidence: p.confidence, coCommits: p.co_commits }),
@@ -714,8 +861,9 @@ function duplicationRisks({ db, commitSha }) {
        FROM metric_duplication_evidence WHERE commit_sha = ? AND cluster_id = ? AND algorithm_version = ?`,
   );
   const hasContent = db.prepare('SELECT 1 FROM raw_blob_content WHERE blob_sha = ?').pluck();
+  // DUPHL-004: the report's plain-language wording, never the raw reason code.
   const incomplete = analysis.status !== 'complete'
-    ? ` Duplicate discovery was incomplete for this analysis${analysis.reason ? ` (${analysis.reason})` : ''}, so other copies may be missing.`
+    ? ` Duplicate discovery was incomplete for this analysis, so other copies may be missing. ${duplicationIncompleteText(analysis)}`
     : '';
   const out = [];
   for (const c of clusters) {
@@ -756,14 +904,14 @@ function duplicationRisks({ db, commitSha }) {
 /** Hotspot ranks considered for untested-hotspot risks (the top of report_hotspot). */
 export const UNTESTED_HOTSPOT_TOP = 10;
 
-/** Rank up to which an untested hotspot's risk is high (medium below). */
-export const UNTESTED_HOTSPOT_HIGH_RANK = 3;
+/** Rank up to which an untested hotspot's risk is critical (high below; KRISK-003, FR-222). */
+export const UNTESTED_HOTSPOT_CRITICAL_RANK = 3;
 
 /**
  * Untested-hotspot risks (category 'quality'): one per report_hotspot file in
  * the top UNTESTED_HOTSPOT_TOP ranks whose metric_file.has_test = 0 (no test
- * maps to it by name or import). High in the top UNTESTED_HOTSPOT_HIGH_RANK,
- * else medium. Score = hotspot score.
+ * maps to it by name or import). Critical in the top
+ * UNTESTED_HOTSPOT_CRITICAL_RANK, else high. Score = hotspot score.
  */
 function untestedHotspotRisks({ files, hotspots = [] }) {
   if (hotspots.length === 0) return [];
@@ -774,7 +922,7 @@ function untestedHotspotRisks({ files, hotspots = [] }) {
     if (hasTest.get(h.path) !== 0) continue;
     out.push({
       category: 'quality',
-      severity: h.rank <= UNTESTED_HOTSPOT_HIGH_RANK ? 'high' : 'medium',
+      severity: h.rank <= UNTESTED_HOTSPOT_CRITICAL_RANK ? 'critical' : 'high',
       score: h.score,
       title: `Untested hotspot: ${h.path}`,
       detail:
@@ -872,7 +1020,7 @@ function dependencyAdvisoryRisks({ db, commitSha }) {
  */
 function dependencyDeprecatedRisks({ db, commitSha }) {
   return dependencyRows(db, commitSha)
-    .filter((d) => d.checkStatus === 'checked' && d.isDirect && d.isDeprecated === true)
+    .filter((d) => d.checkStatus === 'checked' && d.registryStatus === 'checked' && d.isDirect && d.isDeprecated === true)
     .map((d) => ({
       category: 'dependency',
       severity: d.isDev ? 'low' : 'medium',
@@ -892,7 +1040,7 @@ function dependencyDeprecatedRisks({ db, commitSha }) {
  */
 function dependencyLicenseRisks({ db, commitSha }) {
   return dependencyRows(db, commitSha)
-    .filter((d) => d.checkStatus === 'checked' && d.licenseFlag in LICENSE_RISK_SCORE)
+    .filter((d) => d.checkStatus === 'checked' && d.registryStatus === 'checked' && d.licenseFlag in LICENSE_RISK_SCORE)
     .map((d) => ({ d, score: LICENSE_RISK_SCORE[d.licenseFlag] + (d.isDirect ? 0.5 : 0) }))
     .sort((a, b) => b.score - a.score || byText(packageRef(a.d), packageRef(b.d)))
     .slice(0, LICENSE_RISK_LIMIT)

@@ -11,6 +11,8 @@ import {
 } from '../../../../src/worker/transform/cochange.js';
 import { transformStage, runTransform } from '../../../../src/worker/stages/transform.js';
 import { runPipeline } from '../../../../src/worker/stageRunner.js';
+import { loadReportingStage } from '../../../../src/worker/stages/loadReporting.js';
+import { getCochangePartners } from '../../../../src/main/queries/moduleQueries.js';
 import { makeTempDb, seedCommit, fakeBlobSha, COMMIT_A } from '../../main/queries/seedInsightDb.js';
 
 /** Synthetic commit: sha plus modified paths (change type M unless given). */
@@ -27,8 +29,7 @@ const pairOf = (rows, a, b) => rows.find((r) => r.pathA === a && r.pathB === b);
 describe('computeCochange', () => {
   it('documents a large-commit limit and minimum thresholds as constants', () => {
     expect(MAX_FILES_PER_COMMIT).toBe(50);
-    expect(Number.isInteger(MIN_CO_COMMITS)).toBe(true);
-    expect(MIN_CO_COMMITS).toBeGreaterThanOrEqual(2);
+    expect(MIN_CO_COMMITS).toBe(3);
     expect(MIN_CONFIDENCE).toBeGreaterThan(0);
     expect(MIN_CONFIDENCE).toBeLessThan(1);
   });
@@ -146,6 +147,50 @@ describe('computeCochange', () => {
     expect(rows.map((r) => [r.pathA, r.pathB, r.coCommits])).toEqual([['a.js', 'new.js', 2]]);
   });
 
+  it('pairs only source and test files (STRAC-006, FR-238)', () => {
+    const head = ['a.ts', 'b.ts', 'a.test.ts', 'package.json', 'package-lock.json', 'README.md', '__snapshots__/a.test.ts.snap'];
+    const rows = computeCochange({
+      headPaths: head,
+      commitsNewestFirst: [commit('2', head), commit('1', head)],
+      ...NO_THRESHOLDS,
+    });
+    expect(rows.map((r) => [r.pathA, r.pathB])).toEqual([
+      ['a.test.ts', 'a.ts'],
+      ['a.test.ts', 'b.ts'],
+      ['a.ts', 'b.ts'],
+    ]);
+  });
+
+  it('counts a commit in the window only when it has at least one source or test file', () => {
+    const rows = computeCochange({
+      headPaths: ['a.ts', 'b.ts', 'package.json', 'package-lock.json', 'README.md'],
+      commitsNewestFirst: [
+        commit('6', ['a.ts', 'b.ts']),
+        commit('5', ['package.json', 'package-lock.json']), // no code: not in the window
+        commit('4', ['a.ts', 'b.ts', 'package.json']), // code and a manifest: counts
+        commit('3', ['README.md']), // no code: not in the window
+        commit('2', ['a.ts', 'README.md']), // counts
+        commit('1', ['a.ts', 'b.ts']),
+      ],
+      ...NO_THRESHOLDS,
+    });
+    expect(rows).toHaveLength(1);
+    const ab = pairOf(rows, 'a.ts', 'b.ts');
+    expect(ab.coCommits).toBe(3);
+    expect(ab.support).toBeCloseTo(3 / 4, 10);
+    expect(ab.confidence).toBeCloseTo(3 / 3, 10);
+  });
+
+  it('takes the role from roleOf when given (a generated file is not paired)', () => {
+    const rows = computeCochange({
+      headPaths: ['a.ts', 'b.ts', 'gen.ts'],
+      commitsNewestFirst: [commit('1', ['a.ts', 'b.ts', 'gen.ts'])],
+      roleOf: (p) => (p === 'gen.ts' ? 'generated' : 'source'),
+      ...NO_THRESHOLDS,
+    });
+    expect(rows.map((r) => [r.pathA, r.pathB])).toEqual([['a.ts', 'b.ts']]);
+  });
+
   it('produces zero rows for an empty history', () => {
     expect(computeCochange({ headPaths: ['a.js'], commitsNewestFirst: [] })).toEqual([]);
     expect(computeCochange({ headPaths: [], commitsNewestFirst: [commit('1', ['a.js', 'b.js'])], ...NO_THRESHOLDS })).toEqual([]);
@@ -203,8 +248,9 @@ describe('transform stage · metric_cochange', () => {
     seedHistory(db, [
       { sha: H(1), at: 1000, files: ['src/a.js', 'src/b.js', 'src/c.js'], type: 'A' },
       { sha: H(2), at: 2000, files: ['src/a.js', 'src/c.js'] },
-      { sha: H(3), at: 3000, files: ['src/a.js', 'src/c.js'] },
-      { sha: H(4), at: 4000, files: ['src/a.js', 'src/b.js'] },
+      { sha: H(3), at: 3000, files: ['src/a.js', 'src/b.js'] },
+      { sha: H(4), at: 4000, files: ['src/a.js', 'src/c.js'] },
+      { sha: H(5), at: 4500, files: ['src/a.js', 'src/b.js'] },
       { sha: COMMIT_A, at: 5000, files: ['src/a.js', 'src/b.js'] },
     ]);
 
@@ -212,10 +258,10 @@ describe('transform stage · metric_cochange', () => {
     seedTypical();
     expect(run().status).toBe('done');
     expect(rows()).toEqual([
-      // a+b: 3 of 5 commits; a touched 5, b touched 3 → confidence 1. a imports b.
-      { commit_sha: COMMIT_A, path_a: 'src/a.js', path_b: 'src/b.js', co_commits: 3, support: 3 / 5, confidence: 1, has_import_edge: 1 },
-      // a+c: 3 of 5; c touched 3 → confidence 1. No import: hidden coupling.
-      { commit_sha: COMMIT_A, path_a: 'src/a.js', path_b: 'src/c.js', co_commits: 3, support: 3 / 5, confidence: 1, has_import_edge: 0 },
+      // a+b: 4 of 6 commits; a touched 6, b touched 4 → confidence 1. a imports b.
+      { commit_sha: COMMIT_A, path_a: 'src/a.js', path_b: 'src/b.js', co_commits: 4, support: 4 / 6, confidence: 1, has_import_edge: 1 },
+      // a+c: 3 of 6; c touched 3 → confidence 1. No import: hidden coupling.
+      { commit_sha: COMMIT_A, path_a: 'src/a.js', path_b: 'src/c.js', co_commits: 3, support: 3 / 6, confidence: 1, has_import_edge: 0 },
       // b+c together once only: below MIN_CO_COMMITS, not stored.
     ]);
   });
@@ -224,8 +270,8 @@ describe('transform stage · metric_cochange', () => {
     seedTypical();
     db.prepare('UPDATE raw_snapshot SET history_since = 2500 WHERE commit_sha = ?').run(COMMIT_A);
     run();
-    // Window holds H3, H4, HEAD: a+b 2/3, a+c 1/3 (dropped).
-    expect(rows().map((r) => [r.path_a, r.path_b, r.co_commits, r.support])).toEqual([['src/a.js', 'src/b.js', 2, 2 / 3]]);
+    // Window holds H3, H4, H5, HEAD: a+b 3/4, a+c 1/4 (dropped).
+    expect(rows().map((r) => [r.path_a, r.path_b, r.co_commits, r.support])).toEqual([['src/a.js', 'src/b.js', 3, 3 / 4]]);
   });
 
   it('is idempotent across re-runs', () => {
@@ -250,5 +296,93 @@ describe('transform stage · metric_cochange', () => {
     expect(rows()).toEqual([]);
     expect(run().status).toBe('done');
     expect(rows()).toEqual([]);
+  });
+});
+
+// --- STRAC-006: manifest noise and the hidden-coupling risk end to end ------
+
+describe('transform + load_reporting · code-only co-change (STRAC-006)', () => {
+  let t;
+  let db;
+  beforeEach(() => {
+    t = makeTempDb();
+    db = t.db;
+  });
+  afterEach(() => t.cleanup());
+
+  const run = () =>
+    runPipeline({
+      db,
+      stages: [{ id: 'extract_history', label: 'Extract history', run: () => 0 }, transformStage, loadReportingStage],
+      post: () => {},
+      startRun: { repoPath: t.repoPath, repoId: 'r'.repeat(32), headSha: COMMIT_A, branch: 'main' },
+    });
+  const pairs = () =>
+    db
+      .prepare('SELECT path_a, path_b, co_commits, has_import_edge FROM metric_cochange WHERE commit_sha = ? ORDER BY path_a, path_b')
+      .all(COMMIT_A);
+  const hiddenRisks = () =>
+    db
+      .prepare(
+        "SELECT title, target_ref FROM report_risk WHERE commit_sha = ? AND category = 'structure' AND title LIKE 'Hidden coupling%' ORDER BY rank",
+      )
+      .all(COMMIT_A);
+  const hiddenPairsDetail = () =>
+    JSON.parse(db.prepare("SELECT detail FROM report_subscore WHERE commit_sha = ? AND score_key = 'structure'").get(COMMIT_A).detail)
+      .hidden_coupling_pairs;
+
+  /** `groups`: [{files, times}] oldest first; the newest commit is COMMIT_A. */
+  function seedGroups(groups) {
+    const lists = [];
+    for (const g of groups) for (let i = 0; i < g.times; i++) lists.push(g.files);
+    seedHistory(
+      db,
+      lists.map((files, i) => ({
+        sha: i === lists.length - 1 ? COMMIT_A : String(i + 1).padStart(40, 'c'),
+        at: 1000 + i,
+        files,
+      })),
+    );
+  }
+
+  it('stores only the a.ts/b.ts pair, not the package.json/package-lock.json pair, and it is the hidden-coupling risk', () => {
+    seedCommit(db, {
+      commitSha: COMMIT_A,
+      files: [
+        { path: 'a.ts', content: 'export const a = 1;\n' },
+        { path: 'b.ts', content: 'export const b = 1;\n' },
+        { path: 'package.json', content: '{}\n' },
+        { path: 'package-lock.json', content: '{}\n' },
+      ],
+      runStatus: null,
+    });
+    seedGroups([
+      { files: ['package.json', 'package-lock.json'], times: 20 },
+      { files: ['a.ts', 'b.ts'], times: 6 },
+    ]);
+    expect(run().status).toBe('done');
+    expect(pairs()).toEqual([{ path_a: 'a.ts', path_b: 'b.ts', co_commits: 6, has_import_edge: 0 }]);
+    const risks = hiddenRisks();
+    expect(risks).toHaveLength(1);
+    expect(risks[0].title).toContain('a.ts');
+    expect(risks[0].title).toContain('b.ts');
+    expect(hiddenPairsDetail()).toBe(1);
+  });
+
+  it('stores a source/test pair (Changes Together With) but does not call it hidden coupling', () => {
+    seedCommit(db, {
+      commitSha: COMMIT_A,
+      files: [
+        { path: 'src/a.ts', content: 'export const a = 1;\n' },
+        { path: 'src/a.test.ts', content: 'export const t = 1;\n' },
+      ],
+      runStatus: null,
+    });
+    seedGroups([{ files: ['src/a.ts', 'src/a.test.ts'], times: 8 }]);
+    expect(run().status).toBe('done');
+    expect(pairs()).toEqual([{ path_a: 'src/a.test.ts', path_b: 'src/a.ts', co_commits: 8, has_import_edge: 0 }]);
+    expect(getCochangePartners(db, COMMIT_A, 'src/a.ts').partners.map((p) => p.path)).toEqual(['src/a.test.ts']);
+    expect(hiddenRisks()).toEqual([]);
+    expect(hiddenPairsDetail()).toBe(0);
   });
 });

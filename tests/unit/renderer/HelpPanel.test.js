@@ -201,9 +201,11 @@ describe('Help panel (HELP-006)', () => {
       expect(ids).toEqual(metricsForScreen('hotspots').map((m) => m.id));
       expect(wrapper.find('[data-help-metric="churn"]').text()).toContain(metricsForScreen('hotspots').find((m) => m.id === 'churn').name);
 
-      store.go('settings');
+      // A screen with no glossary metrics (Settings has had some since epic 36).
+      expect(metricsForScreen('ask')).toEqual([]);
+      store.go('ask');
       await nextTick();
-      expect(wrapper.find('[data-help-title]').text()).toBe('Settings');
+      expect(wrapper.find('[data-help-title]').text()).toBe('Ask the Codebase');
       expect(wrapper.findAll('[data-help-metric]')).toHaveLength(0);
       expect(wrapper.find('[data-help-no-metrics]').exists()).toBe(true);
     });

@@ -368,13 +368,15 @@ CREATE INDEX ix_raw_state_transition_blob ON raw_state_transition(blob_sha);
 -- case on the field (fall-through labels included; default / `_` skipped),
 -- or an arm of a Java / C# switch expression on the field that is assigned
 -- back to it. Java getStatus() / setStatus(x) count as the field `status`.
--- Assignments with no guard on the same field are not recorded. TS, JS,
+-- Assignments with no guard on the same field are not recorded. member_access
+-- tells a field write from a bare (often local) name. TS, JS,
 -- TSX, Python, Java and C#. Rules in src/worker/parse/statusAssignments/.
 CREATE TABLE raw_status_assignment (
     id              INTEGER PRIMARY KEY,
     blob_sha        TEXT NOT NULL REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,
     enum_name       TEXT,                   -- qualifier of the assigned member (`OrderStatus`); NULL = string literal values
     field_name      TEXT NOT NULL,          -- field or property as written (`status`, `Status`)
+    member_access   INTEGER NOT NULL DEFAULT 0,  -- 1 = target has a receiver (`this.status`, `self.state`, `o.status`) or is a Java setter call; 0 = a bare name (QFP-005)
     guard_values    TEXT NOT NULL,          -- JSON array of the guard's member names / strings, in source order
     assigned_value  TEXT NOT NULL,          -- member name (`PAID`) or string value
     function_name   TEXT,                   -- enclosing function / method; NULL = top level or anonymous
@@ -780,9 +782,9 @@ CREATE TABLE metric_file (
     module_path     TEXT NOT NULL,          -- folder-level module the file belongs to: its parent folder, '.' at the root
     language        TEXT,
     loc             INTEGER NOT NULL,       -- non-blank, non-comment lines
-    function_count  INTEGER NOT NULL,
-    complexity_sum  INTEGER NOT NULL,       -- sum of cyclomatic over the file's functions
-    complexity_max  INTEGER NOT NULL,       -- 0 when the file has no functions
+    function_count  INTEGER NOT NULL,       -- functions with no function or method ancestor (raw_symbol.parent_id walked through any symbol); nested functions are not counted (SCORE-001)
+    complexity_sum  INTEGER NOT NULL,       -- sum of cyclomatic over the same non-nested functions; a nested function's decisions are already in its ancestor's cyclomatic
+    complexity_max  INTEGER NOT NULL,       -- max cyclomatic over every function, nested ones included; 0 when the file has no functions
     churn_commits   INTEGER,                -- commits touching the file in the history window; NULL = not analysed yet
     churn_lines     INTEGER,                -- lines added + deleted in the window; NULL = not analysed yet
     first_commit_at INTEGER,
@@ -790,7 +792,7 @@ CREATE TABLE metric_file (
     author_count    INTEGER,                -- human identities owning blamed lines (metric_author kind human); NULL = not analysed yet
     bus_factor      INTEGER,                -- fewest human identities owning >= 50% of human-owned lines; 0 = no human owner; NULL = not analysed yet
     top_owner_id    INTEGER REFERENCES raw_author(id), -- identity id (metric_author.identity_id) of the human owning most lines; NULL = no human owner
-    top_owner_share REAL,                   -- 0..1
+    top_owner_share REAL,                   -- 0..1 of the human-owned lines; NULL = no human owner
     todo_count      INTEGER,                -- raw_todo rows of the blob; NULL = not analysed (unparsed, generated or vendored)
     is_test         INTEGER NOT NULL,       -- from path conventions (test folders, *.test.*, *_test.*, ...)
     has_test        INTEGER,                -- a test maps to it by name or imports it (rules: src/worker/transform/testMapping.js); NULL = not analysed (test, non-code, generated or vendored file)
@@ -812,7 +814,7 @@ CREATE TABLE metric_ownership (
     author_id       INTEGER NOT NULL REFERENCES raw_author(id), -- identity id (metric_author.identity_id), human, bot or agent
     lines_owned     INTEGER NOT NULL,
     commit_count    INTEGER NOT NULL,
-    share           REAL NOT NULL,          -- 0..1 of the file's lines
+    share           REAL NOT NULL,          -- 0..1: human identity over the file's human-owned lines; bot / agent over all blamed lines
     PRIMARY KEY (commit_sha, path, author_id)
 );
 
@@ -879,7 +881,7 @@ CREATE TABLE metric_module (
     fan_in          INTEGER NOT NULL,       -- modules depending on this one
     fan_out         INTEGER NOT NULL,       -- modules this one depends on
     instability     REAL,                   -- fan_out / (fan_in + fan_out); NULL when both are 0
-    bus_factor      INTEGER NOT NULL,       -- over blamed lines summed per author; 0 = no ownership data
+    bus_factor      INTEGER NOT NULL,       -- over human-owned blamed lines summed per identity; 0 = no ownership data or no human owner
     cycle_id        INTEGER,                -- strongly connected component id; NULL = not in a cycle
     PRIMARY KEY (commit_sha, module_path)
 );
@@ -909,6 +911,9 @@ CREATE TABLE metric_cycle (
 );
 
 -- Files that change together. path_a < path_b so each pair is stored once.
+-- Code files only (STRAC-006): both ends are fileRole 'source' or 'test';
+-- manifests, lockfiles, snapshots, docs, config and data are not paired.
+-- Hidden coupling is a pair of two 'source' files with has_import_edge = 0.
 CREATE TABLE metric_cochange (
     commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
     path_a          TEXT NOT NULL,
@@ -1315,6 +1320,14 @@ CREATE TABLE metric_call_file (
 -- enum's members (raw_symbol enum / class of that name, members read from its
 -- declaration), else from SQL CHECK / enum values for the field or enum
 -- (the commit's SQL files), else from the values the assignments use.
+-- A machine whose states come only from the values the assignments use
+-- (state_source = 'observed') is written only when the assigned target is a
+-- member access (raw_status_assignment.member_access = 1 on any of its rows)
+-- or the field name matches STATUS_NAME_PATTERN (status, state, phase, stage,
+-- step, mode or lifecycle as the whole name or a camel-case / snake-case
+-- part), it has at least MIN_INFERRED_STATES (3) distinct states, and every
+-- state is longer than one character (QFP-005, epic 51 FR-253). Enum- and
+-- SQL-backed machines skip that rule.
 -- Generated and vendored files are left out. Rules in
 -- src/worker/transform/stateMachines.js.
 CREATE TABLE metric_state_machine (
@@ -1595,7 +1608,8 @@ CREATE TABLE metric_dependency (
     version         TEXT NOT NULL,
     is_direct       INTEGER NOT NULL,
     is_dev          INTEGER NOT NULL,
-    check_status    TEXT NOT NULL,          -- checked | not_checked (offline or lookups disabled)
+    check_status    TEXT NOT NULL,          -- checked | not_checked: the advisory (OSV) answer only (offline or lookups disabled)
+    registry_status TEXT NOT NULL DEFAULT 'not_checked',  -- checked | not_checked: lookups on and fresh raw_package + raw_package_version (used version) rows; not_checked = latest_version to license_flag are NULL
     latest_version  TEXT,
     is_outdated     INTEGER,
     major_behind    INTEGER,
@@ -1642,13 +1656,13 @@ CREATE TABLE report_snapshot (
     file_count      INTEGER NOT NULL,
     loc             INTEGER NOT NULL,
     commit_count    INTEGER NOT NULL,
-    author_count    INTEGER NOT NULL,
-    active_author_count INTEGER NOT NULL,   -- authors with commits in the last 90 days
+    author_count    INTEGER NOT NULL,       -- distinct human identities of reachable commits (raw_commit.author_id joined to metric_author; bots and agents left out)
+    active_author_count INTEGER NOT NULL,   -- human identities with commits in the last 90 days
     languages       TEXT NOT NULL,          -- JSON: {"typescript": 41200, ...} loc per language
     test_file_count INTEGER NOT NULL,       -- Coverage measure (not line coverage): metric_file rows with is_test = 1
     source_file_count INTEGER NOT NULL,     -- metric_file rows with has_test NOT NULL (files that can have a test)
     untested_file_count INTEGER NOT NULL,   -- metric_file rows with has_test = 0
-    ownership_risks INTEGER NOT NULL DEFAULT 1  -- single-owner (bus factor 1) files: 1 = counted as risks, 0 = not counted (per-repo setting; 'auto' = 0 with at most one author)
+    ownership_risks INTEGER NOT NULL DEFAULT 1  -- single-owner (bus factor 1) and no-human-owner (bus factor 0) source files: 1 = counted as risks, 0 = not counted (per-repo setting; 'auto' = 0 with at most one human identity)
 );
 
 -- The health score's sub-scores. Keys are not fixed yet (Architecture §6).

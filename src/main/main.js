@@ -37,6 +37,9 @@ import { openEntryPointsStore } from './settings/entryPointsStore.js';
 import { createEntryPointsHandlers, readAppliedUserEntryPoints } from './settings/entryPointsIpc.js';
 import { openSecuritySuppressionsStore } from './settings/securitySuppressionsStore.js';
 import { createSecuritySuppressionsHandlers } from './settings/securitySuppressionsIpc.js';
+import { openAuthorAliasesStore } from './settings/authorAliasesStore.js';
+import { createAuthorAliasesHandlers } from './settings/authorAliasesIpc.js';
+import { getAuthorIdentities } from './queries/authorIdentityQueries.js';
 import { openHelpPanelStore } from './settings/helpPanelStore.js';
 import { openReportSettingsStore } from './report/reportSettingsStore.js';
 import { createReportHandlers } from './report/reportIpc.js';
@@ -154,6 +157,8 @@ let entryPointsHandlers = null;
 /** Per-repo security suppression rules (rule id, optional path glob) and their LIST / ADD / REMOVE handlers (epic 29 FR-177, SECF-008). */
 let securitySuppressions = null;
 let securitySuppressionsHandlers = null;
+let authorAliases = null;
+let authorAliasesHandlers = null;
 let helpPanel = null;
 let promptsHandlers = null;
 /** Per-repo Share Report settings (sections, includeNames) and the report:* handlers (epic 22 SHARE-001). */
@@ -586,7 +591,11 @@ ipcMain.handle(IPC.TOP_HOTSPOTS, (_e, options) =>
 
 const headSha = () => opener?.current()?.headSha ?? null;
 
-ipcMain.handle(IPC.MODULE_GRAPH, () => query((db, repo) => getModuleGraph(db, repo.headSha)) ?? emptyModuleGraph(headSha()));
+// options.includeTestOnly (default false) adds the test-only edges (epic 48 FR-237).
+ipcMain.handle(IPC.MODULE_GRAPH, (_e, options) => {
+  const includeTestOnly = options?.includeTestOnly === true;
+  return query((db, repo) => getModuleGraph(db, repo.headSha, { includeTestOnly })) ?? emptyModuleGraph(headSha());
+});
 
 ipcMain.handle(IPC.MODULE_DETAIL, (_e, modulePath) => {
   requireString(modulePath, 'module path');
@@ -1005,6 +1014,17 @@ ipcMain.handle(IPC.SETTINGS_SECURITY_SUPPRESSIONS_LIST, () => securitySuppressio
 ipcMain.handle(IPC.SETTINGS_SECURITY_SUPPRESSIONS_ADD, (_e, rule) => securitySuppressionsHandlers.add(rule));
 
 ipcMain.handle(IPC.SETTINGS_SECURITY_SUPPRESSIONS_REMOVE, (_e, rule) => securitySuppressionsHandlers.remove(rule));
+
+// --- Settings: the open repo's author aliases (epic 46 FR-228, AUTHID-009) -----
+// Merges, splits and kind overrides by (name, email), keyed by repoId. SET only
+// saves (never rebuilds); the list is read at each run start and sent to the
+// worker, where Transform applies it. IDENTITIES is the Contributors section data.
+
+ipcMain.handle(IPC.SETTINGS_AUTHOR_ALIASES_GET, () => authorAliasesHandlers.get());
+
+ipcMain.handle(IPC.SETTINGS_AUTHOR_ALIASES_SET, (_e, aliases) => authorAliasesHandlers.set(aliases));
+
+ipcMain.handle(IPC.SETTINGS_AUTHOR_IDENTITIES, () => authorAliasesHandlers.identities());
 
 // --- Settings: the help panel's open state and width (epic 21 FR-144, HELP-006) --
 // App-wide, persisted with electron-store; closed at 340 px by default. SET
@@ -1608,6 +1628,12 @@ app.whenReady().then(async () => {
     currentRepo: () => opener?.current() ?? null,
   });
   ownershipRisks = await openOwnershipRisksStore();
+  authorAliases = await openAuthorAliasesStore();
+  authorAliasesHandlers = createAuthorAliasesHandlers({
+    authorAliases,
+    currentRepo: () => opener?.current() ?? null,
+    readIdentities: () => query((db) => getAuthorIdentities(db)),
+  });
   toolAccess = await openToolAccessStore();
   toolAccessHandlers = createToolAccessHandlers({
     toolAccess,
@@ -1698,6 +1724,8 @@ app.whenReady().then(async () => {
         userEntryPoints: entryPoints.get(msg.repoId),
         // The repo's security suppression rules (SECF-008); Transform applies them, no rebuild.
         securitySuppressions: securitySuppressions.get(msg.repoId),
+        // The repo's author aliases (AUTHID-009); resolved to author ids for Transform, no rebuild.
+        authorAliases: authorAliases.get(msg.repoId),
         // The repo's pipeline stage switches (epic 32 FR-189, PIPE-003), read
         // at run start. Every run goes through here: first analysis, refresh,
         // ⌘R re-analyse and the head-change monitor's automatic re-analysis.
@@ -1730,6 +1758,7 @@ app.whenReady().then(async () => {
       egressAllowlist,
       securitySuppressions,
       reportSettings,
+      authorAliases,
     },
     isRunning: (repoId) => workerManager.isRunning(repoId),
     session: { repoId: () => session.repoId, close: closeSessionDb },

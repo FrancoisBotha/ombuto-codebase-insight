@@ -20,7 +20,7 @@ function memoryStore() {
 }
 
 async function makeRepo() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'insight-open-'));
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'insight-open-')));
   const git = simpleGit(dir);
   await git.init(['--initial-branch=main']);
   await git.addConfig('user.email', 'test@example.com');

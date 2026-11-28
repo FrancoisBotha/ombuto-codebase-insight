@@ -92,6 +92,9 @@ const IPC = {
   SETTINGS_SECURITY_SUPPRESSIONS_LIST: 'settings:security-suppressions:list',
   SETTINGS_SECURITY_SUPPRESSIONS_ADD: 'settings:security-suppressions:add',
   SETTINGS_SECURITY_SUPPRESSIONS_REMOVE: 'settings:security-suppressions:remove',
+  SETTINGS_AUTHOR_ALIASES_GET: 'settings:author-aliases:get',
+  SETTINGS_AUTHOR_ALIASES_SET: 'settings:author-aliases:set',
+  SETTINGS_AUTHOR_IDENTITIES: 'settings:author-identities',
   SETTINGS_HELP_PANEL_GET: 'settings:help-panel:get',
   SETTINGS_HELP_PANEL_SET: 'settings:help-panel:set',
   SETTINGS_ONLINE_LOOKUPS_GET: 'settings:online-lookups:get',
@@ -353,12 +356,16 @@ const IPC = {
  * @typedef {{ path: string, fileCount: number, loc: number, fanIn: number, fanOut: number, instability: number|null,
  *             busFactor: number, cycleId: number|null }} ModuleStats
  * @typedef {{ commitSha: string|null, modules: ModuleStats[],
- *             edges: Array<{ from: string, to: string, importCount: number, inCycle: boolean }>,
+ *             edges: Array<{ from: string, to: string, importCount: number, inCycle: boolean, testOnly: boolean }>,
  *             cycles: Array<{ cycleId: number, moduleCount: number, edgeCount: number }>,
  *             unresolvedImports: { resolved: number|null, unresolved: number, total: number|null, share: number } | null }} ModuleGraph
+ *           edges leave out test-only edges unless ModuleGraphOptions.includeTestOnly (epic 48 FR-237)
+ * @typedef {{ includeTestOnly?: boolean }} ModuleGraphOptions  includeTestOnly default false
+ * @typedef {{ path: string, importCount: number, inCycle: boolean, cycleId: number|null, testOnly: boolean,
+ *             importPairs: Array<{ from: string, to: string, importCount: number }> }} ModuleNeighbour
+ *           importPairs: up to 10 (from file, to file) imports behind a test-only edge; [] for a production edge
  * @typedef {{ commitSha: string|null, path: string, module: ModuleStats|null,
- *             imports: Array<{ path: string, importCount: number, inCycle: boolean, cycleId: number|null }>,
- *             importedBy: Array<{ path: string, importCount: number, inCycle: boolean, cycleId: number|null }> }} ModuleDetail
+ *             imports: ModuleNeighbour[], importedBy: ModuleNeighbour[] }} ModuleDetail
  * @typedef {{ commitSha: string|null, path: string, modulePath: string|null, inCycle: boolean, cycleId: number|null,
  *             imports: Array<{ path: string, modulePath: string, importCount: number, inCycle: boolean }>,
  *             importers: Array<{ path: string, modulePath: string, importCount: number, inCycle: boolean }> }} FileDependencies
@@ -411,7 +418,7 @@ const IPC = {
  *   cochange: (path: string, options?: { limit?: number }) => Promise<Cochange>,
  * }} hotspots
  * @property {{
- *   moduleGraph: () => Promise<ModuleGraph>,
+ *   moduleGraph: (options?: ModuleGraphOptions) => Promise<ModuleGraph>,
  *   module: (modulePath: string) => Promise<ModuleDetail>,
  * }} architecture
  * @property {{
@@ -479,6 +486,9 @@ const IPC = {
  *   setExclusions: (patterns: string[]) => Promise<SetExclusionsResult>,
  *   ownershipRisks: () => Promise<'auto'|boolean|null>,
  *   setOwnershipRisks: (value: 'auto'|boolean) => Promise<{ ok: true, setting: 'auto'|boolean } | { ok: false, message: string }>,
+ *   authorAliases: () => Promise<{ aliases: object[] }|null>,
+ *   setAuthorAliases: (aliases: object[]) => Promise<{ ok: true, aliases: object[], pending: true } | { ok: false, message: string }>,
+ *   authorIdentities: () => Promise<{ aliases: object[], identities: object[], suggestions: object[] }|null>,
  *   toolScopes: () => Promise<{ metrics: true, raw: boolean, source: boolean, ai: boolean }>,
  *   setToolScopes: (patch: { raw?: boolean, source?: boolean, ai?: boolean }) => Promise<{ ok: true, scopes: object } | { ok: false, message: string }>,
  *   analysisStages: () => Promise<Record<string, boolean>|null>,
@@ -774,7 +784,7 @@ const api = {
       options === undefined ? ipcRenderer.invoke(IPC.COCHANGE, filePath) : ipcRenderer.invoke(IPC.COCHANGE, filePath, options),
   },
   architecture: {
-    moduleGraph: () => ipcRenderer.invoke(IPC.MODULE_GRAPH),
+    moduleGraph: (options) => (options === undefined ? ipcRenderer.invoke(IPC.MODULE_GRAPH) : ipcRenderer.invoke(IPC.MODULE_GRAPH, options)),
     module: (modulePath) => ipcRenderer.invoke(IPC.MODULE_DETAIL, modulePath),
   },
   history: {
@@ -899,6 +909,11 @@ const api = {
     securitySuppressions: () => ipcRenderer.invoke(IPC.SETTINGS_SECURITY_SUPPRESSIONS_LIST),
     addSecuritySuppression: (rule) => ipcRenderer.invoke(IPC.SETTINGS_SECURITY_SUPPRESSIONS_ADD, rule),
     removeSecuritySuppression: (rule) => ipcRenderer.invoke(IPC.SETTINGS_SECURITY_SUPPRESSIONS_REMOVE, rule),
+    // Author aliases for the open repo (epic 46 FR-228): merges, splits and kind overrides; applies from the next run.
+    authorAliases: () => ipcRenderer.invoke(IPC.SETTINGS_AUTHOR_ALIASES_GET),
+    setAuthorAliases: (aliases) => ipcRenderer.invoke(IPC.SETTINGS_AUTHOR_ALIASES_SET, aliases),
+    // The Contributors section data: identities, members, kinds, commit counts, merge rules and suggestions.
+    authorIdentities: () => ipcRenderer.invoke(IPC.SETTINGS_AUTHOR_IDENTITIES),
     // The help panel's open state and width (epic 21 FR-144), app-wide.
     helpPanel: () => ipcRenderer.invoke(IPC.SETTINGS_HELP_PANEL_GET),
     setHelpPanel: (patch) => ipcRenderer.invoke(IPC.SETTINGS_HELP_PANEL_SET, patch),

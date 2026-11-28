@@ -12,10 +12,14 @@
 //   - secret risks are rebuilt from the finding's rule and path (the stored
 //     risk text names the line and the masked preview);
 //   - contributor names are replaced with "Contributor A", "Contributor B", ...
-//     unless options.includeNames is true. The mapping is one per report:
-//     authors by commit count (most first), then name, so the same person
-//     has the same alias in every section. Names inside free text (risk
-//     details, hotspot reasons) are replaced too.
+//     unless options.includeNames is true. The mapping is one per report and
+//     one alias per identity (metric_author, AUTHID-008): human identities by
+//     commit count (most first), then name, so the same person has the same
+//     alias in every section, under any of their author records; bots and
+//     agents are "Bot A" / "Agent A" and take no contributor letter. Names
+//     inside free text (risk details, hotspot reasons) are replaced too.
+//   - contributors counts human identities; bots and agents are the
+//     separate `automation` count (model.contributors and the summary).
 //
 // Sections (REPORT_SECTION_KEYS order): summary, health, trend, hotspots,
 // risks, quality, antipatterns, deps, secrets, architecture, narrative. Each is
@@ -69,6 +73,7 @@ const SEVERITIES = Object.freeze(['critical', 'high', 'moderate', 'low']);
 const RULES_BY_ID = new Map(SECRET_RULES.map((r) => [r.id, r]));
 
 const byString = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 function section(key, available, reason, data = {}) {
   return { key, label: REPORT_SECTION_LABELS[key], available, reason: available ? null : reason, ...(available ? data : {}) };
@@ -81,22 +86,51 @@ const unavailable = (key, reason) => section(key, false, reason);
 const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
- * The report's contributor mapping. `name(n)` maps one author name; `text(s)`
- * replaces every known author name in free text (whole words, longest name
- * first). Identity functions when names are included.
+ * The report's contributor mapping, one alias per identity (AUTHID-008, epic
+ * 46 NFR-081). `name(n)` maps one author name; `text(s)` replaces every known
+ * author name in free text (whole words, longest name first). Identity
+ * functions when names are included.
+ *
+ * Identities come from metric_author (an author record without a row is its
+ * own human identity). Human identities are "Contributor A", "Contributor
+ * B", ... by commit count over all their records (most first), then display
+ * name; bot and agent identities are "Bot A", "Agent A", ... the same way, so
+ * they never take a contributor letter. Every name an identity goes by (its
+ * display name and each member record's name) maps to its alias; a name two
+ * identities share keeps the first identity's alias.
  */
 function contributorMapper(db, includeNames) {
   if (includeNames) return { name: (n) => n ?? null, text: (s) => s ?? null };
-  const rows = db
+  const records = db
     .prepare(
-      `SELECT a.name AS name, COUNT(c.sha) AS commits
-         FROM raw_author a LEFT JOIN raw_commit c ON c.author_id = a.id
-        GROUP BY a.name
-        ORDER BY commits DESC, a.name`,
+      `SELECT a.id, a.name, COALESCE(m.identity_id, a.id) AS identity_id, COALESCE(m.display_name, a.name) AS display_name,
+              COALESCE(m.kind, 'human') AS kind, (SELECT COUNT(*) FROM raw_commit c WHERE c.author_id = a.id) AS commits
+         FROM raw_author a LEFT JOIN metric_author m ON m.author_id = a.id
+        ORDER BY a.id`,
     )
-    .all()
-    .filter((r) => typeof r.name === 'string' && r.name.trim() !== '');
-  const alias = new Map(rows.map((r, i) => [r.name, contributorAlias(i)]));
+    .all();
+  const identities = new Map();
+  for (const r of records) {
+    const e = identities.get(r.identity_id) ?? { displayName: r.display_name, kind: r.kind, commits: 0, names: [] };
+    if (r.id === r.identity_id) {
+      e.displayName = r.display_name;
+      e.kind = r.kind;
+    }
+    e.commits += r.commits;
+    e.names.push(r.name);
+    identities.set(r.identity_id, e);
+  }
+  const ordered = [...identities.values()].sort((a, b) => b.commits - a.commits || byString(a.displayName, b.displayName));
+  const counters = { human: 0, bot: 0, agent: 0 };
+  const alias = new Map();
+  for (const e of ordered) {
+    const kind = e.kind === 'bot' || e.kind === 'agent' ? e.kind : 'human';
+    const letterAlias = contributorAlias(counters[kind]++);
+    const label = kind === 'human' ? letterAlias : letterAlias.replace(/^Contributor/, kind === 'bot' ? 'Bot' : 'Agent');
+    for (const n of [e.displayName, ...e.names]) {
+      if (typeof n === 'string' && n.trim() !== '' && !alias.has(n)) alias.set(n, label);
+    }
+  }
   const names = [...alias.keys()].sort((a, b) => b.length - a.length || byString(a, b));
   const pattern =
     names.length > 0 ? new RegExp(`(?<![\\p{L}\\p{N}_])(?:${names.map(escapeRegExp).join('|')})(?![\\p{L}\\p{N}_])`, 'gu') : null;
@@ -174,6 +208,8 @@ function summarySection(ctx) {
     languages: s.languages,
     contributors: s.contributors,
     activeContributors: s.activeContributors,
+    automation: s.automation ?? 0,
+    machineShare: s.machineShare ?? null,
     commits: s.commits,
     ageDays: s.ageDays,
     testedFiles: { sourceFiles, tested, untested, share: sourceFiles > 0 ? tested / sourceFiles : null, testFiles: s.coverage.testFiles },
@@ -186,6 +222,31 @@ function secretScanOff(ctx) {
   if (ctx.secretScan === false) return true;
   const scanned = ctx.overview.subscores.some((s) => s.key === 'secrets' && s.status === 'analysed');
   return !scanned && stageReason(ctx.db, ctx.commitSha, 'deps_secrets') === null;
+}
+
+/**
+ * DEPCK-004 (epic 47 FR-232): the Dependencies sub-score note, naming the
+ * package versions not checked against the registry (they get the advisory
+ * credit only, DEPCK-002); null when there are none.
+ */
+function registryNote(detail) {
+  const n = Number(detail?.registry_not_checked ?? 0);
+  if (!(n > 0)) return null;
+  const direct = Number(detail?.registry_not_checked_direct) || 0;
+  return `${plural(n, 'package')} not checked against the registry (${direct} direct)`;
+}
+
+/**
+ * DEPCK-004 (epic 47 FR-233): the outdated list order. Direct dependencies
+ * first, then runtime before dev, then most majors behind, then package name.
+ */
+function byOutdatedPriority(a, b) {
+  return (
+    Number(b.isDirect) - Number(a.isDirect) ||
+    Number(a.isDev) - Number(b.isDev) ||
+    (b.majorBehind ?? 0) - (a.majorBehind ?? 0) ||
+    byString(a.package.toLowerCase(), b.package.toLowerCase())
+  );
 }
 
 function healthSection(ctx) {
@@ -203,6 +264,10 @@ function healthSection(ctx) {
     if (s.status !== 'analysed') return { ...out, reason: 'No data for this signal in this analysis.' };
     // XLAP-027: the quality sub-score's parts, Anti-patterns in place of smells.
     if (s.key === 'quality') return { ...out, parts: qualityPartRows(s.detail) };
+    if (s.key === 'dependencies') {
+      const note = registryNote(s.detail);
+      return note ? { ...out, note } : out;
+    }
     return out;
   });
   return section('health', true, null, {
@@ -330,6 +395,9 @@ function qualitySection(ctx) {
       available: d.available,
       incomplete: d.incomplete,
       reason: d.reason,
+      // DUPHL-004: the counters behind "X of Y candidate matches checked" for an incomplete analysis.
+      candidates: d.candidates,
+      skipped: d.skipped,
       algorithmVersion: d.algorithmVersion,
       includesTests: d.includesTests,
       clusters: d.clusters,
@@ -404,19 +472,19 @@ function depsSection(ctx) {
   const vulnerableRows = rows.filter((p) => p.flags.includes('vulnerable'));
   const vulnerabilities = { packages: vulnerableRows.length, critical: 0, high: 0, moderate: 0, low: 0 };
   for (const p of vulnerableRows) if (SEVERITIES.includes(p.maxSeverity)) vulnerabilities[p.maxSeverity]++;
-  const outdatedRows = rows
-    .filter((p) => p.isOutdated === true)
-    .sort((a, b) => (b.majorBehind ?? 0) - (a.majorBehind ?? 0) || byString(a.package.toLowerCase(), b.package.toLowerCase()));
+  const outdatedRows = rows.filter((p) => p.isOutdated === true).sort(byOutdatedPriority);
   const direct = rows.filter((p) => p.isDirect).length;
   return section('deps', true, null, {
     packages: { total: rows.length, direct, transitive: rows.length - direct, dev: rows.filter((p) => p.isDev).length },
     vulnerabilities,
+    // DEPCK-004: package versions not checked for advisories, and not checked against the registry.
+    notChecked: rows.filter((p) => p.flags.includes('not_checked')).length,
+    registryNotChecked: rows.filter((p) => p.flags.includes('registry_not_checked')).length,
     vulnerable: vulnerableRows.slice(0, limit).map((p) => ({ ...pkg(p), isDirect: p.isDirect, maxSeverity: p.maxSeverity, advisoryCount: p.advisoryCount })),
     outdated: {
       count: outdatedRows.length,
       majorBehind: rows.filter((p) => p.flags.includes('major_behind')).length,
       deprecated: rows.filter((p) => p.flags.includes('deprecated')).length,
-      notChecked: rows.filter((p) => p.flags.includes('not_checked')).length,
       packages: outdatedRows.slice(0, limit).map((p) => ({ ...pkg(p), latestVersion: p.latestVersion, majorBehind: p.majorBehind })),
     },
     licenseFlags: rows
@@ -529,7 +597,7 @@ function positiveInt(value, fallback) {
   return value === undefined || value === null || !Number.isFinite(n) || n < 1 ? fallback : Math.floor(n);
 }
 
-function assemble({ commitSha, available, reason, repoName, branch, analysedAt, generatedAt, selected, includeNames, contributorCount, built }) {
+function assemble({ commitSha, available, reason, repoName, branch, analysedAt, generatedAt, selected, includeNames, contributorCount, automationCount, built }) {
   const sections = {};
   for (const key of selected) sections[key] = built[key];
   return {
@@ -542,7 +610,7 @@ function assemble({ commitSha, available, reason, repoName, branch, analysedAt, 
     analysedAt: analysedAt ?? null,
     generatedAt: generatedAt ?? null,
     options: { sections: selected, includeNames },
-    contributors: { hidden: !includeNames, count: contributorCount ?? 0 },
+    contributors: { hidden: !includeNames, count: contributorCount ?? 0, automation: automationCount ?? 0 },
     availability: REPORT_SECTION_KEYS.map((key) => ({
       key,
       label: REPORT_SECTION_LABELS[key],
@@ -635,6 +703,7 @@ export function buildReportModel(db, commitSha, options = {}) {
     selected,
     includeNames,
     contributorCount: overview.summary?.contributors ?? 0,
+    automationCount: overview.summary?.automation ?? 0,
     built,
   });
 }

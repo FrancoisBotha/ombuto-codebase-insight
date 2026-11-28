@@ -66,6 +66,9 @@ describe('getBadgeValues (the open snapshot)', () => {
   it('counts ranked hotspots with a critical risk on the file', async () => {
     fixture = await buildReportFixture();
     const { db } = fixture;
+    // The fixture's untested top hotspot is critical (KRISK-003); start from no critical risk.
+    expect(getBadgeValues(db, CURRENT).criticalHotspots).toBe(1);
+    db.prepare("DELETE FROM report_risk WHERE commit_sha = ? AND severity = 'critical'").run(CURRENT);
     expect(getBadgeValues(db, CURRENT).criticalHotspots).toBe(0);
     const hot = db.prepare('SELECT path FROM report_hotspot WHERE commit_sha = ? ORDER BY rank').all(CURRENT).map((r) => r.path);
     expect(hot.length).toBeGreaterThan(0);

@@ -429,9 +429,9 @@
     {
       "id": "health.complexity",
       "area": "health score",
-      "statement": "Complexity: every function's cyclomatic complexity puts it in a band (low 1–5, moderate 6–10, high 11–20, very high 21+); the sub-score is 100 × the average band credit. Not analysed when the commit has no functions.",
-      "why": "Very complex functions are where defects and review cost concentrate; banding keeps one huge function from dominating.",
-      "effect": "Inputs: metric_function.band. Functions the parser does not see (unsupported languages) do not count.",
+      "statement": "Complexity: every function's cyclomatic complexity puts it in a band (low 1–5, moderate 6–10, high 11–20, very high 21+); the sub-score is 100 × Σ(band credit × lines) / Σ lines, where a function's lines are end_line − start_line + 1, over functions not nested inside another function or method. Not analysed when the commit has no functions.",
+      "why": "Very complex functions are where defects and review cost concentrate; weighting by length answers how much of the code lives in complex functions, so a few long very complex functions are not hidden by many short simple ones. Banding keeps one huge cyclomatic value from dominating.",
+      "effect": "Inputs: metric_function.band and raw_symbol.start_line / end_line. A nested function is left out (its lines are already inside its parent's); a class method counts. Functions the parser does not see (unsupported languages) do not count.",
       "source": "src/shared/report/healthScore.js#complexityScore"
     },
     {
@@ -445,18 +445,26 @@
     {
       "id": "health.ownership",
       "area": "health score",
-      "statement": "Ownership / bus factor: each blamed file's bus factor (the fewest authors owning at least half its lines), capped at the target and divided by it, weighted by lines of code. Not analysed when no file could be blamed.",
-      "why": "Knowledge held by too few people is a delivery risk.",
-      "effect": "Inputs: metric_file.bus_factor and loc from git blame at the analysed commit; authors are git's name and email pairs with no alias merging, and a 0-loc file counts as 1 line.",
+      "statement": "Ownership / bus factor: each blamed source file's bus factor (the fewest human identities owning at least half its human-owned lines), capped at the target and divided by it, weighted by lines of code. A file no human owns (bus factor 0) earns no credit. Not analysed when no source file could be blamed.",
+      "why": "Knowledge held by too few people is a delivery risk. Bots and AI agents hold no knowledge a team can lose, so they are never owners.",
+      "effect": "Inputs: metric_file.bus_factor and loc from git blame at the analysed commit, over source files only; author records are human identities merged by .mailmap, the same email, the same GitHub noreply account or a Repository Settings alias (a shared name is only suggested, never merged), bot and agent lines are left out, and a 0-loc file counts as 1 line.",
       "source": "src/shared/report/healthScore.js#ownershipBusFactorScore"
     },
     {
       "id": "health.structure",
       "area": "health score",
-      "statement": "Structure: 100 × the share of lines of code in modules (folders) that are in no import cycle. Not analysed when there are no modules.",
-      "why": "Modules that import each other in a loop can't be changed, built or tested in isolation.",
-      "effect": "Inputs: metric_module.cycle_id and metric_module.loc; a module is the first 2 folders of a file's path, and only resolved imports inside the repository form edges.",
+      "statement": "Structure: 100 × the share of lines of code in modules (folders with code) that are in no import cycle. Cycles use production imports only; test-only module edges never form one. Not analysed when there are no modules.",
+      "why": "Modules that import each other in a loop can't be changed, built or tested in isolation. A loop that runs only through test files does not tie the production code together.",
+      "effect": "Inputs: metric_module.cycle_id and metric_module.loc, with cycles found over metric_module_edge rows with test_only = 0; a module is the first 2 folders of a file's path and needs at least one source or test file, its loc counts those files only, and only resolved imports inside the repository form edges.",
       "source": "src/shared/report/healthScore.js#structureScore"
+    },
+    {
+      "id": "health.structure.hidden-coupling",
+      "area": "health score",
+      "statement": "Hidden coupling (shown in the structure detail and as structure risks, not scored) is a pair of two source files that changed together in at least 3 commits with neither importing the other. A pair becomes a risk from 5 shared commits.",
+      "why": "Lockfile, manifest and snapshot pairs change together on every release and buried the real couplings between source files.",
+      "effect": "Co-change pairs are stored only between source and test files (metric_cochange, MIN_CO_COMMITS = 3); the hidden_coupling_pairs count and the risks take pairs of two source files with has_import_edge = 0 (HIDDEN_COUPLING_MIN_CO_COMMITS = 5 for a risk).",
+      "source": "src/worker/report/providers.js#hiddenCouplingRisks"
     },
     {
       "id": "health.quality",
@@ -469,7 +477,7 @@
     {
       "id": "health.dependencies",
       "area": "health score",
-      "statement": "Dependencies: the mean credit of checked package versions, each multiplied down by its worst advisory, deprecation, licence flag and being a major version behind; direct dependencies weigh more than transitive ones. Not analysed when no package could be checked.",
+      "statement": "Dependencies: the mean credit of checked package versions, each multiplied down by its worst advisory, deprecation, licence flag and being a major version behind; direct dependencies weigh more than transitive ones. A package the registry did not answer for gets its advisory credit only. Not analysed when no package could be checked.",
       "why": "Vulnerable, abandoned or badly licensed packages are a risk the code itself does not show.",
       "effect": "Inputs: metric_dependency rows with check_status 'checked'. No lockfiles, or registry lookups off or offline, leave it Not analysed rather than perfect.",
       "source": "src/shared/report/healthScore.js#dependencyScore"
@@ -507,6 +515,24 @@
       "statement": "Scoring method provisional-8 (XLAP-026, epic 41 FR-212) replaced the smells part of the quality sub-score with the anti-patterns part: same weight, same per-file-rule formula and limit. Smells are no longer scored.",
       "why": "Smells are per-language text heuristics that can't judge harm; graduated anti-patterns have measured precision.",
       "effect": "Every repo's quality score moves; repos that scored badly on smells jump up. Trends across provisional-7 and provisional-8 snapshots show \"Not comparable\" (\"scoring method changed\").",
+      "source": "src/shared/report/healthScore.js#WEIGHTS_VERSION"
+    },
+    {
+      "id": "health.history.provisional-9",
+      "area": "health score",
+      "summary": "scores registry-unchecked packages as unknown",
+      "statement": "Scoring method provisional-9 (DEPCK-002, epic 47 FR-231) applies the deprecated, licence and major-behind credits of the dependencies sub-score only to packages the registry answered for; a registry-unchecked package gets its advisory credit only.",
+      "why": "A package with no registry answer used to score as up to date, licensed and maintained.",
+      "effect": "The dependencies sub-score detail counts registry_not_checked and registry_not_checked_direct. Trends across provisional-8 and provisional-9 snapshots show \"Not comparable\" (\"scoring method changed\").",
+      "source": "src/shared/report/healthScore.js#WEIGHTS_VERSION"
+    },
+    {
+      "id": "health.history.provisional-10",
+      "area": "health score",
+      "summary": "weights the complexity sub-score by function length",
+      "statement": "Scoring method provisional-10 (SCORE-002, epic 50 FR-244) weights the complexity sub-score by function length: 100 × Σ(band credit × lines) / Σ lines over functions not nested in a function or method, instead of the average band credit per function.",
+      "why": "A few very long, very complex functions barely moved a per-function average (pdfme scored 97 beside three critical complexity risks).",
+      "effect": "The complexity sub-score detail adds lines and lines_by_band. Trends across provisional-9 and provisional-10 snapshots show \"Not comparable\" (\"scoring method changed\").",
       "source": "src/shared/report/healthScore.js#WEIGHTS_VERSION"
     },
     {

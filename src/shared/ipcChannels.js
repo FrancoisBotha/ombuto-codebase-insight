@@ -179,6 +179,24 @@
 //   SETTINGS_SECURITY_SUPPRESSIONS_REMOVE (rule: { ruleId, path? }) → removes it (applies from the
 //                     next run): { ok: true, rules, pending: true } | { ok: false, message }
 //
+// Epic 46 author aliases (AUTHID-009, FR-228; per repo, stored in main's
+// electron-store author-aliases file keyed by repoId; see
+// src/main/settings/authorAliasesIpc.js). An entry is { authors: [{ name, email }],
+// kind?: 'human' | 'bot' | 'agent', standalone?: true }: records named by git's
+// exact (name, email) merged into one identity, a kind override and "keep out
+// of the automatic merge rules" (src/shared/history/authorAliases.js). Main
+// reads the list at each run start and passes it to the worker as
+// START_RUN.authorAliases; the stage runner resolves it to raw_author ids for
+// Transform (no rebuild):
+//   SETTINGS_AUTHOR_ALIASES_GET → the open repo's { aliases: [entry] }, or null when no repo is open
+//   SETTINGS_AUTHOR_ALIASES_SET (aliases: entry[]) → validates and replaces the list (applies from the
+//                     next run, a re-analysis is needed): { ok: true, aliases, pending: true } | { ok: false, message }
+//   SETTINGS_AUTHOR_IDENTITIES → the Contributors section data, or null when no repo is open:
+//                     { aliases: [entry], identities: [{ identityId, displayName, kind, commitCount,
+//                       members: [{ authorId, name, email, mailmapName, mailmapEmail, commitCount,
+//                       mergeRule }] }], suggestions: [{ name, identityIds }] } (metric_author of the
+//                     last Transform; empty lists before the first analysis)
+//
 // Epic 8 online dependency lookups switch (app-wide, stored in main's
 // electron-store settings; see src/main/settings/settingsStore.js). Main reads
 // it at each run start and passes it to the worker as START_RUN.onlineLookups:
@@ -870,6 +888,9 @@ export const IPC = Object.freeze({
   SETTINGS_SECURITY_SUPPRESSIONS_LIST: 'settings:security-suppressions:list',
   SETTINGS_SECURITY_SUPPRESSIONS_ADD: 'settings:security-suppressions:add',
   SETTINGS_SECURITY_SUPPRESSIONS_REMOVE: 'settings:security-suppressions:remove',
+  SETTINGS_AUTHOR_ALIASES_GET: 'settings:author-aliases:get',
+  SETTINGS_AUTHOR_ALIASES_SET: 'settings:author-aliases:set',
+  SETTINGS_AUTHOR_IDENTITIES: 'settings:author-identities',
   SETTINGS_HELP_PANEL_GET: 'settings:help-panel:get',
   SETTINGS_HELP_PANEL_SET: 'settings:help-panel:set',
   SETTINGS_ONLINE_LOOKUPS_GET: 'settings:online-lookups:get',
@@ -1019,6 +1040,8 @@ export const IPC = Object.freeze({
 //                userEntryPoints?: the repo's user entry points, FLOW-002 FR-167, default [];
 //                securitySuppressions?: the repo's security suppression rules, SECF-008 FR-177,
 //                [{ ruleId, path }], default [];
+//                authorAliases?: the repo's author aliases, AUTHID-009 FR-228,
+//                [{ authors: [{ name, email }], kind?, standalone? }], default [];
 //                stages?: the repo's pipeline stage switches, PIPE-003 FR-189,
 //                { [switchId]: boolean } from src/shared/pipeline/stageSwitches.js, default every switch on)
 //                AI_RESPONSE { requestId, ok: true, reused, provider, model, guardLogId }

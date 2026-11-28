@@ -262,6 +262,89 @@ describe('QualityView (real data)', () => {
     });
   });
 
+  describe('dead code grouped by file (QFP-002, epic 51 FR-250)', () => {
+    const LB = 'packages/schemas/src/text/lineBreak.ts';
+    const constant = (i) => ({ id: 100 + i, path: LB, reason: 'unreferenced_export', symbolName: `CLASS_${i}`, startLine: 10 + i, endLine: 10 + i, possibleDynamicUse: false });
+    const small = (i) => ({ id: 200 + i, path: 'src/four.js', reason: 'unreferenced_export', symbolName: `f${i}`, startLine: 1 + i, endLine: 1 + i, possibleDynamicUse: false });
+    const GROUPED = {
+      commitSha: SHA, available: true, total: 35,
+      findings: [...Array.from({ length: 31 }, (_, i) => constant(i)), ...Array.from({ length: 4 }, (_, i) => small(i))],
+    };
+    async function mountGrouped() {
+      bridge();
+      window.insight.quality.stats = vi.fn(async () => ({
+        ...STATS,
+        deadCode: { count: 35, unreferencedExports: 35, unimportedFiles: 0, unusedPrivates: 0, possibleDynamicUse: 0, testOnlyUse: 0, total: 35 },
+        counts: { ...STATS.counts, deadCode: 35 },
+      }));
+      window.insight.quality.deadCode = vi.fn(async () => GROUPED);
+      const { wrapper, store } = mountView();
+      await flushPromises();
+      await pickTab(wrapper, store, 'dead');
+      return { wrapper, store };
+    }
+
+    it('shows 31 findings of one file as one collapsed row and 4 findings as individual rows', async () => {
+      const { wrapper } = await mountGrouped();
+      const groups = wrapper.findAll('[data-test="q-dead-group"]');
+      expect(groups).toHaveLength(1);
+      expect(groups[0].text()).toContain('31 unreferenced exports in lineBreak.ts');
+      expect(groups[0].attributes('aria-expanded')).toBe('false');
+      expect(wrapper.findAll('[data-test="q-dead-group-item"]')).toHaveLength(0);
+      expect(wrapper.findAll('[data-test="q-dead"]').map((r) => r.attributes('data-path'))).toEqual(Array(4).fill('src/four.js'));
+      wrapper.unmount();
+    });
+
+    it('keeps the tab pill, the header and the filter pills counting findings', async () => {
+      const { wrapper } = await mountGrouped();
+      expect(wrapper.findAll('[data-test="q-pill"]')[1].text()).toBe('35');
+      expect(wrapper.find('[data-test="q-dead-head"]').text()).toContain('Likely Dead Code · 35');
+      expect(wrapper.find('[data-test="q-dead-filter"][data-reason="all"]').text()).toContain('35');
+      expect(wrapper.find('[data-test="q-dead-filter"][data-reason="unreferenced_export"]').text()).toContain('35');
+      wrapper.unmount();
+    });
+
+    it('expands with a click and opens a finding at its line', async () => {
+      const { wrapper, store } = await mountGrouped();
+      const spy = vi.spyOn(store, 'openFileAt');
+      const group = wrapper.find('[data-test="q-dead-group"]');
+      await group.trigger('click');
+      expect(group.attributes('aria-expanded')).toBe('true');
+      const items = wrapper.findAll('[data-test="q-dead-group-item"]');
+      expect(items).toHaveLength(31);
+      await items[2].trigger('click');
+      expect(spy).toHaveBeenCalledWith(LB, 12, 12);
+      wrapper.unmount();
+    });
+
+    it('expands, collapses and follows a finding to its line with the keyboard', async () => {
+      const { wrapper, store } = await mountGrouped();
+      const spy = vi.spyOn(store, 'openFileAt');
+      const group = wrapper.find('[data-test="q-dead-group"]');
+      // A native button: Enter and Space activate it; it is focusable.
+      expect(group.element.tagName).toBe('BUTTON');
+      expect(group.attributes('type')).toBe('button');
+      await group.trigger('click'); // what Enter / Space do on a <button>
+      expect(group.attributes('aria-expanded')).toBe('true');
+      const items = wrapper.findAll('[data-test="q-dead-group-item"]');
+      expect(items[0].attributes('tabindex')).toBe('0');
+      expect(items[0].attributes('role')).toBe('button');
+      await items[0].trigger('keydown', { key: 'Enter' });
+      expect(spy).toHaveBeenLastCalledWith(LB, 10, 10);
+      await items[1].trigger('keydown', { key: ' ' });
+      expect(spy).toHaveBeenLastCalledWith(LB, 11, 11);
+      // Individual rows open with the keyboard as well.
+      const row = wrapper.find('[data-test="q-dead"]');
+      expect(row.attributes('tabindex')).toBe('0');
+      await row.trigger('keydown', { key: 'Enter' });
+      expect(spy).toHaveBeenLastCalledWith('src/four.js', 1, 1);
+      await group.trigger('click');
+      expect(group.attributes('aria-expanded')).toBe('false');
+      expect(wrapper.findAll('[data-test="q-dead-group-item"]')).toHaveLength(0);
+      wrapper.unmount();
+    });
+  });
+
   it('gives TODOs aged 2 years or more the amber highlight (AC4)', async () => {
     bridge();
     const { wrapper, store } = mountView();

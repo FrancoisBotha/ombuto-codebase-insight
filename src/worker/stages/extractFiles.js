@@ -502,8 +502,8 @@ export function runExtractFiles(ctx, deps = {}) {
     // Status assignments are replaced wholesale per blob.
     deleteStatusAssignments: db.prepare('DELETE FROM raw_status_assignment WHERE blob_sha = ?'),
     insertStatusAssignment: db.prepare(`
-      INSERT INTO raw_status_assignment (blob_sha, enum_name, field_name, guard_values, assigned_value, function_name, line)
-      VALUES (@blobSha, @enumName, @field, @guardValues, @assignedValue, @functionName, @line)`),
+      INSERT INTO raw_status_assignment (blob_sha, enum_name, field_name, member_access, guard_values, assigned_value, function_name, line)
+      VALUES (@blobSha, @enumName, @field, @memberAccess, @guardValues, @assignedValue, @functionName, @line)`),
     insertFunction: db.prepare(`
       INSERT INTO raw_function (symbol_id, blob_sha, param_count, line_count, decision_points, max_nesting, nesting_weight, cognitive)
       VALUES (@symbolId, @blobSha, @paramCount, @lineCount, @decisionPoints, @maxNesting, @nestingWeight, @cognitive)`),
@@ -748,6 +748,7 @@ export function runExtractFiles(ctx, deps = {}) {
         blobSha,
         enumName: a.enumName ?? null,
         field: a.field,
+        memberAccess: a.memberAccess ? 1 : 0,
         guardValues: JSON.stringify(a.guardValues),
         assignedValue: a.assignedValue,
         functionName: a.functionName ?? null,

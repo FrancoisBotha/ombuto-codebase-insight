@@ -8,7 +8,12 @@
 // History is HEAD only and the schema stores no refs, so there are no branch
 // or tag pills and the inspector's branch, the long-lived-branch card and the
 // AI summary are '—'.
+//
+// Author kinds (AUTHID-011, epic 46 FR-229): list rows and the inspector carry
+// a `badge` ("Bot" / "AI agent", lib/authorKindModel.js) for bot and agent
+// commits, null for humans, and `authorTip` with the identity's name.
 import { OFF_HOURS_END_HOUR, OFF_HOURS_START_HOUR } from '../../shared/history/commitNotes.js';
+import { authorKindBadge } from './authorKindModel.js';
 
 export const DASH = '—';
 
@@ -26,6 +31,15 @@ const num = (n) => (Number.isFinite(n) ? Math.round(n).toLocaleString() : DASH);
 const plural = (n, one, many) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 const pct = (share) => `${Math.round(share * 100)}%`;
 const hh = (h) => `${String(h).padStart(2, '0')}:00`;
+
+/** A commit author's tooltip: the name and email git recorded, the identity's name when it differs, and the kind badge. */
+function authorTip(c) {
+  const badge = authorKindBadge(c.authorKind);
+  const parts = [c.authorEmail ? `${c.authorName || ''} <${c.authorEmail}>` : c.authorName || ''];
+  if (c.identityName && c.identityName !== c.authorName) parts.push(`identity: ${c.identityName}`);
+  if (badge) parts.push(badge.label);
+  return parts.filter(Boolean).join(' · ');
+}
 
 // --- stat strip ----------------------------------------------------------------------
 
@@ -196,6 +210,8 @@ export function listRows(commits, selectedSha, nowSeconds) {
     short: String(c.sha).slice(0, 7),
     subject: c.subject || '(no subject)',
     author: c.authorName || '',
+    authorTip: authorTip(c),
+    badge: authorKindBadge(c.authorKind),
     when: formatAgo(c.authoredAt ?? c.committedAt, nowSeconds),
     added: `+${(c.linesAdded ?? 0).toLocaleString()}`,
     deleted: `−${(c.linesDeleted ?? 0).toLocaleString()}`,
@@ -261,6 +277,8 @@ export function inspectorModel(detail, nowSeconds = Math.floor(Date.now() / 1000
     subject: detail.subject || '(no subject)',
     body: detail.body || '',
     author: detail.authorName || '',
+    authorTip: authorTip(detail),
+    badge: authorKindBadge(detail.authorKind),
     committer: detail.committerName && detail.committerName !== detail.authorName ? detail.committerName : '',
     when: formatAgo(detail.authoredAt ?? detail.committedAt, nowSeconds),
     date: fmtDate(detail.authoredAt ?? detail.committedAt),

@@ -272,7 +272,9 @@ describe('repo preferences store', () => {
     expect(text).toMatch(/name = 'repo-preferences'/);
     const imports = text.match(/^import .*$/gm) ?? [];
     expect(imports.join('\n')).not.toMatch(/insightDb|better-sqlite3|node:sqlite/);
-  });
+    // The only test here that opens the real store: its first import can take longer than
+    // the default 5 s on a loaded Windows runner.
+  }, 30_000);
 });
 
 describe('start-up migration', () => {

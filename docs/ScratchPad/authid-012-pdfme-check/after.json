@@ -1,0 +1,187 @@
+{
+  "commitSha": "edb3663dbe075321551772627735e729d6d46d72",
+  "identities": true,
+  "records": 69,
+  "identityCount": 63,
+  "contributors": 59,
+  "activeContributors": 9,
+  "automationIdentities": {
+    "automation": 3,
+    "bots": 1,
+    "agents": 2
+  },
+  "maintainer": {
+    "records": [
+      {
+        "id": 3,
+        "name": "Kyohei Fukuda",
+        "email": "kyouhei.fukuda0729@gmail.com",
+        "commits": 385,
+        "identityId": 3,
+        "mergeRule": "email"
+      },
+      {
+        "id": 7,
+        "name": "Kyohei Fukuda",
+        "email": "kyoheif@wix.com",
+        "commits": 114,
+        "identityId": 7,
+        "mergeRule": "none"
+      },
+      {
+        "id": 10,
+        "name": "hand-dot",
+        "email": "kyouhei.fukuda0729@gmail.com",
+        "commits": 581,
+        "identityId": 3,
+        "mergeRule": "email"
+      },
+      {
+        "id": 32,
+        "name": "Kyohei Fukuda",
+        "email": "kyoheifukuda@Kyoheis-Mac-mini.local",
+        "commits": 1,
+        "identityId": 32,
+        "mergeRule": "none"
+      },
+      {
+        "id": 69,
+        "name": "Kyohei",
+        "email": "kyouhei.fukuda0729@gmail.com",
+        "commits": 5,
+        "identityId": 3,
+        "mergeRule": "email"
+      }
+    ],
+    "identities": [
+      3,
+      7,
+      32
+    ],
+    "sharedEmailIdentities": [
+      3
+    ],
+    "commits": 1086
+  },
+  "automation": [
+    {
+      "id": 1,
+      "name": "dependabot[bot]",
+      "commits": 260,
+      "identityId": 1,
+      "kind": "bot"
+    },
+    {
+      "id": 9,
+      "name": "Cursor Agent",
+      "commits": 61,
+      "identityId": 9,
+      "kind": "agent"
+    },
+    {
+      "id": 27,
+      "name": "devin-ai-integration[bot]",
+      "commits": 23,
+      "identityId": 27,
+      "kind": "agent"
+    },
+    {
+      "id": 33,
+      "name": "Devin AI",
+      "commits": 12,
+      "identityId": 27,
+      "kind": "agent"
+    }
+  ],
+  "machineTopOwners": [],
+  "ownershipRisks": [
+    {
+      "rank": 3,
+      "severity": "critical",
+      "title": "Single owner for packages/pdf-lib/src/core/crypto.ts",
+      "detail": "Kyohei Fukuda wrote 95% of the current lines (bus factor 1, 2 authors); 1611 lines of code."
+    },
+    {
+      "rank": 5,
+      "severity": "critical",
+      "title": "Single owner for packages/jsx/src/render.ts",
+      "detail": "hand-dot wrote 100% of the current lines (bus factor 1, 1 author); 1325 lines of code."
+    },
+    {
+      "rank": 7,
+      "severity": "critical",
+      "title": "Single owner for packages/cli/src/diagnostics.ts",
+      "detail": "hand-dot wrote 100% of the current lines (bus factor 1, 1 author); 1198 lines of code."
+    }
+  ],
+  "machineOwnershipRisks": [],
+  "file": {
+    "path": "packages/ui/src/components/Designer/index.tsx",
+    "blamedLines": 836,
+    "machineLines": 274,
+    "machineShare": 0.3277511961722488
+  },
+  "suggestions": [
+    {
+      "authors": [
+        {
+          "name": "James Halsall",
+          "email": "james.halsall@pennyblack.io"
+        },
+        {
+          "name": "James Halsall",
+          "email": "james.t.halsall@googlemail.com"
+        }
+      ]
+    },
+    {
+      "authors": [
+        {
+          "name": "Kyohei Fukuda",
+          "email": "kyouhei.fukuda0729@gmail.com"
+        },
+        {
+          "name": "Kyohei Fukuda",
+          "email": "kyoheif@wix.com"
+        },
+        {
+          "name": "hand-dot",
+          "email": "kyouhei.fukuda0729@gmail.com"
+        },
+        {
+          "name": "Kyohei Fukuda",
+          "email": "kyoheifukuda@Kyoheis-Mac-mini.local"
+        },
+        {
+          "name": "Kyohei",
+          "email": "kyouhei.fukuda0729@gmail.com"
+        }
+      ]
+    },
+    {
+      "authors": [
+        {
+          "name": "Peter Ward",
+          "email": "pete.ward@stord.com"
+        },
+        {
+          "name": "Peter Ward",
+          "email": "pete@pennyblack.io"
+        },
+        {
+          "name": "Pete Ward",
+          "email": "pete@pennyblack.io"
+        }
+      ]
+    }
+  ],
+  "checks": {
+    "sharedEmailOneIdentity": true,
+    "maintainerOneIdentity": false,
+    "automationKinds": true,
+    "noMachineTopOwner": true,
+    "noMachineOwnershipRisk": true,
+    "machineShareInRange": true,
+    "pass": true
+  }
+}

@@ -65,8 +65,12 @@ import Database from 'better-sqlite3';
  * 48: metric_module_edge.test_only (STRAC-002). Migrated from 47 by adding what Schema.ddl has.
  * 49: raw_author.mailmap_name / mailmap_email, metric_author, metric_file.machine_lines / assisted_lines
  *     (AUTHID-002). Migrated from 48 by adding what Schema.ddl has; all NULL or empty until the next run.
+ * 50: metric_dependency.registry_status (DEPCK-001). Migrated from 49 by adding what Schema.ddl has; older
+ *     rows read 'not_checked' (the safe reading) until the next run.
+ * 51: raw_status_assignment.member_access (QFP-005). Migrated from 50 by adding what Schema.ddl has; the
+ *     extractor version changed with it, so the next run re-parses every blob and fills it.
  */
-export const SCHEMA_VERSION = 49;
+export const SCHEMA_VERSION = 51;
 
 /**
  * In-place migrations, keyed by the version they upgrade from. A writable
@@ -76,6 +80,11 @@ export const SCHEMA_VERSION = 49;
  * database matching Schema.ddl; any other version mismatch still rebuilds.
  */
 const MIGRATIONS = Object.freeze({
+  // QFP-005: raw_status_assignment.member_access (DEFAULT 0). EXTRACT_VERSION changed with it, so the
+  // next run re-parses every blob and fills it.
+  50: (db, { ddl }) => addMissingFromDdl(db, ddl),
+  // DEPCK-001: metric_dependency.registry_status (DEFAULT 'not_checked'); deps_secrets fills it on the next run.
+  49: (db, { ddl }) => addMissingFromDdl(db, ddl),
   // AUTHID-002: nullable raw_author / metric_file columns and the metric_author
   // table; Extract history and Transform fill them on the next run.
   48: (db, { ddl }) => addMissingFromDdl(db, ddl),

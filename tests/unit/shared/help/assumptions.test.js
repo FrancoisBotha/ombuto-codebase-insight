@@ -254,7 +254,7 @@ describe('NFR-079 drift test (AC3)', () => {
       [(s) => (s.score.QUALITY_LIMITS.antipatterns = 3), /quality\.limit\.antipatterns/],
       [(s) => (s.score.SMELL_POINTS.error = 4), /quality\.points\.error/],
       [(s) => (s.score.SMELL_POINTS.info = 0.5), /quality\.points\.info/],
-      [(s) => (s.score.WEIGHTS_VERSION = 'provisional-9'), /health\.weights_version/],
+      [(s) => (s.score.WEIGHTS_VERSION = 'provisional-11'), /health\.weights_version/],
       [(s) => (s.score.SECRET_PROVIDER_CREDIT = 0.4), /SECRET_PROVIDER_CREDIT/],
       [(s) => (s.score.ADVISORY_CREDIT.high = 0.3), /ADVISORY_CREDIT/],
       [(s) => (s.score.BAND_CREDIT.high = 0.4), /BAND_CREDIT/],
@@ -271,8 +271,8 @@ describe('NFR-079 drift test (AC3)', () => {
 
   it('fails when a new weights_version has no scoring-method history entry', () => {
     const x = inputs();
-    x.sources.score.WEIGHTS_VERSION = 'provisional-9';
-    expect(problemsFor(x).join('\n')).toMatch(/health\.history\.provisional-9/);
+    x.sources.score.WEIGHTS_VERSION = 'provisional-11';
+    expect(problemsFor(x).join('\n')).toMatch(/health\.history\.provisional-11/);
   });
 
   it('fails when a new sub-score or quality part has no hand-written entry', () => {
@@ -290,8 +290,8 @@ describe('NFR-079 drift test (AC3)', () => {
     expect(problemsFor(x).join('\n')).toMatch(/metrics\.json.*subscore_quality/);
     const y = inputs();
     const h = y.metrics.find((m) => m.id === 'health_score');
-    h.long = h.long.replaceAll('provisional-8', 'provisional-7');
-    h.formula = h.formula.replaceAll('provisional-8', 'provisional-7');
+    h.long = h.long.replaceAll('provisional-10', 'provisional-9');
+    h.formula = h.formula.replaceAll('provisional-10', 'provisional-9');
     expect(problemsFor(y).join('\n')).toMatch(/metrics\.json.*health_score/);
   });
 

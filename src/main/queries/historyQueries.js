@@ -16,7 +16,14 @@
 // and the other queries return nulls and empty lists, never an error.
 // Complexity still ranks. Fix commits come from commit subjects at query time
 // (src/shared/history/hotspotMetrics.js); nothing is stored.
+//
+// Identities (AUTHID-008, epic 46 FR-229): the top owner is named by its
+// identity (metric_author.display_name), each file carries its machine share
+// (metric_file.machine_lines over its blamed lines), and every commit an
+// author's identity name and kind beside the recorded name and email
+// (identityQueries.js; without metric_author rows: the record, kind human).
 import { orderNewestFirst } from '../../worker/transform/churn.js';
+import { blamedLinesSql, identityColumns, identityJoin, machineShareOf } from './identityQueries.js';
 import { SHALLOW_REASON } from '../../worker/stages/extractHistory.js';
 import {
   DEFAULT_HOTSPOT_METRIC,
@@ -93,13 +100,16 @@ export function getHistoryStatus(db, commitSha) {
 
 /**
  * Commits reachable from `commitSha`, newest first, with their subject,
- * author name and times.
+ * times, author name and email (as git recorded them) and the author's
+ * identity name and kind (AUTHID-008; identityQueries.js).
  */
 function loadCommits(db, commitSha) {
   const rows = db
     .prepare(
-      `SELECT c.sha, c.parent_shas, c.committed_at, c.authored_at, c.subject, a.name AS author_name
-       FROM raw_commit c JOIN raw_author a ON a.id = c.author_id`,
+      `SELECT c.sha, c.parent_shas, c.committed_at, c.authored_at, c.subject, a.name AS author_name, a.email AS author_email,
+              ${identityColumns('a', 'ma')}
+       FROM raw_commit c JOIN raw_author a ON a.id = c.author_id
+       ${identityJoin('ma', 'c.author_id')}`,
     )
     .all();
   const info = new Map();
@@ -111,6 +121,9 @@ function loadCommits(db, commitSha) {
       authoredAt: r.authored_at,
       subject: r.subject,
       authorName: r.author_name,
+      authorEmail: r.author_email,
+      identityName: r.identity_name,
+      authorKind: r.author_kind,
     });
   }
   return { order: orderNewestFirst(commitSha, info.values()), info };
@@ -201,6 +214,11 @@ function codeAgeDays(headAt, lastCommitAt) {
   return Math.max(0, Math.floor((headAt - lastCommitAt) / DAY));
 }
 
+/** A loaded commit's author as git recorded it, with its identity name and kind (AUTHID-008). */
+function commitAuthor(ci) {
+  return { authorName: ci.authorName, authorEmail: ci.authorEmail, authorKind: ci.authorKind, identityName: ci.identityName };
+}
+
 function countFixes(list, info) {
   let n = 0;
   for (const c of list) if (isFixCommitSubject(info.get(c.sha)?.subject)) n++;
@@ -212,13 +230,27 @@ function countFixes(list, info) {
 const FILE_ROWS = `
   SELECT m.path, m.module_path, m.language, m.loc, m.function_count, m.complexity_sum, m.complexity_max,
          m.churn_commits, m.churn_lines, m.first_commit_at, m.last_commit_at, m.is_test, m.has_test,
-         m.author_count, m.bus_factor, m.top_owner_share, o.name AS top_owner_name,
+         m.author_count, m.bus_factor, m.top_owner_share, COALESCE(om.display_name, o.name) AS top_owner_name,
+         m.machine_lines, m.assisted_lines, ${blamedLinesSql('t')} AS blamed_lines,
          b.line_count, b.is_generated
   FROM metric_file m
   JOIN raw_tree_entry t ON t.commit_sha = m.commit_sha AND t.path = m.path
   JOIN raw_blob b ON b.blob_sha = t.blob_sha
   LEFT JOIN raw_author o ON o.id = m.top_owner_id
+  ${identityJoin('om', 'm.top_owner_id')}
   WHERE m.commit_sha = ?`;
+
+/** A FILE_ROWS row's machine-authored lines and share (AUTHID-008); null without history or blame. */
+function machineFields(r, history) {
+  const blamed = history ? (r.blamed_lines ?? null) : null;
+  const machineLines = blamed === null ? null : r.machine_lines;
+  return {
+    machineLines,
+    assistedLines: blamed === null ? null : r.assisted_lines,
+    blamedLines: blamed,
+    machineShare: machineShareOf(machineLines, blamed),
+  };
+}
 
 function clampLimit(limit) {
   if (limit === undefined || limit === null) return null;
@@ -247,7 +279,10 @@ function clampLimit(limit) {
  * change, at HEAD's commit time; ownership = ownershipScore (top owner share /
  * bus factor, from blame); bug_fixes = fix commits. Without history all but
  * complexity are null; ownership is also null for files that were not blamed.
- * Each file also carries authorCount, busFactor, topOwnerName and topOwnerShare.
+ * Each file also carries authorCount (human identities), busFactor,
+ * topOwnerName (the top owner identity's display name), topOwnerShare, and
+ * machineLines, assistedLines, blamedLines and machineShare (machine lines
+ * over blamed lines; null without blame or history; AUTHID-008).
  *
  * Period (epic 14 FR-092, the Hotspots period select): with `since` (unix
  * seconds) churn, churn lines and fix commits count only commits committed at
@@ -315,6 +350,7 @@ export function getHotspots(db, commitSha, options = {}) {
       busFactor,
       topOwnerName: history && r.top_owner_share !== null ? r.top_owner_name : null,
       topOwnerShare,
+      ...machineFields(r, history),
       isTest: r.is_test === 1,
       isGenerated: r.is_generated === 1,
       // metric_file.has_test (null = not analysed): the Hotspots untested mark (epic 27 FR-170).
@@ -382,6 +418,9 @@ function weeklyTimeline(times, endAt) {
  * complexity, lines, code age, fix commits, fix ratio and the 26-week change
  * timeline, following renames. Null when the path is not an analysed file of
  * the commit. Without history, the history cells are null and `timeline` is null.
+ * `lastCommit` is the newest commit touching the file: sha, committedAt, the
+ * author name and email as git recorded them, authorKind and identityName
+ * (AUTHID-008); null without history.
  *
  * @param {import('better-sqlite3').Database} db
  * @param {string} commitSha
@@ -418,6 +457,7 @@ export function getFileTimeline(db, commitSha, filePath) {
       fixCommits: null,
       fixRatio: null,
       timeline: null,
+      lastCommit: null,
     };
   }
 
@@ -425,8 +465,10 @@ export function getFileTimeline(db, commitSha, filePath) {
   const list = traces.get(filePath) ?? [];
   const fixCommits = countFixes(list, info);
   const churnCommits = r.churn_commits;
+  const last = list.length > 0 ? info.get(list[0].sha) : null;
   return {
     ...base,
+    lastCommit: last ? { sha: last.sha, committedAt: last.committedAt, ...commitAuthor(last) } : null,
     churnCommits,
     churnLines: r.churn_lines,
     firstCommitAt: r.first_commit_at,
@@ -477,7 +519,8 @@ function monthlyCounts(times) {
  * @param {string} filePath
  * @returns {{commitSha: string, path: string, historyAvailable: boolean,
  *            months: Array<{month: string, commits: number}>,
- *            commits: Array<{sha: string, subject: string, authorName: string, authoredAt: number, committedAt: number,
+ *            commits: Array<{sha: string, subject: string, authorName: string, authorEmail: string,
+ *                            authorKind: string, identityName: string, authoredAt: number, committedAt: number,
  *                            path: string, oldPath: string|null, changeType: string,
  *                            linesAdded: number|null, linesDeleted: number|null, isFix: boolean}>}}
  */
@@ -495,7 +538,7 @@ export function getFileHistory(db, commitSha, filePath) {
     return {
       sha: c.sha,
       subject: ci.subject,
-      authorName: ci.authorName,
+      ...commitAuthor(ci),
       authoredAt: ci.authoredAt,
       committedAt: ci.committedAt,
       path: c.path,

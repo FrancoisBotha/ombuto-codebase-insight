@@ -60,7 +60,7 @@ import {
   fetchQualityStats, fetchDuplication, fetchDuplicationEvidence, fetchDeadCode, fetchSmells, fetchDocsTodos, fetchUntestedFiles,
 } from '../data/insightData.js';
 import {
-  qualityStatCells, qualityTabs, cloneRows, deadCodeRows, deadCodeGroups, deadCodeCounts, deadReasonFilters,
+  qualityStatCells, qualityTabs, cloneRows, deadCodeRows, deadCodeGroups, deadCodeFileGroups, deadCodeCounts, deadReasonFilters,
   DEAD_CODE_EXCLUSIONS, SMELL_SECTION_NOTE, smellRows, todoRows, untestedRows, inlineTestedRows, testTiles,
   ROW_CAP, rowCap,
 } from '../lib/qualityModel.js';
@@ -224,8 +224,15 @@ const deadAll = computed(() => deadCodeRows(res.value?.dead));
 const deadReason = ref('all');
 const deadTestsOpen = ref(false);
 const deadGroups = computed(() => deadCodeGroups(deadAll.value, deadReason.value));
-const dead = computed(() => deadGroups.value.main);
-const deadTests = computed(() => deadGroups.value.testOnly);
+// QFP-002 (epic 51 FR-250): DEAD_CODE_FILE_GROUP_MIN or more findings with one
+// file and reason are one expandable row; row caps count these entries, while
+// the header, pills and filters still count findings.
+const dead = computed(() => deadCodeFileGroups(deadGroups.value.main));
+const deadTests = computed(() => deadCodeFileGroups(deadGroups.value.testOnly));
+const deadTestsCount = computed(() => deadGroups.value.testOnly.length);
+/** Group key → expanded. */
+const deadOpen = reactive({});
+const toggleDeadGroup = (g) => { deadOpen[g.key] = !deadOpen[g.key]; };
 const deadFilters = computed(() =>
   deadReasonFilters(deadAll.value, deadReason.value).map((f) => ({
     ...f,
@@ -420,7 +427,7 @@ const CLONE_GRID = 'display:grid;grid-template-columns:112px minmax(0,2fr) 64px 
 
   <div v-else style="flex:1;overflow:auto;padding:16px 20px;display:flex;flex-direction:column;gap:14px">
     <div data-test="q-stats" style="flex-shrink:0;background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:12px 16px;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px">
-      <div v-for="s in cells" :key="s.k" data-test="q-stat" style="display:flex;flex-direction:column;gap:1px;border-left:1px solid var(--om-border);padding-left:12px;min-width:0"><span style="font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><MetricTip :metric="STAT_METRIC[s.k]" :value="s.v">{{ s.k }}</MetricTip></span><span style="font-family:var(--font-mono);font-size:1.05rem;color:var(--om-text-strong)">{{ s.v }}</span><span style="font-size:.6rem;color:var(--om-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ s.sub }}</span></div>
+      <div v-for="s in cells" :key="s.k" data-test="q-stat" style="display:flex;flex-direction:column;gap:1px;border-left:1px solid var(--om-border);padding-left:12px;min-width:0"><span style="font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><MetricTip :metric="STAT_METRIC[s.k]" :value="s.v" :note="s.note ?? ''">{{ s.k }}</MetricTip></span><span style="font-family:var(--font-mono);font-size:1.05rem;color:var(--om-text-strong)">{{ s.v }}</span><span style="font-size:.6rem;color:var(--om-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ s.sub }}</span></div>
     </div>
     <AntipatternsPanel :refresh-key="key" />
     <div style="flex-shrink:0;display:flex;border-bottom:1px solid var(--om-border);gap:4px">
@@ -502,24 +509,60 @@ const CLONE_GRID = 'display:grid;grid-template-columns:112px minmax(0,2fr) 64px 
       <div v-if="deadAll.length" role="group" aria-label="Filter by reason" style="display:flex;flex-wrap:wrap;gap:6px;padding:0 16px 10px">
         <button v-for="f in deadFilters" :key="f.k" data-test="q-dead-filter" :data-reason="f.k" type="button" :aria-pressed="f.active ? 'true' : 'false'" @click="f.pick" :style="{ display: 'flex', alignItems: 'center', gap: '5px', border: '1px solid ' + (f.active ? 'var(--om-mint)' : 'var(--om-border)'), background: f.active ? 'var(--om-tone-neutral-bg)' : 'transparent', color: f.active ? 'var(--om-text-strong)' : 'var(--om-text-muted)', fontFamily: 'inherit', fontSize: '.66rem', padding: '2px 9px', borderRadius: '999px', cursor: 'pointer', whiteSpace: 'nowrap' }">{{ f.l }}<span style="font-family:var(--font-mono);font-size:.6rem;color:var(--om-text-muted)">{{ f.n }}</span></button>
       </div>
-      <div v-for="d in cap.dead.visible" :key="d.key" data-test="q-dead" :data-path="d.path" @click="open(d)" v-hover="'background:var(--om-card-raised)'" style="display:flex;align-items:center;gap:10px;padding:7px 16px;border-top:1px solid var(--om-border);font-size:.72rem;cursor:pointer">
-        <span style="font-family:var(--font-mono);color:var(--om-text-strong);min-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ d.name }}</span>
-        <span style="font-family:var(--font-mono);color:var(--om-text-muted);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="d.loc">{{ d.loc }}</span>
-        <OmBadge v-if="d.dynamic" data-test="q-dynamic" kind="flag" tone="yellow">Possible dynamic use</OmBadge>
-        <span style="font-size:.66rem;color:var(--om-text-muted);white-space:nowrap">{{ d.reasonLabel }}</span>
-        <span data-test="q-likely" title="Static analysis can’t see reflection, dynamic imports or framework entry points" style="font-size:.62rem;font-style:italic;color:var(--om-text-placeholder);white-space:nowrap">{{ d.likely }}</span>
-      </div>
+      <template v-for="d in cap.dead.visible" :key="d.key">
+        <template v-if="d.group">
+          <button data-test="q-dead-group" type="button" :data-path="d.path" :data-reason="d.reason" :aria-expanded="deadOpen[d.key] ? 'true' : 'false'" @click="toggleDeadGroup(d)" v-hover="'background:var(--om-card-raised)'" style="width:100%;display:flex;align-items:center;gap:10px;padding:7px 16px;border:none;border-top:1px solid var(--om-border);background:transparent;font-family:inherit;font-size:.72rem;color:inherit;cursor:pointer;text-align:left">
+            <span :class="['mdi', deadOpen[d.key] ? 'mdi-chevron-down' : 'mdi-chevron-right']" aria-hidden="true" style="color:var(--om-text-muted)"></span>
+            <span style="color:var(--om-text-strong);white-space:nowrap">{{ d.label }}</span>
+            <span style="font-family:var(--font-mono);color:var(--om-text-muted);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="d.path">{{ d.path }}</span>
+            <OmBadge v-if="d.dynamic" data-test="q-dynamic" kind="flag" tone="yellow">Possible dynamic use</OmBadge>
+            <span style="font-size:.66rem;color:var(--om-text-muted);white-space:nowrap">{{ d.reasonLabel }}</span>
+          </button>
+          <template v-if="deadOpen[d.key]">
+            <div v-for="m in d.rows" :key="m.key" data-test="q-dead-group-item" :data-path="m.path" role="button" tabindex="0" @click="open(m)" @keydown.enter.prevent="open(m)" @keydown.space.prevent="open(m)" v-hover="'background:var(--om-card-raised)'" style="display:flex;align-items:center;gap:10px;padding:7px 16px 7px 40px;border-top:1px solid var(--om-border);font-size:.72rem;cursor:pointer">
+              <span style="font-family:var(--font-mono);color:var(--om-text-strong);min-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ m.name }}</span>
+              <span style="font-family:var(--font-mono);color:var(--om-text-muted);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="m.loc">{{ m.loc }}</span>
+              <OmBadge v-if="m.dynamic" data-test="q-dynamic" kind="flag" tone="yellow">Possible dynamic use</OmBadge>
+            </div>
+          </template>
+        </template>
+        <div v-else data-test="q-dead" :data-path="d.path" role="button" tabindex="0" @click="open(d)" @keydown.enter.prevent="open(d)" @keydown.space.prevent="open(d)" v-hover="'background:var(--om-card-raised)'" style="display:flex;align-items:center;gap:10px;padding:7px 16px;border-top:1px solid var(--om-border);font-size:.72rem;cursor:pointer">
+          <span style="font-family:var(--font-mono);color:var(--om-text-strong);min-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ d.name }}</span>
+          <span style="font-family:var(--font-mono);color:var(--om-text-muted);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="d.loc">{{ d.loc }}</span>
+          <OmBadge v-if="d.dynamic" data-test="q-dynamic" kind="flag" tone="yellow">Possible dynamic use</OmBadge>
+          <span style="font-size:.66rem;color:var(--om-text-muted);white-space:nowrap">{{ d.reasonLabel }}</span>
+          <span data-test="q-likely" title="Static analysis can’t see reflection, dynamic imports or framework entry points" style="font-size:.62rem;font-style:italic;color:var(--om-text-placeholder);white-space:nowrap">{{ d.likely }}</span>
+        </div>
+      </template>
       <div v-if="cap.dead.more" data-test="q-rowcap" data-list="dead" style="display:flex;justify-content:center;gap:16px;padding:8px 16px;border-top:1px solid var(--om-border)"><button data-test="q-more" data-list="dead" type="button" @click="showMore('dead')" style="border:none;background:transparent;padding:0;font-family:inherit;font-size:.68rem;color:var(--om-text-muted);cursor:pointer">{{ cap.dead.moreLabel }}</button><button data-test="q-all" data-list="dead" type="button" @click="showAll('dead')" style="border:none;background:transparent;padding:0;font-family:inherit;font-size:.68rem;color:var(--om-text-muted);cursor:pointer">{{ cap.dead.allLabel }}</button></div>
       <!-- Used only by tests: its own collapsible group, not counted in the score -->
       <template v-if="deadTests.length">
-        <button data-test="q-dead-tests-toggle" type="button" :aria-expanded="deadTestsOpen ? 'true' : 'false'" @click="toggleDeadTests" style="width:100%;display:flex;align-items:center;gap:8px;padding:8px 16px;border:none;border-top:1px solid var(--om-border);background:var(--om-inset);font-family:inherit;font-size:.68rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);cursor:pointer;text-align:left"><span :class="['mdi', deadTestsOpen ? 'mdi-chevron-down' : 'mdi-chevron-right']" aria-hidden="true"></span>Used only by tests<span style="font-family:var(--font-mono);font-size:.62rem;font-weight:400;padding:0 6px;border-radius:999px;background:var(--om-tone-neutral-bg);color:var(--om-tone-neutral-fg)">{{ deadTests.length }}</span><span style="margin-left:auto;font-weight:400;text-transform:none;letter-spacing:0;font-size:.62rem">only test files use these · not counted in the score</span></button>
+        <button data-test="q-dead-tests-toggle" type="button" :aria-expanded="deadTestsOpen ? 'true' : 'false'" @click="toggleDeadTests" style="width:100%;display:flex;align-items:center;gap:8px;padding:8px 16px;border:none;border-top:1px solid var(--om-border);background:var(--om-inset);font-family:inherit;font-size:.68rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);cursor:pointer;text-align:left"><span :class="['mdi', deadTestsOpen ? 'mdi-chevron-down' : 'mdi-chevron-right']" aria-hidden="true"></span>Used only by tests<span style="font-family:var(--font-mono);font-size:.62rem;font-weight:400;padding:0 6px;border-radius:999px;background:var(--om-tone-neutral-bg);color:var(--om-tone-neutral-fg)">{{ deadTestsCount }}</span><span style="margin-left:auto;font-weight:400;text-transform:none;letter-spacing:0;font-size:.62rem">only test files use these · not counted in the score</span></button>
         <template v-if="deadTestsOpen">
-          <div v-for="d in cap.deadTests.visible" :key="d.key" data-test="q-dead-test" :data-path="d.path" @click="open(d)" v-hover="'background:var(--om-card-raised)'" style="display:flex;align-items:center;gap:10px;padding:7px 16px 7px 32px;border-top:1px solid var(--om-border);font-size:.72rem;cursor:pointer">
-            <span style="font-family:var(--font-mono);color:var(--om-text-strong);min-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ d.name }}</span>
-            <span style="font-family:var(--font-mono);color:var(--om-text-muted);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="d.loc">{{ d.loc }}</span>
-            <OmBadge v-if="d.dynamic" data-test="q-dynamic" kind="flag" tone="yellow">Possible dynamic use</OmBadge>
-            <span style="font-size:.66rem;color:var(--om-text-muted);white-space:nowrap">{{ d.reasonLabel }}</span>
-          </div>
+          <template v-for="d in cap.deadTests.visible" :key="d.key">
+            <template v-if="d.group">
+              <button data-test="q-dead-group" type="button" :data-path="d.path" :data-reason="d.reason" :aria-expanded="deadOpen[d.key] ? 'true' : 'false'" @click="toggleDeadGroup(d)" v-hover="'background:var(--om-card-raised)'" style="width:100%;display:flex;align-items:center;gap:10px;padding:7px 16px 7px 32px;border:none;border-top:1px solid var(--om-border);background:transparent;font-family:inherit;font-size:.72rem;color:inherit;cursor:pointer;text-align:left">
+                <span :class="['mdi', deadOpen[d.key] ? 'mdi-chevron-down' : 'mdi-chevron-right']" aria-hidden="true" style="color:var(--om-text-muted)"></span>
+                <span style="color:var(--om-text-strong);white-space:nowrap">{{ d.label }}</span>
+                <span style="font-family:var(--font-mono);color:var(--om-text-muted);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="d.path">{{ d.path }}</span>
+                <OmBadge v-if="d.dynamic" data-test="q-dynamic" kind="flag" tone="yellow">Possible dynamic use</OmBadge>
+                <span style="font-size:.66rem;color:var(--om-text-muted);white-space:nowrap">{{ d.reasonLabel }}</span>
+              </button>
+              <template v-if="deadOpen[d.key]">
+                <div v-for="m in d.rows" :key="m.key" data-test="q-dead-group-item" :data-path="m.path" role="button" tabindex="0" @click="open(m)" @keydown.enter.prevent="open(m)" @keydown.space.prevent="open(m)" v-hover="'background:var(--om-card-raised)'" style="display:flex;align-items:center;gap:10px;padding:7px 16px 7px 56px;border-top:1px solid var(--om-border);font-size:.72rem;cursor:pointer">
+                  <span style="font-family:var(--font-mono);color:var(--om-text-strong);min-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ m.name }}</span>
+                  <span style="font-family:var(--font-mono);color:var(--om-text-muted);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="m.loc">{{ m.loc }}</span>
+                  <OmBadge v-if="m.dynamic" data-test="q-dynamic" kind="flag" tone="yellow">Possible dynamic use</OmBadge>
+                </div>
+              </template>
+            </template>
+            <div v-else data-test="q-dead-test" :data-path="d.path" role="button" tabindex="0" @click="open(d)" @keydown.enter.prevent="open(d)" @keydown.space.prevent="open(d)" v-hover="'background:var(--om-card-raised)'" style="display:flex;align-items:center;gap:10px;padding:7px 16px 7px 32px;border-top:1px solid var(--om-border);font-size:.72rem;cursor:pointer">
+              <span style="font-family:var(--font-mono);color:var(--om-text-strong);min-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ d.name }}</span>
+              <span style="font-family:var(--font-mono);color:var(--om-text-muted);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="d.loc">{{ d.loc }}</span>
+              <OmBadge v-if="d.dynamic" data-test="q-dynamic" kind="flag" tone="yellow">Possible dynamic use</OmBadge>
+              <span style="font-size:.66rem;color:var(--om-text-muted);white-space:nowrap">{{ d.reasonLabel }}</span>
+            </div>
+          </template>
           <div v-if="cap.deadTests.more" data-test="q-rowcap" data-list="deadTests" style="display:flex;justify-content:center;gap:16px;padding:8px 16px;border-top:1px solid var(--om-border)"><button data-test="q-more" data-list="deadTests" type="button" @click="showMore('deadTests')" style="border:none;background:transparent;padding:0;font-family:inherit;font-size:.68rem;color:var(--om-text-muted);cursor:pointer">{{ cap.deadTests.moreLabel }}</button><button data-test="q-all" data-list="deadTests" type="button" @click="showAll('deadTests')" style="border:none;background:transparent;padding:0;font-family:inherit;font-size:.68rem;color:var(--om-text-muted);cursor:pointer">{{ cap.deadTests.allLabel }}</button></div>
         </template>
       </template>

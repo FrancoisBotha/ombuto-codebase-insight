@@ -92,6 +92,8 @@ describe('ruby calls · plain gem fixture through Extract files and Transform', 
 
   it('resolves method-to-method calls: implicit self, literal send, Const.new and Const.method', () => {
     expect(edgesFrom('Greeter::Hello#greet')).toEqual([
+      // super goes to the superclass method (class Hello < Base, RUBY-005 type references).
+      ['Greeter::Base#greet', HELLO, 'exact', 1],
       ['Greeter::Hello#fallback', HELLO, 'exact', 1],
       ['Greeter::Hello#log', HELLO, 'exact', 1],
       ['Greeter::Hello#tidy', HELLO, 'exact', 1],
@@ -105,8 +107,9 @@ describe('ruby calls · plain gem fixture through Extract files and Transform', 
       ['Greeter::Hello#initialize', HELLO, 'exact', 1],
     ]);
     expect(edgesFrom('Greeter.greet_all')).toEqual([
-      ['Greeter::Formatter#initialize', FORMATTER, 'name_only', 1],
-      ['Greeter::Hello#initialize', HELLO, 'name_only', 1],
+      // lib/greeter.rb requires both files, so these resolve through the import edges.
+      ['Greeter::Formatter#initialize', FORMATTER, 'import', 1],
+      ['Greeter::Hello#initialize', HELLO, 'import', 1],
     ]);
     expect(edgesFrom('Greeter::Formatter#format')).toEqual([['Greeter::Formatter#decorate', FORMATTER, 'exact', 1]]);
     expect(edgesFrom('Greeter::Formatter#banner')).toEqual([['Greeter::Formatter#footer', FORMATTER, 'exact', 1]]);

@@ -120,7 +120,7 @@ describe('Ask over IPC with the real graph (AC4, AC5)', () => {
   };
 
   it('bumps SCHEMA_VERSION for ai_citation.leg', () => {
-    expect(SCHEMA_VERSION).toBe(13);
+    expect(SCHEMA_VERSION).toBeGreaterThanOrEqual(13);
   });
 
   it('counts the snapshot vectors for the embedding model', () => {

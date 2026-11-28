@@ -89,7 +89,9 @@ import { loadAntipatternCatalogue } from '../shared/antipatterns/catalogue.js';
 //      rejects, for floating-promise's cross-file excuse (XLAP-018).
 // 37 = raw_fingerprint / raw_duplication_token rows carry duplication-v2
 //      (DUPHL-001), so blobs parsed under v1 are fingerprinted again.
-export const EXTRACT_VERSION = 37;
+// 38 = raw_status_assignment.member_access: whether the assigned target is a
+//      member access, for the inferred state machine precision rule (QFP-005).
+export const EXTRACT_VERSION = 38;
 
 /** Version of the bundled security rule catalogue (every rule file's content). */
 export const SECURITY_CATALOGUE_VERSION = loadCatalogues().version;

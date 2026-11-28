@@ -26,6 +26,7 @@ const FILES = [
 
 const clean = (over = {}) => ({
   checkStatus: 'checked',
+  registryStatus: 'checked',
   isDirect: true,
   isDev: false,
   isDeprecated: false,
@@ -87,6 +88,64 @@ describe('dependencyScore (pure)', () => {
       major_behind: 1,
     });
   });
+
+  describe('registry-unchecked packages (DEPCK-002, epic 47 FR-231)', () => {
+    // A registry-unchecked row as the worker writes it: registry columns NULL.
+    const unchecked = (over = {}) =>
+      clean({ registryStatus: 'not_checked', isDeprecated: null, majorBehind: null, licenseFlag: null, ...over });
+
+    it('applies the deprecated, licence and major-behind credits only to registry-checked rows', () => {
+      // Stale registry values on an unchecked row must not count either way.
+      const r = dependencyScore([
+        clean({ registryStatus: 'not_checked', isDeprecated: true, licenseFlag: 'copyleft', majorBehind: 3 }),
+        clean(),
+      ]);
+      expect(r.score).toBe(100);
+      expect(r.detail).toMatchObject({ deprecated: 0, license_flags: {}, major_behind: 0 });
+      const checked = dependencyScore([clean({ isDeprecated: true, licenseFlag: 'copyleft', majorBehind: 3 }), clean()]);
+      expect(checked.score).toBeLessThan(100);
+    });
+
+    it('gives a registry-unchecked row its advisory credit only', () => {
+      const r = dependencyScore([unchecked({ maxSeverity: 'high', isDeprecated: true, majorBehind: 2 })]);
+      expect(r.score).toBe(100 * ADVISORY_CREDIT.high);
+      expect(r.detail.vulnerable).toEqual({ high: 1 });
+    });
+
+    it('treats a row without registryStatus as registry-unchecked (the safe reading)', () => {
+      const { registryStatus: _omit, ...noStatus } = clean({ isDeprecated: true });
+      const r = dependencyScore([noStatus]);
+      expect(r.score).toBe(100);
+      expect(r.detail).toMatchObject({ deprecated: 0, registry_not_checked: 1 });
+    });
+
+    it('adds registry_not_checked and registry_not_checked_direct (package versions) to the detail', () => {
+      const r = dependencyScore([
+        clean(),
+        unchecked(),
+        unchecked({ isDirect: false }),
+        unchecked({ checkStatus: 'not_checked', isDirect: false }),
+        clean({ isDirect: false }),
+      ]);
+      expect(r.detail).toMatchObject({
+        packages: 5,
+        checked: 4,
+        not_checked: 1,
+        registry_not_checked: 3,
+        registry_not_checked_direct: 1,
+      });
+      const all = dependencyScore([clean(), clean({ isDirect: false })]);
+      expect(all.detail).toMatchObject({ registry_not_checked: 0, registry_not_checked_direct: 0 });
+    });
+
+    it('still returns a score (advisory credit only) when every advisory-checked package is registry-unchecked', () => {
+      const r = dependencyScore([unchecked({ maxSeverity: 'critical', isDirect: false }), unchecked(), unchecked({ isDirect: false })]);
+      expect(r).not.toBeNull();
+      // direct clean (weight 2, credit 1) + transitive critical (1, 0) + transitive clean (1, 1) = 3 / 4
+      expect(r.score).toBe(75);
+      expect(r.detail).toMatchObject({ checked: 3, registry_not_checked: 3, registry_not_checked_direct: 1 });
+    });
+  });
 });
 
 describe('load_reporting · dependency sub-score and risks (DEPHL-007)', () => {
@@ -131,14 +190,16 @@ describe('load_reporting · dependency sub-score and risks (DEPHL-007)', () => {
       maxSeverity: null,
       ...p,
     };
-    if (row.checkStatus === 'not_checked') {
+    row.registryStatus = p.registryStatus ?? row.checkStatus;
+    if (row.checkStatus === 'not_checked' || (row.registryStatus === 'not_checked' && !p.keepRegistryValues)) {
       Object.assign(row, { latestVersion: null, isOutdated: null, majorBehind: null, isDeprecated: null, license: null, licenseFlag: null });
     }
+    delete row.keepRegistryValues;
     db.prepare(
       `INSERT INTO metric_dependency (commit_sha, lockfile_path, ecosystem, package, version, is_direct, is_dev, check_status,
-         latest_version, is_outdated, major_behind, is_deprecated, license, license_flag, advisory_count, max_severity)
+         registry_status, latest_version, is_outdated, major_behind, is_deprecated, license, license_flag, advisory_count, max_severity)
        VALUES (@commitSha, @lockfilePath, @ecosystem, @package, @version, @isDirect, @isDev, @checkStatus,
-         @latestVersion, @isOutdated, @majorBehind, @isDeprecated, @license, @licenseFlag, @advisoryCount, @maxSeverity)`,
+         @registryStatus, @latestVersion, @isOutdated, @majorBehind, @isDeprecated, @license, @licenseFlag, @advisoryCount, @maxSeverity)`,
     ).run({ commitSha: COMMIT_A, ...row });
   }
 
@@ -244,6 +305,47 @@ describe('load_reporting · dependency sub-score and risks (DEPHL-007)', () => {
     expect(risks[0]).toMatchObject({ category: 'dependency', severity: 'medium', target_kind: 'package' });
     expect(risks[0].detail).toContain('GPL-3.0-only');
     expect(risks.slice(1).every((r) => r.severity === 'low')).toBe(true);
+  });
+
+  describe('registry-unchecked rows (DEPCK-002, epic 47 FR-231)', () => {
+    it('merges registry status per package version: checked if any lockfile row is registry-checked', () => {
+      runAll();
+      // lodash: registry-unchecked in one lockfile, checked (and 2 majors behind) in the other.
+      dep({ package: 'lodash', version: '4.17.20', registryStatus: 'not_checked' });
+      dep({ package: 'lodash', version: '4.17.20', lockfilePath: 'web/package-lock.json', majorBehind: 2, latestVersion: '6.0.0' });
+      // left-pad: registry-unchecked in both lockfiles.
+      dep({ package: 'left-pad', registryStatus: 'not_checked' });
+      dep({ package: 'left-pad', lockfilePath: 'web/package-lock.json', registryStatus: 'not_checked' });
+      runLoadOnly();
+      const detail = JSON.parse(subscore('dependencies').detail);
+      expect(detail).toMatchObject({ packages: 2, checked: 2, registry_not_checked: 1, registry_not_checked_direct: 1, major_behind: 1 });
+    });
+
+    it('skips registry-unchecked rows in the deprecated and licence risks', () => {
+      runAll();
+      dep({ package: 'request', version: '2.88.2', isDeprecated: 1, registryStatus: 'not_checked', keepRegistryValues: true });
+      dep({ package: 'gpl-thing', version: '1.2.3', license: 'GPL-3.0-only', licenseFlag: 'copyleft', registryStatus: 'not_checked', keepRegistryValues: true });
+      dep({ package: 'har', version: '5.1.5', isDeprecated: 1 });
+      dep({ package: 'odd-thing', version: '0.1.0', license: 'WTFPL-ish', licenseFlag: 'unknown' });
+      runLoadOnly();
+      const refs = depRisks().map((r) => r.target_ref);
+      expect(refs).toContain('har@5.1.5');
+      expect(refs).toContain('odd-thing@0.1.0');
+      expect(refs).not.toContain('request@2.88.2');
+      expect(refs).not.toContain('gpl-thing@1.2.3');
+    });
+
+    it('writes the sub-score from advisory credit only when every checked package is registry-unchecked', () => {
+      runAll();
+      dep({ package: 'left-pad', registryStatus: 'not_checked' });
+      dep({ package: 'lodash', version: '4.17.20', isDirect: 0, registryStatus: 'not_checked', maxSeverity: 'critical', advisoryCount: 1 });
+      advisory('GHSA-lo-1', 'lodash', '4.17.20', 'critical');
+      runLoadOnly();
+      const row = subscore('dependencies');
+      expect(row).toBeDefined();
+      expect(row.score).toBeCloseTo((100 * DEPENDENCY_DIRECT_WEIGHT) / (DEPENDENCY_DIRECT_WEIGHT + 1), 1);
+      expect(JSON.parse(row.detail)).toMatchObject({ checked: 2, registry_not_checked: 2, registry_not_checked_direct: 1 });
+    });
   });
 
   it('ranks dependency risks with the existing risks by severity', () => {

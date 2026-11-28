@@ -8,6 +8,7 @@
 import { formatRepoAge } from './overviewModel.js';
 import { duplicationRows } from './duplicationReview.js';
 import { SMELL_SECTION_NOTE, INLINE_TESTS_TAG } from '../../shared/help/qualityRules.js';
+import { duplicationIncompleteText, duplicationShareText, isDuplicationLowerBound } from '../../shared/report/duplicationText.js';
 
 export { SMELL_SECTION_NOTE, INLINE_TESTS_TAG };
 
@@ -76,13 +77,15 @@ export function qualityStatCells(stats) {
   const dt = s.docsTodos;
   const t = s.tests;
   return [
-    // DUPACC-007: no percentage before a current analysis; an incomplete one says so.
+    // DUPACC-007: no percentage before a current analysis. DUPHL-005: an
+    // incomplete one reads "at least N%", its tooltip note the shared why.
     d?.available === false
       ? { k: 'Duplicated lines', v: DASH, sub: 'reanalysis required' }
       : {
           k: 'Duplicated lines',
-          v: d && isNum(d.share) ? `${(d.share * 100).toFixed(1)}%` : DASH,
-          sub: d ? `${plural(d.duplicatedLines, 'line')} · ${plural(d.clusters, 'clone group')}${d.incomplete === true ? ' · incomplete' : ''}` : '',
+          v: d && isNum(d.share) ? duplicationShareText(d, `${(d.share * 100).toFixed(1)}%`) : DASH,
+          sub: d ? `${plural(d.duplicatedLines, 'line')} · ${plural(d.clusters, 'clone group')}` : '',
+          ...(isDuplicationLowerBound(d) ? { note: duplicationIncompleteText(d) } : {}),
         },
     {
       k: 'Dead code',
@@ -185,6 +188,62 @@ export function deadCodeGroups(rows, reason = 'all') {
     main: [...main.filter((d) => d.confident), ...main.filter((d) => !d.confident)],
     testOnly: list.filter((d) => d.testOnly),
   };
+}
+
+/**
+ * At least this many findings with the same file and reason are listed as one
+ * expandable row (QFP-002, epic 51 FR-250). The list only: storage, counts and
+ * scores still count findings.
+ */
+export const DEAD_CODE_FILE_GROUP_MIN = 5;
+
+/** A group row's noun per reason: "31 unreferenced exports in lineBreak.ts". */
+const DEAD_GROUP_NOUN = {
+  unreferenced_export: 'unreferenced exports',
+  unimported_file: 'unimported files',
+  unused_private: 'unused privates',
+  test_only_use: 'exports used only by tests',
+};
+
+/**
+ * One dead-code list (`deadCodeGroups().main` or `.testOnly`) → the entries the
+ * view draws. Findings sharing a file and reason, DEAD_CODE_FILE_GROUP_MIN or
+ * more of them, become one group entry at the place of their first member:
+ * { group: true, key, path, reason, count, label, dynamic, rows }. Every other
+ * finding is its row, unchanged (no `group`).
+ */
+export function deadCodeFileGroups(rows, min = DEAD_CODE_FILE_GROUP_MIN) {
+  const list = rows ?? [];
+  const byFile = new Map();
+  for (const d of list) {
+    const k = `${d.path}\u0000${d.reason}`;
+    if (!byFile.has(k)) byFile.set(k, []);
+    byFile.get(k).push(d);
+  }
+  const out = [];
+  const placed = new Set();
+  for (const d of list) {
+    const k = `${d.path}\u0000${d.reason}`;
+    const members = byFile.get(k);
+    if (members.length < min) {
+      out.push(d);
+      continue;
+    }
+    if (placed.has(k)) continue;
+    placed.add(k);
+    out.push({
+      group: true,
+      key: `group:${d.reason}:${d.path}`,
+      path: d.path,
+      reason: d.reason,
+      reasonLabel: d.reasonLabel,
+      count: members.length,
+      label: `${num(members.length)} ${DEAD_GROUP_NOUN[d.reason] ?? d.reasonLabel ?? d.reason} in ${fileName(d.path)}`,
+      dynamic: members.some((m) => m.dynamic),
+      rows: members,
+    });
+  }
+  return out;
 }
 
 /** The reason filter buttons: { k, l, n (rows of that reason), active }. */

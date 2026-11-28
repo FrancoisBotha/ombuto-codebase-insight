@@ -6,7 +6,7 @@
 // assumptionsHelp() is the help screen: a card per health sub-score and per
 // Code Quality part (weight, limit, formula, what counts and what does not,
 // input assumptions), the scoring-method history, and the whole register
-// grouped by area.
+// grouped by area (including how Key Risks are chosen and ordered).
 //
 // assumptionsForQuestion() picks the register entries the help chatbot is
 // given for a question about why something was or was not flagged or scored,
@@ -19,12 +19,16 @@ export const ASSUMPTIONS_TOPIC = 'assumptions';
 export const ASSUMPTIONS_TITLE = 'Assumptions & scoring';
 
 /** Register areas, in register order (assumptionsGenerator.js AREAS). */
-export const REGISTER_AREAS = Object.freeze(['anti-patterns', 'quality score', 'health score']);
+export const REGISTER_AREAS = Object.freeze(['anti-patterns', 'quality score', 'health score', 'key risks']);
+
+/** The area of the Key Risks ranking entries (KRISK-004, epic 45). */
+export const KEY_RISKS_AREA = 'key risks';
 
 export const AREA_TITLES = Object.freeze({
   'anti-patterns': 'Anti-patterns',
   'quality score': 'Code Quality score',
   'health score': 'Health score',
+  'key risks': 'Key Risks',
 });
 
 /**
@@ -53,6 +57,12 @@ const AREA_GROUPS = Object.freeze({
     ['Scoring method', ['health.weights_version', 'health.history.']],
     ['Weights and constants', ['health.weight.', 'health.constant.']],
     ['Sub-scores', ['health.']],
+  ],
+  'key risks': [
+    ['In one line', ['risks.rule']],
+    ['Which files get an ownership risk', ['risks.ownership.']],
+    ['Ranking, category cap and limit', ['risks.ranking.']],
+    ['Severity', ['risks.severity.']],
   ],
 });
 
@@ -90,6 +100,17 @@ export function registerEntries() {
 /** The register entry `id`, or null. */
 export function getAssumption(id) {
   return BY_ID.get(id) ?? null;
+}
+
+/**
+ * How Key Risks are chosen and ordered, in one line: the register's
+ * `risks.rule` statement (KRISK-004, generated from the ranking constants),
+ * for the help chatbot's Overview screen context
+ * (src/main/help/screenContext.js). The other key risks entries, the Overview
+ * help page and the Key risk severity metric say the same at more length.
+ */
+export function keyRisksRuleText(entries = ENTRIES) {
+  return entries.find((e) => e.id === 'risks.rule')?.statement ?? '';
 }
 
 const matches = (id, prefix) => (prefix.endsWith('.') ? id.startsWith(prefix) : id === prefix || id.startsWith(`${prefix}.`));
@@ -193,7 +214,7 @@ export function assumptionsHelp(entries = ENTRIES) {
   return {
     title: ASSUMPTIONS_TITLE,
     intro:
-      'Everything the analysis assumes, and everything that goes into the scores, generated from the files the code runs on: the rule catalogue, library models, maturity, gates, path rules and the health-score constants. Ask about this screen can cite these entries.',
+      'Everything the analysis assumes, and everything that goes into the scores, generated from the files the code runs on: the rule catalogue, library models, maturity, gates, path rules, the health-score constants and the Key Risks ranking. Ask about this screen can cite these entries.',
     health: {
       formula: healthMetric?.formula ?? '',
       statement: statementOf(by, 'health.weights_version'),

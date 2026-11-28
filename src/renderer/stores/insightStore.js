@@ -66,6 +66,10 @@ const LATE_KEYS = [
   // destination key, its tab and its filters { capability, runsWhen, flagged }
   // (epic 35 FR-197, EGRS-005).
   'egSel', 'egTab', 'egF',
+  // Not from the prototype: Architecture's "Show test-only dependencies"
+  // toggle (epic 48 FR-237). Unset means off; kept while the repo stays open
+  // (repoStore clears it on a switch).
+  'testOnly',
 ];
 
 // The prototype's dev-only "Tweaks" props. In dev builds they can be set with

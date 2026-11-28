@@ -4,7 +4,7 @@
 
 This screen shows how the parts of your repository depend on each other at the analysed commit. It has two views, chosen with the tabs at the top right:
 
-- **Module Graph** draws every module as a box and every in-repo import between modules as an arrow. A module is a folder. File imports are rolled up into one edge per pair of modules.
+- **Module Graph** draws every module as a box and every in-repo import between modules as an arrow. A module is a folder with code. File imports are rolled up into one edge per pair of modules.
 - **C4 · Containers** groups your modules, infrastructure and known external systems into containers. The structure is traced from the code. An AI provider writes the grouping, names and descriptions.
 
 The panel on the right is the inspector. It shows details for the module or container you select.
@@ -13,9 +13,10 @@ The panel on the right is the inspector. It shows details for the module or cont
 
 Module Graph:
 
-- Each box shows the module's folder name, its file count and its lines of code.
+- Each box shows the module's folder name, its file count and its lines of code. Both count source and test files only.
 - In the legend, a red dashed **Cycle** line is an import inside an import cycle, a green **Selected** line touches the selected module, and a grey **Import** line is any other import. The legend also shows the share of in-repo imports that could not be resolved to a file.
 - **Highlight cycles** marks cycle edges and cycle modules in red. **Cluster by folder** draws a dashed frame around modules that share a parent folder. **Hide shared/** hides modules in shared, common, utils or helpers folders.
+- **Show test-only dependencies** is off by default. Turn it on to draw test-only edges as short dashed grey lines. A test-only edge is one where every import behind it has a test file at one end, such as a test in one package that imports another package. Test-only edges never count towards cycles, fan-in or fan-out. Click one to see its test files in the inspector.
 
 The module inspector:
 
@@ -47,7 +48,9 @@ The graph appears once analysis has resolved in-repo imports. Run or re-run the 
 
 ### What counts as a module?
 
-A module is a folder. Files directly at the repository root belong to a module shown as `(root)`.
+A module is a folder with at least one source or test file. Folders that hold only docs, config, data, lockfiles or manifests, such as `.github` or `.vscode`, are not modules. Files directly at the repository root belong to a module shown as `(root)`.
+
+Cycles use production imports only. If package A's tests import package B and package B's tests import package A, neither package's own code depends on the other, so there is no cycle. Turn on **Show test-only dependencies** to see those edges, drawn dashed.
 
 ### Why are some imports missing from the graph?
 

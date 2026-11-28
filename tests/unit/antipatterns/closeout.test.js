@@ -154,7 +154,10 @@ describe('AC1: §13 records per rule × language labels, gate decisions, timing,
     for (const s of r.scores) {
       expect(s.head, s.repo).toBe(r.corpus.find((c) => c.repo === s.repo).head);
       expect(s.before.weightsVersion, s.repo).toBe('provisional-7');
-      expect(s.after.weightsVersion, s.repo).toBe(WEIGHTS_VERSION);
+      // The closeout run scored with XLAP-026's provisional-8; later bumps
+      // (DEPCK-002: provisional-9) do not rewrite the recorded run.
+      expect(s.after.weightsVersion, s.repo).toBe('provisional-8');
+      expect(WEIGHTS_VERSION).not.toBe('provisional-7');
       for (const k of ['quality', 'health']) {
         for (const side of ['before', 'after']) expect(typeof s[side][k], `${s.repo} ${side} ${k}`).toBe('number');
       }

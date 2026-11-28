@@ -10,8 +10,10 @@
 // footer says "showing N of M commits" when the range is longer.
 //
 //   commit  { id, sha, shortSha, parents (shas inside the shown set), subject,
-//           authorName, committedAt, isMerge, refs (the analysed branch on
-//           the analysed commit) }
+//           authorName, authorKind (human | bot | agent) and identityName
+//           (metric_author; AUTHID-011, epic 46 FR-229; without metric_author
+//           rows: the record, kind human), committedAt, isMerge, refs (the
+//           analysed branch on the analysed commit) }
 //   edge    child to parent, id '<child>-><parent>', kind 'parent' for the
 //           first parent and 'merge' for the others, between shown commits.
 import { orderNewestFirst } from '../../../worker/transform/churn.js';
@@ -22,6 +24,7 @@ import {
   note,
   gitCommitLimit,
 } from '../../../shared/diagrams/diagramModel.js';
+import { identityColumns, identityJoin } from '../../queries/identityQueries.js';
 
 const splitParents = (s) => (s === '' ? [] : s.split(' '));
 
@@ -29,11 +32,20 @@ function loadCommits(db) {
   const info = new Map();
   for (const r of db
     .prepare(
-      `SELECT c.sha, c.parent_shas, c.committed_at, c.subject, a.name AS author_name
-         FROM raw_commit c JOIN raw_author a ON a.id = c.author_id`,
+      `SELECT c.sha, c.parent_shas, c.committed_at, c.subject, a.name AS author_name, ${identityColumns('a', 'ma')}
+         FROM raw_commit c JOIN raw_author a ON a.id = c.author_id
+         ${identityJoin('ma', 'c.author_id')}`,
     )
     .all()) {
-    info.set(r.sha, { sha: r.sha, parentShas: splitParents(r.parent_shas), committedAt: r.committed_at, subject: r.subject, authorName: r.author_name });
+    info.set(r.sha, {
+      sha: r.sha,
+      parentShas: splitParents(r.parent_shas),
+      committedAt: r.committed_at,
+      subject: r.subject,
+      authorName: r.author_name,
+      authorKind: r.author_kind,
+      identityName: r.identity_name,
+    });
   }
   return info;
 }
@@ -78,6 +90,8 @@ export function buildGitGraph(ctx, scope, options) {
       parents: c.parentShas.filter((p) => shown.has(p)),
       subject: c.subject,
       authorName: c.authorName,
+      authorKind: c.authorKind,
+      identityName: c.identityName,
       committedAt: c.committedAt,
       isMerge: c.parentShas.length > 1,
       refs: sha === ctx.commitSha && ctx.branch ? [ctx.branch] : [],

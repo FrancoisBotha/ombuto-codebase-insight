@@ -4,9 +4,11 @@
 //
 // Lines owned come from raw_blame_range (each range's lines credited to the
 // author of the commit git blame named) for the exact (blob, path) at the
-// analysed commit. Authors are raw_author rows as-is: raw_author is unique on
-// (name, email), so only identical name and email merge; no alias guessing.
-// commit_count is the number of commits by that author touching the file,
+// analysed commit. Author records are grouped into identities by
+// metric_author (epic 46 FR-224 / FR-225, AUTHID-005): one owner row per
+// identity, and only human identities count as owners (author count, bus
+// factor, top owner). Bot and agent identities keep their rows.
+// commit_count is the number of commits by that identity touching the file,
 // following renames exactly as churn does (src/worker/transform/churn.js),
 // and counting only commits in the history window (raw_snapshot.history_since,
 // epic 14 FR-092). Lines owned are not windowed: they describe the file as it
@@ -17,6 +19,9 @@
 // history unavailable) get no ownership: the caller leaves the columns NULL,
 // never 0. Pure apart from `loadBlameLines`, which reads raw_* only.
 import { followRenames } from './churn.js';
+import { AUTHOR_KINDS } from '../../shared/history/authorIdentity.js';
+
+const HUMAN = AUTHOR_KINDS.HUMAN;
 
 /**
  * Bus factor: the fewest authors, taking the largest owners first, whose
@@ -39,31 +44,59 @@ export function busFactor(linesPerAuthor) {
 }
 
 /**
- * Ownership summary of one file.
+ * Ownership summary of one file over identities (epic 46 FR-225, AUTHID-005).
+ *
+ * Author records are grouped by identity (metric_author.identity_id): lines
+ * and commit counts are summed over an identity's records and the owner row
+ * carries the identity id. A human identity's share is its lines over the
+ * file's human-owned lines; a bot or agent identity keeps its row, with share
+ * = its lines over all blamed lines, but never counts as an owner: author
+ * count, bus factor and top owner are over human identities only. A file
+ * with no human-owned line has authorCount 0, busFactor 0 ("no human owner")
+ * and no top owner. An author missing from `identities` is its own human
+ * identity.
  *
  * @param {Map<number, number>} linesByAuthor  author id -> lines owned (blame)
  * @param {Map<number, number>} commitsByAuthor  author id -> commits touching the file
- * @returns {{owners: Array<{authorId: number, linesOwned: number, commitCount: number, share: number}>,
+ * @param {Map<number, {identityId: number, kind: string}>} [identities]  author id -> identity (metric_author)
+ * @returns {{owners: Array<{authorId: number, linesOwned: number, commitCount: number, share: number, kind: string}>,
  *            authorCount: number, busFactor: number, topOwnerId: number|null, topOwnerShare: number|null}}
- *   owners sorted by lines owned, largest first, ties by lowest author id.
+ *   owners (authorId = identity id) sorted by lines owned, largest first, ties by lowest id.
  */
-export function computeFileOwnership(linesByAuthor, commitsByAuthor) {
-  const entries = [...linesByAuthor].filter(([, n]) => n > 0);
-  const total = entries.reduce((s, [, n]) => s + n, 0);
+export function computeFileOwnership(linesByAuthor, commitsByAuthor, identities = new Map()) {
+  const identityOf = (authorId) => identities.get(authorId) ?? { identityId: authorId, kind: HUMAN };
+  const byIdentity = new Map(); // identity id -> { authorId, linesOwned, commitCount, kind }
+  const entryOf = (authorId) => {
+    const { identityId, kind } = identityOf(authorId);
+    let e = byIdentity.get(identityId);
+    if (!e) byIdentity.set(identityId, (e = { authorId: identityId, linesOwned: 0, commitCount: 0, kind }));
+    return e;
+  };
+  for (const [authorId, n] of linesByAuthor) if (n > 0) entryOf(authorId).linesOwned += n;
+  for (const [authorId, n] of commitsByAuthor) {
+    const e = byIdentity.get(identityOf(authorId).identityId);
+    if (e) e.commitCount += n; // only identities that own lines get a row
+  }
+  const entries = [...byIdentity.values()];
+  const total = entries.reduce((s, e) => s + e.linesOwned, 0);
+  const humans = entries.filter((e) => e.kind === HUMAN);
+  const humanTotal = humans.reduce((s, e) => s + e.linesOwned, 0);
   const owners = entries
-    .sort((a, b) => b[1] - a[1] || a[0] - b[0])
-    .map(([authorId, linesOwned]) => ({
-      authorId,
-      linesOwned,
-      commitCount: commitsByAuthor.get(authorId) ?? 0,
-      share: linesOwned / total,
+    .sort((a, b) => b.linesOwned - a.linesOwned || a.authorId - b.authorId)
+    .map((e) => ({
+      authorId: e.authorId,
+      linesOwned: e.linesOwned,
+      commitCount: e.commitCount,
+      share: e.linesOwned / (e.kind === HUMAN ? humanTotal : total),
+      kind: e.kind,
     }));
+  const top = owners.find((o) => o.kind === HUMAN) ?? null;
   return {
     owners,
-    authorCount: owners.length,
-    busFactor: busFactor(owners.map((o) => o.linesOwned)),
-    topOwnerId: owners.length > 0 ? owners[0].authorId : null,
-    topOwnerShare: owners.length > 0 ? owners[0].share : null,
+    authorCount: humans.length,
+    busFactor: busFactor(humans.map((e) => e.linesOwned)),
+    topOwnerId: top ? top.authorId : null,
+    topOwnerShare: top ? top.share : null,
   };
 }
 
@@ -137,4 +170,16 @@ export function loadBlameLines(db, commitSha) {
     m.set(r.authorId, r.lines);
   }
   return byPath;
+}
+
+/**
+ * Author id -> identity from metric_author (written earlier in the same
+ * Transform). Empty when the table is empty (history unavailable).
+ *
+ * @param {import('better-sqlite3').Database} db
+ * @returns {Map<number, {identityId: number, kind: string}>}
+ */
+export function loadAuthorIdentities(db) {
+  const rows = db.prepare('SELECT author_id AS authorId, identity_id AS identityId, kind FROM metric_author').all();
+  return new Map(rows.map((r) => [r.authorId, { identityId: r.identityId, kind: r.kind }]));
 }

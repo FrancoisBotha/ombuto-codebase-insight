@@ -23,6 +23,7 @@ import {
 } from '../../../src/renderer/lib/duplicationReview.js';
 import { cloneRows, qualityStatCells } from '../../../src/renderer/lib/qualityModel.js';
 import { DUPLICATION_DEFINITIONS } from '../../../src/shared/duplication/contract.js';
+import { REASON_TEXT, INCOMPLETE_FALLBACK_TEXT, duplicationIncompleteText, duplicationUnavailableText } from '../../../src/shared/report/duplicationText.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const SHA = 'c0ffee'.padEnd(40, '0');
@@ -130,33 +131,38 @@ describe('duplicationSummary (AC3)', () => {
     expect(s.cap).toBe('List capped at 500 groups (query maximum 5,000). A capped list does not mean detection stopped.');
   });
 
-  it('explains an incomplete analysis with its reason and counters', () => {
+  it('explains an incomplete analysis with the shared lower-bound wording and counters (DUPHL-005)', () => {
     const s = duplicationSummary(dup({ status: 'incomplete', incomplete: true, reason: 'candidate_budget', skipped: 4 }));
     expect(s.analysis).toBe('Analysis incomplete · 12 candidates · 9 verified · 4 skipped');
     expect(s.incomplete).toMatchObject({ reason: 'candidate_budget' });
-    expect(s.incomplete.text).toMatch(/candidate budget/i);
+    expect(s.incomplete.text).toBe(duplicationIncompleteText({ reason: 'candidate_budget', candidates: 12, skipped: 4 }));
+    expect(s.incomplete.text).toBe(`${REASON_TEXT.candidate_budget} 12 of 16 candidate matches checked.`);
     const g = duplicationSummary(dup({ status: 'incomplete', incomplete: true, reason: 'grouping_budget' }));
-    expect(g.incomplete.text).toMatch(/grouping budget/i);
+    expect(g.incomplete.text).toBe(`${REASON_TEXT.grouping_budget} 12 of 12 candidate matches checked.`);
     const u = duplicationSummary(dup({ status: 'incomplete', incomplete: true, reason: 'unavailable_evidence' }));
-    expect(u.incomplete.text).toMatch(/evidence/i);
-    const other = duplicationSummary(dup({ status: 'incomplete', incomplete: true, reason: 'something_new' }));
-    expect(other.incomplete.text).toContain('something_new');
+    expect(u.incomplete.text).toBe(`${INCOMPLETE_FALLBACK_TEXT} 12 of 12 candidate matches checked.`);
+    const other = duplicationSummary(dup({ status: 'incomplete', incomplete: true, reason: 'something_new', candidates: null }));
+    expect(other.incomplete.text).toBe(INCOMPLETE_FALLBACK_TEXT);
+    // Never a raw reason code.
+    for (const t of [s, g, u, other].map((x) => x.incomplete.text)) expect(t).not.toMatch(/candidate_budget|grouping_budget|unavailable_evidence|something_new/);
   });
 
-  it('shows no coverage percentage before a current analysis and marks an incomplete one', () => {
+  it('shows no coverage percentage before a current analysis and "at least N%" for an incomplete one (DUPHL-005)', () => {
     const cell = (duplication) => qualityStatCells({ duplication }).find((c) => c.k === 'Duplicated lines');
     expect(cell({ available: false, incomplete: true, share: 0, duplicatedLines: 0, clusters: 0 })).toMatchObject({ v: '—', sub: 'reanalysis required' });
     const inc = cell({ available: true, incomplete: true, share: 0.05, duplicatedLines: 50, clusters: 2 });
-    expect(inc.v).toBe('5.0%');
-    expect(inc.sub).toBe('50 lines · 2 clone groups · incomplete');
-    expect(cell({ available: true, incomplete: false, share: 0.05, duplicatedLines: 50, clusters: 2 }).sub).toBe('50 lines · 2 clone groups');
+    expect(inc.v).toBe('at least 5.0%');
+    expect(inc.sub).toBe('50 lines · 2 clone groups');
+    expect(`${inc.v} ${inc.sub}`).not.toMatch(/incomplete/);
+    // A complete analysis renders exactly as before.
+    expect(cell({ available: true, incomplete: false, share: 0.05, duplicatedLines: 50, clusters: 2 })).toMatchObject({ v: '5.0%', sub: '50 lines · 2 clone groups' });
   });
 
   it('asks for a reanalysis instead of showing legacy results', () => {
     const s = duplicationSummary({ available: false, reason: 'reanalysis_required', total: 0, returned: 0, clusters: [] });
     expect(s.available).toBe(false);
     expect(s.incomplete).toMatchObject({ reason: 'reanalysis_required' });
-    expect(s.incomplete.text).toMatch(/analys/i);
+    expect(s.incomplete.text).toBe(duplicationUnavailableText({ reason: 'reanalysis_required' }));
     expect(duplicationSummary(null)).toBeNull();
   });
 });

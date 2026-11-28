@@ -57,10 +57,15 @@ export function readModuleFacts(db, commitSha, modulePath) {
     )
     .get(commitSha, modulePath);
   if (!module) return null;
+  // function_count here is every function symbol of the file, nested ones
+  // included; metric_file.function_count counts only non-nested ones (SCORE-001).
   const files = db
     .prepare(
-      `SELECT path, language, loc, function_count, complexity_max, is_test
-       FROM metric_file WHERE commit_sha = ? AND module_path = ? ORDER BY loc DESC, path`,
+      `SELECT f.path, f.language, f.loc,
+              (SELECT count(*) FROM raw_tree_entry t JOIN raw_function r ON r.blob_sha = t.blob_sha
+                WHERE t.commit_sha = f.commit_sha AND t.path = f.path) AS function_count,
+              f.complexity_max, f.is_test
+       FROM metric_file f WHERE f.commit_sha = ? AND f.module_path = ? ORDER BY f.loc DESC, f.path`,
     )
     .all(commitSha, modulePath);
   const dependsOn = db

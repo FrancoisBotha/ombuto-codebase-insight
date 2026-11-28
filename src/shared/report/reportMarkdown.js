@@ -17,9 +17,19 @@
 import { REPORT_SECTION_KEYS, REPORT_SECTION_LABELS, normaliseReportSections } from './reportSections.js';
 import { formatReportDate } from './reportFooter.js';
 import { footerFor, AI_WRITTEN_MARK, REPORT_DISPLAY_ORDER } from './reportHtml.js';
-import { NOT_COMPARABLE, boundaryReasons, duplicationQualifiers, duplicationUnavailableText, excludedRisksText } from './duplicationText.js';
+import {
+  NOT_COMPARABLE,
+  boundaryReasons,
+  duplicationIncompleteText,
+  duplicationQualifiers,
+  duplicationShareText,
+  duplicationUnavailableText,
+  excludedRisksText,
+  isDuplicationLowerBound,
+} from './duplicationText.js';
 import { antipatternsPartText, partRowsText, smellsUnscoredText } from './qualityParts.js';
 import { scoringMethodChange } from './scoringMethod.js';
+import { dependencyCheckText } from './dependencyCheckText.js';
 
 const DASH = '—';
 
@@ -138,7 +148,9 @@ function health(s) {
     if (x.status !== 'analysed') return [text(x.label), DASH, DASH, text(x.reason)];
     // XLAP-027: the quality sub-score's parts, Anti-patterns in place of smells.
     const parts = Array.isArray(x.parts) && x.parts.length ? partRowsText(x.parts) : '';
-    return [text(x.label), `${num(x.score)} / 100`, num(x.weight), parts ? text(`Parts: ${parts}`) : DASH];
+    // DEPCK-004: the Dependencies sub-score names the packages not checked against the registry.
+    const note = [parts ? `Parts: ${parts}` : '', x.note ?? ''].filter((t) => String(t).trim() !== '').join(' · ');
+    return [text(x.label), `${num(x.score)} / 100`, num(x.weight), note ? text(note) : DASH];
   });
   if (rows.length > 0) out.push(table(['Signal', 'Score', 'Weight', 'Note'], rows, ['', 'r', 'r']));
   return out;
@@ -202,7 +214,7 @@ function quality(s) {
       'Duplication',
       d.available === false
         ? text(duplicationUnavailableText(d))
-        : `${plural(d.clusters ?? 0, 'cluster')}, ${plural(d.instances ?? 0, 'instance')}, ${num(d.duplicatedLines ?? 0)} of ${plural(d.totalLines ?? 0, 'line')} (${pct(d.share ?? 0)})` +
+        : `${plural(d.clusters ?? 0, 'cluster')}, ${plural(d.instances ?? 0, 'instance')}, ${num(d.duplicatedLines ?? 0)} of ${plural(d.totalLines ?? 0, 'line')} (${duplicationShareText(d, pct(d.share ?? 0))})` +
           duplicationQualifiers(d).map((q) => `; ${text(q)}`).join(''),
     ],
     [
@@ -214,6 +226,8 @@ function quality(s) {
     ['Untested source files', isNum(tests.sourceFiles) ? `${num(tests.untestedFiles ?? 0)} of ${num(tests.sourceFiles)}` : DASH],
   ];
   const out = [table(['Metric', 'Value'], rows)];
+  // DUPHL-004: an incomplete duplication analysis is a lower bound; the plain-language reason goes under the table.
+  if (isDuplicationLowerBound(d)) out.push(`Duplication is a lower bound. ${text(duplicationIncompleteText(d))}`);
   if ((td.count ?? 0) > 0) {
     const a = td.byAge ?? {};
     const ages = [
@@ -251,9 +265,7 @@ function deps(s) {
     );
   }
   out.push('### Outdated packages');
-  out.push(
-    `${plural(o.count ?? 0, 'outdated package')}, ${num(o.majorBehind ?? 0)} a major version behind, ${num(o.deprecated ?? 0)} deprecated, ${num(o.notChecked ?? 0)} not checked.`,
-  );
+  out.push(`${plural(o.count ?? 0, 'outdated package')}, ${num(o.majorBehind ?? 0)} a major version behind, ${num(o.deprecated ?? 0)} deprecated, ${dependencyCheckText(s, num)}`);
   if (o.packages?.length) {
     out.push(
       table(

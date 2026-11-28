@@ -24,6 +24,8 @@ describe('report model · verified duplication (DUPACC-006)', () => {
       available: cov.available,
       incomplete: cov.incomplete,
       reason: cov.reason,
+      candidates: cov.candidates,
+      skipped: cov.skipped,
       algorithmVersion: cov.algorithmVersion,
       includesTests: true,
       clusters: cov.clusters,

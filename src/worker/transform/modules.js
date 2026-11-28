@@ -21,8 +21,9 @@ export const MODULE_DEPTH = 2;
 
 /**
  * metric_module.bus_factor when none of a module's files has ownership data
- * (history or blame unavailable, or nothing blamed). The column is NOT NULL;
- * a real bus factor is always at least 1, so 0 unambiguously means "unknown".
+ * (history or blame unavailable, or nothing blamed) or no line of them is
+ * human-owned (epic 46 FR-225). The column is NOT NULL; a real bus factor is
+ * always at least 1, so 0 means "unknown or no human owner".
  */
 export const MODULE_BUS_FACTOR_UNKNOWN = 0;
 
@@ -135,8 +136,10 @@ const isCodeRole = (role) => role === undefined || role === null || MODULE_CODE_
  * edges inside one module, and edges to paths not in `files` or in a folder
  * without a module, are dropped. fan_in / fan_out count distinct other modules.
  * Instability is fan_out / (fan_in + fan_out), NULL when both are 0. The
- * module bus factor is the bus factor of the module's blamed lines summed per
- * author across its files, MODULE_BUS_FACTOR_UNKNOWN when none are blamed.
+ * module bus factor is the bus factor of the module's human-owned blamed lines
+ * summed per identity across its files (owners whose `kind` is set and not
+ * 'human' are left out, epic 46 FR-225), MODULE_BUS_FACTOR_UNKNOWN when none
+ * are blamed or none is human-owned.
  * Only components of more than one module are cycles; cycle ids run 1..n in
  * order of each cycle's first module path. An edge is in_cycle when both ends
  * share a cycle id.
@@ -148,7 +151,7 @@ const isCodeRole = (role) => role === undefined || role === null || MODULE_CODE_
  * (testOnly 0) only, so a test-only edge is never in_cycle. A file without a
  * role counts as production.
  *
- * @param {{files: Array<{path: string, loc: number, role?: string, owners?: Array<{authorId: number, linesOwned: number}>}>,
+ * @param {{files: Array<{path: string, loc: number, role?: string, owners?: Array<{authorId: number, linesOwned: number, kind?: string}>}>,
  *          edges: Array<{fromPath: string, toPath: string, importCount: number}>,
  *          depth?: number}} input
  * @returns {{modules: Array<{modulePath: string, fileCount: number, loc: number, fanIn: number, fanOut: number,
@@ -167,7 +170,10 @@ export function computeModuleGraph({ files, edges, depth = MODULE_DEPTH }) {
     if (!a) agg.set(m, (a = { fileCount: 0, loc: 0, lines: new Map() }));
     a.fileCount++;
     a.loc += f.loc ?? 0;
-    for (const o of f.owners ?? []) a.lines.set(o.authorId, (a.lines.get(o.authorId) ?? 0) + o.linesOwned);
+    for (const o of f.owners ?? []) {
+      if (o.kind !== undefined && o.kind !== 'human') continue; // bots and agents are never owners (FR-225)
+      a.lines.set(o.authorId, (a.lines.get(o.authorId) ?? 0) + o.linesOwned);
+    }
   }
   // Every file of a code module (a manifest or config file there too) maps to
   // it; files of folders without code have no module, so their edges drop.

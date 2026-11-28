@@ -15,6 +15,10 @@
 //   cross-hierarchy edge, and the view draws real module edges itself).
 // - readLayout: absolute node centres and cluster frames from the ELK result.
 
+// - testOnlyEdgeFiles: the test files behind a test-only edge (epic 48 FR-237).
+
+import { fileRole } from '../../shared/files/fileRoles.js';
+
 /** Id prefix for cluster compound nodes in the ELK graph. */
 export const CLUSTER_PREFIX = 'cluster:';
 export const DASH = '—';
@@ -60,13 +64,16 @@ export function layerOf(modulePath) {
   return DASH;
 }
 
-/** "4 modules · 5 import edges · 1 cycle" */
+/** "4 modules · 5 import edges · 1 cycle", plus "· 2 test-only" when test-only edges are shown. */
 export function graphSummary(graph) {
   const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
+  const edges = graph?.edges ?? [];
+  const testOnly = edges.filter((e) => e.testOnly).length;
   return [
     n(graph?.modules?.length ?? 0, 'module', 'modules'),
-    n(graph?.edges?.length ?? 0, 'import edge', 'import edges'),
+    n(edges.length - testOnly, 'import edge', 'import edges'),
     n(graph?.cycles?.length ?? 0, 'cycle', 'cycles'),
+    ...(testOnly ? [`${testOnly} test-only`] : []),
   ].join(' · ');
 }
 
@@ -216,6 +223,28 @@ export function unresolvedShareText(u) {
   return `${shown}% of in-repo imports unresolved${counts}`;
 }
 
+/**
+ * The test files behind a test-only module edge (epic 48 FR-237), from the
+ * edge's import pairs (architecture:module importPairs): each distinct file of
+ * role 'test' (fileRole) at either end of a pair, with the imports it takes
+ * part in; most imports first, then by path. A pair with no test end (the
+ * classifier saw more than the path alone) falls back to its from file.
+ * @param {Array<{from: string, to: string, importCount?: number}>|null} pairs
+ * @returns {Array<{path: string, importCount: number}>}
+ */
+export function testOnlyEdgeFiles(pairs) {
+  const counts = new Map();
+  const isTest = (p) => fileRole({ path: p }) === 'test';
+  for (const pair of pairs ?? []) {
+    const n = pair.importCount ?? 1;
+    const ends = [pair.from, pair.to].filter(isTest);
+    for (const p of ends.length ? ends : [pair.from]) counts.set(p, (counts.get(p) ?? 0) + n);
+  }
+  return [...counts]
+    .map(([path, importCount]) => ({ path, importCount }))
+    .sort((a, b) => b.importCount - a.importCount || a.path.localeCompare(b.path));
+}
+
 const num = (v) => (v === null || v === undefined ? DASH : Number(v).toLocaleString('en-US'));
 const byCountThenPath = (a, b) => b.importCount - a.importCount || a.path.localeCompare(b.path);
 
@@ -228,7 +257,10 @@ export function inspectorModel(graph, modulePath) {
   if (!m) return null;
   const cycleOf = new Map((graph.modules ?? []).map((x) => [x.path, x.cycleId ?? null]));
   const inCycle = m.cycleId !== null && m.cycleId !== undefined;
-  const near = (other, e) => ({ path: other, importCount: e.importCount ?? 1, inCycle: !!e.inCycle, otherInCycle: cycleOf.get(other) !== null && cycleOf.get(other) !== undefined });
+  const near = (other, e) => ({
+    path: other, importCount: e.importCount ?? 1, inCycle: !e.testOnly && !!e.inCycle, testOnly: !!e.testOnly,
+    otherInCycle: cycleOf.get(other) !== null && cycleOf.get(other) !== undefined,
+  });
   const edges = graph.edges ?? [];
   return {
     path: m.path,

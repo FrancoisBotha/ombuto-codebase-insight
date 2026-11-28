@@ -21,6 +21,8 @@
 // history window (history:status historySince): periods older than
 // raw_snapshot.history_since are disabled, and a chosen period reloads the
 // commit list from its start (lib/historyWindowModel.js).
+// Bot and AI agent commits carry a "Bot" / "AI agent" badge beside the author
+// in the list and the inspector (AUTHID-011, epic 46 FR-229).
 import { computed, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import {
@@ -251,7 +253,7 @@ const subtitle = computed(() => {
               <OmBadge v-if="g.isRevert" kind="flag" tone="yellow" icon="undo-variant">REVERT</OmBadge>
               <span :title="g.subject" :style="{ color: g.isMerge ? 'var(--om-text-muted)' : 'var(--om-text-strong)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }">{{ g.subject }}</span>
             </div>
-            <span style="font-family:var(--font-mono);font-size:.68rem;color:var(--om-text-value);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ g.author }}</span>
+            <span :title="g.authorTip" style="display:flex;align-items:center;gap:4px;min-width:0"><span style="font-family:var(--font-mono);font-size:.68rem;color:var(--om-text-value);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ g.author }}</span><OmBadge v-if="g.badge" data-test="hc-author-badge" kind="flag" :tone="g.badge.tone" :icon="g.badge.icon" :title="g.badge.tip" style="flex-shrink:0">{{ g.badge.label }}</OmBadge></span>
             <span style="font-size:.68rem;color:var(--om-text-muted);white-space:nowrap">{{ g.when }}</span>
             <span style="font-family:var(--font-mono);font-size:.66rem;white-space:nowrap;text-align:right"><span style="color:var(--om-success)">{{ g.added }}</span> <span style="color:var(--om-danger)">{{ g.deleted }}</span></span>
             <span style="font-family:var(--font-mono);font-size:.66rem;color:var(--om-blue);text-align:right">{{ g.short }}</span>
@@ -270,7 +272,7 @@ const subtitle = computed(() => {
           <div style="display:flex;align-items:center;gap:8px;font-family:var(--font-mono);font-size:.7rem;color:var(--om-text-muted)"><span class="mdi mdi-source-commit"></span><span data-inspector-sha :title="inspector.sha" style="color:var(--om-blue)">{{ inspector.short }}</span><span>·</span><span data-inspector-branch title="Branch refs are not analysed" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ inspector.branch }}</span></div>
           <span style="font-size:.9rem;font-weight:600;color:var(--om-text-strong);line-height:1.4">{{ inspector.subject }}</span>
           <span v-if="inspector.body" style="font-size:.72rem;color:var(--om-text);line-height:1.5;white-space:pre-wrap;word-break:break-word">{{ inspector.body }}</span>
-          <div style="display:flex;gap:10px;font-size:.7rem;color:var(--om-text-muted)"><span style="font-family:var(--font-mono);color:var(--om-text-value)">{{ inspector.author }}</span><span :title="inspector.date">{{ inspector.when }}</span><span style="margin-left:auto;font-family:var(--font-mono)"><span style="color:var(--om-success)">{{ inspector.added }}</span> <span style="color:var(--om-danger)">{{ inspector.deleted }}</span></span></div>
+          <div style="display:flex;gap:10px;font-size:.7rem;color:var(--om-text-muted)"><span :title="inspector.authorTip" style="font-family:var(--font-mono);color:var(--om-text-value)">{{ inspector.author }}</span><OmBadge v-if="inspector.badge" data-test="hc-inspector-badge" kind="flag" :tone="inspector.badge.tone" :icon="inspector.badge.icon" :title="inspector.badge.tip">{{ inspector.badge.label }}</OmBadge><span :title="inspector.date">{{ inspector.when }}</span><span style="margin-left:auto;font-family:var(--font-mono)"><span style="color:var(--om-success)">{{ inspector.added }}</span> <span style="color:var(--om-danger)">{{ inspector.deleted }}</span></span></div>
           <span v-if="inspector.committer" style="font-size:.64rem;color:var(--om-text-muted)">committed by {{ inspector.committer }}</span>
         </div>
         <div v-if="inspector.notes.length" style="padding:12px 16px;border-bottom:1px solid var(--om-border);display:flex;flex-direction:column;gap:6px">

@@ -9,19 +9,34 @@
 //      src/worker/transform/complexityBands.js;
 //   2. writes one metric_file row per analysed file (every non-binary
 //      raw_tree_entry of the commit): module_path, language, loc (no blank or
-//      comment lines, from raw_blob_content), function_count, complexity_sum
-//      and complexity_max over the file's cyclomatic values, and is_test from
+//      comment lines, from raw_blob_content), function_count and
+//      complexity_sum over the functions with no function or method ancestor
+//      (SCORE-001), complexity_max over every function, and is_test from
 //      path conventions (src/worker/transform/fileMetrics.js);
 //   3. fills the history columns churn_commits, churn_lines, first_commit_at
 //      and last_commit_at from raw_commit / raw_commit_file, following renames
 //      (src/worker/transform/churn.js). When Extract history was skipped
 //      (shallow or unreadable history) they stay NULL;
-//   4. writes metric_ownership per (path, author) for every blamed file
-//      (raw_blame_range joined to raw_commit.author_id) and fills
-//      metric_file.author_count, bus_factor, top_owner_id and top_owner_share
-//      (src/worker/transform/ownership.js). commit_count is counted in the
+//   3a. before ownership, deletes and rewrites metric_author (not
+//      commit-keyed): one row per raw_author row from resolveIdentities
+//      (src/shared/history/authorIdentity.js) with each author's commit count
+//      and the repository's alias list (ctx.authorAliases, default [];
+//      src/worker/transform/authorIdentities.js, AUTHID-004, FR-224). With
+//      history unavailable the table is left empty;
+//   4. writes metric_ownership per (path, identity) for every blamed file
+//      (raw_blame_range joined to raw_commit.author_id, grouped by step 3a's
+//      metric_author.identity_id) and fills metric_file.author_count,
+//      bus_factor, top_owner_id and top_owner_share over human identities
+//      only; bot and agent rows are kept but are never the top owner, and a
+//      file with no human-owned line has bus_factor 0 (AUTHID-005, FR-225;
+//      src/worker/transform/ownership.js). commit_count is counted in the
 //      same rename-following history walk as churn. Files not blamed, and
 //      every file when history is unavailable, keep NULL ownership columns.
+//      The same pass fills machine_lines (blamed lines whose author identity
+//      is a bot or agent) and assisted_lines (blamed lines of a human commit
+//      whose trailer block has an agent Co-authored-by trailer), NULL exactly
+//      when the ownership columns are (AUTHID-006, FR-226;
+//      src/worker/transform/machineAuthorship.js).
 //      The same pass fills todo_count (raw_todo rows of the file's blob)
 //      for files whose blob was parsed; unparsed files and generated /
 //      vendored files keep NULL ("not analysed"), never a misleading zero
@@ -53,17 +68,19 @@
 //      metric_module per folder-level module (folder at MODULE_DEPTH) that
 //      holds a fileRole 'source' or 'test' file (STRAC-003, FR-236) with
 //      file_count and loc of those code files, fan_in, fan_out, instability,
-//      bus_factor (from the code files' blame ownership,
-//      MODULE_BUS_FACTOR_UNKNOWN without it) and
+//      bus_factor (from the code files' human blame ownership,
+//      MODULE_BUS_FACTOR_UNKNOWN without it or with no human owner) and
 //      cycle_id; metric_module_edge between distinct modules with in_cycle
 //      and test_only (every import behind it has a fileRole 'test' file at
 //      one end); metric_cycle per strongly connected component of more than
 //      one module. Cycles, fan-in / fan-out and instability use production
 //      edges only (MODST-003, FR-036; STRAC-002, FR-235);
-//   7. pairs the HEAD files that change together over the history window into
+//   7. pairs the HEAD code files (fileRole 'source' or 'test', STRAC-006,
+//      FR-238) that change together over the history window into
 //      metric_cochange (co_commits, support, confidence, and has_import_edge
-//      from step 5's edges). Commits above MAX_FILES_PER_COMMIT files are
-//      skipped and pairs below MIN_CO_COMMITS / MIN_CONFIDENCE are not stored
+//      from step 5's edges). Commits above MAX_FILES_PER_COMMIT files or
+//      without a code file are skipped and pairs below MIN_CO_COMMITS /
+//      MIN_CONFIDENCE are not stored
 //      (src/worker/transform/cochange.js, MODST-004, FR-039, NFR-011). No
 //      history means no rows;
 //   8. runs the per-language smell rules (src/worker/transform/smells.js) over
@@ -207,15 +224,17 @@
 // metric_ownership, metric_import_edge, metric_module, metric_module_edge,
 // metric_cycle, metric_cochange, metric_smell, metric_duplication_cluster,
 // metric_duplication_instance, metric_dead_code, metric_sql_*, metric_type_*, metric_infra_edge, metric_call_*, metric_state_*, metric_route_doc, metric_entry_point*, metric_flow_*, metric_security_finding and metric_antipattern_finding rows for the commit
-// are replaced wholesale and
+// are replaced wholesale, metric_author is rewritten whole and
 // metric_function rows are upserted
 // by symbol id (Extract files replaces a blob's symbols, which cascades its old
 // metric_function rows away), so a re-run for the same commit leaves the same
 // rows. The stage runner wraps `run` in one transaction.
 import { bandOf, cyclomaticOf } from '../transform/complexityBands.js';
 import { countLoc, isTestPath, modulePathOf } from '../transform/fileMetrics.js';
-import { loadFileChurn } from '../transform/churn.js';
-import { authorCommitCounter, computeFileOwnership, loadBlameLines } from '../transform/ownership.js';
+import { historyAvailable, loadFileChurn } from '../transform/churn.js';
+import { writeAuthorIdentities } from '../transform/authorIdentities.js';
+import { authorCommitCounter, computeFileOwnership, loadAuthorIdentities, loadBlameLines } from '../transform/ownership.js';
+import { computeMachineLines, loadBlameCommitLines } from '../transform/machineAuthorship.js';
 import { formatImportStats, resolveImportEdges } from '../transform/importEdges.js';
 import { computeModuleGraph } from '../transform/modules.js';
 import { loadCochange } from '../transform/cochange.js';
@@ -243,11 +262,12 @@ import { writeEgress } from '../transform/egress.js';
 
 const NO_HISTORY = Object.freeze({ churnCommits: null, churnLines: null, firstCommitAt: null, lastCommitAt: null });
 const NO_OWNERSHIP = Object.freeze({ owners: [], authorCount: null, busFactor: null, topOwnerId: null, topOwnerShare: null });
+const NO_MACHINE_LINES = Object.freeze({ machineLines: null, assistedLines: null });
 
 /**
  * Runs the Transform stage for `ctx.commitSha` inside the transaction the
  * stage runner opened. Returns the number of rows written (metric_function +
- * metric_file + metric_ownership + metric_import_edge + metric_module +
+ * metric_file + metric_author + metric_ownership + metric_import_edge + metric_module +
  * metric_module_edge + metric_cycle + metric_cochange + metric_smell +
  * metric_duplication_cluster + metric_duplication_instance + metric_dead_code +
  * metric_sql_table + metric_sql_column + metric_sql_relation + metric_type_edge +
@@ -280,12 +300,28 @@ export function transformCommit(ctx) {
   if (typeof commitSha !== 'string' || commitSha === '') throw new Error('transform: commitSha is required');
 
   const q = {
+    // nested = 1 when a function or method symbol is among the function's
+    // ancestors (raw_symbol.parent_id walked through any intermediate symbol);
+    // its decisions are already inside that ancestor's cyclomatic (SCORE-001).
     functionsInCommit: db.prepare(`
-      SELECT DISTINCT f.symbol_id, f.blob_sha, f.decision_points, f.cognitive
-      FROM raw_function f
-      JOIN raw_tree_entry t ON t.blob_sha = f.blob_sha
-      WHERE t.commit_sha = ?
-      ORDER BY f.symbol_id`),
+      WITH RECURSIVE
+        fn AS (
+          SELECT DISTINCT f.symbol_id, f.blob_sha, f.decision_points, f.cognitive
+          FROM raw_function f
+          JOIN raw_tree_entry t ON t.blob_sha = f.blob_sha
+          WHERE t.commit_sha = ?),
+        anc(symbol_id, ancestor_id) AS (
+          SELECT fn.symbol_id, s.parent_id FROM fn JOIN raw_symbol s ON s.id = fn.symbol_id
+          WHERE s.parent_id IS NOT NULL
+          UNION
+          SELECT anc.symbol_id, p.parent_id FROM anc JOIN raw_symbol p ON p.id = anc.ancestor_id
+          WHERE p.parent_id IS NOT NULL)
+      SELECT fn.symbol_id, fn.blob_sha, fn.decision_points, fn.cognitive,
+             EXISTS (
+               SELECT 1 FROM anc JOIN raw_symbol a ON a.id = anc.ancestor_id
+               WHERE anc.symbol_id = fn.symbol_id AND a.kind IN ('function', 'method')) AS nested
+      FROM fn
+      ORDER BY fn.symbol_id`),
     upsertFunction: db.prepare(`
       INSERT INTO metric_function (symbol_id, cyclomatic, cognitive, band)
       VALUES (@symbolId, @cyclomatic, @cognitive, @band)
@@ -306,11 +342,11 @@ export function transformCommit(ctx) {
       INSERT INTO metric_file (
         commit_sha, path, module_path, language, loc, function_count, complexity_sum, complexity_max,
         churn_commits, churn_lines, first_commit_at, last_commit_at, author_count, bus_factor,
-        top_owner_id, top_owner_share, todo_count, is_test, has_test)
+        top_owner_id, top_owner_share, todo_count, is_test, has_test, machine_lines, assisted_lines)
       VALUES (
         @commitSha, @path, @modulePath, @language, @loc, @functionCount, @complexitySum, @complexityMax,
         @churnCommits, @churnLines, @firstCommitAt, @lastCommitAt, @authorCount, @busFactor,
-        @topOwnerId, @topOwnerShare, @todoCount, @isTest, NULL)`),
+        @topOwnerId, @topOwnerShare, @todoCount, @isTest, NULL, @machineLines, @assistedLines)`),
     updateHasTest: db.prepare('UPDATE metric_file SET has_test = ? WHERE commit_sha = ? AND path = ?'),
     updateInlineTests: db.prepare(
       'UPDATE metric_file SET inline_test_modules = ?, inline_test_start_line = ?, inline_test_end_line = ? WHERE commit_sha = ? AND path = ?',
@@ -469,7 +505,10 @@ export function transformCommit(ctx) {
 
   let rows = 0;
 
-  // 1. metric_function, remembering per-blob totals for metric_file.
+  // 1. metric_function, remembering per-blob totals for metric_file. The
+  // count and sum cover only functions with no function or method ancestor
+  // (a parent's cyclomatic already includes its nested functions, SCORE-001);
+  // the max covers every function.
   progress({ done: 0, total: null, unit: 'functions', message: 'Computing function complexity' });
   const perBlob = new Map(); // blob_sha -> { count, sum, max }
   for (const f of q.functionsInCommit.all(commitSha)) {
@@ -477,8 +516,10 @@ export function transformCommit(ctx) {
     q.upsertFunction.run({ symbolId: f.symbol_id, cyclomatic, cognitive: f.cognitive, band: bandOf(cyclomatic) });
     rows++;
     const agg = perBlob.get(f.blob_sha) ?? { count: 0, sum: 0, max: 0 };
-    agg.count++;
-    agg.sum += cyclomatic;
+    if (!f.nested) {
+      agg.count++;
+      agg.sum += cyclomatic;
+    }
     if (cyclomatic > agg.max) agg.max = cyclomatic;
     perBlob.set(f.blob_sha, agg);
   }
@@ -489,8 +530,15 @@ export function transformCommit(ctx) {
   progress({ done: 0, total, unit: 'files', message: `Computing file metrics for ${total} files` });
   q.deleteFiles.run(commitSha);
   q.deleteOwnership.run(commitSha);
+  // 3a. metric_author, rewritten whole before ownership is computed.
+  progress({ done: 0, total, unit: 'files', message: 'Resolving author identities' });
+  rows += writeAuthorIdentities(db, {
+    historyAvailable: historyAvailable(db, commitSha, ctx.runId ?? null),
+    aliases: Array.isArray(ctx.authorAliases) ? ctx.authorAliases : [],
+  });
   progress({ done: 0, total, unit: 'files', message: 'Computing churn and ownership from history' });
   const blameLines = loadBlameLines(db, commitSha);
+  const identities = loadAuthorIdentities(db);
   const authorCommits = authorCommitCounter(blameLines.keys());
   const churn = loadFileChurn(db, {
     commitSha,
@@ -504,8 +552,18 @@ export function transformCommit(ctx) {
     if (churn === null) return NO_OWNERSHIP;
     const lines = blameLines.get(path);
     if (!lines) return NO_OWNERSHIP;
-    const own = computeFileOwnership(lines, authorCommits.counts.get(path) ?? new Map());
-    return own.authorCount > 0 ? own : NO_OWNERSHIP;
+    const own = computeFileOwnership(lines, authorCommits.counts.get(path) ?? new Map(), identities);
+    // Blamed but only by bots / agents: rows kept, bus factor 0, no top owner.
+    return own.owners.length > 0 ? own : NO_OWNERSHIP;
+  };
+  // 4a. Machine-authored and agent-assisted lines (AUTHID-006, FR-226): NULL
+  // exactly when ownership is (no history or no blame), else counts.
+  const blameCommitLines = churn === null ? new Map() : loadBlameCommitLines(db, commitSha);
+  const assistedCache = new Map();
+  const machineOf = (path) => {
+    const rows = blameCommitLines.get(path);
+    if (!rows) return NO_MACHINE_LINES;
+    return computeMachineLines(rows, identities, assistedCache);
   };
   progress({ done: 0, total, unit: 'files', message: `Computing file metrics for ${total} files` });
   const progressStep = Math.max(1, Math.floor(total / 100));
@@ -515,6 +573,7 @@ export function transformCommit(ctx) {
     const agg = perBlob.get(file.blob_sha) ?? { count: 0, sum: 0, max: 0 };
     const history = churn?.get(file.path) ?? NO_HISTORY;
     const own = ownershipOf(file.path);
+    const machine = own === NO_OWNERSHIP ? NO_MACHINE_LINES : machineOf(file.path);
     const loc = countLoc(file.content ?? '', file.language);
     // Quality counts only for parsed, non-generated files (NULL = not analysed).
     const quality = file.parse_status === 'parsed' && !file.is_generated && !isGeneratedPath(file.path);
@@ -539,10 +598,19 @@ export function transformCommit(ctx) {
       topOwnerId: own.topOwnerId,
       topOwnerShare: own.topOwnerShare,
       todoCount: quality ? file.todo_count : null,
+      machineLines: machine.machineLines,
+      assistedLines: machine.assistedLines,
     });
     rows++;
     for (const o of own.owners) {
-      q.insertOwnership.run({ commitSha, path: file.path, ...o });
+      q.insertOwnership.run({
+        commitSha,
+        path: file.path,
+        authorId: o.authorId,
+        linesOwned: o.linesOwned,
+        commitCount: o.commitCount,
+        share: o.share,
+      });
       rows++;
     }
     done++;
@@ -647,11 +715,16 @@ export function transformCommit(ctx) {
 
   // 7. metric_cochange, replaced wholesale for the commit.
   progress({ done: total, total, unit: 'files', message: 'Computing co-change pairs' });
+  // Only source / test files are paired (STRAC-006, FR-238): HEAD files use
+  // the role computed above (language and generated flag included), paths
+  // gone before HEAD fall back to the role of the path alone.
+  const roleAtHead = new Map(moduleFiles.map((f) => [f.path, f.role]));
   const pairs = loadCochange(db, {
     commitSha,
     runId: ctx.runId ?? null,
     headPaths: files.map((f) => f.path),
     importEdges: edges,
+    roleOf: (path) => roleAtHead.get(path) ?? fileRole({ path }),
   });
   q.deleteCochange.run(commitSha);
   for (const p of pairs) {

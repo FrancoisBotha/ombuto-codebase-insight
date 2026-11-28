@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   detect,
+  isPublicClientKey,
   maskSecret,
   shannonEntropy,
   SECRET_RULES,
@@ -188,6 +189,97 @@ describe('secretRules: entropy rule ignores ordinary hashes', () => {
       const findings = detect(fs.readFileSync(file, 'utf8'));
       expect(findings, path.relative(fixtures, file)).toEqual([]);
     }
+  });
+});
+
+describe('secretRules: known public client keys (QFP-006, FR-254)', () => {
+  it('exports isPublicClientKey', () => {
+    expect(typeof isPublicClientKey).toBe('function');
+  });
+
+  it('accepts an Algolia search key with appId and indexName within three lines', () => {
+    const context = `appId: 'FAKEAPPID0',\napiKey: '${cases.ALGOLIA_SEARCH_KEY}',\nindexName: 'fake-index',`;
+    expect(isPublicClientKey({ value: cases.ALGOLIA_SEARCH_KEY, keyName: 'apiKey', context })).toBe(true);
+  });
+
+  it('accepts an apiKey inside an object named algolia or docsearch', () => {
+    for (const name of ['algolia: {', 'docsearch({', 'const algolia = {', '"docsearch": {']) {
+      const context = `${name}\n  apiKey: '${cases.ALGOLIA_SEARCH_KEY}',\n}`;
+      expect(isPublicClientKey({ value: cases.ALGOLIA_SEARCH_KEY, keyName: 'apiKey', context }), name).toBe(true);
+    }
+  });
+
+  it('does not accept an Algolia admin key with the same shape', () => {
+    expect(
+      isPublicClientKey({ value: cases.ALGOLIA_ADMIN_KEY, keyName: 'adminApiKey', context: cases.DOCSEARCH_CONFIG }),
+    ).toBe(false);
+    const env = `ALGOLIA_APP_ID=FAKEAPPID0\nALGOLIA_INDEX_NAME=i\nALGOLIA_ADMIN_KEY=${cases.ALGOLIA_ADMIN_KEY}`;
+    expect(isPublicClientKey({ value: cases.ALGOLIA_ADMIN_KEY, keyName: 'ALGOLIA_ADMIN_KEY', context: env })).toBe(false);
+  });
+
+  it('does not accept an apiKey with no appId and indexName nearby', () => {
+    const context = `createClient({\n  apiKey: '${cases.ALGOLIA_SEARCH_KEY}',\n})`;
+    expect(isPublicClientKey({ value: cases.ALGOLIA_SEARCH_KEY, keyName: 'apiKey', context })).toBe(false);
+  });
+
+  it('accepts Stripe publishable keys and not secret keys', () => {
+    expect(isPublicClientKey({ value: cases.STRIPE_PUBLISHABLE_LIVE, keyName: 'STRIPE_KEY', context: '' })).toBe(true);
+    expect(isPublicClientKey({ value: cases.STRIPE_PUBLISHABLE_TEST, keyName: 'stripeApiKey' })).toBe(true);
+    expect(isPublicClientKey({ value: cases.STRIPE_SECRET, keyName: 'STRIPE_KEY', context: '' })).toBe(false);
+  });
+
+  it('accepts a Firebase web apiKey in an object with authDomain or projectId', () => {
+    for (const field of ['authDomain: "fake.firebaseapp.com"', 'projectId: "fake-app"']) {
+      const context = `const firebaseConfig = {\n  apiKey: "${cases.FIREBASE_AIZA_KEY}",\n  ${field},\n};`;
+      expect(isPublicClientKey({ value: cases.FIREBASE_AIZA_KEY, keyName: 'apiKey', context }), field).toBe(true);
+    }
+    const plain = `const config = {\n  apiKey: "${cases.FIREBASE_WEB_KEY}",\n  region: "eu",\n};`;
+    expect(isPublicClientKey({ value: cases.FIREBASE_WEB_KEY, keyName: 'apiKey', context: plain })).toBe(false);
+  });
+
+  it('does not let a sibling object lend authDomain to an apiKey', () => {
+    const context = `{\n  a: { apiKey: "${cases.FIREBASE_WEB_KEY}" },\n  b: { projectId: "fake-app" },\n}`;
+    expect(isPublicClientKey({ value: cases.FIREBASE_WEB_KEY, keyName: 'apiKey', context })).toBe(false);
+  });
+
+  it('accepts a Sentry DSN assigned to dsn', () => {
+    expect(isPublicClientKey({ value: cases.SENTRY_DSN, keyName: 'dsn', context: `dsn: "${cases.SENTRY_DSN}"` })).toBe(true);
+    expect(isPublicClientKey({ value: cases.SENTRY_DSN, keyName: 'SENTRY_DSN' })).toBe(true);
+    // The key part of the DSN URL, as the generic rule would capture it.
+    expect(
+      isPublicClientKey({ value: cases.SENTRY_DSN_KEY, keyName: 'sentry', context: `dsn: '${cases.SENTRY_DSN}'` }),
+    ).toBe(true);
+    expect(isPublicClientKey({ value: cases.SENTRY_DSN, keyName: 'webhookUrl' })).toBe(false);
+    expect(isPublicClientKey({ value: 'https://example.com/path', keyName: 'dsn' })).toBe(false);
+  });
+
+  it('returns false for an empty or missing value', () => {
+    expect(isPublicClientKey({ value: '', keyName: 'apiKey' })).toBe(false);
+    expect(isPublicClientKey({})).toBe(false);
+  });
+
+  it('the Secrets help text lists the recognised public key kinds', () => {
+    const metrics = JSON.parse(fs.readFileSync(path.join(root, 'src/shared/help/metrics.json'), 'utf8'));
+    const entry = (Array.isArray(metrics) ? metrics : metrics.metrics).find((m) => m.id === 'secret_findings');
+    const screen = fs.readFileSync(path.join(root, 'src/shared/help/screens/deps.md'), 'utf8');
+    for (const text of [entry.long, screen]) {
+      for (const kind of ['Algolia', 'Stripe publishable', 'Firebase', 'Sentry DSN']) {
+        expect(text).toContain(kind);
+      }
+    }
+  });
+
+  it.each(cases.PUBLIC_KEY_NEGATIVES.map((c) => [c.name, c]))('no finding: %s', (_name, c) => {
+    expect(detect(c.text)).toEqual([]);
+  });
+
+  it.each(cases.PUBLIC_KEY_STILL_REPORTED.map((c) => [c.name, c]))('still reported: %s', (_name, c) => {
+    const hits = detect(c.text).filter((f) => f.ruleId === c.ruleId);
+    expect(hits).toHaveLength(1);
+    const f = hits[0];
+    const start = offsetOf(c.text, f.line, f.column);
+    const end = offsetOf(c.text, f.endLine, f.endColumn);
+    expect(c.text.slice(start, end)).toBe(c.secret);
   });
 });
 

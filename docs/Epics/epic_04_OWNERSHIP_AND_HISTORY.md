@@ -75,6 +75,7 @@ So that I can plan knowledge transfer before that person is unavailable.
 - Remove the Prototype banner from Commit History.
 - Author identity: show name, and merge identities only when name and email
   both match (`raw_author` UNIQUE). Don't guess aliases.
+  *Superseded by epic 46 (`epic_46_AUTHOR_IDENTITY_AND_MACHINE_AUTHORSHIP.md` §3): records merge into identities by mailmap, same email, GitHub noreply account or a user alias, still never by guessing.*
 - "Merged PRs" is derived from merge commits and conventional PR subjects.
   Label it as an estimate.
 

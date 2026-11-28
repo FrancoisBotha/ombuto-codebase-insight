@@ -6,6 +6,7 @@ import { languageColor, languageLabel } from './codeLanguage.js';
 import { HISTORY_UNAVAILABLE } from './historyModel.js';
 import { parseSecurityRef } from '../../shared/report/securityRef.js';
 import { qualityPartRows, partRowsText } from '../../shared/report/qualityParts.js';
+import { duplicationIncompleteText, duplicationShareText, isDuplicationLowerBound } from '../../shared/report/duplicationText.js';
 
 /** Label for signals the analysis does not produce yet (FR-030). */
 export const NOT_ANALYSED = 'Not analysed';
@@ -69,8 +70,9 @@ export function groupSmallLanguages(segments, minPct = 1) {
 }
 
 /**
- * The summary strip cells after the language bar: Lines, Contributors, Age,
- * Commits (real), Coverage (epic 7 FR-048: the test:source file ratio and
+ * The summary strip cells after the language bar: Lines, Contributors
+ * (human identities), Machine-authored (AUTHID-011: the repository's
+ * machine-authored share, see machineCell), Age, Commits (real), Coverage (epic 7 FR-048: the test:source file ratio and
  * the untested source files from the snapshot; "Not analysed" without source
  * files or before CQUAL-006 wrote the counts. File counts, not line coverage)
  * and Cycles: the
@@ -94,11 +96,26 @@ export function summaryCells(summary, { structureAnalysed } = {}) {
   return [
     { k: 'Lines', metric: 'lines_of_code', value: isNum(s.loc) ? s.loc : null, v: isNum(s.loc) ? num(s.loc) : DASH, sub: isNum(s.files) ? `${num(s.files)} files` : '', subMetric: isNum(s.files) ? 'file_count' : null },
     { k: 'Contributors', metric: 'contributors', value: history ? s.contributors ?? 0 : null, ...(history ? { v: num(s.contributors ?? 0), sub: `${num(s.activeContributors ?? 0)} active · 90d` } : noHistory) },
+    { k: 'Machine-authored', metric: 'machine_authored', ...machineCell(s, history) },
     { k: 'Age', metric: 'repo_age', value: null, ...(history && age ? { v: age, sub: since ? `since ${since}` : '' } : noHistory) },
     { k: 'Commits', metric: 'commit_count', value: history ? s.commits : null, ...(history ? { v: num(s.commits), sub: 'reachable from HEAD' } : noHistory) },
     { k: 'Coverage', metric: 'test_to_source_ratio', value: null, ...coverageCell(s.coverage) },
     { k: 'Cycles', metric: 'import_cycles', value: cycles.na ? null : s.cycles, ...cycles },
   ];
+}
+
+/**
+ * The Machine-authored cell (AUTHID-011, epic 46 FR-229): the share of the
+ * blamed source-file lines last written by a bot or AI agent
+ * (summary.machineShare, reportQueries.js), with the bot and agent identity
+ * count below. "—" without blame; "History unavailable" without history.
+ */
+function machineCell(s, history) {
+  if (!history) return { value: null, v: DASH, sub: HISTORY_UNAVAILABLE };
+  const n = isNum(s.automation) ? s.automation : 0;
+  const sub = n > 0 ? `${num(n)} bot / agent ${n === 1 ? 'identity' : 'identities'}` : 'of blamed source lines';
+  if (!isNum(s.machineShare)) return { value: null, v: DASH, sub: 'needs blame' };
+  return { value: s.machineShare, v: `${Math.round(s.machineShare * 100)}%`, sub };
 }
 
 function coverageCell(c) {
@@ -135,8 +152,37 @@ const SUBSCORE_LINKS = Object.freeze({
   secrets: Object.freeze({ id: 'deps', extra: Object.freeze({ depTab: 'secrets' }) }),
 });
 
+const DEPENDENCIES_KEY = 'dependencies';
+
 /**
- * Sub-score bars: { key, label, metric, value, analysed, v, w, fg, link }
+ * DEPCK-005 (epic 47 FR-232): the dependency sub-score tooltip's note when
+ * some packages were not checked against the registry (the sub-score detail's
+ * registry_not_checked, DEPCK-002); '' when none were.
+ */
+function registryNote(detail) {
+  const n = Number(detail?.registry_not_checked ?? 0);
+  if (!(n > 0)) return '';
+  const direct = Number(detail?.registry_not_checked_direct) || 0;
+  return `${num(n)} ${n === 1 ? 'package' : 'packages'} not checked against the registry${direct > 0 ? ` (${num(direct)} direct)` : ''}: their outdated, licence and deprecation credit is not counted`;
+}
+
+const QUALITY_KEY = 'quality';
+
+/**
+ * DUPHL-005 (epic 49 FR-242): the quality sub-score tooltip's note when its
+ * duplication part came from an incomplete analysis (detail.duplication
+ * lower_bound, DUPHL-004): "Duplicated lines: at least N%." and the shared
+ * reason sentence (duplicationText.js); '' for a complete analysis.
+ */
+function duplicationNote(detail) {
+  const d = detail?.duplication;
+  if (!d || !(d.lower_bound === true || isDuplicationLowerBound(d))) return '';
+  const share = isNum(d.share) ? `Duplicated lines: ${duplicationShareText({ ...d, incomplete: true }, `${(d.share * 100).toFixed(1)}%`)}. ` : '';
+  return `${share}${duplicationIncompleteText(d)}`;
+}
+
+/**
+ * Sub-score bars: { key, label, metric, value, analysed, v, w, fg, link, note }
  * (`metric` the glossary id subscore_<key>, HELP-004); not-analysed rows
  * say so (a dependency sub-score with every package not_checked is not
  * written, so it shows Not analysed, never 100; likewise the secret
@@ -165,6 +211,8 @@ export function subscoreRows(subscores, { ownershipOff = false } = {}) {
     const link = SUBSCORE_LINKS[s.key];
     const parts = analysed && s.key === 'quality' ? qualityPartRows(s.detail) : [];
     return {
+      // DEPCK-005: the tooltip note (MetricTip `note`), '' when there is none.
+      note: s.key === DEPENDENCIES_KEY ? registryNote(s.detail) : s.key === QUALITY_KEY ? duplicationNote(s.detail) : '',
       key: s.key,
       label: s.label ?? s.key,
       metric: `subscore_${s.key}`,

@@ -15,8 +15,8 @@ import {
 } from '../../../../src/shared/report/healthScore.js';
 
 describe('healthScore · constants', () => {
-  it("exports WEIGHTS_VERSION = 'provisional-8' (XLAP-026: the antipatterns part replaces smells)", () => {
-    expect(WEIGHTS_VERSION).toBe('provisional-8');
+  it("exports WEIGHTS_VERSION = 'provisional-10' (SCORE-002: the complexity sub-score is weighted by function length)", () => {
+    expect(WEIGHTS_VERSION).toBe('provisional-10');
   });
 
   it('weights complexity, churn concentration, ownership, structure, quality, dependencies and secrets equally', () => {
@@ -29,12 +29,13 @@ describe('healthScore · constants', () => {
 
 describe('healthScore · sub-score formulas (0..100)', () => {
   it('complexity: 100 when every function is low/moderate, 0 when every function is very high, null without functions', () => {
-    expect(complexityScore({ low: 4, moderate: 2, high: 0, very_high: 0 }).score).toBe(100);
-    expect(complexityScore({ low: 0, moderate: 0, high: 0, very_high: 3 }).score).toBe(0);
-    const mixed = complexityScore({ low: 2, moderate: 0, high: 2, very_high: 0 }).score;
+    const band = (functions, lines = functions * 10) => ({ functions, lines });
+    expect(complexityScore({ low: band(4), moderate: band(2), high: band(0), very_high: band(0) }).score).toBe(100);
+    expect(complexityScore({ low: band(0), moderate: band(0), high: band(0), very_high: band(3) }).score).toBe(0);
+    const mixed = complexityScore({ low: band(2), moderate: band(0), high: band(2), very_high: band(0) }).score;
     expect(mixed).toBeGreaterThan(0);
     expect(mixed).toBeLessThan(100);
-    expect(complexityScore({ low: 0, moderate: 0, high: 0, very_high: 0 })).toBeNull();
+    expect(complexityScore({ low: band(0), moderate: band(0), high: band(0), very_high: band(0) })).toBeNull();
   });
 
   it('churn concentration: lower when churn sits in few files, null without churn data', () => {
@@ -57,7 +58,7 @@ describe('healthScore · sub-score formulas (0..100)', () => {
 
   it('every formula returns a JSON-serialisable detail of its inputs', () => {
     for (const r of [
-      complexityScore({ low: 1, moderate: 0, high: 1, very_high: 0 }),
+      complexityScore({ low: { functions: 1, lines: 5 }, high: { functions: 1, lines: 12 } }),
       churnConcentrationScore([3, 1]),
       ownershipBusFactorScore([{ busFactor: 2, loc: 5 }]),
     ]) {

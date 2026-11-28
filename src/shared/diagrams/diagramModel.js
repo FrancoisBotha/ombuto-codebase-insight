@@ -61,8 +61,10 @@
 //                 | contains (route surface prefix -> route, STAPI-008)
 //
 // Commit (git graph), newest first:
-//   { id, sha, shortSha, parents, subject, authorName, committedAt, isMerge, refs }
+//   { id, sha, shortSha, parents, subject, authorName, authorKind, identityName,
+//     committedAt, isMerge, refs }
 //     parents     parent shas that are inside the shown range
+//     authorKind  human | bot | agent (AUTHID-011); identityName the author's identity
 //     refs        branch names pointing at the commit (the analysed branch)
 //
 // Source location: every box, row, node and edge that comes from a line of

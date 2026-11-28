@@ -25,9 +25,19 @@
 import { diagramSvg } from '../../renderer/lib/diagramSvg.js';
 import { GRAPH_NODE_HEIGHT } from '../../renderer/lib/diagramLayoutCore.js';
 import { REPORT_SECTION_LABELS } from './reportSections.js';
-import { NOT_COMPARABLE, boundaryReasons, duplicationQualifiers, duplicationUnavailableText, excludedRisksText } from './duplicationText.js';
+import {
+  NOT_COMPARABLE,
+  boundaryReasons,
+  duplicationIncompleteText,
+  duplicationQualifiers,
+  duplicationShareText,
+  duplicationUnavailableText,
+  excludedRisksText,
+  isDuplicationLowerBound,
+} from './duplicationText.js';
 import { antipatternsPartText, partRowsText, smellsUnscoredText } from './qualityParts.js';
 import { scoringMethodChange } from './scoringMethod.js';
+import { dependencyCheckText } from './dependencyCheckText.js';
 
 /** Body text font: the platform UI font, no web fonts (NFR-045). */
 export const REPORT_FONT_STACK = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
@@ -340,8 +350,9 @@ function healthBody(s) {
     const value = status === 'off' ? 'off' : analysed ? one(sub.score) : 'n/a';
     // XLAP-027: the quality sub-score's parts, Anti-patterns in place of smells.
     const parts = Array.isArray(sub.parts) && sub.parts.length ? partRowsText(sub.parts) : '';
+    // DEPCK-004: the Dependencies sub-score names the packages not checked against the registry.
     const label = `${esc(sub.label)}${nonEmpty(sub.reason) ? `<span class="sub">${esc(sub.reason)}</span>` : ''}${
-      parts ? `<span class="sub">Parts: ${esc(parts)}</span>` : ''}`;
+      parts ? `<span class="sub">Parts: ${esc(parts)}</span>` : ''}${nonEmpty(sub.note) ? `<span class="sub">${esc(sub.note)}</span>` : ''}`;
     const bar = scoreBar(key, analysed ? sub.score : null, sub.tone);
     const weight = isNum(sub.weight) && analysed ? pct(sub.weight) : DASH;
     return row([label, { cls: 'bar-cell', html: bar }, num(esc(value)), num(esc(weight))], ` data-subscore="${key}"`);
@@ -442,7 +453,9 @@ function qualityBody(s) {
     ['Code smells', esc(`${int(smells.count)}${isNum(smells.count) && smells.count > 0 ? ` (${join([`${int(sev.error ?? 0)} error`, `${int(sev.warning ?? 0)} warning`, `${int(sev.info ?? 0)} info`])})` : ''}; ${smellsUnscoredText()}`)],
     ['Duplication', d.available === false
       ? esc(duplicationUnavailableText(d))
-      : esc(`${pct(d.share)} of lines (${[`${plural(d.duplicatedLines, 'duplicated line')} in ${plural(d.clusters, 'cluster')}`, ...duplicationQualifiers(d)].join('; ')})`)],
+      : esc(`${duplicationShareText(d, pct(d.share))} of lines (${[`${plural(d.duplicatedLines, 'duplicated line')} in ${plural(d.clusters, 'cluster')}`, ...duplicationQualifiers(d)].join('; ')})`) +
+        // DUPHL-004: a lower bound gives its plain-language reason under the figure.
+        (isDuplicationLowerBound(d) ? `<span class="sub">${esc(duplicationIncompleteText(d))}</span>` : '')],
     // Confident findings only (DEADC-012); the uncertain ones are named, not counted.
     ['Dead code', esc(`${int(dead.count)}${isNum(dead.count) && dead.count > 0 ? ` (${join([
       `${int(dead.unreferencedExports ?? 0)} unreferenced exports`,
@@ -489,7 +502,8 @@ function depsBody(s) {
     facts([
       ['Packages', esc(`${int(p.total)} (${int(p.direct)} direct, ${int(p.transitive)} transitive, ${int(p.dev)} dev)`)],
       ['Known vulnerabilities', esc(`${plural(v.packages, 'package')} (${bySeverity})`)],
-      ['Outdated', esc(`${plural(o.count, 'package')} (${int(o.majorBehind)} a major version behind, ${int(o.deprecated)} deprecated, ${int(o.notChecked)} not checked)`)],
+      // DEPCK-004: both check counts, and what the figures cover when the registry missed packages.
+      ['Outdated', esc(`${plural(o.count, 'package')}, ${int(o.majorBehind)} a major version behind, ${int(o.deprecated)} deprecated, ${dependencyCheckText(s, int)}`)],
       ['Licence flags', esc(int(list(s.licenseFlags).length))],
     ]),
     vulnerable.length ? `<h3>Vulnerable packages</h3>\n${table(['Package', 'Version', 'Worst', { cls: 'num', text: 'Advisories' }, 'Dependency'], vulnerable)}` : '',

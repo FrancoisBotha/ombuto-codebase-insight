@@ -196,9 +196,9 @@ describe('ownershipQueries', () => {
       const r = getBlameStrip(db, COMMIT_A, 'src/app.js');
       expect(r).toMatchObject({ commitSha: COMMIT_A, path: 'src/app.js', historyAvailable: true, blamed: true, lines: 10, headCommittedAt: T });
       expect(r.ranges).toEqual([
-        { startLine: 1, endLine: 6, lineCount: 6, sha: H1, authoredAt: T - 100 * DAY, authorName: 'Ann' },
-        { startLine: 7, endLine: 8, lineCount: 2, sha: H2, authoredAt: T - 60 * DAY, authorName: 'Bob' },
-        { startLine: 9, endLine: 10, lineCount: 2, sha: COMMIT_A, authoredAt: T, authorName: 'Ann' },
+        { startLine: 1, endLine: 6, lineCount: 6, sha: H1, authoredAt: T - 100 * DAY, authorName: 'Ann', authorEmail: 'ann@example.com', identityName: 'Ann', authorKind: 'human' },
+        { startLine: 7, endLine: 8, lineCount: 2, sha: H2, authoredAt: T - 60 * DAY, authorName: 'Bob', authorEmail: 'bob@example.com', identityName: 'Bob', authorKind: 'human' },
+        { startLine: 9, endLine: 10, lineCount: 2, sha: COMMIT_A, authoredAt: T, authorName: 'Ann', authorEmail: 'ann@example.com', identityName: 'Ann', authorKind: 'human' },
       ]);
       expect(r.oldestAt).toBe(T - 100 * DAY);
       expect(r.newestAt).toBe(T);

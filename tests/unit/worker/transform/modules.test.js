@@ -162,6 +162,31 @@ describe('computeModuleGraph', () => {
     expect(m['src/c'].busFactor).toBe(1);
   });
 
+  it('counts only human owners in the module bus factor (AUTHID-005, FR-225)', () => {
+    const g = computeModuleGraph({
+      files: [
+        // Over all 205 lines this would be 2 (agent 100 + bot 50); over the 55
+        // human lines, human 1's 30 is at least half → 1.
+        {
+          path: 'src/b/x.js',
+          loc: 10,
+          owners: [
+            { authorId: 9, linesOwned: 100, kind: 'agent' },
+            { authorId: 1, linesOwned: 30, kind: 'human' },
+            { authorId: 2, linesOwned: 25, kind: 'human' },
+            { authorId: 8, linesOwned: 50, kind: 'bot' },
+          ],
+        },
+        // Only machine owners: no human owner → 0.
+        { path: 'src/c/z.js', loc: 6, owners: [{ authorId: 9, linesOwned: 6, kind: 'agent' }] },
+      ],
+      edges: [],
+    });
+    const m = byModule(g);
+    expect(m['src/b'].busFactor).toBe(1);
+    expect(m['src/c'].busFactor).toBe(MODULE_BUS_FACTOR_UNKNOWN);
+  });
+
   it('falls back to the documented bus factor when there is no ownership data', () => {
     expect(MODULE_BUS_FACTOR_UNKNOWN).toBe(0);
     for (const m of graph.modules) expect(m.busFactor, m.modulePath).toBe(MODULE_BUS_FACTOR_UNKNOWN);

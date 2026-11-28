@@ -35,7 +35,9 @@ import { getAntipatternStats } from '../queries/antipatternQueries.js';
 import { getCommitStats, getCommitInsights, getCommitList } from '../queries/commitHistoryQueries.js';
 import { getRunStatus } from '../queries/repoQueries.js';
 import { SMELL_SECTION_NOTE, INLINE_TESTS_RULE, INLINE_TESTS_TAG } from '../../shared/help/qualityRules.js';
+import { keyRisksRuleText } from '../../shared/help/assumptionsHelp.js';
 import { qualityPartRows, partRowsText } from '../../shared/report/qualityParts.js';
+import { duplicationIncompleteText, duplicationShareText, isDuplicationLowerBound } from '../../shared/report/duplicationText.js';
 
 /** NFR-042: the most estimated tokens a screen summary may take. */
 export const SCREEN_CONTEXT_MAX_TOKENS = 2000;
@@ -201,6 +203,10 @@ function reportBuilder(db, sha) {
     lines: [
       `Health score: ${o.healthScore}/100${o.tone?.label ? ` (${o.tone.label})` : ''}${o.provisional ? ', provisional weights' : ''}`,
       `Files ${s.files}, lines of code ${s.loc}, contributors ${s.contributors} (${orNa(s.activeContributors)} active), commits ${s.commits}, age ${orNa(s.ageDays)} days, import cycles ${s.cycles}`,
+      // AUTHID-012 (epic 46): contributors are human identities; bots and
+      // agents are counted apart, and the machine-authored share is reported,
+      // not scored.
+      `Contributors are human identities (records of one person merged; bots and AI agents left out). Automation: ${orNa(s.automation)} bot or agent identities. Machine-authored: ${pct(s.machineShare)} of blamed source lines (reported, not scored)`,
       ...(languages ? [`Languages: ${languages}`] : []),
       `Tests: ${s.coverage.testFiles} test files for ${s.coverage.sourceFiles} source files, ${s.coverage.untestedFiles} untested`,
     ],
@@ -220,9 +226,11 @@ function reportBuilder(db, sha) {
   const qualityParts = partRowsText(qualityPartRows(scored.find((x) => x.key === 'quality')?.detail), { analysedOnly: true });
   if (qualityParts) subscores.lines.push(`Quality parts (out of 100): ${qualityParts}. Smells are not scored.`);
   const { risks } = getReportRisks(db, sha, { limit: CONTEXT_LIMITS.overviewRisks });
+  // KRISK-004: how the list is chosen and ordered, worded once in the
+  // assumption register (the same text as Help's Assumptions & scoring).
   const riskBlock = {
     heading: 'Key risks',
-    lines: risks.length ? [] : ['No risks found.'],
+    lines: [`How Key Risks are chosen: ${keyRisksRuleText()}`, ...(risks.length ? [] : ['No risks found.'])],
     rows: risks.map((r) => `- [${r.level}] ${oneLine(r.title)}${r.detail ? `: ${oneLine(r.detail)}` : ''}`),
   };
   const { hotspots, total } = getTopHotspots(db, sha, { limit: CONTEXT_LIMITS.overviewHotspots, treemapLimit: 1 });
@@ -322,17 +330,22 @@ function fileBuilder(db, sha, d, options) {
   const facts = { commitSha: sha, path: m.path, analysed: f !== null };
   const lines = [`File: ${m.path}`];
   if (f) {
+    // SCORE-001: metric_file.function_count counts only non-nested functions
+    // (the denominator of the file average). "N functions" means every
+    // function symbol, as on the File screen's Functions tile, so it comes
+    // from the file's metric_function rows.
+    const functionCount = m.functions.length;
     Object.assign(facts, {
       language: f.language,
       lines: f.lines,
       loc: f.loc,
-      functionCount: f.functionCount,
+      functionCount,
       complexitySum: f.complexitySum,
       complexityMax: f.complexityMax,
     });
     lines.push(
       `Language ${orNa(f.language)}, module ${f.modulePath || '(root)'}${f.isTest ? ', test file' : ''}`,
-      `${f.lines} lines, ${f.loc} lines of code, ${f.functionCount} functions, complexity total ${f.complexitySum}, max ${f.complexityMax}, average ${fmt(f.complexityAvg)}`,
+      `${f.lines} lines, ${f.loc} lines of code, ${functionCount} functions, complexity total ${f.complexitySum}, max ${f.complexityMax}, average per top-level function ${fmt(f.complexityAvg)}`,
     );
   } else {
     lines.push('Not analysed (binary, or the Transform stage has not run).');
@@ -380,8 +393,12 @@ function inventoryBuilder(db, sha) {
 }
 
 function architectureBuilder(db, sha, d) {
-  const g = getModuleGraph(db, sha);
-  const facts = { commitSha: sha, modules: g.modules.length, edges: g.edges.length, cycles: g.cycles.length };
+  // Production edges drive cycles, fan-in and fan-out (epic 48 FR-235); the
+  // test-only edges are listed apart so Ask can explain a dashed edge.
+  const all = getModuleGraph(db, sha, { includeTestOnly: true });
+  const testOnly = all.edges.filter((e) => e.testOnly);
+  const g = { ...all, edges: all.edges.filter((e) => !e.testOnly) };
+  const facts = { commitSha: sha, modules: g.modules.length, edges: g.edges.length, testOnlyEdges: testOnly.length, cycles: g.cycles.length };
   const moduleRow = (m) =>
     `- ${m.path || '(root)'}: ${m.fileCount} files, ${m.loc} loc, fan-in ${m.fanIn}, fan-out ${m.fanOut}, instability ${fmt(m.instability, 2)}, bus factor ${m.busFactor}${m.cycleId !== null ? `, in cycle ${m.cycleId}` : ''}`;
   const blocks = [];
@@ -404,6 +421,12 @@ function architectureBuilder(db, sha, d) {
   });
   if (g.cycles.length) {
     blocks.push({ heading: 'Cycles', rows: g.cycles.map((c) => `- cycle ${c.cycleId}: ${c.moduleCount} modules, ${c.edgeCount} edges`) });
+  }
+  if (testOnly.length) {
+    blocks.push({
+      heading: `${testOnly.length} test-only module edges (only test files import across them; not in cycles, fan-in or fan-out)`,
+      rows: testOnly.slice(0, 15).map((e) => `- ${e.from} -> ${e.to} (${e.importCount})`),
+    });
   }
   blocks.push({
     heading: 'Modules, largest first',
@@ -473,8 +496,10 @@ function qualityTab(db, sha, tab) {
         heading: 'Duplication tab',
         lines: [
           r.available
-            ? `${r.total} verified duplicate groups (${r.returned} listed${r.capped ? `, capped at ${r.limit}` : ''}); analysis ${r.status}${r.reason ? ` (${r.reason})` : ''}; ${r.candidates} candidates, ${r.verified} verified, ${r.skipped} skipped`
+            ? `${r.total} verified duplicate groups (${r.returned} listed${r.capped ? `, capped at ${r.limit}` : ''}); analysis ${r.status}; ${r.candidates} candidates, ${r.verified} verified, ${r.skipped} skipped`
             : 'Duplication results need a reanalysis with the current detector',
+          // DUPHL-004: the report's plain-language wording, never the raw reason code.
+          ...(isDuplicationLowerBound(r) ? [`The figures are a lower bound. ${duplicationIncompleteText(r)}`] : []),
           `Minimum ${d.minMatchedTokens} shared tokens. Comments and insignificant whitespace are ignored; tokens are compared in source order; tests included.`,
           `Match kinds: ${['exact', 'structural', 'changed_literal', 'unavailable'].map((k) => `${k} = ${d.matchKinds[k]}`).join(' ')}`,
           `Size: ${d.size}`,
@@ -540,7 +565,8 @@ function qualityBuilder(db, sha, d) {
   const strip = {
     heading: 'Stat strip',
     lines: [
-      `Duplication: ${s.duplication.clusters} clusters, ${s.duplication.instances} instances, ${s.duplication.duplicatedLines} of ${s.duplication.totalLines} lines (${pct(s.duplication.share)})`,
+      `Duplication: ${s.duplication.clusters} clusters, ${s.duplication.instances} instances, ${s.duplication.duplicatedLines} of ${s.duplication.totalLines} lines (${duplicationShareText(s.duplication, pct(s.duplication.share))})` +
+        (isDuplicationLowerBound(s.duplication) ? `. ${duplicationIncompleteText(s.duplication)}` : ''),
       `Dead code: ${s.deadCode.count} confident findings (${s.deadCode.unreferencedExports} unreferenced exports, ${s.deadCode.unimportedFiles} unimported files, ${s.deadCode.unusedPrivates} unused privates); not counted: ${s.deadCode.possibleDynamicUse} possible dynamic use, ${s.deadCode.testOnlyUse} used only by tests`,
       ...antipatternLine(ap),
       `Smells (Type Safety, not scored): ${s.smells.count} (${s.smells.bySeverity.error} error, ${s.smells.bySeverity.warning} warning, ${s.smells.bySeverity.info} info)`,
@@ -580,14 +606,15 @@ function depsBuilder(db, sha, d) {
       {
         heading: 'Header',
         lines: [
-          `${counts.total} package versions (${counts.direct} direct, ${counts.dev} dev); ${counts.vulnerable} vulnerable (${counts.critical} critical, ${counts.high} high, ${counts.moderate} moderate, ${counts.low} low), ${counts.outdated} outdated, ${counts.majorBehind} a major version behind, ${counts.deprecated} deprecated, ${counts.licenseIssues} licence issues, ${counts.notChecked} not checked`,
+          `${counts.total} package versions (${counts.direct} direct, ${counts.dev} dev); ${counts.vulnerable} vulnerable (${counts.critical} critical, ${counts.high} high, ${counts.moderate} moderate, ${counts.low} low), ${counts.outdated} outdated, ${counts.majorBehind} a major version behind, ${counts.deprecated} deprecated, ${counts.licenseIssues} licence issues; ${counts.notChecked} not checked for advisories, ${counts.registryNotChecked} not checked against the registry (${counts.registryNotCheckedDirect} direct)`,
         ],
       },
       {
         heading: `Packages (filter ${list.filter}${list.search ? `, search "${list.search}"` : ''}: ${list.shown} shown)`,
+        // DEPCK-004: a registry-unchecked package says so in place of its latest version.
         rows: list.rows.map(
           (r) =>
-            `- ${r.package} ${r.version} (${r.ecosystem}${r.isDirect ? ', direct' : ''}${r.isDev ? ', dev' : ''}): latest ${orNa(r.latestVersion)}, ${r.advisoryCount} advisories${r.maxSeverity ? ` (max ${r.maxSeverity})` : ''}, licence ${orNa(r.license)}${r.flags.length ? `, flags ${r.flags.join(' ')}` : ''}`,
+            `- ${r.package} ${r.version} (${r.ecosystem}${r.isDirect ? ', direct' : ''}${r.isDev ? ', dev' : ''}): latest ${r.registryStatus === 'checked' ? orNa(r.latestVersion) : 'registry not checked'}, ${r.advisoryCount} advisories${r.maxSeverity ? ` (max ${r.maxSeverity})` : ''}, licence ${orNa(r.license)}${r.flags.length ? `, flags ${r.flags.join(' ')}` : ''}`,
         ),
       },
     ],

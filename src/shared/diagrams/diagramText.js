@@ -195,6 +195,8 @@ export function graphEdgeStyle(type, e) {
   // Test map (STAPI-005): solid when the test imports the file, dotted when it maps by name only.
   if (type === 'test_map') return { style: attrs.byImport === true ? 'solid' : 'dotted', text: typeof e.label === 'string' ? e.label : '' };
   const weight = typeof e.weight === 'number' && e.weight > 1 ? formatNumber(e.weight) : '';
+  // Module graph (epic 48 FR-237): a test-only edge is dashed; it is never in a cycle.
+  if (type === 'module_graph' && attrs.testOnly === true) return { style: 'dashed', text: weight };
   return { style: attrs.inCycle === true ? 'cycle' : 'solid', text: weight };
 }
 

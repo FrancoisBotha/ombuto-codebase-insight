@@ -131,6 +131,36 @@ describe('renderReportMarkdown: sections', () => {
   });
 });
 
+describe('renderReportMarkdown: dependency check counts (DEPCK-004)', () => {
+  const COVERS = 'Outdated, licence and deprecation figures cover the packages the registry answered for.';
+  const withCounts = (notChecked, registryNotChecked) => {
+    const m = fullModel();
+    Object.assign(m.sections.deps, { notChecked, registryNotChecked });
+    return renderReportMarkdown(m, RENDER_OPTIONS);
+  };
+
+  it('states both counts, and what the outdated figures cover when the registry missed packages', () => {
+    const md = withCounts(3, 521);
+    expect(md).toContain('2 outdated packages, 1 a major version behind, 0 deprecated, 3 not checked for advisories, 521 not checked against the registry. ' + COVERS);
+  });
+
+  it('adds no coverage sentence when every package was checked against the registry', () => {
+    const md = withCounts(0, 0);
+    expect(md).toContain('0 not checked for advisories, 0 not checked against the registry.');
+    expect(md).not.toContain(COVERS);
+  });
+
+  it('shows the Dependencies sub-score note in the health breakdown', () => {
+    const m = fullModel();
+    m.sections.health.subscores.push({
+      key: 'dependencies', label: 'Dependencies', status: 'analysed', score: 80, weight: 0.1, tone: 'green', reason: null,
+      note: '521 packages not checked against the registry (6 direct)',
+    });
+    const md = renderReportMarkdown(m, RENDER_OPTIONS);
+    expect(md).toContain('| Dependencies | 80 / 100 | 0.1 | 521 packages not checked against the registry \\(6 direct\\) |');
+  });
+});
+
 describe('renderReportMarkdown: escaping', () => {
   const md = renderReportMarkdown(fullModel(), { ...RENDER_OPTIONS, architectureSvgName: SVG });
 

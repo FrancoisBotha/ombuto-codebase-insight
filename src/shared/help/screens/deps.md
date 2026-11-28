@@ -44,6 +44,17 @@ Dependencies are read from lockfiles only. The screen lists the supported format
 
 The secret scan is off in Settings. Click **Open Settings**, turn on **Scan for secrets** under **Analysis**, then re-analyse the repository. If the scan was on before, the tab may show the last scan with a note that the scan is now off.
 
+### Why is a key in my config not listed under Secrets?
+
+Some client keys are public by design, so the high-entropy rule does not report them:
+
+- an Algolia search key: an `apiKey` with `appId` and `indexName` within three lines, or inside an `algolia` or `docsearch` block
+- a Stripe publishable key, starting `pk_live_` or `pk_test_`
+- a Firebase web config `apiKey`, inside an object that also has `authDomain` or `projectId`
+- a Sentry DSN assigned to `dsn`
+
+Admin and secret keys of the same shape are still reported, such as an Algolia `adminApiKey` or a Stripe `sk_live_` key. Provider rules still apply too: a Firebase key that looks like a Google API key is reported as one.
+
 ### Does Used In show every way a package is used?
 
 No. It matches the repository's import statements by package name. Packages used only by tools, scripts or configuration will show 0 files.

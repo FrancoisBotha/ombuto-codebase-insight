@@ -200,8 +200,9 @@ describe('dead code with Ruby imports', () => {
     for (const p of ['Gemfile', 'Rakefile', 'Vagrantfile', 'lib/tasks/db.rake', 'acme.gemspec']) {
       expect(classifyEntryPoint(p, {}), p).toBe('Ruby build / config file');
     }
-    const files = [rb('Gemfile'), rb('Rakefile'), rb('lib/orphan.rb')];
+    // lib/<name>.rb is a gem entry file (RUBY-006), so the orphan sits one level down.
+    const files = [rb('Gemfile'), rb('Rakefile'), rb('lib/acme/orphan.rb')];
     const findings = detectDeadCode({ files, symbols: [], resolutions: [], paths: files.map((f) => f.path), readText: () => null });
-    expect(findings.map((f) => [f.path, f.reason])).toEqual([['lib/orphan.rb', 'unimported_file']]);
+    expect(findings.map((f) => [f.path, f.reason])).toEqual([['lib/acme/orphan.rb', 'unimported_file']]);
   });
 });

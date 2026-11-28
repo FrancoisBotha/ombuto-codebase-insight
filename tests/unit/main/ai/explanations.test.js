@@ -185,6 +185,16 @@ describe('ai/explanations', () => {
       expect(r.bodyMd).toContain('💡');
     });
 
+    it('counts every function symbol of the file, nested ones included, not metric_file.function_count (SCORE-001)', async () => {
+      const blob = fakeBlobSha(`${COMMIT_A}:src/billing/invoice.js`);
+      const parentId = db.prepare("SELECT id FROM raw_symbol WHERE name = 'computeTotal'").pluck().get();
+      const inner = seedSymbol(db, { blobSha: blob, kind: 'function', name: 'roundVat', parentId, startLine: 5, endLine: 5, fn: {} });
+      db.prepare('INSERT INTO metric_function (symbol_id, cyclomatic, cognitive, band) VALUES (?, 1, 0, ?)').run(inner, 'low');
+      const p = stubProvider(HOTSPOT_REPLY);
+      await service(p).explainHotspot('src/billing/invoice.js');
+      expect(promptOf(p.calls[0])).toContain('- Functions: 3');
+    });
+
     it('stores the answer with a 💡 suggestion line even when the model leaves the emoji out', async () => {
       const p = stubProvider('It is complex.\n\nSuggestion: split computeTotal.');
       const r = await service(p).explainHotspot('src/billing/invoice.js');

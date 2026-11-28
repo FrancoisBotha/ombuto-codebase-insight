@@ -78,10 +78,15 @@ async function seedRepo(db) {
   await seedMetrics(db, COMMIT_A, { runId });
   await seedReport(db, COMMIT_A);
   db.prepare(
-    `INSERT INTO metric_dependency (commit_sha, lockfile_path, ecosystem, package, version, is_direct, is_dev, check_status,
+    `INSERT INTO metric_dependency (commit_sha, lockfile_path, ecosystem, package, version, is_direct, is_dev, check_status, registry_status,
        latest_version, is_outdated, major_behind, is_deprecated, license, license_flag, advisory_count, max_severity)
-     VALUES (?, 'package-lock.json', 'npm', ?, ?, 1, 0, 'checked', ?, ?, 0, 0, 'MIT', 'ok', ?, ?)`,
+     VALUES (?, 'package-lock.json', 'npm', ?, ?, 1, 0, 'checked', 'checked', ?, ?, 0, 0, 'MIT', 'ok', ?, ?)`,
   ).run(COMMIT_A, 'lodash', '4.17.15', '4.17.21', 1, 0, null);
+  // DEPCK-004: advisory-checked, but the registry did not answer for it.
+  db.prepare(
+    `INSERT INTO metric_dependency (commit_sha, lockfile_path, ecosystem, package, version, is_direct, is_dev, check_status, registry_status, advisory_count)
+     VALUES (?, 'package-lock.json', 'npm', 'typescript', '4.9.5', 1, 0, 'checked', 'not_checked', 0)`,
+  ).run(COMMIT_A);
 }
 
 /** Every line that is a data row ("- …"). */
@@ -179,6 +184,14 @@ describe('screenContext (HELP-007)', () => {
       expect(c.text).not.toMatch(/not analysed/i);
     });
 
+    it('AUTHID-012: says contributors are human identities and gives the automation count and machine-authored share', () => {
+      const s = getReportOverview(db, COMMIT_A).summary;
+      const c = build({ screen: 'overview' });
+      expect(c.text).toContain('Contributors are human identities');
+      expect(c.text).toContain(`Automation: ${s.automation} bot or agent identities`);
+      expect(c.text).toMatch(/Machine-authored: (\d+%|n\/a) of blamed source lines \(reported, not scored\)/);
+    });
+
     it('Share report summarises the same report data', () => {
       const c = build({ screen: 'report' });
       expect(c.screen).toBe('report');
@@ -226,6 +239,26 @@ describe('screenContext (HELP-007)', () => {
       expect(c.text).toMatch(/File: src\/app\.js/);
       expect(c.text).toContain('hard');
       expect(c.text).toMatch(/churn 3/);
+    });
+
+    it('SCORE-001: "N functions" counts every function symbol, nested ones included, like the File screen tile', async () => {
+      const n = makeTempDb();
+      try {
+        const { runId } = seedCommit(n.db, { commitSha: COMMIT_A, committedAt: T, files: [{ path: 'src/outer.js', lines: 20 }] });
+        const blobSha = fakeBlobSha(`${COMMIT_A}:src/outer.js`);
+        const outer = seedSymbol(n.db, { blobSha, kind: 'function', name: 'outer', startLine: 1, endLine: 20, fn: { decisionPoints: 9 } });
+        seedSymbol(n.db, { blobSha, kind: 'function', name: 'innerA', parentId: outer, startLine: 2, endLine: 8, fn: { decisionPoints: 2 } });
+        seedSymbol(n.db, { blobSha, kind: 'function', name: 'innerB', parentId: outer, startLine: 9, endLine: 15, fn: { decisionPoints: 1 } });
+        await seedMetrics(n.db, COMMIT_A, { runId });
+        const fileRow = n.db.prepare('SELECT function_count FROM metric_file WHERE commit_sha = ? AND path = ?').get(COMMIT_A, 'src/outer.js');
+        expect(fileRow.function_count).toBe(1); // non-nested only (SCORE-001 rule)
+        const c = buildScreenContext(n.db, { screen: 'file', selection: 'src/outer.js' }, { commitSha: COMMIT_A });
+        expect(c.facts.functionCount).toBe(3);
+        expect(c.text).toMatch(/\b3 functions\b/);
+        expect(c.text).not.toMatch(/\b1 functions\b/);
+      } finally {
+        n.cleanup();
+      }
     });
 
     it('without a selection or for an unknown file returns an empty context', () => {
@@ -300,8 +333,17 @@ describe('screenContext (HELP-007)', () => {
 
     it('deps gives the counts and the package rows', () => {
       const c = build({ screen: 'deps' });
-      expect(c.facts.total).toBe(1);
+      expect(c.facts.total).toBe(2);
       expect(rowLines(c.text)[0]).toContain('lodash 4.17.15');
+    });
+
+    it('deps gives both check counts, and a registry-unchecked row says so in place of its latest version (DEPCK-004)', () => {
+      const c = build({ screen: 'deps' });
+      expect(c.facts).toMatchObject({ notChecked: 0, registryNotChecked: 1, registryNotCheckedDirect: 1 });
+      expect(c.text).toContain('0 not checked for advisories, 1 not checked against the registry');
+      const ts = rowLines(c.text).find((l) => l.includes('typescript 4.9.5'));
+      expect(ts).toContain('latest registry not checked');
+      expect(rowLines(c.text).find((l) => l.includes('lodash'))).toContain('latest 4.17.21');
     });
 
     it('history gives the commit stats and recent commits', () => {

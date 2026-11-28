@@ -266,7 +266,8 @@ function graphNode(n, type) {
   return { shape: SHAPES.box, text: n.label };
 }
 
-const MERMAID_ARROWS = { solid: '-->', dotted: '-.->', line: '---', 'dotted-line': '-.-', cycle: '==>' };
+// Mermaid's -.-> is its dashed arrow; dotted and dashed share it.
+const MERMAID_ARROWS = { solid: '-->', dotted: '-.->', dashed: '-.->', line: '---', 'dotted-line': '-.-', cycle: '==>' };
 
 function flowchart(model, o) {
   const lines = header(model, o, `flowchart ${o.direction}`);

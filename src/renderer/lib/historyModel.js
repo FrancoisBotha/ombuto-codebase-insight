@@ -11,6 +11,7 @@
 // The worker's reason (src/worker/stages/extractHistory.js) starts with
 // "History unavailable: "; the views show that as the title, so it is
 // stripped from the reason.
+import { authorKindBadge } from './authorKindModel.js';
 
 export const HISTORY_UNAVAILABLE = 'History unavailable';
 
@@ -106,6 +107,8 @@ export function commitRows(commits, currentPath) {
       subject: c.subject || '(no subject)',
       sha: String(c.sha || '').slice(0, 7),
       author: c.authorName || '',
+      // Bot / AI agent badge (AUTHID-011, epic 46 FR-229); null for a human.
+      badge: authorKindBadge(c.authorKind),
       date: isoDate(c.authoredAt ?? c.committedAt),
       added: binary ? 'binary' : `+${(c.linesAdded ?? 0).toLocaleString()}`,
       deleted: binary ? '' : `−${(c.linesDeleted ?? 0).toLocaleString()}`,

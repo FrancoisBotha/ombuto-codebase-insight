@@ -11,10 +11,16 @@
 //     denominator. Mass renames, reformatting and vendoring drops say nothing
 //     about coupling, and one 5,000-file commit would otherwise yield 12.5M
 //     pairs;
+//   - commits with no code file (fileRole 'source' or 'test', STRAC-006,
+//     FR-238) are not counted either: a lockfile bump or a docs edit says
+//     nothing about how code moves;
 //   - every other commit counts once in "commits in window", once for each
-//     HEAD file it touches, and once for each unordered pair of those files.
+//     HEAD code file it touches, and once for each unordered pair of those
+//     files.
 // Only paths that exist at HEAD are paired: files deleted or renamed away
-// before HEAD map to nothing.
+// before HEAD map to nothing. Only code files (source / test) are paired:
+// manifest, lockfile, snapshot, docs, config, data and generated files are
+// not, so package.json / package-lock.json pairs do not bury real coupling.
 //
 // Per pair (path_a < path_b, compared as UTF-8 bytes like SQLite's BINARY
 // collation so the table's CHECK holds):
@@ -26,6 +32,13 @@
 // Pairs with co_commits < MIN_CO_COMMITS or confidence < MIN_CONFIDENCE are
 // not stored, keeping the table bounded to couplings worth showing.
 import { followRenames, historyAvailable, orderNewestFirst } from './churn.js';
+import { fileRole } from '../../shared/files/fileRoles.js';
+
+/** File roles that take part in co-change (epic 48 decision 4). */
+export const COCHANGE_ROLES = Object.freeze(['source', 'test']);
+
+/** The role of a path when the caller gives none: from the path alone. */
+const roleFromPath = (path) => fileRole({ path });
 
 /**
  * Commits listing more files than this are skipped for co-change (NFR-011).
@@ -34,7 +47,7 @@ import { followRenames, historyAvailable, orderNewestFirst } from './churn.js';
 export const MAX_FILES_PER_COMMIT = 50;
 
 /** A pair must change together in at least this many commits to be stored. */
-export const MIN_CO_COMMITS = 2;
+export const MIN_CO_COMMITS = 3;
 
 /**
  * A pair must have at least this confidence (co_commits over the less-changed
@@ -64,6 +77,8 @@ function bytewiseComparator() {
  * @param {Array<{sha: string, files: Array<{path: string, oldPath: string|null, changeType: string}>}>} args.commitsNewestFirst
  *        commits in the history window, newest first
  * @param {Iterable<{fromPath: string, toPath: string}>} [args.importEdges]  the commit's import edges
+ * @param {(path: string) => string} [args.roleOf]  fileRole of a path (default: from the path alone);
+ *        only COCHANGE_ROLES paths are paired
  * @param {number} [args.maxFilesPerCommit]
  * @param {number} [args.minCoCommits]
  * @param {number} [args.minConfidence]
@@ -74,13 +89,21 @@ export function computeCochange({
   headPaths,
   commitsNewestFirst,
   importEdges = [],
+  roleOf = roleFromPath,
   maxFilesPerCommit = MAX_FILES_PER_COMMIT,
   minCoCommits = MIN_CO_COMMITS,
   minConfidence = MIN_CONFIDENCE,
 }) {
   const cmpBytes = bytewiseComparator();
   const commits = [...commitsNewestFirst];
-  const counted = (c) => c.files.length > 0 && c.files.length <= maxFilesPerCommit;
+  const codeCache = new Map();
+  const isCode = (path) => {
+    let code = codeCache.get(path);
+    if (code === undefined) codeCache.set(path, (code = COCHANGE_ROLES.includes(roleOf(path))));
+    return code;
+  };
+  const counted = (c) => c.files.length > 0 && c.files.length <= maxFilesPerCommit && c.files.some((f) => isCode(f.path));
+  const headCode = [...headPaths].filter(isCode);
 
   let windowCommits = 0;
   for (const c of commits) if (counted(c)) windowCommits++;
@@ -89,7 +112,7 @@ export function computeCochange({
   // HEAD paths touched per counted commit. Skipped commits still go through
   // followRenames so their renames keep the name map right.
   const touched = new Map(); // sha → Set<headPath>
-  followRenames(headPaths, commits, (head, commit) => {
+  followRenames(headCode, commits, (head, commit) => {
     if (!counted(commit)) return;
     let set = touched.get(commit.sha);
     if (!set) touched.set(commit.sha, (set = new Set()));
@@ -139,10 +162,11 @@ export function computeCochange({
  *
  * @param {import('better-sqlite3').Database} db
  * @param {{commitSha: string, runId?: number|null, headPaths: Iterable<string>,
- *          importEdges?: Iterable<{fromPath: string, toPath: string}>}} args
+ *          importEdges?: Iterable<{fromPath: string, toPath: string}>,
+ *          roleOf?: (path: string) => string}} args
  * @returns {ReturnType<typeof computeCochange>}
  */
-export function loadCochange(db, { commitSha, runId = null, headPaths, importEdges = [] }) {
+export function loadCochange(db, { commitSha, runId = null, headPaths, importEdges = [], roleOf = roleFromPath }) {
   if (!historyAvailable(db, commitSha, runId)) return [];
 
   const since = db.prepare('SELECT history_since FROM raw_snapshot WHERE commit_sha = ?').pluck().get(commitSha) ?? null;
@@ -163,5 +187,5 @@ export function loadCochange(db, { commitSha, runId = null, headPaths, importEdg
       files: filesOf.all(sha).map((r) => ({ path: r.path, oldPath: r.old_path, changeType: r.change_type })),
     }));
 
-  return computeCochange({ headPaths, commitsNewestFirst: window, importEdges });
+  return computeCochange({ headPaths, commitsNewestFirst: window, importEdges, roleOf });
 }

@@ -65,9 +65,9 @@ const blob = (sha, p) => fakeBlobSha(`${sha}:${p}`);
 
 function seedDependencies(db, commitSha) {
   const dep = db.prepare(
-    `INSERT INTO metric_dependency (commit_sha, lockfile_path, ecosystem, package, version, is_direct, is_dev, check_status,
+    `INSERT INTO metric_dependency (commit_sha, lockfile_path, ecosystem, package, version, is_direct, is_dev, check_status, registry_status,
        latest_version, is_outdated, major_behind, is_deprecated, license, license_flag, advisory_count, max_severity)
-     VALUES (?, 'package-lock.json', 'npm', ?, ?, ?, ?, 'checked', ?, ?, ?, 0, ?, ?, ?, ?)`,
+     VALUES (?, 'package-lock.json', 'npm', ?, ?, ?, ?, 'checked', 'checked', ?, ?, ?, 0, ?, ?, ?, ?)`,
   );
   dep.run(commitSha, 'lodash', '4.17.20', 1, 0, '4.17.21', 1, 0, 'MIT', 'ok', 2, 'high');
   dep.run(commitSha, 'left-pad', '1.0.0', 0, 0, '2.0.0', 1, 1, 'MIT', 'ok', 0, null);

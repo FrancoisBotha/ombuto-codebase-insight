@@ -1,0 +1,107 @@
+{
+  "commitSha": "edb3663dbe075321551772627735e729d6d46d72",
+  "risks": [
+    {
+      "rank": 1,
+      "category": "ownership",
+      "severity": "critical",
+      "title": "Single owner for packages/pdf-lib/__tests__/core/embedders/data/SourceHanSerifJP-Regular.otf.cmap",
+      "targetKind": "file",
+      "targetRef": "packages/pdf-lib/__tests__/core/embedders/data/SourceHanSerifJP-Regular.otf.cmap"
+    },
+    {
+      "rank": 2,
+      "category": "ownership",
+      "severity": "critical",
+      "title": "Single owner for packages/pdf-lib/src/core/crypto.ts",
+      "targetKind": "file",
+      "targetRef": "packages/pdf-lib/src/core/crypto.ts"
+    },
+    {
+      "rank": 3,
+      "category": "ownership",
+      "severity": "critical",
+      "title": "Single owner for packages/jsx/src/__tests__/render.test.tsx",
+      "targetKind": "file",
+      "targetRef": "packages/jsx/src/__tests__/render.test.tsx"
+    },
+    {
+      "rank": 4,
+      "category": "ownership",
+      "severity": "critical",
+      "title": "Single owner for packages/schemas/src/text/lineBreak.ts",
+      "targetKind": "file",
+      "targetRef": "packages/schemas/src/text/lineBreak.ts"
+    },
+    {
+      "rank": 5,
+      "category": "ownership",
+      "severity": "critical",
+      "title": "Single owner for packages/jsx/src/render.ts",
+      "targetKind": "file",
+      "targetRef": "packages/jsx/src/render.ts"
+    },
+    {
+      "rank": 6,
+      "category": "ownership",
+      "severity": "critical",
+      "title": "Single owner for packages/pdf-lib/__tests__/core/embedders/data/Ubuntu-R.ttf.cmap",
+      "targetKind": "file",
+      "targetRef": "packages/pdf-lib/__tests__/core/embedders/data/Ubuntu-R.ttf.cmap"
+    },
+    {
+      "rank": 7,
+      "category": "ownership",
+      "severity": "critical",
+      "title": "Single owner for packages/pdf-lib/README.md",
+      "targetKind": "file",
+      "targetRef": "packages/pdf-lib/README.md"
+    },
+    {
+      "rank": 8,
+      "category": "complexity",
+      "severity": "critical",
+      "title": "Complex code in packages/ui/src/components/Designer/index.tsx",
+      "targetKind": "file",
+      "targetRef": "packages/ui/src/components/Designer/index.tsx"
+    },
+    {
+      "rank": 9,
+      "category": "complexity",
+      "severity": "critical",
+      "title": "Complex code in packages/ui/src/components/Designer/Canvas/index.tsx",
+      "targetKind": "file",
+      "targetRef": "packages/ui/src/components/Designer/Canvas/index.tsx"
+    },
+    {
+      "rank": 10,
+      "category": "complexity",
+      "severity": "critical",
+      "title": "Complex code in packages/ui/src/components/Designer/RightSidebar/DetailView/index.tsx",
+      "targetKind": "file",
+      "targetRef": "packages/ui/src/components/Designer/RightSidebar/DetailView/index.tsx"
+    }
+  ],
+  "categoryCounts": {
+    "ownership": 7,
+    "complexity": 3
+  },
+  "checks": {
+    "pass": false,
+    "noiseTargets": [
+      "packages/pdf-lib/__tests__/core/embedders/data/SourceHanSerifJP-Regular.otf.cmap",
+      "packages/jsx/src/__tests__/render.test.tsx",
+      "packages/pdf-lib/__tests__/core/embedders/data/Ubuntu-R.ttf.cmap",
+      "packages/pdf-lib/README.md"
+    ],
+    "overCap": [
+      {
+        "category": "ownership",
+        "count": 7
+      }
+    ],
+    "hasDependency": false,
+    "hasSecret": false,
+    "hasUntestedHotspot": false
+  }
+}

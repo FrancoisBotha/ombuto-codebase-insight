@@ -18,6 +18,11 @@
 //     GENERATED_DIRS) and the noise budget (DEFAULT_NOISE_BUDGET);
 //   - healthScore.js constants: WEIGHTS_VERSION, WEIGHTS, QUALITY_PARTS,
 //     QUALITY_LIMITS, SMELL_POINTS and every other credit constant;
+//   - the Key Risks ranking (KRISK-004, epic 45 FR-220..222): loadReporting.js
+//     RISK_LIMIT, RISK_CATEGORY_CAP, RISK_CATEGORY_PRIORITY and the
+//     providers.js severity constants (ownership: OWNERSHIP_SILOED_SHARE,
+//     OWNERSHIP_LOC, OWNERSHIP_CRITICAL_HOTSPOT_RANK; untested hotspots:
+//     UNTESTED_HOTSPOT_TOP, UNTESTED_HOTSPOT_CRITICAL_RANK), area 'key risks';
 // plus the hand-written entries in assumptions.manual.json (`entries`): the
 // rest of epic §3, every health sub-score, every Code Quality part and the
 // scoring-method history.
@@ -34,7 +39,7 @@
 // checkAssumptions() is the NFR-079 drift check. It reports a problem when the
 // committed register differs from the generator's output, when any rule,
 // excuse, model entry, maturity value, gate threshold, path rule or score
-// constant is missing from or differs in the register, when metrics.json no
+// constant (score or Key Risks ranking) is missing from or differs in the register, when metrics.json no
 // longer states a healthScore.js weight, limit, point value or credit, or the
 // weights_version, when metrics.json's generated entries differ from the
 // generator output, when a sub-score, quality part or weights_version has no
@@ -54,6 +59,14 @@ import {
 import { TEST_DIRS } from '../../worker/transform/fileMetrics.js';
 import { GENERATED_DIRS } from '../files/fileHeuristics.js';
 import * as healthScore from '../report/healthScore.js';
+import { RISK_LIMIT, RISK_CATEGORY_CAP, RISK_CATEGORY_PRIORITY } from '../../worker/stages/loadReporting.js';
+import {
+  OWNERSHIP_SILOED_SHARE,
+  OWNERSHIP_LOC,
+  OWNERSHIP_CRITICAL_HOTSPOT_RANK,
+  UNTESTED_HOTSPOT_TOP,
+  UNTESTED_HOTSPOT_CRITICAL_RANK,
+} from '../../worker/report/providers.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -69,11 +82,12 @@ export const METRICS_PATH = path.join(HERE, 'metrics.json');
 /** Fields of a register entry, in order. */
 export const ENTRY_FIELDS = Object.freeze(['id', 'area', 'statement', 'why', 'effect', 'source']);
 /** Register areas. */
-export const AREAS = Object.freeze(['anti-patterns', 'quality score', 'health score']);
+export const AREAS = Object.freeze(['anti-patterns', 'quality score', 'health score', 'key risks']);
 
 const AP = 'anti-patterns';
 const QS = 'quality score';
 const HS = 'health score';
+const KR = 'key risks';
 
 const rel = (p) => path.relative(REPO_ROOT, p).replace(/\\/g, '/');
 const RULES_REL = rel(RULES_DIR);
@@ -82,6 +96,8 @@ const MATURITY_REL = rel(MATURITY_PATH);
 const GATES_SRC = 'src/shared/antipatterns/gates.js';
 const FINDINGS_SRC = 'src/worker/transform/antipatternFindings.js';
 const HEALTH_SRC = 'src/shared/report/healthScore.js';
+const RANKING_SRC = 'src/worker/stages/loadReporting.js';
+const PROVIDERS_SRC = 'src/worker/report/providers.js';
 
 /** The healthScore.js constants the register and metrics.json document. */
 export const SCORE_CONSTANTS = Object.freeze([
@@ -198,7 +214,7 @@ function readJsonDir(dir) {
 /**
  * Everything the register documents, as plain data (a test may change a copy).
  *
- * @returns {{rules: object[], models: object[], maturity: object, gates: object, paths: object, noiseBudget: number, score: object}}
+ * @returns {{rules: object[], models: object[], maturity: object, gates: object, paths: object, noiseBudget: number, score: object, risks: object}}
  */
 export function collectSources() {
   const rules = readJsonDir(RULES_DIR).flatMap(({ file, value }) => value.rules.map((r) => ({ ...structuredClone(r), file })));
@@ -230,6 +246,16 @@ export function collectSources() {
     },
     noiseBudget: DEFAULT_NOISE_BUDGET,
     score,
+    risks: {
+      RISK_LIMIT,
+      RISK_CATEGORY_CAP,
+      RISK_CATEGORY_PRIORITY: [...RISK_CATEGORY_PRIORITY],
+      OWNERSHIP_SILOED_SHARE,
+      OWNERSHIP_LOC: { ...OWNERSHIP_LOC },
+      OWNERSHIP_CRITICAL_HOTSPOT_RANK,
+      UNTESTED_HOTSPOT_TOP,
+      UNTESTED_HOTSPOT_CRITICAL_RANK,
+    },
   };
 }
 
@@ -629,11 +655,11 @@ function scoreEntries(sources, problems) {
     );
   }
   for (const [k, v] of Object.entries(s.BAND_CREDIT)) {
-    out.push(constEntry(`health.constant.BAND_CREDIT.${k}`, HS, `A function in the ${k} complexity band earns credit ${v} in the complexity sub-score.`, provisional, 'BAND_CREDIT', k, v));
+    out.push(constEntry(`health.constant.BAND_CREDIT.${k}`, HS, `Each line of a function in the ${k} complexity band earns credit ${v} in the complexity sub-score.`, provisional, 'BAND_CREDIT', k, v));
   }
   out.push(
     constEntry('health.constant.CHURN_TOP_SHARE', HS, `Churn concentration measures the share of churn held by the busiest ${pct(s.CHURN_TOP_SHARE)} of files (at least one file).`, provisional, 'CHURN_TOP_SHARE', null, s.CHURN_TOP_SHARE),
-    constEntry('health.constant.BUS_FACTOR_TARGET', HS, `A file's bus factor earns full ownership credit at ${s.BUS_FACTOR_TARGET} authors or more.`, provisional, 'BUS_FACTOR_TARGET', null, s.BUS_FACTOR_TARGET),
+    constEntry('health.constant.BUS_FACTOR_TARGET', HS, `A file's bus factor earns full ownership credit at ${s.BUS_FACTOR_TARGET} human identities or more.`, provisional, 'BUS_FACTOR_TARGET', null, s.BUS_FACTOR_TARGET),
   );
   for (const [k, v] of Object.entries(s.ADVISORY_CREDIT)) {
     out.push(constEntry(`health.constant.ADVISORY_CREDIT.${k}`, HS, `A package version whose worst advisory is ${k} keeps credit ${v} in the dependency sub-score.`, provisional, 'ADVISORY_CREDIT', k, v));
@@ -649,6 +675,76 @@ function scoreEntries(sources, problems) {
     constEntry('health.constant.SECRET_ENTROPY_CREDIT', HS, `Each high-entropy secret hit multiplies the secrets sub-score by ${s.SECRET_ENTROPY_CREDIT}.`, provisional, 'SECRET_ENTROPY_CREDIT', null, s.SECRET_ENTROPY_CREDIT),
   );
   return out;
+}
+
+/**
+ * How Key Risks are chosen and ordered (KRISK-004, epic 45 FR-220..222), from
+ * the constants loadReporting.js rankRisks and the providers.js severity rules
+ * run on. `risks.rule` is the whole rule in one line: assumptionsHelp.js
+ * keyRisksRuleText() gives it to the help chatbot's Overview screen context.
+ */
+function riskEntries(sources) {
+  const r = sources.risks;
+  const tail = (name, value) => `${name} = ${valueText(value)}`;
+  const share = `${Math.round(r.OWNERSHIP_SILOED_SHARE * 100)}%`;
+  return [
+    entry(
+      'risks.rule',
+      KR,
+      `Ranked by severity, then position inside the category, then category (${r.RISK_CATEGORY_PRIORITY.join(', ')}); at most ${r.RISK_CATEGORY_CAP} per category, ${r.RISK_LIMIT} in all. Ownership risks: source files only, critical only for a top-${r.OWNERSHIP_CRITICAL_HOTSPOT_RANK} hotspot. Untested hotspots: critical at rank 1 to ${r.UNTESTED_HOTSPOT_CRITICAL_RANK}.`,
+      'The whole Key Risks rule in one line, for the help chatbot (the entries below give each part).',
+      tail('RISK_CATEGORY_CAP', r.RISK_CATEGORY_CAP),
+      `${RANKING_SRC}#rankRisks`,
+    ),
+    entry(
+      'risks.ownership.source-files',
+      KR,
+      'Single-owner (ownership) risks are raised only for source files: files a test can map to that are not tests themselves. Docs, config, data fixtures, generated and vendored files and tests never get one. A source file no human owns (bus factor 0) raises "No human owner" instead; a bot or agent is never named as the owner.',
+      'A file nobody edits as code (a font map, a README, a test) is not a knowledge silo worth a Key Risk (epic 45 FR-220).',
+      'Inputs: metric_file.has_test not NULL and is_test = 0, bus factor 1 (or 0 for No human owner) over human identities, history and blame known, more than 0 lines.',
+      `${PROVIDERS_SRC}#ownershipRisks`,
+    ),
+    entry(
+      'risks.ranking.order',
+      KR,
+      `Key Risks are ranked by severity (critical, high, medium, low), then by the risk's position inside its own category (by severity, then score, then target), then by category priority: ${r.RISK_CATEGORY_PRIORITY.join(', ')}. Scores are compared only inside one category.`,
+      "Each category's score has its own unit (lines, complexity, a count), so comparing them across categories let one kind win every tie (epic 45 FR-221).",
+      `Ties after the category go by target. ${tail('RISK_CATEGORY_PRIORITY', r.RISK_CATEGORY_PRIORITY)}`,
+      `${RANKING_SRC}#rankRisks`,
+    ),
+    entry(
+      'risks.ranking.category-cap',
+      KR,
+      `At most ${r.RISK_CATEGORY_CAP} risks of one category are listed; the cap is relaxed only when the list would otherwise have fewer than ${r.RISK_LIMIT} rows, filling from the skipped risks in ranked order.`,
+      'The short list must be a mix of the most important findings of every kind, not ten rows of one kind (epic 45 FR-221).',
+      tail('RISK_CATEGORY_CAP', r.RISK_CATEGORY_CAP),
+      `${RANKING_SRC}#RISK_CATEGORY_CAP`,
+    ),
+    entry(
+      'risks.ranking.limit',
+      KR,
+      `At most ${r.RISK_LIMIT} Key Risks are kept per commit.`,
+      "Key Risks is the Overview's short list of priorities.",
+      tail('RISK_LIMIT', r.RISK_LIMIT),
+      `${RANKING_SRC}#RISK_LIMIT`,
+    ),
+    entry(
+      'risks.severity.ownership',
+      KR,
+      `A single-owner file's risk is critical only when one human identity owns at least ${share} of its human-owned lines, it has at least ${r.OWNERSHIP_LOC.critical} lines of code and it is a top-${r.OWNERSHIP_CRITICAL_HOTSPOT_RANK} hotspot; otherwise the same file is high.`,
+      'A large siloed file that never changes is a smaller risk than one that changes often (epic 45 FR-222).',
+      `Below ${r.OWNERSHIP_LOC.critical} lines a siloed file is high from ${r.OWNERSHIP_LOC.high} lines and medium below; a file under ${share} is medium from ${r.OWNERSHIP_LOC.critical} lines and low below. Hotspot rank is the report_hotspot rank. ${tail('OWNERSHIP_CRITICAL_HOTSPOT_RANK', r.OWNERSHIP_CRITICAL_HOTSPOT_RANK)}`,
+      `${PROVIDERS_SRC}#ownershipSeverity`,
+    ),
+    entry(
+      'risks.severity.untested-hotspot',
+      KR,
+      `An untested hotspot (a top-${r.UNTESTED_HOTSPOT_TOP} hotspot no test maps to) is critical at hotspot rank 1 to ${r.UNTESTED_HOTSPOT_CRITICAL_RANK} and high at rank ${r.UNTESTED_HOTSPOT_CRITICAL_RANK + 1} to ${r.UNTESTED_HOTSPOT_TOP}.`,
+      'The busiest untested files must be able to compete with other critical risks (epic 45 FR-222).',
+      `Only report_hotspot ranks 1 to ${r.UNTESTED_HOTSPOT_TOP} are considered. ${tail('UNTESTED_HOTSPOT_CRITICAL_RANK', r.UNTESTED_HOTSPOT_CRITICAL_RANK)}`,
+      `${PROVIDERS_SRC}#UNTESTED_HOTSPOT_CRITICAL_RANK`,
+    ),
+  ];
 }
 
 /**
@@ -668,6 +764,7 @@ export function generateAssumptions(sources, manual) {
     ...pathEntries(sources),
     noiseBudgetEntry(sources),
     ...scoreEntries(sources, problems),
+    ...riskEntries(sources),
     ...(manual.entries ?? []).map((e) => Object.fromEntries(ENTRY_FIELDS.map((f) => [f, e[f]]))),
   ];
   const seen = new Set();
@@ -682,7 +779,7 @@ export function generateAssumptions(sources, manual) {
 export function renderRegister(entries) {
   const register = {
     $comment:
-      'GENERATED by scripts/generate-assumptions.mjs (npm prebuild) from the anti-pattern catalogue, models, maturity, gates, path rules, healthScore.js and assumptions.manual.json. Do not edit: edit the sources and regenerate. tests/unit/shared/help/assumptions.test.js fails when it drifts (NFR-079).',
+      'GENERATED by scripts/generate-assumptions.mjs (npm prebuild) from the anti-pattern catalogue, models, maturity, gates, path rules, healthScore.js, the Key Risks ranking constants and assumptions.manual.json. Do not edit: edit the sources and regenerate. tests/unit/shared/help/assumptions.test.js fails when it drifts (NFR-079).',
     entries,
   };
   return `${JSON.stringify(register, null, 2)}\n`;
@@ -929,6 +1026,18 @@ function itemProblems(sources, ids) {
   for (const name of ['CHURN_TOP_SHARE', 'BUS_FACTOR_TARGET', 'DEPRECATED_CREDIT', 'MAJOR_BEHIND_CREDIT', 'DEPENDENCY_DIRECT_WEIGHT', 'SECRET_PROVIDER_CREDIT', 'SECRET_ENTROPY_CREDIT']) {
     tail(`health.constant.${name}`, `${name} = ${valueText(s[name])}`, name);
   }
+
+  const r = sources.risks;
+  need('risks.rule', 'statement', `at most ${r.RISK_CATEGORY_CAP} per category, ${r.RISK_LIMIT} in all`, 'the Key Risks cap and limit');
+  need('risks.rule', 'statement', r.RISK_CATEGORY_PRIORITY.join(', '), 'the category priority');
+  tail('risks.ranking.order', `RISK_CATEGORY_PRIORITY = ${valueText(r.RISK_CATEGORY_PRIORITY)}`, 'RISK_CATEGORY_PRIORITY');
+  need('risks.ranking.order', 'statement', r.RISK_CATEGORY_PRIORITY.join(', '), 'the category priority');
+  tail('risks.ranking.category-cap', `RISK_CATEGORY_CAP = ${valueText(r.RISK_CATEGORY_CAP)}`, 'RISK_CATEGORY_CAP');
+  tail('risks.ranking.limit', `RISK_LIMIT = ${valueText(r.RISK_LIMIT)}`, 'RISK_LIMIT');
+  tail('risks.severity.ownership', `OWNERSHIP_CRITICAL_HOTSPOT_RANK = ${valueText(r.OWNERSHIP_CRITICAL_HOTSPOT_RANK)}`, 'OWNERSHIP_CRITICAL_HOTSPOT_RANK');
+  need('risks.severity.ownership', 'statement', `${r.OWNERSHIP_LOC.critical} lines`, 'OWNERSHIP_LOC.critical');
+  tail('risks.severity.untested-hotspot', `UNTESTED_HOTSPOT_CRITICAL_RANK = ${valueText(r.UNTESTED_HOTSPOT_CRITICAL_RANK)}`, 'UNTESTED_HOTSPOT_CRITICAL_RANK');
+  need('risks.severity.untested-hotspot', 'statement', `top-${r.UNTESTED_HOTSPOT_TOP} hotspot`, 'UNTESTED_HOTSPOT_TOP');
   return problems;
 }
 

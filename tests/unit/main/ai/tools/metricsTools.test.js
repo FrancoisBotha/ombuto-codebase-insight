@@ -39,7 +39,9 @@ describe('curated metrics tools', () => {
     for (const t of listTools(['metrics']).filter((x) => !['describe_schema', 'run_sql'].includes(x.name))) {
       const args = t.name === 'get_file_insights' ? { path: 'src/app.js' } : t.name === 'list_quality_findings' ? { kind: 'untested' } : {};
       const r = await call(t.name, args);
-      expect(Object.keys(r).sort(), t.name).toEqual(['commit', 'rows', 'total', 'truncated']);
+      // DEPCK-004: list_dependencies (packages) adds both check counts.
+      const extra = t.name === 'list_dependencies' ? ['notChecked', 'registryNotChecked', 'registryNotCheckedDirect'] : [];
+      expect(Object.keys(r).sort(), t.name).toEqual(['commit', 'rows', 'total', 'truncated', ...extra].sort());
       expect(r.commit, t.name).toBe(COMMIT_A);
       expect(r.rows.length, t.name).toBeLessThanOrEqual(t.rowCap);
     }
@@ -191,6 +193,15 @@ describe('curated metrics tools', () => {
       expect(search.rows.map((d) => d.package)).toEqual(['left-pad']);
       const one = await call('list_dependencies', { limit: 1 });
       expect(one).toMatchObject({ total: 3, truncated: true });
+    });
+
+    it('gives both check counts: not checked for advisories and against the registry (DEPCK-004)', async () => {
+      const r = await call('list_dependencies');
+      expect(r).toMatchObject({ notChecked: 0, registryNotChecked: 1, registryNotCheckedDirect: 0 });
+      expect(r.rows.find((d) => d.package === 'left-pad')).toMatchObject({ registryStatus: 'not_checked', latestVersion: null });
+      const filtered = await call('list_dependencies', { filter: 'registry_not_checked' });
+      expect(filtered.rows.map((d) => d.package)).toEqual(['left-pad']);
+      expect(filtered).toMatchObject({ registryNotChecked: 1 });
     });
 
     it('returns secret findings masked exactly as the Secrets screen shows them', async () => {

@@ -23,7 +23,7 @@ const small = { title: 'Overview', question: 'Which is lowest?', helpText: '## W
 
 describe('help prompt budget (HELP-013)', () => {
   it.each([2611, 4096])('keeps real Overview screen data and rules within a %i-token input budget, including retry', (tokenBudget) => {
-    expect(overview.glossary).toHaveLength(20);
+    expect(overview.glossary).toHaveLength(21);
     expect(overview.screenData).toHaveLength(3394);
     const out = buildBudgetedHelpMessages(overview, tokenBudget);
     expect(estimatePromptTokens([...out.messages, { role: 'user', content: buildRetryMessage() }])).toBeLessThanOrEqual(tokenBudget);

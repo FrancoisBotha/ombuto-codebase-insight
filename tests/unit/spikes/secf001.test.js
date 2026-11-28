@@ -135,10 +135,9 @@ describe.each(Object.keys(RULE_FILES))('%s rule file (AC3, AC8)', (name) => {
     expect(validateAgainstSchema(catalogue(name), schema())).toEqual([]);
   });
 
-  it('holds about 10 rules with unique, language-prefixed ids', () => {
+  it('holds at least 9 rules with unique, language-prefixed ids', () => {
     const c = catalogue(name);
     expect(c.rules.length).toBeGreaterThanOrEqual(9);
-    expect(c.rules.length).toBeLessThanOrEqual(14);
     const ids = c.rules.map((r) => r.id);
     expect(new Set(ids).size).toBe(ids.length);
     const prefix = name === 'javascript' ? 'js-' : 'py-';

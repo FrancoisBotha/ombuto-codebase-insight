@@ -8,6 +8,8 @@ import {
   cloneRows,
   deadCodeRows,
   deadCodeGroups,
+  deadCodeFileGroups,
+  DEAD_CODE_FILE_GROUP_MIN,
   deadCodeCounts,
   deadReasonFilters,
   DEAD_REASON_FILTERS,
@@ -154,6 +156,60 @@ describe('qualityModel', () => {
       expect(f.map((x) => x.l)).toEqual(['All', 'Unreferenced export', 'Unimported file', 'Unused private', 'Used only by tests']);
       expect(f.map((x) => x.n)).toEqual(['5', '1', '1', '1', '2']);
       expect(f.find((x) => x.active).k).toBe('unused_private');
+    });
+
+    describe('grouped by file (QFP-002, epic 51 FR-250)', () => {
+      const exp = (id, path, extra = {}) => ({ id, path, reason: 'unreferenced_export', symbolName: `C${id}`, startLine: id, endLine: id, possibleDynamicUse: false, ...extra });
+      const many = (n, path, from = 100) => Array.from({ length: n }, (_, i) => exp(from + i, path));
+
+      it('sets the group threshold to 5', () => {
+        expect(DEAD_CODE_FILE_GROUP_MIN).toBe(5);
+      });
+
+      it('collapses 5 or more findings with the same file and reason into one group row', () => {
+        const r = deadCodeRows({ findings: [exp(1, 'src/a.js'), ...many(31, 'packages/schemas/src/text/lineBreak.ts')] });
+        const e = deadCodeFileGroups(r);
+        expect(e).toHaveLength(2);
+        expect(e[0]).toMatchObject({ key: 1 });
+        expect(e[0].group).toBeFalsy();
+        const g = e[1];
+        expect(g.group).toBe(true);
+        expect(g.label).toBe('31 unreferenced exports in lineBreak.ts');
+        expect(g).toMatchObject({ path: 'packages/schemas/src/text/lineBreak.ts', reason: 'unreferenced_export', count: 31 });
+        expect(g.rows.map((x) => x.key)).toEqual(many(31, '').map((f) => f.id));
+        // Each member keeps what is needed to open Files at its line.
+        expect(g.rows[0]).toMatchObject({ path: 'packages/schemas/src/text/lineBreak.ts', startLine: 100, endLine: 100 });
+        expect(typeof g.key).toBe('string');
+      });
+
+      it('groups exactly 5 but leaves 4 in a file as individual rows', () => {
+        const r = deadCodeRows({ findings: [...many(5, 'src/five.js', 10), ...many(4, 'src/four.js', 20)] });
+        const e = deadCodeFileGroups(r);
+        expect(e.filter((x) => x.group).map((x) => x.label)).toEqual(['5 unreferenced exports in five.js']);
+        expect(e.filter((x) => !x.group).map((x) => x.key)).toEqual([20, 21, 22, 23]);
+      });
+
+      it('groups by file and reason, not by file alone, and keeps the first member’s place', () => {
+        const priv = (id) => exp(id, 'src/m.js', { reason: 'unused_private' });
+        const r = deadCodeRows({ findings: [exp(1, 'src/x.js'), ...many(3, 'src/m.js'), priv(50), priv(51), priv(52), priv(53), priv(54), exp(2, 'src/y.js')] });
+        const e = deadCodeFileGroups(r);
+        expect(e.map((x) => (x.group ? x.label : x.key))).toEqual([1, 100, 101, 102, '5 unused privates in m.js', 2]);
+      });
+
+      it('names test-only groups and keeps the dynamic flag', () => {
+        const r = deadCodeRows({ findings: Array.from({ length: 6 }, (_, i) => exp(i + 1, 'src/t.js', { reason: 'test_only_use', possibleDynamicUse: i === 0 })) });
+        const [g] = deadCodeFileGroups(r);
+        expect(g.label).toBe('6 exports used only by tests in t.js');
+        expect(g.dynamic).toBe(true);
+      });
+
+      it('does not change the counts: filters and counts still count findings', () => {
+        const r = deadCodeRows({ findings: many(31, 'src/lineBreak.ts') });
+        expect(deadReasonFilters(r).find((f) => f.k === 'unreferenced_export').n).toBe('31');
+        expect(deadCodeCounts(r).total).toBe(31);
+        expect(deadCodeFileGroups(r)).toHaveLength(1);
+        expect(deadCodeFileGroups(null)).toEqual([]);
+      });
     });
 
     it('counts confident, possible dynamic use and test-only findings', () => {

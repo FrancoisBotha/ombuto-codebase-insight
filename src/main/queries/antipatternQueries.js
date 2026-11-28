@@ -61,7 +61,9 @@ const ruleOf = (ruleId) => catalogueOf().byId.get(ruleId) ?? null;
 /**
  * What the panel's empty state says was checked (XLAP-021, §1 / §6): the
  * functions in the commit's non-test files of a language the rules run on,
- * and the rules with at least one language at a shown maturity.
+ * and the rules with at least one language at a shown maturity. Functions are
+ * every raw_function row, nested ones included: metric_file.function_count
+ * counts only non-nested functions (SCORE-001).
  */
 function checkedCounts(db, commitSha, includeAudit) {
   const { rules, languages, maturityOf } = catalogueOf();
@@ -72,8 +74,10 @@ function checkedCounts(db, commitSha, includeAudit) {
       ? 0
       : db
           .prepare(
-            `SELECT COALESCE(SUM(function_count), 0) FROM metric_file
-              WHERE commit_sha = ? AND is_test = 0 AND language IN (${languages.map(() => '?').join(', ')})`,
+            `SELECT count(r.symbol_id) FROM metric_file f
+              JOIN raw_tree_entry t ON t.commit_sha = f.commit_sha AND t.path = f.path
+              JOIN raw_function r ON r.blob_sha = t.blob_sha
+              WHERE f.commit_sha = ? AND f.is_test = 0 AND f.language IN (${languages.map(() => '?').join(', ')})`,
           )
           .pluck()
           .get(commitSha, ...languages);

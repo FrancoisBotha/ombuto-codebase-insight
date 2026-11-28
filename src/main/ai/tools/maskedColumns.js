@@ -26,6 +26,15 @@ export const MASKED_COLUMNS = Object.freeze([
 export const REVIEWED_NOT_SECRET = Object.freeze([
   Object.freeze({ table: 'guard_log', column: 'payload_sha256', reason: 'a hash of the payload, not the payload' }),
   Object.freeze({ table: 'guard_log', column: 'payload_bytes', reason: 'the payload size only' }),
+  // Duplication detection: "token" here is a lexical token of source code, and every column is an integer position or count.
+  Object.freeze({ table: 'raw_fingerprint', column: 'start_token', reason: 'an integer position in the lexical token stream' }),
+  Object.freeze({ table: 'raw_fingerprint', column: 'end_token', reason: 'an integer position in the lexical token stream' }),
+  Object.freeze({ table: 'raw_duplication_token', column: 'token_index', reason: 'an integer position in the lexical token stream' }),
+  Object.freeze({ table: 'raw_duplication_syntax', column: 'token_index', reason: 'an integer position in the lexical token stream' }),
+  Object.freeze({ table: 'metric_duplication_cluster', column: 'shared_tokens', reason: 'a count of shared lexical tokens' }),
+  Object.freeze({ table: 'metric_duplication_instance', column: 'start_token', reason: 'an integer position in the lexical token stream' }),
+  Object.freeze({ table: 'metric_duplication_instance', column: 'end_token', reason: 'an integer position in the lexical token stream' }),
+  Object.freeze({ table: 'metric_duplication_evidence', column: 'shared_tokens', reason: 'a count of shared lexical tokens' }),
 ]);
 
 /** The value a masked column shows. */

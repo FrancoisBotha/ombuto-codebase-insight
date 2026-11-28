@@ -97,13 +97,16 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 /**
  * The computed (never AI) reason stored in report_hotspot.reason, e.g.
  * "Changed in 42 commits, complexity 310, 1 owner". "Owners" is the bus
- * factor: the fewest authors who own at least half the lines.
+ * factor over human identities (epic 46 FR-225, AUTHID-011): the fewest
+ * people who own at least half the human-owned lines; bots and AI agents are
+ * never owners. Bus factor 0 (no human-owned line) reads "no human owner".
  *
  * @param {{churnCommits: number, complexitySum: number, busFactor: number}} file
  * @returns {string}
  */
 export function hotspotReason({ churnCommits, complexitySum, busFactor }) {
-  return `Changed in ${plural(churnCommits, 'commit')}, complexity ${complexitySum}, ${plural(busFactor, 'owner')}`;
+  const owners = busFactor === 0 ? 'no human owner' : plural(busFactor, 'owner');
+  return `Changed in ${plural(churnCommits, 'commit')}, complexity ${complexitySum}, ${owners}`;
 }
 
 /**

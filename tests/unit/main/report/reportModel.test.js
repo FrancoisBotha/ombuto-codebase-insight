@@ -91,7 +91,7 @@ describe('buildReportModel (SHARE-001)', () => {
     it('has the score, tone, weights_version, provisional and every sub-score with its status', async () => {
       const h = (await build()).sections.health;
       expect(h.available).toBe(true);
-      expect(h.score).toBeCloseTo(60.3); // provisional-8 (XLAP-026): the fixture's smells no longer count
+      expect(h.score).toBeCloseTo(55); // provisional-10 (SCORE-002): complexity is line-weighted, 3 of 8 lines credited (37.5, was 75)
       expect(h.tone).toBeTypeOf('string');
       expect(h.weightsVersion).toBe(WEIGHTS_VERSION);
       expect(h.provisional).toBe(true);
@@ -106,6 +106,17 @@ describe('buildReportModel (SHARE-001)', () => {
       expect(labels).toContain('Anti-patterns');
       expect(labels.join(' ')).not.toMatch(/smell/i);
       expect(byKey.complexity).not.toHaveProperty('parts');
+    });
+
+    it('notes the registry-unchecked count on the Dependencies sub-score when it is above zero (DEPCK-004)', async () => {
+      fx = await buildReportFixture();
+      const deps = (m) => m.sections.health.subscores.find((s) => s.key === 'dependencies');
+      const model = () => buildReportModel(fx.db, CURRENT, { sections: ['health'], repoName: 'fixture-repo' });
+      expect(deps(model()).note ?? null).toBeNull();
+      const row = fx.db.prepare("SELECT detail FROM report_subscore WHERE commit_sha = ? AND score_key = 'dependencies'").get(CURRENT);
+      const detail = { ...JSON.parse(row.detail), registry_not_checked: 521, registry_not_checked_direct: 6 };
+      fx.db.prepare("UPDATE report_subscore SET detail = ? WHERE commit_sha = ? AND score_key = 'dependencies'").run(JSON.stringify(detail), CURRENT);
+      expect(deps(model()).note).toBe('521 packages not checked against the registry (6 direct)');
     });
 
     it('shows the secrets sub-score as off when the secret scan was off', async () => {
@@ -129,7 +140,7 @@ describe('buildReportModel (SHARE-001)', () => {
       const t = (await build()).sections.trend;
       expect(t.available).toBe(true);
       expect(t.previous).toMatchObject({ shortSha: PREVIOUS.slice(0, 7), healthScore: 60 });
-      expect(t.health).toMatchObject({ current: 60.3, previous: 60, delta: 0.3, direction: 'up' });
+      expect(t.health).toMatchObject({ current: 55, previous: 60, delta: -5, direction: 'down' });
       expect(t.newRisks.length).toBeGreaterThan(0);
       expect(t.resolvedRisks.map((r) => r.title)).toEqual(['Old resolved risk in src/gone.js']);
       expect(t.counts.resolved.total).toBe(1);
@@ -164,12 +175,17 @@ describe('buildReportModel (SHARE-001)', () => {
     it('lists the key risks by severity with the category and target, and counts per level', async () => {
       const r = (await build()).sections.risks;
       expect(r.available).toBe(true);
-      expect(r.risks.length).toBe(10);
+      // src/app.js + src/util.js change together twice only: below
+      // MIN_CO_COMMITS (STRAC-006), so no hidden-coupling risk.
+      // Ownership risks only for source files (KRISK-001).
+      expect(r.risks.length).toBe(8);
+      expect(r.risks.filter((x) => x.category === 'ownership').map((x) => x.targetRef).sort()).toEqual(['src/app.js', 'src/util.js']);
       expect(r.risks[0]).toMatchObject({ rank: 1, category: 'secret', severity: 'critical', level: 'critical', targetKind: 'secret' });
       const complexity = r.risks.find((x) => x.category === 'complexity');
       expect(complexity).toMatchObject({ targetKind: 'file', targetRef: 'src/app.js' });
-      expect(r.counts.total).toBe(10);
-      expect(r.counts.critical + r.counts.warning + r.counts.info).toBe(10);
+      expect(r.risks.some((x) => x.title.startsWith('Hidden coupling'))).toBe(false);
+      expect(r.counts.total).toBe(8);
+      expect(r.counts.critical + r.counts.warning + r.counts.info).toBe(8);
     });
 
     it('describes a secret risk by rule and path only (no masked preview, no line)', async () => {
@@ -226,9 +242,47 @@ describe('buildReportModel (SHARE-001)', () => {
       expect(d.vulnerabilities).toEqual({ packages: 2, critical: 1, high: 1, moderate: 0, low: 0 });
       expect(d.vulnerable.map((p) => p.package)).toEqual(['vitest', 'lodash']);
       expect(d.outdated.count).toBe(2);
-      expect(d.outdated.packages.map((p) => p.package)).toEqual(['left-pad', 'lodash']);
+      // DEPCK-004: direct dependencies first (lodash), then transitive (left-pad).
+      expect(d.outdated.packages.map((p) => p.package)).toEqual(['lodash', 'left-pad']);
       expect(d.outdated.majorBehind).toBe(1);
+      expect(d).toMatchObject({ notChecked: 0, registryNotChecked: 0 });
       expect(d.licenseFlags).toEqual([{ ecosystem: 'npm', package: 'gpl-lib', version: '3.1.0', license: 'GPL-3.0', flag: 'copyleft' }]);
+    });
+
+    it('orders outdated rows direct first, then runtime before dev, then majors behind descending, then name (DEPCK-004)', async () => {
+      fx = await buildReportFixture();
+      const dep = fx.db.prepare(
+        `INSERT INTO metric_dependency (commit_sha, lockfile_path, ecosystem, package, version, is_direct, is_dev, check_status, registry_status,
+           latest_version, is_outdated, major_behind, is_deprecated, license, license_flag, advisory_count, max_severity)
+         VALUES (?, 'package-lock.json', 'npm', ?, '1.0.0', ?, ?, 'checked', 'checked', '9.0.0', 1, ?, 0, 'MIT', 'ok', 0, NULL)`,
+      );
+      // [package, direct, dev, majorBehind]
+      for (const [pkg, direct, dev, major] of [
+        ['@pnpm/huge', 0, 0, 1099],
+        ['t-dev', 0, 1, 50],
+        ['d-dev', 1, 1, 8],
+        ['b-run', 1, 0, 2],
+        ['a-run', 1, 0, 2],
+        ['c-run', 1, 0, 3],
+      ]) {
+        dep.run(CURRENT, pkg, direct, dev, major);
+      }
+      const d = buildReportModel(fx.db, CURRENT, { sections: ['deps'], repoName: 'fixture-repo', packageLimit: 100 }).sections.deps;
+      expect(d.outdated.packages.map((p) => p.package)).toEqual(['c-run', 'a-run', 'b-run', 'lodash', 'd-dev', '@pnpm/huge', 'left-pad', 't-dev']);
+    });
+
+    it('carries the advisory and registry not-checked counts; a registry-unchecked row is not outdated (DEPCK-004)', async () => {
+      fx = await buildReportFixture();
+      const dep = fx.db.prepare(
+        `INSERT INTO metric_dependency (commit_sha, lockfile_path, ecosystem, package, version, is_direct, is_dev, check_status, registry_status,
+           latest_version, is_outdated, major_behind, is_deprecated, license, license_flag, advisory_count, max_severity)
+         VALUES (?, 'package-lock.json', 'npm', ?, '1.0.0', 1, 0, ?, 'not_checked', ?, ?, ?, 0, NULL, NULL, 0, NULL)`,
+      );
+      dep.run(CURRENT, 'react', 'checked', '19.0.0', 1, 18); // stale registry values from an older snapshot
+      dep.run(CURRENT, 'offline', 'not_checked', null, null, null);
+      const d = buildReportModel(fx.db, CURRENT, { sections: ['deps'], repoName: 'fixture-repo' }).sections.deps;
+      expect(d).toMatchObject({ notChecked: 1, registryNotChecked: 2 });
+      expect(d.outdated.packages.map((p) => p.package)).not.toContain('react');
     });
 
     it('is unavailable with a reason when the repo has no dependencies', async () => {
@@ -261,7 +315,9 @@ describe('buildReportModel (SHARE-001)', () => {
       expect(a.diagram.type).toBe('module_graph');
       // config/app.env is not code, so config is no module (STRAC-003, FR-236).
       expect(a.diagram.nodes.map((n) => n.id).sort()).toEqual(['module:src', 'module:src/api', 'module:tests']);
-      expect(a.diagram.edges.length).toBe(2);
+      // The tests -> src edge is test-only, hidden by default (epic 48 FR-237).
+      expect(a.diagram.edges.length).toBe(1);
+      expect(a.diagram.edges.every((e) => e.attrs.testOnly === false)).toBe(true);
       expect(a).toMatchObject({ shownModules: 3, totalModules: 3, limit: DEFAULT_ARCHITECTURE_MODULES, truncated: false, note: null });
     });
 
@@ -296,7 +352,7 @@ describe('buildReportModel (SHARE-001)', () => {
       expect(owners.find((r) => r.targetRef === 'src/util.js').detail).toMatch(/^Contributor B wrote/);
       const trendOwner = m.sections.trend.newRisks.find((r) => r.category === 'ownership' && r.targetRef === 'src/util.js');
       expect(trendOwner.detail).toMatch(/^Contributor B wrote/);
-      expect(m.contributors).toEqual({ hidden: true, count: 2 });
+      expect(m.contributors).toEqual({ hidden: true, count: 2, automation: 0 });
     });
 
     it('keeps real names when includeNames is true', async () => {
@@ -304,7 +360,7 @@ describe('buildReportModel (SHARE-001)', () => {
       const hot = m.sections.hotspots.hotspots;
       expect(hot.find((h) => h.path === 'src/app.js').topOwner).toBe(ALICE);
       expect(m.sections.risks.risks.find((r) => r.targetRef === 'src/util.js' && r.category === 'ownership').detail).toMatch(/^Bob Jones wrote/);
-      expect(m.contributors).toEqual({ hidden: false, count: 2 });
+      expect(m.contributors).toEqual({ hidden: false, count: 2, automation: 0 });
       expect(m.options.includeNames).toBe(true);
     });
   });

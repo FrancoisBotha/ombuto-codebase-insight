@@ -82,34 +82,49 @@ function unresolvedImportShare(db, commitSha) {
   return { resolved: stats.resolved, unresolved: stats.unresolved, total, share: total > 0 ? stats.unresolved / total : 0 };
 }
 
+/** Import pairs listed behind one test-only module edge (getModuleDetail). */
+export const TEST_ONLY_PAIR_LIMIT = 10;
+
 /**
  * The module graph at the analysed commit: every module (ordered by path) with
  * file_count, loc, fan-in / fan-out, instability (null when both fans are 0),
  * bus factor (0 = no ownership data) and cycle id (null = not in a cycle); the
- * module edges (ordered by from, to) with import count and in_cycle; the
- * cycles; and the unresolved-import share for the graph footer.
+ * module edges (ordered by from, to) with import count, in_cycle and testOnly;
+ * the cycles; and the unresolved-import share for the graph footer.
+ *
+ * A test-only edge (metric_module_edge.test_only = 1, epic 48 FR-235: every
+ * import behind it has a test file at one end) is left out unless
+ * options.includeTestOnly is true (FR-237).
  *
  * @param {import('better-sqlite3').Database} db
  * @param {string} commitSha
+ * @param {{includeTestOnly?: boolean}} [options]  includeTestOnly default false
  * @returns {{commitSha: string,
  *            modules: Array<{path: string, fileCount: number, loc: number, fanIn: number, fanOut: number,
  *                            instability: number|null, busFactor: number, cycleId: number|null}>,
- *            edges: Array<{from: string, to: string, importCount: number, inCycle: boolean}>,
+ *            edges: Array<{from: string, to: string, importCount: number, inCycle: boolean, testOnly: boolean}>,
  *            cycles: Array<{cycleId: number, moduleCount: number, edgeCount: number}>,
  *            unresolvedImports: {resolved: number|null, unresolved: number, total: number|null, share: number} | null}}
  */
-export function getModuleGraph(db, commitSha) {
+export function getModuleGraph(db, commitSha, options = {}) {
+  const includeTestOnly = options?.includeTestOnly === true;
   const modules = db
     .prepare(`SELECT ${MODULE_COLUMNS} FROM metric_module WHERE commit_sha = ? ORDER BY module_path`)
     .all(commitSha)
     .map(toModule);
   const edges = db
     .prepare(
-      `SELECT from_module, to_module, import_count, in_cycle FROM metric_module_edge
-        WHERE commit_sha = ? ORDER BY from_module, to_module`,
+      `SELECT from_module, to_module, import_count, in_cycle, test_only FROM metric_module_edge
+        WHERE commit_sha = ?${includeTestOnly ? '' : ' AND test_only = 0'} ORDER BY from_module, to_module`,
     )
     .all(commitSha)
-    .map((r) => ({ from: r.from_module, to: r.to_module, importCount: r.import_count, inCycle: r.in_cycle === 1 }));
+    .map((r) => ({
+      from: r.from_module,
+      to: r.to_module,
+      importCount: r.import_count,
+      inCycle: r.in_cycle === 1,
+      testOnly: r.test_only === 1,
+    }));
   const cycles = db
     .prepare('SELECT cycle_id, module_count, edge_count FROM metric_cycle WHERE commit_sha = ? ORDER BY cycle_id')
     .all(commitSha)
@@ -118,15 +133,53 @@ export function getModuleGraph(db, commitSha) {
   return { commitSha, modules, edges, cycles, unresolvedImports: unresolvedImportShare(db, commitSha) };
 }
 
+/** A LIKE pattern for the paths under a module folder ('.' = every path). */
+function folderPattern(modulePath) {
+  if (modulePath === '.') return '%';
+  return `${modulePath.replace(/[\\%_]/g, (c) => `\\${c}`)}/%`;
+}
+
+/**
+ * The (from file, to file) imports behind the module edge fromModule ->
+ * toModule: metric_import_edge rows whose ends map (moduleOf, as Transform
+ * maps them) to the two modules. Most imports first, then by from and to
+ * path; at most `limit`.
+ */
+function importPairs(db, commitSha, fromModule, toModule, limit) {
+  const pairs = [];
+  const rows = db
+    .prepare(
+      `SELECT from_path, to_path, import_count FROM metric_import_edge
+        WHERE commit_sha = ? AND from_path LIKE ? ESCAPE '\\' AND to_path LIKE ? ESCAPE '\\'
+        ORDER BY import_count DESC, from_path, to_path`,
+    )
+    .iterate(commitSha, folderPattern(fromModule), folderPattern(toModule));
+  for (const r of rows) {
+    if (moduleOf(r.from_path) !== fromModule || moduleOf(r.to_path) !== toModule) continue;
+    pairs.push({ from: r.from_path, to: r.to_path, importCount: r.import_count });
+    if (pairs.length >= limit) break;
+  }
+  return pairs;
+}
+
 /**
  * One module's stats plus the modules it imports and the modules importing
- * it, each with the edge's import count, whether that edge is in a cycle and
- * the other module's cycle id; most imports first, then by path. `module` is
- * null (and the lists empty) for an unknown module.
+ * it, each with the edge's import count, whether that edge is in a cycle, the
+ * other module's cycle id and whether the edge is test-only (epic 48 FR-235);
+ * most imports first, then by path. Test-only edges are always listed. For a
+ * test-only edge, importPairs holds up to TEST_ONLY_PAIR_LIMIT (from file, to
+ * file) imports behind it, naming the test files (FR-237); it is empty for a
+ * production edge. `module` is null (and the lists empty) for an unknown
+ * module.
  *
  * @param {import('better-sqlite3').Database} db
  * @param {string} commitSha
  * @param {string} modulePath
+ * @returns {{commitSha: string, path: string, module: object|null,
+ *            imports: Array<{path: string, importCount: number, inCycle: boolean, cycleId: number|null, testOnly: boolean,
+ *                            importPairs: Array<{from: string, to: string, importCount: number}>}>,
+ *            importedBy: Array<{path: string, importCount: number, inCycle: boolean, cycleId: number|null, testOnly: boolean,
+ *                               importPairs: Array<{from: string, to: string, importCount: number}>}>}}
  */
 export function getModuleDetail(db, commitSha, modulePath) {
   requirePath(modulePath, 'module path');
@@ -136,14 +189,25 @@ export function getModuleDetail(db, commitSha, modulePath) {
   const neighbours = (selfCol, otherCol) =>
     db
       .prepare(
-        `SELECT e.${otherCol} AS path, e.import_count, e.in_cycle, m.cycle_id
+        `SELECT e.${otherCol} AS path, e.import_count, e.in_cycle, e.test_only, m.cycle_id
            FROM metric_module_edge e
            LEFT JOIN metric_module m ON m.commit_sha = e.commit_sha AND m.module_path = e.${otherCol}
           WHERE e.commit_sha = ? AND e.${selfCol} = ?
           ORDER BY e.import_count DESC, e.${otherCol}`,
       )
       .all(commitSha, modulePath)
-      .map((r) => ({ path: r.path, importCount: r.import_count, inCycle: r.in_cycle === 1, cycleId: r.cycle_id ?? null }));
+      .map((r) => {
+        const testOnly = r.test_only === 1;
+        const [from, to] = selfCol === 'from_module' ? [modulePath, r.path] : [r.path, modulePath];
+        return {
+          path: r.path,
+          importCount: r.import_count,
+          inCycle: r.in_cycle === 1,
+          cycleId: r.cycle_id ?? null,
+          testOnly,
+          importPairs: testOnly ? importPairs(db, commitSha, from, to, TEST_ONLY_PAIR_LIMIT) : [],
+        };
+      });
 
   return {
     commitSha,

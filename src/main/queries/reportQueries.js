@@ -9,7 +9,14 @@
 // skipped), there is no report_snapshot row and every query returns nulls /
 // empty lists, never an error. The sub-score list then holds every known key
 // as 'not_analysed'.
+//
+// Identities (AUTHID-008, epic 46 FR-229): contributor counts are human
+// identities (report_snapshot, AUTHID-007), bots and agents are a separate
+// `automation` count, top owners are named by their identity, and the
+// machine-authored share comes per hotspot and for the repository
+// (identityQueries.js).
 import { SUBSCORE_PROVIDERS, historyWindowAuthorCount } from '../../worker/report/providers.js';
+import { automationCounts, blamedLinesSql, identityJoin, machineShareOf, repoMachineLines } from './identityQueries.js';
 import { ownershipRisksStatus } from '../../shared/report/ownershipRisks.js';
 import { orderNewestFirst } from '../../worker/transform/churn.js';
 import { healthTone, riskLevel, subscoreTone } from '../../shared/report/scoreTone.js';
@@ -84,8 +91,12 @@ function subscoreList(rows) {
  * load stage has not run; score / weight / detail null).
  *
  * Summary: languages as [{language, loc, share}] largest first (share of
- * the summed language loc); loc and files over metric_file; contributors and
- * commits over history reachable from the commit; ageDays from the oldest
+ * the summed language loc); loc and files over metric_file; contributors
+ * (human identities) and commits over history reachable from the commit;
+ * automation (distinct bot and agent identities among those commits' authors,
+ * with `bots` and `agents`); machineShare, the sum of machine_lines over the
+ * sum of blamed lines of the source files (null when none was blamed), with
+ * machineLines, assistedLines and blamedLines (AUTHID-008); ageDays from the oldest
  * reachable commit to HEAD's commit time (null without history); cycles is
  * the commit's metric_cycle row count (import cycles between modules, 0 when
  * there are none, MODST-005); coverage is the Coverage measure from the
@@ -135,6 +146,7 @@ export function getReportOverview(db, commitSha, options = {}) {
   const headCommittedAt = db.prepare('SELECT committed_at FROM raw_snapshot WHERE commit_sha = ?').get(commitSha)?.committed_at ?? null;
   const first = snap.commit_count > 0 ? firstCommitAt(db, commitSha) : null;
   const ageDays = first === null || headCommittedAt === null ? null : Math.max(0, Math.floor((headCommittedAt - first) / DAY));
+  const { automation, bots, agents } = automationCounts(db, commitSha);
 
   return {
     ...base,
@@ -150,6 +162,10 @@ export function getReportOverview(db, commitSha, options = {}) {
       languages,
       contributors: snap.author_count,
       activeContributors: snap.active_author_count,
+      automation,
+      bots,
+      agents,
+      ...repoMachineLines(db, commitSha),
       commits: snap.commit_count,
       firstCommitAt: first,
       headCommittedAt,
@@ -197,10 +213,13 @@ export function getReportRisks(db, commitSha, options = {}) {
 
 const HOTSPOT_ROWS = `
   SELECT h.rank, h.path, h.score, h.churn_commits, h.complexity_sum, h.bus_factor, h.reason,
-         o.name AS top_owner_name, m.module_path, m.language, m.loc
+         COALESCE(om.display_name, o.name) AS top_owner_name, m.module_path, m.language, m.loc,
+         m.machine_lines, ${blamedLinesSql('t')} AS blamed_lines
     FROM report_hotspot h
     LEFT JOIN raw_author o ON o.id = h.top_owner_id
+    ${identityJoin('om', 'h.top_owner_id')}
     LEFT JOIN metric_file m ON m.commit_sha = h.commit_sha AND m.path = h.path
+    LEFT JOIN raw_tree_entry t ON t.commit_sha = h.commit_sha AND t.path = h.path
    WHERE h.commit_sha = ?
    ORDER BY h.rank
    LIMIT ?`;
@@ -220,7 +239,8 @@ export function getReportHotspotRanks(db, commitSha) {
 
 /**
  * The Overview's Top Hotspots: the first `limit` report_hotspot rows with
- * their reason and top owner's name, plus `treemap`, the first
+ * their reason, top owner identity's name and machine share (machine lines
+ * over blamed lines, null without blame; AUTHID-008), plus `treemap`, the first
  * `treemapLimit` rows of the same ranking (path, module, language, loc,
  * score) for the mini treemap. `total` is the number of ranked files.
  *
@@ -244,6 +264,7 @@ export function getTopHotspots(db, commitSha, options = {}) {
     complexitySum: r.complexity_sum,
     busFactor: r.bus_factor,
     topOwnerName: r.top_owner_name ?? null,
+    machineShare: machineShareOf(r.machine_lines, r.blamed_lines),
     reason: r.reason,
   }));
   const treemap = rows.slice(0, treemapLimit).map((r) => ({

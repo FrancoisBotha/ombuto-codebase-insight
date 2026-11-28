@@ -292,6 +292,29 @@ describe('renderReportHtml (SHARE-002)', () => {
       expect(text('health')).toContain('provisional-5');
     });
 
+    it('states both dependency check counts, and what the outdated figures cover when the registry missed packages (DEPCK-004)', () => {
+      const COVERS = 'Outdated, licence and deprecation figures cover the packages the registry answered for.';
+      const deps = (notChecked, registryNotChecked) => {
+        const m = fullModel();
+        Object.assign(m.sections.deps, { notChecked, registryNotChecked });
+        return parse(render(m)).querySelector('section[data-section="deps"]').textContent;
+      };
+      const missed = deps(3, 521);
+      expect(missed).toContain('3 not checked for advisories, 521 not checked against the registry.');
+      expect(missed).toContain(COVERS);
+      const all = deps(0, 0);
+      expect(all).toContain('0 not checked for advisories, 0 not checked against the registry.');
+      expect(all).not.toContain(COVERS);
+    });
+
+    it('shows the Dependencies sub-score note in the health breakdown (DEPCK-004)', () => {
+      const m = fullModel();
+      const sub = m.sections.health.subscores.find((s) => s.key === 'dependencies');
+      sub.note = '521 packages not checked against the registry (6 direct)';
+      const row = parse(render(m)).querySelector('tr[data-subscore="dependencies"]');
+      expect(row.textContent).toContain('521 packages not checked against the registry (6 direct)');
+    });
+
     it('rows of tables carry break-inside: avoid through the tr rule', () => {
       const doc = parse(render(fullModel()));
       expect(doc.querySelectorAll('section[data-section="risks"] tbody tr').length).toBe(fullModel().sections.risks.risks.length);

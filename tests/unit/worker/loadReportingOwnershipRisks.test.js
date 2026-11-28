@@ -224,11 +224,15 @@ describe('load_reporting · single-owner risks setting (OVHS-006)', () => {
     it('the ownership sub-score compute returns null and ownershipRisks() returns nothing when off', () => {
       runAll();
       const files = db
-        .prepare('SELECT path, loc, bus_factor, top_owner_id, top_owner_share, churn_commits, author_count FROM metric_file WHERE commit_sha = ?')
+        .prepare(
+          'SELECT path, loc, bus_factor, top_owner_id, top_owner_share, churn_commits, author_count, is_test, has_test FROM metric_file WHERE commit_sha = ?',
+        )
         .all(COMMIT_A)
         .map((r) => ({
           path: r.path,
           loc: r.loc,
+          isTest: r.is_test === 1,
+          hasTest: r.has_test,
           busFactor: r.bus_factor,
           topOwnerId: r.top_owner_id,
           topOwnerShare: r.top_owner_share,

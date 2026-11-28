@@ -17,6 +17,10 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
+    // The defaults (5 s per test, 10 s per hook) are too tight for pipeline tests on
+    // a loaded Windows CI runner: railsRoutes.pipeline timed out there with no bug.
+    testTimeout: 20_000,
+    hookTimeout: 30_000,
     // Two lanes. Wall-clock budget tests (*.perf.test.js) go in `perf`, which
     // has a higher groupOrder, so it starts only after every `unit` file has
     // finished, and runs its files one at a time. Parallel test files then

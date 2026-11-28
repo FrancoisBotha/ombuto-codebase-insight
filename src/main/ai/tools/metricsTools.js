@@ -21,6 +21,10 @@
 // score's counting rule (each anti-pattern rule once per file, at its highest
 // severity; smells are no longer scored).
 //
+// Identities (AUTHID-008, epic 46 FR-229): get_overview and get_file_insights
+// return what the queries return (identity-named owners, author kinds,
+// machine share); their descriptions say so.
+//
 // Secret findings are only ever the masked previews the Dependencies >
 // Secrets screen shows (secretQueries reads metric_secret_finding, never
 // file contents).
@@ -33,7 +37,7 @@ import { getHotspots, getFileTimeline } from '../../queries/historyQueries.js';
 import { getFileMetrics } from '../../queries/complexityQueries.js';
 import { getFileOwnership } from '../../queries/ownershipQueries.js';
 import { getFlowReach, listFlowReach, getEntryPoints, FLOW_KIND_ORDER } from '../../queries/flowQueries.js';
-import { getDependencies, DEPENDENCY_FILTERS } from '../../queries/dependencyQueries.js';
+import { getDependencies, getDependencySummary, DEPENDENCY_FILTERS } from '../../queries/dependencyQueries.js';
 import { getSecretFindings, getFileSecretLines } from '../../queries/secretQueries.js';
 import { getDuplication, getDeadCode, getDeadCodeCounts, getDocsTodos, getUntestedFiles } from '../../queries/qualityQueries.js';
 import { HOTSPOT_METRICS, DEFAULT_HOTSPOT_METRIC } from '../../../shared/history/hotspotMetrics.js';
@@ -89,6 +93,10 @@ export const METRICS_TOOLS = Object.freeze([
     name: 'get_overview',
     description:
       'Health score, sub-scores, summary counts, top risks and top hotspots, as the Overview screen shows them. ' +
+      'Authors are identities (author records merged by mailmap, email, GitHub noreply or user alias): summary.contributors ' +
+      'counts human identities only, summary.automation counts bot and agent identities (summary.bots, summary.agents), and ' +
+      'summary.machineShare is the share of blamed source-file lines last written by a bot or agent (null without blame). ' +
+      "Each top hotspot names its top owner identity (always human) and has its machineShare. " +
       "The quality sub-score's antipatterns part counts each anti-pattern rule once per file and rule, at its highest severity, " +
       'over default, high-confidence findings that are not suppressed or dismissed (detail.antipatterns: file-rule pairs by severity; ' +
       'null when no rule is at default for the repo\'s languages, and the part is left out). Smells are not scored: ' +
@@ -123,7 +131,13 @@ export const METRICS_TOOLS = Object.freeze([
 
   def({
     name: 'get_file_insights',
-    description: "One file's metrics and functions, hotspot row, churn, owners, tests, flow reach with chokepoint marks and masked secret lines.",
+    description:
+      "One file's metrics and functions, hotspot row, churn, owners, tests, flow reach with chokepoint marks and masked secret lines. " +
+      'Owners (ownership.owners) are identities, each with its kind (human, bot or agent), lines owned, share and member ' +
+      'author records (name, email); bots and agents are listed but are never the top owner, and authorCount and busFactor ' +
+      'count human identities. ownership.machineLines / assistedLines / blamedLines / machineShare and hotspot.machineShare give ' +
+      'the lines last written by a bot or agent (assisted: a human commit with an agent Co-authored-by trailer). ' +
+      'churn.lastCommit names the last change with its author kind and identity name.',
     rowCap: 1,
     inputSchema: schema({ path: { type: 'string', minLength: 1, maxLength: 1000, description: 'Repo-relative file path' } }, ['path']),
     handler(args, { db, commit }) {
@@ -190,7 +204,10 @@ export const METRICS_TOOLS = Object.freeze([
 
   def({
     name: 'list_dependencies',
-    description: 'Packages with versions, vulnerabilities and licences, or (view secrets) the masked secret findings.',
+    description:
+      'Packages with versions, vulnerabilities and licences, or (view secrets) the masked secret findings. ' +
+      'packages adds notChecked (not checked for advisories), registryNotChecked and registryNotCheckedDirect ' +
+      '(not checked against the registry: latest version, licence and deprecation are unknown for them).',
     rowCap: 500,
     inputSchema: schema({
       view: { type: 'string', enum: ['packages', 'secrets'], description: 'packages (default) or secrets' },
@@ -205,7 +222,18 @@ export const METRICS_TOOLS = Object.freeze([
         return { rows: s.findings, total: s.total, truncated: s.total > s.findings.length };
       }
       const d = getDependencies(db, commit, { filter: args.filter, search: args.search, limit });
-      return { rows: d.rows, total: d.shown, truncated: d.shown > d.rows.length };
+      // DEPCK-004: both check counts, for the whole commit (not the filter).
+      const { counts } = getDependencySummary(db, commit);
+      return {
+        rows: d.rows,
+        total: d.shown,
+        truncated: d.shown > d.rows.length,
+        extra: {
+          notChecked: counts.notChecked,
+          registryNotChecked: counts.registryNotChecked,
+          registryNotCheckedDirect: counts.registryNotCheckedDirect,
+        },
+      };
     },
   }),
 

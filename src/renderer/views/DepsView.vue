@@ -22,7 +22,7 @@ import {
   fetchSecretFindings, getSecretScan,
 } from '../data/insightData.js';
 import {
-  DEP_COLUMNS, depHeader, depSubtitle, depPills, depRow, filterDeps, sortDeps, packageKey, versionKey,
+  DEP_COLUMNS, depHeader, depSubtitle, depPills, depRegistryNotice, depRow, filterDeps, sortDeps, packageKey, versionKey,
 } from '../lib/depsModel.js';
 import {
   SECRET_COLUMNS, secretRow, secretPills, filterSecrets, sortSecrets, secretEmpty,
@@ -103,6 +103,8 @@ const state = computed(() => ({
 
 const head = computed(() => depHeader(summary.value));
 const subtitle = computed(() => (state.value.loaded ? depSubtitle(summary.value, list.value) : 'Lockfiles · advisories · licences'));
+// DEPCK-005: one line when some packages lack a registry answer ('' hides it).
+const registryNotice = computed(() => (state.value.loaded ? depRegistryNotice(summary.value) : ''));
 const allRows = computed(() => list.value.map((r) => depRow(r, { advisories: advisories[versionKey(r)], usage: usage[packageKey(r)] })));
 const rows = computed(() => sortDeps(filterDeps(allRows.value, S.depFilter, S.depQ), S.sortKey, S.sortDir));
 const pills = computed(() => depPills(summary.value, S.depFilter).map((p) => ({
@@ -166,7 +168,7 @@ const SGRID = '100px minmax(150px,1.2fr) minmax(200px,1.6fr) minmax(180px,1.4fr)
 // columns other than Severity describe one finding. None of those is a metric.
 const COUNT_METRIC = { Critical: 'advisories', Warning: 'advisories', 'Major Behind': 'major_behind' };
 const TAB_METRIC = { packages: 'package_count', secrets: 'secret_findings' };
-const PILL_METRIC = { all: 'package_count', vuln: 'advisories', major: 'major_behind', license: 'license_flag', deprecated: 'deprecated_packages' };
+const PILL_METRIC = { all: 'package_count', vuln: 'advisories', major: 'major_behind', license: 'license_flag', deprecated: 'deprecated_packages', registry: 'package_count' };
 const COL_METRIC = { status: 'major_behind', vulns: 'advisories', lic: 'license_flag', used: 'used_in' };
 const SECRET_COL_METRIC = { sev: 'secret_findings' };
 /** A MetricTip around `metric`'s element, or a plain span when it is not a metric. */
@@ -256,6 +258,7 @@ const LOCKFILES = 'package-lock.json, yarn.lock, pnpm-lock.yaml, poetry.lock, re
       <MetricTip v-for="f in pills" :key="f.k" :metric="PILL_METRIC[f.k]" :value="f.n"><button data-test="dp-pill" :data-filter="f.k" @click="f.pick" :style="{ display: 'flex', alignItems: 'center', gap: '6px', fontFamily: 'inherit', fontSize: '.72rem', fontWeight: 500, padding: '4px 10px', borderRadius: '999px', cursor: 'pointer', background: f.bg, color: f.fg, border: '1px solid ' + f.bd }">{{ f.l }}<span data-test="dp-pill-n" style="font-family:var(--font-mono);font-size:.64rem;opacity:.75">{{ f.n }}</span></button></MetricTip>
       <span data-test="dp-shown" style="margin-left:auto;font-size:.68rem;color:var(--om-text-muted)">{{ rows.length }} shown · click a column to sort</span>
     </div>
+    <div v-if="registryNotice" data-test="dp-registry-notice" :title="registryNotice" style="flex-shrink:0;display:flex;align-items:center;gap:6px;padding:6px 20px;border-bottom:1px solid var(--om-border);font-size:.7rem;color:var(--om-text-muted);white-space:nowrap;overflow:hidden"><span class="mdi mdi-information-outline" style="color:var(--om-warning)"></span><span style="overflow:hidden;text-overflow:ellipsis">{{ registryNotice }}</span></div>
     <div style="flex:1;min-height:0;overflow:auto">
       <div style="min-width:1000px">
         <div :style="{ position: 'sticky', top: 0, zIndex: 2, display: 'grid', gridTemplateColumns: GRID, gap: '12px', padding: '8px 20px', background: 'var(--om-surface)', borderBottom: '1px solid var(--om-border)' }">
@@ -265,7 +268,7 @@ const LOCKFILES = 'package-lock.json, yarn.lock, pnpm-lock.yaml, poetry.lock, re
           <div data-test="dp-row" :data-package="r.name" v-hover="'background:var(--om-surface)'" :style="{ display: 'grid', gridTemplateColumns: GRID, gap: '12px', padding: '8px 20px', borderBottom: '1px solid var(--om-border)', alignItems: 'center', fontSize: '.76rem' }">
             <div style="display:flex;flex-direction:column;min-width:0"><span style="font-family:var(--font-mono);font-weight:500;color:var(--om-text-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="r.name">{{ r.name }}</span><span style="font-size:.6rem;color:var(--om-text-muted)">{{ r.scope }}</span></div>
             <span style="font-family:var(--font-mono);color:var(--om-text-value);overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="r.cur">{{ r.cur }}</span>
-            <span style="font-family:var(--font-mono);color:var(--om-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="r.latest">{{ r.latest }}</span>
+            <span data-test="dp-latest" :style="{ fontFamily: r.registryChecked ? 'var(--font-mono)' : 'inherit', fontSize: r.registryChecked ? undefined : '.7rem', color: r.registryChecked ? 'var(--om-text-muted)' : 'var(--om-text-placeholder)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }" :title="r.latest">{{ r.latest }}</span>
             <span><OmBadge data-test="dp-status" kind="flag" :tone="r.status.tone">{{ r.status.l }}</OmBadge></span>
             <div style="display:flex;align-items:center;gap:8px;min-width:0">
               <template v-if="r.hasV"><OmBadge kind="flag" :tone="r.vT" icon="shield-alert-outline">{{ r.vL }}</OmBadge><span style="font-size:.7rem;color:var(--om-text-value);white-space:nowrap;overflow:hidden;text-overflow:ellipsis" :title="r.vD">{{ r.vD }}</span></template>
