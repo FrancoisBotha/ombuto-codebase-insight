@@ -380,8 +380,12 @@ function inventoryBuilder(db, sha) {
 }
 
 function architectureBuilder(db, sha, d) {
-  const g = getModuleGraph(db, sha);
-  const facts = { commitSha: sha, modules: g.modules.length, edges: g.edges.length, cycles: g.cycles.length };
+  // Production edges drive cycles, fan-in and fan-out (epic 48 FR-235); the
+  // test-only edges are listed apart so Ask can explain a dashed edge.
+  const all = getModuleGraph(db, sha, { includeTestOnly: true });
+  const testOnly = all.edges.filter((e) => e.testOnly);
+  const g = { ...all, edges: all.edges.filter((e) => !e.testOnly) };
+  const facts = { commitSha: sha, modules: g.modules.length, edges: g.edges.length, testOnlyEdges: testOnly.length, cycles: g.cycles.length };
   const moduleRow = (m) =>
     `- ${m.path || '(root)'}: ${m.fileCount} files, ${m.loc} loc, fan-in ${m.fanIn}, fan-out ${m.fanOut}, instability ${fmt(m.instability, 2)}, bus factor ${m.busFactor}${m.cycleId !== null ? `, in cycle ${m.cycleId}` : ''}`;
   const blocks = [];
@@ -404,6 +408,12 @@ function architectureBuilder(db, sha, d) {
   });
   if (g.cycles.length) {
     blocks.push({ heading: 'Cycles', rows: g.cycles.map((c) => `- cycle ${c.cycleId}: ${c.moduleCount} modules, ${c.edgeCount} edges`) });
+  }
+  if (testOnly.length) {
+    blocks.push({
+      heading: `${testOnly.length} test-only module edges (only test files import across them; not in cycles, fan-in or fan-out)`,
+      rows: testOnly.slice(0, 15).map((e) => `- ${e.from} -> ${e.to} (${e.importCount})`),
+    });
   }
   blocks.push({
     heading: 'Modules, largest first',

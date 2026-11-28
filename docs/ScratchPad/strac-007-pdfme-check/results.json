@@ -1,0 +1,269 @@
+{
+  "repoId": "65620ed4028f6a85e2a4f10acc614e94",
+  "footer": "Analysed just now · edb3663",
+  "subtitle": "13 modules · 19 import edges · 0 cycles",
+  "modules": [
+    ".",
+    ".cursor/skills",
+    "packages/cli",
+    "packages/common",
+    "packages/converter",
+    "packages/generator",
+    "packages/jsx",
+    "packages/manipulator",
+    "packages/pdf-lib",
+    "packages/schemas",
+    "packages/ui",
+    "website",
+    "website/src"
+  ],
+  "chips": [
+    {
+      "key": "cycles",
+      "pressed": "true"
+    },
+    {
+      "key": "clusters",
+      "pressed": "true"
+    },
+    {
+      "key": "hideShared",
+      "pressed": "false"
+    },
+    {
+      "key": "testOnly",
+      "pressed": "false"
+    }
+  ],
+  "default": {
+    "edges": [
+      {
+        "cycle": "false",
+        "testOnly": "false",
+        "dash": null
+      },
+      {
+        "cycle": "false",
+        "testOnly": "false",
+        "dash": null
+      },
+      {
+        "cycle": "false",
+        "testOnly": "false",
+        "dash": null
+      },
+      {
+        "cycle": "false",
+        "testOnly": "false",
+        "dash": null
+      },
+      {
+        "cycle": "false",
+        "testOnly": "false",
+        "dash": null
+      },
+      {
+        "cycle": "false",
+        "testOnly": "false",
+        "dash": null
+      },
+      {
+        "cycle": "false",
+        "testOnly": "false",
+        "dash": null
+      },
+      {
+        "cycle": "false",
+        "testOnly": "false",
+        "dash": null
+      },
+      {
+        "cycle": "false",
+        "testOnly": "false",
+        "dash": null
+      },
+      {
+        "cycle": "false",
+        "testOnly": "false",
+        "dash": null
+      },
+      {
+        "cycle": "false",
+        "testOnly": "false",
+        "dash": null
+      },
+      {
+        "cycle": "false",
+        "testOnly": "false",
+        "dash": null
+      },
+      {
+        "cycle": "false",
+        "testOnly": "false",
+        "dash": null
+      },
+      {
+        "cycle": "false",
+        "testOnly": "false",
+        "dash": null
+      },
+      {
+        "cycle": "false",
+        "testOnly": "false",
+        "dash": null
+      },
+      {
+        "cycle": "false",
+        "testOnly": "false",
+        "dash": null
+      },
+      {
+        "cycle": "false",
+        "testOnly": "false",
+        "dash": null
+      },
+      {
+        "cycle": "false",
+        "testOnly": "false",
+        "dash": null
+      },
+      {
+        "cycle": "false",
+        "testOnly": "false",
+        "dash": null
+      }
+    ],
+    "cycleModules": [],
+    "testOnlyHits": []
+  },
+  "testOnlyOn": {
+    "edges": [
+      {
+        "cycle": "false",
+        "testOnly": "false",
+        "dash": null
+      },
+      {
+        "cycle": "false",
+        "testOnly": "false",
+        "dash": null
+      },
+      {
+        "cycle": "false",
+        "testOnly": "false",
+        "dash": null
+      },
+      {
+        "cycle": "false",
+        "testOnly": "false",
+        "dash": null
+      },
+      {
+        "cycle": "false",
+        "testOnly": "false",
+        "dash": null
+      },
+      {
+        "cycle": "false",
+        "testOnly": "false",
+        "dash": null
+      },
+      {
+        "cycle": "false",
+        "testOnly": "false",
+        "dash": null
+      },
+      {
+        "cycle": "false",
+        "testOnly": "true",
+        "dash": "2, 4"
+      },
+      {
+        "cycle": "false",
+        "testOnly": "false",
+        "dash": null
+      },
+      {
+        "cycle": "false",
+        "testOnly": "true",
+        "dash": "2, 4"
+      },
+      {
+        "cycle": "false",
+        "testOnly": "false",
+        "dash": null
+      },
+      {
+        "cycle": "false",
+        "testOnly": "true",
+        "dash": "2, 4"
+      },
+      {
+        "cycle": "false",
+        "testOnly": "false",
+        "dash": null
+      },
+      {
+        "cycle": "false",
+        "testOnly": "false",
+        "dash": null
+      },
+      {
+        "cycle": "false",
+        "testOnly": "false",
+        "dash": null
+      },
+      {
+        "cycle": "false",
+        "testOnly": "false",
+        "dash": null
+      },
+      {
+        "cycle": "false",
+        "testOnly": "true",
+        "dash": "2, 4"
+      },
+      {
+        "cycle": "false",
+        "testOnly": "false",
+        "dash": null
+      },
+      {
+        "cycle": "false",
+        "testOnly": "false",
+        "dash": null
+      },
+      {
+        "cycle": "false",
+        "testOnly": "false",
+        "dash": null
+      },
+      {
+        "cycle": "false",
+        "testOnly": "false",
+        "dash": null
+      },
+      {
+        "cycle": "false",
+        "testOnly": "false",
+        "dash": null
+      },
+      {
+        "cycle": "false",
+        "testOnly": "false",
+        "dash": null
+      }
+    ],
+    "cycleModules": [],
+    "testOnlyHits": [
+      "packages/converter>packages/generator",
+      "packages/converter>packages/schemas",
+      "packages/generator>packages/converter",
+      "packages/manipulator>packages/converter"
+    ],
+    "legend": "Test-only (imports from tests)"
+  },
+  "inspectedEdge": "packages/converter>packages/generator",
+  "edgeInspector": "Test-only dependency\npackages/converter\npackages/generator\n1 import, each with a test file at one end. Not counted in cycles, fan-in or fan-out.\nTEST FILES\npackages/converter/__tests__/index.test.ts",
+  "consoleErrors": []
+}

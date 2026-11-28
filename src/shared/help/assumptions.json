@@ -1684,10 +1684,18 @@
     {
       "id": "health.structure",
       "area": "health score",
-      "statement": "Structure: 100 × the share of lines of code in modules (folders) that are in no import cycle. Not analysed when there are no modules.",
-      "why": "Modules that import each other in a loop can't be changed, built or tested in isolation.",
-      "effect": "Inputs: metric_module.cycle_id and metric_module.loc; a module is the first 2 folders of a file's path, and only resolved imports inside the repository form edges.",
+      "statement": "Structure: 100 × the share of lines of code in modules (folders with code) that are in no import cycle. Cycles use production imports only; test-only module edges never form one. Not analysed when there are no modules.",
+      "why": "Modules that import each other in a loop can't be changed, built or tested in isolation. A loop that runs only through test files does not tie the production code together.",
+      "effect": "Inputs: metric_module.cycle_id and metric_module.loc, with cycles found over metric_module_edge rows with test_only = 0; a module is the first 2 folders of a file's path and needs at least one source or test file, its loc counts those files only, and only resolved imports inside the repository form edges.",
       "source": "src/shared/report/healthScore.js#structureScore"
+    },
+    {
+      "id": "health.structure.hidden-coupling",
+      "area": "health score",
+      "statement": "Hidden coupling (shown in the structure detail and as structure risks, not scored) is a pair of two source files that changed together in at least 3 commits with neither importing the other. A pair becomes a risk from 5 shared commits.",
+      "why": "Lockfile, manifest and snapshot pairs change together on every release and buried the real couplings between source files.",
+      "effect": "Co-change pairs are stored only between source and test files (metric_cochange, MIN_CO_COMMITS = 3); the hidden_coupling_pairs count and the risks take pairs of two source files with has_import_edge = 0 (HIDDEN_COUPLING_MIN_CO_COMMITS = 5 for a risk).",
+      "source": "src/worker/report/providers.js#hiddenCouplingRisks"
     },
     {
       "id": "health.quality",

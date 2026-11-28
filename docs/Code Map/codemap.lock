@@ -1,16 +1,25 @@
 {
-  "commit": "ec36f77fe2801fcc0f43a3636b09da16f32d2f91",
+  "commit": "ecea785e7579fcfe92e56210444af04a7d1b0696",
   "working_tree_dirty": true,
   "uncommitted_changes": [
-    " M docs/Epics/epic_41_CROSS_LANGUAGE_ANTI_PATTERNS.md",
-    " M src/worker/transform/antipatternFindings.js",
-    " M tests/unit/renderer/qualityModel.test.js",
-    " M tests/unit/worker/aiEnrichment.test.js",
-    " M tests/unit/worker/loadReportingQuality.test.js",
-    "?? scripts/antipatterns/labels/runs/closeout.json",
-    "?? tests/unit/antipatterns/closeout.test.js"
+    " M src/main/help/screenContext.js",
+    " M src/shared/help/assumptions.json",
+    " M src/shared/help/assumptions.manual.json",
+    " M src/shared/help/metrics.json",
+    " M src/shared/help/screens/architecture.md",
+    "?? docs/Epics/epic_48_STRUCTURE_SIGNAL_ACCURACY.md",
+    "?? docs/ScratchPad/strac-007-pdfme-check/1-architecture-default.png",
+    "?? docs/ScratchPad/strac-007-pdfme-check/2-architecture-test-only-on.png",
+    "?? docs/ScratchPad/strac-007-pdfme-check/3-architecture-edge-inspector.png",
+    "?? docs/ScratchPad/strac-007-pdfme-check/README.md",
+    "?? docs/ScratchPad/strac-007-pdfme-check/analyse.mjs",
+    "?? docs/ScratchPad/strac-007-pdfme-check/drive.mjs",
+    "?? docs/ScratchPad/strac-007-pdfme-check/results.json",
+    "?? scripts/structure-baseline.mjs",
+    "?? tests/unit/scripts/structureBaseline.test.js",
+    "?? tests/unit/shared/help/structureHelp.test.js"
   ],
-  "generated_at": "2026-11-28T04:07:11Z",
+  "generated_at": "2026-11-28T12:52:37Z",
   "scanned_scope": [
     "src/main",
     "src/preload",
@@ -131,27 +140,27 @@
       "file_count": 22
     },
     "inference-host": {
-      "fingerprint": "123fef66082a5f4b4bc286a21e4392f9ee6c2c131d375a023f17c7e6553a565a",
-      "file_count": 2
+      "fingerprint": "b01fd89f487fba217518a773612a58a2e24f6816240877c8e733064a9f69ca11",
+      "file_count": 3
     },
     "insight-db": {
-      "fingerprint": "e297b09f280be089e6033a76cd140c8abef6072fc2d8af24d852c9cee6164734",
+      "fingerprint": "c370f9002a3298f07f3db2b50afd71299ad110191edbaf17a8e2c308dee92bd6",
       "file_count": 2
     },
     "main-ai": {
-      "fingerprint": "29a8aa76b435cfe753d4e6f3a163a12a3a527a4ac939b240532f7a82eb244524",
-      "file_count": 110
+      "fingerprint": "6c2cbf5b2f32ad66f50568d832891a32b2379a8169b2ca01607ad8bbe4f4f493",
+      "file_count": 112
     },
     "main-ai-guard": {
-      "fingerprint": "c7b6c78d995861a0ef0de1d5c60bf54ed7f0184957fdce12678c84b290bec915",
+      "fingerprint": "9de2ad4d42723d3f8987770c2f8f9d304a862a28394d4f366fe81493191026cb",
       "file_count": 20
     },
     "main-app": {
-      "fingerprint": "e93a261bd79035167d2c35f4b9ee890f9797f83e3cd13933a9084c2cd3f55830",
-      "file_count": 9
+      "fingerprint": "b1f862fd140113db5de9c5e8ede073fdf22c5b3cc34aec6a50d99865419ca14e",
+      "file_count": 10
     },
     "main-diagrams": {
-      "fingerprint": "d19f69d5401bc6efc27bcc91a1fc96bb3ac2468bc7e29d3ed33df1c744d0ad05",
+      "fingerprint": "38cc9a02445b3602e56774f0c4f50fde6b92a4a810b28d1b738f00f6f6137fa6",
       "file_count": 20
     },
     "main-pipeline": {
@@ -159,7 +168,7 @@
       "file_count": 1
     },
     "main-queries": {
-      "fingerprint": "eaf80b2920a3522721f1c0777050457144f6e0ae7e3cf9038e19bcaabb3f2663",
+      "fingerprint": "219903954c2bee738e25a174f3c660c45bad93f22729731d5d52639e9709c03b",
       "file_count": 25
     },
     "main-repo": {
@@ -179,35 +188,35 @@
       "file_count": 3
     },
     "preload": {
-      "fingerprint": "5db72cfadeece45348c9469ddd19d39f76fa024d0a18eb1c8020594526767b3d",
+      "fingerprint": "a5f9b38834a057b12d0c9cef5fa72a18b973afdcf0040094293110ba0aa1eba0",
       "file_count": 1
     },
     "renderer": {
-      "fingerprint": "fa78bf67441a55e33ba0448ce2724930f915c0832bb7626e0a3364b0764930e9",
-      "file_count": 192
+      "fingerprint": "f32d1ec7052f055ef4df5abcfe269e34d7c8f01cc833936f8169179c2d69ae54",
+      "file_count": 194
     },
     "resources-other": {
       "fingerprint": "8c4df1327179502e81dc2b62a81a87434029059c41bccb9422215067e280132d",
       "file_count": 3
     },
     "root-config": {
-      "fingerprint": "5461d8b04c75da1d63ed991b1cff80ed6bafcae3c3f831073ddf925c43396131",
+      "fingerprint": "dd9d9c076898c6a7d734ff145cbf1871bf5a035595f84466309c6f4abb9f34eb",
       "file_count": 8
     },
     "scripts": {
-      "fingerprint": "5bff96e4cd652bf8ae6c6b1315b6fe25717fdc925e8ee6b669a798f2da8b0957",
-      "file_count": 59
+      "fingerprint": "49d02667813213c204880619ec86b5b228b542da11bdf9d2005a231684e12224",
+      "file_count": 63
     },
     "shared-lib": {
-      "fingerprint": "ee2ceafd65283f73e7ca8c3b096e89ae5dc6638b23ef38cb9c71ddaf61c790a2",
-      "file_count": 121
+      "fingerprint": "9d4dc7b29a38444a2ab44e680631493ee830a6435f1c371368026ab83ed6760d",
+      "file_count": 123
     },
     "tests": {
-      "fingerprint": "26435dd9f0e3d2aa830941461ef28779bb363cdfc88a4e59b4b19840783b2a5e",
-      "file_count": 1357
+      "fingerprint": "a61c5b3380632f53a19544d0251e0bb5c89622510c08caebabfcb0440d2dab19",
+      "file_count": 1391
     },
     "worker-deps-secrets": {
-      "fingerprint": "3b55e9d950628206ed9fae2d65ad411e174f30da27c4f70c0a035609ba46d9e8",
+      "fingerprint": "b74ff927bd425bfdcd4dd66af2b37400779d2d8411c55c246b1efcdccfbb4ddd",
       "file_count": 36
     },
     "worker-parse": {
@@ -215,12 +224,12 @@
       "file_count": 78
     },
     "worker-pipeline": {
-      "fingerprint": "081ddd7a188ba156da6941a04b9e3ae5b2978ea4a6815754c28dc49fad77cb70",
+      "fingerprint": "26df4099f8f880ad877233a5097bdf33edd7e4569b1392b588089d56ec3ba2d7",
       "file_count": 23
     },
     "worker-transform": {
-      "fingerprint": "fc5e964ad260937349205e832d0667261423c11db3aaadeadc013189e35fccf6",
-      "file_count": 43
+      "fingerprint": "b677c1426d3cc444c2e245f72e462d24ebd22d991e0efd2deb90488f5ec23d37",
+      "file_count": 44
     }
   }
 }
