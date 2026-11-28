@@ -98,12 +98,13 @@ function seedFlow(db, commitSha) {
 function seedDependencies(db, commitSha) {
   const dep = db.prepare(
     `INSERT INTO metric_dependency (commit_sha, lockfile_path, ecosystem, package, version, is_direct, is_dev, check_status,
-       latest_version, is_outdated, major_behind, is_deprecated, license, license_flag, advisory_count, max_severity)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       latest_version, is_outdated, major_behind, is_deprecated, license, license_flag, advisory_count, max_severity, registry_status)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
-  dep.run(commitSha, 'package-lock.json', 'npm', 'lodash', '4.17.20', 1, 0, 'checked', '4.17.21', 1, 0, 0, 'MIT', null, 1, 'high');
-  dep.run(commitSha, 'package-lock.json', 'npm', 'left-pad', '1.3.0', 0, 1, 'checked', '1.3.0', 0, 0, 1, 'WTFPL', null, 0, null);
-  dep.run(commitSha, 'package-lock.json', 'npm', 'react', '17.0.2', 1, 0, 'checked', '18.2.0', 1, 1, 0, 'MIT', null, 0, null);
+  dep.run(commitSha, 'package-lock.json', 'npm', 'lodash', '4.17.20', 1, 0, 'checked', '4.17.21', 1, 0, 0, 'MIT', null, 1, 'high', 'checked');
+  // DEPCK-004: the registry did not answer for left-pad (its registry columns read as null).
+  dep.run(commitSha, 'package-lock.json', 'npm', 'left-pad', '1.3.0', 0, 1, 'checked', null, null, null, null, null, null, 0, null, 'not_checked');
+  dep.run(commitSha, 'package-lock.json', 'npm', 'react', '17.0.2', 1, 0, 'checked', '18.2.0', 1, 1, 0, 'MIT', null, 0, null, 'checked');
 }
 
 function seedSecrets(db, commitSha) {

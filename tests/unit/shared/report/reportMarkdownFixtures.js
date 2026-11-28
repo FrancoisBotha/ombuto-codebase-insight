@@ -81,6 +81,16 @@ const health = (extra = {}) => ({
   provisional: false,
   subscores: [
     { key: 'complexity', label: 'Complexity', status: 'analysed', score: 68, weight: 0.3, tone: 'yellow', reason: null },
+    {
+      key: 'dependencies',
+      label: 'Dependencies',
+      status: 'analysed',
+      score: 90,
+      weight: 0.1,
+      tone: 'green',
+      reason: null,
+      note: '5 packages not checked against the registry (2 direct)',
+    },
     { key: 'secrets', label: 'Secrets', status: 'off', score: null, weight: null, tone: 'neutral', reason: 'The secret scan was off for this analysis.' },
     { key: 'ownership', label: 'Ownership', status: 'off', score: null, weight: null, tone: 'neutral', reason: `Single-owner risks are off | ${HOSTILE}` },
   ],
@@ -185,6 +195,8 @@ export function fullModel() {
       reason: null,
       packages: { total: 1500, direct: 40, transitive: 1460, dev: 300 },
       vulnerabilities: { packages: 2, critical: 1, high: 1, moderate: 0, low: 0 },
+      notChecked: 3,
+      registryNotChecked: 5,
       vulnerable: [
         { ecosystem: 'npm', package: `@evil/pkg|${HOSTILE}`, version: '1.0.0', isDirect: true, maxSeverity: 'critical', advisoryCount: 3 },
         { ecosystem: 'npm', package: 'lodash', version: '4.17.20', isDirect: false, maxSeverity: 'high', advisoryCount: 1 },
@@ -193,7 +205,6 @@ export function fullModel() {
         count: 2,
         majorBehind: 1,
         deprecated: 0,
-        notChecked: 3,
         packages: [
           { ecosystem: 'npm', package: 'left-pad', version: '1.0.0', latestVersion: '2.0.0', majorBehind: 1 },
           { ecosystem: 'pypi', package: 'requests_[x]', version: '2.0', latestVersion: null, majorBehind: null },

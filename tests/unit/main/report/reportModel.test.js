@@ -108,6 +108,17 @@ describe('buildReportModel (SHARE-001)', () => {
       expect(byKey.complexity).not.toHaveProperty('parts');
     });
 
+    it('notes the registry-unchecked count on the Dependencies sub-score when it is above zero (DEPCK-004)', async () => {
+      fx = await buildReportFixture();
+      const deps = (m) => m.sections.health.subscores.find((s) => s.key === 'dependencies');
+      const model = () => buildReportModel(fx.db, CURRENT, { sections: ['health'], repoName: 'fixture-repo' });
+      expect(deps(model()).note ?? null).toBeNull();
+      const row = fx.db.prepare("SELECT detail FROM report_subscore WHERE commit_sha = ? AND score_key = 'dependencies'").get(CURRENT);
+      const detail = { ...JSON.parse(row.detail), registry_not_checked: 521, registry_not_checked_direct: 6 };
+      fx.db.prepare("UPDATE report_subscore SET detail = ? WHERE commit_sha = ? AND score_key = 'dependencies'").run(JSON.stringify(detail), CURRENT);
+      expect(deps(model()).note).toBe('521 packages not checked against the registry (6 direct)');
+    });
+
     it('shows the secrets sub-score as off when the secret scan was off', async () => {
       const h = (await build({ secretScan: false }, { secretScan: false })).sections.health;
       const secrets = h.subscores.find((s) => s.key === 'secrets');
@@ -231,9 +242,47 @@ describe('buildReportModel (SHARE-001)', () => {
       expect(d.vulnerabilities).toEqual({ packages: 2, critical: 1, high: 1, moderate: 0, low: 0 });
       expect(d.vulnerable.map((p) => p.package)).toEqual(['vitest', 'lodash']);
       expect(d.outdated.count).toBe(2);
-      expect(d.outdated.packages.map((p) => p.package)).toEqual(['left-pad', 'lodash']);
+      // DEPCK-004: direct dependencies first (lodash), then transitive (left-pad).
+      expect(d.outdated.packages.map((p) => p.package)).toEqual(['lodash', 'left-pad']);
       expect(d.outdated.majorBehind).toBe(1);
+      expect(d).toMatchObject({ notChecked: 0, registryNotChecked: 0 });
       expect(d.licenseFlags).toEqual([{ ecosystem: 'npm', package: 'gpl-lib', version: '3.1.0', license: 'GPL-3.0', flag: 'copyleft' }]);
+    });
+
+    it('orders outdated rows direct first, then runtime before dev, then majors behind descending, then name (DEPCK-004)', async () => {
+      fx = await buildReportFixture();
+      const dep = fx.db.prepare(
+        `INSERT INTO metric_dependency (commit_sha, lockfile_path, ecosystem, package, version, is_direct, is_dev, check_status, registry_status,
+           latest_version, is_outdated, major_behind, is_deprecated, license, license_flag, advisory_count, max_severity)
+         VALUES (?, 'package-lock.json', 'npm', ?, '1.0.0', ?, ?, 'checked', 'checked', '9.0.0', 1, ?, 0, 'MIT', 'ok', 0, NULL)`,
+      );
+      // [package, direct, dev, majorBehind]
+      for (const [pkg, direct, dev, major] of [
+        ['@pnpm/huge', 0, 0, 1099],
+        ['t-dev', 0, 1, 50],
+        ['d-dev', 1, 1, 8],
+        ['b-run', 1, 0, 2],
+        ['a-run', 1, 0, 2],
+        ['c-run', 1, 0, 3],
+      ]) {
+        dep.run(CURRENT, pkg, direct, dev, major);
+      }
+      const d = buildReportModel(fx.db, CURRENT, { sections: ['deps'], repoName: 'fixture-repo', packageLimit: 100 }).sections.deps;
+      expect(d.outdated.packages.map((p) => p.package)).toEqual(['c-run', 'a-run', 'b-run', 'lodash', 'd-dev', '@pnpm/huge', 'left-pad', 't-dev']);
+    });
+
+    it('carries the advisory and registry not-checked counts; a registry-unchecked row is not outdated (DEPCK-004)', async () => {
+      fx = await buildReportFixture();
+      const dep = fx.db.prepare(
+        `INSERT INTO metric_dependency (commit_sha, lockfile_path, ecosystem, package, version, is_direct, is_dev, check_status, registry_status,
+           latest_version, is_outdated, major_behind, is_deprecated, license, license_flag, advisory_count, max_severity)
+         VALUES (?, 'package-lock.json', 'npm', ?, '1.0.0', 1, 0, ?, 'not_checked', ?, ?, ?, 0, NULL, NULL, 0, NULL)`,
+      );
+      dep.run(CURRENT, 'react', 'checked', '19.0.0', 1, 18); // stale registry values from an older snapshot
+      dep.run(CURRENT, 'offline', 'not_checked', null, null, null);
+      const d = buildReportModel(fx.db, CURRENT, { sections: ['deps'], repoName: 'fixture-repo' }).sections.deps;
+      expect(d).toMatchObject({ notChecked: 1, registryNotChecked: 2 });
+      expect(d.outdated.packages.map((p) => p.package)).not.toContain('react');
     });
 
     it('is unavailable with a reason when the repo has no dependencies', async () => {

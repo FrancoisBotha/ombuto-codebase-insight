@@ -598,14 +598,15 @@ function depsBuilder(db, sha, d) {
       {
         heading: 'Header',
         lines: [
-          `${counts.total} package versions (${counts.direct} direct, ${counts.dev} dev); ${counts.vulnerable} vulnerable (${counts.critical} critical, ${counts.high} high, ${counts.moderate} moderate, ${counts.low} low), ${counts.outdated} outdated, ${counts.majorBehind} a major version behind, ${counts.deprecated} deprecated, ${counts.licenseIssues} licence issues, ${counts.notChecked} not checked`,
+          `${counts.total} package versions (${counts.direct} direct, ${counts.dev} dev); ${counts.vulnerable} vulnerable (${counts.critical} critical, ${counts.high} high, ${counts.moderate} moderate, ${counts.low} low), ${counts.outdated} outdated, ${counts.majorBehind} a major version behind, ${counts.deprecated} deprecated, ${counts.licenseIssues} licence issues; ${counts.notChecked} not checked for advisories, ${counts.registryNotChecked} not checked against the registry (${counts.registryNotCheckedDirect} direct)`,
         ],
       },
       {
         heading: `Packages (filter ${list.filter}${list.search ? `, search "${list.search}"` : ''}: ${list.shown} shown)`,
+        // DEPCK-004: a registry-unchecked package says so in place of its latest version.
         rows: list.rows.map(
           (r) =>
-            `- ${r.package} ${r.version} (${r.ecosystem}${r.isDirect ? ', direct' : ''}${r.isDev ? ', dev' : ''}): latest ${orNa(r.latestVersion)}, ${r.advisoryCount} advisories${r.maxSeverity ? ` (max ${r.maxSeverity})` : ''}, licence ${orNa(r.license)}${r.flags.length ? `, flags ${r.flags.join(' ')}` : ''}`,
+            `- ${r.package} ${r.version} (${r.ecosystem}${r.isDirect ? ', direct' : ''}${r.isDev ? ', dev' : ''}): latest ${r.registryStatus === 'checked' ? orNa(r.latestVersion) : 'registry not checked'}, ${r.advisoryCount} advisories${r.maxSeverity ? ` (max ${r.maxSeverity})` : ''}, licence ${orNa(r.license)}${r.flags.length ? `, flags ${r.flags.join(' ')}` : ''}`,
         ),
       },
     ],

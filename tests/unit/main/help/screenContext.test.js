@@ -78,10 +78,15 @@ async function seedRepo(db) {
   await seedMetrics(db, COMMIT_A, { runId });
   await seedReport(db, COMMIT_A);
   db.prepare(
-    `INSERT INTO metric_dependency (commit_sha, lockfile_path, ecosystem, package, version, is_direct, is_dev, check_status,
+    `INSERT INTO metric_dependency (commit_sha, lockfile_path, ecosystem, package, version, is_direct, is_dev, check_status, registry_status,
        latest_version, is_outdated, major_behind, is_deprecated, license, license_flag, advisory_count, max_severity)
-     VALUES (?, 'package-lock.json', 'npm', ?, ?, 1, 0, 'checked', ?, ?, 0, 0, 'MIT', 'ok', ?, ?)`,
+     VALUES (?, 'package-lock.json', 'npm', ?, ?, 1, 0, 'checked', 'checked', ?, ?, 0, 0, 'MIT', 'ok', ?, ?)`,
   ).run(COMMIT_A, 'lodash', '4.17.15', '4.17.21', 1, 0, null);
+  // DEPCK-004: advisory-checked, but the registry did not answer for it.
+  db.prepare(
+    `INSERT INTO metric_dependency (commit_sha, lockfile_path, ecosystem, package, version, is_direct, is_dev, check_status, registry_status, advisory_count)
+     VALUES (?, 'package-lock.json', 'npm', 'typescript', '4.9.5', 1, 0, 'checked', 'not_checked', 0)`,
+  ).run(COMMIT_A);
 }
 
 /** Every line that is a data row ("- …"). */
@@ -320,8 +325,17 @@ describe('screenContext (HELP-007)', () => {
 
     it('deps gives the counts and the package rows', () => {
       const c = build({ screen: 'deps' });
-      expect(c.facts.total).toBe(1);
+      expect(c.facts.total).toBe(2);
       expect(rowLines(c.text)[0]).toContain('lodash 4.17.15');
+    });
+
+    it('deps gives both check counts, and a registry-unchecked row says so in place of its latest version (DEPCK-004)', () => {
+      const c = build({ screen: 'deps' });
+      expect(c.facts).toMatchObject({ notChecked: 0, registryNotChecked: 1, registryNotCheckedDirect: 1 });
+      expect(c.text).toContain('0 not checked for advisories, 1 not checked against the registry');
+      const ts = rowLines(c.text).find((l) => l.includes('typescript 4.9.5'));
+      expect(ts).toContain('latest registry not checked');
+      expect(rowLines(c.text).find((l) => l.includes('lodash'))).toContain('latest 4.17.21');
     });
 
     it('history gives the commit stats and recent commits', () => {

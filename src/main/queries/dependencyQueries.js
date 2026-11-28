@@ -8,9 +8,15 @@
 //   - isDirect: direct in any lockfile;
 //   - isDev: dev in every lockfile (dev only if never a runtime dependency);
 //   - lockfiles: every lockfile path, sorted.
-// Lookup-derived columns (check status, latest, outdated, licence, advisories)
-// are computed once per package version by the transform, so they are the
-// same in every row of a version.
+//   - registryStatus: 'checked' when any lockfile row is registry-checked
+//     (registry_status, DEPCK-001); the registry columns (latest, outdated,
+//     majors behind, deprecated, licence) come from that row. With no
+//     registry-checked row they are all null, even if an older snapshot left
+//     values behind (DEPCK-004, epic 47 FR-232): an unchecked package is
+//     never read as up to date, licensed or not deprecated.
+// Advisory-derived columns (check status, advisories) are computed once per
+// package version by the transform, so they are the same in every row of a
+// version.
 //
 // Flags (in this order, as the screen shows them):
 //   vulnerable     advisory_count > 0
@@ -21,6 +27,8 @@
 //   deprecated     is_deprecated = 1
 //   not_checked    check_status = 'not_checked' (lookups off, offline, failed);
 //                  every lookup-derived column is null then
+//   registry_not_checked  registry_status is not 'checked' (no fresh registry
+//                  answer); every registry-derived column is null then
 //
 // "Used In": files at the commit whose raw_import specifiers reference the
 // package (see USAGE_RULES). Before raw_import has rows for the commit
@@ -28,7 +36,7 @@
 // and the screen shows "-". Before the dependency transform has run, every
 // query returns zero counts and empty lists, never an error.
 
-export const DEPENDENCY_FILTERS = Object.freeze(['all', 'vulnerable', 'major_behind', 'license_issues', 'deprecated', 'not_checked']);
+export const DEPENDENCY_FILTERS = Object.freeze(['all', 'vulnerable', 'major_behind', 'license_issues', 'deprecated', 'not_checked', 'registry_not_checked']);
 export const DEFAULT_DEPENDENCY_LIMIT = 5000;
 
 const SEVERITY_RANK = Object.freeze({ low: 1, moderate: 2, high: 3, critical: 4 });
@@ -40,6 +48,7 @@ const FILTER_FLAG = Object.freeze({
   license_issues: 'license_issue',
   deprecated: 'deprecated',
   not_checked: 'not_checked',
+  registry_not_checked: 'registry_not_checked',
 });
 
 /**
@@ -102,6 +111,7 @@ function flagsOf(d) {
   if (LICENSE_ISSUE_FLAGS.has(d.licenseFlag)) flags.push('license_issue');
   if (d.isDeprecated) flags.push('deprecated');
   if (d.checkStatus === 'not_checked') flags.push('not_checked');
+  if (d.registryStatus !== 'checked') flags.push('registry_not_checked');
   return flags;
 }
 
@@ -109,7 +119,7 @@ function flagsOf(d) {
 function loadPackages(db, commitSha) {
   const rows = db
     .prepare(
-      `SELECT lockfile_path, ecosystem, package, version, is_direct, is_dev, check_status, latest_version,
+      `SELECT lockfile_path, ecosystem, package, version, is_direct, is_dev, check_status, registry_status, latest_version,
               is_outdated, major_behind, is_deprecated, license, license_flag, advisory_count, max_severity
        FROM metric_dependency WHERE commit_sha = ?
        ORDER BY ecosystem, package, version, lockfile_path`,
@@ -119,30 +129,43 @@ function loadPackages(db, commitSha) {
   const byKey = new Map();
   for (const r of rows) {
     const key = `${r.ecosystem}\u0000${r.package}\u0000${r.version}`;
-    const seen = byKey.get(key);
-    if (seen) {
-      seen.isDirect ||= r.is_direct === 1;
-      seen.isDev &&= r.is_dev === 1;
-      seen.lockfiles.push(r.lockfile_path);
-      continue;
+    let p = byKey.get(key);
+    if (p) {
+      p.isDirect ||= r.is_direct === 1;
+      p.isDev &&= r.is_dev === 1;
+      p.lockfiles.push(r.lockfile_path);
+    } else {
+      p = {
+        ecosystem: r.ecosystem,
+        package: r.package,
+        version: r.version,
+        latestVersion: null,
+        isDirect: r.is_direct === 1,
+        isDev: r.is_dev === 1,
+        checkStatus: r.check_status,
+        registryStatus: 'not_checked',
+        isOutdated: null,
+        majorBehind: null,
+        isDeprecated: null,
+        license: null,
+        licenseFlag: null,
+        advisoryCount: r.advisory_count,
+        maxSeverity: r.max_severity,
+        lockfiles: [r.lockfile_path],
+      };
+      byKey.set(key, p);
     }
-    byKey.set(key, {
-      ecosystem: r.ecosystem,
-      package: r.package,
-      version: r.version,
-      latestVersion: r.latest_version,
-      isDirect: r.is_direct === 1,
-      isDev: r.is_dev === 1,
-      checkStatus: r.check_status,
-      isOutdated: flagOf(r.is_outdated),
-      majorBehind: r.major_behind,
-      isDeprecated: flagOf(r.is_deprecated),
-      license: r.license,
-      licenseFlag: r.license_flag,
-      advisoryCount: r.advisory_count,
-      maxSeverity: r.max_severity,
-      lockfiles: [r.lockfile_path],
-    });
+    if (r.registry_status === 'checked' && p.registryStatus !== 'checked') {
+      Object.assign(p, {
+        registryStatus: 'checked',
+        latestVersion: r.latest_version,
+        isOutdated: flagOf(r.is_outdated),
+        majorBehind: r.major_behind,
+        isDeprecated: flagOf(r.is_deprecated),
+        license: r.license,
+        licenseFlag: r.license_flag,
+      });
+    }
   }
 
   const packages = [...byKey.values()];
@@ -168,7 +191,10 @@ function loadPackages(db, commitSha) {
  * @returns {{commitSha: string, available: boolean,
  *            counts: {total: number, direct: number, dev: number, vulnerable: number, majorBehind: number,
  *                     outdated: number, licenseIssues: number, deprecated: number, notChecked: number,
+ *                     registryNotChecked: number, registryNotCheckedDirect: number,
  *                     critical: number, high: number, moderate: number, low: number}}}
+ * notChecked counts versions not checked for advisories; registryNotChecked
+ * (and its direct part) those not checked against the registry (DEPCK-004).
  */
 export function getDependencySummary(db, commitSha) {
   const packages = loadPackages(db, commitSha);
@@ -182,6 +208,8 @@ export function getDependencySummary(db, commitSha) {
     licenseIssues: 0,
     deprecated: 0,
     notChecked: 0,
+    registryNotChecked: 0,
+    registryNotCheckedDirect: 0,
     critical: 0,
     high: 0,
     moderate: 0,
@@ -196,6 +224,10 @@ export function getDependencySummary(db, commitSha) {
     if (p.flags.includes('license_issue')) counts.licenseIssues++;
     if (p.flags.includes('deprecated')) counts.deprecated++;
     if (p.flags.includes('not_checked')) counts.notChecked++;
+    if (p.flags.includes('registry_not_checked')) {
+      counts.registryNotChecked++;
+      if (p.isDirect) counts.registryNotCheckedDirect++;
+    }
     if (p.maxSeverity in SEVERITY_RANK) counts[p.maxSeverity]++;
   }
   return { commitSha, available: packages.length > 0, counts };
@@ -213,6 +245,7 @@ export function getDependencySummary(db, commitSha) {
  * @returns {{commitSha: string, filter: string, search: string, total: number, shown: number,
  *            rows: Array<{ecosystem: string, package: string, version: string, latestVersion: string|null,
  *                         isDirect: boolean, isDev: boolean, checkStatus: 'checked'|'not_checked',
+ *                         registryStatus: 'checked'|'not_checked',
  *                         isOutdated: boolean|null, majorBehind: number|null, isDeprecated: boolean|null,
  *                         license: string|null, licenseFlag: string|null, advisoryCount: number,
  *                         maxSeverity: string|null, lockfiles: string[], flags: string[]}>}}

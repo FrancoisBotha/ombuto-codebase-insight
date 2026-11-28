@@ -654,6 +654,8 @@
     "moderate": 0,
     "low": 0
    },
+   "notChecked": 0,
+   "registryNotChecked": 0,
    "vulnerable": [
     {
      "ecosystem": "npm",
@@ -676,21 +678,20 @@
     "count": 2,
     "majorBehind": 1,
     "deprecated": 0,
-    "notChecked": 0,
     "packages": [
-     {
-      "ecosystem": "npm",
-      "package": "left-pad",
-      "version": "1.0.0",
-      "latestVersion": "2.0.0",
-      "majorBehind": 1
-     },
      {
       "ecosystem": "npm",
       "package": "lodash",
       "version": "4.17.20",
       "latestVersion": "4.17.21",
       "majorBehind": 0
+     },
+     {
+      "ecosystem": "npm",
+      "package": "left-pad",
+      "version": "1.0.0",
+      "latestVersion": "2.0.0",
+      "majorBehind": 1
      }
     ]
    },

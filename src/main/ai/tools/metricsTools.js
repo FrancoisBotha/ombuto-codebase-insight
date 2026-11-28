@@ -37,7 +37,7 @@ import { getHotspots, getFileTimeline } from '../../queries/historyQueries.js';
 import { getFileMetrics } from '../../queries/complexityQueries.js';
 import { getFileOwnership } from '../../queries/ownershipQueries.js';
 import { getFlowReach, listFlowReach, getEntryPoints, FLOW_KIND_ORDER } from '../../queries/flowQueries.js';
-import { getDependencies, DEPENDENCY_FILTERS } from '../../queries/dependencyQueries.js';
+import { getDependencies, getDependencySummary, DEPENDENCY_FILTERS } from '../../queries/dependencyQueries.js';
 import { getSecretFindings, getFileSecretLines } from '../../queries/secretQueries.js';
 import { getDuplication, getDeadCode, getDeadCodeCounts, getDocsTodos, getUntestedFiles } from '../../queries/qualityQueries.js';
 import { HOTSPOT_METRICS, DEFAULT_HOTSPOT_METRIC } from '../../../shared/history/hotspotMetrics.js';
@@ -204,7 +204,10 @@ export const METRICS_TOOLS = Object.freeze([
 
   def({
     name: 'list_dependencies',
-    description: 'Packages with versions, vulnerabilities and licences, or (view secrets) the masked secret findings.',
+    description:
+      'Packages with versions, vulnerabilities and licences, or (view secrets) the masked secret findings. ' +
+      'packages adds notChecked (not checked for advisories), registryNotChecked and registryNotCheckedDirect ' +
+      '(not checked against the registry: latest version, licence and deprecation are unknown for them).',
     rowCap: 500,
     inputSchema: schema({
       view: { type: 'string', enum: ['packages', 'secrets'], description: 'packages (default) or secrets' },
@@ -219,7 +222,18 @@ export const METRICS_TOOLS = Object.freeze([
         return { rows: s.findings, total: s.total, truncated: s.total > s.findings.length };
       }
       const d = getDependencies(db, commit, { filter: args.filter, search: args.search, limit });
-      return { rows: d.rows, total: d.shown, truncated: d.shown > d.rows.length };
+      // DEPCK-004: both check counts, for the whole commit (not the filter).
+      const { counts } = getDependencySummary(db, commit);
+      return {
+        rows: d.rows,
+        total: d.shown,
+        truncated: d.shown > d.rows.length,
+        extra: {
+          notChecked: counts.notChecked,
+          registryNotChecked: counts.registryNotChecked,
+          registryNotCheckedDirect: counts.registryNotCheckedDirect,
+        },
+      };
     },
   }),
 

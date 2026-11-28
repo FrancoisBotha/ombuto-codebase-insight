@@ -73,6 +73,7 @@ const SEVERITIES = Object.freeze(['critical', 'high', 'moderate', 'low']);
 const RULES_BY_ID = new Map(SECRET_RULES.map((r) => [r.id, r]));
 
 const byString = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 function section(key, available, reason, data = {}) {
   return { key, label: REPORT_SECTION_LABELS[key], available, reason: available ? null : reason, ...(available ? data : {}) };
@@ -223,6 +224,31 @@ function secretScanOff(ctx) {
   return !scanned && stageReason(ctx.db, ctx.commitSha, 'deps_secrets') === null;
 }
 
+/**
+ * DEPCK-004 (epic 47 FR-232): the Dependencies sub-score note, naming the
+ * package versions not checked against the registry (they get the advisory
+ * credit only, DEPCK-002); null when there are none.
+ */
+function registryNote(detail) {
+  const n = Number(detail?.registry_not_checked ?? 0);
+  if (!(n > 0)) return null;
+  const direct = Number(detail?.registry_not_checked_direct) || 0;
+  return `${plural(n, 'package')} not checked against the registry (${direct} direct)`;
+}
+
+/**
+ * DEPCK-004 (epic 47 FR-233): the outdated list order. Direct dependencies
+ * first, then runtime before dev, then most majors behind, then package name.
+ */
+function byOutdatedPriority(a, b) {
+  return (
+    Number(b.isDirect) - Number(a.isDirect) ||
+    Number(a.isDev) - Number(b.isDev) ||
+    (b.majorBehind ?? 0) - (a.majorBehind ?? 0) ||
+    byString(a.package.toLowerCase(), b.package.toLowerCase())
+  );
+}
+
 function healthSection(ctx) {
   const { overview } = ctx;
   const ownership = overview.ownershipRisks;
@@ -238,6 +264,10 @@ function healthSection(ctx) {
     if (s.status !== 'analysed') return { ...out, reason: 'No data for this signal in this analysis.' };
     // XLAP-027: the quality sub-score's parts, Anti-patterns in place of smells.
     if (s.key === 'quality') return { ...out, parts: qualityPartRows(s.detail) };
+    if (s.key === 'dependencies') {
+      const note = registryNote(s.detail);
+      return note ? { ...out, note } : out;
+    }
     return out;
   });
   return section('health', true, null, {
@@ -439,19 +469,19 @@ function depsSection(ctx) {
   const vulnerableRows = rows.filter((p) => p.flags.includes('vulnerable'));
   const vulnerabilities = { packages: vulnerableRows.length, critical: 0, high: 0, moderate: 0, low: 0 };
   for (const p of vulnerableRows) if (SEVERITIES.includes(p.maxSeverity)) vulnerabilities[p.maxSeverity]++;
-  const outdatedRows = rows
-    .filter((p) => p.isOutdated === true)
-    .sort((a, b) => (b.majorBehind ?? 0) - (a.majorBehind ?? 0) || byString(a.package.toLowerCase(), b.package.toLowerCase()));
+  const outdatedRows = rows.filter((p) => p.isOutdated === true).sort(byOutdatedPriority);
   const direct = rows.filter((p) => p.isDirect).length;
   return section('deps', true, null, {
     packages: { total: rows.length, direct, transitive: rows.length - direct, dev: rows.filter((p) => p.isDev).length },
     vulnerabilities,
+    // DEPCK-004: package versions not checked for advisories, and not checked against the registry.
+    notChecked: rows.filter((p) => p.flags.includes('not_checked')).length,
+    registryNotChecked: rows.filter((p) => p.flags.includes('registry_not_checked')).length,
     vulnerable: vulnerableRows.slice(0, limit).map((p) => ({ ...pkg(p), isDirect: p.isDirect, maxSeverity: p.maxSeverity, advisoryCount: p.advisoryCount })),
     outdated: {
       count: outdatedRows.length,
       majorBehind: rows.filter((p) => p.flags.includes('major_behind')).length,
       deprecated: rows.filter((p) => p.flags.includes('deprecated')).length,
-      notChecked: rows.filter((p) => p.flags.includes('not_checked')).length,
       packages: outdatedRows.slice(0, limit).map((p) => ({ ...pkg(p), latestVersion: p.latestVersion, majorBehind: p.majorBehind })),
     },
     licenseFlags: rows

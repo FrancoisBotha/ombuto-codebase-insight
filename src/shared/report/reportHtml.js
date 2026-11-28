@@ -28,6 +28,7 @@ import { REPORT_SECTION_LABELS } from './reportSections.js';
 import { NOT_COMPARABLE, boundaryReasons, duplicationQualifiers, duplicationUnavailableText, excludedRisksText } from './duplicationText.js';
 import { antipatternsPartText, partRowsText, smellsUnscoredText } from './qualityParts.js';
 import { scoringMethodChange } from './scoringMethod.js';
+import { dependencyCheckText } from './dependencyCheckText.js';
 
 /** Body text font: the platform UI font, no web fonts (NFR-045). */
 export const REPORT_FONT_STACK = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
@@ -340,8 +341,9 @@ function healthBody(s) {
     const value = status === 'off' ? 'off' : analysed ? one(sub.score) : 'n/a';
     // XLAP-027: the quality sub-score's parts, Anti-patterns in place of smells.
     const parts = Array.isArray(sub.parts) && sub.parts.length ? partRowsText(sub.parts) : '';
+    // DEPCK-004: the Dependencies sub-score names the packages not checked against the registry.
     const label = `${esc(sub.label)}${nonEmpty(sub.reason) ? `<span class="sub">${esc(sub.reason)}</span>` : ''}${
-      parts ? `<span class="sub">Parts: ${esc(parts)}</span>` : ''}`;
+      parts ? `<span class="sub">Parts: ${esc(parts)}</span>` : ''}${nonEmpty(sub.note) ? `<span class="sub">${esc(sub.note)}</span>` : ''}`;
     const bar = scoreBar(key, analysed ? sub.score : null, sub.tone);
     const weight = isNum(sub.weight) && analysed ? pct(sub.weight) : DASH;
     return row([label, { cls: 'bar-cell', html: bar }, num(esc(value)), num(esc(weight))], ` data-subscore="${key}"`);
@@ -489,7 +491,8 @@ function depsBody(s) {
     facts([
       ['Packages', esc(`${int(p.total)} (${int(p.direct)} direct, ${int(p.transitive)} transitive, ${int(p.dev)} dev)`)],
       ['Known vulnerabilities', esc(`${plural(v.packages, 'package')} (${bySeverity})`)],
-      ['Outdated', esc(`${plural(o.count, 'package')} (${int(o.majorBehind)} a major version behind, ${int(o.deprecated)} deprecated, ${int(o.notChecked)} not checked)`)],
+      // DEPCK-004: both check counts, and what the figures cover when the registry missed packages.
+      ['Outdated', esc(`${plural(o.count, 'package')}, ${int(o.majorBehind)} a major version behind, ${int(o.deprecated)} deprecated, ${dependencyCheckText(s, int)}`)],
       ['Licence flags', esc(int(list(s.licenseFlags).length))],
     ]),
     vulnerable.length ? `<h3>Vulnerable packages</h3>\n${table(['Package', 'Version', 'Worst', { cls: 'num', text: 'Advisories' }, 'Dependency'], vulnerable)}` : '',
