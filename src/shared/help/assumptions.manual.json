@@ -477,7 +477,7 @@
     {
       "id": "health.dependencies",
       "area": "health score",
-      "statement": "Dependencies: the mean credit of checked package versions, each multiplied down by its worst advisory, deprecation, licence flag and being a major version behind; direct dependencies weigh more than transitive ones. Not analysed when no package could be checked.",
+      "statement": "Dependencies: the mean credit of checked package versions, each multiplied down by its worst advisory, deprecation, licence flag and being a major version behind; direct dependencies weigh more than transitive ones. A package the registry did not answer for gets its advisory credit only. Not analysed when no package could be checked.",
       "why": "Vulnerable, abandoned or badly licensed packages are a risk the code itself does not show.",
       "effect": "Inputs: metric_dependency rows with check_status 'checked'. No lockfiles, or registry lookups off or offline, leave it Not analysed rather than perfect.",
       "source": "src/shared/report/healthScore.js#dependencyScore"
@@ -515,6 +515,15 @@
       "statement": "Scoring method provisional-8 (XLAP-026, epic 41 FR-212) replaced the smells part of the quality sub-score with the anti-patterns part: same weight, same per-file-rule formula and limit. Smells are no longer scored.",
       "why": "Smells are per-language text heuristics that can't judge harm; graduated anti-patterns have measured precision.",
       "effect": "Every repo's quality score moves; repos that scored badly on smells jump up. Trends across provisional-7 and provisional-8 snapshots show \"Not comparable\" (\"scoring method changed\").",
+      "source": "src/shared/report/healthScore.js#WEIGHTS_VERSION"
+    },
+    {
+      "id": "health.history.provisional-9",
+      "area": "health score",
+      "summary": "scores registry-unchecked packages as unknown",
+      "statement": "Scoring method provisional-9 (DEPCK-002, epic 47 FR-231) applies the deprecated, licence and major-behind credits of the dependencies sub-score only to packages the registry answered for; a registry-unchecked package gets its advisory credit only.",
+      "why": "A package with no registry answer used to score as up to date, licensed and maintained.",
+      "effect": "The dependencies sub-score detail counts registry_not_checked and registry_not_checked_direct. Trends across provisional-8 and provisional-9 snapshots show \"Not comparable\" (\"scoring method changed\").",
       "source": "src/shared/report/healthScore.js#WEIGHTS_VERSION"
     },
     {

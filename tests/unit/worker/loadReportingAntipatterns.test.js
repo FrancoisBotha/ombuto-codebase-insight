@@ -154,9 +154,9 @@ describe('quality · antipatterns part replaces smells (XLAP-026)', () => {
   });
 
   it('Load reporting with the bundled catalogue writes the bumped weights_version and the part', () => {
-    expect(WEIGHTS_VERSION).toBe('provisional-8');
+    expect(WEIGHTS_VERSION).toBe('provisional-9');
     db.transaction(() => runLoadReporting({ db, commitSha: COMMIT_A }))();
-    expect(db.prepare('SELECT weights_version FROM report_snapshot WHERE commit_sha = ?').pluck().get(COMMIT_A)).toBe('provisional-8');
+    expect(db.prepare('SELECT weights_version FROM report_snapshot WHERE commit_sha = ?').pluck().get(COMMIT_A)).toBe('provisional-9');
     const detail = JSON.parse(db.prepare("SELECT detail FROM report_subscore WHERE commit_sha = ? AND score_key = 'quality'").pluck().get(COMMIT_A));
     expect(detail.parts).toHaveProperty('antipatterns');
     expect(detail.parts).not.toHaveProperty('smells');

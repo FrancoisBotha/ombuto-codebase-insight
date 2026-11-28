@@ -15,8 +15,8 @@ import {
 } from '../../../../src/shared/report/healthScore.js';
 
 describe('healthScore · constants', () => {
-  it("exports WEIGHTS_VERSION = 'provisional-8' (XLAP-026: the antipatterns part replaces smells)", () => {
-    expect(WEIGHTS_VERSION).toBe('provisional-8');
+  it("exports WEIGHTS_VERSION = 'provisional-9' (DEPCK-002: registry-unchecked packages get the advisory credit only)", () => {
+    expect(WEIGHTS_VERSION).toBe('provisional-9');
   });
 
   it('weights complexity, churn concentration, ownership, structure, quality, dependencies and secrets equally', () => {

@@ -366,13 +366,17 @@ export function smellScoreInput(db, commitSha) {
  * The commit's package versions from metric_dependency, one per (ecosystem,
  * package, version): a version listed by several lockfiles is merged (direct
  * if any lockfile has it direct, dev only if every lockfile has it dev,
- * checked if any lockfile row is checked), with its lockfile paths. Ordered by
- * ecosystem, package, version.
+ * checked if any lockfile row is checked, registry-checked if any lockfile row
+ * is registry-checked), with its lockfile paths. The advisory fields come from
+ * the first advisory-checked row, the registry fields (latest version, majors
+ * behind, deprecation, licence) from the first registry-checked row; they stay
+ * NULL when no row is registry-checked (DEPCK-002). Ordered by ecosystem,
+ * package, version.
  */
 function dependencyRows(db, commitSha) {
   const rows = db
     .prepare(
-      `SELECT lockfile_path, ecosystem, package, version, is_direct, is_dev, check_status, latest_version,
+      `SELECT lockfile_path, ecosystem, package, version, is_direct, is_dev, check_status, registry_status, latest_version,
               major_behind, is_deprecated, license, license_flag, advisory_count, max_severity
          FROM metric_dependency WHERE commit_sha = ?
         ORDER BY ecosystem, package, version, lockfile_path`,
@@ -390,6 +394,7 @@ function dependencyRows(db, commitSha) {
         isDirect: false,
         isDev: true,
         checkStatus: 'not_checked',
+        registryStatus: 'not_checked',
         latestVersion: null,
         majorBehind: null,
         isDeprecated: null,
@@ -405,15 +410,16 @@ function dependencyRows(db, commitSha) {
     d.isDirect = d.isDirect || r.is_direct === 1;
     d.isDev = d.isDev && r.is_dev === 1;
     if (r.check_status === 'checked' && d.checkStatus !== 'checked') {
+      Object.assign(d, { checkStatus: 'checked', advisoryCount: r.advisory_count, maxSeverity: r.max_severity });
+    }
+    if (r.registry_status === 'checked' && d.registryStatus !== 'checked') {
       Object.assign(d, {
-        checkStatus: 'checked',
+        registryStatus: 'checked',
         latestVersion: r.latest_version,
         majorBehind: r.major_behind,
         isDeprecated: r.is_deprecated === null ? null : r.is_deprecated === 1,
         license: r.license,
         licenseFlag: r.license_flag,
-        advisoryCount: r.advisory_count,
-        maxSeverity: r.max_severity,
       });
     }
   }
@@ -982,7 +988,7 @@ function dependencyAdvisoryRisks({ db, commitSha }) {
  */
 function dependencyDeprecatedRisks({ db, commitSha }) {
   return dependencyRows(db, commitSha)
-    .filter((d) => d.checkStatus === 'checked' && d.isDirect && d.isDeprecated === true)
+    .filter((d) => d.checkStatus === 'checked' && d.registryStatus === 'checked' && d.isDirect && d.isDeprecated === true)
     .map((d) => ({
       category: 'dependency',
       severity: d.isDev ? 'low' : 'medium',
@@ -1002,7 +1008,7 @@ function dependencyDeprecatedRisks({ db, commitSha }) {
  */
 function dependencyLicenseRisks({ db, commitSha }) {
   return dependencyRows(db, commitSha)
-    .filter((d) => d.checkStatus === 'checked' && d.licenseFlag in LICENSE_RISK_SCORE)
+    .filter((d) => d.checkStatus === 'checked' && d.registryStatus === 'checked' && d.licenseFlag in LICENSE_RISK_SCORE)
     .map((d) => ({ d, score: LICENSE_RISK_SCORE[d.licenseFlag] + (d.isDirect ? 0.5 : 0) }))
     .sort((a, b) => b.score - a.score || byText(packageRef(a.d), packageRef(b.d)))
     .slice(0, LICENSE_RISK_LIMIT)

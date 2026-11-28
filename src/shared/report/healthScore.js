@@ -10,7 +10,7 @@
 // is not written and is left out of the health score, and the weights of the
 // sub-scores that remain are renormalised to sum to 1.
 //
-// Provisional sub-scores (provisional-8, equal weights):
+// Provisional sub-scores (provisional-9, equal weights):
 //   complexity           functions by band (metric_function.band): low and
 //                        moderate count fully, high counts half, very high
 //                        counts nothing;
@@ -75,7 +75,11 @@
 //                        ADVISORY_CREDIT[max_severity] (no advisory: 1),
 //                        DEPRECATED_CREDIT when deprecated,
 //                        LICENSE_CREDIT[license_flag] and MAJOR_BEHIND_CREDIT
-//                        when at least one major version behind. Null when no
+//                        when at least one major version behind; the last
+//                        three only for registry-checked rows
+//                        (registry_status = 'checked'), so a package the
+//                        registry did not answer for gets its advisory credit
+//                        only (provisional-9, DEPCK-002). Null when no
 //                        package was checked (no lockfiles, or lookups off /
 //                        offline: every package not_checked), so an unchecked
 //                        repo shows "Not analysed", never a perfect score
@@ -91,7 +95,7 @@
 // Pure: no I/O.
 
 /** Id of the scoring formula, stored in report_snapshot.weights_version. Bump it when the formula changes. */
-export const WEIGHTS_VERSION = 'provisional-8';
+export const WEIGHTS_VERSION = 'provisional-9';
 
 /** Weight per sub-score key (report_subscore.score_key). Relative; renormalised over the sub-scores present. */
 export const WEIGHTS = Object.freeze({
@@ -411,9 +415,13 @@ function duplicationInput(d) {
 /**
  * Dependency sub-score from the commit's package versions (one entry per
  * package version; the caller merges the same version listed by several
- * lockfiles). Only checked packages count.
+ * lockfiles). Only advisory-checked packages count. A registry-unchecked
+ * package (registryStatus not 'checked') is unknown, not healthy: it gets its
+ * advisory credit only (DEPCK-002). registry_not_checked and
+ * registry_not_checked_direct count every package version not
+ * registry-checked, like not_checked counts the advisory side.
  *
- * @param {Array<{checkStatus: string, isDirect: boolean, isDev?: boolean, isDeprecated?: boolean|null,
+ * @param {Array<{checkStatus: string, registryStatus?: string, isDirect: boolean, isDev?: boolean, isDeprecated?: boolean|null,
  *                 majorBehind?: number|null, licenseFlag?: string|null, maxSeverity?: string|null}>} packages
  * @returns {{score: number, detail: object} | null}  null when no package was checked
  */
@@ -435,6 +443,13 @@ export function dependencyScore(packages) {
       c *= ADVISORY_CREDIT[p.maxSeverity] ?? 1;
       vulnerable[p.maxSeverity] = (vulnerable[p.maxSeverity] ?? 0) + 1;
     }
+    if (p.isDirect) direct++;
+    weight += w;
+    // Registry-unchecked (DEPCK-002): unknown, not healthy. Advisory credit only.
+    if (p.registryStatus !== 'checked') {
+      credit += w * c;
+      continue;
+    }
     if (p.isDeprecated) {
       c *= DEPRECATED_CREDIT;
       deprecated++;
@@ -447,16 +462,17 @@ export function dependencyScore(packages) {
       c *= MAJOR_BEHIND_CREDIT;
       majorBehind++;
     }
-    if (p.isDirect) direct++;
-    weight += w;
     credit += w * c;
   }
+  const registryUnchecked = rows.filter((p) => p.registryStatus !== 'checked');
   return {
     score: round1(clamp100((100 * credit) / weight)),
     detail: {
       packages: rows.length,
       checked: checked.length,
       not_checked: rows.length - checked.length,
+      registry_not_checked: registryUnchecked.length,
+      registry_not_checked_direct: registryUnchecked.filter((p) => p.isDirect).length,
       direct,
       vulnerable,
       deprecated,

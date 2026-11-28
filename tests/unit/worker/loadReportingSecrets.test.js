@@ -176,9 +176,9 @@ describe('load_reporting · secret sub-score and risks (SECRT-004)', () => {
   it('ranks secret risks at the top of the risks, alongside the existing ones', () => {
     runAll();
     db.prepare(
-      `INSERT INTO metric_dependency (commit_sha, lockfile_path, ecosystem, package, version, is_direct, is_dev, check_status,
+      `INSERT INTO metric_dependency (commit_sha, lockfile_path, ecosystem, package, version, is_direct, is_dev, check_status, registry_status,
          latest_version, is_outdated, major_behind, is_deprecated, license, license_flag, advisory_count, max_severity)
-       VALUES (?, 'package-lock.json', 'npm', 'request', '2.88.2', 1, 0, 'checked', '2.88.2', 0, 0, 1, 'MIT', 'ok', 0, NULL)`,
+       VALUES (?, 'package-lock.json', 'npm', 'request', '2.88.2', 1, 0, 'checked', 'checked', '2.88.2', 0, 0, 1, 'MIT', 'ok', 0, NULL)`,
     ).run(COMMIT_A);
     scanInto('config/settings.js', `api_key = "${GENERIC_API_KEY}"\n`);
     scanInto('src/app.js', `const key = "${AWS_ACCESS_KEY}";\n`);
