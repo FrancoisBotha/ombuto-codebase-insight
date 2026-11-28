@@ -12,9 +12,17 @@
 // Risk provider: `{ id, collect(ctx) }`. `collect` returns a list of
 // `{ category, severity, score?, title, detail, targetKind, targetRef }` (see
 // report_risk in docs/Data Model/Schema.ddl); `detail` is computed text,
-// never AI. `score` (default 0, higher = worse) orders risks within a
-// severity. The stage ranks all risks by severity, then score, then target,
-// and keeps the first RISK_LIMIT.
+// never AI. `score` (default 0, higher = worse) orders risks only inside one
+// category: scores of different providers are not comparable. The stage
+// ranks the risks with rankRisks (loadReporting.js, epic 45 FR-221): by
+// severity, then the risk's position inside its category (severity, score,
+// target), then RISK_CATEGORY_PRIORITY; at most RISK_CATEGORY_CAP per category
+// (relaxed only to fill the list) and RISK_LIMIT in all.
+//
+// Severity calibration (KRISK-003, FR-222): an ownership risk is critical only
+// for a siloed, large file that is also a top OWNERSHIP_CRITICAL_HOTSPOT_RANK
+// hotspot (high otherwise); an untested hotspot is critical up to rank
+// UNTESTED_HOTSPOT_CRITICAL_RANK, high below.
 //
 // Structure (MODST-005, FR-041): the 'structure' sub-score (code outside
 // import cycles, from metric_module), cycle risks (one per metric_cycle row)
@@ -53,7 +61,9 @@
 // `path:start-end`): the top high-confidence, unsuppressed rows of
 // metric_security_finding, at the rule's severity. No sub-score.
 //
-// Ownership (OVHS-006, FR-150): the 'ownership' sub-score and the single-owner
+// Ownership (OVHS-006, FR-150): single-owner risks (category 'ownership') are
+// raised only for source files, files a test can map to that are not tests
+// (KRISK-001, FR-220). The 'ownership' sub-score and the single-owner
 // risks are left out when ctx.ownershipRisks === false (the repo's
 // "single-owner risks" setting, resolved by the stage: 'auto' is off with at
 // most one author in the history window, see historyWindowAuthorCount).

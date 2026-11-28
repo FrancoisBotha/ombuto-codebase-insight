@@ -135,9 +135,9 @@
   {
     "id": "key_risk_severity",
     "name": "Key risk severity",
-    "short": "How serious a Key Risk is: critical, warning (high or medium) or info (low). Risks are ranked by severity, then score.",
-    "long": "The report stage turns the analysis into a ranked list of risks: very complex files, siloed ownership, import cycles, hidden coupling, large duplication, untested hotspots, vulnerable or deprecated dependencies and committed secrets. Each has a severity of low, medium, high or critical; the screen shows critical as CRITICAL, high and medium as WARNING and low as INFO. Every risk text is computed, never AI.",
-    "computedFrom": ["src/worker/report/providers.js", "src/shared/report/scoreTone.js", "report_risk.severity"],
+    "short": "How serious a Key Risk is: critical, warning (high or medium) or info (low). Risks are ranked by severity, then by their position inside their category.",
+    "long": "The report stage turns the analysis into a ranked list of risks: very complex files, siloed ownership, import cycles, hidden coupling, large duplication, untested hotspots, vulnerable or deprecated dependencies and committed secrets. Each has a severity of low, medium, high or critical; the screen shows critical as CRITICAL, high and medium as WARNING and low as INFO. Risks are ranked by severity, then by their position inside their own category, then by category (secret, security, dependency, quality, complexity, structure, ownership); scores are compared only inside one category. The list keeps at most 3 risks of one category, relaxed only when it would otherwise have fewer than 10 rows. Single-owner risks are raised only for source files, and are critical only for a top-50 hotspot; an untested hotspot is critical at rank 1 to 3. Every risk text is computed, never AI.",
+    "computedFrom": ["src/worker/stages/loadReporting.js", "src/worker/report/providers.js", "src/shared/report/scoreTone.js", "report_risk.severity"],
     "direction": "neutral",
     "thresholds": [],
     "screens": ["overview", "report"]

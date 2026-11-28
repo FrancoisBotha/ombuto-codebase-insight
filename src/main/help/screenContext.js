@@ -35,6 +35,7 @@ import { getAntipatternStats } from '../queries/antipatternQueries.js';
 import { getCommitStats, getCommitInsights, getCommitList } from '../queries/commitHistoryQueries.js';
 import { getRunStatus } from '../queries/repoQueries.js';
 import { SMELL_SECTION_NOTE, INLINE_TESTS_RULE, INLINE_TESTS_TAG } from '../../shared/help/qualityRules.js';
+import { keyRisksRuleText } from '../../shared/help/assumptionsHelp.js';
 import { qualityPartRows, partRowsText } from '../../shared/report/qualityParts.js';
 
 /** NFR-042: the most estimated tokens a screen summary may take. */
@@ -220,9 +221,11 @@ function reportBuilder(db, sha) {
   const qualityParts = partRowsText(qualityPartRows(scored.find((x) => x.key === 'quality')?.detail), { analysedOnly: true });
   if (qualityParts) subscores.lines.push(`Quality parts (out of 100): ${qualityParts}. Smells are not scored.`);
   const { risks } = getReportRisks(db, sha, { limit: CONTEXT_LIMITS.overviewRisks });
+  // KRISK-004: how the list is chosen and ordered, worded once in the
+  // assumption register (the same text as Help's Assumptions & scoring).
   const riskBlock = {
     heading: 'Key risks',
-    lines: risks.length ? [] : ['No risks found.'],
+    lines: [`How Key Risks are chosen: ${keyRisksRuleText()}`, ...(risks.length ? [] : ['No risks found.'])],
     rows: risks.map((r) => `- [${r.level}] ${oneLine(r.title)}${r.detail ? `: ${oneLine(r.detail)}` : ''}`),
   };
   const { hotspots, total } = getTopHotspots(db, sha, { limit: CONTEXT_LIMITS.overviewHotspots, treemapLimit: 1 });

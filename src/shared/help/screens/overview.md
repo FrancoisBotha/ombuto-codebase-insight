@@ -41,6 +41,14 @@ Your repository is on a commit that has no finished analysis yet, for example af
 
 The analysis had no data for that signal. For example, the **Secrets** sub-score reads **Not analysed** when the secret scan was off. A sub-score that was not analysed is left out of the health score, so it never counts as perfect.
 
+### How are Key Risks chosen and ordered?
+
+Risks are ranked by severity, then by each risk's position inside its own category, then by category: secret, security, dependency, quality, complexity, structure, ownership. Scores are compared only inside one category. The list shows at most three risks of one category, and at most 10 in all. More of one category are listed only when there are too few others to fill the list.
+
+Single-owner risks are raised only for source files. Docs, config, data files and tests never get one. A single-owner file is critical only when one author owns at least 90% of its lines, it has at least 1000 lines and it is in the top 50 hotspots; otherwise it is high. An untested hotspot at rank 1 to 3 is critical, and at rank 4 to 10 high.
+
+**Assumptions & scoring** lists the same rules under **Key Risks**.
+
 ### Why is Since Last Snapshot empty?
 
 Trends start from the first analysed snapshot. After new commits, re-analyse with Ctrl+R (⌘R on macOS) to see what moved. Earlier history is not back-filled.

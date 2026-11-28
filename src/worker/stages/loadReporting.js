@@ -5,7 +5,9 @@
 // ranking, with a computed reason) and report_risk (from the risk
 // providers, ranked by rankRisks: severity, then position inside the
 // category, then RISK_CATEGORY_PRIORITY; at most RISK_CATEGORY_CAP per
-// category and RISK_LIMIT in all; epic 45, FR-221).
+// category, relaxed only when the list would otherwise be shorter than
+// RISK_LIMIT, and RISK_LIMIT in all; epic 45, FR-221). Raw scores are
+// compared only inside one category.
 //
 // The sub-scores, hotspots and risks come from the providers in
 // src/worker/report/providers.js; the weights and formula from
