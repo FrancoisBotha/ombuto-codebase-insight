@@ -23,7 +23,13 @@ const NO_PROVIDER = 'No AI provider is set up. Choose one in Settings → AI.';
 function modelFor({ sections, includeNames }, narrative) {
   const base = fullModel();
   const built = { ...base.sections };
-  built.secrets = { key: 'secrets', label: 'Secrets', available: false, reason: SECRETS_OFF };
+  // XLAP-030: the Anti-patterns section (not in the shared fixture model).
+  built.antipatterns ??= {
+    key: 'antipatterns', label: 'Anti-patterns', available: true, reason: null, total: 0,
+    byMaturity: { default: 0, warning: 0 }, bySeverity: { error: 0, warning: 0 }, checked: { functions: 12, rules: 5 },
+    byRule: [], pathCount: 0, paths: [],
+  };
+  built.secrets ={ key: 'secrets', label: 'Secrets', available: false, reason: SECRETS_OFF };
   if (narrative.state !== 'ready') {
     built.narrative = { key: 'narrative', label: 'AI narrative', available: false, reason: narrative.reason, state: narrative.state, aiWritten: true, text: null, provider: null, model: null };
   } else {

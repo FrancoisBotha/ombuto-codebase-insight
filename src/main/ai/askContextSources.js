@@ -2,7 +2,7 @@
 // results that Ask the Codebase adds to a question's prompt when the question
 // is about them, next to the retrieved snippets.
 //
-// One source so far, the destination inventory (epic 35): for a question about
+// Two sources. The destination inventory (epic 35): for a question about
 // the code's external services ("what external services does this call?",
 // "does it phone home?") the prompt gets
 //   - the inventory as text: one line per destination with its service label,
@@ -12,13 +12,23 @@
 //     lower-bound caveat;
 //   - the call sites' code, a few lines either side, as ordinary numbered
 //     snippets, so the answer can cite them and the citations validate.
-// The source takes at most SOURCE_BUDGET_SHARE of the snippet budget; the
+// The anti-pattern findings (epic 41 FR-214, XLAP-030): for a question about
+// anti-patterns (or a rule's subject: swallowed exceptions, floating promises,
+// dismissed findings, ...) the prompt gets the findings the Code Quality
+// Anti-patterns panel shows, in its consequence order: `warning` and `default`
+// maturity only (never `audit`, whatever the developer setting), not
+// suppressed, and not dismissed. They are read through antipatternQueries,
+// which applies the shared dismissal helper, so the count is the panel's and a
+// dismissal hides a finding at once. With no findings the text is the panel's
+// empty state. The findings' lines come as citable snippets.
+// The sources take at most SOURCE_BUDGET_SHARE of the snippet budget; the
 // retrieved snippets fill the rest. Questions about anything else, and
 // snapshots without an inventory (older databases, no egress tables), get no
 // context: the prompt is exactly the one before.
 //
 // Read-only. Everything comes from insight.db; no working-tree reads.
 import { getEgressDestinations } from '../queries/egressQueries.js';
+import { getAntipatternFindings, getAntipatternStats } from '../queries/antipatternQueries.js';
 import { estimateTokens, splitLines, applyBudget, SNIPPET_OVERHEAD_TOKENS } from './retrieval.js';
 
 /** At most this share of the snippet budget goes to context sources (text and snippets). */
@@ -137,8 +147,8 @@ export function egressInventoryContext(db, { commitSha, allowlist = [] } = {}) {
   return { id: EGRESS_SOURCE_ID, label: EGRESS_SOURCE_LABEL, text: lines.join('\n'), sites: siteOrder };
 }
 
-/** A snippet of the call site's lines, from the commit's blob. */
-function siteSnippets(db, commitSha, sites) {
+/** A snippet of each site's lines, from the commit's blob, marked with the source id. */
+function siteSnippets(db, commitSha, sites, sourceId = EGRESS_SOURCE_ID) {
   const stmt = db.prepare(
     `SELECT t.blob_sha AS blobSha, c.content FROM raw_tree_entry t
      JOIN raw_blob_content c ON c.blob_sha = t.blob_sha WHERE t.commit_sha = ? AND t.path = ?`,
@@ -154,8 +164,9 @@ function siteSnippets(db, commitSha, sites) {
     const blob = blobs.get(s.path);
     if (!blob || !blob.lines.length) continue;
     const line = Math.min(Math.max(1, s.line), blob.lines.length);
+    const last = Math.min(Math.max(line, Number.isInteger(s.endLine) ? s.endLine : line), blob.lines.length);
     const start = Math.max(1, line - SITE_CONTEXT_LINES);
-    const end = Math.min(blob.lines.length, line + SITE_CONTEXT_LINES);
+    const end = Math.min(blob.lines.length, last + SITE_CONTEXT_LINES);
     // Overlapping sites in one file share a snippet.
     const same = ranges.find((r) => r.path === s.path && start <= r.endLine + 1 && r.startLine <= end + 1);
     if (same) {
@@ -166,7 +177,7 @@ function siteSnippets(db, commitSha, sites) {
   return ranges.map((r) => ({
     ...r,
     text: blobs.get(r.path).lines.slice(r.startLine - 1, r.endLine).join('\n'),
-    source: EGRESS_SOURCE_ID,
+    source: sourceId,
   }));
 }
 
@@ -179,9 +190,111 @@ function egressSource(db, { commitSha, allowlist, tokenBudget }) {
   return { source: { id: inv.id, label: inv.label, text: inv.text }, snippets, tokensUsed: textTokens + tokensUsed };
 }
 
+// --- anti-patterns (XLAP-030) --------------------------------------------------------------
+
+export const ANTIPATTERN_SOURCE_ID = 'antipatterns';
+export const ANTIPATTERN_SOURCE_LABEL = 'Anti-pattern findings';
+/** Finding lines listed; the rest are counted in one closing line. */
+export const MAX_ANTIPATTERN_LINES = 40;
+
+const ANTIPATTERN_PATTERNS = [
+  /\banti[- ]?patterns?\b/i,
+  /\b(swallow(ed|s|ing)?|empty|silent(ly)?)\s+(exceptions?|errors?|catch(es)?|rescues?|except)\b/i,
+  /\b(exceptions?|errors?)\s+(are\s+|get\s+|being\s+)?(swallowed|ignored|silenced)\b/i,
+  /\b(floating|unawaited|un-awaited|dangling)\s+promises?\b/i,
+  /\bnot\s+awaited\b/i,
+  /\bblocking\s+(calls?|i\/?o)\b/i,
+  /\bdismiss(ed|al|als)?\b.*\bfindings?\b|\bfindings?\b.*\bdismiss(ed|al|als)?\b/i,
+  /\bnoise budget\b/i,
+  /\bbad\s+practices?\b/i,
+];
+
+/** Whether a question asks about anti-patterns (or a rule's subject). */
+export function isAntipatternQuestion(question) {
+  const q = typeof question === 'string' ? question : '';
+  return ANTIPATTERN_PATTERNS.some((re) => re.test(q));
+}
+
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** The reach chip's words, as the panel shows them. */
+function reachText(f) {
+  const n = Number(f.entryPointsReached) || 0;
+  if (n <= 0 || f.reach === 'none') return 'no production entry point reaches it';
+  const eps = plural(n, 'entry point');
+  return f.reach === 'import' ? `reached by import from ${eps}` : `reached from ${eps}`;
+}
+
+function antipatternLine(f) {
+  const loc = f.endLine > f.startLine ? `${f.path}:${f.startLine}-${f.endLine}` : `${f.path}:${f.startLine}`;
+  const parts = [`[${f.severity}, ${f.maturity}] ${f.ruleId}`, loc, f.message ?? 'no rule message', reachText(f)];
+  if (f.noiseBudget) {
+    parts.push(`over its noise budget of ${f.noiseBudget.budget}: one row for ${f.noiseBudget.findings} findings (${f.noiseBudget.hidden} more hidden)`);
+  }
+  if (f.fix) parts.push(`fix: ${f.fix}`);
+  return `- ${parts.join(' · ')}`;
+}
+
+/**
+ * The commit's anti-pattern findings as the Code Quality panel shows them
+ * (warning and default maturity, not suppressed, not dismissed), as prompt
+ * text plus their locations. Null when the database has no anti-pattern
+ * tables.
+ *
+ * @param {import('better-sqlite3').Database} db
+ * @param {{commitSha: string}} opts
+ * @returns {null | {id: string, label: string, text: string, count: number,
+ *   sites: Array<{path: string, line: number, endLine: number}>}}
+ *   count is the panel's row count (a rule over its noise budget is one row).
+ */
+export function antipatternContext(db, { commitSha } = {}) {
+  let stats;
+  let list;
+  try {
+    // No includeAudit: `audit` findings are never sent (FR-214).
+    stats = getAntipatternStats(db, commitSha);
+    list = getAntipatternFindings(db, commitSha, { limit: MAX_ANTIPATTERN_LINES });
+  } catch {
+    return null; // no anti-pattern tables in this database
+  }
+  const base = { id: ANTIPATTERN_SOURCE_ID, label: ANTIPATTERN_SOURCE_LABEL, count: stats.total };
+  if (stats.total === 0) {
+    const { functions, rules } = stats.checked;
+    return {
+      ...base,
+      text: `No anti-pattern findings. Checked ${plural(functions, 'function')} against ${plural(rules, 'rule')}. Nothing worth flagging.`,
+      sites: [],
+    };
+  }
+  const lines = [
+    `${plural(stats.total, 'anti-pattern finding')} shown on Code Quality, most consequential first ` +
+      `(${stats.byMaturity.default} at default maturity, which the quality score counts; ` +
+      `${stats.byMaturity.warning} at warning maturity, shown but not scored). ` +
+      `${stats.reached} reached from production entry points; ${stats.bySeverity.error ?? 0} error, ${stats.bySeverity.warning ?? 0} warning.`,
+  ];
+  if (stats.noiseBudgetRules > 0) lines.push(`${plural(stats.noiseBudgetRules, 'rule')} over the noise budget, each shown as one row.`);
+  if (stats.dismissed > 0) lines.push(`${plural(stats.dismissed, 'finding')} dismissed by the user ("not a problem" or "intended") and left out.`);
+  for (const f of list.findings) lines.push(antipatternLine(f));
+  if (stats.total > list.findings.length) lines.push(`- and ${stats.total - list.findings.length} more findings`);
+  lines.push('A rule reports nothing when it cannot resolve a call, so this is not a full list of problems.');
+  const sites = list.findings.map((f) => ({ path: f.path, line: f.startLine, endLine: f.endLine }));
+  return { ...base, text: lines.join('\n'), sites };
+}
+
+function antipatternSource(db, { commitSha, tokenBudget }) {
+  const ctx = antipatternContext(db, { commitSha });
+  if (!ctx) return null;
+  const textTokens = SNIPPET_OVERHEAD_TOKENS + estimateTokens(ctx.label) + estimateTokens(ctx.text);
+  const room = Math.max(0, tokenBudget - textTokens);
+  const { snippets, tokensUsed } =
+    room > 0 ? applyBudget(siteSnippets(db, commitSha, ctx.sites, ANTIPATTERN_SOURCE_ID), room) : { snippets: [], tokensUsed: 0 };
+  return { source: { id: ctx.id, label: ctx.label, text: ctx.text }, snippets, tokensUsed: textTokens + tokensUsed };
+}
+
 /** The registered sources, tried in order. */
 export const ASK_CONTEXT_SOURCES = Object.freeze([
   Object.freeze({ id: EGRESS_SOURCE_ID, label: EGRESS_SOURCE_LABEL, matches: isEgressQuestion, build: egressSource }),
+  Object.freeze({ id: ANTIPATTERN_SOURCE_ID, label: ANTIPATTERN_SOURCE_LABEL, matches: isAntipatternQuestion, build: antipatternSource }),
 ]);
 
 /**

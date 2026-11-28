@@ -1,7 +1,8 @@
 // The Share Report model (epic 22 FR-151, FR-152, NFR-044, SHARE-001), built
 // in main from the existing read-only query modules for one analysed commit:
-// reportQueries, trendQueries, qualityQueries, dependencyQueries, the secret
-// findings table and the Epic 17 module graph diagram model. Nothing writes.
+// reportQueries, trendQueries, qualityQueries, antipatternQueries,
+// dependencyQueries, the secret findings table and the Epic 17 module graph
+// diagram model. Nothing writes.
 // The renderers (HTML, Markdown, badges) and the export are later tickets;
 // they only ever see this model.
 //
@@ -17,7 +18,7 @@
 //     details, hotspot reasons) are replaced too.
 //
 // Sections (REPORT_SECTION_KEYS order): summary, health, trend, hotspots,
-// risks, quality, deps, secrets, architecture, narrative. Each is
+// risks, quality, antipatterns, deps, secrets, architecture, narrative. Each is
 // `{ key, label, available, reason, ...data }`; `available: false` comes with
 // a reason ("No previous analysis to compare with", "The secret scan is
 // off", "No dependencies found", ...) and no data, so the report never shows
@@ -28,6 +29,7 @@
 import { getReportOverview, getReportRisks, getTopHotspots } from '../queries/reportQueries.js';
 import { getHealthTrend, getRiskChanges } from '../queries/trendQueries.js';
 import { getQualityStats } from '../queries/qualityQueries.js';
+import { getAntipatternFindings, getAntipatternStats, MAX_ANTIPATTERN_LIMIT } from '../queries/antipatternQueries.js';
 import { getDependencies } from '../queries/dependencyQueries.js';
 import { getDiagram } from '../diagrams/diagramQueries.js';
 import { stageReason } from '../diagrams/diagramContext.js';
@@ -55,6 +57,8 @@ export const DEFAULT_REPORT_RISKS = 25;
 export const DEFAULT_REPORT_PACKAGES = 10;
 /** Rows in the secrets path list. */
 export const DEFAULT_SECRET_PATHS = 50;
+/** Rows in the anti-patterns path list. */
+export const DEFAULT_ANTIPATTERN_PATHS = 50;
 
 export const NOT_ANALYSED_REASON = 'This commit has not been analysed yet.';
 export const NO_REPO_REASON = 'Analyse a repository first.';
@@ -340,6 +344,55 @@ function qualitySection(ctx) {
   });
 }
 
+/**
+ * XLAP-030 (FR-214): the anti-pattern findings the Code Quality panel shows,
+ * read through antipatternQueries (so through the shared dismissal helper):
+ * `warning` and `default` maturity only (never `audit`), not suppressed, not
+ * dismissed, and a rule over its noise budget as one row. Counts by maturity,
+ * severity and theme, then rules and file paths: no evidence, identifier
+ * names, lines or fingerprints (FR-152).
+ */
+function antipatternsSection(ctx) {
+  // Like the panel, always available: with no findings it is the empty state
+  // ("Checked N functions against M rules. Nothing worth flagging.").
+  const stats = getAntipatternStats(ctx.db, ctx.commitSha);
+  const { findings } = getAntipatternFindings(ctx.db, ctx.commitSha, { limit: MAX_ANTIPATTERN_LIMIT });
+  const rules = new Map();
+  const paths = new Map();
+  for (const f of findings) {
+    const rule = rules.get(f.ruleId) ?? {
+      ruleId: f.ruleId,
+      message: f.message,
+      theme: f.theme,
+      severity: f.severity,
+      maturity: f.maturity,
+      count: 0,
+      overNoiseBudget: false,
+    };
+    rule.count++;
+    if (f.kind === 'noise_budget') rule.overNoiseBudget = true;
+    rules.set(f.ruleId, rule);
+    paths.set(f.path, (paths.get(f.path) ?? 0) + 1);
+  }
+  return section('antipatterns', true, null, {
+    total: stats.total,
+    byMaturity: { default: stats.byMaturity.default, warning: stats.byMaturity.warning },
+    bySeverity: { error: stats.bySeverity.error ?? 0, warning: stats.bySeverity.warning ?? 0 },
+    byTheme: stats.byTheme,
+    reached: stats.reached,
+    noiseBudgetRules: stats.noiseBudgetRules,
+    dismissed: stats.dismissed,
+    checked: stats.checked,
+    // Rules in the order of their most consequential finding (the panel's order).
+    byRule: [...rules.values()],
+    pathCount: paths.size,
+    paths: [...paths.entries()]
+      .map(([path, count]) => ({ path, count }))
+      .sort((a, b) => b.count - a.count || byString(a.path, b.path))
+      .slice(0, DEFAULT_ANTIPATTERN_PATHS),
+  });
+}
+
 function depsSection(ctx) {
   const rows = getDependencies(ctx.db, ctx.commitSha, { limit: 1_000_000 }).rows;
   if (rows.length === 0) {
@@ -462,6 +515,7 @@ const BUILDERS = Object.freeze({
   hotspots: hotspotsSection,
   risks: risksSection,
   quality: qualitySection,
+  antipatterns: antipatternsSection,
   deps: depsSection,
   secrets: secretsSection,
   architecture: architectureSection,

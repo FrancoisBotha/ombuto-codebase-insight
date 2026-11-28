@@ -712,6 +712,56 @@
     "screens": ["quality"]
   },
   {
+    "id": "antipattern",
+    "name": "Anti-pattern",
+    "short": "Code with a concrete consequence (errors that vanish, work out of order, wrong results), found by a rule defined once for every language.",
+    "long": "An anti-pattern rule matches language-neutral concepts (calls, handlers, loops, functions) that each language's adapter reads from the parsed tree, so one rule covers JavaScript, TypeScript, Python and Ruby alike. A rule stays silent when it can't be sure: if it needs a call it can't resolve, it reports nothing, and there is no info severity. Only production code is checked. The Anti-patterns panel on Code Quality, Ask, Help and the shareable report show only findings at warning or default maturity that are not suppressed or dismissed; the quality score counts only default, high-confidence ones, each rule once per file.",
+    "computedFrom": ["src/shared/antipatterns/catalogue.js", "src/worker/transform/antipatternFindings.js", "metric_antipattern_finding"],
+    "direction": "higher_worse",
+    "thresholds": [],
+    "screens": ["quality", "report", "settings"]
+  },
+  {
+    "id": "antipattern_maturity",
+    "name": "Maturity",
+    "short": "How far an anti-pattern rule has been proven for one language: audit (not shown), warning (shown, not scored) or default (shown and scored).",
+    "long": "Each rule × language has a maturity. audit findings are never shown, except marked Unverified while the developer setting in Settings → Anti-patterns is on. warning findings are shown but not scored. default findings are shown and counted in the quality score. A rule moves up only through measured precision gates on labelled findings, and drops a level when its findings are often dismissed as not a problem or it trips the noise budget in more than one repository. Rule health in Settings shows each rule's maturity.",
+    "computedFrom": ["src/shared/antipatterns/maturity.json", "src/shared/antipatterns/gates.js", "metric_antipattern_finding.maturity"],
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["quality", "settings"]
+  },
+  {
+    "id": "antipattern_fingerprint",
+    "name": "Fingerprint",
+    "short": "A finding's stable identity: it survives renamed locals, moved code and inserted lines, so a dismissal keeps following the finding.",
+    "long": "A hash of the rule id, the enclosing function's file-qualified name, the normalised evidence and its position within the function. Line numbers are never part of it, and local names are replaced by numbered placeholders. Dismissals are stored by fingerprint in the app's own per-repo database, never in the analysed repository, so they survive re-analysis. Renaming the enclosing function or changing the matched code gives a new fingerprint, and the finding shows again.",
+    "computedFrom": ["src/worker/transform/antipatternFindings.js", "metric_antipattern_finding.fingerprint", "user_finding_dismissal.fingerprint"],
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["quality", "repo-settings"]
+  },
+  {
+    "id": "noise_budget",
+    "name": "Noise budget",
+    "short": "The most findings one rule may show in one repository (25 by default). Beyond it they collapse into one summary row.",
+    "long": "When one rule's findings in a repository exceed its budget, the panel shows one summary row saying how many findings it stands for, and the rest are suppressed. The row counts as one finding in the panel, Help, Ask and the report, and the rule is flagged in Rule health. A flood means the rule doesn't fit the codebase, not that the codebase is bad.",
+    "computedFrom": ["src/worker/transform/antipatternFindings.js", "metric_antipattern_finding.suppression"],
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["quality", "settings"]
+  },
+  {
+    "id": "resolved_call",
+    "name": "Resolved call",
+    "short": "A call whose target the analysis knows: a function in the repository, or an API in a library model. Rules that need one stay silent otherwise.",
+    "long": "A call is resolved when its callee is found: a function defined in the repository (in the same file, or through an import that resolves), or a modelled library API such as an async or blocking function. A call reached only by name, or through a value the analysis can't follow, is unresolved. A rule that needs to know what a call does (for example that it returns a promise) reports nothing for an unresolved call, so a missing finding is not proof the code is fine.",
+    "computedFrom": ["src/shared/antipatterns/concepts/index.js", "src/shared/antipatterns/models/js.json"],
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["quality"]
+  },
+  {
     "id": "todo_count",
     "name": "TODO / FIXME / HACK",
     "short": "TODO, FIXME, HACK and XXX comments in the code.",

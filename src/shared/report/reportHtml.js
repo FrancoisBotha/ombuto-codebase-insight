@@ -37,7 +37,7 @@ export const REPORT_MONO_STACK = 'ui-monospace, SFMono-Regular, Menlo, Consolas,
 export const AI_WRITTEN_MARK = '✦ AI-written';
 /** The rendering order: the prototype puts the AI narrative right after the summary. */
 export const REPORT_DISPLAY_ORDER = Object.freeze([
-  'summary', 'narrative', 'health', 'trend', 'hotspots', 'risks', 'quality', 'deps', 'secrets', 'architecture',
+  'summary', 'narrative', 'health', 'trend', 'hotspots', 'risks', 'quality', 'antipatterns', 'deps', 'secrets', 'architecture',
 ]);
 /** Rows shown in the Trend section's new and resolved risk lists. */
 export const TREND_RISK_ROWS = 10;
@@ -513,6 +513,32 @@ function secretsBody(s) {
   ].filter(Boolean).join('\n');
 }
 
+/** XLAP-030 (FR-214): the findings the Code Quality panel shows (warning and default maturity, not dismissed). */
+function antipatternsBody(s) {
+  const total = isNum(s.total) ? s.total : 0;
+  if (total === 0) {
+    const c = s.checked ?? {};
+    return `<p class="line">Checked ${esc(plural(c.functions ?? 0, 'function'))} against ${esc(plural(c.rules ?? 0, 'rule'))}. Nothing worth flagging.</p>`;
+  }
+  const b = s.bySeverity ?? {};
+  const m = s.byMaturity ?? {};
+  const notes = [
+    `${int(m.default ?? 0)} at default maturity (scored), ${int(m.warning ?? 0)} at warning maturity (shown, not scored); ${int(s.reached ?? 0)} reached from production entry points.`,
+    (s.noiseBudgetRules ?? 0) > 0 ? `${plural(s.noiseBudgetRules, 'rule')} over the noise budget, each counted as one finding.` : null,
+    (s.dismissed ?? 0) > 0 ? `${plural(s.dismissed, 'dismissed finding')} left out.` : null,
+  ].filter(Boolean);
+  const rules = list(s.byRule).map((r) =>
+    row([mono(r.ruleId), esc(r.message ?? DASH), esc(pick(r.severity, ['error', 'warning'], 'warning')), esc(pick(r.maturity, ['default', 'warning'], 'warning')), num(esc(int(r.count)))]),
+  );
+  const paths = list(s.paths).map((x) => row([mono(x.path), num(esc(int(x.count)))]));
+  return [
+    `<p class="line">${esc(plural(total, 'finding'))} in ${esc(plural(s.pathCount, 'file'))} (${esc(int(b.error ?? 0))} error, ${esc(int(b.warning ?? 0))} warning).</p>`,
+    `<p class="note">${esc(notes.join(' '))}</p>`,
+    rules.length ? `<h3>By rule</h3>\n${table(['Rule', 'Consequence', 'Severity', 'Maturity', { cls: 'num', text: 'Findings' }], rules)}` : '',
+    paths.length ? `<h3>Files</h3>\n${table(['Path', { cls: 'num', text: 'Findings' }], paths)}${shownOf(paths.length, s.pathCount, 'file')}` : '',
+  ].filter(Boolean).join('\n');
+}
+
 function architectureBody(s, svg) {
   const line = `<p class="line">${esc(plural(s.shownModules, 'module'))} shown${isNum(s.totalModules) && s.totalModules !== s.shownModules ? ` of ${esc(int(s.totalModules))}` : ''}. Arrows point from the importing module to the imported one.</p>`;
   return [line, s.truncated && nonEmpty(s.note) ? `<p class="note">${esc(s.note)}</p>` : '', `<div class="diagram-box">${svg}</div>`].filter(Boolean).join('\n');
@@ -674,6 +700,7 @@ function bodyOf(p) {
     case 'hotspots': return sectionHtml('hotspots', hotspotsBody(p.s));
     case 'risks': return sectionHtml('risks', risksBody(p.s));
     case 'quality': return sectionHtml('quality', qualityBody(p.s));
+    case 'antipatterns': return sectionHtml('antipatterns', antipatternsBody(p.s));
     case 'deps': return sectionHtml('deps', depsBody(p.s));
     case 'secrets': return sectionHtml('secrets', secretsBody(p.s));
     case 'architecture': return sectionHtml('architecture', architectureBody(p.s, p.svg));

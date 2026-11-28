@@ -29,6 +29,7 @@ import { getModuleGraph } from '../queries/moduleQueries.js';
 import { getQualityStats, getDuplication, getDeadCode, getSmells, getDocsTodos, getUntestedFiles } from '../queries/qualityQueries.js';
 import { getDependencySummary, getDependencies } from '../queries/dependencyQueries.js';
 import { getSecretFindings } from '../queries/secretQueries.js';
+import { getAntipatternStats } from '../queries/antipatternQueries.js';
 import { getCommitStats, getCommitInsights, getCommitList } from '../queries/commitHistoryQueries.js';
 import { getRunStatus } from '../queries/repoQueries.js';
 import { SMELL_SECTION_NOTE, INLINE_TESTS_RULE, INLINE_TESTS_TAG } from '../../shared/help/qualityRules.js';
@@ -497,15 +498,48 @@ function qualityScoreLine(db, sha) {
   return text ? [`Quality score parts (out of 100): ${text}`] : [];
 }
 
+/**
+ * XLAP-030 (FR-214): the Anti-patterns panel's count, from the same query the
+ * panel reads: warning and default maturity only (never audit), not
+ * suppressed, not dismissed (the shared dismissal helper). Null when the
+ * database has no anti-pattern tables.
+ */
+function antipatternStats(db, sha) {
+  try {
+    return getAntipatternStats(db, sha);
+  } catch {
+    return null;
+  }
+}
+
+function antipatternLine(ap) {
+  if (!ap) return [];
+  if (ap.total === 0) {
+    return [`Anti-patterns: 0 shown. Checked ${ap.checked.functions} functions against ${ap.checked.rules} rules. Nothing worth flagging.`];
+  }
+  return [
+    `Anti-patterns: ${ap.total} shown (${ap.byMaturity.default} default, scored; ${ap.byMaturity.warning} warning, not scored; ` +
+      `${ap.reached} reached from production; ${ap.noiseBudgetRules} rules over the noise budget, one row each; ${ap.dismissed} dismissed, not shown)`,
+  ];
+}
+
 function qualityBuilder(db, sha, d) {
   const s = getQualityStats(db, sha);
   const tab = QUALITY_TABS.includes(d.tab) ? d.tab : 'dup';
-  const facts = { commitSha: sha, available: s.available, tab, ...Object.fromEntries(Object.entries(s.counts).map(([k, v]) => [`${k}Count`, v])) };
+  const ap = antipatternStats(db, sha);
+  const facts = {
+    commitSha: sha,
+    available: s.available,
+    tab,
+    ...Object.fromEntries(Object.entries(s.counts).map(([k, v]) => [`${k}Count`, v])),
+    ...(ap ? { antipatternCount: ap.total } : {}),
+  };
   const strip = {
     heading: 'Stat strip',
     lines: [
       `Duplication: ${s.duplication.clusters} clusters, ${s.duplication.instances} instances, ${s.duplication.duplicatedLines} of ${s.duplication.totalLines} lines (${pct(s.duplication.share)})`,
       `Dead code: ${s.deadCode.count} confident findings (${s.deadCode.unreferencedExports} unreferenced exports, ${s.deadCode.unimportedFiles} unimported files, ${s.deadCode.unusedPrivates} unused privates); not counted: ${s.deadCode.possibleDynamicUse} possible dynamic use, ${s.deadCode.testOnlyUse} used only by tests`,
+      ...antipatternLine(ap),
       `Smells (Type Safety, not scored): ${s.smells.count} (${s.smells.bySeverity.error} error, ${s.smells.bySeverity.warning} warning, ${s.smells.bySeverity.info} info)`,
       ...qualityScoreLine(db, sha),
       `TODOs: ${s.docsTodos.todos} TODO-style comments`,

@@ -20,10 +20,11 @@ describe('buildReportModel (SHARE-001)', () => {
   };
 
   describe('model shape', () => {
-    it('lists all ten sections in report order with their availability, and carries the selected ones', async () => {
+    it('lists all eleven sections in report order with their availability, and carries the selected ones', async () => {
       const m = await build();
+      // XLAP-030: Anti-patterns after Code quality.
       expect(REPORT_SECTION_KEYS).toEqual([
-        'summary', 'health', 'trend', 'hotspots', 'risks', 'quality', 'deps', 'secrets', 'architecture', 'narrative',
+        'summary', 'health', 'trend', 'hotspots', 'risks', 'quality', 'antipatterns', 'deps', 'secrets', 'architecture', 'narrative',
       ]);
       expect(m.available).toBe(true);
       expect(m.commitSha).toBe(CURRENT);

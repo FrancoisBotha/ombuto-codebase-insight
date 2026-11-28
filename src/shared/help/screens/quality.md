@@ -6,6 +6,14 @@ This screen collects code quality findings for the analysed commit. It covers du
 
 A stat strip sums up each area. Below it, five tabs list the findings: **Duplication**, **Dead Code**, **Type Safety**, **TODOs** and **Tests**. Each tab shows its number of findings in a pill.
 
+Above the tabs, **Anti-patterns · ordered by consequence** lists code with a concrete consequence: errors that vanish, work that runs out of order, wrong results, queries in a loop. Each rule is written once and runs on every language it supports. It stays silent when it can't be sure, for example when it can't resolve a call. Only production code is checked. The panel shows only findings at `warning` or `default` maturity that are not suppressed or dismissed. Only `default` findings count in the quality score. `audit` findings appear only while the developer setting in Settings is on, marked **Unverified**.
+
+Findings are grouped by theme, then rule, then file. The most consequential come first: code reached from production, then errors before warnings, then code changed since the last analysis. Each row gives the consequence, the evidence (what was matched, by kind and name), a reach chip, the **Fix:** and the location. The reach chip reads **Reached from** N entry points (or **Reached by import from** them) when production entry points lead to the file. Click it to list those entry points. **No production entry point reaches it** means no route, command or job leads there.
+
+When one rule has more findings than its noise budget allows, they collapse into one summary row that says how many it stands for. That row counts as one finding here, in Help, in Ask and in the shared report.
+
+**Not a problem** and **Intended** dismiss a finding with one click. The row collapses to a quiet line with **Undo**. Dismissals are stored by fingerprint in the app's own database, so they survive re-analysis and follow the finding when code moves. The app never writes to the analysed repository. You can restore a finding later from Repository Settings → **Dismissed findings**. An `insight-ignore: <rule-id>` comment you wrote on the line, or the line above, also hides it.
+
 ## How to read it
 
 - The stat strip shows **Duplicated lines** (as a share of the code, with the number of clone groups), **Dead code**, **Type safety** (split by error, warning and info), **TODO / FIXME / HACK**, **Test : source files** and **Untested files**. Duplicated lines counts the lines from the first to the last matched token of every verified instance, once per path, over the physical lines of eligible files: files in a supported language that parsed and are not generated, vendored or excluded. Test files are included on both sides. Before a reanalysis with the current detector it shows a dash and "reanalysis required"; an incomplete analysis is marked "incomplete".
@@ -26,6 +34,7 @@ A stat strip sums up each area. Below it, five tabs list the findings: **Duplica
 ## What to do next
 
 - Click any finding (a clone location, dead-code row, smell, TODO or untested file) to open the file in Files at those lines.
+- In **Anti-patterns**, start at the top: those findings are reached from production. Click the reach chip to see which entry points lead there, and the location to open the code. If a finding is wrong or deliberate, dismiss it as **Not a problem** or **Intended**. Rule health in Settings shows how often each rule's findings are dismissed.
 - On **Duplication**, click **Compare** to review the copies side by side, then decide whether to extract the shared code. **Open in Files** opens either side at its lines.
 - On **Dead Code**, check rows marked **Possible dynamic use** carefully before you delete anything.
 - On **Tests**, start with untested files at the top of the list. They change most often.
@@ -60,3 +69,5 @@ Evidence unavailable means the stored source or tokens of a copy are missing or 
 ### Why does a tab say no findings were found?
 
 Each tab has its own empty state, such as **No duplicated code found for this commit.** It means the analysis found nothing of that kind at this commit. On **Duplication** with a minimum similarity set, the empty state names the filter instead: lower the minimum similarity to see more groups.
+
+The Anti-patterns panel says what it checked, for example "Checked 1,240 functions against 5 rules. Nothing worth flagging." It counts the functions in production files of supported languages, and the rules shown for at least one of those languages. It is not proof that the code is fine: rules report nothing when they are unsure, and dismissed and unverified findings are left out.

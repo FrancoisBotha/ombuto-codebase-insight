@@ -291,6 +291,41 @@ function secrets(s) {
   return out;
 }
 
+/** XLAP-030 (FR-214): the findings the Code Quality panel shows (warning and default maturity, not dismissed). */
+function antipatterns(s) {
+  const total = s.total ?? 0;
+  const m = s.byMaturity ?? {};
+  if (total === 0) {
+    const c = s.checked ?? {};
+    return [`Checked ${plural(c.functions ?? 0, 'function')} against ${plural(c.rules ?? 0, 'rule')}. Nothing worth flagging.`];
+  }
+  const b = s.bySeverity ?? {};
+  const line = [
+    `${plural(total, 'finding')} in ${plural(s.pathCount ?? 0, 'file')}: ${num(b.error ?? 0)} error, ${num(b.warning ?? 0)} warning.`,
+    `${num(m.default ?? 0)} at default maturity (scored), ${num(m.warning ?? 0)} at warning maturity (shown, not scored).`,
+    `${num(s.reached ?? 0)} reached from production entry points.`,
+  ];
+  if ((s.noiseBudgetRules ?? 0) > 0) line.push(`${plural(s.noiseBudgetRules, 'rule')} over the noise budget, each counted as one finding.`);
+  if ((s.dismissed ?? 0) > 0) line.push(`${plural(s.dismissed, 'dismissed finding')} left out.`);
+  const out = [line.join(' ')];
+  if (s.byRule?.length) {
+    out.push(
+      table(
+        ['Rule', 'Consequence', 'Severity', 'Maturity', 'Findings'],
+        s.byRule.map((r) => [text(r.ruleId), text(r.message), text(r.severity), text(r.maturity), num(r.count)]),
+        ['', '', '', '', 'r'],
+      ),
+    );
+  }
+  const paths = s.paths ?? [];
+  if (paths.length) {
+    out.push('### Files');
+    if ((s.pathCount ?? 0) > paths.length) out.push(`Showing ${num(paths.length)} of ${plural(s.pathCount, 'file')}.`);
+    out.push(table(['Path', 'Findings'], paths.map((p) => [text(p.path), num(p.count)]), ['', 'r']));
+  }
+  return out;
+}
+
 function architecture(s, { architectureSvgName }) {
   const out = [`![Module graph](${linkTarget(architectureSvgName)})`];
   const line = [`Module graph of ${plural(s.shownModules ?? 0, 'module')}.`];
@@ -309,7 +344,7 @@ function narrative(s) {
   return out;
 }
 
-const RENDERERS = Object.freeze({ summary, health, trend, hotspots, risks, quality, deps, secrets, architecture, narrative });
+const RENDERERS = Object.freeze({ summary, health, trend, hotspots, risks, quality, antipatterns, deps, secrets, architecture, narrative });
 
 /** Whether a section is rendered: selected, available, and (architecture) an SVG exported alongside. */
 function renderable(key, s, opts) {
