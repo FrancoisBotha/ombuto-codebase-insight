@@ -1700,13 +1700,30 @@ export const fetchEntryPoints = () => flowCall('entryPoints');
  * FR-037: the module graph at HEAD (modules with stats and cycle ids, module
  * edges with in_cycle, cycles, unresolved-import share), or null without a
  * bridge or on error. An analysed repo without structure metrics returns
- * empty lists.
+ * empty lists. options.includeTestOnly (default false) adds the test-only
+ * edges, each with testOnly true (epic 48 FR-237).
  */
-export async function fetchModuleGraph() {
+export async function fetchModuleGraph(options) {
   const api = bridge()?.architecture;
   if (typeof api?.moduleGraph !== 'function') return null;
   try {
-    return (await api.moduleGraph()) ?? null;
+    const g = options?.includeTestOnly ? api.moduleGraph({ includeTestOnly: true }) : api.moduleGraph();
+    return (await g) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * One module's detail (architecture:module): stats, Imports / Imported By
+ * with testOnly and, for a test-only edge, the importPairs behind it (epic 48
+ * FR-237). Null without a bridge or on error.
+ */
+export async function fetchModuleDetail(modulePath) {
+  const api = bridge()?.architecture;
+  if (typeof api?.module !== 'function') return null;
+  try {
+    return (await api.module(modulePath)) ?? null;
   } catch {
     return null;
   }
