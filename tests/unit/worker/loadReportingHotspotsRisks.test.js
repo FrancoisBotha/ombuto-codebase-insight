@@ -162,9 +162,10 @@ describe('load_reporting: report_hotspot and report_risk (OVHS-002)', () => {
     it('ranks risks by severity, then score, then path', () => {
       runAll();
       expect(risks().map((r) => [r.rank, r.category, r.severity, r.target_ref])).toEqual([
-        [1, 'quality', 'high', 'src/app.js'],
-        [2, 'complexity', 'high', 'src/app.js'],
-        [3, 'quality', 'high', 'src/b.js'],
+        // Untested hotspots at rank 1 to 3 are critical (KRISK-003).
+        [1, 'quality', 'critical', 'src/app.js'],
+        [2, 'quality', 'critical', 'src/b.js'],
+        [3, 'complexity', 'high', 'src/app.js'],
         [4, 'ownership', 'medium', 'src/b.js'],
         [5, 'ownership', 'low', 'src/app.js'],
       ]);

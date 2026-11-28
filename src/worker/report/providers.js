@@ -536,10 +536,20 @@ export const OWNERSHIP_SILOED_SHARE = 0.9;
 /** Lines of code from which a single-owner file's risk is raised. */
 export const OWNERSHIP_LOC = Object.freeze({ high: 200, critical: 1000 });
 
-/** Severity of a bus-factor-1 file's ownership risk. */
-export function ownershipSeverity(topOwnerShare, loc) {
+/** Hotspot rank up to which a large siloed file's risk is critical (KRISK-003, FR-222); high below. */
+export const OWNERSHIP_CRITICAL_HOTSPOT_RANK = 50;
+
+/**
+ * Severity of a bus-factor-1 file's ownership risk. Critical needs a siloed
+ * share, OWNERSHIP_LOC.critical lines and a report_hotspot rank <=
+ * OWNERSHIP_CRITICAL_HOTSPOT_RANK (a file that changes); the same file is
+ * high otherwise (`hotspotRank` null / undefined: not a ranked hotspot).
+ */
+export function ownershipSeverity(topOwnerShare, loc, hotspotRank = null) {
   if (topOwnerShare >= OWNERSHIP_SILOED_SHARE) {
-    if (loc >= OWNERSHIP_LOC.critical) return 'critical';
+    if (loc >= OWNERSHIP_LOC.critical) {
+      return Number.isFinite(hotspotRank) && hotspotRank <= OWNERSHIP_CRITICAL_HOTSPOT_RANK ? 'critical' : 'high';
+    }
     if (loc >= OWNERSHIP_LOC.high) return 'high';
     return 'medium';
   }
@@ -554,9 +564,9 @@ export function ownershipSeverity(topOwnerShare, loc) {
  * files that can have a test (metric_file.has_test not NULL) and are not test
  * files, so docs, config, data fixtures and tests produce nothing. None when
  * single-owner risks are not counted for the repo (ctx.ownershipRisks ===
- * false, OVHS-006).
+ * false, OVHS-006). Severity uses the file's ctx.hotspots rank (KRISK-003).
  */
-function ownershipRisks({ db, files, ownershipRisks: counted }) {
+function ownershipRisks({ db, files, hotspots = [], ownershipRisks: counted }) {
   if (counted === false) return [];
   const candidates = files.filter(
     (f) =>
@@ -570,12 +580,13 @@ function ownershipRisks({ db, files, ownershipRisks: counted }) {
   );
   if (candidates.length === 0) return [];
   const nameOf = db.prepare('SELECT name FROM raw_author WHERE id = ?');
+  const rankOf = new Map(hotspots.map((h) => [h.path, h.rank]));
   return candidates.map((f) => {
     const owner = (f.topOwnerId === null ? null : nameOf.get(f.topOwnerId)?.name) || 'One author';
     const pct = Math.round(f.topOwnerShare * 100);
     return {
       category: 'ownership',
-      severity: ownershipSeverity(f.topOwnerShare, f.loc),
+      severity: ownershipSeverity(f.topOwnerShare, f.loc, rankOf.get(f.path) ?? null),
       score: f.loc * f.topOwnerShare,
       title: `Single owner for ${f.path}`,
       detail:
@@ -793,14 +804,14 @@ function duplicationRisks({ db, commitSha }) {
 /** Hotspot ranks considered for untested-hotspot risks (the top of report_hotspot). */
 export const UNTESTED_HOTSPOT_TOP = 10;
 
-/** Rank up to which an untested hotspot's risk is high (medium below). */
-export const UNTESTED_HOTSPOT_HIGH_RANK = 3;
+/** Rank up to which an untested hotspot's risk is critical (high below; KRISK-003, FR-222). */
+export const UNTESTED_HOTSPOT_CRITICAL_RANK = 3;
 
 /**
  * Untested-hotspot risks (category 'quality'): one per report_hotspot file in
  * the top UNTESTED_HOTSPOT_TOP ranks whose metric_file.has_test = 0 (no test
- * maps to it by name or import). High in the top UNTESTED_HOTSPOT_HIGH_RANK,
- * else medium. Score = hotspot score.
+ * maps to it by name or import). Critical in the top
+ * UNTESTED_HOTSPOT_CRITICAL_RANK, else high. Score = hotspot score.
  */
 function untestedHotspotRisks({ files, hotspots = [] }) {
   if (hotspots.length === 0) return [];
@@ -811,7 +822,7 @@ function untestedHotspotRisks({ files, hotspots = [] }) {
     if (hasTest.get(h.path) !== 0) continue;
     out.push({
       category: 'quality',
-      severity: h.rank <= UNTESTED_HOTSPOT_HIGH_RANK ? 'high' : 'medium',
+      severity: h.rank <= UNTESTED_HOTSPOT_CRITICAL_RANK ? 'critical' : 'high',
       score: h.score,
       title: `Untested hotspot: ${h.path}`,
       detail:

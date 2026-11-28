@@ -178,9 +178,10 @@ describe('reportQueries', () => {
       const r = getReportRisks(db, COMMIT_A);
       expect(r.commitSha).toBe(COMMIT_A);
       expect(r.risks.map((x) => [x.rank, x.category, x.severity, x.targetKind, x.targetRef])).toEqual([
-        [1, 'quality', 'high', 'file', 'src/app.js'],
-        [2, 'complexity', 'high', 'file', 'src/app.js'],
-        [3, 'quality', 'high', 'file', 'src/b.js'],
+        // Untested hotspots at rank 1 to 3 are critical (KRISK-003).
+        [1, 'quality', 'critical', 'file', 'src/app.js'],
+        [2, 'quality', 'critical', 'file', 'src/b.js'],
+        [3, 'complexity', 'high', 'file', 'src/app.js'],
         [4, 'ownership', 'medium', 'file', 'src/b.js'],
         // No ownership risk for README.md: not a source file (KRISK-001).
         [5, 'ownership', 'low', 'file', 'src/app.js'],

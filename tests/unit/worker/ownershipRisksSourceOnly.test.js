@@ -30,7 +30,9 @@ const file = (path, extra = {}) => ({
 
 describe('ownershipRisks · source files only (pure)', () => {
   const db = { prepare: () => ({ get: () => undefined }) };
-  const collect = (files) => ownership.collect({ db, commitSha: COMMIT_A, files, hotspots: [], ownershipRisks: true });
+  // Ranked hotspots, so a large siloed file can be critical (KRISK-003).
+  const hotspots = [{ path: 'src/a.js', rank: 1 }, { path: 'src/b.js', rank: 2 }];
+  const collect = (files) => ownership.collect({ db, commitSha: COMMIT_A, files, hotspots, ownershipRisks: true });
 
   it('raises no risk for a file whose has_test is NULL', () => {
     expect(collect([file('README.md', { hasTest: null })])).toEqual([]);
@@ -47,7 +49,7 @@ describe('ownershipRisks · source files only (pure)', () => {
     const risks = collect([file('src/a.js', { hasTest: 0 }), file('src/b.js', { hasTest: 1, loc: 300, topOwnerShare: 0.6 })]);
     expect(risks.map((r) => r.targetRef)).toEqual(['src/a.js', 'src/b.js']);
     expect(risks[0]).toMatchObject({ category: 'ownership', severity: 'critical', score: 1500 });
-    expect(risks[1]).toMatchObject({ severity: ownershipSeverity(0.6, 300), score: 300 * 0.6 });
+    expect(risks[1]).toMatchObject({ severity: ownershipSeverity(0.6, 300, 2), score: 300 * 0.6 });
   });
 });
 
