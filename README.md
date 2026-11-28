@@ -6,7 +6,9 @@
 
 ### Know where the risk lives, *before you touch the code.*
 
-**Comprehension debt is the new tech debt.** Ombuto Codebase Insight is a local-first desktop app that combines **state-of-the-art static code analysis** with your **git history**, then shows you where the risk, complexity and knowledge gaps are, and why.
+**Comprehension debt is the new tech debt.** Ombuto Codebase Insight is a local-first desktop app that marries **state-of-the-art static code analysis** and your **git history** with **LLM codebase-insight best practices**, then shows you where the risk, complexity and knowledge gaps are, and why.
+
+Bring the model you trust, from a **local-only embedded model** to **OpenRouter** or **frontier models**. Every AI request is **guardrailed**, and analysis always runs on your machine.
 
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-3e7d4f.svg)](LICENSE)
 [![Node.js 24 LTS](https://img.shields.io/badge/node-24%20LTS-3e7d4f.svg?logo=node.js&logoColor=white)](https://nodejs.org)
@@ -175,9 +177,11 @@ Symbols, imports, calls, complexity and smells come from tree-sitter grammars bu
 
 Git history, churn and ownership work for every language in the repo.
 
-### Bring your own model
+### Bring your own model, guardrailed
 
 Built-in local model · Ollama · OpenRouter · Anthropic · OpenAI · Gemini · Claude Code CLI · Codex CLI
+
+Whichever you choose, the same guardrails apply: an egress guard checks every request for secrets before it leaves your machine, a **Local only** switch keeps all AI on the machine, answers without validated line citations are flagged, and AI output is always labelled and kept apart from computed facts.
 
 ### Use it from your agent
 
