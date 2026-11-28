@@ -18,6 +18,10 @@
 // asked about and are failed too. A 404 only fails that package. A registry
 // still busy after `budgetMs` stops there; the rest are asked on a later run
 // (the stage's freshness cache keeps what was already answered).
+//
+// Packages are asked about in the order given, with up to
+// REGISTRY_CONCURRENCY requests in flight per registry (DEPCK-003, epic 47
+// FR-233), so the budget runs out on the packages listed last.
 import { createHttpClient } from '../httpClient.js';
 import * as npm from './npm.js';
 import * as pypi from './pypi.js';
@@ -54,46 +58,89 @@ const registryDown = (err) => err?.kind === 'network' || err?.kind === 'timeout'
 const defaultCreateHttp = (registry) =>
   createHttpClient(registry.minIntervalMs === undefined ? {} : { minIntervalMs: registry.minIntervalMs });
 
+/**
+ * Requests in flight per registry (DEPCK-003, epic 47 FR-233). Request starts
+ * are still spaced by the registry's HTTP helper (`minIntervalMs`), so the
+ * request rate rises at most this many times.
+ */
+export const REGISTRY_CONCURRENCY = 4;
+
+// Packages are taken in the order given (the stage hands them over direct
+// runtime first; see ../../registryLookups.js). The first request goes out
+// alone, so a registry that is down costs one request; once it answers, up to
+// REGISTRY_CONCURRENCY workers take the next package each. When the budget
+// ends or the registry goes down, no new request starts: those in flight
+// finish or time out, and every package not yet taken stays for a later run.
+// Results are collected per package and returned in the order given.
 async function lookupOneRegistry(registry, byPackage, { http, budgetMs, now }) {
-  const out = { packages: [], versions: [], failed: [], errors: [] };
+  const entries = [...byPackage];
+  const results = new Array(entries.length).fill(null);
+  const errors = [];
   const addError = (msg) => {
     const line = `${registry.name}: ${msg}`;
-    if (!out.errors.includes(line)) out.errors.push(line);
-  };
-  const failAll = (name, versions) => {
-    for (const version of versions) out.failed.push({ ecosystem: registry.id, package: name, version });
+    if (!errors.includes(line)) errors.push(line);
   };
 
   const start = now();
   let stopped = false;
+  let next = 0;
   let unlisted = 0;
-  for (const [name, versions] of byPackage) {
-    if (!stopped && now() - start >= budgetMs) {
-      stopped = true;
-      addError(`stopped after ${Math.round(budgetMs / 1000)} s (time budget); the rest are checked on a later run`);
-    }
-    if (stopped) {
-      failAll(name, versions);
-      continue;
-    }
+
+  async function lookupAt(i) {
+    const [name, versions] = entries[i];
+    const res = { packages: [], versions: [], failed: [] };
+    results[i] = res;
     try {
       const answer = await registry.lookup(http, name, versions);
-      out.packages.push({ ecosystem: registry.id, package: name, latestVersion: answer?.latestVersion ?? null });
+      res.packages.push({ ecosystem: registry.id, package: name, latestVersion: answer?.latestVersion ?? null });
       const got = new Map((Array.isArray(answer?.versions) ? answer.versions : []).map((v) => [v.version, v]));
       for (const version of versions) {
         const v = got.get(version);
-        if (v) out.versions.push({ ecosystem: registry.id, package: name, ...v, version });
+        if (v) res.versions.push({ ecosystem: registry.id, package: name, ...v, version });
         else {
-          out.failed.push({ ecosystem: registry.id, package: name, version });
+          res.failed.push({ ecosystem: registry.id, package: name, version });
           unlisted++;
         }
       }
     } catch (err) {
-      failAll(name, versions);
+      for (const version of versions) res.failed.push({ ecosystem: registry.id, package: name, version });
       addError(reason(err));
       if (registryDown(err)) stopped = true;
     }
   }
+
+  /** Index of the next package to ask about, or -1 once stopped or done. */
+  function take() {
+    if (stopped || next >= entries.length) return -1;
+    if (now() - start >= budgetMs) {
+      stopped = true;
+      addError(`stopped after ${Math.round(budgetMs / 1000)} s (time budget); the rest are checked on a later run`);
+      return -1;
+    }
+    return next++;
+  }
+
+  async function worker() {
+    for (let i = take(); i !== -1; i = take()) await lookupAt(i);
+  }
+
+  const first = take();
+  if (first !== -1) {
+    await lookupAt(first);
+    await Promise.all(Array.from({ length: REGISTRY_CONCURRENCY }, worker));
+  }
+
+  const out = { packages: [], versions: [], failed: [], errors };
+  entries.forEach(([name, versions], i) => {
+    const res = results[i];
+    if (!res) {
+      for (const version of versions) out.failed.push({ ecosystem: registry.id, package: name, version });
+      return;
+    }
+    out.packages.push(...res.packages);
+    out.versions.push(...res.versions);
+    out.failed.push(...res.failed);
+  });
   if (unlisted > 0) addError(`${plural(unlisted, 'version')} not listed`);
   return out;
 }

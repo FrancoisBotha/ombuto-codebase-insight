@@ -14,7 +14,9 @@
 //    package's raw_package row were both fetched within
 //    REGISTRY_FRESHNESS_SECONDS (24 hours). Fresh versions are not sent.
 // 4. The stale triples go to `lookupRegistries` (only ecosystem, package and
-//    version; NFR-013). In the app this is the worker-thread registry client
+//    version; NFR-013), ordered direct runtime, direct dev, transitive
+//    runtime, transitive dev, then by name (DEPCK-003, epic 47 FR-233), so
+//    the registry time budget falls on the packages that matter least. In the app this is the worker-thread registry client
 //    (lookups/syncBridge.js); tests pass a stub.
 // 5. Answers are stored: the latest version in raw_package, and licence,
 //    deprecation flag/message and publish date in raw_package_version, all
@@ -38,6 +40,26 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const errorMessage = (err) => (err instanceof Error ? err.message || String(err) : String(err));
 const asArray = (v) => (Array.isArray(v) ? v : []);
 const textOrNull = (v) => (typeof v === 'string' && v !== '' ? v : null);
+const compareText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
+/**
+ * Lookup priority per (ecosystem, package, version) (DEPCK-003, epic 47
+ * FR-233): 0 direct runtime, 1 direct dev, 2 transitive runtime, 3 transitive
+ * dev. A version locked in several places takes its best rank.
+ */
+function lookupRanks(db, blobShas) {
+  const rows = db
+    .prepare(
+      `SELECT l.ecosystem AS ecosystem, e.package AS package, e.version AS version,
+              MIN((CASE WHEN e.is_direct = 1 THEN 0 ELSE 2 END) + (CASE WHEN e.is_dev = 1 THEN 1 ELSE 0 END)) AS rank
+         FROM raw_lockfile l
+         JOIN raw_lockfile_entry e ON e.blob_sha = l.blob_sha
+        WHERE l.blob_sha IN (SELECT value FROM json_each(?))
+        GROUP BY l.ecosystem, e.package, e.version`,
+    )
+    .all(JSON.stringify([...blobShas]));
+  return new Map(rows.map((r) => [keyOf(r), r.rank]));
+}
 
 /**
  * @param {{db: import('better-sqlite3').Database, onlineLookups?: boolean,
@@ -64,11 +86,20 @@ export function runRegistryLookups(ctx, { blobShas, lookupRegistries = null, now
   const cutoff = t - freshnessSeconds;
   const packageFetched = db.prepare('SELECT fetched_at FROM raw_package WHERE ecosystem = ? AND package = ?');
   const versionFetched = db.prepare('SELECT fetched_at FROM raw_package_version WHERE ecosystem = ? AND package = ? AND version = ?');
-  const stale = packages.filter(
-    (p) =>
-      !(packageFetched.get(p.ecosystem, p.package)?.fetched_at >= cutoff) ||
-      !(versionFetched.get(p.ecosystem, p.package, p.version)?.fetched_at >= cutoff),
-  );
+  const rank = lookupRanks(db, blobShas);
+  const stale = packages
+    .filter(
+      (p) =>
+        !(packageFetched.get(p.ecosystem, p.package)?.fetched_at >= cutoff) ||
+        !(versionFetched.get(p.ecosystem, p.package, p.version)?.fetched_at >= cutoff),
+    )
+    .sort(
+      (a, b) =>
+        (rank.get(keyOf(a)) ?? 3) - (rank.get(keyOf(b)) ?? 3) ||
+        compareText(a.package, b.package) ||
+        compareText(a.ecosystem, b.ecosystem) ||
+        compareText(a.version, b.version),
+    );
   if (stale.length === 0) {
     progress({ message: `Registries: all ${plural(total, 'package')} fresh (checked in the last ${Math.round(freshnessSeconds / 3600)} h)` });
     return none(0);

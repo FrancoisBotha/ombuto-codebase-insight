@@ -252,7 +252,8 @@ describe('deps_secrets stage: Gemfile.lock gems with online lookups', () => {
     const result = run(stage, true);
     expect(result.status).toBe('done');
     expect(asked.advisories).toEqual([GEMS]);
-    expect(asked.registries).toEqual([GEMS]);
+    // DEPCK-003: registry lookups go direct gems first; racc is transitive.
+    expect(asked.registries).toEqual([[...GEMS.filter((g) => g.package !== 'racc'), GEMS.find((g) => g.package === 'racc')]]);
 
     const rows = Object.fromEntries(getDependencies(db, COMMIT_A).rows.map((r) => [r.package, r]));
     expect(Object.keys(rows).sort()).toEqual(['nokogiri', 'racc', 'rake', 'rest-client']);
