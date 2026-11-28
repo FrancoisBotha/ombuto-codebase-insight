@@ -151,8 +151,22 @@ const SUBSCORE_LINKS = Object.freeze({
   secrets: Object.freeze({ id: 'deps', extra: Object.freeze({ depTab: 'secrets' }) }),
 });
 
+const DEPENDENCIES_KEY = 'dependencies';
+
 /**
- * Sub-score bars: { key, label, metric, value, analysed, v, w, fg, link }
+ * DEPCK-005 (epic 47 FR-232): the dependency sub-score tooltip's note when
+ * some packages were not checked against the registry (the sub-score detail's
+ * registry_not_checked, DEPCK-002); '' when none were.
+ */
+function registryNote(detail) {
+  const n = Number(detail?.registry_not_checked ?? 0);
+  if (!(n > 0)) return '';
+  const direct = Number(detail?.registry_not_checked_direct) || 0;
+  return `${num(n)} ${n === 1 ? 'package' : 'packages'} not checked against the registry${direct > 0 ? ` (${num(direct)} direct)` : ''}: their outdated, licence and deprecation credit is not counted`;
+}
+
+/**
+ * Sub-score bars: { key, label, metric, value, analysed, v, w, fg, link, note }
  * (`metric` the glossary id subscore_<key>, HELP-004); not-analysed rows
  * say so (a dependency sub-score with every package not_checked is not
  * written, so it shows Not analysed, never 100; likewise the secret
@@ -181,6 +195,8 @@ export function subscoreRows(subscores, { ownershipOff = false } = {}) {
     const link = SUBSCORE_LINKS[s.key];
     const parts = analysed && s.key === 'quality' ? qualityPartRows(s.detail) : [];
     return {
+      // DEPCK-005: the tooltip note (MetricTip `note`), '' when there is none.
+      note: s.key === DEPENDENCIES_KEY ? registryNote(s.detail) : '',
       key: s.key,
       label: s.label ?? s.key,
       metric: `subscore_${s.key}`,
