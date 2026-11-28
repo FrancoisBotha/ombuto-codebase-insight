@@ -1,16 +1,12 @@
 {
-  "commit": "ec36f77fe2801fcc0f43a3636b09da16f32d2f91",
+  "commit": "6b6fce04122e7697369b45edd388e86c59eb24a2",
   "working_tree_dirty": true,
   "uncommitted_changes": [
-    " M docs/Epics/epic_41_CROSS_LANGUAGE_ANTI_PATTERNS.md",
-    " M src/worker/transform/antipatternFindings.js",
-    " M tests/unit/renderer/qualityModel.test.js",
-    " M tests/unit/worker/aiEnrichment.test.js",
-    " M tests/unit/worker/loadReportingQuality.test.js",
-    "?? scripts/antipatterns/labels/runs/closeout.json",
-    "?? tests/unit/antipatterns/closeout.test.js"
+    "M README.md",
+    " M src/shared/help/screens/welcome.md",
+    "?? tests/unit/launcher/closeout.test.js"
   ],
-  "generated_at": "2026-11-28T04:07:11Z",
+  "generated_at": "2026-11-28T12:09:59Z",
   "scanned_scope": [
     "src/main",
     "src/preload",
@@ -19,6 +15,7 @@
     "src/shared",
     "src/inference",
     "src/mcp",
+    "bin",
     "resources/grammars",
     "docs/Data Model/Schema.ddl (insight-db schema only)",
     "tests (coverage mapping only)",
@@ -67,6 +64,7 @@
         "src/main/diagrams/"
       ],
       "main-app": [
+        "bin/",
         "src/main/"
       ],
       "preload": [
@@ -121,7 +119,8 @@
         ".nvmrc",
         ".gitattributes",
         ".gitignore",
-        "egrs-009-benchmark.json"
+        "egrs-009-benchmark.json",
+        ".github/"
       ]
     }
   },
@@ -131,24 +130,24 @@
       "file_count": 22
     },
     "inference-host": {
-      "fingerprint": "123fef66082a5f4b4bc286a21e4392f9ee6c2c131d375a023f17c7e6553a565a",
-      "file_count": 2
+      "fingerprint": "b01fd89f487fba217518a773612a58a2e24f6816240877c8e733064a9f69ca11",
+      "file_count": 3
     },
     "insight-db": {
-      "fingerprint": "e297b09f280be089e6033a76cd140c8abef6072fc2d8af24d852c9cee6164734",
+      "fingerprint": "c31e68dcf18b18dcc3b1cebcbc9d2d5da804b9f760e250ed2c1b7d56743c7e1d",
       "file_count": 2
     },
     "main-ai": {
-      "fingerprint": "29a8aa76b435cfe753d4e6f3a163a12a3a527a4ac939b240532f7a82eb244524",
-      "file_count": 110
+      "fingerprint": "6c2cbf5b2f32ad66f50568d832891a32b2379a8169b2ca01607ad8bbe4f4f493",
+      "file_count": 112
     },
     "main-ai-guard": {
-      "fingerprint": "c7b6c78d995861a0ef0de1d5c60bf54ed7f0184957fdce12678c84b290bec915",
+      "fingerprint": "9de2ad4d42723d3f8987770c2f8f9d304a862a28394d4f366fe81493191026cb",
       "file_count": 20
     },
     "main-app": {
-      "fingerprint": "e93a261bd79035167d2c35f4b9ee890f9797f83e3cd13933a9084c2cd3f55830",
-      "file_count": 9
+      "fingerprint": "9158ac9c4046ae7462e1277b1b020fca93bc9e4e4867e4276848b5d61decee0f",
+      "file_count": 12
     },
     "main-diagrams": {
       "fingerprint": "d19f69d5401bc6efc27bcc91a1fc96bb3ac2468bc7e29d3ed33df1c744d0ad05",
@@ -179,35 +178,35 @@
       "file_count": 3
     },
     "preload": {
-      "fingerprint": "5db72cfadeece45348c9469ddd19d39f76fa024d0a18eb1c8020594526767b3d",
+      "fingerprint": "57ad797641a48f743ecfa5eec6cb62e2b86a2e207eeda5ed91474888d7e3b7fa",
       "file_count": 1
     },
     "renderer": {
-      "fingerprint": "fa78bf67441a55e33ba0448ce2724930f915c0832bb7626e0a3364b0764930e9",
-      "file_count": 192
+      "fingerprint": "ff42fb27e6cf6230b00921d717c5c407c43150e2cb486d182f137abc87ef27a4",
+      "file_count": 194
     },
     "resources-other": {
       "fingerprint": "8c4df1327179502e81dc2b62a81a87434029059c41bccb9422215067e280132d",
       "file_count": 3
     },
     "root-config": {
-      "fingerprint": "5461d8b04c75da1d63ed991b1cff80ed6bafcae3c3f831073ddf925c43396131",
-      "file_count": 8
+      "fingerprint": "259bf320f8cac07491726d814edfdae01d68f9c33b9763055854af2b569049d7",
+      "file_count": 9
     },
     "scripts": {
-      "fingerprint": "5bff96e4cd652bf8ae6c6b1315b6fe25717fdc925e8ee6b669a798f2da8b0957",
-      "file_count": 59
+      "fingerprint": "06b9be7bb8f5dc5b58d17c7b8c777e150888d0546ca1998100dc1bb79c8f116b",
+      "file_count": 62
     },
     "shared-lib": {
-      "fingerprint": "ee2ceafd65283f73e7ca8c3b096e89ae5dc6638b23ef38cb9c71ddaf61c790a2",
-      "file_count": 121
+      "fingerprint": "8e2c8251a7f181b1f1edfb7fbacc61cb5ae22ed76fcb165f9c3f99de03dbc6d6",
+      "file_count": 123
     },
     "tests": {
-      "fingerprint": "26435dd9f0e3d2aa830941461ef28779bb363cdfc88a4e59b4b19840783b2a5e",
-      "file_count": 1357
+      "fingerprint": "f604999475fd24c47aefb9b5338d90e72d9b86a1c054d97a51ff46e2ee0d64fd",
+      "file_count": 1382
     },
     "worker-deps-secrets": {
-      "fingerprint": "3b55e9d950628206ed9fae2d65ad411e174f30da27c4f70c0a035609ba46d9e8",
+      "fingerprint": "e280de7a8928994ded091a37b628efcbccf95fc9b2e4ae1509c051b5cb05900a",
       "file_count": 36
     },
     "worker-parse": {
@@ -215,11 +214,11 @@
       "file_count": 78
     },
     "worker-pipeline": {
-      "fingerprint": "081ddd7a188ba156da6941a04b9e3ae5b2978ea4a6815754c28dc49fad77cb70",
+      "fingerprint": "9a03a1e1b72e8063cc61e71439cf401cc48b7803ea545669e2af3314b7bbe234",
       "file_count": 23
     },
     "worker-transform": {
-      "fingerprint": "fc5e964ad260937349205e832d0667261423c11db3aaadeadc013189e35fccf6",
+      "fingerprint": "0f15b51e1ce41900328448ed8e4fbd43c6661cd39b468c07eebf847b5dd90f33",
       "file_count": 43
     }
   }

@@ -11,7 +11,8 @@
 Bring the model you trust, from a **local-only embedded model** to **OpenRouter** or **frontier models**. Every AI request is **guardrailed**, and static analysis always runs on your machine.
 
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-3e7d4f.svg)](LICENSE)
-[![Node.js 24 LTS](https://img.shields.io/badge/node-24%20LTS-3e7d4f.svg?logo=node.js&logoColor=white)](https://nodejs.org)
+[![npm](https://img.shields.io/npm/v/ombuto-codebase-insight.svg?color=3e7d4f&logo=npm)](https://www.npmjs.com/package/ombuto-codebase-insight)
+[![Node.js 20+](https://img.shields.io/badge/node-%3E%3D20-3e7d4f.svg?logo=node.js&logoColor=white)](https://nodejs.org)
 [![Electron](https://img.shields.io/badge/electron-desktop-1c1b17.svg?logo=electron&logoColor=white)](https://www.electronjs.org)
 [![Local-first](https://img.shields.io/badge/static%20analysis-100%25%20local-3e7d4f.svg)](#-privacy)
 [![Status: early access](https://img.shields.io/badge/status-early%20access-d4a56d.svg)](#-get-started)
@@ -143,22 +144,7 @@ Static analysis says what the code is; LLMs help explain what it does. **Code Ma
 
 ## 🚀 Get started
 
-> **Early access.** Ombuto Codebase Insight runs from source today. A one-line `npx ombuto-codebase-insight` install is on the way.
-
-**You need:** [Node.js 24 LTS](https://nodejs.org) and git.
-
-```bash
-git clone https://github.com/FrancoisBotha/ombuto-codebase-insight
-cd ombuto-codebase-insight
-npm install
-npm start
-```
-
-Then click **Open Folder**, pick any local git repository, and watch the analysis pipeline run. You can explore partial results before it finishes. Results are cached in a local database, so reopening is instant and later analyses only process what changed.
-
-<details>
-<summary><b>Coming soon: <code>npx ombuto-codebase-insight</code></b></summary>
-<br>
+**You need:** [Node.js 20 or newer](https://nodejs.org) (with npm) and git.
 
 ```bash
 npx ombuto-codebase-insight            # run the latest version
@@ -166,7 +152,9 @@ npm i -g ombuto-codebase-insight       # or install it once
 ombuto-codebase-insight ~/code/my-repo # and open a repo directly
 ```
 
-</details>
+Pass a repository path to open it and start its analysis straight away (`npx ombuto-codebase-insight ~/code/my-repo` works too), or click **Open Folder** and pick any local git repository. You can explore partial results before the analysis pipeline finishes. Results are cached in a local database, so reopening is instant and later analyses only process what changed. `npx ombuto-codebase-insight@latest` picks up a new version.
+
+The first run downloads the app and Electron (about 100 MB). The built-in local model needs the local AI runtime, which the app installs only when you click **Install local AI runtime**.
 
 ## 🔒 Privacy
 
@@ -202,6 +190,15 @@ npx ombuto-codebase-insight mcp --repo /path/to/repo
 <br clear="right">
 
 ## 🛠️ Development
+
+To run from source you need [Node.js 24 LTS](https://nodejs.org) (`.nvmrc`) and git:
+
+```bash
+git clone https://github.com/FrancoisBotha/ombuto-codebase-insight
+cd ombuto-codebase-insight
+npm install
+npm start              # build the renderer and start the app (npm start -- <path> opens a repo)
+```
 
 ```bash
 npm run electron:dev   # Vite dev server + Electron with hot reload

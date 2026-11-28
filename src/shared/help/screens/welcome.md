@@ -36,6 +36,7 @@ The first nine screens have number shortcuts. See **Settings** → **Keyboard** 
 
 - Click **Open Folder…**, or drop a folder on the drop zone, to open a new repository.
 - Click a row in **Recent Repositories** to reopen it.
+- From a terminal, `npx ombuto-codebase-insight <path>` opens the repository at that path (or `npm start -- <path>` when you run the app from source). If the app is already open, the path opens in the running window.
 - If the repository already has a finished analysis for its current commit, the app goes straight to **Overview**. Otherwise it starts an analysis and shows **Analysis Pipeline**.
 - Use **Forget repository** to drop a repository you no longer need from the list.
 
