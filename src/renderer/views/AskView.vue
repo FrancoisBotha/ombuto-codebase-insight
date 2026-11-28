@@ -12,6 +12,10 @@
 // Epic 36 (TOOLS-008, FR-202, FR-203, §6): the "Investigate with tools" switch
 // beside the provider badge (off by default, remembered per repo, disabled
 // with the provider's reason), and each investigate answer's Steps list.
+// Epic 44 (NPX-006): with the embedded provider active and the local AI
+// runtime (node-llama-cpp) missing, the "Install local AI runtime" panel
+// sits above the first-run panel; a successful install refreshes the
+// provider, so the model download step follows.
 import { computed, ref, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
@@ -22,6 +26,7 @@ import OmButton from '../components/ds/OmButton.vue';
 import CodeView from '../components/CodeView.vue';
 import AskAnswerBlock from '../components/AskAnswerBlock.vue';
 import OriginNote from '../components/OriginNote.vue';
+import LocalRuntimeInstall from '../components/settings/LocalRuntimeInstall.vue';
 import {
   ASK_STARTERS, stepLabel, citationChip, groundingFooter, followUps, downloadLabel, defaultModel, findModel,
   shortModelName, SMALL_MODEL_ID, guardBlockCopy, modeOptions, modeLabel, answerSource, snippetRow,
@@ -64,6 +69,9 @@ const subline = computed(() => {
 });
 
 const isOllama = computed(() => ask.settings?.activeProvider === 'ollama');
+// NPX-006: only the built-in model needs the local AI runtime.
+const isEmbedded = computed(() => ask.settings?.activeProvider === 'embedded');
+const onRuntimeInstalled = () => Promise.all([ask.refreshProvider(), ask.refreshRetrievalModes()]);
 const endpoint = computed(() => (ask.settings?.ollama?.endpoint || 'http://127.0.0.1:11434').replace(/^https?:\/\//, ''));
 const defaultDl = computed(() => downloadLabel(defaultModel(ask.models)));
 const small = computed(() => findModel(ask.models, SMALL_MODEL_ID));
@@ -192,6 +200,7 @@ watch(
         </div>
       </div>
       <div ref="chat" style="flex:1;min-height:0;overflow:auto;padding:20px;display:flex;flex-direction:column;gap:18px">
+        <LocalRuntimeInstall v-if="isEmbedded" data-test="ask-runtime" style="max-width:560px;align-self:center;width:100%;box-sizing:border-box" @installed="onRuntimeInstalled" />
         <div v-if="showFirstRun" data-test="ask-first-run" style="display:flex;flex-direction:column;gap:10px;padding:12px 14px;border:1px dashed var(--ai-line);background:var(--ai-bg);border-radius:6px;max-width:560px;align-self:center;width:100%">
           <div style="display:flex;gap:8px;align-items:flex-start">
             <span class="mdi mdi-download-outline" style="color:var(--ai);font-size:1rem"></span>

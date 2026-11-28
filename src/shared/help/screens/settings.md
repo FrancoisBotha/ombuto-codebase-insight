@@ -83,6 +83,7 @@ The header shows the totals, for example "6 databases · 1.8 GB · embedding mod
 - Under **Defaults for new repositories**, choose the values a newly opened repository starts with, for example turn **Online dependency lookups** or **Scan for secrets** off so a new repository's first analysis already runs without them.
 - To change the open repository's own Analysis options, use **Repository Settings** instead.
 - For **Semantic search**, **Download** the **Embedding model**. The model is shared by all repositories.
+- If **Local · Embedded** or **Semantic search** shows "Local AI runtime not installed", click **Install local AI runtime** first, then download the model. The built-in model and on-device embeddings run on node-llama-cpp, the local AI runtime, which an app installed with npx doesn't include. It is downloaded once with your npm; the size for your platform is shown (largest on Windows and Linux x64), and you can **Cancel**. If it fails, the message says why (npm not found, no network, or the install failed) and what to do next. Ollama doesn't need it, and neither do the cloud providers (OpenRouter, Direct API) or Local CLI. A build from source already includes it.
 - To let Claude Code, Codex or Cursor query this repository, open the **MCP** tab and follow **Set it up**: turn on **Allow AI tools to query this app's data**, pick the agent under **Connect an external agent**, then **Copy** the command into a terminal (or the config into the named file) and restart the agent. Click **Refresh** under **Recent tool calls** to see its calls.
 - Under **Appearance**, pick "Light" or "Dark" for **Theme**.
 - To free disk space, open the **Databases** tab and use a row's ⋮ menu. The dialog names the repository, its path and the space freed.
@@ -111,7 +112,7 @@ This switch is on the **Local CLI** tab. When it is on, the CLI reads files in t
 
 ### Why can't I pick Semantic or Hybrid?
 
-Those modes need the embedding model downloaded and the repository embedded. Embedding happens at the next analysis after you turn on **Semantic search**. The reason is shown under **Default retrieval mode**.
+Those modes need the embedding model downloaded (and, in an npx install, the local AI runtime) and the repository embedded. Embedding happens at the next analysis after you turn on **Semantic search**. The reason is shown under **Default retrieval mode**.
 
 ### What happens when I delete a repository's data?
 

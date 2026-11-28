@@ -9,6 +9,9 @@
 // (fetchModels → embeddingModels, downloadModel, cancelModelDownload,
 // onModelDownloadEvent) and its size, progress and download-error helpers
 // (lib/localAiModel.js via lib/semanticSearchModel.js).
+// NPX-006: on-device embeddings need the local AI runtime (node-llama-cpp);
+// when it is missing the "Install local AI runtime" panel sits above the
+// model, and a successful install refreshes the retrieval modes.
 import { computed, onBeforeUnmount, ref } from 'vue';
 import {
   fetchModels, downloadModel, cancelModelDownload, onModelDownloadEvent, fetchRetrievalModes,
@@ -16,6 +19,7 @@ import {
 import { downloadErrorText } from '../../lib/localAiModel.js';
 import { embeddingModelView } from '../../lib/semanticSearchModel.js';
 import OmButton from '../ds/OmButton.vue';
+import LocalRuntimeInstall from './LocalRuntimeInstall.vue';
 
 const model = ref(null);
 const modelsLoaded = ref(false);
@@ -74,11 +78,15 @@ async function cancel() {
   await refreshModel();
 }
 
+/** NPX-006: the local AI runtime was installed; the model download step follows. */
+const onRuntimeInstalled = () => refreshModes().then(refreshModel);
+
 const row = computed(() => embeddingModelView(model.value, progress.value, error.value));
 </script>
 
 <template>
   <div data-embedding-model-section style="padding:12px 14px;display:flex;flex-direction:column;gap:6px">
+    <LocalRuntimeInstall @installed="onRuntimeInstalled" />
     <div v-if="modelsLoaded && !row" data-embedding-unavailable style="padding:10px;font-size:.74rem;color:var(--om-text-muted);border:1px dashed var(--om-border);border-radius:6px">No embedding model is available right now.</div>
     <div v-if="row" data-embedding-model :data-model-state="row.state" style="display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:6px;background:var(--om-card-raised);border:1px solid var(--om-border)">
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">

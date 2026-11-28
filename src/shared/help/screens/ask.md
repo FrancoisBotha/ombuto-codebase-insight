@@ -36,12 +36,15 @@ The **Investigate with tools** switch sits beside the provider pill. It is off b
 - Use **Ask again with…** to re-run a question with another retrieval mode. The two answers appear side by side.
 - When you come from **Ask** on Hotspots or **Ask About File** on Files, or press ⌘J there, the box is pre-filled and scoped to that file. Click the × on the file chip to ask about the whole repository instead.
 - If an answer shows **What was sent**, click it to see that request in Settings.
+- If Ask shows "Local AI runtime not installed", click **Install local AI runtime**, then download the model.
 
 ## Common questions
 
 ### Why does it say "No model downloaded yet."?
 
 The built-in local model is not on your machine yet. Click the download button to fetch it once, or click **LLM Settings** to choose another provider. Only the model download uses the network.
+
+If it says "Local AI runtime not installed" instead, the built-in model also needs the local AI runtime (node-llama-cpp), which an app installed with npx doesn't include. Click **Install local AI runtime** to download it once with your npm (the size is shown), then download the model. Ollama doesn't need it, and neither do cloud providers such as OpenRouter or Direct API: click **LLM Settings** to switch.
 
 ### What if the model fails to load or runs out of memory?
 

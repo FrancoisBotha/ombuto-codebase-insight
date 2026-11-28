@@ -175,6 +175,21 @@ export const selectModel = (modelId) => aiCall('models', 'select', [modelId], fa
 /** FR-061: subscribe to download events for this window; returns an unsubscribe function. */
 export const onModelDownloadEvent = (callback) => bridge()?.models?.onDownloadEvent?.(callback) ?? (() => {});
 
+// The local AI runtime, node-llama-cpp (epic 44 NPX-005, NPX-006): installed on
+// demand in npx installs; source builds have it bundled.
+
+/** { status: 'bundled'|'installed'|'missing', version, pinnedVersion, installing }, or null. */
+export const fetchLocalRuntimeStatus = () => aiCall('localRuntime', 'status', [], null);
+
+/** Starts (or joins) the install: { ok: true, started, runtime? }; npm's lines follow on onLocalRuntimeInstallEvent. */
+export const installLocalRuntime = () => aiCall('localRuntime', 'install', [], failure);
+
+/** Cancels a running install: true when one was running. */
+export const cancelLocalRuntimeInstall = () => aiCall('localRuntime', 'cancel', [], false);
+
+/** Subscribe to install events ({ type: 'line'|'done'|'cancelled'|'error', … }); returns an unsubscribe function. */
+export const onLocalRuntimeInstallEvent = (callback) => bridge()?.localRuntime?.onInstallEvent?.(callback) ?? (() => {});
+
 /** FR-067 / FR-098 / FR-099: { activeProvider, badge, ollama: { endpoint, model }, cpuOnly }, or null. */
 export const fetchProviderSettings = () => aiCall('providers', 'settings', [], null);
 

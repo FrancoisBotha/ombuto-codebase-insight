@@ -4,6 +4,9 @@
 // recommendation, and downloads (progress / Cancel), selects and deletes them
 // through the models data seam. Shows the runtime backend in use and the
 // "Use CPU only" switch. Real data: no Prototype banner.
+// NPX-006: when the local AI runtime (node-llama-cpp) is missing, the
+// "Install local AI runtime" panel sits above the models; a successful
+// install refreshes the runtime status and the models.
 import { computed, onBeforeUnmount, reactive, ref } from 'vue';
 import {
   fetchModels, downloadModel, cancelModelDownload, deleteModel, selectModel, onModelDownloadEvent,
@@ -12,6 +15,7 @@ import {
 import { formatModelSize, recommendationLabel, backendLabel, downloadErrorText, progressPercent } from '../../lib/localAiModel.js';
 import OmButton from '../ds/OmButton.vue';
 import OmBadge from '../ds/OmBadge.vue';
+import LocalRuntimeInstall from './LocalRuntimeInstall.vue';
 
 const props = defineProps({
   /** Embedded is the active provider. */
@@ -41,7 +45,13 @@ async function refresh() {
 }
 
 refresh();
-fetchRuntimeStatus().then((status) => { runtime.value = status; });
+const refreshRuntime = () => fetchRuntimeStatus().then((status) => { runtime.value = status; });
+refreshRuntime();
+
+/** NPX-006: the local AI runtime was installed; the model download step follows. */
+async function onRuntimeInstalled() {
+  await Promise.all([refresh(), refreshRuntime()]);
+}
 fetchProviderSettings().then((settings) => {
   if (settings) cpuOnly.value = settings.cpuOnly === true;
 });
@@ -168,6 +178,7 @@ const label = 'font-size:.66rem;font-weight:600;text-transform:uppercase;letter-
     </div>
 
     <div style="padding:12px 14px;display:flex;flex-direction:column;gap:8px">
+      <LocalRuntimeInstall @installed="onRuntimeInstalled" />
       <span :style="label">Models</span>
       <div v-if="loaded && !list" data-models-unavailable style="padding:14px;text-align:center;font-size:.76rem;color:var(--om-text-muted);border:1px dashed var(--om-border);border-radius:6px">The model list isn't available right now.</div>
       <div v-for="r in rows" :key="r.id" :data-model-row="r.id" :data-model-state="r.raw.state" style="display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:6px;background:var(--om-card-raised);border:1px solid var(--om-border)">
