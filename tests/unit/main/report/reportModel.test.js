@@ -303,7 +303,7 @@ describe('buildReportModel (SHARE-001)', () => {
       expect(owners.find((r) => r.targetRef === 'src/util.js').detail).toMatch(/^Contributor B wrote/);
       const trendOwner = m.sections.trend.newRisks.find((r) => r.category === 'ownership' && r.targetRef === 'src/util.js');
       expect(trendOwner.detail).toMatch(/^Contributor B wrote/);
-      expect(m.contributors).toEqual({ hidden: true, count: 2 });
+      expect(m.contributors).toEqual({ hidden: true, count: 2, automation: 0 });
     });
 
     it('keeps real names when includeNames is true', async () => {
@@ -311,7 +311,7 @@ describe('buildReportModel (SHARE-001)', () => {
       const hot = m.sections.hotspots.hotspots;
       expect(hot.find((h) => h.path === 'src/app.js').topOwner).toBe(ALICE);
       expect(m.sections.risks.risks.find((r) => r.targetRef === 'src/util.js' && r.category === 'ownership').detail).toMatch(/^Bob Jones wrote/);
-      expect(m.contributors).toEqual({ hidden: false, count: 2 });
+      expect(m.contributors).toEqual({ hidden: false, count: 2, automation: 0 });
       expect(m.options.includeNames).toBe(true);
     });
   });

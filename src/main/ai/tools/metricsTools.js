@@ -21,6 +21,10 @@
 // score's counting rule (each anti-pattern rule once per file, at its highest
 // severity; smells are no longer scored).
 //
+// Identities (AUTHID-008, epic 46 FR-229): get_overview and get_file_insights
+// return what the queries return (identity-named owners, author kinds,
+// machine share); their descriptions say so.
+//
 // Secret findings are only ever the masked previews the Dependencies >
 // Secrets screen shows (secretQueries reads metric_secret_finding, never
 // file contents).
@@ -89,6 +93,10 @@ export const METRICS_TOOLS = Object.freeze([
     name: 'get_overview',
     description:
       'Health score, sub-scores, summary counts, top risks and top hotspots, as the Overview screen shows them. ' +
+      'Authors are identities (author records merged by mailmap, email, GitHub noreply or user alias): summary.contributors ' +
+      'counts human identities only, summary.automation counts bot and agent identities (summary.bots, summary.agents), and ' +
+      'summary.machineShare is the share of blamed source-file lines last written by a bot or agent (null without blame). ' +
+      "Each top hotspot names its top owner identity (always human) and has its machineShare. " +
       "The quality sub-score's antipatterns part counts each anti-pattern rule once per file and rule, at its highest severity, " +
       'over default, high-confidence findings that are not suppressed or dismissed (detail.antipatterns: file-rule pairs by severity; ' +
       'null when no rule is at default for the repo\'s languages, and the part is left out). Smells are not scored: ' +
@@ -123,7 +131,13 @@ export const METRICS_TOOLS = Object.freeze([
 
   def({
     name: 'get_file_insights',
-    description: "One file's metrics and functions, hotspot row, churn, owners, tests, flow reach with chokepoint marks and masked secret lines.",
+    description:
+      "One file's metrics and functions, hotspot row, churn, owners, tests, flow reach with chokepoint marks and masked secret lines. " +
+      'Owners (ownership.owners) are identities, each with its kind (human, bot or agent), lines owned, share and member ' +
+      'author records (name, email); bots and agents are listed but are never the top owner, and authorCount and busFactor ' +
+      'count human identities. ownership.machineLines / assistedLines / blamedLines / machineShare and hotspot.machineShare give ' +
+      'the lines last written by a bot or agent (assisted: a human commit with an agent Co-authored-by trailer). ' +
+      'churn.lastCommit names the last change with its author kind and identity name.',
     rowCap: 1,
     inputSchema: schema({ path: { type: 'string', minLength: 1, maxLength: 1000, description: 'Repo-relative file path' } }, ['path']),
     handler(args, { db, commit }) {

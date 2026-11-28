@@ -17,8 +17,15 @@
 // The rules (reverts, merged-PR estimate, off-hours, large change, hotspot
 // touched, hotspot touched without tests) live in src/shared/history/commitNotes.js. The lane layout for the
 // git graph is src/shared/history/gitGraph.js, run by the renderer on a page.
+//
+// Identities (AUTHID-008, epic 46 FR-229): author counts are distinct human
+// identities (metric_author; bots and agents left out), and listed commits
+// carry the author's identityName and authorKind beside the name and email
+// git recorded. Without metric_author rows each record is its own human
+// identity (identityQueries.js).
 import { orderNewestFirst } from '../../worker/transform/churn.js';
 import { getHistoryStatus } from './historyQueries.js';
+import { HUMAN, identityColumns, identityJoin } from './identityQueries.js';
 import {
   commitAutoNotes,
   hotspotPaths,
@@ -65,11 +72,12 @@ function loadHistory(db, commitSha) {
   const rows = db
     .prepare(
       `SELECT c.sha, c.parent_shas, c.authored_at, c.committed_at, c.subject, c.body,
-              c.author_id, a.name AS author_name, a.email AS author_email,
+              c.author_id, a.name AS author_name, a.email AS author_email, ${identityColumns('a', 'ma')},
               c.committer_id, k.name AS committer_name, k.email AS committer_email,
               COALESCE(f.added, 0) AS lines_added, COALESCE(f.deleted, 0) AS lines_deleted, COALESCE(f.files, 0) AS files_changed
        FROM raw_commit c
        JOIN raw_author a ON a.id = c.author_id
+       ${identityJoin('ma', 'c.author_id')}
        JOIN raw_author k ON k.id = c.committer_id
        LEFT JOIN (
          SELECT commit_sha, SUM(COALESCE(lines_added, 0)) AS added, SUM(COALESCE(lines_deleted, 0)) AS deleted, COUNT(*) AS files
@@ -89,6 +97,9 @@ function loadHistory(db, commitSha) {
       authorId: r.author_id,
       authorName: r.author_name,
       authorEmail: r.author_email,
+      identityId: r.identity_id,
+      identityName: r.identity_name,
+      authorKind: r.author_kind,
       committerId: r.committer_id,
       committerName: r.committer_name,
       committerEmail: r.committer_email,
@@ -133,6 +144,18 @@ function inWindow(history, endAt, days, offsetDays = 0) {
   return out;
 }
 
+/** Distinct human identities among the commits' authors. */
+function humanIdentities(commits) {
+  const ids = new Set();
+  for (const c of commits) if (c.authorKind === HUMAN) ids.add(c.identityId);
+  return ids.size;
+}
+
+/** A loaded commit's author as git recorded it, with its identity name and kind (AUTHID-008). */
+function commitAuthor(c) {
+  return { authorName: c.authorName, authorEmail: c.authorEmail, authorKind: c.authorKind, identityName: c.identityName };
+}
+
 function tzOffset(options) {
   const n = Number(options?.tzOffsetMinutes);
   return Number.isFinite(n) && Math.abs(n) <= 24 * 60 ? n : 0;
@@ -144,7 +167,8 @@ function tzOffset(options) {
  * The Commit History stat strip over the STATS_WINDOW_DAYS days before HEAD's
  * commit time:
  *   - commits, and commitsPrior for the window before it (trend);
- *   - activeAuthors (distinct authors in the window) of totalAuthors (all reachable history);
+ *   - activeAuthors (distinct human identities in the window) of totalAuthors
+ *     (all reachable history); bots and agents are not counted (AUTHID-008);
  *   - mergedPrs, an estimate: merge commits plus non-merge commits with a PR
  *     subject (squash merges), counted once each;
  *   - reverts;
@@ -166,7 +190,7 @@ export function getCommitStats(db, commitSha, options = {}) {
   const window = inWindow(history, headAt, STATS_WINDOW_DAYS);
   const prior = inWindow(history, headAt, STATS_WINDOW_DAYS, STATS_WINDOW_DAYS);
 
-  const totalAuthors = new Set(history.order.map((sha) => history.info.get(sha).authorId)).size;
+  const totalAuthors = humanIdentities(history.order.map((sha) => history.info.get(sha)));
   const merges = window.filter(isMergeCommit).length;
   const prSubjects = window.filter((c) => !isMergeCommit(c) && isPullRequestSubject(c.subject)).length;
   const nonMerge = window.filter((c) => !isMergeCommit(c));
@@ -179,7 +203,7 @@ export function getCommitStats(db, commitSha, options = {}) {
     ...base,
     commits: window.length,
     commitsPrior: prior.length,
-    activeAuthors: new Set(window.map((c) => c.authorId)).size,
+    activeAuthors: humanIdentities(window),
     totalAuthors,
     mergedPrs: { count: merges + prSubjects, merges, prSubjects, estimate: true },
     reverts: window.filter((c) => isRevertSubject(c.subject)).length,
@@ -332,7 +356,7 @@ function clampInt(value, fallback, min, max) {
  * @returns {{commitSha: string, historyAvailable: boolean, firstParent: boolean, since: number|null, offset: number,
  *            limit: number, total: number, hasMore: boolean,
  *            commits: Array<{sha: string, parentShas: string[], subject: string, authorName: string,
- *                            authoredAt: number, committedAt: number, linesAdded: number, linesDeleted: number,
+ *                            authorEmail: string, authorKind: string, identityName: string, authoredAt: number, committedAt: number, linesAdded: number, linesDeleted: number,
  *                            filesChanged: number, isMerge: boolean, isRevert: boolean}>}}
  */
 export function getCommitList(db, commitSha, options = {}) {
@@ -352,7 +376,7 @@ export function getCommitList(db, commitSha, options = {}) {
       sha: c.sha,
       parentShas: c.parentShas,
       subject: c.subject,
-      authorName: c.authorName,
+      ...commitAuthor(c),
       authoredAt: c.authoredAt,
       committedAt: c.committedAt,
       linesAdded: c.linesAdded,
@@ -369,7 +393,8 @@ export function getCommitList(db, commitSha, options = {}) {
 
 /**
  * The commit inspector: hash, full message (subject, blank line, body),
- * author and committer, +/- lines, auto-notes (revert, large change, hotspot
+ * author (name and email as git recorded them, with authorKind and
+ * identityName) and committer, +/- lines, auto-notes (revert, large change, hotspot
  * touched, hotspot touched without tests; see commitNotes.js) and the files changed, each with its lines and
  * whether it is a hotspot at HEAD. Null for a sha that is not reachable from
  * the analysed commit, or without history.
@@ -406,8 +431,7 @@ export function getCommitDetail(db, commitSha, sha) {
     subject: c.subject,
     body: c.body,
     message: c.body ? `${c.subject}\n\n${c.body}` : c.subject,
-    authorName: c.authorName,
-    authorEmail: c.authorEmail,
+    ...commitAuthor(c),
     authoredAt: c.authoredAt,
     committerName: c.committerName,
     committerEmail: c.committerEmail,

@@ -12,10 +12,14 @@
 //   - secret risks are rebuilt from the finding's rule and path (the stored
 //     risk text names the line and the masked preview);
 //   - contributor names are replaced with "Contributor A", "Contributor B", ...
-//     unless options.includeNames is true. The mapping is one per report:
-//     authors by commit count (most first), then name, so the same person
-//     has the same alias in every section. Names inside free text (risk
-//     details, hotspot reasons) are replaced too.
+//     unless options.includeNames is true. The mapping is one per report and
+//     one alias per identity (metric_author, AUTHID-008): human identities by
+//     commit count (most first), then name, so the same person has the same
+//     alias in every section, under any of their author records; bots and
+//     agents are "Bot A" / "Agent A" and take no contributor letter. Names
+//     inside free text (risk details, hotspot reasons) are replaced too.
+//   - contributors counts human identities; bots and agents are the
+//     separate `automation` count (model.contributors and the summary).
 //
 // Sections (REPORT_SECTION_KEYS order): summary, health, trend, hotspots,
 // risks, quality, antipatterns, deps, secrets, architecture, narrative. Each is
@@ -81,22 +85,51 @@ const unavailable = (key, reason) => section(key, false, reason);
 const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
- * The report's contributor mapping. `name(n)` maps one author name; `text(s)`
- * replaces every known author name in free text (whole words, longest name
- * first). Identity functions when names are included.
+ * The report's contributor mapping, one alias per identity (AUTHID-008, epic
+ * 46 NFR-081). `name(n)` maps one author name; `text(s)` replaces every known
+ * author name in free text (whole words, longest name first). Identity
+ * functions when names are included.
+ *
+ * Identities come from metric_author (an author record without a row is its
+ * own human identity). Human identities are "Contributor A", "Contributor
+ * B", ... by commit count over all their records (most first), then display
+ * name; bot and agent identities are "Bot A", "Agent A", ... the same way, so
+ * they never take a contributor letter. Every name an identity goes by (its
+ * display name and each member record's name) maps to its alias; a name two
+ * identities share keeps the first identity's alias.
  */
 function contributorMapper(db, includeNames) {
   if (includeNames) return { name: (n) => n ?? null, text: (s) => s ?? null };
-  const rows = db
+  const records = db
     .prepare(
-      `SELECT a.name AS name, COUNT(c.sha) AS commits
-         FROM raw_author a LEFT JOIN raw_commit c ON c.author_id = a.id
-        GROUP BY a.name
-        ORDER BY commits DESC, a.name`,
+      `SELECT a.id, a.name, COALESCE(m.identity_id, a.id) AS identity_id, COALESCE(m.display_name, a.name) AS display_name,
+              COALESCE(m.kind, 'human') AS kind, (SELECT COUNT(*) FROM raw_commit c WHERE c.author_id = a.id) AS commits
+         FROM raw_author a LEFT JOIN metric_author m ON m.author_id = a.id
+        ORDER BY a.id`,
     )
-    .all()
-    .filter((r) => typeof r.name === 'string' && r.name.trim() !== '');
-  const alias = new Map(rows.map((r, i) => [r.name, contributorAlias(i)]));
+    .all();
+  const identities = new Map();
+  for (const r of records) {
+    const e = identities.get(r.identity_id) ?? { displayName: r.display_name, kind: r.kind, commits: 0, names: [] };
+    if (r.id === r.identity_id) {
+      e.displayName = r.display_name;
+      e.kind = r.kind;
+    }
+    e.commits += r.commits;
+    e.names.push(r.name);
+    identities.set(r.identity_id, e);
+  }
+  const ordered = [...identities.values()].sort((a, b) => b.commits - a.commits || byString(a.displayName, b.displayName));
+  const counters = { human: 0, bot: 0, agent: 0 };
+  const alias = new Map();
+  for (const e of ordered) {
+    const kind = e.kind === 'bot' || e.kind === 'agent' ? e.kind : 'human';
+    const letterAlias = contributorAlias(counters[kind]++);
+    const label = kind === 'human' ? letterAlias : letterAlias.replace(/^Contributor/, kind === 'bot' ? 'Bot' : 'Agent');
+    for (const n of [e.displayName, ...e.names]) {
+      if (typeof n === 'string' && n.trim() !== '' && !alias.has(n)) alias.set(n, label);
+    }
+  }
   const names = [...alias.keys()].sort((a, b) => b.length - a.length || byString(a, b));
   const pattern =
     names.length > 0 ? new RegExp(`(?<![\\p{L}\\p{N}_])(?:${names.map(escapeRegExp).join('|')})(?![\\p{L}\\p{N}_])`, 'gu') : null;
@@ -174,6 +207,8 @@ function summarySection(ctx) {
     languages: s.languages,
     contributors: s.contributors,
     activeContributors: s.activeContributors,
+    automation: s.automation ?? 0,
+    machineShare: s.machineShare ?? null,
     commits: s.commits,
     ageDays: s.ageDays,
     testedFiles: { sourceFiles, tested, untested, share: sourceFiles > 0 ? tested / sourceFiles : null, testFiles: s.coverage.testFiles },
@@ -529,7 +564,7 @@ function positiveInt(value, fallback) {
   return value === undefined || value === null || !Number.isFinite(n) || n < 1 ? fallback : Math.floor(n);
 }
 
-function assemble({ commitSha, available, reason, repoName, branch, analysedAt, generatedAt, selected, includeNames, contributorCount, built }) {
+function assemble({ commitSha, available, reason, repoName, branch, analysedAt, generatedAt, selected, includeNames, contributorCount, automationCount, built }) {
   const sections = {};
   for (const key of selected) sections[key] = built[key];
   return {
@@ -542,7 +577,7 @@ function assemble({ commitSha, available, reason, repoName, branch, analysedAt, 
     analysedAt: analysedAt ?? null,
     generatedAt: generatedAt ?? null,
     options: { sections: selected, includeNames },
-    contributors: { hidden: !includeNames, count: contributorCount ?? 0 },
+    contributors: { hidden: !includeNames, count: contributorCount ?? 0, automation: automationCount ?? 0 },
     availability: REPORT_SECTION_KEYS.map((key) => ({
       key,
       label: REPORT_SECTION_LABELS[key],
@@ -635,6 +670,7 @@ export function buildReportModel(db, commitSha, options = {}) {
     selected,
     includeNames,
     contributorCount: overview.summary?.contributors ?? 0,
+    automationCount: overview.summary?.automation ?? 0,
     built,
   });
 }
