@@ -1,6 +1,6 @@
 # Epic 41: Cross-Language Anti-Patterns
 
-Status: TICKETS
+Status: DONE
 Owner: human
 Created: 2026-11-27
 Last Updated: 2026-11-28
@@ -268,16 +268,16 @@ user_finding_dismissal
 - **Ask, insight tools (epic 36), shareable report (epic 22):** a new context source and section.
 
 ## 9. Acceptance Criteria
-- [ ] Every rule in §3.4 has passing fixtures for each language family. Ambiguous fixtures produce no finding.
-- [ ] Each rule × language that was promoted has committed labels meeting §3.5, checked by NFR-074's test. Nothing else is visible.
-- [ ] On LibreChat, this repository, jefffinance and the Rails and Python ORM apps, every shown finding in the closeout sample was labelled "would fix" by both reviewers, or the rule was demoted before closeout.
-- [ ] No finding lies in a non-production path (§3.1).
-- [ ] NFR-073 timing and NFR-075 fingerprint stability are recorded in the closeout.
-- [ ] Security tests pass unchanged after the helper move.
-- [ ] The quality sub-score's `antipatterns` part counts only `default`, high-confidence, undismissed findings, and is left out when none applies. Smells are listed but no longer scored. `weights_version` is bumped and trends mark the change.
-- [ ] The UI, help, Ask, the report and Rule health agree on counts.
-- [ ] Help's Assumptions & scoring section documents every assumption in §3 and every health sub-score and Code Quality part (FR-219). The NFR-079 drift test passes, and fails when a rule, excuse, model entry, gate or score constant is changed without the help following.
-- [ ] Closeout records per-rule labels, gate decisions and before/after scores, and regenerates the code map.
+- [x] Every rule in §3.4 has passing fixtures for each language family. Ambiguous fixtures produce no finding. (Rule tickets XLAP-011 … 017; they pass in the closeout suite run, §13 Closeout.)
+- [x] Each rule × language that was promoted has committed labels meeting §3.5, checked by NFR-074's test. Nothing else is visible. (None was promoted; `maturity.test.js` passes.)
+- [x] On LibreChat, this repository, jefffinance and the Rails and Python ORM apps, every shown finding in the closeout sample was labelled "would fix" by both reviewers, or the rule was demoted before closeout. (0 findings are shown; four pairs were removed in round 2. §13 Closeout.)
+- [x] No finding lies in a non-production path (§3.1). (The closeout run has no finding at all; the path rules are tested by XLAP-018.)
+- [x] NFR-073 timing and NFR-075 fingerprint stability are recorded in the closeout. (NFR-075 passes. **NFR-073 fails**: 28.1 % added with all 7 rules, against ≤ 10 %; a follow-up ticket is needed, §13 Closeout.)
+- [x] Security tests pass unchanged after the helper move. (XLAP-031; every security test file passes in the closeout suite run.)
+- [x] The quality sub-score's `antipatterns` part counts only `default`, high-confidence, undismissed findings, and is left out when none applies. Smells are listed but no longer scored. `weights_version` is bumped and trends mark the change. (XLAP-026, XLAP-027; the part is left out on every corpus repo, §13 Closeout.)
+- [x] The UI, help, Ask, the report and Rule health agree on counts. (XLAP-030 tests; every count is 0 on the corpus.)
+- [x] Help's Assumptions & scoring section documents every assumption in §3 and every health sub-score and Code Quality part (FR-219). The NFR-079 drift test passes, and fails when a rule, excuse, model entry, gate or score constant is changed without the help following. (XLAP-028, XLAP-029.)
+- [x] Closeout records per-rule labels, gate decisions and before/after scores, and regenerates the code map. (§13 Closeout.)
 
 ## 10. Risks & Unknowns
 - **Few rules may graduate.** This is an accepted outcome: shipping 2 trusted rules beats 7 noisy ones. The empty state and Rule health make a short list legitimate.
@@ -558,3 +558,167 @@ What stays:
 ### NFR measurements (XLAP-032, 2026-11-28)
 - **NFR-073 timing, LibreChat @ 000349681 (4,915 files, 4,496 blobs matched):** adapters + rules as a share of Extract files 0.7 % (1.13 s of 172.46 s), adding 0.7 % to the stage. Limit ≤ 10 %: pass. Measured with `node scripts/antipatterns/benchmark.mjs <repo> [--runs N]`. It times every engine call (text hints, concept adapters, predicates, inline suppression) inside a headless Extract files run into a throw-away database. The shipped catalogue had one rule (`logic/duplicate-condition`), so re-run this as rules land and record the final figure at closeout (XLAP-033).
 - **NFR-075 fingerprint stability:** `tests/unit/antipatterns/fingerprintStability.test.js` applies a mutation corpus to every rule fixture: renamed locals, intermediate assignments, functions moved within the file, unrelated lines inserted above, and all four together. 60 of 60 findings kept their fingerprint (100 %), with no duplicates. Before this ticket, renaming locals kept 1 of 12, because the anchor hashed condition text that includes local names. The engine's anchor now replaces local names with placeholders numbered in order of first appearance. Member names, capitalised names, keywords and literals are kept, and a bare callee is kept. Extractor version 35.
+
+### Closeout (XLAP-033, 2026-11-28)
+The record is `scripts/antipatterns/labels/runs/closeout.json` (ids, labels and counts only, NFR-076). `tests/unit/antipatterns/closeout.test.js` checks it against the label files, the catalogue, `maturity.json` and `healthScore.js`, and checks this section and the code map.
+
+**Corpus and closeout sample.** The harness ran all 7 rules, with the round-1 fixes and the round-2 removals, over the nine round-2 repositories in one run: `node scripts/antipatterns/label.mjs <nine repos> --name …`, seed `XLAP-033`.
+- Heads: ombuto-codebase-insight `ec36f77f` (this ticket's base, XLAP-029), and the round-2 heads for the other eight: librechat `00034968`, jefffinance `788b35a8`, jeff-seo `0634ea36`, oshili-doc `d187d063`, ombuto-opportunity-solution-tree `ce9da72d`, sales-warz `67c751f4` (Rails), longcli-bench `2015f37b` (SQLAlchemy) and full-stack-fastapi-template `f8c6c147` (SQLModel, the read-only round-2 clone). Nothing was cloned or written to any of them.
+- **Every repo produced 0 findings, for every rule.** Round 2's 26 findings all came from the four pairs it removed (floating-promise × javascript, typescript and vue; swallowed-exception × python). Those pairs no longer run, and the pairs still running found nothing in production code.
+- The closeout sample is therefore empty. **0 findings are shown**: `maturity.json` has no entries, so every pair still in the catalogue is `audit` and never shown.
+
+**Every shown finding is labelled "would fix" by both reviewers (§9, ticket AC2).** This holds because nothing is shown. No pair was promoted, so no promotion rests on the four AI reviewers' labels (claude-a … claude-d). The four pairs whose labels missed the gates in both rounds were removed (round 2). `closeout.test.js` fails if a pair is moved to `warning` or `default` while a sampled finding of it lacks two "would fix" labels.
+
+**Labels and gate decisions per rule × language.** Labelled findings are per round: round 1 (claude-a, claude-b) / round 2 (claude-c, claude-d); each was labelled by both of that round's reviewers. Precision and would-fix per round are in the round-1 and round-2 tables above. No pair reached the §3.5 gate of 50 labelled findings with ≥ 90 % precision and ≥ 75 % would-fix, so nothing graduates.
+
+| Rule | Language | Labelled findings (round 1 / round 2) | Closeout findings | Decision |
+|---|---|---|---|---|
+| `async/floating-promise` | javascript | 45 / 4 | 0 | removed (XLAP-019: failed rounds 1 and 2; no longer runs) |
+| `async/floating-promise` | typescript | 60 / 15 | 0 | removed (XLAP-019: failed rounds 1 and 2; no longer runs) |
+| `async/floating-promise` | tsx | 2 / 0 | 0 | audit: below the 50-finding gate, no closeout finding |
+| `async/floating-promise` | python | 1 / 0 | 0 | audit: below the 50-finding gate, no closeout finding |
+| `async/floating-promise` | ruby | 0 / 0 | 0 | audit: never had a finding to label |
+| `async/floating-promise` | vue | 60 / 5 | 0 | removed (XLAP-019: failed rounds 1 and 2; no longer runs) |
+| `async/blocking-call-in-async` | javascript | 0 / 0 | 0 | audit: never had a finding to label |
+| `async/blocking-call-in-async` | typescript | 0 / 0 | 0 | audit: never had a finding to label |
+| `async/blocking-call-in-async` | tsx | 0 / 0 | 0 | audit: never had a finding to label |
+| `async/blocking-call-in-async` | python | 0 / 0 | 0 | audit: never had a finding to label |
+| `async/blocking-call-in-async` | ruby | 0 / 0 | 0 | audit: never had a finding to label |
+| `async/blocking-call-in-async` | vue | 0 / 0 | 0 | audit: never had a finding to label |
+| `collections/mutate-while-iterating` | javascript | 0 / 0 | 0 | audit: never had a finding to label |
+| `collections/mutate-while-iterating` | typescript | 0 / 0 | 0 | audit: never had a finding to label |
+| `collections/mutate-while-iterating` | tsx | 0 / 0 | 0 | audit: never had a finding to label |
+| `collections/mutate-while-iterating` | python | 0 / 0 | 0 | audit: never had a finding to label |
+| `collections/mutate-while-iterating` | ruby | 0 / 0 | 0 | audit: never had a finding to label |
+| `collections/mutate-while-iterating` | vue | 0 / 0 | 0 | audit: never had a finding to label |
+| `error-handling/swallowed-exception` | javascript | 0 / 0 | 0 | audit: never had a finding to label |
+| `error-handling/swallowed-exception` | typescript | 0 / 0 | 0 | audit: never had a finding to label |
+| `error-handling/swallowed-exception` | tsx | 0 / 0 | 0 | audit: never had a finding to label |
+| `error-handling/swallowed-exception` | python | 6 / 2 | 0 | removed (XLAP-019: failed rounds 1 and 2; no longer runs) |
+| `error-handling/swallowed-exception` | ruby | 0 / 0 | 0 | audit: never had a finding to label |
+| `error-handling/swallowed-exception` | vue | 0 / 0 | 0 | audit: never had a finding to label |
+| `logic/duplicate-condition` | javascript | 0 / 0 | 0 | audit: never had a finding to label |
+| `logic/duplicate-condition` | typescript | 0 / 0 | 0 | audit: never had a finding to label |
+| `logic/duplicate-condition` | tsx | 0 / 0 | 0 | audit: never had a finding to label |
+| `logic/duplicate-condition` | python | 0 / 0 | 0 | audit: never had a finding to label |
+| `logic/duplicate-condition` | ruby | 0 / 0 | 0 | audit: never had a finding to label |
+| `logic/duplicate-condition` | vue | 0 / 0 | 0 | audit: never had a finding to label |
+| `logic/self-assign-or-compare` | javascript | 0 / 0 | 0 | audit: never had a finding to label |
+| `logic/self-assign-or-compare` | typescript | 0 / 0 | 0 | audit: never had a finding to label |
+| `logic/self-assign-or-compare` | tsx | 0 / 0 | 0 | audit: never had a finding to label |
+| `logic/self-assign-or-compare` | python | 0 / 0 | 0 | audit: never had a finding to label |
+| `logic/self-assign-or-compare` | ruby | 0 / 0 | 0 | audit: never had a finding to label |
+| `logic/self-assign-or-compare` | vue | 0 / 0 | 0 | audit: never had a finding to label |
+| `performance/query-in-loop` | javascript | 0 / 0 | 0 | audit: never had a finding to label |
+| `performance/query-in-loop` | typescript | 0 / 0 | 0 | audit: never had a finding to label |
+| `performance/query-in-loop` | tsx | 0 / 0 | 0 | audit: never had a finding to label |
+| `performance/query-in-loop` | python | 0 / 0 | 0 | audit: never had a finding to label |
+| `performance/query-in-loop` | ruby | 0 / 0 | 0 | audit: never had a finding to label |
+| `performance/query-in-loop` | vue | 0 / 0 | 0 | audit: never had a finding to label |
+
+- **What ships.** Seven rules run in `audit` on the JS family, Vue scripts, Python and Ruby, except the four removed pairs. Users see none of them, which is the outcome §10 accepts ("few rules may graduate"). The panel shows its "nothing worth flagging" state, and Rule health lists every pair as `audit`. The developer setting still shows `audit` findings, marked unverified, for future labelling.
+- **Graduating a rule later** needs a new labelling ticket with at least 50 findings per pair across ≥ 3 repos. The corpus produces too few findings for most pairs, so that ticket needs a wider corpus. A human should label too: all labels so far are from AI reviewers.
+
+**NFR-073 timing at closeout:** **fail**. LibreChat @ `000349681e4d` (4,915 files, 4,496 blobs matched), all 7 rules, 3 runs from an empty database, median: adapters + rules took 46.5 s of a 210.1 s Extract files stage. That is a share of 22.0 % and **adds 28.1 % to the stage, against a limit of ≤ 10 %**. The runs added 27.6 %, 28.4 % and 28.1 %. No other analysis ran during the measurement (`node scripts/antipatterns/benchmark.mjs <LibreChat> --runs 3 --json`).
+- XLAP-032 measured 0.7 % when the catalogue had one rule. Engine time per blob grew from about 0.25 ms to about 10 ms with the full catalogue.
+- The score and the UI are unaffected, because no rule is shown. Analysis of a large JS repo is slower, though.
+- **Follow-up (not fixed here, scope rule):** a new ticket should profile `matchBlob` per rule and concept on LibreChat, bring the added share back to ≤ 10 %, and re-run `benchmark.mjs`. The same note is in `closeout.json` (`timing.followUp`).
+
+**NFR-075 fingerprint stability at closeout:** **pass**. `tests/unit/antipatterns/fingerprintStability.test.js` over the 62 findings of the current rule fixtures:
+
+| Mutation | Kept |
+|---|---|
+| rename locals | 59 of 62 |
+| intermediate assignments | 62 of 62 |
+| move the function within the file | 62 of 62 |
+| insert unrelated lines above | 62 of 62 |
+| all four together | 59 of 62 |
+
+Over all five, 304 of 310 kept their fingerprint (98.1 %, limit ≥ 95 %), with no duplicates.
+
+**Before / after quality and health scores on the corpus.**
+- **Method.** Each repo was analysed once, headless and offline, with the closeout code into a throw-away `insight.db`. The run covered Extract files, history, blame, Transform, deps and secrets (no online lookups) and Load reporting, with no AI.
+  - *After* is the stored score (`provisional-8`).
+  - *Before* rescores the same stored inputs with the pre-XLAP-026 `healthScore.js` (`cdc05cda^`, `provisional-7`), which scores the smells part in place of the antipatterns part. The other sub-scores are the same.
+  - Epic 41 changed no other score input, so the difference is the epic alone. Check: the before-quality of LibreChat (83.0) and jefffinance (80.6) equals epic 40's recorded after-quality for them.
+- **Exclusions.** This repo excludes `.ombutocode/` and `docs/`; jefffinance excludes `.jeffcode/`, `.claude/` and `docs/`; the others have none.
+- The health score covers the sub-scores the offline run produces. Dependencies need online lookups, and ownership needs enough authors. The sub-score set is the same before and after.
+
+Quality parts are 0–100. Weights: duplication 0.25, dead code 0.15, smells → anti-patterns 0.15, docs / TODOs 0.15, tests 0.30. "Left out" means the part is null and the other parts' weights are renormalised (FR-212).
+
+| Repository (commit) | Duplication | Dead code | Smells → Anti-patterns | Docs / TODOs | Tests | Smell pairs (listed, not scored) | **Quality** | **Health** |
+|---|---|---|---|---|---|---|---|---|
+| ombuto-codebase-insight (`ec36f77f`) | 97.8 | 99.4 | 99.9 → left out | 98.3 | 69.6 | 4 | **90 → 88.2** | **52.6 → 52.2** |
+| librechat (`00034968`) | 99.3 | 89.9 | 97.4 → left out | 99.3 | 50.7 | 201 | **83 → 80.5** | **53 → 52.6** |
+| jefffinance (`788b35a8`) | 57.3 | 97.8 | 100 → left out | 100 | 71.9 | 0 | **80.6 → 77.1** | **87.4 → 86.7** |
+| jeff-seo (`0634ea36`) | 41.4 | 18.3 | 98.9 → left out | 99.6 | 48.4 | 2 | **57.4 → 50.1** | **84.3 → 82.9** |
+| oshili-doc (`d187d063`) | 97.2 | 0 | 92.7 → left out | 99.7 | 35.3 | 297 | **63.7 → 58.6** | **68 → 67** |
+| ombuto-opportunity-solution-tree (`ce9da72d`) | 88.4 | 7.2 | 94.6 → left out | 99.8 | 50.4 | 88 | **67.5 → 62.7** | **75.6 → 74.6** |
+| sales-warz (`67c751f4`) | 36 | 17.5 | 99.4 → left out | 99.5 | 19.8 | 3 | **47.4 → 38.2** | **84.6 → 82.8** |
+| longcli-bench (`2015f37b`) | 59.8 | 46.6 | 99.4 → left out | 98.6 | 10 | 31 | **54.6 → 46.7** | **63.9 → 62.6** |
+| full-stack-fastapi-template (`f8c6c147`) | 23.5 | 0 | 96.3 → left out | 100 | 17.6 | 13 | **40.6 → 30.8** | **84.8 → 82.3** |
+
+- The duplication, dead code, TODO and test parts are identical before and after.
+- **Every quality score goes down, by 1.8 to 9.8 points.** On these repos the smells part was 92.7–100, close to perfect. Leaving it out moves its weight onto the other, weaker parts.
+  - The repos that drop most have weak test and duplication parts: sales-warz −9.2, fastapi −9.8, longcli-bench −7.9.
+  - This is the score movement §10 accepts: "no evidence is not a perfect score".
+  - Repos whose smells part was low would move up instead. No such repo is in this corpus; herdr's was low before epic 40 (§10).
+- **Health moves 0.4 to 2.5 points down**, through the quality sub-score only. The trend marker (XLAP-027) labels the `provisional-7` → `provisional-8` boundary "scoring method changed".
+- **The antipatterns part is left out on every repo**, because no pair is at `default`. It will count only once a pair graduates.
+
+**Tests and build (ticket AC3).**
+- `npm run build` passes.
+- Full `npx vitest run` on the closeout machine (Windows, `core.autocrlf=true`): 707 files and 9,665 tests, with 9,635 passing.
+- **26 tests fail, in 19 files. Every one predates the epic.**
+  - Each file fails the same way on the pre-epic commit `0215598` (the epic spec only, before XLAP-001).
+  - The pre-epic suite ran in a temporary nested git worktree, since removed: 659 files, 8,556 tests, 38 failing in 26 files.
+  - They are the classes epics 39 and 40 already listed: schema-version and boundary checks, help, Ruby fixtures, row counts and a timing budget.
+
+| Failing file (pre-existing) | Failing tests now | Failing on `0215598` |
+|---|---|---|
+| `tests/integration/incrementalEquivalence.test.js` | 2 | 2 |
+| `tests/unit/main/ai/aiBoundary.test.js` | 2 | 2 |
+| `tests/unit/main/ai/askAgain.test.js` | 1 | 1 |
+| `tests/unit/main/ai/investigateSchema.test.js` | 1 | 1 |
+| `tests/unit/main/ai/tools/maskedColumns.test.js` | 1 | 1 |
+| `tests/unit/main/queries/qualityQueries.duplication.test.js` | 1 | 1 |
+| `tests/unit/mcp/server.test.js` | 1 | 1 |
+| `tests/unit/preload/preloadBridge.test.js` | 2 | 2 |
+| `tests/unit/renderer/HelpPanel.test.js` | 1 | 1 |
+| `tests/unit/renderer/rubyLanguageUi.test.js` | 1 | 1 |
+| `tests/unit/shared/files/languageByExtension.test.js` | 1 | 1 |
+| `tests/unit/spikes/secf001.test.js` | 2 | 2 |
+| `tests/unit/worker/callEdges.ruby.pipeline.test.js` | 1 | 1 |
+| `tests/unit/worker/extractBlame.test.js` | 1 | 1 |
+| `tests/unit/worker/infra.pipeline.test.js` | 1 | 1 |
+| `tests/unit/worker/rubyClassDiagrams.pipeline.test.js` | 2 | 2 |
+| `tests/unit/worker/transform.test.js` | 2 | 2 |
+| `tests/unit/worker/transform/importEdges.ruby.test.js` | 1 | 1 |
+| `tests/unit/worker/transform/smells.test.js` | 2 | 2 |
+
+**Fixed in this ticket.** Four test files failed because of epic 41 itself. Each is fixed and passes:
+- `tests/unit/main/antipatternDismissals.test.js`: a comment in `src/worker/transform/antipatternFindings.js` (XLAP-009) named the dismissal table. The comment is reworded, so the shared helper is again the only file that names it.
+- `tests/unit/worker/loadReportingQuality.test.js` and `tests/unit/renderer/qualityModel.test.js` still expected the smells part and the TSAFE-006 smell-counting note, which XLAP-026 replaced. They now expect the antipatterns part and the new note.
+- `tests/unit/worker/aiEnrichment.test.js`: XLAP-026 made the worker import the shared dismissal filter (`src/main/queries/antipatternDismissals.js`, §7). The boundary test now allows exactly that one module, and a new case checks that it imports only `src/shared` (and `better-sqlite3` types), never main, AI, key or settings code.
+
+**Flaky under load.** These failed only in a run that shared the machine with the corpus analyses. They pass alone and in the final run: `tests/integration/codemapFrame.sandbox.test.js`, `tests/unit/main/ai/tools/runSql.test.js`, `tests/unit/renderer/DiagramsView.graph.budget.perf.test.js`, `tests/unit/worker/railsRoutes.pipeline.test.js`, `tests/unit/worker/transform/duplication.perf.test.js`.
+
+**Code map.** Regenerated in this ticket: `docs/Code Map/codemap.html`, `codemap.json` and `codemap.lock`, written together from the current tree against `ec36f77f` (working tree dirty with this ticket's changes) under the Code Map skill rules (`docs/Skills/Insight/Code Map.md`).
+- **Stale since the last map (`83fbcd5`, TSAFE-007).** Every module fingerprint changed except `ext-grammars`, `inference-host`, `main-diagrams`, `main-pipeline`, `main-repo`, `mcp-server`, `resources-other` and `worker-deps-secrets`. No module was added or removed.
+- **The 20 nodes and the flows are unchanged.** Every node and edge evidence path and symbol was re-checked against the source, and none is stale. The epic 41 modules were added to the nodes that hold them:
+  - `shared-lib`: the anti-pattern engine (`matchBlob`) and the assumption generator;
+  - `worker-transform`: `computeAntipatternFindings`;
+  - `main-queries`: the anti-pattern queries and the `notDismissed` filter;
+  - `worker-pipeline`: Extract files' per-blob matching;
+  - `renderer`: the Anti-patterns panel;
+  - `insight-db`: the `user_` layer.
+- **The static import scan found two new edges, both from epic 41:**
+  - `shared-lib → worker-transform`: `assumptionsGenerator.js` imports `TEST_DIRS`;
+  - `worker-pipeline → main-queries`: `providers.js` imports `notDismissed`.
+- **Tests.** Five import counts changed. 152 test files that are new since the last map were mapped to the nodes they import.
+
+**Follow-up tickets (scope rule: not expanded here).**
+- **NFR-073 performance:** bring the anti-pattern engine's cost on LibreChat back to ≤ 10 % of Extract files with the full catalogue (above).
+- **Graduation round:** a wider corpus, with human labels, for the pairs still in `audit`. Without it nothing is ever shown or scored.
+- **Recall gap:** SQLModel's `session.exec` and a bare `session.get` are not in `models/python.json` `ormQueries` (round 2).
+- **Pre-existing full-suite failures:** the 19 files above, as already listed in epics 39 and 40.

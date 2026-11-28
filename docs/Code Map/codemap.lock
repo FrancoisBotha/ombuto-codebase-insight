@@ -1,18 +1,16 @@
 {
-  "commit": "ee46ef8e039422f67a9fc8c01ff41ff17bbc5002",
+  "commit": "ec36f77fe2801fcc0f43a3636b09da16f32d2f91",
   "working_tree_dirty": true,
   "uncommitted_changes": [
-    " M \"docs/Code Map/codemap.html\"",
-    " M \"docs/Code Map/codemap.json\"",
-    " M \"docs/Code Map/codemap.lock\"",
-    " M src/main/help/helpIpc.js",
-    " M src/main/help/screenContext.js",
-    " M src/main/main.js",
-    " M src/shared/help/screens/settings.md",
-    " M tests/unit/main/help/screenContext.test.js",
-    "?? tests/unit/shared/help/localLlmOnlyHelp.test.js"
+    " M docs/Epics/epic_41_CROSS_LANGUAGE_ANTI_PATTERNS.md",
+    " M src/worker/transform/antipatternFindings.js",
+    " M tests/unit/renderer/qualityModel.test.js",
+    " M tests/unit/worker/aiEnrichment.test.js",
+    " M tests/unit/worker/loadReportingQuality.test.js",
+    "?? scripts/antipatterns/labels/runs/closeout.json",
+    "?? tests/unit/antipatterns/closeout.test.js"
   ],
-  "generated_at": "2026-11-28T03:36:21Z",
+  "generated_at": "2026-11-28T04:07:11Z",
   "scanned_scope": [
     "src/main",
     "src/preload",
@@ -193,20 +191,20 @@
       "file_count": 3
     },
     "root-config": {
-      "fingerprint": "18bdc4565cece13998a86e5737d1c576a5e6fa89fdc7dc8e4ebb9595988b53cf",
+      "fingerprint": "5461d8b04c75da1d63ed991b1cff80ed6bafcae3c3f831073ddf925c43396131",
       "file_count": 8
     },
     "scripts": {
-      "fingerprint": "5a567ecb40c74dd2c0e3da036767f5c74c17e790d8dd173d6265900381b54bed",
-      "file_count": 58
+      "fingerprint": "5bff96e4cd652bf8ae6c6b1315b6fe25717fdc925e8ee6b669a798f2da8b0957",
+      "file_count": 59
     },
     "shared-lib": {
       "fingerprint": "ee2ceafd65283f73e7ca8c3b096e89ae5dc6638b23ef38cb9c71ddaf61c790a2",
       "file_count": 121
     },
     "tests": {
-      "fingerprint": "1909d6f85130f6669e8dc80a82e507c445fa54b7c1c7ba56206b903db9fe1d51",
-      "file_count": 1356
+      "fingerprint": "26435dd9f0e3d2aa830941461ef28779bb363cdfc88a4e59b4b19840783b2a5e",
+      "file_count": 1357
     },
     "worker-deps-secrets": {
       "fingerprint": "3b55e9d950628206ed9fae2d65ad411e174f30da27c4f70c0a035609ba46d9e8",
@@ -221,7 +219,7 @@
       "file_count": 23
     },
     "worker-transform": {
-      "fingerprint": "7f4e48b40ca3c55e6f869d196fbb5c3fe26b37c5cdfc2493ed50ab72fc09714a",
+      "fingerprint": "fc5e964ad260937349205e832d0667261423c11db3aaadeadc013189e35fccf6",
       "file_count": 43
     }
   }

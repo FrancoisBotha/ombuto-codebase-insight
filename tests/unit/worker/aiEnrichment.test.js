@@ -347,13 +347,28 @@ describe('the worker never holds API keys or constructs provider clients', () =>
     });
   }
 
+  // The one main-side module the worker may import: the shared anti-pattern
+  // dismissal filter (epic 41 §7, XLAP-026: the quality score reads findings
+  // through it, like every other consumer). It is pure SQL text and imports
+  // only src/shared (and better-sqlite3 types), which the next test checks.
+  const ALLOWED_MAIN_IMPORTS = new Set(['../../main/queries/antipatternDismissals.js']);
+  const FORBIDDEN = /main\/|providers?\/|apiKeyStore|guardedSend|keytar|safeStorage|electron-store|^electron$|openai|anthropic/i;
+
+  it('the dismissal filter the worker imports reaches no main, AI, key or settings module', () => {
+    const text = fs.readFileSync(path.join(ROOT, 'src/main/queries/antipatternDismissals.js'), 'utf8');
+    const specs = [...text.matchAll(/(?:from\s+|import\(\s*)['"]([^'"]+)['"]/g)].map((m) => m[1]);
+    expect(specs.length).toBeGreaterThan(0);
+    for (const spec of specs) expect(spec, spec).toMatch(/^(?:\.\.\/\.\.\/shared\/|better-sqlite3$)/);
+  });
+
   it('no worker module imports the AI service, providers, key store, guard or settings stores', () => {
     const offenders = [];
     for (const file of sourceFiles(path.join(ROOT, 'src', 'worker'))) {
       const text = fs.readFileSync(file, 'utf8');
       for (const m of text.matchAll(/(?:from\s+|import\(\s*)['"]([^'"]+)['"]/g)) {
         const spec = m[1];
-        if (/main\/|providers?\/|apiKeyStore|guardedSend|keytar|safeStorage|electron-store|^electron$|openai|anthropic/i.test(spec)) {
+        if (ALLOWED_MAIN_IMPORTS.has(spec)) continue;
+        if (FORBIDDEN.test(spec)) {
           offenders.push(`${path.relative(ROOT, file)}: ${spec}`);
         }
       }

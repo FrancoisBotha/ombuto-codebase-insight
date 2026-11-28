@@ -227,7 +227,7 @@ describe('qualityModel · Type Safety note and inline tests (TSAFE-006)', () => 
 
   it('the Type Safety note says test code is not checked and each rule counts once per file', () => {
     expect(SMELL_SECTION_NOTE).toMatch(/Test files and Rust #\[cfg\(test\)\] modules are not checked/);
-    expect(SMELL_SECTION_NOTE).toMatch(/each smell rule once per file/);
+    expect(SMELL_SECTION_NOTE).toMatch(/Smells are not scored: the quality score counts anti-patterns instead, each rule once per file/);
   });
 
   it('the Test : source stat sub-label mentions files tested by inline tests', () => {

@@ -68,7 +68,8 @@
 //                      "budget":B}; every other one gets suppressed = 1 and
 //                      suppression noise_budget (§3.1, FR-210).
 //
-// Dismissals (user_finding_dismissal) are NOT applied here: they are user
+// Dismissals (the user_ layer, read only through notDismissed in
+// src/main/queries/antipatternDismissals.js) are NOT applied here: they are user
 // input, applied by fingerprint when findings are read (§7), so metric_ stays
 // derived from raw_ only. Nothing here stores source text (NFR-076).
 import crypto from 'node:crypto';

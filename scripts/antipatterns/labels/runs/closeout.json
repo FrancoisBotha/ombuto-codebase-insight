@@ -1,0 +1,1110 @@
+{
+  "kind": "insight-antipattern-closeout",
+  "version": 1,
+  "ticket": "XLAP-033",
+  "date": "2026-11-28",
+  "command": "node scripts/antipatterns/label.mjs <nine repos> --name <corpus-name>… --seed XLAP-033 (one run over all nine; up to 60 findings per rule × language)",
+  "seed": "XLAP-033",
+  "perPair": 60,
+  "rules": "all 7 catalogue rules, with the XLAP-019 removals",
+  "corpus": [
+    {
+      "repo": "ombuto-codebase-insight",
+      "role": "named",
+      "source": "local",
+      "head": "ec36f77fe2801fcc0f43a3636b09da16f32d2f91",
+      "findings": 0
+    },
+    {
+      "repo": "librechat",
+      "role": "named",
+      "source": "local",
+      "head": "000349681e4d80b7c7d2fc4a1f6b68f775bc943d",
+      "findings": 0
+    },
+    {
+      "repo": "jefffinance",
+      "role": "named",
+      "source": "local",
+      "head": "788b35a80f3c31eb2eafa72c1e9d2d3e3247c89b",
+      "findings": 0
+    },
+    {
+      "repo": "jeff-seo",
+      "role": "named",
+      "source": "local",
+      "head": "0634ea362eb61910862a5f29ed540ebce12938f9",
+      "findings": 0
+    },
+    {
+      "repo": "oshili-doc",
+      "role": "named",
+      "source": "local",
+      "head": "d187d0633ca8a39eca14c672a06842a0dfb2e3cd",
+      "findings": 0
+    },
+    {
+      "repo": "ombuto-opportunity-solution-tree",
+      "role": "named",
+      "source": "local",
+      "head": "ce9da72d6a6d763e90059aa279bbb78d396c5cb6",
+      "findings": 0
+    },
+    {
+      "repo": "sales-warz",
+      "role": "rails",
+      "source": "local",
+      "head": "67c751f4c43c18b7ffbbeae09d13a6b7fb9affd3",
+      "findings": 0
+    },
+    {
+      "repo": "longcli-bench",
+      "role": "python-orm",
+      "source": "local",
+      "head": "2015f37b5c458f2562354de6b415e9182c91af64",
+      "findings": 0
+    },
+    {
+      "repo": "full-stack-fastapi-template",
+      "role": "python-orm",
+      "source": "cloned",
+      "head": "f8c6c147b12bb1c4d3253cc1b06f8b5ef81b10dd",
+      "findings": 0
+    }
+  ],
+  "pairs": [
+    {
+      "rule": "async/floating-promise",
+      "language": "javascript",
+      "labels": {
+        "round1": 90,
+        "round2": 8
+      },
+      "closeoutFindings": 0,
+      "decision": "removed",
+      "reason": "Removed by XLAP-019: failed two fix-and-relabel rounds; it no longer runs on javascript."
+    },
+    {
+      "rule": "async/floating-promise",
+      "language": "typescript",
+      "labels": {
+        "round1": 120,
+        "round2": 30
+      },
+      "closeoutFindings": 0,
+      "decision": "removed",
+      "reason": "Removed by XLAP-019: failed two fix-and-relabel rounds; it no longer runs on typescript."
+    },
+    {
+      "rule": "async/floating-promise",
+      "language": "tsx",
+      "labels": {
+        "round1": 4,
+        "round2": 0
+      },
+      "closeoutFindings": 0,
+      "decision": "audit",
+      "reason": "Labelled 4 times in round 1 and 0 in round 2, below the 50-finding gate, and no closeout finding: stays audit."
+    },
+    {
+      "rule": "async/floating-promise",
+      "language": "python",
+      "labels": {
+        "round1": 2,
+        "round2": 0
+      },
+      "closeoutFindings": 0,
+      "decision": "audit",
+      "reason": "Labelled 2 times in round 1 and 0 in round 2, below the 50-finding gate, and no closeout finding: stays audit."
+    },
+    {
+      "rule": "async/floating-promise",
+      "language": "ruby",
+      "labels": {
+        "round1": 0,
+        "round2": 0
+      },
+      "closeoutFindings": 0,
+      "decision": "audit",
+      "reason": "No finding in production code in rounds 1, 2 or the closeout run: too few findings to graduate (§3.5), so it stays audit."
+    },
+    {
+      "rule": "async/floating-promise",
+      "language": "vue",
+      "labels": {
+        "round1": 120,
+        "round2": 10
+      },
+      "closeoutFindings": 0,
+      "decision": "removed",
+      "reason": "Removed by XLAP-019: failed two fix-and-relabel rounds; it no longer runs on vue."
+    },
+    {
+      "rule": "async/blocking-call-in-async",
+      "language": "javascript",
+      "labels": {
+        "round1": 0,
+        "round2": 0
+      },
+      "closeoutFindings": 0,
+      "decision": "audit",
+      "reason": "No finding in production code in rounds 1, 2 or the closeout run: too few findings to graduate (§3.5), so it stays audit."
+    },
+    {
+      "rule": "async/blocking-call-in-async",
+      "language": "typescript",
+      "labels": {
+        "round1": 0,
+        "round2": 0
+      },
+      "closeoutFindings": 0,
+      "decision": "audit",
+      "reason": "No finding in production code in rounds 1, 2 or the closeout run: too few findings to graduate (§3.5), so it stays audit."
+    },
+    {
+      "rule": "async/blocking-call-in-async",
+      "language": "tsx",
+      "labels": {
+        "round1": 0,
+        "round2": 0
+      },
+      "closeoutFindings": 0,
+      "decision": "audit",
+      "reason": "No finding in production code in rounds 1, 2 or the closeout run: too few findings to graduate (§3.5), so it stays audit."
+    },
+    {
+      "rule": "async/blocking-call-in-async",
+      "language": "python",
+      "labels": {
+        "round1": 0,
+        "round2": 0
+      },
+      "closeoutFindings": 0,
+      "decision": "audit",
+      "reason": "No finding in production code in rounds 1, 2 or the closeout run: too few findings to graduate (§3.5), so it stays audit."
+    },
+    {
+      "rule": "async/blocking-call-in-async",
+      "language": "ruby",
+      "labels": {
+        "round1": 0,
+        "round2": 0
+      },
+      "closeoutFindings": 0,
+      "decision": "audit",
+      "reason": "No finding in production code in rounds 1, 2 or the closeout run: too few findings to graduate (§3.5), so it stays audit."
+    },
+    {
+      "rule": "async/blocking-call-in-async",
+      "language": "vue",
+      "labels": {
+        "round1": 0,
+        "round2": 0
+      },
+      "closeoutFindings": 0,
+      "decision": "audit",
+      "reason": "No finding in production code in rounds 1, 2 or the closeout run: too few findings to graduate (§3.5), so it stays audit."
+    },
+    {
+      "rule": "collections/mutate-while-iterating",
+      "language": "javascript",
+      "labels": {
+        "round1": 0,
+        "round2": 0
+      },
+      "closeoutFindings": 0,
+      "decision": "audit",
+      "reason": "No finding in production code in rounds 1, 2 or the closeout run: too few findings to graduate (§3.5), so it stays audit."
+    },
+    {
+      "rule": "collections/mutate-while-iterating",
+      "language": "typescript",
+      "labels": {
+        "round1": 0,
+        "round2": 0
+      },
+      "closeoutFindings": 0,
+      "decision": "audit",
+      "reason": "No finding in production code in rounds 1, 2 or the closeout run: too few findings to graduate (§3.5), so it stays audit."
+    },
+    {
+      "rule": "collections/mutate-while-iterating",
+      "language": "tsx",
+      "labels": {
+        "round1": 0,
+        "round2": 0
+      },
+      "closeoutFindings": 0,
+      "decision": "audit",
+      "reason": "No finding in production code in rounds 1, 2 or the closeout run: too few findings to graduate (§3.5), so it stays audit."
+    },
+    {
+      "rule": "collections/mutate-while-iterating",
+      "language": "python",
+      "labels": {
+        "round1": 0,
+        "round2": 0
+      },
+      "closeoutFindings": 0,
+      "decision": "audit",
+      "reason": "No finding in production code in rounds 1, 2 or the closeout run: too few findings to graduate (§3.5), so it stays audit."
+    },
+    {
+      "rule": "collections/mutate-while-iterating",
+      "language": "ruby",
+      "labels": {
+        "round1": 0,
+        "round2": 0
+      },
+      "closeoutFindings": 0,
+      "decision": "audit",
+      "reason": "No finding in production code in rounds 1, 2 or the closeout run: too few findings to graduate (§3.5), so it stays audit."
+    },
+    {
+      "rule": "collections/mutate-while-iterating",
+      "language": "vue",
+      "labels": {
+        "round1": 0,
+        "round2": 0
+      },
+      "closeoutFindings": 0,
+      "decision": "audit",
+      "reason": "No finding in production code in rounds 1, 2 or the closeout run: too few findings to graduate (§3.5), so it stays audit."
+    },
+    {
+      "rule": "error-handling/swallowed-exception",
+      "language": "javascript",
+      "labels": {
+        "round1": 0,
+        "round2": 0
+      },
+      "closeoutFindings": 0,
+      "decision": "audit",
+      "reason": "No finding in production code in rounds 1, 2 or the closeout run: too few findings to graduate (§3.5), so it stays audit."
+    },
+    {
+      "rule": "error-handling/swallowed-exception",
+      "language": "typescript",
+      "labels": {
+        "round1": 0,
+        "round2": 0
+      },
+      "closeoutFindings": 0,
+      "decision": "audit",
+      "reason": "No finding in production code in rounds 1, 2 or the closeout run: too few findings to graduate (§3.5), so it stays audit."
+    },
+    {
+      "rule": "error-handling/swallowed-exception",
+      "language": "tsx",
+      "labels": {
+        "round1": 0,
+        "round2": 0
+      },
+      "closeoutFindings": 0,
+      "decision": "audit",
+      "reason": "No finding in production code in rounds 1, 2 or the closeout run: too few findings to graduate (§3.5), so it stays audit."
+    },
+    {
+      "rule": "error-handling/swallowed-exception",
+      "language": "python",
+      "labels": {
+        "round1": 12,
+        "round2": 4
+      },
+      "closeoutFindings": 0,
+      "decision": "removed",
+      "reason": "Removed by XLAP-019: failed two fix-and-relabel rounds; it no longer runs on python."
+    },
+    {
+      "rule": "error-handling/swallowed-exception",
+      "language": "ruby",
+      "labels": {
+        "round1": 0,
+        "round2": 0
+      },
+      "closeoutFindings": 0,
+      "decision": "audit",
+      "reason": "No finding in production code in rounds 1, 2 or the closeout run: too few findings to graduate (§3.5), so it stays audit."
+    },
+    {
+      "rule": "error-handling/swallowed-exception",
+      "language": "vue",
+      "labels": {
+        "round1": 0,
+        "round2": 0
+      },
+      "closeoutFindings": 0,
+      "decision": "audit",
+      "reason": "No finding in production code in rounds 1, 2 or the closeout run: too few findings to graduate (§3.5), so it stays audit."
+    },
+    {
+      "rule": "logic/duplicate-condition",
+      "language": "javascript",
+      "labels": {
+        "round1": 0,
+        "round2": 0
+      },
+      "closeoutFindings": 0,
+      "decision": "audit",
+      "reason": "No finding in production code in rounds 1, 2 or the closeout run: too few findings to graduate (§3.5), so it stays audit."
+    },
+    {
+      "rule": "logic/duplicate-condition",
+      "language": "typescript",
+      "labels": {
+        "round1": 0,
+        "round2": 0
+      },
+      "closeoutFindings": 0,
+      "decision": "audit",
+      "reason": "No finding in production code in rounds 1, 2 or the closeout run: too few findings to graduate (§3.5), so it stays audit."
+    },
+    {
+      "rule": "logic/duplicate-condition",
+      "language": "tsx",
+      "labels": {
+        "round1": 0,
+        "round2": 0
+      },
+      "closeoutFindings": 0,
+      "decision": "audit",
+      "reason": "No finding in production code in rounds 1, 2 or the closeout run: too few findings to graduate (§3.5), so it stays audit."
+    },
+    {
+      "rule": "logic/duplicate-condition",
+      "language": "python",
+      "labels": {
+        "round1": 0,
+        "round2": 0
+      },
+      "closeoutFindings": 0,
+      "decision": "audit",
+      "reason": "No finding in production code in rounds 1, 2 or the closeout run: too few findings to graduate (§3.5), so it stays audit."
+    },
+    {
+      "rule": "logic/duplicate-condition",
+      "language": "ruby",
+      "labels": {
+        "round1": 0,
+        "round2": 0
+      },
+      "closeoutFindings": 0,
+      "decision": "audit",
+      "reason": "No finding in production code in rounds 1, 2 or the closeout run: too few findings to graduate (§3.5), so it stays audit."
+    },
+    {
+      "rule": "logic/duplicate-condition",
+      "language": "vue",
+      "labels": {
+        "round1": 0,
+        "round2": 0
+      },
+      "closeoutFindings": 0,
+      "decision": "audit",
+      "reason": "No finding in production code in rounds 1, 2 or the closeout run: too few findings to graduate (§3.5), so it stays audit."
+    },
+    {
+      "rule": "logic/self-assign-or-compare",
+      "language": "javascript",
+      "labels": {
+        "round1": 0,
+        "round2": 0
+      },
+      "closeoutFindings": 0,
+      "decision": "audit",
+      "reason": "No finding in production code in rounds 1, 2 or the closeout run: too few findings to graduate (§3.5), so it stays audit."
+    },
+    {
+      "rule": "logic/self-assign-or-compare",
+      "language": "typescript",
+      "labels": {
+        "round1": 0,
+        "round2": 0
+      },
+      "closeoutFindings": 0,
+      "decision": "audit",
+      "reason": "No finding in production code in rounds 1, 2 or the closeout run: too few findings to graduate (§3.5), so it stays audit."
+    },
+    {
+      "rule": "logic/self-assign-or-compare",
+      "language": "tsx",
+      "labels": {
+        "round1": 0,
+        "round2": 0
+      },
+      "closeoutFindings": 0,
+      "decision": "audit",
+      "reason": "No finding in production code in rounds 1, 2 or the closeout run: too few findings to graduate (§3.5), so it stays audit."
+    },
+    {
+      "rule": "logic/self-assign-or-compare",
+      "language": "python",
+      "labels": {
+        "round1": 0,
+        "round2": 0
+      },
+      "closeoutFindings": 0,
+      "decision": "audit",
+      "reason": "No finding in production code in rounds 1, 2 or the closeout run: too few findings to graduate (§3.5), so it stays audit."
+    },
+    {
+      "rule": "logic/self-assign-or-compare",
+      "language": "ruby",
+      "labels": {
+        "round1": 0,
+        "round2": 0
+      },
+      "closeoutFindings": 0,
+      "decision": "audit",
+      "reason": "No finding in production code in rounds 1, 2 or the closeout run: too few findings to graduate (§3.5), so it stays audit."
+    },
+    {
+      "rule": "logic/self-assign-or-compare",
+      "language": "vue",
+      "labels": {
+        "round1": 0,
+        "round2": 0
+      },
+      "closeoutFindings": 0,
+      "decision": "audit",
+      "reason": "No finding in production code in rounds 1, 2 or the closeout run: too few findings to graduate (§3.5), so it stays audit."
+    },
+    {
+      "rule": "performance/query-in-loop",
+      "language": "javascript",
+      "labels": {
+        "round1": 0,
+        "round2": 0
+      },
+      "closeoutFindings": 0,
+      "decision": "audit",
+      "reason": "No finding in production code in rounds 1, 2 or the closeout run: too few findings to graduate (§3.5), so it stays audit."
+    },
+    {
+      "rule": "performance/query-in-loop",
+      "language": "typescript",
+      "labels": {
+        "round1": 0,
+        "round2": 0
+      },
+      "closeoutFindings": 0,
+      "decision": "audit",
+      "reason": "No finding in production code in rounds 1, 2 or the closeout run: too few findings to graduate (§3.5), so it stays audit."
+    },
+    {
+      "rule": "performance/query-in-loop",
+      "language": "tsx",
+      "labels": {
+        "round1": 0,
+        "round2": 0
+      },
+      "closeoutFindings": 0,
+      "decision": "audit",
+      "reason": "No finding in production code in rounds 1, 2 or the closeout run: too few findings to graduate (§3.5), so it stays audit."
+    },
+    {
+      "rule": "performance/query-in-loop",
+      "language": "python",
+      "labels": {
+        "round1": 0,
+        "round2": 0
+      },
+      "closeoutFindings": 0,
+      "decision": "audit",
+      "reason": "No finding in production code in rounds 1, 2 or the closeout run: too few findings to graduate (§3.5), so it stays audit."
+    },
+    {
+      "rule": "performance/query-in-loop",
+      "language": "ruby",
+      "labels": {
+        "round1": 0,
+        "round2": 0
+      },
+      "closeoutFindings": 0,
+      "decision": "audit",
+      "reason": "No finding in production code in rounds 1, 2 or the closeout run: too few findings to graduate (§3.5), so it stays audit."
+    },
+    {
+      "rule": "performance/query-in-loop",
+      "language": "vue",
+      "labels": {
+        "round1": 0,
+        "round2": 0
+      },
+      "closeoutFindings": 0,
+      "decision": "audit",
+      "reason": "No finding in production code in rounds 1, 2 or the closeout run: too few findings to graduate (§3.5), so it stays audit."
+    }
+  ],
+  "sample": [],
+  "shown": [],
+  "timing": {
+    "repo": "librechat",
+    "head": "000349681e4d80b7c7d2fc4a1f6b68f775bc943d",
+    "files": 4915,
+    "blobsMatched": 4496,
+    "rules": 7,
+    "runs": 3,
+    "command": "node scripts/antipatterns/benchmark.mjs <LibreChat> --runs 3 --json",
+    "engineMs": 46486,
+    "extractMs": 210077,
+    "share": 0.22,
+    "added": 0.281,
+    "perRun": [
+      {
+        "engineMs": 49619,
+        "extractMs": 229120,
+        "added": 0.276
+      },
+      {
+        "engineMs": 46486,
+        "extractMs": 210077,
+        "added": 0.284
+      },
+      {
+        "engineMs": 43961,
+        "extractMs": 200204,
+        "added": 0.281
+      }
+    ],
+    "limit": 0.1,
+    "pass": false,
+    "previous": {
+      "ticket": "XLAP-032",
+      "rules": 1,
+      "added": 0.007
+    },
+    "followUp": "NFR-073 fails with the full catalogue: a new ticket should profile matchBlob per rule and concept on LibreChat (the 7-rule catalogue costs about 10 ms per blob against 0.25 ms with one rule) and bring the added share to ≤ 10 %, then re-run benchmark.mjs."
+  },
+  "fingerprintStability": {
+    "test": "tests/unit/antipatterns/fingerprintStability.test.js",
+    "fixtureFindings": 62,
+    "mutations": {
+      "rename-locals": "59/62",
+      "intermediate-assignments": "62/62",
+      "move-function": "62/62",
+      "insert-lines-above": "62/62",
+      "all": "59/62"
+    },
+    "findings": 310,
+    "kept": 304,
+    "duplicates": 0
+  },
+  "scoreMethod": "Each repo analysed once, headless (Extract files, history, blame, Transform, deps/secrets offline, Load reporting; no AI) with the closeout code into a throw-away insight.db. After = the stored report_subscore quality and report_snapshot health (provisional-8). Before = the same stored inputs rescored with the pre-XLAP-026 healthScore.js (cdc05cda^, provisional-7: the smells part scored instead of the antipatterns part) and the same other sub-scores. Epic 41 changed no other score input.",
+  "scores": [
+    {
+      "repo": "ombuto-codebase-insight",
+      "head": "ec36f77fe2801fcc0f43a3636b09da16f32d2f91",
+      "exclusions": [
+        ".ombutocode/",
+        "docs/"
+      ],
+      "subscores": [
+        "churn_concentration",
+        "complexity",
+        "quality",
+        "secrets",
+        "structure"
+      ],
+      "before": {
+        "weightsVersion": "provisional-7",
+        "quality": 90,
+        "health": 52.6,
+        "parts": {
+          "duplication": 97.8,
+          "dead_code": 99.4,
+          "smells": 99.9,
+          "docs_todo": 98.3,
+          "tests": 69.6
+        },
+        "smellPairs": 4
+      },
+      "after": {
+        "weightsVersion": "provisional-8",
+        "quality": 88.2,
+        "health": 52.2,
+        "parts": {
+          "duplication": 97.8,
+          "dead_code": 99.4,
+          "antipatterns": null,
+          "docs_todo": 98.3,
+          "tests": 69.6
+        }
+      }
+    },
+    {
+      "repo": "librechat",
+      "head": "000349681e4d80b7c7d2fc4a1f6b68f775bc943d",
+      "exclusions": [],
+      "subscores": [
+        "churn_concentration",
+        "complexity",
+        "ownership",
+        "quality",
+        "secrets",
+        "structure"
+      ],
+      "before": {
+        "weightsVersion": "provisional-7",
+        "quality": 83,
+        "health": 53,
+        "parts": {
+          "duplication": 99.3,
+          "dead_code": 89.9,
+          "smells": 97.4,
+          "docs_todo": 99.3,
+          "tests": 50.7
+        },
+        "smellPairs": 201
+      },
+      "after": {
+        "weightsVersion": "provisional-8",
+        "quality": 80.5,
+        "health": 52.6,
+        "parts": {
+          "duplication": 99.3,
+          "dead_code": 89.9,
+          "antipatterns": null,
+          "docs_todo": 99.3,
+          "tests": 50.7
+        }
+      }
+    },
+    {
+      "repo": "jefffinance",
+      "head": "788b35a80f3c31eb2eafa72c1e9d2d3e3247c89b",
+      "exclusions": [
+        ".jeffcode/",
+        ".claude/",
+        "docs/"
+      ],
+      "subscores": [
+        "churn_concentration",
+        "complexity",
+        "quality",
+        "secrets",
+        "structure"
+      ],
+      "before": {
+        "weightsVersion": "provisional-7",
+        "quality": 80.6,
+        "health": 87.4,
+        "parts": {
+          "duplication": 57.3,
+          "dead_code": 97.8,
+          "smells": 100,
+          "docs_todo": 100,
+          "tests": 71.9
+        },
+        "smellPairs": 0
+      },
+      "after": {
+        "weightsVersion": "provisional-8",
+        "quality": 77.1,
+        "health": 86.7,
+        "parts": {
+          "duplication": 57.3,
+          "dead_code": 97.8,
+          "antipatterns": null,
+          "docs_todo": 100,
+          "tests": 71.9
+        }
+      }
+    },
+    {
+      "repo": "jeff-seo",
+      "head": "0634ea362eb61910862a5f29ed540ebce12938f9",
+      "exclusions": [],
+      "subscores": [
+        "churn_concentration",
+        "complexity",
+        "quality",
+        "secrets",
+        "structure"
+      ],
+      "before": {
+        "weightsVersion": "provisional-7",
+        "quality": 57.4,
+        "health": 84.3,
+        "parts": {
+          "duplication": 41.4,
+          "dead_code": 18.3,
+          "smells": 98.9,
+          "docs_todo": 99.6,
+          "tests": 48.4
+        },
+        "smellPairs": 2
+      },
+      "after": {
+        "weightsVersion": "provisional-8",
+        "quality": 50.1,
+        "health": 82.9,
+        "parts": {
+          "duplication": 41.4,
+          "dead_code": 18.3,
+          "antipatterns": null,
+          "docs_todo": 99.6,
+          "tests": 48.4
+        }
+      }
+    },
+    {
+      "repo": "oshili-doc",
+      "head": "d187d0633ca8a39eca14c672a06842a0dfb2e3cd",
+      "exclusions": [],
+      "subscores": [
+        "churn_concentration",
+        "complexity",
+        "quality",
+        "secrets",
+        "structure"
+      ],
+      "before": {
+        "weightsVersion": "provisional-7",
+        "quality": 63.7,
+        "health": 68,
+        "parts": {
+          "duplication": 97.2,
+          "dead_code": 0,
+          "smells": 92.7,
+          "docs_todo": 99.7,
+          "tests": 35.3
+        },
+        "smellPairs": 297
+      },
+      "after": {
+        "weightsVersion": "provisional-8",
+        "quality": 58.6,
+        "health": 67,
+        "parts": {
+          "duplication": 97.2,
+          "dead_code": 0,
+          "antipatterns": null,
+          "docs_todo": 99.7,
+          "tests": 35.3
+        }
+      }
+    },
+    {
+      "repo": "ombuto-opportunity-solution-tree",
+      "head": "ce9da72d6a6d763e90059aa279bbb78d396c5cb6",
+      "exclusions": [],
+      "subscores": [
+        "churn_concentration",
+        "complexity",
+        "quality",
+        "secrets",
+        "structure"
+      ],
+      "before": {
+        "weightsVersion": "provisional-7",
+        "quality": 67.5,
+        "health": 75.6,
+        "parts": {
+          "duplication": 88.4,
+          "dead_code": 7.2,
+          "smells": 94.6,
+          "docs_todo": 99.8,
+          "tests": 50.4
+        },
+        "smellPairs": 88
+      },
+      "after": {
+        "weightsVersion": "provisional-8",
+        "quality": 62.7,
+        "health": 74.6,
+        "parts": {
+          "duplication": 88.4,
+          "dead_code": 7.2,
+          "antipatterns": null,
+          "docs_todo": 99.8,
+          "tests": 50.4
+        }
+      }
+    },
+    {
+      "repo": "sales-warz",
+      "head": "67c751f4c43c18b7ffbbeae09d13a6b7fb9affd3",
+      "exclusions": [],
+      "subscores": [
+        "churn_concentration",
+        "complexity",
+        "quality",
+        "secrets",
+        "structure"
+      ],
+      "before": {
+        "weightsVersion": "provisional-7",
+        "quality": 47.4,
+        "health": 84.6,
+        "parts": {
+          "duplication": 36,
+          "dead_code": 17.5,
+          "smells": 99.4,
+          "docs_todo": 99.5,
+          "tests": 19.8
+        },
+        "smellPairs": 3
+      },
+      "after": {
+        "weightsVersion": "provisional-8",
+        "quality": 38.2,
+        "health": 82.8,
+        "parts": {
+          "duplication": 36,
+          "dead_code": 17.5,
+          "antipatterns": null,
+          "docs_todo": 99.5,
+          "tests": 19.8
+        }
+      }
+    },
+    {
+      "repo": "longcli-bench",
+      "head": "2015f37b5c458f2562354de6b415e9182c91af64",
+      "exclusions": [],
+      "subscores": [
+        "churn_concentration",
+        "complexity",
+        "ownership",
+        "quality",
+        "secrets",
+        "structure"
+      ],
+      "before": {
+        "weightsVersion": "provisional-7",
+        "quality": 54.6,
+        "health": 63.9,
+        "parts": {
+          "duplication": 59.8,
+          "dead_code": 46.6,
+          "smells": 99.4,
+          "docs_todo": 98.6,
+          "tests": 10
+        },
+        "smellPairs": 31
+      },
+      "after": {
+        "weightsVersion": "provisional-8",
+        "quality": 46.7,
+        "health": 62.6,
+        "parts": {
+          "duplication": 59.8,
+          "dead_code": 46.6,
+          "antipatterns": null,
+          "docs_todo": 98.6,
+          "tests": 10
+        }
+      }
+    },
+    {
+      "repo": "full-stack-fastapi-template",
+      "head": "f8c6c147b12bb1c4d3253cc1b06f8b5ef81b10dd",
+      "exclusions": [],
+      "subscores": [
+        "complexity",
+        "quality",
+        "secrets",
+        "structure"
+      ],
+      "before": {
+        "weightsVersion": "provisional-7",
+        "quality": 40.6,
+        "health": 84.8,
+        "parts": {
+          "duplication": 23.5,
+          "dead_code": 0,
+          "smells": 96.3,
+          "docs_todo": 100,
+          "tests": 17.6
+        },
+        "smellPairs": 13
+      },
+      "after": {
+        "weightsVersion": "provisional-8",
+        "quality": 30.8,
+        "health": 82.3,
+        "parts": {
+          "duplication": 23.5,
+          "dead_code": 0,
+          "antipatterns": null,
+          "docs_todo": 100,
+          "tests": 17.6
+        }
+      }
+    }
+  ],
+  "verification": {
+    "build": "pass",
+    "buildCommand": "npm run build",
+    "preEpicCommit": "021559825cf4288d40ff843fbb20c44825c3656e",
+    "preEpicNote": "Add epic 41 spec (the spec only, before XLAP-001). Its full suite ran in a temporary nested git worktree, since removed: 659 files, 8,556 tests, 38 failing in 26 files.",
+    "vitest": {
+      "command": "npx vitest run",
+      "testFiles": 707,
+      "tests": 9665,
+      "passed": 9635,
+      "failed": 26,
+      "failures": [
+        {
+          "file": "tests/integration/incrementalEquivalence.test.js",
+          "tests": 2,
+          "preexisting": true,
+          "failsOnPreEpicCommit": 2,
+          "symptom": "AssertionError: metric_call_edge: expected [ …(7) ] to deeply equal [ …(7) ]"
+        },
+        {
+          "file": "tests/unit/main/ai/aiBoundary.test.js",
+          "tests": 2,
+          "preexisting": true,
+          "failsOnPreEpicCommit": 2,
+          "symptom": "AssertionError: expected [ …(6) ] to deeply equal []"
+        },
+        {
+          "file": "tests/unit/main/ai/askAgain.test.js",
+          "tests": 1,
+          "preexisting": true,
+          "failsOnPreEpicCommit": 1,
+          "symptom": "AssertionError: expected 47 to be 13 // Object.is equality"
+        },
+        {
+          "file": "tests/unit/main/ai/investigateSchema.test.js",
+          "tests": 1,
+          "preexisting": true,
+          "failsOnPreEpicCommit": 1,
+          "symptom": "AssertionError: expected 47 to be 34 // Object.is equality"
+        },
+        {
+          "file": "tests/unit/main/ai/tools/maskedColumns.test.js",
+          "tests": 1,
+          "preexisting": true,
+          "failsOnPreEpicCommit": 1,
+          "symptom": "AssertionError: expected [ 'raw_fingerprint.start_token', …(7) ] to deeply equal []"
+        },
+        {
+          "file": "tests/unit/main/queries/qualityQueries.duplication.test.js",
+          "tests": 1,
+          "preexisting": true,
+          "failsOnPreEpicCommit": 1,
+          "symptom": "AssertionError: expected 684.0861999999997 to be less than 400"
+        },
+        {
+          "file": "tests/unit/mcp/server.test.js",
+          "tests": 1,
+          "preexisting": true,
+          "failsOnPreEpicCommit": 1,
+          "symptom": "AssertionError: expected [ Array(1) ] to deeply equal []"
+        },
+        {
+          "file": "tests/unit/preload/preloadBridge.test.js",
+          "tests": 2,
+          "preexisting": true,
+          "failsOnPreEpicCommit": 2,
+          "symptom": "AssertionError: expected '// Electron main process: owns the wi…' to match /startRun: \\(msg\\) =>\\s*workerManager\\…/"
+        },
+        {
+          "file": "tests/unit/renderer/HelpPanel.test.js",
+          "tests": 1,
+          "preexisting": true,
+          "failsOnPreEpicCommit": 1,
+          "symptom": "AssertionError: expected [ DOMWrapper{ …(3) }, …(4) ] to have a length of +0 but got 5"
+        },
+        {
+          "file": "tests/unit/renderer/rubyLanguageUi.test.js",
+          "tests": 1,
+          "preexisting": true,
+          "failsOnPreEpicCommit": 1,
+          "symptom": "AssertionError: expected '# Architecture\\r\\n\\r\\n## What this sc…' to match /sparse/"
+        },
+        {
+          "file": "tests/unit/shared/files/languageByExtension.test.js",
+          "tests": 1,
+          "preexisting": true,
+          "failsOnPreEpicCommit": 1,
+          "symptom": "AssertionError: expected [ 'c_sharp', 'go', 'java', …(6) ] to deeply equal [ 'c_sharp', 'go', 'java', …(8) ]"
+        },
+        {
+          "file": "tests/unit/spikes/secf001.test.js",
+          "tests": 2,
+          "preexisting": true,
+          "failsOnPreEpicCommit": 2,
+          "symptom": "AssertionError: expected 16 to be less than or equal to 14"
+        },
+        {
+          "file": "tests/unit/worker/callEdges.ruby.pipeline.test.js",
+          "tests": 1,
+          "preexisting": true,
+          "failsOnPreEpicCommit": 1,
+          "symptom": "AssertionError: expected [ …(5) ] to deeply equal [ [ …(4) ], …(3) ]"
+        },
+        {
+          "file": "tests/unit/worker/extractBlame.test.js",
+          "tests": 1,
+          "preexisting": true,
+          "failsOnPreEpicCommit": 1,
+          "symptom": "AssertionError: expected 'skipped' to be 'done' // Object.is equality"
+        },
+        {
+          "file": "tests/unit/worker/infra.pipeline.test.js",
+          "tests": 1,
+          "preexisting": true,
+          "failsOnPreEpicCommit": 1,
+          "symptom": "AssertionError: expected [ Array(1) ] to deeply equal []"
+        },
+        {
+          "file": "tests/unit/worker/rubyClassDiagrams.pipeline.test.js",
+          "tests": 2,
+          "preexisting": true,
+          "failsOnPreEpicCommit": 2,
+          "symptom": "AssertionError: expected [ [ 'Greeter::Hello', …(2) ], …(3) ] to deeply equal [ …(3) ]"
+        },
+        {
+          "file": "tests/unit/worker/transform.test.js",
+          "tests": 2,
+          "preexisting": true,
+          "failsOnPreEpicCommit": 2,
+          "symptom": "AssertionError: expected 25 to be 24 // Object.is equality"
+        },
+        {
+          "file": "tests/unit/worker/transform/importEdges.ruby.test.js",
+          "tests": 1,
+          "preexisting": true,
+          "failsOnPreEpicCommit": 1,
+          "symptom": "AssertionError: expected [] to deeply equal [ [ 'lib/orphan.rb', …(1) ] ]"
+        },
+        {
+          "file": "tests/unit/worker/transform/smells.test.js",
+          "tests": 2,
+          "preexisting": true,
+          "failsOnPreEpicCommit": 2,
+          "symptom": "AssertionError: expected [ 10 ] to deeply equal [ 3, 10 ]"
+        }
+      ]
+    },
+    "fixedInThisTicket": [
+      {
+        "file": "tests/unit/main/antipatternDismissals.test.js",
+        "cause": "a comment in src/worker/transform/antipatternFindings.js (XLAP-009) named user_finding_dismissal; reworded"
+      },
+      {
+        "file": "tests/unit/worker/loadReportingQuality.test.js",
+        "cause": "still expected the smells part (XLAP-026 replaced it); now expects the antipatterns part"
+      },
+      {
+        "file": "tests/unit/renderer/qualityModel.test.js",
+        "cause": "still expected the TSAFE-006 smell-counting note (XLAP-026 changed SMELL_COUNTING_RULE)"
+      },
+      {
+        "file": "tests/unit/worker/aiEnrichment.test.js",
+        "cause": "the worker imports the dismissal filter from src/main/queries (XLAP-026, epic 41 §7); that one pure module is allowed, and a new test checks it reaches only src/shared"
+      }
+    ],
+    "flakyUnderLoad": [
+      "tests/integration/codemapFrame.sandbox.test.js",
+      "tests/unit/main/ai/tools/runSql.test.js",
+      "tests/unit/renderer/DiagramsView.graph.budget.perf.test.js",
+      "tests/unit/worker/railsRoutes.pipeline.test.js",
+      "tests/unit/worker/transform/duplication.perf.test.js"
+    ]
+  }
+}

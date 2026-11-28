@@ -1,7 +1,7 @@
 {
   "repo": "ombuto-codebase-insight",
-  "generated_at": "2026-11-28T03:36:21Z",
-  "generated_from_commit": "ee46ef8e039422f67a9fc8c01ff41ff17bbc5002",
+  "generated_at": "2026-11-28T04:07:11Z",
+  "generated_from_commit": "ec36f77fe2801fcc0f43a3636b09da16f32d2f91",
   "working_tree_dirty": true,
   "scope": [
     "src/main",
@@ -363,6 +363,14 @@
         {
           "path": "src/renderer/main.js",
           "symbol": "installTitleTooltips"
+        },
+        {
+          "path": "src/renderer/components/quality/AntipatternsPanel.vue",
+          "symbol": "antipatternGroupsView"
+        },
+        {
+          "path": "src/renderer/data/insightData.js",
+          "symbol": "fetchAntipatternGroups"
         }
       ]
     },
@@ -502,7 +510,8 @@
         "tests/unit/shared/help/localLlmOnlyHelp.test.js",
         "tests/unit/shared/report/noUndocumentedExports.test.js",
         "tests/unit/worker/parse/entryPoints.ipcEvents.test.js",
-        "tests/unit/worker/parse/entryPoints.test.js"
+        "tests/unit/worker/parse/entryPoints.test.js",
+        "tests/integration/fixtures/codemapFrame/harness.mjs"
       ],
       "tests_indirect": [
         "tests/unit/main/ai/aiIpc.cli.test.js",
@@ -755,7 +764,8 @@
         "tests/unit/main/antipatternSurfaces.test.js",
         "tests/unit/main/codemapFrame.test.js",
         "tests/unit/main/diagrams/diagramIpc.test.js",
-        "tests/unit/renderer/AskView.semanticEndToEnd.test.js"
+        "tests/unit/renderer/AskView.semanticEndToEnd.test.js",
+        "tests/integration/fixtures/codemapFrame/harness.mjs"
       ],
       "constraints": [
         "Settings live outside insight.db (electron-store JSON under userData).",
@@ -787,7 +797,7 @@
       "boundary": "Electron main process",
       "lane": 3,
       "path": "src/main/queries",
-      "role": "Synchronous better-sqlite3 queries per screen: repo/run status, inventory, complexity, history, ownership, report, trends, quality (duplication, dead code, smells, TODOs, untested), anti-patterns (findings, stats, groups, rule health, dismissals), dependencies, secrets, security, flows, egress.",
+      "role": "Synchronous better-sqlite3 read queries per screen: repo/run status, inventory, complexity, history, ownership, report, trends, quality (duplication, dead code, smells, TODOs, untested), dependencies, secrets, security, flows, egress, anti-patterns (findings, groups and stats, rule health, dismissals through the shared notDismissed filter).",
       "entrypoints": [
         "getDeadCode / getQualityStats (qualityQueries.js)",
         "getAntipatternFindings / getAntipatternGroups (antipatternQueries.js)",
@@ -998,12 +1008,14 @@
         "tests/unit/worker/transformDuplication.test.js",
         "tests/unit/worker/transformModules.test.js",
         "tests/unit/worker/transformOwnership.test.js",
-        "tests/unit/worker/transformSmells.test.js"
+        "tests/unit/worker/transformSmells.test.js",
+        "tests/integration/fixtures/codemapFrame/harness.mjs"
       ],
       "constraints": [
         "Read-only over metric_*/report_*/raw_* tables for one commit_sha; the exception is antipatternDismissals.js, the only reader/writer of user_finding_dismissal.",
         "Dead-code counts and score use confident findings only (DEADC-012).",
-        "Dismissed anti-pattern findings are filtered at read time by fingerprint (notDismissed); audit-maturity findings show only with the developer setting on."
+        "Dismissed anti-pattern findings are filtered at read time by fingerprint (notDismissed); audit-maturity findings show only with the developer setting on.",
+        "Every anti-pattern consumer (panel, score, report, Ask, tools) filters dismissals through notDismissed (antipatternDismissals.js); dismissals are user_ rows, never written to the analysed repository."
       ],
       "evidence": [
         {
@@ -1021,6 +1033,10 @@
         {
           "path": "src/main/queries/antipatternDismissals.js",
           "symbol": "dismissFinding"
+        },
+        {
+          "path": "src/main/queries/antipatternDismissals.js",
+          "symbol": "notDismissed"
         }
       ]
     },
@@ -1256,7 +1272,8 @@
         "tests/unit/main/codemapFrame.test.js",
         "tests/unit/main/help/helpIpc.test.js",
         "tests/unit/main/queries/qualityQueries.inlineTests.test.js",
-        "tests/unit/shared/help/analysisPipelineHelp.test.js"
+        "tests/unit/shared/help/analysisPipelineHelp.test.js",
+        "tests/integration/fixtures/codemapFrame/harness.mjs"
       ],
       "constraints": [
         "Remote providers may only be used through the outbound guard (askGraph rejects unguarded providers).",
@@ -1398,7 +1415,8 @@
         "tests/unit/main/repoPreferencesReaders.test.js",
         "tests/unit/main/toolAccessSetting.test.js",
         "tests/unit/main/toolAccessTools.test.js",
-        "tests/unit/mcp/server.test.js"
+        "tests/unit/mcp/server.test.js",
+        "tests/integration/fixtures/codemapFrame/harness.mjs"
       ],
       "constraints": [
         "Every outbound payload is checked and logged in guard_log before sending.",
@@ -1445,7 +1463,7 @@
         "src/worker/egress",
         "src/worker/report"
       ],
-      "role": "Forked worker entry (pipeline.js attachWorker) and stage runner executing STAGES in order: extract_files, extract_history, extract_blame, transform, deps_secrets, load_reporting, ai_enrichment, embed_code. extract_files also runs the anti-pattern engine (raw_antipattern_match); transform turns matches into metric_antipattern_finding; load_reporting scores the antipatterns quality part (non-dismissed findings). Writes all raw_*, metric_*, report_* and pipeline_* rows.",
+      "role": "Forked worker entry (pipeline.js attachWorker) and stage runner executing STAGES in order: extract_files, extract_history, extract_blame, transform, deps_secrets, load_reporting, ai_enrichment, embed_code. Writes all raw_*, metric_*, report_* and pipeline_* rows, Extract files runs the anti-pattern engine per blob on the parsed tree (raw_antipattern_match, unchanged blobs not re-matched); Load reporting scores the antipatterns quality part.",
       "entrypoints": [
         "src/worker/pipeline.js (attachWorker)",
         "runPipeline (stageRunner.js)",
@@ -1738,6 +1756,10 @@
         {
           "path": "src/worker/stages/transform.js",
           "symbol": "loadAntipatternFindings"
+        },
+        {
+          "path": "src/worker/stages/extractFiles.js",
+          "symbol": "defaultMatchAntipatterns"
         }
       ]
     },
@@ -2066,13 +2088,14 @@
       "boundary": "Analysis worker (utilityProcess)",
       "lane": 4,
       "path": "src/worker/transform",
-      "role": "Pure-ish metric computations used by the transform stage: complexity bands, churn, ownership, import/type/call/infra edges, modules, cochange, smells, test mapping, duplication (detect/verify/persist), dead code, SQL schema, state machines, routes, entry points, flow reach, Rails, security findings, egress, Rust inline-test regions (#[cfg(test)] modules skipped by smells, counted as tests), anti-pattern findings (rule metadata, line-independent fingerprints, non-production path excuses, noise budget, cross-file never-rejects).",
+      "role": "Pure-ish metric computations used by the transform stage: complexity bands, churn, ownership, import/type/call/infra edges, modules, cochange, smells, test mapping, duplication (detect/verify/persist), dead code, SQL schema, state machines, routes, entry points, flow reach, Rails, security findings, egress, Rust inline-test regions (#[cfg(test)] modules skipped by smells, counted as tests), anti-pattern findings (production-only filter, entry-point reach, line-independent fingerprint, inline / repo suppression, noise budget, smell and security overlap removal).",
       "entrypoints": [
         "detectDeadCode (deadCode.js)",
         "resolveImportEdges (importEdges.js)",
         "persistDuplicationAnalysis (duplication.js)",
         "loadSecurityFindings (securityFindings.js)",
-        "computeAntipatternFindings / loadAntipatternFindings (antipatternFindings.js)"
+        "computeAntipatternFindings / loadAntipatternFindings (antipatternFindings.js)",
+        "computeAntipatternFindings (antipatternFindings.js)"
       ],
       "external_dependencies": [],
       "tests": [
@@ -2350,7 +2373,8 @@
         "tests/unit/worker/transformDeadCode.test.js",
         "tests/unit/worker/transformOwnership.test.js",
         "tests/unit/worker/transformSmells.test.js",
-        "tests/unit/worker/typeEdges.pipeline.test.js"
+        "tests/unit/worker/typeEdges.pipeline.test.js",
+        "tests/integration/fixtures/codemapFrame/harness.mjs"
       ],
       "constraints": [
         "Dead code is derived from import resolution results; dynamic-use findings are flagged, not scored (DEADC-012).",
@@ -2763,7 +2787,7 @@
         "src/shared/db/insightDb.js",
         "docs/Data Model/Schema.ddl"
       ],
-      "role": "Per-repo better-sqlite3 database: open/configure/migrate, repoId and path helpers. Layers raw_* -> metric_* -> report_*, plus ai_*, user_* (user decisions: user_finding_dismissal), pipeline_*, guard_log, schema_meta. Canonical schema: docs/Data Model/Schema.ddl (adds raw_antipattern_match, raw_antipattern_never_rejects, metric_antipattern_finding, metric_file inline_test_* columns).",
+      "role": "Per-repo better-sqlite3 database: open/configure/migrate, repoId and path helpers. Layers raw_* -> metric_* -> report_*, plus ai_*, pipeline_*, user_* (user decisions such as user_finding_dismissal, kept across extractor-version resets), guard_log, schema_meta. Canonical schema: docs/Data Model/Schema.ddl.",
       "entrypoints": [
         "openInsightDb",
         "configureInsightDb",
@@ -3024,12 +3048,14 @@
         "tests/unit/worker/transformDuplication.test.js",
         "tests/unit/worker/transformModules.test.js",
         "tests/unit/worker/transformOwnership.test.js",
-        "tests/unit/worker/transformSmells.test.js"
+        "tests/unit/worker/transformSmells.test.js",
+        "tests/unit/main/antipatternSurfaces.test.js"
       ],
       "constraints": [
         "Schema.ddl is canonical; schema changes update it in the same ticket (tests/unit/schema.test.js).",
         "Layer rules: raw_* refs raw_*; metric_* refs raw_/metric_; report_* refs lower layers; only ai_* may reference ai_*/guard_log.",
-        "user_* rows are written only by user actions (never the ETL), have no foreign keys, and are joined by fingerprint at read time."
+        "user_* rows are written only by user actions (never the ETL), have no foreign keys, and are joined by fingerprint at read time.",
+        "user_* tables have no foreign keys in either direction and are written only by user actions, never by the ETL (epic 41 §7)."
       ],
       "evidence": [
         {
@@ -3060,7 +3086,7 @@
       "excludes": [
         "src/shared/db"
       ],
-      "role": "Code shared by main, worker and renderer: ipcChannels (IPC/WORKER_MSG), inferenceProtocol, git runner, file heuristics/exclusions, cross-language anti-pattern catalogue (rules/models/maturity JSON + schemas), concept adapters (JS family, Python, Ruby) and engine (matchBlob), report renderers, health score and quality parts, help content (incl. the generated assumption register and Assumptions & scoring model), security catalogue/matcher, egress, diagrams, duplication contract, history, pipeline stage switches, settings scopes, codemap frame document.",
+      "role": "Code shared by main, worker and renderer: ipcChannels (IPC/WORKER_MSG), inferenceProtocol, git runner, file heuristics/exclusions, report renderers and health score, help content, security catalogue/matcher, egress, diagrams, duplication contract, history, pipeline stage switches, settings scopes, codemap frame document, anti-pattern engine (rule catalogue, concept adapters for the JS family, Python and Ruby, library models, maturity and graduation gates; epic 41), assumption register and Assumptions & scoring help generator, quality parts and scoring-method history.",
       "entrypoints": [
         "IPC / WORKER_MSG (ipcChannels.js)",
         "runGit (git/gitRunner.js)",
@@ -3355,7 +3381,15 @@
         "tests/unit/worker/transform/duplication.perf.test.js",
         "tests/unit/worker/transform/duplication.test.js",
         "tests/unit/worker/transform/duplicationGrouping.test.js",
-        "tests/unit/worker/transform/railsCallbacks.test.js"
+        "tests/unit/worker/transform/railsCallbacks.test.js",
+        "tests/fixtures/diagrams/callModels.js",
+        "tests/fixtures/diagrams/models.js",
+        "tests/fixtures/diagrams/moduleApiModels.js",
+        "tests/fixtures/diagrams/routeSurfaceModels.js",
+        "tests/fixtures/diagrams/sequenceModels.js",
+        "tests/fixtures/diagrams/stateMachineModels.js",
+        "tests/fixtures/diagrams/testMapModels.js",
+        "tests/unit/antipatterns/closeout.test.js"
       ],
       "tests_indirect": [
         "tests/integration/blame.test.js",
@@ -3678,10 +3712,12 @@
         "tests/unit/worker/transformModules.test.js",
         "tests/unit/worker/transformOwnership.test.js",
         "tests/unit/worker/transformSmells.test.js",
-        "tests/unit/worker/typeEdges.pipeline.test.js"
+        "tests/unit/worker/typeEdges.pipeline.test.js",
+        "tests/integration/fixtures/codemapFrame/harness.mjs"
       ],
       "constraints": [
-        "Pure modules: no Electron imports, usable from worker and renderer (@shared alias)."
+        "Pure modules: no Electron imports, usable from worker and renderer (@shared alias).",
+        "Anti-pattern rules × languages start in audit and move up only through the committed-label gates (maturity.json, gates.js; NFR-074)."
       ],
       "evidence": [
         {
@@ -3703,6 +3739,10 @@
         {
           "path": "src/shared/help/assumptionsHelp.js",
           "symbol": "assumptionsHelp"
+        },
+        {
+          "path": "src/shared/help/assumptionsGenerator.js",
+          "symbol": "generateAssumptions"
         }
       ]
     },
@@ -4598,7 +4638,8 @@
           "symbol": "HELP_PANEL_MAX_WIDTH"
         }
       ],
-      "source": "static import scan"
+      "source": "static import scan",
+      "importing_files": 40
     },
     {
       "id": "e53",
@@ -4730,7 +4771,8 @@
           "symbol": "loadAntipatternCatalogue"
         }
       ],
-      "source": "static import scan"
+      "source": "static import scan",
+      "importing_files": 12
     },
     {
       "id": "e59",
@@ -4752,7 +4794,8 @@
           "symbol": "DUPLICATION_VERSION"
         }
       ],
-      "source": "static import scan"
+      "source": "static import scan",
+      "importing_files": 12
     },
     {
       "id": "e60",
@@ -4928,7 +4971,8 @@
           "symbol": "IPC"
         }
       ],
-      "source": "static import scan"
+      "source": "static import scan",
+      "importing_files": 4
     },
     {
       "id": "e68",
@@ -5178,7 +5222,8 @@
           "symbol": "DUPLICATION_VERSION"
         }
       ],
-      "source": "static import scan"
+      "source": "static import scan",
+      "importing_files": 2
     },
     {
       "id": "e81",
@@ -5596,7 +5641,8 @@
           "symbol": "NON_PRODUCTION_DIRS"
         }
       ],
-      "source": "static import scan"
+      "source": "static import scan",
+      "importing_files": 1
     },
     {
       "id": "e110",
@@ -5624,7 +5670,8 @@
           "symbol": "notDismissed"
         }
       ],
-      "source": "static import scan"
+      "source": "static import scan",
+      "importing_files": 1
     },
     {
       "id": "e112",

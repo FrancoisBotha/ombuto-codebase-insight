@@ -132,13 +132,14 @@ describe('load_reporting · quality sub-score, risks and coverage (CQUAL-006)', 
         ...clean,
         duplication: verified(60, 400),
         deadCode: 3,
+        antipatterns: { error: 1, warning: 2 },
         smells: { error: 2, warning: 4, info: 1 },
         todos: 5,
       });
       expect(messy.score).toBeLessThan(100);
       expect(messy.score).toBeGreaterThanOrEqual(0);
       expect(messy.detail).toMatchObject({ source_files: 4, test_files: 4, untested_files: 0, duplicated_lines: 60, dead_code: 3, todos: 5 });
-      expect(Object.keys(messy.detail.parts).sort()).toEqual(['dead_code', 'docs_todo', 'duplication', 'smells', 'tests']);
+      expect(Object.keys(messy.detail.parts).sort()).toEqual(['antipatterns', 'dead_code', 'docs_todo', 'duplication', 'tests']);
       // Worst case is still a 0..100 score.
       const worst = qualityScore({
         sourceFiles: 1,
@@ -146,6 +147,7 @@ describe('load_reporting · quality sub-score, risks and coverage (CQUAL-006)', 
         sourceLoc: 10,
         duplication: verified(10, 10),
         deadCode: 99,
+        antipatterns: { error: 99 },
         smells: { error: 99 },
         todos: 99,
       });
@@ -224,7 +226,10 @@ describe('load_reporting · quality sub-score, risks and coverage (CQUAL-006)', 
       insertSmell('src/app.js', 3, 'error');
       runLoadOnly();
       const row = subscore('quality');
-      expect(row.score).toBeLessThan(clean.score);
+      // The dead_code part is already at its floor in this fixture, and smells
+      // are listed but no longer scored (XLAP-026: the antipatterns part
+      // replaced them), so the score does not move.
+      expect(row.score).toBe(clean.score);
       expect(JSON.parse(row.detail)).toMatchObject({ duplication: detail.duplication, dead_code: detail.dead_code + 1, smells: { error: 1 } });
       const rows = db.prepare('SELECT score, weight FROM report_subscore WHERE commit_sha = ?').all(COMMIT_A);
       expect(row.weight).toBeGreaterThan(0);
