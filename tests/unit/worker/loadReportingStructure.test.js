@@ -9,6 +9,7 @@ import { transformStage } from '../../../src/worker/stages/transform.js';
 import { loadReportingStage, runLoadReporting } from '../../../src/worker/stages/loadReporting.js';
 import {
   HIDDEN_COUPLING_LIMIT,
+  HIDDEN_COUPLING_MIN_CO_COMMITS,
   RISK_PROVIDERS,
   SUBSCORE_PROVIDERS,
   cycleSeverity,
@@ -175,15 +176,15 @@ describe('load_reporting · structure sub-score and risks (MODST-005)', () => {
     it('writes structure risks for the strongest co-change pairs without an import edge only', () => {
       seed(ACYCLIC_FILES, ACYCLIC_IMPORTS);
       runAll();
-      insertCochange('README.md', 'lib/y/i.js', 6, 0.9, 0); // hidden, strongest
-      insertCochange('README.md', 'lib/x/i.js', 3, 0.5, 0); // hidden, weaker
+      insertCochange('lib/w/i.js', 'lib/y/i.js', 6, 0.9, 0); // hidden, strongest
+      insertCochange('lib/w/i.js', 'lib/x/i.js', 5, 0.5, 0); // hidden, weaker
       insertCochange('lib/x/i.js', 'lib/y/i.js', 9, 1, 1); // imports: not hidden
       runLoadOnly();
       const risks = structureRisks();
       expect(risks).toHaveLength(2);
       expect(risks.every((r) => r.category === 'structure' && r.target_kind === 'file')).toBe(true);
       const [first, second] = risks;
-      expect(first.title).toContain('README.md');
+      expect(first.title).toContain('lib/w/i.js');
       expect(first.title).toContain('lib/y/i.js');
       expect(first.detail).toMatch(/90%/);
       expect(first.detail).toMatch(/6 commits/);
@@ -192,11 +193,38 @@ describe('load_reporting · structure sub-score and risks (MODST-005)', () => {
       expect(risks.some((r) => r.title.includes('lib/x/i.js') && r.title.includes('lib/y/i.js'))).toBe(false);
     });
 
+    it('HIDDEN_COUPLING_MIN_CO_COMMITS is 5: weaker pairs count as hidden coupling but are no risk (STRAC-006)', () => {
+      expect(HIDDEN_COUPLING_MIN_CO_COMMITS).toBe(5);
+      seed(ACYCLIC_FILES, ACYCLIC_IMPORTS);
+      runAll();
+      insertCochange('lib/w/i.js', 'lib/y/i.js', 4, 1, 0); // below the risk minimum
+      insertCochange('lib/w/i.js', 'lib/x/i.js', 5, 0.5, 0); // at the minimum
+      runLoadOnly();
+      const risks = structureRisks();
+      expect(risks).toHaveLength(1);
+      expect(risks[0].title).toContain('lib/x/i.js');
+      expect(JSON.parse(subscore('structure').detail).hidden_coupling_pairs).toBe(2);
+    });
+
+    it('counts and reports only pairs of two source files (no test, docs or manifest end) (STRAC-006)', () => {
+      seed(ACYCLIC_FILES, ACYCLIC_IMPORTS);
+      runAll();
+      insertCochange('lib/x/i.js', 'lib/x/i.test.js', 9, 1, 0); // source + test
+      insertCochange('README.md', 'lib/y/i.js', 9, 1, 0); // docs + source
+      insertCochange('lib/y/i.js', 'package.json', 9, 1, 0); // source + manifest
+      insertCochange('lib/w/i.js', 'lib/y/i.js', 6, 0.9, 0); // source + source
+      runLoadOnly();
+      const risks = structureRisks();
+      expect(risks).toHaveLength(1);
+      expect(risks[0].title).toContain('lib/w/i.js');
+      expect(JSON.parse(subscore('structure').detail).hidden_coupling_pairs).toBe(1);
+    });
+
     it(`keeps at most HIDDEN_COUPLING_LIMIT pairs, strongest first`, () => {
       seed(ACYCLIC_FILES, ACYCLIC_IMPORTS);
       runAll();
       const extra = Array.from({ length: HIDDEN_COUPLING_LIMIT + 3 }, (_, i) => `z/f${String(i).padStart(2, '0')}.js`);
-      extra.forEach((p, i) => insertCochange('README.md', p, 2 + i, 0.3 + i * 0.01, 0));
+      extra.forEach((p, i) => insertCochange('lib/w/i.js', p, 5 + i, 0.3 + i * 0.01, 0));
       runLoadOnly();
       const risks = structureRisks();
       expect(risks).toHaveLength(HIDDEN_COUPLING_LIMIT);
@@ -238,7 +266,7 @@ describe('load_reporting · structure sub-score and risks (MODST-005)', () => {
   it('re-running only Load gives identical report_* rows', () => {
     seed(CYCLIC_FILES, CYCLIC_IMPORTS);
     runAll();
-    insertCochange('README.md', 'lib/y/i.js', 6, 0.9, 0);
+    insertCochange('lib/w/i.js', 'lib/y/i.js', 6, 0.9, 0);
     runLoadOnly();
     const first = reportRows();
     expect(first.risk.filter((r) => r.category === 'structure')).toHaveLength(3);

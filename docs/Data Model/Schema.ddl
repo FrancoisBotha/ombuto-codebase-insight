@@ -909,6 +909,9 @@ CREATE TABLE metric_cycle (
 );
 
 -- Files that change together. path_a < path_b so each pair is stored once.
+-- Code files only (STRAC-006): both ends are fileRole 'source' or 'test';
+-- manifests, lockfiles, snapshots, docs, config and data are not paired.
+-- Hidden coupling is a pair of two 'source' files with has_import_edge = 0.
 CREATE TABLE metric_cochange (
     commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
     path_a          TEXT NOT NULL,

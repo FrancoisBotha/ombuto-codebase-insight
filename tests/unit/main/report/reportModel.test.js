@@ -164,12 +164,15 @@ describe('buildReportModel (SHARE-001)', () => {
     it('lists the key risks by severity with the category and target, and counts per level', async () => {
       const r = (await build()).sections.risks;
       expect(r.available).toBe(true);
-      expect(r.risks.length).toBe(10);
+      // src/app.js + src/util.js change together twice only: below
+      // MIN_CO_COMMITS (STRAC-006), so no hidden-coupling risk.
+      expect(r.risks.length).toBe(9);
       expect(r.risks[0]).toMatchObject({ rank: 1, category: 'secret', severity: 'critical', level: 'critical', targetKind: 'secret' });
       const complexity = r.risks.find((x) => x.category === 'complexity');
       expect(complexity).toMatchObject({ targetKind: 'file', targetRef: 'src/app.js' });
-      expect(r.counts.total).toBe(10);
-      expect(r.counts.critical + r.counts.warning + r.counts.info).toBe(10);
+      expect(r.risks.some((x) => x.title.startsWith('Hidden coupling'))).toBe(false);
+      expect(r.counts.total).toBe(9);
+      expect(r.counts.critical + r.counts.warning + r.counts.info).toBe(9);
     });
 
     it('describes a secret risk by rule and path only (no masked preview, no line)', async () => {

@@ -60,10 +60,12 @@
 //      one end); metric_cycle per strongly connected component of more than
 //      one module. Cycles, fan-in / fan-out and instability use production
 //      edges only (MODST-003, FR-036; STRAC-002, FR-235);
-//   7. pairs the HEAD files that change together over the history window into
+//   7. pairs the HEAD code files (fileRole 'source' or 'test', STRAC-006,
+//      FR-238) that change together over the history window into
 //      metric_cochange (co_commits, support, confidence, and has_import_edge
-//      from step 5's edges). Commits above MAX_FILES_PER_COMMIT files are
-//      skipped and pairs below MIN_CO_COMMITS / MIN_CONFIDENCE are not stored
+//      from step 5's edges). Commits above MAX_FILES_PER_COMMIT files or
+//      without a code file are skipped and pairs below MIN_CO_COMMITS /
+//      MIN_CONFIDENCE are not stored
 //      (src/worker/transform/cochange.js, MODST-004, FR-039, NFR-011). No
 //      history means no rows;
 //   8. runs the per-language smell rules (src/worker/transform/smells.js) over
@@ -647,11 +649,16 @@ export function transformCommit(ctx) {
 
   // 7. metric_cochange, replaced wholesale for the commit.
   progress({ done: total, total, unit: 'files', message: 'Computing co-change pairs' });
+  // Only source / test files are paired (STRAC-006, FR-238): HEAD files use
+  // the role computed above (language and generated flag included), paths
+  // gone before HEAD fall back to the role of the path alone.
+  const roleAtHead = new Map(moduleFiles.map((f) => [f.path, f.role]));
   const pairs = loadCochange(db, {
     commitSha,
     runId: ctx.runId ?? null,
     headPaths: files.map((f) => f.path),
     importEdges: edges,
+    roleOf: (path) => roleAtHead.get(path) ?? fileRole({ path }),
   });
   q.deleteCochange.run(commitSha);
   for (const p of pairs) {

@@ -19,7 +19,10 @@
 // Structure (MODST-005, FR-041): the 'structure' sub-score (code outside
 // import cycles, from metric_module), cycle risks (one per metric_cycle row)
 // and hidden-coupling risks (the strongest metric_cochange pairs with
-// has_import_edge = 0), both category 'structure'.
+// has_import_edge = 0), both category 'structure'. Hidden coupling (the
+// sub-score's hidden_coupling_pairs and the risks) is between two fileRole
+// 'source' files only (STRAC-006, FR-238); a risk also needs
+// HIDDEN_COUPLING_MIN_CO_COMMITS shared commits.
 //
 // Quality (CQUAL-006, FR-048): the 'quality' sub-score (duplication, dead
 // code, anti-patterns, TODOs and test mapping, qualityScore; anti-patterns
@@ -81,6 +84,7 @@ import { computeDuplicationCoverage, duplicationAnalysisOf, isCurrentAnalysis } 
 import { DUPLICATION_VERSION, groupMatchKind } from '../../shared/duplication/contract.js';
 import { BAND_CUTOFFS, bandOf } from '../transform/complexityBands.js';
 import { orderNewestFirst } from '../transform/churn.js';
+import { fileRole } from '../../shared/files/fileRoles.js';
 import { DEFAULT_MATURITY, loadAntipatternCatalogue } from '../../shared/antipatterns/catalogue.js';
 import { notDismissed } from '../../main/queries/antipatternDismissals.js';
 
@@ -142,9 +146,36 @@ function moduleRows(db, commitSha) {
     .map((r) => ({ modulePath: r.module_path, loc: r.loc, cycleId: r.cycle_id }));
 }
 
-/** Number of metric_cochange pairs without an import edge (hidden coupling). */
+/**
+ * Hidden-coupling pairs (STRAC-006, FR-238): metric_cochange pairs with
+ * has_import_edge = 0 and at least `minCoCommits` shared commits whose two
+ * files are both fileRole 'source' (a source file and its test, or a
+ * manifest, is no hidden coupling). The role uses metric_file.language, else
+ * the path. Strongest first: highest confidence, then most co-commits, then
+ * path.
+ */
+function hiddenCouplingPairs(db, commitSha, minCoCommits = 0) {
+  return db
+    .prepare(
+      `SELECT c.path_a, c.path_b, c.co_commits, c.support, c.confidence,
+              fa.language AS language_a, fb.language AS language_b
+         FROM metric_cochange c
+         LEFT JOIN metric_file fa ON fa.commit_sha = c.commit_sha AND fa.path = c.path_a
+         LEFT JOIN metric_file fb ON fb.commit_sha = c.commit_sha AND fb.path = c.path_b
+        WHERE c.commit_sha = ? AND c.has_import_edge = 0 AND c.co_commits >= ?
+        ORDER BY c.confidence DESC, c.co_commits DESC, c.path_a, c.path_b`,
+    )
+    .all(commitSha, minCoCommits)
+    .filter(
+      (p) =>
+        fileRole({ path: p.path_a, language: p.language_a ?? undefined }) === 'source' &&
+        fileRole({ path: p.path_b, language: p.language_b ?? undefined }) === 'source',
+    );
+}
+
+/** Number of hidden-coupling pairs (two source files, no import edge). */
 function hiddenCouplingCount(db, commitSha) {
-  return db.prepare('SELECT COUNT(*) AS n FROM metric_cochange WHERE commit_sha = ? AND has_import_edge = 0').get(commitSha).n;
+  return hiddenCouplingPairs(db, commitSha).length;
 }
 
 /**
@@ -609,6 +640,9 @@ function cycleRisks({ db, commitSha }) {
 /** Most hidden-coupling risks offered per commit (the strongest pairs). */
 export const HIDDEN_COUPLING_LIMIT = 5;
 
+/** Fewest shared commits for a hidden-coupling pair to be a risk (STRAC-006). */
+export const HIDDEN_COUPLING_MIN_CO_COMMITS = 5;
+
 /** Confidence from which a hidden-coupling pair's risk is medium rather than low. */
 export const HIDDEN_COUPLING_MEDIUM_CONFIDENCE = 0.75;
 
@@ -620,20 +654,13 @@ export function hiddenCouplingSeverity({ confidence }) {
 /**
  * Hidden-coupling risks (category 'structure'): the HIDDEN_COUPLING_LIMIT
  * strongest metric_cochange pairs with has_import_edge = 0 (files that change
- * together but neither imports the other), strongest = highest confidence,
- * then most co-commits, then path. Score = confidence x co-commits. Targets
- * the pair's first file (path_a).
+ * together but neither imports the other) between two source files, with at
+ * least HIDDEN_COUPLING_MIN_CO_COMMITS shared commits; strongest = highest
+ * confidence, then most co-commits, then path. Score = confidence x
+ * co-commits. Targets the pair's first file (path_a).
  */
 function hiddenCouplingRisks({ db, commitSha }) {
-  const pairs = db
-    .prepare(
-      `SELECT path_a, path_b, co_commits, support, confidence
-         FROM metric_cochange
-        WHERE commit_sha = ? AND has_import_edge = 0
-        ORDER BY confidence DESC, co_commits DESC, path_a, path_b
-        LIMIT ?`,
-    )
-    .all(commitSha, HIDDEN_COUPLING_LIMIT);
+  const pairs = hiddenCouplingPairs(db, commitSha, HIDDEN_COUPLING_MIN_CO_COMMITS).slice(0, HIDDEN_COUPLING_LIMIT);
   return pairs.map((p) => ({
     category: 'structure',
     severity: hiddenCouplingSeverity({ confidence: p.confidence, coCommits: p.co_commits }),
