@@ -6,7 +6,7 @@
 
 ### Know where the risk lives, *before you touch the code.*
 
-**Comprehension debt is the new tech debt.** Ombuto Codebase Insight is a local-first desktop app that reads a git repository's **structure and its history**, then shows you where the risk, complexity and knowledge gaps are, and why.
+**Comprehension debt is the new tech debt.** Ombuto Codebase Insight is a local-first desktop app that combines **state-of-the-art static code analysis** with your **git history**, then shows you where the risk, complexity and knowledge gaps are, and why.
 
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-3e7d4f.svg)](LICENSE)
 [![Node.js 24 LTS](https://img.shields.io/badge/node-24%20LTS-3e7d4f.svg?logo=node.js&logoColor=white)](https://nodejs.org)
@@ -60,7 +60,7 @@ Line counts and linters don't tell you **where to look first**. Ombuto Codebase 
 | Is the supply chain safe? | **Dependencies**: advisories, licences, deprecations, committed secrets |
 | Where is this actually implemented? | **Ask**: plain-language answers that cite files and lines |
 
-It combines what the code **is** (parsed with tree-sitter) with how it **got that way** (git history), and gives you a short list of priorities instead of raw totals. Every number drills down to a per-file view with the file's code, metrics, history and dependencies.
+It combines what the code **is** with how it **got that way**. State-of-the-art static analysis does the first part: grammar-aware tree-sitter parsing (not regex) for symbols, imports, call graphs, request flows and per-function complexity across nine languages, with duplication verified token by token. Git history does the second: churn, ownership, co-change and fix commits. Together they give you a short list of priorities instead of raw totals. Every number drills down to a per-file view with the file's code, metrics, history and dependencies.
 
 ## ✨ Features
 
