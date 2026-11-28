@@ -27,7 +27,7 @@
     "url": "https://github.com/FrancoisBotha/ombuto-codebase-insight/issues"
   },
   "homepage": "https://github.com/FrancoisBotha/ombuto-codebase-insight#readme",
-  "license": "UNLICENSED",
+  "license": "Apache-2.0",
   "dependencies": {
     "@codemirror/commands": "^6.11.1",
     "@codemirror/lang-go": "^6.0.1",

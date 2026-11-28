@@ -1,0 +1,7 @@
+Ombuto Codebase Insight
+Copyright 2026 Francois Botha
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-party components keep their own licences. The vendored tree-sitter
+grammars and their licence files are in resources/grammars/.
