@@ -368,13 +368,15 @@ CREATE INDEX ix_raw_state_transition_blob ON raw_state_transition(blob_sha);
 -- case on the field (fall-through labels included; default / `_` skipped),
 -- or an arm of a Java / C# switch expression on the field that is assigned
 -- back to it. Java getStatus() / setStatus(x) count as the field `status`.
--- Assignments with no guard on the same field are not recorded. TS, JS,
+-- Assignments with no guard on the same field are not recorded. member_access
+-- tells a field write from a bare (often local) name. TS, JS,
 -- TSX, Python, Java and C#. Rules in src/worker/parse/statusAssignments/.
 CREATE TABLE raw_status_assignment (
     id              INTEGER PRIMARY KEY,
     blob_sha        TEXT NOT NULL REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,
     enum_name       TEXT,                   -- qualifier of the assigned member (`OrderStatus`); NULL = string literal values
     field_name      TEXT NOT NULL,          -- field or property as written (`status`, `Status`)
+    member_access   INTEGER NOT NULL DEFAULT 0,  -- 1 = target has a receiver (`this.status`, `self.state`, `o.status`) or is a Java setter call; 0 = a bare name (QFP-005)
     guard_values    TEXT NOT NULL,          -- JSON array of the guard's member names / strings, in source order
     assigned_value  TEXT NOT NULL,          -- member name (`PAID`) or string value
     function_name   TEXT,                   -- enclosing function / method; NULL = top level or anonymous
@@ -1318,6 +1320,14 @@ CREATE TABLE metric_call_file (
 -- enum's members (raw_symbol enum / class of that name, members read from its
 -- declaration), else from SQL CHECK / enum values for the field or enum
 -- (the commit's SQL files), else from the values the assignments use.
+-- A machine whose states come only from the values the assignments use
+-- (state_source = 'observed') is written only when the assigned target is a
+-- member access (raw_status_assignment.member_access = 1 on any of its rows)
+-- or the field name matches STATUS_NAME_PATTERN (status, state, phase, stage,
+-- step, mode or lifecycle as the whole name or a camel-case / snake-case
+-- part), it has at least MIN_INFERRED_STATES (3) distinct states, and every
+-- state is longer than one character (QFP-005, epic 51 FR-253). Enum- and
+-- SQL-backed machines skip that rule.
 -- Generated and vendored files are left out. Rules in
 -- src/worker/transform/stateMachines.js.
 CREATE TABLE metric_state_machine (

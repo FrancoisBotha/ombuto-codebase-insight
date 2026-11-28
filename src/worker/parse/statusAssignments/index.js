@@ -6,8 +6,11 @@
 //   csharp.js      C#
 // Each runs on the tree the symbol extractor already parsed (no extra parse)
 // through the shared engine in common.js. An assignment is
-//   { enumName, field, guardValues, assignedValue, functionName, line }
+//   { enumName, field, memberAccess, guardValues, assignedValue, functionName, line }
 // and Extract files writes it to raw_status_assignment (Schema.ddl).
+// memberAccess (QFP-005) is true when the target has a receiver
+// (`this.status`, `self.status`, `o.status`) or is a Java setter call, false
+// for a bare name.
 //
 // What is recorded: an assignment of an enum member (`Status.PAID`, whose
 // qualifier starts with a capital) or a plain string literal to a field

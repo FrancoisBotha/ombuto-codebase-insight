@@ -322,12 +322,15 @@ describe('Schema.ddl', () => {
       'blob_sha',
       'enum_name',
       'field_name',
+      'member_access',
       'guard_values',
       'assigned_value',
       'function_name',
       'line',
     ]);
     const c = Object.fromEntries(cols.map((x) => [x.name, x]));
+    // QFP-005: member_access defaults to 0 (a bare name), so the in-place migration can add it.
+    expect(c.member_access).toMatchObject({ type: 'INTEGER', notnull: 1, dflt_value: '0' });
     expect(c.enum_name.notnull).toBe(0);
     expect(c.function_name.notnull).toBe(0);
     for (const n of ['blob_sha', 'field_name', 'guard_values', 'assigned_value', 'line']) expect(c[n].notnull, n).toBe(1);

@@ -111,7 +111,9 @@ const dialect = {
       const name = node.childForFieldName('name')?.text ?? '';
       const a = args(node);
       if (!/^set[A-Z]/.test(name) || a.length !== 1) return null;
-      return { ref: { receiver: node.childForFieldName('object')?.text ?? '', field: lowerFirst(name.slice(3)) }, value: a[0] };
+      // A setter call is a property write, so a member access even with no receiver (QFP-005).
+      const ref = { receiver: node.childForFieldName('object')?.text ?? '', field: lowerFirst(name.slice(3)), member: true };
+      return { ref, value: a[0] };
     }
     return null;
   },

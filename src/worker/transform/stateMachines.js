@@ -39,6 +39,16 @@
 //     Observed values that the enum / SQL list lacks are appended, so every
 //     transition endpoint is a state; observed values are written in the
 //     enum / SQL spelling when they differ only in case.
+//   - PRECISION (QFP-005, epic 51 FR-253). A machine whose states are only
+//     the observed values (state source 'observed') is kept only when
+//       (a) the assigned target is a member access (raw_status_assignment.
+//           member_access on any of the group's rows) or the field name
+//           matches STATUS_NAME_PATTERN,
+//       (b) it has at least MIN_INFERRED_STATES (3) distinct states, and
+//       (c) every state is longer than one character.
+//     This keeps parser loops over a local (`cmd = "L"` in an SVG path
+//     parser) out of the diagrams. Enum- and SQL-backed machines skip these
+//     checks. Groups dropped here are counted in stats.imprecise.
 //   - initial_state is always NULL: an assignment says nothing about where
 //     an object starts.
 //
@@ -49,6 +59,36 @@
 
 /** NFR-039: guarded assignments a (enum, field) group needs before it is a machine. */
 export const MIN_INFERRED_TRANSITIONS = 2;
+
+/** FR-253: distinct states an observed-only inferred machine needs (QFP-005). */
+export const MIN_INFERRED_STATES = 3;
+
+const STATUS_WORDS = ['status', 'state', 'phase', 'stage', 'step', 'mode', 'lifecycle'];
+const anyCase = (w) => [...w].map((c) => `[${c}${c.toUpperCase()}]`).join('');
+const capitalised = (w) => w[0].toUpperCase() + w.slice(1);
+
+/**
+ * FR-253: a field name that looks like a status (QFP-005). Matches
+ * status, state, phase, stage, step, mode or lifecycle as the whole name in
+ * any case (`Status`, `STATE`), or as a camel-case / snake-case part
+ * (`orderStatus`, `current_state`, `ORDER_PHASE`, `stepIndex`). A word inside
+ * a longer word (`statement`, `estate`, `stepper`) does not count, and
+ * neither do `cmd`, `type` or `kind`.
+ */
+export const STATUS_NAME_PATTERN = new RegExp(
+  [
+    `^(?:${STATUS_WORDS.map(anyCase).join('|')})$`,
+    `(?<![A-Za-z])(?:${STATUS_WORDS.join('|')})(?![a-z])`,
+    `(?:${STATUS_WORDS.map(capitalised).join('|')})(?![a-z])`,
+    `(?<![A-Za-z])(?:${STATUS_WORDS.map((w) => w.toUpperCase()).join('|')})(?![A-Z])`,
+  ].join('|'),
+);
+
+/** FR-253: whether an observed-only group is precise enough to be a machine. */
+function preciseObserved(group, states) {
+  const target = group.rows.some((r) => r.memberAccess === true) || STATUS_NAME_PATTERN.test(group.fieldName);
+  return target && states.length >= MIN_INFERRED_STATES && states.every((s) => String(s).length > 1);
+}
 
 const ANY_STATE = '*';
 const MEMBER_SYMBOL_KINDS = new Set(['field', 'property', 'variable']);
@@ -342,8 +382,8 @@ function bestCandidate(candidates, observed) {
  *
  * @param {{declared?: Array<{path: string, kind: string, name: string, initialState: string|null, states: string[],
  *                            line: number, transitions: Array<{event: string, source: string, target: string|null, line: number}>}>,
- *          assignments?: Array<{path: string, enumName: string|null, fieldName: string, guardValues: string[],
- *                               assignedValue: string, functionName: string|null, line: number}>,
+ *          assignments?: Array<{path: string, enumName: string|null, fieldName: string, memberAccess?: boolean,
+ *                               guardValues: string[], assignedValue: string, functionName: string|null, line: number}>,
  *          enums?: Array<{name: string, path: string, line: number, members: string[]}>,
  *          sqlValues?: Array<{path: string, typeName: string|null, column: string|null, values: string[], line: number}>}} input
  */
@@ -382,6 +422,7 @@ export function buildStateMachines({ declared = [], assignments = [], enums = []
   }
   const inferred = [];
   let belowThreshold = 0;
+  let imprecise = 0;
   for (const g of groups.values()) {
     if (g.rows.length < MIN_INFERRED_TRANSITIONS) {
       belowThreshold++;
@@ -414,6 +455,10 @@ export function buildStateMachines({ declared = [], assignments = [], enums = []
     const states = [...source.values];
     const canon = (v) => states.find((s) => s === v) ?? states.find((s) => lower(s) === lower(v)) ?? null;
     for (const v of observed) if (canon(v) === null) states.push(v);
+    if (source.kind === 'observed' && !preciseObserved(g, states)) {
+      imprecise++;
+      continue;
+    }
 
     const transitions = [];
     const seen = new Set();
@@ -458,6 +503,7 @@ export function buildStateMachines({ declared = [], assignments = [], enums = []
       inferred: inferred.length,
       assignments: assignments.length,
       belowThreshold,
+      imprecise,
       transitions: machines.reduce((n, m) => n + m.transitions.length, 0),
     },
   };
@@ -501,7 +547,7 @@ export function loadStateMachines(db, { commitSha, isExcludedPath = () => false 
 
   const assignments = db
     .prepare(
-      `SELECT t.path, a.enum_name, a.field_name, a.guard_values, a.assigned_value, a.function_name, a.line
+      `SELECT t.path, a.enum_name, a.field_name, a.member_access, a.guard_values, a.assigned_value, a.function_name, a.line
        FROM raw_tree_entry t
        JOIN raw_status_assignment a ON a.blob_sha = t.blob_sha
        WHERE t.commit_sha = ?
@@ -513,6 +559,7 @@ export function loadStateMachines(db, { commitSha, isExcludedPath = () => false 
       path: a.path,
       enumName: a.enum_name,
       fieldName: a.field_name,
+      memberAccess: a.member_access === 1,
       guardValues: parseJsonArray(a.guard_values),
       assignedValue: a.assigned_value,
       functionName: a.function_name,

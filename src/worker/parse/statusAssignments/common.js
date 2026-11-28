@@ -104,10 +104,20 @@ function unique(values) {
 }
 
 /**
+ * True when an assignment target is a member access (QFP-005): it has a
+ * receiver (`this.status`, `self.status`, `order.status`) or the dialect marks
+ * it as one (Java `setStatus(x)`). A bare name (`status = ...`) is not.
+ */
+export function isMemberAccess(ref) {
+  if (typeof ref?.member === 'boolean') return ref.member;
+  return String(ref?.receiver ?? '').trim() !== '';
+}
+
+/**
  * Guarded status assignments in a tree for one dialect, by line.
  *
- * @returns {Array<{enumName: string|null, field: string, guardValues: string[], assignedValue: string,
- *                  functionName: string|null, line: number}>}
+ * @returns {Array<{enumName: string|null, field: string, memberAccess: boolean, guardValues: string[],
+ *                  assignedValue: string, functionName: string|null, line: number}>}
  */
 export function collectAssignments(root, d) {
   const out = [];
@@ -115,6 +125,7 @@ export function collectAssignments(root, d) {
     out.push({
       enumName: assigned.enumName,
       field: ref.field,
+      memberAccess: isMemberAccess(ref),
       guardValues: unique(guard.map((v) => v.value)),
       assignedValue: assigned.value,
       functionName: enclosingFunctionName(node, d),
