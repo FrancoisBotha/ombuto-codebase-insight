@@ -178,6 +178,88 @@ describe('computeModuleGraph', () => {
   });
 });
 
+// STRAC-002 (epic 48 FR-235): a module edge is test-only when every import
+// behind it has a test file at one end; cycles, fan-in, fan-out and
+// instability use the production (test_only = 0) edges only.
+describe('computeModuleGraph · test-only edges (STRAC-002)', () => {
+  const file = (path, role = 'source') => ({ path, loc: 1, role });
+
+  it('packages whose tests import each other have no cycle; both edges are stored test-only', () => {
+    const g = computeModuleGraph({
+      files: [
+        file('packages/a/src/index.ts'),
+        file('packages/a/__tests__/x.test.ts', 'test'),
+        file('packages/b/src/index.ts'),
+        file('packages/b/__tests__/y.ts', 'test'),
+      ],
+      edges: [
+        { fromPath: 'packages/a/__tests__/x.test.ts', toPath: 'packages/b/src/index.ts', importCount: 1 },
+        { fromPath: 'packages/b/__tests__/y.ts', toPath: 'packages/a/src/index.ts', importCount: 2 },
+      ],
+    });
+    expect(g.cycles).toEqual([]);
+    expect(g.edges).toEqual([
+      { fromModule: 'packages/a', toModule: 'packages/b', importCount: 1, inCycle: 0, testOnly: 1 },
+      { fromModule: 'packages/b', toModule: 'packages/a', importCount: 2, inCycle: 0, testOnly: 1 },
+    ]);
+    for (const m of g.modules) expect(m, m.modulePath).toMatchObject({ cycleId: null, fanIn: 0, fanOut: 0, instability: null });
+  });
+
+  it('source files importing each other across packages still make one cycle', () => {
+    const g = computeModuleGraph({
+      files: [file('packages/a/src/index.ts'), file('packages/b/src/index.ts')],
+      edges: [
+        { fromPath: 'packages/a/src/index.ts', toPath: 'packages/b/src/index.ts', importCount: 1 },
+        { fromPath: 'packages/b/src/index.ts', toPath: 'packages/a/src/index.ts', importCount: 1 },
+      ],
+    });
+    expect(g.cycles).toEqual([{ cycleId: 1, moduleCount: 2, edgeCount: 2 }]);
+    expect(g.edges.map((e) => [e.inCycle, e.testOnly])).toEqual([
+      [1, 0],
+      [1, 0],
+    ]);
+    for (const m of g.modules) expect(m).toMatchObject({ cycleId: 1, fanIn: 1, fanOut: 1, instability: 0.5 });
+  });
+
+  it('a test file at the to end also counts; one production import keeps the edge production', () => {
+    const g = computeModuleGraph({
+      files: [file('p/a/f.js'), file('p/a/g.js'), file('p/b/f.js'), file('p/b/helper.test.js', 'test'), file('p/c/f.js')],
+      edges: [
+        { fromPath: 'p/a/f.js', toPath: 'p/b/helper.test.js', importCount: 1 }, // test at the to end
+        { fromPath: 'p/a/f.js', toPath: 'p/c/f.js', importCount: 1 },
+        { fromPath: 'p/b/helper.test.js', toPath: 'p/c/f.js', importCount: 1 }, // mixed with a production import
+        { fromPath: 'p/b/f.js', toPath: 'p/c/f.js', importCount: 1 },
+      ],
+    });
+    const flags = Object.fromEntries(g.edges.map((e) => [edgeKey(e), [e.testOnly, e.importCount]]));
+    expect(flags).toEqual({ 'p/a -> p/b': [1, 1], 'p/a -> p/c': [0, 1], 'p/b -> p/c': [0, 2] });
+    const m = byModule(g);
+    expect(m['p/a']).toMatchObject({ fanIn: 0, fanOut: 1, instability: 1 });
+    expect(m['p/b']).toMatchObject({ fanIn: 0, fanOut: 1, instability: 1 });
+    expect(m['p/c']).toMatchObject({ fanIn: 2, fanOut: 0, instability: 0 });
+  });
+
+  it('a test-only edge inside a production cycle is not in_cycle and not in the cycle edge count', () => {
+    const g = computeModuleGraph({
+      files: [file('p/a/f.js'), file('p/b/f.js'), file('p/c/f.js'), file('p/c/t.test.js', 'test')],
+      edges: [
+        { fromPath: 'p/a/f.js', toPath: 'p/b/f.js', importCount: 1 },
+        { fromPath: 'p/b/f.js', toPath: 'p/c/f.js', importCount: 1 },
+        { fromPath: 'p/c/f.js', toPath: 'p/a/f.js', importCount: 1 },
+        { fromPath: 'p/c/t.test.js', toPath: 'p/b/f.js', importCount: 1 },
+      ],
+    });
+    expect(g.cycles).toEqual([{ cycleId: 1, moduleCount: 3, edgeCount: 3 }]);
+    expect(g.edges.find((e) => edgeKey(e) === 'p/c -> p/b')).toMatchObject({ testOnly: 1, inCycle: 0 });
+    expect(byModule(g)['p/b']).toMatchObject({ fanIn: 1, fanOut: 1 });
+  });
+
+  it('files without a role are production (test_only 0)', () => {
+    const g = computeModuleGraph({ files: FILES, edges: EDGES });
+    expect(g.edges.every((e) => e.testOnly === 0)).toBe(true);
+  });
+});
+
 describe('stronglyConnectedComponents', () => {
   it('finds components iteratively, without recursion limits on a long chain', () => {
     const n = 20000;

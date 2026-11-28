@@ -62,8 +62,9 @@ import Database from 'better-sqlite3';
  * 45: raw_antipattern_match (XLAP-008). Migrated from 44 by adding what Schema.ddl has.
  * 46: metric_antipattern_finding (XLAP-009). Migrated from 45 by adding what Schema.ddl has.
  * 47: raw_antipattern_never_rejects (XLAP-018). Migrated from 46 by adding what Schema.ddl has.
+ * 48: metric_module_edge.test_only (STRAC-002). Migrated from 47 by adding what Schema.ddl has.
  */
-export const SCHEMA_VERSION = 47;
+export const SCHEMA_VERSION = 48;
 
 /**
  * In-place migrations, keyed by the version they upgrade from. A writable
@@ -73,6 +74,8 @@ export const SCHEMA_VERSION = 47;
  * database matching Schema.ddl; any other version mismatch still rebuilds.
  */
 const MIGRATIONS = Object.freeze({
+  // STRAC-002: metric_module_edge.test_only (DEFAULT 0); Transform fills it on the next run.
+  47: (db, { ddl }) => addMissingFromDdl(db, ddl),
   // XLAP-018: a new blob-keyed table. Its rows come from Extract files, and the
   // extractor version changed with it, so the next run re-parses every blob.
   46: (db, { ddl }) => addMissingFromDdl(db, ddl),

@@ -841,6 +841,8 @@ CREATE TABLE metric_rails_app (
 -- Folder-level modules of the module graph. A module is the folder made of a
 -- file's first MODULE_DEPTH (2) folders (src/worker/transform/modules.js), so
 -- it can be an ancestor of metric_file.module_path; root files are in '.'.
+-- fan_in, fan_out, instability and cycle_id count production module edges
+-- only (metric_module_edge.test_only = 0).
 CREATE TABLE metric_module (
     commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
     module_path     TEXT NOT NULL,
@@ -854,15 +856,22 @@ CREATE TABLE metric_module (
     PRIMARY KEY (commit_sha, module_path)
 );
 
+-- Module dependency edges. test_only = 1 when every import edge behind the
+-- module edge has a test file (file role test) at its from or to end; such
+-- edges are stored for display but take no part in metric_cycle, cycle_id,
+-- in_cycle, fan_in, fan_out or instability (epic 48 FR-235).
 CREATE TABLE metric_module_edge (
     commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
     from_module     TEXT NOT NULL,
     to_module       TEXT NOT NULL,
     import_count    INTEGER NOT NULL,
-    in_cycle        INTEGER NOT NULL DEFAULT 0,
+    in_cycle        INTEGER NOT NULL DEFAULT 0, -- 0 on every test_only edge
+    test_only       INTEGER NOT NULL DEFAULT 0, -- 1 = only test-file imports behind this edge
     PRIMARY KEY (commit_sha, from_module, to_module)
 );
 
+-- Import cycles between modules: strongly connected components of more than
+-- one module over the production edges (metric_module_edge.test_only = 0).
 CREATE TABLE metric_cycle (
     commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
     cycle_id        INTEGER NOT NULL,

@@ -53,9 +53,11 @@
 //      metric_module per folder-level module (folder at MODULE_DEPTH) with
 //      file_count, loc, fan_in, fan_out, instability, bus_factor (from the
 //      files' blame ownership, MODULE_BUS_FACTOR_UNKNOWN without it) and
-//      cycle_id; metric_module_edge between distinct modules with in_cycle;
-//      metric_cycle per strongly connected component of more than one module
-//      (MODST-003, FR-036);
+//      cycle_id; metric_module_edge between distinct modules with in_cycle
+//      and test_only (every import behind it has a fileRole 'test' file at
+//      one end); metric_cycle per strongly connected component of more than
+//      one module. Cycles, fan-in / fan-out and instability use production
+//      edges only (MODST-003, FR-036; STRAC-002, FR-235);
 //   7. pairs the HEAD files that change together over the history window into
 //      metric_cochange (co_commits, support, confidence, and has_import_edge
 //      from step 5's edges). Commits above MAX_FILES_PER_COMMIT files are
@@ -219,6 +221,7 @@ import { detectSmells } from '../transform/smells.js';
 import { mapTestsToSources } from '../transform/testMapping.js';
 import { rustTestRegions } from '../transform/rustTestRegions.js';
 import { isGeneratedPath } from '../../shared/files/fileHeuristics.js';
+import { fileRole } from '../../shared/files/fileRoles.js';
 import { loadDuplicationAnalysis, persistDuplicationAnalysis } from '../transform/duplication.js';
 import { detectDeadCode } from '../transform/deadCode.js';
 import { loadSqlSchema } from '../transform/sqlSchema.js';
@@ -336,8 +339,8 @@ export function transformCommit(ctx) {
       VALUES (@commitSha, @modulePath, @fileCount, @loc, @fanIn, @fanOut, @instability, @busFactor, @cycleId)`),
     deleteModuleEdges: db.prepare('DELETE FROM metric_module_edge WHERE commit_sha = ?'),
     insertModuleEdge: db.prepare(`
-      INSERT INTO metric_module_edge (commit_sha, from_module, to_module, import_count, in_cycle)
-      VALUES (@commitSha, @fromModule, @toModule, @importCount, @inCycle)`),
+      INSERT INTO metric_module_edge (commit_sha, from_module, to_module, import_count, in_cycle, test_only)
+      VALUES (@commitSha, @fromModule, @toModule, @importCount, @inCycle, @testOnly)`),
     deleteCycles: db.prepare('DELETE FROM metric_cycle WHERE commit_sha = ?'),
     insertCycle: db.prepare(`
       INSERT INTO metric_cycle (commit_sha, cycle_id, module_count, edge_count)
@@ -513,7 +516,8 @@ export function transformCommit(ctx) {
     const loc = countLoc(file.content ?? '', file.language);
     // Quality counts only for parsed, non-generated files (NULL = not analysed).
     const quality = file.parse_status === 'parsed' && !file.is_generated && !isGeneratedPath(file.path);
-    moduleFiles.push({ path: file.path, loc, owners: own.owners });
+    const role = fileRole({ path: file.path, language: file.language, isGenerated: file.is_generated === 1 });
+    moduleFiles.push({ path: file.path, loc, owners: own.owners, role });
     q.insertFile.run({
       commitSha,
       path: file.path,

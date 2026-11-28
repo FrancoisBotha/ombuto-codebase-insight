@@ -155,8 +155,8 @@ describe('raw_antipattern_never_rejects schema (Schema.ddl)', () => {
       db.prepare("UPDATE schema_meta SET value = '46' WHERE key = 'schema_version'").run();
       db.close();
       db = openInsightDb(repoPath, { userDataPath });
-      expect(SCHEMA_VERSION).toBe(47);
-      expect(db.prepare("SELECT value FROM schema_meta WHERE key = 'schema_version'").get().value).toBe('47');
+      expect(SCHEMA_VERSION).toBeGreaterThanOrEqual(47);
+      expect(db.prepare("SELECT value FROM schema_meta WHERE key = 'schema_version'").get().value).toBe(String(SCHEMA_VERSION));
       expect(db.prepare('SELECT count(*) AS n FROM raw_blob').get().n).toBe(1); // migrated, not rebuilt
       expect(db.prepare("SELECT sql FROM sqlite_schema WHERE name = 'raw_antipattern_never_rejects'").pluck().get()).toBe(reference);
       db.close();

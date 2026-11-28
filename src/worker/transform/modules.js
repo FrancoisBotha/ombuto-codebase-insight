@@ -1,8 +1,9 @@
 // Module graph per commit (FR-036, epic 6): folder-level modules, the module
 // dependency graph aggregated from metric_import_edge, fan-in / fan-out /
 // instability / bus factor per module, and import cycles as strongly
-// connected components. Feeds metric_module, metric_module_edge and
-// metric_cycle. Pure: no I/O.
+// connected components. Edges that exist only because of test files are
+// marked test-only and left out of cycles and fan-in / fan-out (epic 48
+// FR-235). Feeds metric_module, metric_module_edge and metric_cycle. Pure: no I/O.
 import { busFactor } from './ownership.js';
 
 /**
@@ -125,20 +126,29 @@ const byString = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
  * order of each cycle's first module path. An edge is in_cycle when both ends
  * share a cycle id.
  *
- * @param {{files: Array<{path: string, loc: number, owners?: Array<{authorId: number, linesOwned: number}>}>,
+ * A module edge is test-only (testOnly 1, epic 48 FR-235) when every file
+ * edge behind it has a file of role 'test' (fileRole) at its from or to end.
+ * Test-only edges are returned with their import_count, but cycles, cycle
+ * ids, in_cycle, fan-in, fan-out and instability use the production edges
+ * (testOnly 0) only, so a test-only edge is never in_cycle. A file without a
+ * role counts as production.
+ *
+ * @param {{files: Array<{path: string, loc: number, role?: string, owners?: Array<{authorId: number, linesOwned: number}>}>,
  *          edges: Array<{fromPath: string, toPath: string, importCount: number}>,
  *          depth?: number}} input
  * @returns {{modules: Array<{modulePath: string, fileCount: number, loc: number, fanIn: number, fanOut: number,
  *                            instability: number|null, busFactor: number, cycleId: number|null}>,
- *            edges: Array<{fromModule: string, toModule: string, importCount: number, inCycle: 0|1}>,
+ *            edges: Array<{fromModule: string, toModule: string, importCount: number, inCycle: 0|1, testOnly: 0|1}>,
  *            cycles: Array<{cycleId: number, moduleCount: number, edgeCount: number}>}}
  */
 export function computeModuleGraph({ files, edges, depth = MODULE_DEPTH }) {
   const moduleOfPath = new Map();
+  const testPaths = new Set();
   const agg = new Map(); // module -> { fileCount, loc, lines: Map<authorId, lines> }
   for (const f of files) {
     const m = moduleOf(f.path, depth);
     moduleOfPath.set(f.path, m);
+    if (f.role === 'test') testPaths.add(f.path);
     let a = agg.get(m);
     if (!a) agg.set(m, (a = { fileCount: 0, loc: 0, lines: new Map() }));
     a.fileCount++;
@@ -146,18 +156,25 @@ export function computeModuleGraph({ files, edges, depth = MODULE_DEPTH }) {
     for (const o of f.owners ?? []) a.lines.set(o.authorId, (a.lines.get(o.authorId) ?? 0) + o.linesOwned);
   }
 
-  const edgeCounts = new Map(); // from -> Map<to, importCount>
+  const edgeCounts = new Map(); // from -> Map<to, { importCount, production }>
   for (const e of edges) {
     const from = moduleOfPath.get(e.fromPath);
     const to = moduleOfPath.get(e.toPath);
     if (from === undefined || to === undefined || from === to) continue;
     let out = edgeCounts.get(from);
     if (!out) edgeCounts.set(from, (out = new Map()));
-    out.set(to, (out.get(to) ?? 0) + e.importCount);
+    let edge = out.get(to);
+    if (!edge) out.set(to, (edge = { importCount: 0, production: false }));
+    edge.importCount += e.importCount;
+    if (!testPaths.has(e.fromPath) && !testPaths.has(e.toPath)) edge.production = true;
   }
 
   const modulePaths = [...agg.keys()].sort(byString);
-  const adjacency = new Map(modulePaths.map((m) => [m, [...(edgeCounts.get(m)?.keys() ?? [])].sort(byString)]));
+  // All successors (stored edges) and production successors (the graph signals).
+  const successors = new Map(modulePaths.map((m) => [m, [...(edgeCounts.get(m)?.keys() ?? [])].sort(byString)]));
+  const adjacency = new Map(
+    modulePaths.map((m) => [m, successors.get(m).filter((to) => edgeCounts.get(m).get(to).production)]),
+  );
 
   const cycleOf = new Map();
   const cycleSets = stronglyConnectedComponents(modulePaths, adjacency)
@@ -170,12 +187,16 @@ export function computeModuleGraph({ files, edges, depth = MODULE_DEPTH }) {
   const moduleEdges = [];
   const cycleEdgeCount = new Map();
   for (const from of modulePaths) {
-    for (const to of adjacency.get(from)) {
-      fanIn.set(to, (fanIn.get(to) ?? 0) + 1);
-      const cycle = cycleOf.get(from);
-      const inCycle = cycle !== undefined && cycle === cycleOf.get(to) ? 1 : 0;
-      if (inCycle) cycleEdgeCount.set(cycle, (cycleEdgeCount.get(cycle) ?? 0) + 1);
-      moduleEdges.push({ fromModule: from, toModule: to, importCount: edgeCounts.get(from).get(to), inCycle });
+    for (const to of successors.get(from)) {
+      const { importCount, production } = edgeCounts.get(from).get(to);
+      let inCycle = 0;
+      if (production) {
+        fanIn.set(to, (fanIn.get(to) ?? 0) + 1);
+        const cycle = cycleOf.get(from);
+        inCycle = cycle !== undefined && cycle === cycleOf.get(to) ? 1 : 0;
+        if (inCycle) cycleEdgeCount.set(cycle, (cycleEdgeCount.get(cycle) ?? 0) + 1);
+      }
+      moduleEdges.push({ fromModule: from, toModule: to, importCount, inCycle, testOnly: production ? 0 : 1 });
     }
   }
 

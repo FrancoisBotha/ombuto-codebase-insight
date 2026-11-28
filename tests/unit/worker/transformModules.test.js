@@ -101,6 +101,12 @@ describe('transform stage · module graph', () => {
     expect(rows['src/c'].bus_factor).toBe(MODULE_BUS_FACTOR_UNKNOWN); // not blamed
   });
 
+  it('stores test_only = 0 on production module edges (STRAC-002)', () => {
+    expect(run().status).toBe('done');
+    const flags = db.prepare('SELECT DISTINCT test_only FROM metric_module_edge WHERE commit_sha = ?').pluck().all(COMMIT_A);
+    expect(flags).toEqual([0]);
+  });
+
   it('re-running replaces rather than duplicates module rows', () => {
     const first = run();
     const snapshot = () => ({ m: modules(), e: moduleEdges(), c: cycles() });
@@ -108,5 +114,51 @@ describe('transform stage · module graph', () => {
     const second = run();
     expect(snapshot()).toEqual(before);
     expect(second.stages[0].rowsWritten).toBe(first.stages[0].rowsWritten);
+  });
+});
+
+// STRAC-002 (epic 48 FR-235): packages whose source files do not import each
+// other, but whose tests do, have no module cycle; both edges are test-only.
+describe('transform stage · test-only module edges', () => {
+  let t;
+  let db;
+  const blob = (p) => fakeBlobSha(`${COMMIT_A}:${p}`);
+  const TEST_FILES = [
+    { path: 'packages/a/src/index.js', content: 'export const a = 1;\n' },
+    { path: 'packages/a/__tests__/x.test.js', content: "import '../../b/src/index';\n" },
+    { path: 'packages/b/src/index.js', content: 'export const b = 1;\n' },
+    { path: 'packages/b/__tests__/y.js', content: "import '../../a/src/index';\n" },
+  ];
+
+  beforeEach(() => {
+    t = makeTempDb();
+    db = t.db;
+    seedCommit(db, { commitSha: COMMIT_A, files: TEST_FILES, runStatus: null });
+    const ins = db.prepare("INSERT INTO raw_import (blob_sha, specifier, kind, imported_names, line) VALUES (?, ?, 'static', NULL, 1)");
+    ins.run(blob('packages/a/__tests__/x.test.js'), '../../b/src/index');
+    ins.run(blob('packages/b/__tests__/y.js'), '../../a/src/index');
+  });
+  afterEach(() => t.cleanup());
+
+  it('writes no cycle and stores both edges with test_only = 1', () => {
+    const result = runPipeline({
+      db,
+      stages: [transformStage],
+      post: () => {},
+      startRun: { repoPath: t.repoPath, repoId: 'r'.repeat(32), headSha: COMMIT_A, branch: 'main' },
+    });
+    expect(result.status).toBe('done');
+    expect(
+      db.prepare('SELECT from_module, to_module, in_cycle, test_only FROM metric_module_edge WHERE commit_sha = ? ORDER BY from_module').all(COMMIT_A),
+    ).toEqual([
+      { from_module: 'packages/a', to_module: 'packages/b', in_cycle: 0, test_only: 1 },
+      { from_module: 'packages/b', to_module: 'packages/a', in_cycle: 0, test_only: 1 },
+    ]);
+    expect(db.prepare('SELECT count(*) AS n FROM metric_cycle WHERE commit_sha = ?').get(COMMIT_A).n).toBe(0);
+    const mods = db.prepare('SELECT module_path, fan_in, fan_out, instability, cycle_id FROM metric_module WHERE commit_sha = ? ORDER BY module_path').all(COMMIT_A);
+    expect(mods).toEqual([
+      { module_path: 'packages/a', fan_in: 0, fan_out: 0, instability: null, cycle_id: null },
+      { module_path: 'packages/b', fan_in: 0, fan_out: 0, instability: null, cycle_id: null },
+    ]);
   });
 });
