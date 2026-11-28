@@ -37,8 +37,11 @@ the build or test phase of any ticket. Section 10 lists the phase gates.
 
 ### Runtime
 
-- Node.js 24 LTS (`.nvmrc`; `engines` in `package.json`). On Windows,
-  switch with `nvm use 24.22.3`.
+- Development uses Node.js 24 LTS (`.nvmrc`). On Windows, switch with
+  `nvm use 24.22.3`.
+- The published npm package supports Node.js >=20 (`engines` in
+  `package.json`): users only run the launcher (`bin/`) under their own Node,
+  and the app itself runs in Electron.
 - Plain JavaScript (ES modules). No TypeScript, linter or formatter unless a
   ticket adds one.
 
