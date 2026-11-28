@@ -11,6 +11,12 @@
 // coloured new → old with design tokens and a date / author tooltip per line
 // (src/renderer/lib/ownershipModel.js); its legend says "history unavailable"
 // or "—" when the file has no blame.
+// The Metrics tab's Owners list (AUTHID-011, epic 46 FR-229) comes from
+// hotspots:file-ownership: human identities with their merged line share
+// (hover: the member records), then bots and agents badged "Bot" / "AI agent"
+// under "Automation", "No human owner" for bus factor 0, and "Machine-authored:
+// N%" / (when non-zero) "Agent-assisted: N%". Blame tooltips badge bot and
+// agent lines.
 // The Dependencies tab (epic 6 FR-038) lists the file's resolved imports and
 // importers from files:dependencies, each opening that file, with a CYCLE
 // badge on entries whose module is in an import cycle; the header shows CYCLE
@@ -64,7 +70,7 @@ import MarkdownDocument from '../components/MarkdownDocument.vue';
 import ExternalLinkDialog from '../components/ExternalLinkDialog.vue';
 import OriginNote from '../components/OriginNote.vue';
 import {
-  fetchFileTree, fetchFileContent, fetchFileMetrics, fetchFileHistory, fetchHistoryStatus, fetchBlameStrip, fetchFileDependencies, fetchFileSecretLines,
+  fetchFileTree, fetchFileContent, fetchFileMetrics, fetchFileHistory, fetchHistoryStatus, fetchBlameStrip, fetchFileOwnership, fetchFileDependencies, fetchFileSecretLines,
   fetchFileSecurityLines, fetchSecurityFinding, getExclusions, setExclusions, createPathMatcher, openExternalLink,
 } from '../data/insightData.js';
 import { linkTarget, repoFileSet } from '../lib/markdownLinks.js';
@@ -72,7 +78,7 @@ import { fileDependencyView } from '../lib/structureModel.js';
 import { historyUnavailable, monthBars, commitRows } from '../lib/historyModel.js';
 import { languageLabel, fileIcon } from '../lib/codeLanguage.js';
 import { lineHeatFn, DEFAULT_HEAT_THRESHOLDS } from '../lib/complexityHeat.js';
-import { BLAME_AGE_BUCKETS, blameLineFn, blameStripNote } from '../lib/ownershipModel.js';
+import { BLAME_AGE_BUCKETS, blameLineFn, blameStripNote, machineShareLines, ownerGroups } from '../lib/ownershipModel.js';
 import { SEV } from '../lib/constants.js';
 import { secretLineFn, secretPanelView } from '../lib/secretGutterModel.js';
 import {
@@ -138,6 +144,8 @@ const file = ref(null);
 const metrics = ref(null);
 /** files:blame answer for the open file's blame-age strip. */
 const blameStrip = ref(null);
+/** hotspots:file-ownership answer for the Metrics tab's Owners list. */
+const ownership = ref(null);
 /** Dependencies tab → Open as diagram: the file's import neighbourhood, 1 hop (epic 17, CDIAG-010). */
 const openDepsDiagram = () => { if (S.fsel) store.openDiagram('import_neighbourhood', { kind: 'file', path: S.fsel }, { hops: 1 }); };
 
@@ -176,16 +184,17 @@ watch(
     secretPick.value = null;
     securityPick.value = null;
     securityDetails.value = {};
-    if (!fp) { file.value = null; metrics.value = null; blameStrip.value = null; deps.value = null; secretAnswer.value = null; securityAnswer.value = null; loading.value = false; return; }
+    if (!fp) { file.value = null; metrics.value = null; blameStrip.value = null; ownership.value = null; deps.value = null; secretAnswer.value = null; securityAnswer.value = null; loading.value = false; return; }
     loading.value = true;
-    const [res, m, b, d, sl, sec] = await Promise.all([
+    const [res, m, b, d, sl, sec, own] = await Promise.all([
       fetchFileContent(fp), fetchFileMetrics(fp), fetchBlameStrip(fp).catch(() => null), fetchFileDependencies(fp),
-      fetchFileSecretLines(fp).catch(() => null), fetchFileSecurityLines(fp).catch(() => null),
+      fetchFileSecretLines(fp).catch(() => null), fetchFileSecurityLines(fp).catch(() => null), fetchFileOwnership(fp).catch(() => null),
     ]);
     if (s !== seq) return;
     file.value = res;
     metrics.value = m;
     blameStrip.value = b;
+    ownership.value = own;
     deps.value = d;
     secretAnswer.value = sl;
     securityAnswer.value = sec;
@@ -237,6 +246,13 @@ const blameLegend = computed(() => ({
   swatches: BLAME_AGE_BUCKETS.map((b) => ({ color: b.color, tip: b.label })),
   note: blameStripNote(blameStrip.value),
 }));
+
+/** Owners list (AUTHID-011): identities, humans first, then Automation; null until a blamed answer for the open file. */
+const owners = computed(() => {
+  const O = ownership.value && ownership.value.path === S.fsel ? ownership.value : null;
+  if (!O?.blamed) return null;
+  return { ...ownerGroups(O), machine: machineShareLines(O) };
+});
 
 /** Secret gutter: (lineNo) => { tone, fg, tip, findings } for the open file, null without findings. */
 const secrets = computed(() => secretLineFn(secretAnswer.value, S.fsel));
@@ -646,6 +662,26 @@ const collapseAll = () => store.setState({ topen: Object.fromEntries(allDirs(tre
                   <span :style="{ fontSize: '.6rem', color: m.sf }">{{ m.s }}</span>
                 </div>
               </div>
+              <div v-if="owners" data-test="fl-owners" style="display:flex;flex-direction:column;gap:6px">
+                <MetricTip metric="author_count" style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Owners</MetricTip>
+                <span v-if="owners.noHumanOwner" data-test="fl-no-human-owner" title="No human owns a line of this file: every blamed line was last written by a bot or AI agent" style="font-size:.72rem;color:var(--om-warning)">{{ owners.note }}</span>
+                <div v-for="o in owners.humans" :key="o.key" data-test="fl-owner" :data-kind="o.kind" :title="o.tip" style="display:grid;grid-template-columns:minmax(0,1fr) 90px 34px;gap:8px;align-items:center;font-size:.72rem">
+                  <span style="font-family:var(--font-mono);color:var(--om-text-value);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ o.name }}</span>
+                  <div style="height:4px;border-radius:2px;background:var(--om-inset);overflow:hidden"><div :style="{ height: '100%', width: o.w, background: 'var(--om-blue)' }"></div></div>
+                  <span style="font-family:var(--font-mono);text-align:right;color:var(--om-text-muted)">{{ o.pct }}</span>
+                </div>
+                <template v-if="owners.automation.length">
+                  <span data-test="fl-automation" title="Bots and AI agents are listed but are never owners" style="margin-top:2px;font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">{{ owners.automationLabel }}</span>
+                  <div v-for="o in owners.automation" :key="o.key" data-test="fl-owner" :data-kind="o.kind" :title="o.tip" style="display:grid;grid-template-columns:minmax(0,1fr) 90px 34px;gap:8px;align-items:center;font-size:.72rem">
+                    <span style="display:flex;align-items:center;gap:6px;min-width:0"><span style="font-family:var(--font-mono);color:var(--om-text-value);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ o.name }}</span><OmBadge data-test="fl-owner-badge" kind="flag" :tone="o.badge.tone" :icon="o.badge.icon" :title="o.badge.tip">{{ o.badge.label }}</OmBadge></span>
+                    <div style="height:4px;border-radius:2px;background:var(--om-inset);overflow:hidden"><div :style="{ height: '100%', width: o.w, background: 'var(--om-text-muted)' }"></div></div>
+                    <span style="font-family:var(--font-mono);text-align:right;color:var(--om-text-muted)">{{ o.pct }}</span>
+                  </div>
+                </template>
+                <div v-if="owners.machine.length" style="display:flex;flex-wrap:wrap;gap:4px 12px;font-size:.68rem;color:var(--om-text-value)">
+                  <MetricTip v-for="m in owners.machine" :key="m.k" metric="machine_authored" :note="m.tip"><span data-test="fl-machine">{{ m.text }}</span></MetricTip>
+                </div>
+              </div>
               <div style="display:flex;flex-direction:column">
                 <div style="display:grid;grid-template-columns:minmax(0,1fr) 52px 64px 26px 26px 26px;gap:8px;padding-bottom:6px;font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)"><span data-fn-col>Function</span><span data-fn-col>Lines</span><span data-fn-col><MetricTip metric="cyclomatic_complexity">Cyclomatic</MetricTip></span><span data-fn-col style="text-align:right"><MetricTip metric="cognitive_complexity">Cog</MetricTip></span><span data-fn-col style="text-align:right" :title="NOT_MEASURED">Ret</span><span data-fn-col style="text-align:right" :title="NOT_MEASURED">Cov</span></div>
                 <div v-for="f in fm.fns" :key="f.id" data-fn-row :data-selected="f.selected" @click="f.pick" :title="f.tip" v-hover="'background:var(--om-white-04)'" :style="{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 52px 64px 26px 26px 26px', gap: '8px', padding: '6px 4px', margin: '0 -4px', borderTop: '1px solid var(--om-border)', alignItems: 'center', fontFamily: 'var(--font-mono)', fontSize: '.7rem', cursor: 'pointer', borderRadius: '3px', background: f.selected ? 'var(--om-mint-tint)' : 'transparent', boxShadow: f.selected ? 'inset 2px 0 0 var(--om-mint)' : 'none' }">
@@ -671,7 +707,7 @@ const collapseAll = () => store.setState({ topen: Object.fromEntries(allDirs(tre
                   <span v-if="fh.count" style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted);padding-bottom:4px">Commits · {{ fh.count.toLocaleString() }}</span>
                   <div v-for="c in fh.commits" :key="c.key" data-commit-row style="display:flex;flex-direction:column;gap:3px;padding:8px 0;border-top:1px solid var(--om-border)">
                     <span style="font-size:.76rem;color:var(--om-text-strong);line-height:1.4">{{ c.subject }}</span>
-                    <div style="display:flex;gap:8px;font-family:var(--font-mono);font-size:.64rem;color:var(--om-text-muted)"><span style="color:var(--om-blue)">{{ c.sha }}</span><span>{{ c.author }}</span><span>{{ c.date }}</span><span style="margin-left:auto;color:var(--om-success)">{{ c.added }}</span><span style="color:var(--om-danger)">{{ c.deleted }}</span></div>
+                    <div style="display:flex;gap:8px;font-family:var(--font-mono);font-size:.64rem;color:var(--om-text-muted)"><span style="color:var(--om-blue)">{{ c.sha }}</span><span>{{ c.author }}</span><OmBadge v-if="c.badge" data-test="fl-commit-badge" kind="flag" :tone="c.badge.tone" :icon="c.badge.icon" :title="c.badge.tip">{{ c.badge.label }}</OmBadge><span>{{ c.date }}</span><span style="margin-left:auto;color:var(--om-success)">{{ c.added }}</span><span style="color:var(--om-danger)">{{ c.deleted }}</span></div>
                     <span v-if="c.renamedFrom" style="font-family:var(--font-mono);font-size:.6rem;color:var(--om-text-placeholder)">as {{ c.renamedFrom }}</span>
                   </div>
                   <div v-if="fh.empty" style="padding:12px 0;font-size:.7rem;color:var(--om-text-muted)">No commits touched this file.</div>

@@ -497,9 +497,9 @@ describe('OverviewView metric tooltips (HELP-004)', () => {
     const { wrapper } = mountView();
     await flushPromises();
     expect(labelIds(wrapper, '[data-test="ov-cell"]'))
-      .toEqual(['lines_of_code', 'contributors', 'repo_age', 'commit_count', 'test_to_source_ratio', 'import_cycles']);
+      .toEqual(['lines_of_code', 'contributors', 'machine_authored', 'repo_age', 'commit_count', 'test_to_source_ratio', 'import_cycles']);
     // The sub-lines that are metrics of their own: the file count and the untested files.
-    expect(labelIds(wrapper, '[data-test="ov-cell-sub"]')).toEqual(['file_count', null, null, null, 'untested_files', null]);
+    expect(labelIds(wrapper, '[data-test="ov-cell-sub"]')).toEqual(['file_count', null, null, null, null, 'untested_files', null]);
     const lines = tips(wrapper).find((c) => c.props('metric') === 'lines_of_code');
     expect(lines.props('value')).toBe(12345);
     wrapper.unmount();
@@ -546,7 +546,7 @@ describe('OverviewView metric tooltips (HELP-004)', () => {
     await flushPromises();
     expectScreenTips(wrapper, 'overview', [
       'health_score', ...REAL_SUBSCORES.map((s) => `subscore_${s.key}`),
-      'lines_of_code', 'file_count', 'contributors', 'repo_age', 'commit_count', 'test_to_source_ratio', 'untested_files', 'import_cycles',
+      'lines_of_code', 'file_count', 'contributors', 'machine_authored', 'repo_age', 'commit_count', 'test_to_source_ratio', 'untested_files', 'import_cycles',
       'churn_x_complexity', 'key_risk_severity',
     ]);
     wrapper.unmount();

@@ -90,7 +90,7 @@ describe('overviewModel', () => {
       firstCommitAt: Date.UTC(2022, 7, 10) / 1000, headCommittedAt: Date.UTC(2026, 9, 24) / 1000, ageDays: 1536,
     });
     const by = Object.fromEntries(cells.map((c) => [c.k, c]));
-    expect(cells.map((c) => c.k)).toEqual(['Lines', 'Contributors', 'Age', 'Commits', 'Coverage', 'Cycles']);
+    expect(cells.map((c) => c.k)).toEqual(['Lines', 'Contributors', 'Machine-authored', 'Age', 'Commits', 'Coverage', 'Cycles']);
     expect(by.Lines.v).toBe((48212).toLocaleString());
     expect(by.Lines.sub).toContain('612 files');
     expect(by.Contributors.v).toBe('23');

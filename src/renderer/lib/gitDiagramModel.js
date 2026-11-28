@@ -5,7 +5,8 @@
 // (commitHistoryModel.graphGeometry): each branch in its own lane, forks and
 // merges as curves, merge commits hollow. Rows carry the commit text for the
 // list beside the graph; branch tips (no child in the range) are marked and
-// show their refs.
+// show their refs. Bot and agent commits carry a `badge` ("Bot" / "AI agent",
+// lib/authorKindModel.js; AUTHID-011, epic 46 FR-229).
 //
 // The range is bounded: gitCountChoices() offers commit counts up to the
 // documented cap GIT_GRAPH_MAX_COMMITS (src/shared/diagrams/diagramModel.js),
@@ -13,6 +14,7 @@
 import { layoutGitGraph } from '../../shared/history/gitGraph.js';
 import { graphGeometry, ROW_HEIGHT } from './commitHistoryModel.js';
 import { clip } from './boxDiagramModel.js';
+import { authorKindBadge } from './authorKindModel.js';
 import { DEFAULT_GIT_COMMITS, GIT_GRAPH_MAX_COMMITS } from '../../shared/diagrams/diagramModel.js';
 
 export const GIT_ROW_HEIGHT = ROW_HEIGHT;
@@ -40,6 +42,7 @@ export function buildGitView(model, selectedSha) {
     short: clip(c.shortSha ?? String(c.sha).slice(0, 7), 12),
     subject: clip(c.subject, 200),
     author: clip(c.authorName, 40),
+    badge: authorKindBadge(c.authorKind),
     refs: (Array.isArray(c.refs) ? c.refs : []).map((r) => clip(r, 40)),
     isMerge: c.isMerge === true || (c.parents?.length ?? 0) > 1,
     isTip: !hasChild.has(c.sha),

@@ -273,7 +273,7 @@ const headLabel = computed(() => {
   <div v-if="ov.loaded" style="flex:1;overflow:auto;padding:16px 20px;display:flex;flex-direction:column;gap:14px">
     <div v-if="sig.running" data-test="ov-progress" style="display:flex;align-items:center;gap:8px;font-size:.75rem;color:var(--om-text-muted)"><span class="mdi mdi-loading mdi-spin" style="color:var(--om-teal)"></span>Updating — {{ sig.ready }} of {{ sig.total }} signals ready</div>
 
-    <div data-test="ov-summary" style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:12px 16px;display:grid;grid-template-columns:minmax(220px,1.6fr) repeat(6,minmax(0,1fr));gap:16px;align-items:center">
+    <div data-test="ov-summary" style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:12px 16px;display:grid;grid-template-columns:minmax(220px,1.6fr) repeat(7,minmax(0,1fr));gap:16px;align-items:center">
       <div style="display:flex;flex-direction:column;gap:6px">
         <div style="display:flex;height:6px;border-radius:3px;overflow:hidden;gap:2px;background:var(--om-inset)">
           <div v-for="l in langs" :key="l.key" :title="l.title" :style="{ width: l.w, background: l.c }"></div>

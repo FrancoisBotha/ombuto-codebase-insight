@@ -257,6 +257,17 @@
     "screens": ["overview", "report"]
   },
   {
+    "id": "machine_authored",
+    "name": "Machine-authored",
+    "short": "Share of blamed lines last written by a bot or AI coding agent. Reported, not scored.",
+    "long": "Lines are counted from git blame at the analysed commit: a line is machine-authored when its commit's author is an identity of kind bot or agent (known names and address patterns, or marked in Repository Settings > Contributors). Agent-assisted lines come from a human commit whose message carries a Co-authored-by trailer naming an AI agent; they are shown apart and not included. The Overview shows the share over the source files; Hotspots and Files show it per file. Bots and agents are never owners, so this share is not part of the ownership sub-score or the health score.",
+    "computedFrom": ["src/main/queries/identityQueries.js", "metric_file.machine_lines", "metric_file.assisted_lines"],
+    "formula": "machine_lines / blamed lines",
+    "direction": "neutral",
+    "thresholds": [],
+    "screens": ["overview", "hotspots", "file"]
+  },
+  {
     "id": "repo_age",
     "name": "Age",
     "short": "Time from the oldest commit reachable from the analysed commit to that commit.",

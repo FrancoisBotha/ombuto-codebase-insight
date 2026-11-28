@@ -114,6 +114,9 @@
 // the spec at its line, and a route's "flow" action opens its Epic 19
 // request flow. It exports like any Epic 17 diagram.
 //
+// Git graph rows badge bot and AI agent commits "Bot" / "AI agent" beside the
+// author (AUTHID-011, epic 46 FR-229; lib/gitDiagramModel.js).
+//
 // Epic 20 gallery and Generate (STAPI-009, FR-143; src/renderer/lib/stateTestApiModel.js):
 // the State machines, Test map and API surface (Route surface, Module API)
 // groups appear only when they have cards; "+ Generate diagram" offers the four
@@ -137,6 +140,7 @@ import { galleryGroups, hasAnyDiagram, emptyStateItems, firstCard, cardKey, TYPE
 import { buildGraphView, nodeTarget } from '../lib/graphDiagramModel.js';
 import { buildGitView, gitCountChoices, GIT_ROW_HEIGHT } from '../lib/gitDiagramModel.js';
 import OmButton from '../components/ds/OmButton.vue';
+import OmBadge from '../components/ds/OmBadge.vue';
 import MetricTip from '../components/ds/MetricTip.vue';
 import AiNoticeStrip from '../components/diagrams/AiNoticeStrip.vue';
 import AiDiagramProgress from '../components/diagrams/AiDiagramProgress.vue';
@@ -848,7 +852,7 @@ const narrowScope = () => openGenerate(model.value ? { type: model.value.type, s
                     <span v-if="r.isMerge" style="font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--om-text-muted)">merge</span>
                     <span :style="{ color: r.isMerge ? 'var(--om-text-muted)' : 'var(--om-text-strong)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }">{{ r.subject }}</span>
                   </div>
-                  <span style="font-family:var(--font-mono);font-size:.68rem;color:var(--om-text-value);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ r.author }}</span>
+                  <span style="display:flex;align-items:center;gap:4px;min-width:0"><span style="font-family:var(--font-mono);font-size:.68rem;color:var(--om-text-value);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ r.author }}</span><OmBadge v-if="r.badge" data-test="dg-commit-badge" kind="flag" :tone="r.badge.tone" :icon="r.badge.icon" :title="r.badge.tip" style="flex-shrink:0">{{ r.badge.label }}</OmBadge></span>
                   <span style="font-family:var(--font-mono);font-size:.66rem;color:var(--om-blue);text-align:right">{{ r.short }}</span>
                 </div>
               </div>

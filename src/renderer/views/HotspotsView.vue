@@ -16,6 +16,11 @@
 // cells and Top Authors bars come from hotspots:file-ownership (git blame at
 // HEAD). Without history they say "History unavailable"; for a file that was
 // not blamed, "—" (src/renderer/lib/ownershipModel.js).
+// Identities (AUTHID-011, epic 46 FR-229): Top Authors lists the human
+// identities with their merged line share (hover: the member records), then
+// bots and agents, badged "Bot" / "AI agent", under "Automation". A file with
+// bus factor 0 reads "No human owner". "Machine-authored: N%" and, when
+// non-zero, "Agent-assisted: N%" sit under the bars.
 // "Changes Together With" (epic 6 FR-040) comes from hotspots:cochange: the
 // files that change with the selected one, with a coupling score (confidence)
 // and a NO IMPORT tag on pairs that don't import each other; a row opens that
@@ -54,7 +59,7 @@ import {
 } from '../lib/hotspotTreemap.js';
 import { HISTORY_UNAVAILABLE, historyUnavailable } from '../lib/historyModel.js';
 import { periodOptions, clampPeriod, periodSince, periodLabel } from '../lib/historyWindowModel.js';
-import { ownershipCells, topAuthorBars } from '../lib/ownershipModel.js';
+import { machineShareLines, ownerGroups, ownershipCells } from '../lib/ownershipModel.js';
 import { EXPLAIN_REQUEST, createHotspotExplainer, explainBlock, isExplainShortcut } from '../lib/explainModel.js';
 import OmButton from '../components/ds/OmButton.vue';
 import OmBadge from '../components/ds/OmBadge.vue';
@@ -320,11 +325,12 @@ const hs = computed(() => {
     return { ...c, small, metric: CELL_METRICS[c.k] ?? null, value: small ? null : c.v };
   });
 
-  // Top Authors: bars when blamed; "History unavailable" without history; "—"
-  // when the file was not blamed or its ownership is unknown.
-  const authorBars = topAuthorBars(O, { historyOff: ownOff });
+  // Top Authors: human identities, then bots and agents under Automation,
+  // when blamed; "History unavailable" without history; "—" when the file was
+  // not blamed or its ownership is unknown; "No human owner" for bus factor 0.
+  const groups = ownerGroups(O, { historyOff: ownOff });
   const authorsIssue = ownOff ? (off ? issue.value : historyUnavailable({ available: false, reason: null, message: null })) : null;
-  const authorsNote = authorsIssue || authorBars.length ? '' : DASH;
+  const authorsNote = authorsIssue || groups.humans.length || groups.automation.length || groups.noHumanOwner ? '' : DASH;
 
   let timeline = null;
   let months = [];
@@ -355,7 +361,11 @@ const hs = computed(() => {
     shownNote: tm.shown < tm.total ? `Showing the ${num(tm.shown)} largest of ${num(tm.total)} files` : '',
     f: { name: sf.path.split('/').pop(), path: sf.path, rank: `#${sf.rank} · ${m.label}` },
     cells,
-    authors: authorBars,
+    authors: groups.humans,
+    automation: groups.automation,
+    automationLabel: groups.automationLabel,
+    noHumanOwner: groups.note,
+    machine: machineShareLines(O, { historyOff: ownOff }),
     authorsIssue,
     authorsNote,
     timeline,
@@ -472,10 +482,22 @@ const hs = computed(() => {
       </div>
       <div data-test="hs-authors" style="padding:12px 16px;border-bottom:1px solid var(--om-border);display:flex;flex-direction:column;gap:7px">
         <MetricTip data-test="hs-panel-title" metric="author_count" style="font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Top Authors</MetricTip>
-        <div v-for="a in hs.authors" :key="a.key" data-test="hs-author" :title="a.tip" style="display:grid;grid-template-columns:90px minmax(0,1fr) 34px;gap:8px;align-items:center;font-size:.72rem">
+        <span v-if="hs.noHumanOwner" data-test="hs-no-human-owner" title="No human owns a line of this file: every blamed line was last written by a bot or AI agent" style="font-size:.72rem;color:var(--om-warning)">{{ hs.noHumanOwner }}</span>
+        <div v-for="a in hs.authors" :key="a.key" data-test="hs-author" :data-kind="a.kind" :title="a.tip" style="display:grid;grid-template-columns:90px minmax(0,1fr) 34px;gap:8px;align-items:center;font-size:.72rem">
           <span style="font-family:var(--font-mono);color:var(--om-text-value);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ a.name }}</span>
           <div style="height:4px;border-radius:2px;background:var(--om-inset);overflow:hidden"><div data-test="hs-author-bar" :style="{ height: '100%', width: a.w, background: 'var(--om-blue)' }"></div></div>
           <span style="font-family:var(--font-mono);text-align:right;color:var(--om-text-muted)">{{ a.pct }}</span>
+        </div>
+        <template v-if="hs.automation && hs.automation.length">
+          <span data-test="hs-automation" title="Bots and AI agents are listed but are never owners" style="margin-top:2px;font-size:.58rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">{{ hs.automationLabel }}</span>
+          <div v-for="a in hs.automation" :key="a.key" data-test="hs-author" :data-kind="a.kind" :title="a.tip" style="display:grid;grid-template-columns:90px minmax(0,1fr) 34px;gap:8px;align-items:center;font-size:.72rem">
+            <span style="display:flex;align-items:center;gap:4px;min-width:0"><span style="font-family:var(--font-mono);color:var(--om-text-value);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ a.name }}</span></span>
+            <div style="display:flex;align-items:center;gap:6px;min-width:0"><OmBadge data-test="hs-author-badge" kind="flag" :tone="a.badge.tone" :icon="a.badge.icon" :title="a.badge.tip">{{ a.badge.label }}</OmBadge><div style="flex:1;height:4px;border-radius:2px;background:var(--om-inset);overflow:hidden"><div data-test="hs-author-bar" :style="{ height: '100%', width: a.w, background: 'var(--om-text-muted)' }"></div></div></div>
+            <span style="font-family:var(--font-mono);text-align:right;color:var(--om-text-muted)">{{ a.pct }}</span>
+          </div>
+        </template>
+        <div v-if="hs.machine && hs.machine.length" style="display:flex;flex-wrap:wrap;gap:4px 12px;font-size:.68rem;color:var(--om-text-value)">
+          <MetricTip v-for="m in hs.machine" :key="m.k" metric="machine_authored" :note="m.tip"><span data-test="hs-machine">{{ m.text }}</span></MetricTip>
         </div>
         <HistoryUnavailable v-if="hs.authorsIssue" compact :title="hs.authorsIssue.title" :reason="hs.authorsIssue.reason" />
         <span v-else-if="hs.authorsNote" data-test="hs-authors-note" :title="hs.authorsNote === '—' ? 'No blame for this file (binary, generated, empty, or blame failed)' : undefined" style="font-size:.72rem;color:var(--om-text-muted)">{{ hs.authorsNote }}</span>

@@ -69,8 +69,9 @@ export function groupSmallLanguages(segments, minPct = 1) {
 }
 
 /**
- * The summary strip cells after the language bar: Lines, Contributors, Age,
- * Commits (real), Coverage (epic 7 FR-048: the test:source file ratio and
+ * The summary strip cells after the language bar: Lines, Contributors
+ * (human identities), Machine-authored (AUTHID-011: the repository's
+ * machine-authored share, see machineCell), Age, Commits (real), Coverage (epic 7 FR-048: the test:source file ratio and
  * the untested source files from the snapshot; "Not analysed" without source
  * files or before CQUAL-006 wrote the counts. File counts, not line coverage)
  * and Cycles: the
@@ -94,11 +95,26 @@ export function summaryCells(summary, { structureAnalysed } = {}) {
   return [
     { k: 'Lines', metric: 'lines_of_code', value: isNum(s.loc) ? s.loc : null, v: isNum(s.loc) ? num(s.loc) : DASH, sub: isNum(s.files) ? `${num(s.files)} files` : '', subMetric: isNum(s.files) ? 'file_count' : null },
     { k: 'Contributors', metric: 'contributors', value: history ? s.contributors ?? 0 : null, ...(history ? { v: num(s.contributors ?? 0), sub: `${num(s.activeContributors ?? 0)} active · 90d` } : noHistory) },
+    { k: 'Machine-authored', metric: 'machine_authored', ...machineCell(s, history) },
     { k: 'Age', metric: 'repo_age', value: null, ...(history && age ? { v: age, sub: since ? `since ${since}` : '' } : noHistory) },
     { k: 'Commits', metric: 'commit_count', value: history ? s.commits : null, ...(history ? { v: num(s.commits), sub: 'reachable from HEAD' } : noHistory) },
     { k: 'Coverage', metric: 'test_to_source_ratio', value: null, ...coverageCell(s.coverage) },
     { k: 'Cycles', metric: 'import_cycles', value: cycles.na ? null : s.cycles, ...cycles },
   ];
+}
+
+/**
+ * The Machine-authored cell (AUTHID-011, epic 46 FR-229): the share of the
+ * blamed source-file lines last written by a bot or AI agent
+ * (summary.machineShare, reportQueries.js), with the bot and agent identity
+ * count below. "—" without blame; "History unavailable" without history.
+ */
+function machineCell(s, history) {
+  if (!history) return { value: null, v: DASH, sub: HISTORY_UNAVAILABLE };
+  const n = isNum(s.automation) ? s.automation : 0;
+  const sub = n > 0 ? `${num(n)} bot / agent ${n === 1 ? 'identity' : 'identities'}` : 'of blamed source lines';
+  if (!isNum(s.machineShare)) return { value: null, v: DASH, sub: 'needs blame' };
+  return { value: s.machineShare, v: `${Math.round(s.machineShare * 100)}%`, sub };
 }
 
 function coverageCell(c) {
