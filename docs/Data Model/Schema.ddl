@@ -792,7 +792,7 @@ CREATE TABLE metric_file (
     author_count    INTEGER,                -- human identities owning blamed lines (metric_author kind human); NULL = not analysed yet
     bus_factor      INTEGER,                -- fewest human identities owning >= 50% of human-owned lines; 0 = no human owner; NULL = not analysed yet
     top_owner_id    INTEGER REFERENCES raw_author(id), -- identity id (metric_author.identity_id) of the human owning most lines; NULL = no human owner
-    top_owner_share REAL,                   -- 0..1
+    top_owner_share REAL,                   -- 0..1 of the human-owned lines; NULL = no human owner
     todo_count      INTEGER,                -- raw_todo rows of the blob; NULL = not analysed (unparsed, generated or vendored)
     is_test         INTEGER NOT NULL,       -- from path conventions (test folders, *.test.*, *_test.*, ...)
     has_test        INTEGER,                -- a test maps to it by name or imports it (rules: src/worker/transform/testMapping.js); NULL = not analysed (test, non-code, generated or vendored file)
@@ -814,7 +814,7 @@ CREATE TABLE metric_ownership (
     author_id       INTEGER NOT NULL REFERENCES raw_author(id), -- identity id (metric_author.identity_id), human, bot or agent
     lines_owned     INTEGER NOT NULL,
     commit_count    INTEGER NOT NULL,
-    share           REAL NOT NULL,          -- 0..1 of the file's lines
+    share           REAL NOT NULL,          -- 0..1: human identity over the file's human-owned lines; bot / agent over all blamed lines
     PRIMARY KEY (commit_sha, path, author_id)
 );
 
@@ -881,7 +881,7 @@ CREATE TABLE metric_module (
     fan_in          INTEGER NOT NULL,       -- modules depending on this one
     fan_out         INTEGER NOT NULL,       -- modules this one depends on
     instability     REAL,                   -- fan_out / (fan_in + fan_out); NULL when both are 0
-    bus_factor      INTEGER NOT NULL,       -- over blamed lines summed per author; 0 = no ownership data
+    bus_factor      INTEGER NOT NULL,       -- over human-owned blamed lines summed per identity; 0 = no ownership data or no human owner
     cycle_id        INTEGER,                -- strongly connected component id; NULL = not in a cycle
     PRIMARY KEY (commit_sha, module_path)
 );

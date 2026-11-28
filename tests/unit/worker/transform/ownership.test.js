@@ -53,9 +53,9 @@ describe('ownership · computeFileOwnership', () => {
     ]);
     expect(computeFileOwnership(lines, commits)).toEqual({
       owners: [
-        { authorId: 3, linesOwned: 60, commitCount: 4, share: 0.6 },
-        { authorId: 7, linesOwned: 30, commitCount: 2, share: 0.3 },
-        { authorId: 9, linesOwned: 10, commitCount: 0, share: 0.1 },
+        { authorId: 3, linesOwned: 60, commitCount: 4, share: 0.6, kind: 'human' },
+        { authorId: 7, linesOwned: 30, commitCount: 2, share: 0.3, kind: 'human' },
+        { authorId: 9, linesOwned: 10, commitCount: 0, share: 0.1, kind: 'human' },
       ],
       authorCount: 3,
       busFactor: 1,
@@ -103,6 +103,70 @@ describe('ownership · computeFileOwnership', () => {
       topOwnerId: null,
       topOwnerShare: null,
     });
+  });
+});
+
+describe('ownership · computeFileOwnership over identities (AUTHID-005, FR-225)', () => {
+  // Authors 1 and 2 are identity 1 (human A), 5 is agent X (identity 5), 7 is human B.
+  const identities = new Map([
+    [1, { identityId: 1, kind: 'human' }],
+    [2, { identityId: 1, kind: 'human' }],
+    [5, { identityId: 5, kind: 'agent' }],
+    [7, { identityId: 7, kind: 'human' }],
+  ]);
+
+  it('sums lines and commits per identity and shares human lines over human-owned lines', () => {
+    const lines = new Map([
+      [1, 30],
+      [2, 30],
+      [5, 30],
+      [7, 10],
+    ]);
+    const commits = new Map([
+      [1, 2],
+      [2, 3],
+      [5, 4],
+      [7, 1],
+    ]);
+    const r = computeFileOwnership(lines, commits, identities);
+    expect(r.owners).toEqual([
+      { authorId: 1, linesOwned: 60, commitCount: 5, share: 60 / 70, kind: 'human' },
+      { authorId: 5, linesOwned: 30, commitCount: 4, share: 30 / 100, kind: 'agent' },
+      { authorId: 7, linesOwned: 10, commitCount: 1, share: 10 / 70, kind: 'human' },
+    ]);
+    expect(r).toMatchObject({ authorCount: 2, busFactor: 1, topOwnerId: 1, topOwnerShare: 60 / 70 });
+  });
+
+  it('never makes a bot or agent the top owner, even with the most lines', () => {
+    const r = computeFileOwnership(
+      new Map([
+        [5, 90],
+        [7, 10],
+      ]),
+      new Map(),
+      identities,
+    );
+    expect(r.topOwnerId).toBe(7);
+    expect(r.topOwnerShare).toBe(1);
+    expect(r.authorCount).toBe(1);
+    expect(r.busFactor).toBe(1);
+  });
+
+  it('a file with no human-owned line keeps its machine rows but has bus factor 0 and no top owner', () => {
+    const r = computeFileOwnership(new Map([[5, 12]]), new Map([[5, 2]]), identities);
+    expect(r).toEqual({
+      owners: [{ authorId: 5, linesOwned: 12, commitCount: 2, share: 1, kind: 'agent' }],
+      authorCount: 0,
+      busFactor: 0,
+      topOwnerId: null,
+      topOwnerShare: null,
+    });
+  });
+
+  it('treats an author missing from the identity map as its own human identity', () => {
+    const r = computeFileOwnership(new Map([[42, 3]]), new Map(), identities);
+    expect(r.owners).toEqual([{ authorId: 42, linesOwned: 3, commitCount: 0, share: 1, kind: 'human' }]);
+    expect(r.topOwnerId).toBe(42);
   });
 });
 

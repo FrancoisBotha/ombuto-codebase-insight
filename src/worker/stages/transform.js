@@ -22,10 +22,13 @@
 //      and the repository's alias list (ctx.authorAliases, default [];
 //      src/worker/transform/authorIdentities.js, AUTHID-004, FR-224). With
 //      history unavailable the table is left empty;
-//   4. writes metric_ownership per (path, author) for every blamed file
-//      (raw_blame_range joined to raw_commit.author_id) and fills
-//      metric_file.author_count, bus_factor, top_owner_id and top_owner_share
-//      (src/worker/transform/ownership.js). commit_count is counted in the
+//   4. writes metric_ownership per (path, identity) for every blamed file
+//      (raw_blame_range joined to raw_commit.author_id, grouped by step 3a's
+//      metric_author.identity_id) and fills metric_file.author_count,
+//      bus_factor, top_owner_id and top_owner_share over human identities
+//      only; bot and agent rows are kept but are never the top owner, and a
+//      file with no human-owned line has bus_factor 0 (AUTHID-005, FR-225;
+//      src/worker/transform/ownership.js). commit_count is counted in the
 //      same rename-following history walk as churn. Files not blamed, and
 //      every file when history is unavailable, keep NULL ownership columns.
 //      The same pass fills todo_count (raw_todo rows of the file's blob)
@@ -59,8 +62,8 @@
 //      metric_module per folder-level module (folder at MODULE_DEPTH) that
 //      holds a fileRole 'source' or 'test' file (STRAC-003, FR-236) with
 //      file_count and loc of those code files, fan_in, fan_out, instability,
-//      bus_factor (from the code files' blame ownership,
-//      MODULE_BUS_FACTOR_UNKNOWN without it) and
+//      bus_factor (from the code files' human blame ownership,
+//      MODULE_BUS_FACTOR_UNKNOWN without it or with no human owner) and
 //      cycle_id; metric_module_edge between distinct modules with in_cycle
 //      and test_only (every import behind it has a fileRole 'test' file at
 //      one end); metric_cycle per strongly connected component of more than
@@ -224,7 +227,7 @@ import { bandOf, cyclomaticOf } from '../transform/complexityBands.js';
 import { countLoc, isTestPath, modulePathOf } from '../transform/fileMetrics.js';
 import { historyAvailable, loadFileChurn } from '../transform/churn.js';
 import { writeAuthorIdentities } from '../transform/authorIdentities.js';
-import { authorCommitCounter, computeFileOwnership, loadBlameLines } from '../transform/ownership.js';
+import { authorCommitCounter, computeFileOwnership, loadAuthorIdentities, loadBlameLines } from '../transform/ownership.js';
 import { formatImportStats, resolveImportEdges } from '../transform/importEdges.js';
 import { computeModuleGraph } from '../transform/modules.js';
 import { loadCochange } from '../transform/cochange.js';
@@ -506,6 +509,7 @@ export function transformCommit(ctx) {
   });
   progress({ done: 0, total, unit: 'files', message: 'Computing churn and ownership from history' });
   const blameLines = loadBlameLines(db, commitSha);
+  const identities = loadAuthorIdentities(db);
   const authorCommits = authorCommitCounter(blameLines.keys());
   const churn = loadFileChurn(db, {
     commitSha,
@@ -519,8 +523,9 @@ export function transformCommit(ctx) {
     if (churn === null) return NO_OWNERSHIP;
     const lines = blameLines.get(path);
     if (!lines) return NO_OWNERSHIP;
-    const own = computeFileOwnership(lines, authorCommits.counts.get(path) ?? new Map());
-    return own.authorCount > 0 ? own : NO_OWNERSHIP;
+    const own = computeFileOwnership(lines, authorCommits.counts.get(path) ?? new Map(), identities);
+    // Blamed but only by bots / agents: rows kept, bus factor 0, no top owner.
+    return own.owners.length > 0 ? own : NO_OWNERSHIP;
   };
   progress({ done: 0, total, unit: 'files', message: `Computing file metrics for ${total} files` });
   const progressStep = Math.max(1, Math.floor(total / 100));
@@ -557,7 +562,14 @@ export function transformCommit(ctx) {
     });
     rows++;
     for (const o of own.owners) {
-      q.insertOwnership.run({ commitSha, path: file.path, ...o });
+      q.insertOwnership.run({
+        commitSha,
+        path: file.path,
+        authorId: o.authorId,
+        linesOwned: o.linesOwned,
+        commitCount: o.commitCount,
+        share: o.share,
+      });
       rows++;
     }
     done++;
