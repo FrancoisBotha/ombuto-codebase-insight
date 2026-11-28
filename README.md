@@ -125,6 +125,14 @@ A self-contained health report as HTML, PDF or Markdown, plus README badges. Con
 </tr>
 </table>
 
+### 🧠 LLM-assisted code analysis
+
+Static analysis says what the code is; LLMs help explain what it does. **Code Map** has a local CLI agent such as Claude Code read the repository and map up to 20 main modules, the relationships between them with evidence, and the 3 to 5 flows that matter, told step by step. It's seeded with the computed entry points and chokepoints, and every flow is checked against the call graph. It runs only when you start it and confirm the warning.
+
+<img src="docs/readme/codemap.png" alt="Code Map: an agent-built map of the main modules, with the 'Dynamic layout and automatic page breaks' flow traced across six modules and its trigger, story and steps" width="100%">
+
+<sub>Code Map tracing the "Dynamic layout and automatic page breaks" flow across six modules, with its trigger, story and steps.</sub>
+
 ### More screens
 
 | Hotspots | Architecture |
