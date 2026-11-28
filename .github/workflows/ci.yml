@@ -1,0 +1,95 @@
+# CI (NPX-007, epic 44 §3.4): unit tests, then pack the npm tarball, check
+# what it contains, and install and launch it from a clean directory on
+# Windows, macOS and Linux. A v* tag also publishes to npm once every smoke
+# job has passed. Release steps: RELEASING.md.
+name: CI
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  smoke:
+    name: Test, pack and launch (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Unit tests
+        run: npx vitest run --project unit tests/unit
+
+      - name: Build the renderer
+        run: npm run build
+
+      - name: Pack
+        shell: bash
+        run: |
+          npm pack --json --pack-destination "$RUNNER_TEMP" > "$RUNNER_TEMP/pack.json"
+          echo "TARBALL=$RUNNER_TEMP/$(node -p "require(process.argv[1])[0].filename" "$RUNNER_TEMP/pack.json")" >> "$GITHUB_ENV"
+
+      - name: Check tarball contents and size
+        shell: bash
+        run: node scripts/ci/check-tarball.mjs "$RUNNER_TEMP/pack.json" "${{ matrix.os }}"
+
+      - name: Install and launch the tarball (Linux, under xvfb)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: xvfb-run -a node scripts/ci/smoke-launch.mjs "$TARBALL"
+
+      - name: Install and launch the tarball
+        if: runner.os != 'Linux'
+        shell: bash
+        run: node scripts/ci/smoke-launch.mjs "$TARBALL"
+
+  publish:
+    name: Publish to npm
+    needs: [smoke]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Check the tag matches package.json
+        run: node scripts/ci/check-tag-version.mjs "$GITHUB_REF_NAME"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build the renderer
+        run: npm run build
+
+      - name: Publish
+        run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
