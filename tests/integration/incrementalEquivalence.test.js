@@ -173,8 +173,10 @@ const TOOL_SRC = [
  *
  *   A1 Ann  every included file, plus (withExcluded) the excluded files
  *   A  Bob  edits math.js and util.js together (co-change), and an excluded file
- *   B  Bob  edits math.js, view.js and the config, adds core/fresh.js, deletes
- *           dead.js, renames ui/dup.js, and edits every excluded file
+ *   B  Bob  edits math.js, util.js, view.js and the config, adds core/fresh.js,
+ *           deletes dead.js, renames ui/dup.js, and edits every excluded file
+ *           (math.js and util.js change together in all three commits, so
+ *           the pair reaches co-change's MIN_CO_COMMITS of 3)
  *
  * @returns {{dir: string, shaA: string, shaB: string, committedA: number, committedB: number}}
  */
@@ -211,6 +213,7 @@ function makeFixtureRepo({ withExcluded }) {
   const shaA = commitAll(dir, 'Tune math and util', BOB, T0 + 100);
 
   write(dir, 'src/core/math.js', MATH_B.replace('return x * 2;', 'return x * 3;'));
+  write(dir, 'src/core/util.js', UTIL_A.replace('return 100;', 'return 98;'));
   write(dir, 'src/ui/view.js', VIEW_B);
   write(dir, 'src/core/fresh.js', FRESH_B);
   write(dir, 'config/app.env', CONFIG_B);
@@ -262,8 +265,13 @@ function runWorker({ repoPath, userDataDir, headSha, committedAt, exclusions }) 
 
 /** Columns that hold a run timestamp, not an analysis result. */
 const TIMESTAMP_COLUMNS = new Set(['generated_at']);
+/**
+ * Cache keys hashed over per-database surrogate ids (metric_flow_input hashes
+ * raw_symbol ids), so two databases differ even for the same analysis.
+ */
+const SURROGATE_KEY_COLUMNS = new Map([['metric_flow_input', new Set(['input_key'])]]);
 /** Columns that hold a raw_author.id (a per-database surrogate key). */
-const AUTHOR_COLUMNS = new Set(['author_id', 'top_owner_id']);
+const AUTHOR_COLUMNS = new Set(['author_id', 'top_owner_id', 'identity_id']);
 
 function analysisTables(db) {
   return db
@@ -277,7 +285,8 @@ function analysisTables(db) {
 /**
  * Every metric_* and report_* row for `commitSha`, normalised so two databases
  * can be compared: row ids and timestamps are dropped, author ids become
- * "name <email>", symbol ids become the symbol (its paths at the commit, kind,
+ * "name <email>", symbol ids (symbol_id, from_symbol_id, to_symbol_id, ...)
+ * become the symbol (its paths at the commit, kind,
  * name and lines), and a secret risk's target (a metric_secret_finding id)
  * becomes the finding it points at. Rows are sorted per table.
  *
@@ -309,9 +318,9 @@ function readAnalysis(db, commitSha) {
   const normalise = (table, row) => {
     const out = {};
     for (const [col, value] of Object.entries(row)) {
-      if (col === 'id' || TIMESTAMP_COLUMNS.has(col)) continue;
+      if (col === 'id' || TIMESTAMP_COLUMNS.has(col) || SURROGATE_KEY_COLUMNS.get(table)?.has(col)) continue;
       if (AUTHOR_COLUMNS.has(col) && value !== null) out[col] = authors.get(value) ?? `missing author ${value}`;
-      else if (col === 'symbol_id' && value !== null) out[col] = symbols.get(value) ?? `missing symbol ${value}`;
+      else if (col.endsWith('symbol_id') && value !== null) out[col] = symbols.get(value) ?? `missing symbol ${value}`;
       else out[col] = value;
     }
     if (table === 'report_risk' && row.target_kind === 'secret') {
@@ -334,6 +343,9 @@ function readAnalysis(db, commitSha) {
             WHERE s.blob_sha IN (SELECT blob_sha FROM raw_tree_entry WHERE commit_sha = ?)`,
         )
         .all(commitSha);
+    } else if (table === 'metric_author') {
+      // Not commit-keyed: every Transform rewrites the whole table (AUTHID-004).
+      rows = db.prepare('SELECT * FROM metric_author').all();
     } else {
       throw new Error(`readAnalysis: ${table} has no commit_sha and no rule to scope it to a commit`);
     }

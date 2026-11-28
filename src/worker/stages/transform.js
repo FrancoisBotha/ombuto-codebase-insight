@@ -16,6 +16,12 @@
 //      and last_commit_at from raw_commit / raw_commit_file, following renames
 //      (src/worker/transform/churn.js). When Extract history was skipped
 //      (shallow or unreadable history) they stay NULL;
+//   3a. before ownership, deletes and rewrites metric_author (not
+//      commit-keyed): one row per raw_author row from resolveIdentities
+//      (src/shared/history/authorIdentity.js) with each author's commit count
+//      and the repository's alias list (ctx.authorAliases, default [];
+//      src/worker/transform/authorIdentities.js, AUTHID-004, FR-224). With
+//      history unavailable the table is left empty;
 //   4. writes metric_ownership per (path, author) for every blamed file
 //      (raw_blame_range joined to raw_commit.author_id) and fills
 //      metric_file.author_count, bus_factor, top_owner_id and top_owner_share
@@ -209,14 +215,15 @@
 // metric_ownership, metric_import_edge, metric_module, metric_module_edge,
 // metric_cycle, metric_cochange, metric_smell, metric_duplication_cluster,
 // metric_duplication_instance, metric_dead_code, metric_sql_*, metric_type_*, metric_infra_edge, metric_call_*, metric_state_*, metric_route_doc, metric_entry_point*, metric_flow_*, metric_security_finding and metric_antipattern_finding rows for the commit
-// are replaced wholesale and
+// are replaced wholesale, metric_author is rewritten whole and
 // metric_function rows are upserted
 // by symbol id (Extract files replaces a blob's symbols, which cascades its old
 // metric_function rows away), so a re-run for the same commit leaves the same
 // rows. The stage runner wraps `run` in one transaction.
 import { bandOf, cyclomaticOf } from '../transform/complexityBands.js';
 import { countLoc, isTestPath, modulePathOf } from '../transform/fileMetrics.js';
-import { loadFileChurn } from '../transform/churn.js';
+import { historyAvailable, loadFileChurn } from '../transform/churn.js';
+import { writeAuthorIdentities } from '../transform/authorIdentities.js';
 import { authorCommitCounter, computeFileOwnership, loadBlameLines } from '../transform/ownership.js';
 import { formatImportStats, resolveImportEdges } from '../transform/importEdges.js';
 import { computeModuleGraph } from '../transform/modules.js';
@@ -249,7 +256,7 @@ const NO_OWNERSHIP = Object.freeze({ owners: [], authorCount: null, busFactor: n
 /**
  * Runs the Transform stage for `ctx.commitSha` inside the transaction the
  * stage runner opened. Returns the number of rows written (metric_function +
- * metric_file + metric_ownership + metric_import_edge + metric_module +
+ * metric_file + metric_author + metric_ownership + metric_import_edge + metric_module +
  * metric_module_edge + metric_cycle + metric_cochange + metric_smell +
  * metric_duplication_cluster + metric_duplication_instance + metric_dead_code +
  * metric_sql_table + metric_sql_column + metric_sql_relation + metric_type_edge +
@@ -491,6 +498,12 @@ export function transformCommit(ctx) {
   progress({ done: 0, total, unit: 'files', message: `Computing file metrics for ${total} files` });
   q.deleteFiles.run(commitSha);
   q.deleteOwnership.run(commitSha);
+  // 3a. metric_author, rewritten whole before ownership is computed.
+  progress({ done: 0, total, unit: 'files', message: 'Resolving author identities' });
+  rows += writeAuthorIdentities(db, {
+    historyAvailable: historyAvailable(db, commitSha, ctx.runId ?? null),
+    aliases: Array.isArray(ctx.authorAliases) ? ctx.authorAliases : [],
+  });
   progress({ done: 0, total, unit: 'files', message: 'Computing churn and ownership from history' });
   const blameLines = loadBlameLines(db, commitSha);
   const authorCommits = authorCommitCounter(blameLines.keys());

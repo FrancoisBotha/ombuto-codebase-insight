@@ -222,6 +222,10 @@ export function runPipeline({ db, stages, post = () => {}, startRun, requestAi =
   // Not part of any rebuild key, so a changed list re-matches no blob and only
   // metric_security_finding changes.
   const securitySuppressions = Object.freeze(normaliseSuppressionRules(startRun.securitySuppressions ?? []));
+  // Author aliases (epic 46 FR-224): the repository's alias list Transform
+  // passes to resolveIdentities. Empty until the per-repo setting exists
+  // (AUTHID-009).
+  const authorAliases = Object.freeze([]);
   // Per-repo stage switches (epic 32, PIPE-004), resolved against the global
   // settings as this run reads them (an absent moduleSummaries or
   // semanticSearch is off, so those stages are off_global).
@@ -432,6 +436,7 @@ export function runPipeline({ db, stages, post = () => {}, startRun, requestAi =
         embeddingModel,
         userEntryPoints,
         securitySuppressions,
+        authorAliases,
         requestAi: requestAiForRun,
         stage: { id: stage.id, label: stage.label },
         progress: ({ done = null, total = null, unit = null, message = null } = {}) =>
