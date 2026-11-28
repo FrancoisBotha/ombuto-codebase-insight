@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { classifyTokens, eligibleFile, compatibleLanguages, queryEnvelope, MIN_MATCHED_TOKENS } from '../../../src/shared/duplication/contract.js';
+import { classifyTokens, eligibleFile, compatibleLanguages, queryEnvelope, MIN_MATCHED_TOKENS, DUPLICATION_VERSION } from '../../../src/shared/duplication/contract.js';
 
 const id = (text) => ({ kind: 'identifier', text });
 const lit = (text) => ({ kind: 'literal', text });
@@ -24,8 +24,11 @@ describe('duplication evidence contract v1', () => {
     expect(compatibleLanguages('javascript', 'javascript')).toBe(true);
   });
   it('keeps query caps independent of incomplete analysis and rejects legacy versions', () => {
-    expect(queryEnvelope({ algorithm_version: 'duplication-v1', status: 'complete', candidate_count: 10, verified_count: 5, skipped_count: 0 }, 5, [1])).toMatchObject({ capped: true, incomplete: false, returned: 1 });
+    expect(queryEnvelope({ algorithm_version: DUPLICATION_VERSION, status: 'complete', candidate_count: 10, verified_count: 5, skipped_count: 0 }, 5, [1])).toMatchObject({ capped: true, incomplete: false, returned: 1 });
     expect(queryEnvelope(null, 0, [])).toMatchObject({ available: false, incomplete: true, reason: 'reanalysis_required' });
+    // DUPHL-001: results stored by duplication-v1 need a re-analysis.
+    expect(queryEnvelope({ algorithm_version: 'duplication-v1', status: 'complete', candidate_count: 10, verified_count: 5, skipped_count: 0 }, 5, [1]))
+      .toMatchObject({ available: false, reason: 'reanalysis_required' });
   });
   it('does not classify unsupported or malformed tokens as verified evidence', () => {
     for (const tokens of [[{}], [null], [{ kind: 'comment', text: '// a' }], [{ kind: 'syntax', text: '' }]]) {
@@ -33,7 +36,7 @@ describe('duplication evidence contract v1', () => {
     }
   });
   it('exposes the persisted reason for incomplete discovery independently of the cap', () => {
-    expect(queryEnvelope({ algorithm_version: 'duplication-v1', status: 'incomplete',
+    expect(queryEnvelope({ algorithm_version: DUPLICATION_VERSION, status: 'incomplete',
       candidate_count: 100, verified_count: 4, skipped_count: 96, reason: 'candidate_budget' }, 2, [1, 2]))
       .toMatchObject({ available: true, incomplete: true, capped: false, reason: 'candidate_budget', skipped: 96 });
   });

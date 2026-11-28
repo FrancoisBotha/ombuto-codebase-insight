@@ -87,7 +87,9 @@ import { loadAntipatternCatalogue } from '../shared/antipatterns/catalogue.js';
 //      renaming a local keeps a finding's fingerprint (XLAP-032, NFR-075).
 // 36 = raw_antipattern_never_rejects: a blob's exports whose promise never
 //      rejects, for floating-promise's cross-file excuse (XLAP-018).
-export const EXTRACT_VERSION = 36;
+// 37 = raw_fingerprint / raw_duplication_token rows carry duplication-v2
+//      (DUPHL-001), so blobs parsed under v1 are fingerprinted again.
+export const EXTRACT_VERSION = 37;
 
 /** Version of the bundled security rule catalogue (every rule file's content). */
 export const SECURITY_CATALOGUE_VERSION = loadCatalogues().version;

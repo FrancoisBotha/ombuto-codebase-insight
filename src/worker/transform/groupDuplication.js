@@ -4,7 +4,11 @@
 // verified directly against the group's anchor instance.
 //
 //   1. Verify every candidate window pair (verifyDuplication.verifyCandidate).
-//      Hash equality is never evidence.
+//      Hash equality is never evidence. Then drop periodic self-matches
+//      (FR-239): a maximal contiguous region of one file covered by verified
+//      same-file pairs at PERIODIC_MIN_DISPLACEMENTS or more distinct
+//      displacements is a repeating table, and its same-file pairs are
+//      discarded. Cross-file pairs touching it are kept.
 //   2. Pair regions: per (instance A, instance B, token displacement) verified
 //      windows that overlap or touch are merged, and every extension is
 //      verified again over the whole region, so one identifier mapping holds
@@ -22,6 +26,8 @@
 //      A-B / B-C overlap never claims an A-B-C region unless the verified
 //      common core meets the minimum: transitive overlap alone merges nothing.
 //   5. Each group is verified anchor-to-member; members that fail are dropped.
+//   6. Of groups whose instances all lie in one file over the same merged
+//      line coverage, only the highest-ranked is kept.
 //
 // Work is bounded by the discovery budget (candidate pairs) and by
 // GROUPING_BUDGET.maxRefinementCuts. When refinement would exceed it, no core
@@ -37,6 +43,13 @@ import { DUPLICATION_VERSION, MIN_MATCHED_TOKENS } from '../../shared/duplicatio
 import { verifyCandidate } from './verifyDuplication.js';
 
 export const GROUPING_BUDGET = Object.freeze({ maxRefinementCuts: 200_000 });
+
+/**
+ * A same-file region matched against itself at this many distinct token
+ * displacements is a repeating structure (a table or list), not duplication
+ * (epic 49 FR-239). Hand-written code pasted twice has one displacement.
+ */
+export const PERIODIC_MIN_DISPLACEMENTS = 3;
 
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const ACCEPTED = new Set(['exact', 'structural', 'changed_literal']);
@@ -66,8 +79,9 @@ function slice(side, start, end) {
 export function groupVerifiedCandidates(candidates, options = {}) {
   const { readEvidence = (r) => r, minTokens = MIN_MATCHED_TOKENS } = options;
   const maxCuts = options.maxRefinementCuts ?? GROUPING_BUDGET.maxRefinementCuts;
-  const grouping = { verifiedCount: 0, unavailableCount: 0, rejectedMatchCount: 0, regionCount: 0,
-    coreGroupCount: 0, pairGroupCount: 0, droppedMemberCount: 0, refinementCuts: 0, status: 'complete', reason: null };
+  const grouping = { verifiedCount: 0, unavailableCount: 0, rejectedMatchCount: 0, periodicPairCount: 0, regionCount: 0,
+    coreGroupCount: 0, pairGroupCount: 0, droppedMemberCount: 0, duplicateCoverageCount: 0, refinementCuts: 0,
+    status: 'complete', reason: null };
 
   // 1. Verify candidate windows (each window's evidence is read once).
   const cache = new Map();
@@ -76,7 +90,7 @@ export function groupVerifiedCandidates(candidates, options = {}) {
     if (!cache.has(k)) cache.set(k, readEvidence(r));
     return cache.get(k);
   };
-  const alignments = new Map();
+  const verified = [];
   for (const candidate of candidates) {
     const a = read(candidate.anchor);
     const b = read(candidate.member);
@@ -88,9 +102,18 @@ export function groupVerifiedCandidates(candidates, options = {}) {
     }
     grouping.verifiedCount++;
     const [x, y] = byRange(a, b) <= 0 ? [a, b] : [b, a];
-    const k = JSON.stringify([locOf(x), locOf(y), y.startToken - x.startToken]);
+    verified.push({ a: x, b: y });
+  }
+
+  // 1b. Periodic same-file self-matches (a repeating table) are not duplication.
+  const periodic = periodicPairs(verified);
+  grouping.periodicPairCount = periodic.size;
+  const alignments = new Map();
+  for (const pair of verified) {
+    if (periodic.has(pair)) continue;
+    const k = JSON.stringify([locOf(pair.a), locOf(pair.b), pair.b.startToken - pair.a.startToken]);
     if (!alignments.has(k)) alignments.set(k, []);
-    alignments.get(k).push({ a: x, b: y });
+    alignments.get(k).push(pair);
   }
 
   // 2. Maximal pair regions with one consistent token alignment.
@@ -154,7 +177,84 @@ export function groupVerifiedCandidates(candidates, options = {}) {
       supportingPairCount: support });
   }
   clusters.sort((x, y) => y.duplicatedTokens - x.duplicatedTokens || y.sharedTokens - x.sharedTokens || order(x, y));
-  return { clusters: clusters.map((c, i) => ({ clusterId: i + 1, ...c })), grouping };
+  // 6. One same-file group per line coverage: a lower-ranked group whose
+  // instances all lie in one file over the same lines as a kept one adds nothing.
+  const covered = new Set();
+  const distinct = clusters.filter((c) => {
+    const key = sameFileCoverage(c.instances);
+    if (key === null) return true;
+    if (covered.has(key)) { grouping.duplicateCoverageCount++; return false; }
+    covered.add(key);
+    return true;
+  });
+  return { clusters: distinct.map((c, i) => ({ clusterId: i + 1, ...c })), grouping };
+}
+
+/**
+ * The verified same-file pairs lying inside a periodic region (FR-239). Per
+ * location, the pairs' sides are merged into maximal contiguous token regions
+ * (overlapping or touching); a region holding pairs (both sides inside it) at
+ * PERIODIC_MIN_DISPLACEMENTS or more distinct token displacements is a
+ * repeating structure, and every same-file pair inside it is returned.
+ * Cross-file pairs are never returned. Order-independent.
+ * @param {Array<{a: object, b: object}>} pairs verified pairs, a before b
+ * @returns {Set<{a: object, b: object}>}
+ */
+function periodicPairs(pairs) {
+  const byLoc = new Map();
+  for (const pair of pairs) {
+    const loc = locOf(pair.a);
+    if (loc !== locOf(pair.b)) continue;
+    if (!byLoc.has(loc)) byLoc.set(loc, []);
+    byLoc.get(loc).push(pair);
+  }
+  const periodic = new Set();
+  for (const list of byLoc.values()) {
+    const spans = list.flatMap((p) => [[p.a.startToken, p.a.endToken], [p.b.startToken, p.b.endToken]])
+      .sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+    const regions = []; // maximal [start, end)
+    for (const [s, e] of spans) {
+      const last = regions[regions.length - 1];
+      if (last && s <= last[1]) last[1] = Math.max(last[1], e);
+      else regions.push([s, e]);
+    }
+    const regionOf = (start) => {
+      let lo = 0;
+      let hi = regions.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi + 1) >> 1;
+        if (regions[mid][0] <= start) lo = mid;
+        else hi = mid - 1;
+      }
+      return lo;
+    };
+    const inside = new Map(); // region index → pairs with both sides in it
+    for (const p of list) {
+      const r = regionOf(p.a.startToken);
+      if (r !== regionOf(p.b.startToken)) continue;
+      if (!inside.has(r)) inside.set(r, []);
+      inside.get(r).push(p);
+    }
+    for (const members of inside.values()) {
+      const displacements = new Set(members.map((p) => p.b.startToken - p.a.startToken));
+      if (displacements.size >= PERIODIC_MIN_DISPLACEMENTS) for (const p of members) periodic.add(p);
+    }
+  }
+  return periodic;
+}
+
+/** Path and merged line coverage of a group whose instances all share one location, else null. */
+function sameFileCoverage(instances) {
+  const loc = locOf(instances[0]);
+  if (instances.some((i) => locOf(i) !== loc)) return null;
+  const spans = instances.map((i) => [i.startLine, i.endLine]).sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+  const merged = [];
+  for (const [s, e] of spans) {
+    const last = merged[merged.length - 1];
+    if (last && s <= last[1] + 1) last[1] = Math.max(last[1], e);
+    else merged.push([s, e]);
+  }
+  return JSON.stringify([loc, merged]);
 }
 
 /** Instance-by-instance position order: the deterministic tie-break. */

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { analyzeFingerprints, discoverCandidates, loadDuplicationAnalysis } from '../../../../src/worker/transform/duplication.js';
+import { DUPLICATION_VERSION } from '../../../../src/shared/duplication/contract.js';
 
 const windows = n => Array.from({ length: n }, (_, i) => ({ path: 'a', hash: 1, startLine: i + 1, endLine: i + 6 }));
 describe('bounded duplication discovery', () => {
@@ -27,12 +28,14 @@ describe('bounded duplication discovery', () => {
     expect(discoverCandidates(rows.slice().reverse(), options)).toEqual(discoverCandidates(rows, options));
     expect(discoverCandidates([...rows.slice(25), ...rows.slice(0, 25)], options)).toEqual(discoverCandidates(rows, options));
   });
-  // Same-file tandem repeats with real token evidence: every 60-token window is identical.
-  const repeats = n => Array.from({ length: n }, (_, i) => ({ path: 'a', blobSha: 'a', hash: 1,
-    language: 'javascript', algorithmVersion: 'duplication-v1', startToken: i * 60, endToken: (i + 1) * 60,
+  // Same-file repeats with real token evidence: every 60-token window is identical. Copies start
+  // every `stride` tokens: 60 is a tandem (periodic, DUPHL-001) repeat, a larger stride leaves
+  // unmatched code between copies, so they never form one contiguous region.
+  const repeats = (n, stride = 120) => Array.from({ length: n }, (_, i) => ({ path: 'a', blobSha: 'a', hash: 1,
+    language: 'javascript', algorithmVersion: DUPLICATION_VERSION, startToken: i * stride, endToken: i * stride + 60,
     startLine: i + 1, endLine: i + 1, tokens: Array.from({ length: 60 }, (_, j) => ({
-      tokenIndex: i * 60 + j, kind: 'syntax', text: `t${j}`, syntaxContext: '[]',
-      startOffset: (i * 60 + j) * 2, endOffset: (i * 60 + j) * 2 + 1, startLine: i + 1, endLine: i + 1,
+      tokenIndex: i * stride + j, kind: 'syntax', text: `t${j}`, syntaxContext: '[]',
+      startOffset: (i * stride + j) * 2, endOffset: (i * stride + j) * 2 + 1, startLine: i + 1, endLine: i + 1,
     })) }));
   const expectCoherent = clusters => {
     for (const c of clusters) {
@@ -48,9 +51,15 @@ describe('bounded duplication discovery', () => {
     expect(result.discovery.status).toBe(n * (n - 1) / 2 > 2048 ? 'incomplete' : 'complete');
     expect(result.clusters).toHaveLength(1);
     expect(result.clusters[0]).toMatchObject({ clusterId: 1, sharedTokens: 60, instanceCount: n });
-    expect(result.clusters[0].instances.map(i => i.startToken)).toEqual(Array.from({ length: n }, (_, i) => i * 60));
+    expect(result.clusters[0].instances.map(i => i.startToken)).toEqual(Array.from({ length: n }, (_, i) => i * 120));
     expectCoherent(result.clusters);
     expect(analyzeFingerprints(repeats(n).reverse())).toEqual(result);
+  });
+  it.each([63, 64, 65])('drops %i back-to-back copies as a periodic self-match (DUPHL-001)', n => {
+    const result = analyzeFingerprints(repeats(n, 60));
+    expect(result.clusters).toEqual([]);
+    expect(result.grouping.periodicPairCount).toBeGreaterThan(0);
+    expect(analyzeFingerprints(repeats(n, 60).reverse())).toEqual(result);
   });
   it('rejects line-only candidates rather than asserting verified clones', () => {
     expect(analyzeFingerprints(windows(65))).toMatchObject({ clusters: [], analysis: { status: 'incomplete', reason: 'unavailable_evidence' } });

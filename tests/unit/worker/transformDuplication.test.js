@@ -13,6 +13,7 @@ import { loadGrammars } from '../../../src/worker/parse/grammarLoader.js';
 import { parseSource } from '../../../src/worker/parse/extractSymbols.js';
 import { createEvidenceStore } from '../../../src/worker/transform/verifyDuplication.js';
 import { MIN_DUPLICATE_LINES } from '../../../src/worker/transform/duplication.js';
+import { DUPLICATION_VERSION } from '../../../src/shared/duplication/contract.js';
 import { makeTempDb, seedCommit, fakeBlobSha, COMMIT_A, COMMIT_B } from '../main/queries/seedInsightDb.js';
 
 const FIXTURES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../fixtures/duplication');
@@ -109,14 +110,14 @@ describe('transform stage: metric_duplication_cluster / metric_duplication_insta
     run();
     const c = db.prepare('SELECT shared_tokens, algorithm_version FROM metric_duplication_cluster WHERE commit_sha = ?').get(COMMIT_A);
     expect(c.shared_tokens).toBeGreaterThanOrEqual(50);
-    expect(c.algorithm_version).toBe('duplication-v1');
+    expect(c.algorithm_version).toBe(DUPLICATION_VERSION);
     for (const i of db.prepare('SELECT * FROM metric_duplication_instance WHERE commit_sha = ?').all(COMMIT_A)) {
       expect(i.end_token - i.start_token).toBe(c.shared_tokens);
       expect(i.end_offset).toBeGreaterThan(i.start_offset);
     }
     expect(db.prepare('SELECT count(*) AS n FROM metric_duplication_evidence WHERE commit_sha = ?').get(COMMIT_A).n).toBe(2);
     expect(db.prepare('SELECT * FROM metric_duplication_analysis WHERE commit_sha = ?').get(COMMIT_A)).toMatchObject({
-      algorithm_version: 'duplication-v1', status: 'complete', eligible_files: 4 });
+      algorithm_version: DUPLICATION_VERSION, status: 'complete', eligible_files: 4 });
   });
 
   it('never lists generated or vendored files as instances', () => {

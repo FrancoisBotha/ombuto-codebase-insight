@@ -1,7 +1,8 @@
 # Duplication grouping: coherent groups around verified common token regions (DUPACC-004)
 
-Algorithm ID: `duplication-v1` (unchanged; the evidence contract is the one in
-`duplication-evidence.md`). Code: `src/worker/transform/groupDuplication.js`
+Algorithm ID: `duplication-v2` (DUPHL-001 adds invariant 7; the evidence
+contract is the one in `duplication-evidence.md`). Results stored by
+`duplication-v1` read as `reanalysis_required`. Code: `src/worker/transform/groupDuplication.js`
 (grouping), `src/worker/transform/duplication.js` (load and envelope) and
 `src/worker/transform/persistDuplication.js` (storage).
 
@@ -48,6 +49,18 @@ Algorithm ID: `duplication-v1` (unchanged; the evidence contract is the one in
 6. **IDs are analysis-local.** `cluster_id` is the rank within one analysis
    of one commit. No stable identity is implemented, so ids must not be
    compared across analyses or commits.
+7. **Periodic self-matches are not duplication (DUPHL-001, epic 49 FR-239).**
+   A row-shaped table matches itself at every multiple of its row length.
+   After verification and before pair regions are formed, the verified
+   same-file pairs of each path are merged into maximal contiguous token
+   regions (their sides overlap or touch). A region that holds pairs (both
+   sides inside it) at `PERIODIC_MIN_DISPLACEMENTS` (3) or more distinct
+   token displacements is periodic, and every same-file pair inside it is
+   discarded (`periodicPairCount`). Code pasted twice has one displacement.
+   Copies pasted far apart never form one region. Both stay reported.
+   Cross-file pairs that touch a periodic region are kept. After ranking,
+   of the groups whose instances all lie in one file over the same merged
+   line coverage, only the highest-ranked is kept (`duplicateCoverageCount`).
 
 ## Eligibility and completeness
 
