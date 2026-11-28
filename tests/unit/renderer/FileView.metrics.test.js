@@ -148,6 +148,18 @@ describe('FileView.vue Metrics tab', () => {
     wrapper.unmount();
   });
 
+  it('counts every listed function in the Functions tile, nested ones included (SCORE-001)', async () => {
+    // helper nested in buildThing: metric_file.function_count (non-nested only) is 2, the table lists 3.
+    const base = METRICS['src/app.js'];
+    bridge({ ...METRICS, 'src/app.js': { ...base, file: { ...base.file, functionCount: 2, complexityAvg: 29 / 2 } } });
+    const { wrapper } = mountView({ fsel: 'src/app.js', ftab: 'metrics' });
+    await flushPromises();
+    const tile = wrapper.findAll('[data-fl-tile]').find((el) => el.text().includes('Functions'));
+    expect(tile.text()).toContain('3');
+    expect(tile.text()).not.toMatch(/\b2\b/);
+    wrapper.unmount();
+  });
+
   it('shows "—" with a "Not measured" tooltip for MI, Halstead, Ret and Cov', async () => {
     bridge();
     const { wrapper } = mountView({ fsel: 'src/app.js', ftab: 'metrics' });

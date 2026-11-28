@@ -228,6 +228,26 @@ describe('screenContext (HELP-007)', () => {
       expect(c.text).toMatch(/churn 3/);
     });
 
+    it('SCORE-001: "N functions" counts every function symbol, nested ones included, like the File screen tile', async () => {
+      const n = makeTempDb();
+      try {
+        const { runId } = seedCommit(n.db, { commitSha: COMMIT_A, committedAt: T, files: [{ path: 'src/outer.js', lines: 20 }] });
+        const blobSha = fakeBlobSha(`${COMMIT_A}:src/outer.js`);
+        const outer = seedSymbol(n.db, { blobSha, kind: 'function', name: 'outer', startLine: 1, endLine: 20, fn: { decisionPoints: 9 } });
+        seedSymbol(n.db, { blobSha, kind: 'function', name: 'innerA', parentId: outer, startLine: 2, endLine: 8, fn: { decisionPoints: 2 } });
+        seedSymbol(n.db, { blobSha, kind: 'function', name: 'innerB', parentId: outer, startLine: 9, endLine: 15, fn: { decisionPoints: 1 } });
+        await seedMetrics(n.db, COMMIT_A, { runId });
+        const fileRow = n.db.prepare('SELECT function_count FROM metric_file WHERE commit_sha = ? AND path = ?').get(COMMIT_A, 'src/outer.js');
+        expect(fileRow.function_count).toBe(1); // non-nested only (SCORE-001 rule)
+        const c = buildScreenContext(n.db, { screen: 'file', selection: 'src/outer.js' }, { commitSha: COMMIT_A });
+        expect(c.facts.functionCount).toBe(3);
+        expect(c.text).toMatch(/\b3 functions\b/);
+        expect(c.text).not.toMatch(/\b1 functions\b/);
+      } finally {
+        n.cleanup();
+      }
+    });
+
     it('without a selection or for an unknown file returns an empty context', () => {
       expect(build({ screen: 'file' })).toEqual(emptyScreenContext('file'));
       expect(build({ screen: 'file', selection: 'nope.js' })).toEqual(emptyScreenContext('file'));

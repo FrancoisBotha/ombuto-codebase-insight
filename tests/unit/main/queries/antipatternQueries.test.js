@@ -12,7 +12,7 @@ import {
   getAntipatternStats,
   getAntipatternGroups,
 } from '../../../../src/main/queries/antipatternQueries.js';
-import { makeTempDb, seedCommit, COMMIT_A, COMMIT_B } from './seedInsightDb.js';
+import { makeTempDb, seedCommit, seedSymbol, COMMIT_A, COMMIT_B } from './seedInsightDb.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 
@@ -314,22 +314,34 @@ describe('antipatternQueries', () => {
   });
 
   describe('getAntipatternStats checked (XLAP-021 empty state)', () => {
-    const file = db2 => (p, language, functions, isTest = 0) =>
+    // A file in COMMIT_A's tree with `functions` raw_function rows, the second
+    // one nested in the first, and a metric_file row whose function_count is
+    // the non-nested count only (SCORE-001).
+    const file = (db2) => (p, language, functions, isTest = 0) => {
+      seedCommit(db2, { commitSha: COMMIT_A, files: [{ path: p, language, content: 'x\n' }], runStatus: null });
+      const blobSha = db2.prepare('SELECT blob_sha FROM raw_tree_entry WHERE commit_sha = ? AND path = ?').pluck().get(COMMIT_A, p);
+      let first = null;
+      for (let i = 0; i < functions; i++) {
+        const id = seedSymbol(db2, { blobSha, kind: 'function', name: `f${i}`, parentId: i === 1 ? first : null, fn: {} });
+        if (i === 0) first = id;
+      }
       db2
         .prepare(
           `INSERT INTO metric_file (commit_sha, path, module_path, language, loc, function_count, complexity_sum, complexity_max, is_test)
            VALUES (?, ?, '.', ?, 10, ?, 0, 0, ?)`,
         )
-        .run(COMMIT_A, p, language, functions, isTest);
+        .run(COMMIT_A, p, language, functions > 1 ? functions - 1 : functions, isTest);
+    };
 
     it('counts the production functions in languages the rules run on, and the rules shown at warning or default', () => {
       const add = file(db);
-      add('src/a.js', 'javascript', 7);
-      add('src/b.ts', 'typescript', 3);
-      add('app/c.py', 'python', 2);
-      add('src/a.test.js', 'javascript', 40, 1); // test code is not checked
+      add('src/x.js', 'javascript', 7);
+      add('src/y.ts', 'typescript', 3);
+      add('app/z.py', 'python', 2);
+      add('src/x.test.js', 'javascript', 40, 1); // test code is not checked
       add('Main.java', 'java', 50); // no adapter for Java
       const stat = getAntipatternStats(db, COMMIT_A);
+      // Every function symbol, nested ones included (not SUM(metric_file.function_count) = 9).
       expect(stat.checked.functions).toBe(12);
       expect(Number.isInteger(stat.checked.rules)).toBe(true);
       expect(stat.checked.rules).toBeGreaterThanOrEqual(0);

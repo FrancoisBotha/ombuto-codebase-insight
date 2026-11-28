@@ -9,8 +9,9 @@
 //      src/worker/transform/complexityBands.js;
 //   2. writes one metric_file row per analysed file (every non-binary
 //      raw_tree_entry of the commit): module_path, language, loc (no blank or
-//      comment lines, from raw_blob_content), function_count, complexity_sum
-//      and complexity_max over the file's cyclomatic values, and is_test from
+//      comment lines, from raw_blob_content), function_count and
+//      complexity_sum over the functions with no function or method ancestor
+//      (SCORE-001), complexity_max over every function, and is_test from
 //      path conventions (src/worker/transform/fileMetrics.js);
 //   3. fills the history columns churn_commits, churn_lines, first_commit_at
 //      and last_commit_at from raw_commit / raw_commit_file, following renames
@@ -299,12 +300,28 @@ export function transformCommit(ctx) {
   if (typeof commitSha !== 'string' || commitSha === '') throw new Error('transform: commitSha is required');
 
   const q = {
+    // nested = 1 when a function or method symbol is among the function's
+    // ancestors (raw_symbol.parent_id walked through any intermediate symbol);
+    // its decisions are already inside that ancestor's cyclomatic (SCORE-001).
     functionsInCommit: db.prepare(`
-      SELECT DISTINCT f.symbol_id, f.blob_sha, f.decision_points, f.cognitive
-      FROM raw_function f
-      JOIN raw_tree_entry t ON t.blob_sha = f.blob_sha
-      WHERE t.commit_sha = ?
-      ORDER BY f.symbol_id`),
+      WITH RECURSIVE
+        fn AS (
+          SELECT DISTINCT f.symbol_id, f.blob_sha, f.decision_points, f.cognitive
+          FROM raw_function f
+          JOIN raw_tree_entry t ON t.blob_sha = f.blob_sha
+          WHERE t.commit_sha = ?),
+        anc(symbol_id, ancestor_id) AS (
+          SELECT fn.symbol_id, s.parent_id FROM fn JOIN raw_symbol s ON s.id = fn.symbol_id
+          WHERE s.parent_id IS NOT NULL
+          UNION
+          SELECT anc.symbol_id, p.parent_id FROM anc JOIN raw_symbol p ON p.id = anc.ancestor_id
+          WHERE p.parent_id IS NOT NULL)
+      SELECT fn.symbol_id, fn.blob_sha, fn.decision_points, fn.cognitive,
+             EXISTS (
+               SELECT 1 FROM anc JOIN raw_symbol a ON a.id = anc.ancestor_id
+               WHERE anc.symbol_id = fn.symbol_id AND a.kind IN ('function', 'method')) AS nested
+      FROM fn
+      ORDER BY fn.symbol_id`),
     upsertFunction: db.prepare(`
       INSERT INTO metric_function (symbol_id, cyclomatic, cognitive, band)
       VALUES (@symbolId, @cyclomatic, @cognitive, @band)
@@ -488,7 +505,10 @@ export function transformCommit(ctx) {
 
   let rows = 0;
 
-  // 1. metric_function, remembering per-blob totals for metric_file.
+  // 1. metric_function, remembering per-blob totals for metric_file. The
+  // count and sum cover only functions with no function or method ancestor
+  // (a parent's cyclomatic already includes its nested functions, SCORE-001);
+  // the max covers every function.
   progress({ done: 0, total: null, unit: 'functions', message: 'Computing function complexity' });
   const perBlob = new Map(); // blob_sha -> { count, sum, max }
   for (const f of q.functionsInCommit.all(commitSha)) {
@@ -496,8 +516,10 @@ export function transformCommit(ctx) {
     q.upsertFunction.run({ symbolId: f.symbol_id, cyclomatic, cognitive: f.cognitive, band: bandOf(cyclomatic) });
     rows++;
     const agg = perBlob.get(f.blob_sha) ?? { count: 0, sum: 0, max: 0 };
-    agg.count++;
-    agg.sum += cyclomatic;
+    if (!f.nested) {
+      agg.count++;
+      agg.sum += cyclomatic;
+    }
     if (cyclomatic > agg.max) agg.max = cyclomatic;
     perBlob.set(f.blob_sha, agg);
   }

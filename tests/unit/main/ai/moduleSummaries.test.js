@@ -9,11 +9,11 @@
 // path over a stubbed fetch).
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { openInsightDb } from '../../../../src/shared/db/insightDb.js';
-import { createModuleSummaryService, MODULE_SUMMARY_REQUEST_KIND } from '../../../../src/main/ai/moduleSummaries.js';
+import { createModuleSummaryService, readModuleFacts, MODULE_SUMMARY_REQUEST_KIND } from '../../../../src/main/ai/moduleSummaries.js';
 import { createAiHandlers } from '../../../../src/main/ai/aiIpc.js';
 import { createGuardedSend } from '../../../../src/main/ai/guard/guardedSend.js';
 import { remoteSetup, guardLogRows, SECRET_KEY } from './guard/guardedSendHarness.js';
-import { makeTempDb, seedCommit, COMMIT_A, COMMIT_B } from '../queries/seedInsightDb.js';
+import { makeTempDb, seedCommit, seedSymbol, fakeBlobSha, COMMIT_A, COMMIT_B } from '../queries/seedInsightDb.js';
 
 function seedModules(db, commitSha, modules) {
   const insModule = db.prepare(
@@ -221,5 +221,22 @@ describe('module summaries through a remote provider (guarded, request_kind summ
     const row = t.db.prepare('SELECT * FROM ai_module_summary').get();
     expect(row).toMatchObject({ module_path: 'lib', provider: 'openrouter', model: 'vendor/model-test', summary_md: 'Remote summary.', guard_log_id: logs[0].id });
     expect(JSON.stringify(res)).not.toContain(SECRET_KEY);
+  });
+});
+
+describe('readModuleFacts', () => {
+  it('lists every function symbol of a file, nested ones included, not metric_file.function_count (SCORE-001)', () => {
+    const t = makeTempDb();
+    try {
+      seedCommit(t.db, { commitSha: COMMIT_A, files: [{ path: 'src/a.js', content: 'x\n' }] });
+      const blobSha = fakeBlobSha(`${COMMIT_A}:src/a.js`);
+      const outer = seedSymbol(t.db, { blobSha, kind: 'function', name: 'outer', fn: {} });
+      seedSymbol(t.db, { blobSha, kind: 'function', name: 'inner', parentId: outer, fn: {} });
+      seedModules(t.db, COMMIT_A, [{ path: 'src', files: ['src/a.js'] }]); // metric_file.function_count = 1
+      const facts = readModuleFacts(t.db, COMMIT_A, 'src');
+      expect(facts.files.map((f) => [f.path, f.function_count])).toEqual([['src/a.js', 2]]);
+    } finally {
+      t.cleanup();
+    }
   });
 });

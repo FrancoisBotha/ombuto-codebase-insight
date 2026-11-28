@@ -782,9 +782,9 @@ CREATE TABLE metric_file (
     module_path     TEXT NOT NULL,          -- folder-level module the file belongs to: its parent folder, '.' at the root
     language        TEXT,
     loc             INTEGER NOT NULL,       -- non-blank, non-comment lines
-    function_count  INTEGER NOT NULL,
-    complexity_sum  INTEGER NOT NULL,       -- sum of cyclomatic over the file's functions
-    complexity_max  INTEGER NOT NULL,       -- 0 when the file has no functions
+    function_count  INTEGER NOT NULL,       -- functions with no function or method ancestor (raw_symbol.parent_id walked through any symbol); nested functions are not counted (SCORE-001)
+    complexity_sum  INTEGER NOT NULL,       -- sum of cyclomatic over the same non-nested functions; a nested function's decisions are already in its ancestor's cyclomatic
+    complexity_max  INTEGER NOT NULL,       -- max cyclomatic over every function, nested ones included; 0 when the file has no functions
     churn_commits   INTEGER,                -- commits touching the file in the history window; NULL = not analysed yet
     churn_lines     INTEGER,                -- lines added + deleted in the window; NULL = not analysed yet
     first_commit_at INTEGER,

@@ -314,6 +314,20 @@ export function createExplanationService({ db, commitSha, getProvider, now = () 
       .get(commitSha, filePath);
     if (!hotspot) throw new ExplanationError(`${filePath} is not a hotspot of the analysed commit.`, 'not_found');
     const m = db.prepare('SELECT * FROM metric_file WHERE commit_sha = ? AND path = ?').get(commitSha, filePath) ?? {};
+    // Every function symbol of the file, nested ones included
+    // (metric_file.function_count counts only non-nested ones, SCORE-001).
+    const functionTotal =
+      m.function_count === undefined || m.function_count === null
+        ? null
+        : db
+            .prepare(
+              `SELECT count(*) FROM raw_tree_entry t
+               JOIN raw_symbol s ON s.blob_sha = t.blob_sha
+               JOIN metric_function mf ON mf.symbol_id = s.id
+               WHERE t.commit_sha = ? AND t.path = ?`,
+            )
+            .pluck()
+            .get(commitSha, filePath);
     const file = fileContent.get(commitSha, filePath);
 
     const candidates = [];
@@ -350,7 +364,7 @@ export function createExplanationService({ db, commitSha, getProvider, now = () 
       `- Complexity sum: ${hotspot.complexity_sum}`,
       `- Complexity max: ${orNA(m.complexity_max)}`,
       `- Lines of code: ${orNA(m.loc)}`,
-      `- Functions: ${orNA(m.function_count)}`,
+      `- Functions: ${orNA(functionTotal)}`,
       `- Authors: ${orNA(m.author_count)}`,
       `- Bus factor: ${hotspot.bus_factor}`,
       `- Top owner share: ${share}`,

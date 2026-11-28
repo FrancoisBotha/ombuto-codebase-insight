@@ -423,9 +423,13 @@ const fm = computed(() => {
   const fcol = (cc) => (cc > critical ? 'var(--om-danger)' : cc > warn ? 'var(--om-warning)' : 'var(--om-blue)');
   const maxCc = Math.max(1, F?.complexityMax ?? 0, ...fns.map((f) => f.cyclomatic || 0));
   const muted = 'var(--om-text-muted)';
+  // Functions tile: every function listed below, nested ones included.
+  // F.functionCount counts only non-nested functions (the Complexity avg's
+  // denominator, SCORE-001).
+  const fnTotal = fns.length;
   const tiles = [
     { k: 'LOC', metric: 'lines_of_code', value: F?.loc ?? null, v: fmtN(F?.loc), s: F ? fmtN(F.lines) + ' lines' : NOT_YET, sf: muted },
-    { k: 'Functions', metric: 'function_count', value: F?.functionCount ?? null, v: fmtN(F?.functionCount ?? (fns.length || null)), s: F?.isTest ? 'test file' : F?.modulePath || '', sf: muted },
+    { k: 'Functions', metric: 'function_count', value: fnTotal, v: fmtN(fnTotal), s: F?.isTest ? 'test file' : F?.modulePath || '', sf: muted },
     { k: 'Complexity', metric: 'complexity', value: F?.complexitySum ?? null, v: fmtN(F?.complexitySum), s: F && F.functionCount > 0 ? 'avg ' + F.complexityAvg.toFixed(1) : 'sum', sf: muted },
     { k: 'Max CC', metric: 'complexity_max', value: F?.complexityMax ?? null, v: fmtN(F?.complexityMax), s: F ? (F.complexityMax > critical ? 'critical' : F.complexityMax > warn ? 'warning' : 'ok') : '', sf: F && F.complexityMax > critical ? 'var(--om-danger)' : F && F.complexityMax > warn ? 'var(--om-warning)' : muted },
     { k: 'MI', v: DASH, s: NOT_MEASURED, sf: muted, tip: NOT_MEASURED },

@@ -325,17 +325,22 @@ function fileBuilder(db, sha, d, options) {
   const facts = { commitSha: sha, path: m.path, analysed: f !== null };
   const lines = [`File: ${m.path}`];
   if (f) {
+    // SCORE-001: metric_file.function_count counts only non-nested functions
+    // (the denominator of the file average). "N functions" means every
+    // function symbol, as on the File screen's Functions tile, so it comes
+    // from the file's metric_function rows.
+    const functionCount = m.functions.length;
     Object.assign(facts, {
       language: f.language,
       lines: f.lines,
       loc: f.loc,
-      functionCount: f.functionCount,
+      functionCount,
       complexitySum: f.complexitySum,
       complexityMax: f.complexityMax,
     });
     lines.push(
       `Language ${orNa(f.language)}, module ${f.modulePath || '(root)'}${f.isTest ? ', test file' : ''}`,
-      `${f.lines} lines, ${f.loc} lines of code, ${f.functionCount} functions, complexity total ${f.complexitySum}, max ${f.complexityMax}, average ${fmt(f.complexityAvg)}`,
+      `${f.lines} lines, ${f.loc} lines of code, ${functionCount} functions, complexity total ${f.complexitySum}, max ${f.complexityMax}, average per top-level function ${fmt(f.complexityAvg)}`,
     );
   } else {
     lines.push('Not analysed (binary, or the Transform stage has not run).');
