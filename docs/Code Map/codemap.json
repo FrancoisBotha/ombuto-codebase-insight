@@ -1,8 +1,8 @@
 {
   "repo": "ombuto-codebase-insight",
-  "generated_at": "2026-11-28T14:02:35Z",
-  "generated_from_commit": "0cf76459d58d4ac74c1354b78d17ddb004f2843d",
-  "working_tree_dirty": true,
+  "generated_at": "2026-11-28T23:55:47Z",
+  "generated_from_commit": "15c3b8dfb16b646fa27b8964afa964efa8296642",
+  "working_tree_dirty": false,
   "scope": [
     "src/main",
     "src/preload",
@@ -11,6 +11,7 @@
     "src/shared",
     "src/inference",
     "src/mcp",
+    "bin",
     "resources/grammars",
     "docs/Data Model/Schema.ddl (insight-db schema only)",
     "tests (coverage mapping only)",
@@ -497,24 +498,26 @@
     },
     {
       "id": "main-app",
-      "label": "Main bootstrap + IPC",
+      "label": "Launcher + main bootstrap + IPC",
       "type": "entrypoint",
       "boundary": "Electron main process",
       "lane": 2,
       "path": "src/main/main.js",
       "includes": [
+        "bin",
         "src/main/main.js",
         "src/main/navCommands.js",
         "src/main/shell",
         "src/main/help",
         "src/main/models"
       ],
-      "role": "Electron main entry: creates the window, registers every ipcMain.handle channel (incl. anti-pattern stats/findings/groups, dismiss/restore, rule health), wires stores/services, forks the pipeline worker and inference host, broadcasts worker events. Registers the per-repo author aliases channels (SETTINGS_AUTHOR_ALIASES_GET / SET, SETTINGS_AUTHOR_IDENTITIES) and passes the repo's aliases to the worker as START_RUN.authorAliases (epic 46). Holds a single-instance lock and opens a repository path given on the command line or by a second launch (shell/launchOpen.js). Also groups navCommands, shell (open external, codemap frame, launch open), help IPC and screen context (the Settings context describes the \"Local LLM only\" switch and needs no open repo; the Report context says contributors are human identities and gives the automation count and machine-authored share) and model download/store.",
+      "role": "Electron main entry: creates the window, registers every ipcMain.handle channel (incl. anti-pattern stats/findings/groups, dismiss/restore, rule health), wires stores/services, forks the pipeline worker and inference host, broadcasts worker events. Registers the per-repo author aliases channels (SETTINGS_AUTHOR_ALIASES_GET / SET, SETTINGS_AUTHOR_IDENTITIES) and passes the repo's aliases to the worker as START_RUN.authorAliases (epic 46). Holds a single-instance lock and opens a repository path given on the command line or by a second launch (shell/launchOpen.js). Also groups navCommands, shell (open external, codemap frame, launch open), help IPC and screen context (the Settings context describes the \"Local LLM only\" switch and needs no open repo; the Report context says contributors are human identities and gives the automation count and machine-authored share) and model download/store. Epic 44: the npm launcher (bin/ombuto-codebase-insight.js -> bin/launcher.js) resolves Electron, spawns it with the package root, passes arguments through and exits with its code; `mcp` runs src/mcp/server.js with ELECTRON_RUN_AS_NODE=1, --help/--version print without a window, and on Linux the SUID sandbox error is retried once with --no-sandbox. main.js also wires the local AI runtime status/install IPC and passes the runtime folder to the inference host.",
       "entrypoints": [
         "package.json \"main\": src/main/main.js",
         "createWindow()",
         "app.whenReady()",
-        "parseLaunchPath / secondInstancePath (shell/launchOpen.js)"
+        "parseLaunchPath / secondInstancePath (shell/launchOpen.js)",
+        "package.json \"bin\": bin/ombuto-codebase-insight.js (runLauncher)"
       ],
       "external_dependencies": [
         "electron",
@@ -523,7 +526,12 @@
       "tests": [
         "tests/integration/fixtures/codemapFrame/harness.mjs",
         "tests/unit/ipcChannels.test.js",
+        "tests/unit/launcher/closeout.test.js",
+        "tests/unit/launcher/launcher.test.js",
+        "tests/unit/launcher/mcp.launcher.test.js",
         "tests/unit/launcher/package.test.js",
+        "tests/unit/launcher/sandbox.test.js",
+        "tests/unit/launcher/subcommands.test.js",
         "tests/unit/main/ai/citations.test.js",
         "tests/unit/main/ai/codemap/codemapRun.test.js",
         "tests/unit/main/ai/llamaRuntimeIpc.test.js",
@@ -565,6 +573,7 @@
         "tests/unit/preload/preloadBridge.semantic.test.js",
         "tests/unit/preload/preloadBridge.test.js",
         "tests/unit/renderer/OriginNote.test.js",
+        "tests/unit/scripts/ciRelease.test.js",
         "tests/unit/shared/help/analysisPipelineHelp.test.js",
         "tests/unit/shared/help/authorIdentityHelp.test.js",
         "tests/unit/shared/help/keyRisksHelp.test.js",
@@ -599,7 +608,9 @@
         "Building a help screen context never sends anything to a provider.",
         "The Architecture screen context counts production module edges and lists test-only edges apart.",
         "The Overview screen context starts its Key risks block with how the list is chosen (keyRisksRuleText).",
-        "Saving author aliases never rebuilds: the list is read at each run start and applies from the next analysis (AUTHID-009)."
+        "Saving author aliases never rebuilds: the list is read at each run start and applies from the next analysis (AUTHID-009).",
+        "The launcher makes no network calls of its own and never disables the sandbox on Windows or macOS.",
+        "A command-line path opens exactly as Open Folder does (APP_LAUNCH_OPEN -> openRepo)."
       ],
       "evidence": [
         {
@@ -653,6 +664,18 @@
         {
           "path": "src/main/help/screenContext.js",
           "symbol": "Contributors are human identities"
+        },
+        {
+          "path": "bin/ombuto-codebase-insight.js",
+          "symbol": "runLauncher"
+        },
+        {
+          "path": "bin/launcher.js",
+          "symbol": "launchMcp"
+        },
+        {
+          "path": "bin/launcher.js",
+          "symbol": "sandboxFallbackMessage"
         }
       ]
     },
@@ -6512,6 +6535,24 @@
         }
       ],
       "source": "curated from source"
+    },
+    {
+      "id": "e121",
+      "from": "main-app",
+      "to": "mcp-server",
+      "type": "calls",
+      "label": "launcher `mcp` subcommand spawns Electron as Node on src/mcp/server.js",
+      "evidence": [
+        {
+          "path": "bin/launcher.js",
+          "symbol": "launchMcp"
+        },
+        {
+          "path": "bin/launcher.js",
+          "symbol": "ELECTRON_RUN_AS_NODE"
+        }
+      ],
+      "source": "curated from source"
     }
   ],
   "flows": [
@@ -6746,7 +6787,7 @@
     {
       "id": "mcp-tool-call",
       "name": "External agent queries Insight over MCP",
-      "trigger": "A coding agent configured with node src/mcp/server.js calls tools/call over stdio.",
+      "trigger": "A coding agent configured with `npx ombuto-codebase-insight mcp --repo <path>` (the launcher runs src/mcp/server.js with ELECTRON_RUN_AS_NODE=1) calls tools/call over stdio.",
       "steps": [
         {
           "node": "mcp-server",

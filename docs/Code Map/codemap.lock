@@ -1,28 +1,8 @@
 {
-  "commit": "0cf76459d58d4ac74c1354b78d17ddb004f2843d",
-  "working_tree_dirty": true,
-  "uncommitted_changes": [
-    " M \"docs/Code Map/codemap.html\"",
-    " M \"docs/Code Map/codemap.json\"",
-    " M docs/Epics/epic_04_OWNERSHIP_AND_HISTORY.md",
-    " M src/main/help/screenContext.js",
-    " M src/shared/help/assumptions.json",
-    " M src/shared/help/assumptions.manual.json",
-    " M src/shared/help/assumptionsGenerator.js",
-    " M src/shared/help/metrics.json",
-    " M tests/unit/main/help/screenContext.test.js",
-    "?? docs/Epics/epic_46_AUTHOR_IDENTITY_AND_MACHINE_AUTHORSHIP.md",
-    "?? docs/ScratchPad/authid-012-pdfme-check/README.md",
-    "?? docs/ScratchPad/authid-012-pdfme-check/after-aliases.json",
-    "?? docs/ScratchPad/authid-012-pdfme-check/after.json",
-    "?? docs/ScratchPad/authid-012-pdfme-check/aliases.json",
-    "?? docs/ScratchPad/authid-012-pdfme-check/analyse.mjs",
-    "?? docs/ScratchPad/authid-012-pdfme-check/before.json",
-    "?? scripts/identity-baseline.mjs",
-    "?? tests/unit/scripts/identityBaseline.test.js",
-    "?? tests/unit/shared/help/authorIdentityHelp.test.js"
-  ],
-  "generated_at": "2026-11-28T14:02:35Z",
+  "commit": "15c3b8dfb16b646fa27b8964afa964efa8296642",
+  "working_tree_dirty": false,
+  "uncommitted_changes": [],
+  "generated_at": "2026-11-28T23:55:47Z",
   "scanned_scope": [
     "src/main",
     "src/preload",
@@ -31,6 +11,7 @@
     "src/shared",
     "src/inference",
     "src/mcp",
+    "bin",
     "resources/grammars",
     "docs/Data Model/Schema.ddl (insight-db schema only)",
     "tests (coverage mapping only)",
@@ -79,6 +60,7 @@
         "src/main/diagrams/"
       ],
       "main-app": [
+        "bin/",
         "src/main/"
       ],
       "preload": [
@@ -138,101 +120,101 @@
     }
   },
   "modules": {
-    "ext-grammars": {
-      "fingerprint": "554e3bd617aee9de9b7aca86ba1402b85776bcc4227b1c88b6de450d0c87eab6",
-      "file_count": 22
-    },
-    "inference-host": {
-      "fingerprint": "b01fd89f487fba217518a773612a58a2e24f6816240877c8e733064a9f69ca11",
-      "file_count": 3
-    },
-    "insight-db": {
-      "fingerprint": "ca6107479825e5e2d6b5f78344804af46868b922f50d706db11cbae9500e64b7",
-      "file_count": 2
+    "main-ai-guard": {
+      "fingerprint": "8737fe844875f376e2b3726b44beb2564d68c8ebeae961f543d57348e7d990cc",
+      "file_count": 20
     },
     "main-ai": {
-      "fingerprint": "4165040f9646f2cbd1117a088f51512df613db02dcb58e7be7d7e005b417e21b",
+      "fingerprint": "dc45380aa7e7cd6cdd1633025271f9e4d12630465963e6716be08c49cd161444",
       "file_count": 112
     },
-    "main-ai-guard": {
-      "fingerprint": "9de2ad4d42723d3f8987770c2f8f9d304a862a28394d4f366fe81493191026cb",
-      "file_count": 20
-    },
-    "main-app": {
-      "fingerprint": "8f335c9165c404593c49782d493f69fd118487d0d50c388714b05dbd591558e8",
-      "file_count": 10
-    },
-    "main-diagrams": {
-      "fingerprint": "8d8c92155ba2199dad579fc444cb60ea0ab7e41f436bf4304912cde97bb26b15",
-      "file_count": 20
+    "main-repo": {
+      "fingerprint": "75c810af300770b71ba5688308423f6173763289f409829951ce43603db7abf9",
+      "file_count": 7
     },
     "main-pipeline": {
-      "fingerprint": "5fb4108564f9883a4cba9bf48fa0349ad8e17091ea577e7139bc5030b6864733",
+      "fingerprint": "d638cd79776663c3efd4c175a7234695cb36e75e8ec09bd520fbc7188eba1db4",
       "file_count": 1
     },
     "main-queries": {
-      "fingerprint": "c42daa0ae4b6aed59aee8ba511a01c6789f9a2685dc2eb7fb7177e7d9e6cd2a2",
+      "fingerprint": "40ea287e7d6dcbb6d0299abe9857d5056af308b5a2c09d783426c4e0525db578",
       "file_count": 27
     },
-    "main-repo": {
-      "fingerprint": "58aa7efd626158968591a2fbe741a086a54b2dac5e68411891a3fd7752db56ce",
-      "file_count": 7
-    },
     "main-report": {
-      "fingerprint": "939bb166b6818ff2abfceb9900951e78c0ba46fbd4f40abef4f51efcfe148515",
+      "fingerprint": "87181af252ef7a5fee1a0214d7470005d3f2e608ef3dbc28c8c73c0045b10a33",
       "file_count": 5
     },
     "main-settings": {
-      "fingerprint": "5a8c5b744e66d1e4b0c9fcd32d74088f930a0f248cd319538baf405b0c1b60cf",
+      "fingerprint": "ac3fefe2ef1c0f0c0b0f41bce99b20e3c4471e108749a07fed8d7ba21ed950f8",
       "file_count": 25
     },
-    "mcp-server": {
-      "fingerprint": "d58a69cb1e43d5ab80b8178d29df058fd11189db0ea55c1cb43a111407ec215d",
-      "file_count": 3
+    "main-diagrams": {
+      "fingerprint": "39c492df95f1d5cd86c98ebb98c62b594c9313992a8e686bd17dcf5faeb60e18",
+      "file_count": 20
+    },
+    "main-app": {
+      "fingerprint": "116792b7867a5417724c287a72236ce9b484bf2ccfd494d2c88014979c3bce05",
+      "file_count": 12
     },
     "preload": {
-      "fingerprint": "573a5f23552e3c967e76ca52b5e97251fd64756b2db9f6cef0cbc80116ba3342",
+      "fingerprint": "88186d31e5cb34d1880d377026ed87b7263bdc396b5e33721f146c5fba44c643",
       "file_count": 1
     },
     "renderer": {
-      "fingerprint": "6eda460c144d16e04e7955d1343ca869912c9c7aab52fb4bfccf568d2a2e6cda",
+      "fingerprint": "fb88d0aff2809ef3ee25d55f151744b78418f3a6b8f0806e0b58251bf2dfc021",
       "file_count": 197
     },
+    "worker-parse": {
+      "fingerprint": "9a2a0f63a0e7340139b202351f7b06b80c3e32e4be642f93a682ede6e5ac655a",
+      "file_count": 78
+    },
+    "worker-transform": {
+      "fingerprint": "9c58119fa9265c3b0d146dc4fff5579b69154a4cb84cb67ea299b09483f5a21c",
+      "file_count": 46
+    },
+    "worker-deps-secrets": {
+      "fingerprint": "48816afd480d227e19b1245539fbab16f611ed9807f4327228e9a34db770b745",
+      "file_count": 36
+    },
+    "worker-pipeline": {
+      "fingerprint": "1d1b07f112868353fc35290c84c839207ecba196c6c4e72292a6b14dd9d6c3ff",
+      "file_count": 23
+    },
+    "insight-db": {
+      "fingerprint": "3eb6667f64ff4b263cc840f1d9361c0dbb18ad4cfc04d3bd1cdfcf0465c7cab5",
+      "file_count": 2
+    },
+    "shared-lib": {
+      "fingerprint": "63bcd21351c743a5fcf220c83f092dc732cf0d0311461a639328da3d8a839fb6",
+      "file_count": 126
+    },
+    "inference-host": {
+      "fingerprint": "acb4543fe290c26770f85b655e8e5c5689171cefed39f326d5b8fb540820bf1d",
+      "file_count": 3
+    },
+    "mcp-server": {
+      "fingerprint": "cb8534de0f66fdf7ee0bd7686149ddcb94b9e90a5aae73efb5c81a01a91078a1",
+      "file_count": 3
+    },
+    "ext-grammars": {
+      "fingerprint": "0f5ebba81cace5c691ca8e43bf3732227c8dfea267f859e27a7828ec48e24dd0",
+      "file_count": 22
+    },
+    "scripts": {
+      "fingerprint": "aa01319b53206072690db6a4a9656c3465aaae68a49394b16b076ffcbd1d0e92",
+      "file_count": 65
+    },
+    "tests": {
+      "fingerprint": "e6d1d5a7ea524d5bb23d4b2f056188116f3bb4716d0c4ab534eee0ac2f66b5d5",
+      "file_count": 1421
+    },
     "resources-other": {
-      "fingerprint": "8c4df1327179502e81dc2b62a81a87434029059c41bccb9422215067e280132d",
+      "fingerprint": "a309ce3d55b518626340fce2f7ad008d17e4729bfda6218498f0b4d1bf28e34f",
       "file_count": 3
     },
     "root-config": {
-      "fingerprint": "dd9d9c076898c6a7d734ff145cbf1871bf5a035595f84466309c6f4abb9f34eb",
+      "fingerprint": "7a1aaa84bf4c465318dc635ddc7f16b056478a8a7ffcb17d3392ebeb0f3249a5",
       "file_count": 8
-    },
-    "scripts": {
-      "fingerprint": "c97053e1caa5a3a5fc5e44a36a1ad9e6b1fa8fb02a3f7bdd3d09e02c6f138b1f",
-      "file_count": 65
-    },
-    "shared-lib": {
-      "fingerprint": "33d307e51a12125c6c8c26fc38cdbacd7f5185f4b756b53389b74a3f2ac458bd",
-      "file_count": 125
-    },
-    "tests": {
-      "fingerprint": "7d46e0c8b2f109cd0a21a7c8a9cbc1d87d0b7d334615ab3b16da710cd309cdfe",
-      "file_count": 1412
-    },
-    "worker-deps-secrets": {
-      "fingerprint": "b74ff927bd425bfdcd4dd66af2b37400779d2d8411c55c246b1efcdccfbb4ddd",
-      "file_count": 36
-    },
-    "worker-parse": {
-      "fingerprint": "f77b9887eeb611ce7aebf2b605d00c8cfc0339d9c5fbccb2127f91c1fa82d8ae",
-      "file_count": 78
-    },
-    "worker-pipeline": {
-      "fingerprint": "4b7d4e11a363c351292b22b2e184e45ef893c255ea88bdf051c6a93a27c6a18a",
-      "file_count": 23
-    },
-    "worker-transform": {
-      "fingerprint": "ac53e0af61c7ab002aa8ce7faf2218695383d67dd92b72a308a285c8e08739f3",
-      "file_count": 46
     }
   }
 }
