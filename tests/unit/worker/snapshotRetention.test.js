@@ -309,6 +309,35 @@ describe('applySnapshotRetention (retention rule)', () => {
     expect(t.db.pragma('foreign_key_check')).toEqual([]);
   });
 
+  it('leaves no metric_author row behind for an orphaned author, and keeps an author still used as an identity (AUTHID-002)', () => {
+    seedLinear();
+    seedHistory(t.db, [
+      { sha: ORPHAN, parents: [S3], committedAt: 350, subject: 'old tip', author: 'Gone Person', files: [{ path: 'gone.js', changeType: 'A' }] },
+    ]);
+    const id = (name) => count('SELECT id FROM raw_author WHERE name = ?', name);
+    const ada = id('Ada');
+    const gone = id('Gone Person');
+    // An orphaned author that is the identity of a kept one: deleting it would break identity_id.
+    const alias = t.db.prepare("INSERT INTO raw_author (name, email) VALUES ('Alias', 'alias@example.com')").run().lastInsertRowid;
+    const kept = t.db.prepare("INSERT INTO raw_author (name, email) VALUES ('Kept', 'kept@example.com')").run().lastInsertRowid;
+    t.db.prepare('UPDATE raw_commit SET committer_id = ? WHERE sha = ?').run(kept, S4);
+    const insert = t.db.prepare("INSERT INTO metric_author (author_id, identity_id, kind, merge_rule, display_name) VALUES (?, ?, 'human', ?, ?)");
+    insert.run(ada, ada, 'none', 'Ada');
+    insert.run(gone, gone, 'none', 'Gone Person');
+    insert.run(alias, alias, 'none', 'Alias');
+    insert.run(kept, alias, 'email', 'Alias');
+
+    applySnapshotRetention(t.db, { commitSha: S4, isCommitOnRef: onRef });
+
+    expect(count("SELECT count(*) FROM raw_author WHERE name = 'Gone Person'")).toBe(0);
+    expect(count('SELECT count(*) FROM metric_author WHERE author_id = ?', gone)).toBe(0);
+    expect(count('SELECT count(*) FROM metric_author WHERE author_id NOT IN (SELECT id FROM raw_author)')).toBe(0);
+    expect(count('SELECT count(*) FROM metric_author WHERE author_id = ?', ada)).toBe(1);
+    expect(count('SELECT count(*) FROM raw_author WHERE id = ?', alias)).toBe(1);
+    expect(count('SELECT identity_id FROM metric_author WHERE author_id = ?', kept)).toBe(alias);
+    expect(t.db.pragma('foreign_key_check')).toEqual([]);
+  });
+
   it('keeps a commit that blame of a kept file still credits, even when no snapshot reaches it', () => {
     seedLinear();
     seedHistory(t.db, [{ sha: ORPHAN, committedAt: 50, subject: 'grafted', files: [] }]);

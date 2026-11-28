@@ -634,10 +634,16 @@ CREATE INDEX ix_raw_code_chunk_blob_model ON raw_code_chunk(blob_sha, model_id);
 -- raw_*: git history (stage 2, Extract history)
 -- -----------------------------------------------------------------------------
 
+-- One row per exact (name, email) git records; what git says, never merged.
+-- mailmap_name / mailmap_email are what `git check-mailmap` returns for it,
+-- refreshed on every Extract history run (epic 46 FR-223). Identity is a
+-- metric: see metric_author.
 CREATE TABLE raw_author (
     id              INTEGER PRIMARY KEY,
     name            TEXT NOT NULL,
     email           TEXT NOT NULL,
+    mailmap_name    TEXT,                   -- git check-mailmap name; NULL = not resolved yet
+    mailmap_email   TEXT,                   -- git check-mailmap email; NULL = not resolved yet
     UNIQUE (name, email)
 );
 
@@ -781,9 +787,9 @@ CREATE TABLE metric_file (
     churn_lines     INTEGER,                -- lines added + deleted in the window; NULL = not analysed yet
     first_commit_at INTEGER,
     last_commit_at  INTEGER,
-    author_count    INTEGER,                -- NULL = not analysed yet
-    bus_factor      INTEGER,                -- fewest authors owning >= 50% of lines; NULL = not analysed yet
-    top_owner_id    INTEGER REFERENCES raw_author(id),
+    author_count    INTEGER,                -- human identities owning blamed lines (metric_author kind human); NULL = not analysed yet
+    bus_factor      INTEGER,                -- fewest human identities owning >= 50% of human-owned lines; 0 = no human owner; NULL = not analysed yet
+    top_owner_id    INTEGER REFERENCES raw_author(id), -- identity id (metric_author.identity_id) of the human owning most lines; NULL = no human owner
     top_owner_share REAL,                   -- 0..1
     todo_count      INTEGER,                -- raw_todo rows of the blob; NULL = not analysed (unparsed, generated or vendored)
     is_test         INTEGER NOT NULL,       -- from path conventions (test folders, *.test.*, *_test.*, ...)
@@ -791,20 +797,36 @@ CREATE TABLE metric_file (
     inline_test_modules    INTEGER,         -- Rust #[cfg(test)] modules with a body (src/worker/transform/rustTestRegions.js) in a Rust source file; with has_test = 1 the file is tested by inline tests; NULL = not a Rust source file or not analysed
     inline_test_start_line INTEGER,         -- first line of the first inline test module; NULL when inline_test_modules is 0 or NULL
     inline_test_end_line   INTEGER,         -- last line of the first inline test module; NULL when inline_test_modules is 0 or NULL
+    machine_lines   INTEGER,                -- blamed lines whose author identity is a bot or agent (epic 46 FR-226); NULL = no blame
+    assisted_lines  INTEGER,                -- blamed lines of a human commit with an agent Co-authored-by trailer; NULL = no blame
     PRIMARY KEY (commit_sha, path)
 );
 CREATE INDEX ix_metric_file_module ON metric_file(commit_sha, module_path);
 
--- Line ownership from blame, per file and author.
+-- Line ownership from blame, per file and identity (epic 46 FR-225). Bot and
+-- agent identities keep their rows here but are never a file's top owner.
+-- Snapshots analysed before epic 46 keep their per-record rows.
 CREATE TABLE metric_ownership (
     commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
     path            TEXT NOT NULL,
-    author_id       INTEGER NOT NULL REFERENCES raw_author(id),
+    author_id       INTEGER NOT NULL REFERENCES raw_author(id), -- identity id (metric_author.identity_id), human, bot or agent
     lines_owned     INTEGER NOT NULL,
     commit_count    INTEGER NOT NULL,
     share           REAL NOT NULL,          -- 0..1 of the file's lines
     PRIMARY KEY (commit_sha, path, author_id)
 );
+
+-- Author identity (epic 46 FR-224): one row per raw_author row, mapping it
+-- to its identity, the lowest raw_author.id of its merge group. Not
+-- commit-keyed: every Transform rewrites the table whole.
+CREATE TABLE metric_author (
+    author_id       INTEGER PRIMARY KEY REFERENCES raw_author(id) ON DELETE CASCADE,
+    identity_id     INTEGER NOT NULL REFERENCES raw_author(id), -- lowest raw_author.id of the group; = author_id for the identity itself
+    kind            TEXT NOT NULL,          -- human | bot | agent (agent wins over bot)
+    merge_rule      TEXT NOT NULL,          -- none | mailmap | email | noreply | alias
+    display_name    TEXT NOT NULL           -- the identity's mailmap name, else its group's name with the most commits
+);
+CREATE INDEX ix_metric_author_identity ON metric_author(identity_id);
 
 -- Imports resolved to files inside the repo. In detected Rails apps, Ruby
 -- constant references (raw_import kind constant) resolved by Zeitwerk naming
@@ -1646,8 +1668,8 @@ CREATE TABLE report_hotspot (
     score           REAL NOT NULL,
     churn_commits   INTEGER NOT NULL,
     complexity_sum  INTEGER NOT NULL,
-    bus_factor      INTEGER NOT NULL,
-    top_owner_id    INTEGER REFERENCES raw_author(id),
+    bus_factor      INTEGER NOT NULL,       -- metric_file.bus_factor: human identities; 0 = no human owner
+    top_owner_id    INTEGER REFERENCES raw_author(id), -- identity id of the human top owner; NULL = no human owner
     reason          TEXT NOT NULL,          -- short computed explanation, never AI text
     PRIMARY KEY (commit_sha, rank),
     UNIQUE (commit_sha, path)
