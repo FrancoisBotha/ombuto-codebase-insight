@@ -214,9 +214,10 @@ export function churnConcentrationScore(churnPerFile) {
 
 /**
  * Ownership / bus factor sub-score, weighted by lines of code (a file with 0
- * loc still counts as 1 line).
+ * loc still counts as 1 line). A file with bus factor 0 (no human owner, epic
+ * 46 FR-225) gets no credit. The detail always lists the "0" bucket.
  *
- * @param {Array<{busFactor: number, loc: number}>} files  every file with a bus factor
+ * @param {Array<{busFactor: number, loc: number}>} files  every source file with a bus factor
  * @returns {{score: number, detail: object} | null}  null when no file has a bus factor
  */
 export function ownershipBusFactorScore(files) {
@@ -225,7 +226,7 @@ export function ownershipBusFactorScore(files) {
   let weight = 0;
   let credit = 0;
   let loc = 0;
-  const byBusFactor = { 1: 0, 2: 0, [`${BUS_FACTOR_TARGET}+`]: 0 };
+  const byBusFactor = { 0: 0, 1: 0, 2: 0, [`${BUS_FACTOR_TARGET}+`]: 0 };
   for (const f of rows) {
     const w = Math.max(1, f.loc ?? 0);
     const bf = Math.max(0, f.busFactor);

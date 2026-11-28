@@ -1656,13 +1656,13 @@ CREATE TABLE report_snapshot (
     file_count      INTEGER NOT NULL,
     loc             INTEGER NOT NULL,
     commit_count    INTEGER NOT NULL,
-    author_count    INTEGER NOT NULL,
-    active_author_count INTEGER NOT NULL,   -- authors with commits in the last 90 days
+    author_count    INTEGER NOT NULL,       -- distinct human identities of reachable commits (raw_commit.author_id joined to metric_author; bots and agents left out)
+    active_author_count INTEGER NOT NULL,   -- human identities with commits in the last 90 days
     languages       TEXT NOT NULL,          -- JSON: {"typescript": 41200, ...} loc per language
     test_file_count INTEGER NOT NULL,       -- Coverage measure (not line coverage): metric_file rows with is_test = 1
     source_file_count INTEGER NOT NULL,     -- metric_file rows with has_test NOT NULL (files that can have a test)
     untested_file_count INTEGER NOT NULL,   -- metric_file rows with has_test = 0
-    ownership_risks INTEGER NOT NULL DEFAULT 1  -- single-owner (bus factor 1) files: 1 = counted as risks, 0 = not counted (per-repo setting; 'auto' = 0 with at most one author)
+    ownership_risks INTEGER NOT NULL DEFAULT 1  -- single-owner (bus factor 1) and no-human-owner (bus factor 0) source files: 1 = counted as risks, 0 = not counted (per-repo setting; 'auto' = 0 with at most one human identity)
 );
 
 -- The health score's sub-scores. Keys are not fixed yet (Architecture §6).

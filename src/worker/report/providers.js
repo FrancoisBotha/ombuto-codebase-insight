@@ -66,7 +66,11 @@
 // (KRISK-001, FR-220). The 'ownership' sub-score and the single-owner
 // risks are left out when ctx.ownershipRisks === false (the repo's
 // "single-owner risks" setting, resolved by the stage: 'auto' is off with at
-// most one author in the history window, see historyWindowAuthorCount).
+// most one human identity in the history window, see historyWindowAuthorCount).
+// Identities (AUTHID-007, epic 46 FR-225 / FR-227): owners and author counts
+// are human identities (metric_author); the sub-score covers source files with
+// a bus factor, bus factor 0 ("no human owner") scoring no credit, and such a
+// source file raises a "No human owner" risk instead of "Single owner".
 //
 // The hotspot provider (HOTSPOT_PROVIDER, one) ranks report_hotspot.
 //
@@ -99,25 +103,43 @@ import { DEFAULT_MATURITY, loadAntipatternCatalogue } from '../../shared/antipat
 import { notDismissed } from '../../main/queries/antipatternDismissals.js';
 
 /**
- * Distinct authors (raw_author ids) of the commits reachable from `commitSha`
- * inside the snapshot's history window (committed at or after
- * raw_snapshot.history_since; NULL = full history). 0 without history. Decides
- * the 'auto' single-owner risks setting (OVHS-006).
+ * The history's commits (raw_commit) with their author's human identity
+ * (AUTHID-007, epic 46 FR-225): raw_commit.author_id joined to metric_author,
+ * `identityId` = metric_author.identity_id for a human, null for a bot or
+ * agent. An author record without a metric_author row (Transform has not
+ * resolved it) counts as its own human identity.
+ *
+ * @param {import('better-sqlite3').Database} db
+ * @returns {Array<{sha: string, parentShas: string[], committedAt: number, identityId: number|null}>}
+ */
+export function commitsWithHumanIdentity(db) {
+  return db
+    .prepare(
+      `SELECT c.sha, c.parent_shas, c.committed_at, c.author_id, m.identity_id, m.kind
+         FROM raw_commit c LEFT JOIN metric_author m ON m.author_id = c.author_id`,
+    )
+    .all()
+    .map((r) => ({
+      sha: r.sha,
+      parentShas: r.parent_shas === '' ? [] : r.parent_shas.split(' '),
+      committedAt: r.committed_at,
+      identityId: r.kind === null || r.kind === undefined ? r.author_id : r.kind === 'human' ? r.identity_id : null,
+    }));
+}
+
+/**
+ * Distinct human identities (commitsWithHumanIdentity) of the commits
+ * reachable from `commitSha` inside the snapshot's history window (committed
+ * at or after raw_snapshot.history_since; NULL = full history). Bots and
+ * agents do not count, so one human with several bots is a solo repo. 0
+ * without history. Decides the 'auto' single-owner risks setting (OVHS-006).
  *
  * @param {import('better-sqlite3').Database} db
  * @param {string} commitSha
  * @returns {number}
  */
 export function historyWindowAuthorCount(db, commitSha) {
-  const commits = db
-    .prepare('SELECT sha, parent_shas, committed_at, author_id FROM raw_commit')
-    .all()
-    .map((r) => ({
-      sha: r.sha,
-      parentShas: r.parent_shas === '' ? [] : r.parent_shas.split(' '),
-      committedAt: r.committed_at,
-      authorId: r.author_id,
-    }));
+  const commits = commitsWithHumanIdentity(db);
   if (commits.length === 0) return 0;
   const since = db.prepare('SELECT history_since FROM raw_snapshot WHERE commit_sha = ?').pluck().get(commitSha) ?? null;
   const bySha = new Map(commits.map((c) => [c.sha, c]));
@@ -125,10 +147,13 @@ export function historyWindowAuthorCount(db, commitSha) {
   for (const sha of orderNewestFirst(commitSha, commits)) {
     const c = bySha.get(sha);
     if (!c || (since !== null && c.committedAt < since)) continue;
-    authors.add(c.authorId);
+    if (c.identityId !== null) authors.add(c.identityId);
   }
   return authors.size;
 }
+
+/** A source file for ownership (KRISK-001, FR-220 / FR-227): a test can map to it (has_test not NULL). */
+const isSourceFile = (f) => f.hasTest !== null && f.hasTest !== undefined;
 
 /** Function counts per complexity band for the commit's functions. */
 function bandCounts(db, commitSha) {
@@ -440,10 +465,15 @@ export const SUBSCORE_PROVIDERS = Object.freeze([
     key: 'ownership',
     label: 'Ownership / bus factor',
     // Left out (null) when single-owner risks are not counted for the repo (OVHS-006).
+    // Source files with a known bus factor only (AUTHID-007, FR-227); bus factor 0 scores no credit.
     compute: ({ files, ownershipRisks }) =>
       ownershipRisks === false
         ? null
-        : ownershipBusFactorScore(files.filter((f) => f.busFactor !== null).map((f) => ({ busFactor: f.busFactor, loc: f.loc }))),
+        : ownershipBusFactorScore(
+            files
+              .filter((f) => isSourceFile(f) && f.busFactor !== null && f.busFactor !== undefined)
+              .map((f) => ({ busFactor: f.busFactor, loc: f.loc })),
+          ),
   }),
   Object.freeze({
     key: 'structure',
@@ -575,28 +605,50 @@ export function ownershipSeverity(topOwnerShare, loc, hotspotRank = null) {
  * files, so docs, config, data fixtures and tests produce nothing. None when
  * single-owner risks are not counted for the repo (ctx.ownershipRisks ===
  * false, OVHS-006). Severity uses the file's ctx.hotspots rank (KRISK-003).
+ *
+ * Owners are human identities (AUTHID-007, epic 46 FR-225 / FR-227): the
+ * detail names the top owner identity's metric_author.display_name (else its
+ * raw_author name). A source file with bus factor 0 (blamed, but no line last
+ * written by a human) raises "No human owner for <path>" instead, with the
+ * single-owner severity rules at a full (siloed) share; score = loc.
  */
 function ownershipRisks({ db, files, hotspots = [], ownershipRisks: counted }) {
   if (counted === false) return [];
   const candidates = files.filter(
     (f) =>
-      f.hasTest !== null &&
-      f.hasTest !== undefined &&
+      isSourceFile(f) &&
       !f.isTest &&
       f.churnCommits !== null &&
-      f.busFactor === 1 &&
-      f.topOwnerShare !== null &&
-      f.loc > 0,
+      f.loc > 0 &&
+      (f.busFactor === 0 || (f.busFactor === 1 && f.topOwnerShare !== null)),
   );
   if (candidates.length === 0) return [];
-  const nameOf = db.prepare('SELECT name FROM raw_author WHERE id = ?');
+  const nameOf = db.prepare(
+    `SELECT COALESCE(m.display_name, a.name) AS name
+       FROM raw_author a LEFT JOIN metric_author m ON m.author_id = a.id
+      WHERE a.id = ?`,
+  );
   const rankOf = new Map(hotspots.map((h) => [h.path, h.rank]));
   return candidates.map((f) => {
+    const rank = rankOf.get(f.path) ?? null;
+    if (f.busFactor === 0) {
+      return {
+        category: 'ownership',
+        severity: ownershipSeverity(1, f.loc, rank),
+        score: f.loc,
+        title: `No human owner for ${f.path}`,
+        detail:
+          `No current line was last written by a human: bots or agents wrote all of them (bus factor 0); ` +
+          `${plural(f.loc, 'line')} of code.`,
+        targetKind: 'file',
+        targetRef: f.path,
+      };
+    }
     const owner = (f.topOwnerId === null ? null : nameOf.get(f.topOwnerId)?.name) || 'One author';
     const pct = Math.round(f.topOwnerShare * 100);
     return {
       category: 'ownership',
-      severity: ownershipSeverity(f.topOwnerShare, f.loc, rankOf.get(f.path) ?? null),
+      severity: ownershipSeverity(f.topOwnerShare, f.loc, rank),
       score: f.loc * f.topOwnerShare,
       title: `Single owner for ${f.path}`,
       detail:

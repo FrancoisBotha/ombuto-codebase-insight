@@ -24,8 +24,9 @@
 //   - file_count, loc, languages: over metric_file (languages is JSON
 //     {language: loc}, keys sorted; files without a language are left out);
 //   - commit_count, author_count: commits reachable from the analysed commit
-//     in raw_commit and their distinct authors (raw_author ids as-is);
-//   - active_author_count: distinct authors of reachable commits committed in
+//     in raw_commit and their distinct human identities (raw_commit.author_id
+//     joined to metric_author; bots and agents left out, AUTHID-007);
+//   - active_author_count: distinct human identities of reachable commits committed in
 //     the ACTIVE_AUTHOR_DAYS days before the analysed commit's commit time
 //     (later times count, for clock skew; same window as Commit History);
 //   - history counts are 0 when Transform had no history (every
@@ -35,7 +36,7 @@
 //     coverage; providers.coverageCounts over metric_file is_test/has_test);
 //   - ownership_risks: 1 when single-owner (bus factor 1) files count as
 //     risks, 0 when not (OVHS-006): ctx.ownershipRisks true / false, or
-//     'auto' (default) = more than one author in the history window
+//     'auto' (default) = more than one human identity in the history window
 //     (providers.historyWindowAuthorCount);
 //   - generated_at is raw_snapshot.analysed_at, so re-running the stage on
 //     the same inputs gives identical rows.
@@ -46,7 +47,14 @@
 // one transaction.
 import { WEIGHTS, WEIGHTS_VERSION, combineHealthScore } from '../../shared/report/healthScore.js';
 import { normaliseOwnershipRisksSetting, resolveOwnershipRisks } from '../../shared/report/ownershipRisks.js';
-import { HOTSPOT_PROVIDER, RISK_PROVIDERS, SUBSCORE_PROVIDERS, coverageCounts, historyWindowAuthorCount } from '../report/providers.js';
+import {
+  HOTSPOT_PROVIDER,
+  RISK_PROVIDERS,
+  SUBSCORE_PROVIDERS,
+  commitsWithHumanIdentity,
+  coverageCounts,
+  historyWindowAuthorCount,
+} from '../report/providers.js';
 import { orderNewestFirst } from '../transform/churn.js';
 
 const DAY = 86_400;
@@ -173,17 +181,9 @@ function loadFiles(db, commitSha) {
     }));
 }
 
-/** Commit and author counts over history reachable from `commitSha`. */
+/** Commit and human-identity counts over history reachable from `commitSha` (AUTHID-007). */
 function historyCounts(db, commitSha, snapshotCommittedAt) {
-  const commits = db
-    .prepare('SELECT sha, parent_shas, committed_at, author_id FROM raw_commit')
-    .all()
-    .map((r) => ({
-      sha: r.sha,
-      parentShas: r.parent_shas === '' ? [] : r.parent_shas.split(' '),
-      committedAt: r.committed_at,
-      authorId: r.author_id,
-    }));
+  const commits = commitsWithHumanIdentity(db);
   const bySha = new Map(commits.map((c) => [c.sha, c]));
   const order = orderNewestFirst(commitSha, commits);
   const headAt = bySha.get(commitSha)?.committedAt ?? snapshotCommittedAt;
@@ -192,8 +192,9 @@ function historyCounts(db, commitSha, snapshotCommittedAt) {
   const active = new Set();
   for (const sha of order) {
     const c = bySha.get(sha);
-    authors.add(c.authorId);
-    if (c.committedAt > since) active.add(c.authorId);
+    if (c.identityId === null) continue; // bot or agent
+    authors.add(c.identityId);
+    if (c.committedAt > since) active.add(c.identityId);
   }
   return { commitCount: order.length, authorCount: authors.size, activeAuthorCount: active.size };
 }
