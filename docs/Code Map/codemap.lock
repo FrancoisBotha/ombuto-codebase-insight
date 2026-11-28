@@ -1,25 +1,18 @@
 {
-  "commit": "ecea785e7579fcfe92e56210444af04a7d1b0696",
+  "commit": "145a7b42f29400f10464cdf1a64d77bb54b9ec9b",
   "working_tree_dirty": true,
   "uncommitted_changes": [
-    " M src/main/help/screenContext.js",
-    " M src/shared/help/assumptions.json",
-    " M src/shared/help/assumptions.manual.json",
-    " M src/shared/help/metrics.json",
-    " M src/shared/help/screens/architecture.md",
-    "?? docs/Epics/epic_48_STRUCTURE_SIGNAL_ACCURACY.md",
-    "?? docs/ScratchPad/strac-007-pdfme-check/1-architecture-default.png",
-    "?? docs/ScratchPad/strac-007-pdfme-check/2-architecture-test-only-on.png",
-    "?? docs/ScratchPad/strac-007-pdfme-check/3-architecture-edge-inspector.png",
-    "?? docs/ScratchPad/strac-007-pdfme-check/README.md",
-    "?? docs/ScratchPad/strac-007-pdfme-check/analyse.mjs",
-    "?? docs/ScratchPad/strac-007-pdfme-check/drive.mjs",
-    "?? docs/ScratchPad/strac-007-pdfme-check/results.json",
-    "?? scripts/structure-baseline.mjs",
-    "?? tests/unit/scripts/structureBaseline.test.js",
-    "?? tests/unit/shared/help/structureHelp.test.js"
+    " M \"docs/Code Map/codemap.html\"",
+    " M \"docs/Code Map/codemap.json\"",
+    "?? docs/Epics/epic_45_KEY_RISKS_RANKING.md",
+    "?? docs/ScratchPad/krisk-005-pdfme-check/README.md",
+    "?? docs/ScratchPad/krisk-005-pdfme-check/after.json",
+    "?? docs/ScratchPad/krisk-005-pdfme-check/analyse.mjs",
+    "?? docs/ScratchPad/krisk-005-pdfme-check/before.json",
+    "?? scripts/risk-baseline.mjs",
+    "?? tests/unit/scripts/riskBaseline.test.js"
   ],
-  "generated_at": "2026-11-28T12:52:37Z",
+  "generated_at": "2026-11-28T13:20:58Z",
   "scanned_scope": [
     "src/main",
     "src/preload",
@@ -144,7 +137,7 @@
       "file_count": 3
     },
     "insight-db": {
-      "fingerprint": "c370f9002a3298f07f3db2b50afd71299ad110191edbaf17a8e2c308dee92bd6",
+      "fingerprint": "b65009580c0691fd26f549b9b802631126a39fe8ad556bd74504fc8059448cde",
       "file_count": 2
     },
     "main-ai": {
@@ -156,7 +149,7 @@
       "file_count": 20
     },
     "main-app": {
-      "fingerprint": "b1f862fd140113db5de9c5e8ede073fdf22c5b3cc34aec6a50d99865419ca14e",
+      "fingerprint": "529f800aba88dcac4ac7270ed7880a53fb914a9cdd07a15048c1ceb87fa7094f",
       "file_count": 10
     },
     "main-diagrams": {
@@ -192,7 +185,7 @@
       "file_count": 1
     },
     "renderer": {
-      "fingerprint": "f32d1ec7052f055ef4df5abcfe269e34d7c8f01cc833936f8169179c2d69ae54",
+      "fingerprint": "5454a74762bb68f991c753a872e888cad09effd566e44ec41f8888c54e0572c1",
       "file_count": 194
     },
     "resources-other": {
@@ -204,32 +197,32 @@
       "file_count": 8
     },
     "scripts": {
-      "fingerprint": "49d02667813213c204880619ec86b5b228b542da11bdf9d2005a231684e12224",
-      "file_count": 63
+      "fingerprint": "d586e4a987e672fdd785befea3b760bab89cf4d29aba1c54af1798b4b1feb6e9",
+      "file_count": 64
     },
     "shared-lib": {
-      "fingerprint": "9d4dc7b29a38444a2ab44e680631493ee830a6435f1c371368026ab83ed6760d",
+      "fingerprint": "9cf9bf73c4ec694e6d80527d7996aed3815e827e5329b0037953cbf23148b301",
       "file_count": 123
     },
     "tests": {
-      "fingerprint": "a61c5b3380632f53a19544d0251e0bb5c89622510c08caebabfcb0440d2dab19",
-      "file_count": 1391
+      "fingerprint": "30c535415aa7479ee1c662f366d5af1f853b4e31ce8bd954610bd76c9039b8ad",
+      "file_count": 1398
     },
     "worker-deps-secrets": {
       "fingerprint": "b74ff927bd425bfdcd4dd66af2b37400779d2d8411c55c246b1efcdccfbb4ddd",
       "file_count": 36
     },
     "worker-parse": {
-      "fingerprint": "d34ddbefa639b588524044ef41e7fad446f38435d481dd31c02d0b7b7e4d31de",
+      "fingerprint": "f77b9887eeb611ce7aebf2b605d00c8cfc0339d9c5fbccb2127f91c1fa82d8ae",
       "file_count": 78
     },
     "worker-pipeline": {
-      "fingerprint": "26df4099f8f880ad877233a5097bdf33edd7e4569b1392b588089d56ec3ba2d7",
+      "fingerprint": "b113d8a5e843dbcb3885cc8765e52dd8b459948868ae697f033e36eeadee2a4c",
       "file_count": 23
     },
     "worker-transform": {
-      "fingerprint": "b677c1426d3cc444c2e245f72e462d24ebd22d991e0efd2deb90488f5ec23d37",
-      "file_count": 44
+      "fingerprint": "994e01e0f08985435cf80f13c9fe465f6fb768784b9abc06dd126a514044c7b8",
+      "file_count": 45
     }
   }
 }

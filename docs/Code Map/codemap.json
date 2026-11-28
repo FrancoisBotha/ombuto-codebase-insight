@@ -1,7 +1,7 @@
 {
   "repo": "ombuto-codebase-insight",
-  "generated_at": "2026-11-28T12:52:37Z",
-  "generated_from_commit": "ecea785e7579fcfe92e56210444af04a7d1b0696",
+  "generated_at": "2026-11-28T13:20:58Z",
+  "generated_from_commit": "145a7b42f29400f10464cdf1a64d77bb54b9ec9b",
   "working_tree_dirty": true,
   "scope": [
     "src/main",
@@ -383,6 +383,10 @@
         {
           "path": "src/renderer/lib/localRuntimeModel.js",
           "symbol": "INSTALL_RUNTIME_LABEL"
+        },
+        {
+          "path": "src/renderer/lib/qualityModel.js",
+          "symbol": "deadCodeFileGroups"
         }
       ]
     },
@@ -527,6 +531,7 @@
         "tests/unit/preload/preloadBridge.test.js",
         "tests/unit/renderer/OriginNote.test.js",
         "tests/unit/shared/help/analysisPipelineHelp.test.js",
+        "tests/unit/shared/help/keyRisksHelp.test.js",
         "tests/unit/shared/help/localLlmOnlyHelp.test.js",
         "tests/unit/shared/help/structureHelp.test.js",
         "tests/unit/shared/report/noUndocumentedExports.test.js",
@@ -556,7 +561,8 @@
         "Main validates every IPC argument (requireString/optionalLimit) before querying.",
         "Read queries go through query(fn) against the open repo insight.db; anti-pattern dismiss/restore open a writable connection (withWritableInsightDb).",
         "Building a help screen context never sends anything to a provider.",
-        "The Architecture screen context counts production module edges and lists test-only edges apart."
+        "The Architecture screen context counts production module edges and lists test-only edges apart.",
+        "The Overview screen context starts its Key risks block with how the list is chosen (keyRisksRuleText)."
       ],
       "evidence": [
         {
@@ -594,6 +600,10 @@
         {
           "path": "src/main/help/screenContext.js",
           "symbol": "includeTestOnly"
+        },
+        {
+          "path": "src/main/help/screenContext.js",
+          "symbol": "keyRisksRuleText"
         }
       ]
     },
@@ -1042,8 +1052,12 @@
         "tests/unit/renderer/securityModel.test.js",
         "tests/unit/renderer/shellChrome.test.js",
         "tests/unit/scripts/qualityBaseline.test.js",
+        "tests/unit/scripts/riskBaseline.test.js",
         "tests/unit/shared/help/analysisPipelineHelp.test.js",
+        "tests/unit/shared/help/assumptions.test.js",
+        "tests/unit/shared/help/assumptionsHelp.test.js",
         "tests/unit/shared/help/externalHelp.test.js",
+        "tests/unit/shared/help/keyRisksHelp.test.js",
         "tests/unit/shared/help/localLlmOnlyHelp.test.js",
         "tests/unit/shared/help/structureHelp.test.js",
         "tests/unit/shared/pipeline/stageSwitches.test.js",
@@ -1071,6 +1085,8 @@
         "tests/unit/worker/pipeline.test.js",
         "tests/unit/worker/railsCallbacks.pipeline.test.js",
         "tests/unit/worker/railsRouteHandlers.pipeline.test.js",
+        "tests/unit/worker/rankRisks.test.js",
+        "tests/unit/worker/riskSeverityCalibration.test.js",
         "tests/unit/worker/rubyClassDiagrams.pipeline.test.js",
         "tests/unit/worker/secretScan.test.js",
         "tests/unit/worker/secretScanContext.test.js",
@@ -1080,9 +1096,12 @@
         "tests/unit/worker/transform/duplication.perf.test.js",
         "tests/unit/worker/transform/duplication.test.js",
         "tests/unit/worker/transform/smells.rustTestCode.test.js",
+        "tests/unit/worker/transform/stateMachinePrecision.test.js",
         "tests/unit/worker/transform/stateMachines.test.js",
+        "tests/unit/worker/transformAuthorIdentity.test.js",
         "tests/unit/worker/transformDeadCode.test.js",
         "tests/unit/worker/transformDuplication.test.js",
+        "tests/unit/worker/transformHumanOwnership.test.js",
         "tests/unit/worker/transformModules.test.js",
         "tests/unit/worker/transformOwnership.test.js",
         "tests/unit/worker/transformSmells.test.js"
@@ -1567,12 +1586,13 @@
         "src/worker/egress",
         "src/worker/report"
       ],
-      "role": "Forked worker entry (pipeline.js attachWorker) and stage runner executing STAGES in order: extract_files, extract_history, extract_blame, transform, deps_secrets, load_reporting, ai_enrichment, embed_code. Writes all raw_*, metric_*, report_* and pipeline_* rows, Extract files runs the anti-pattern engine per blob on the parsed tree (raw_antipattern_match, unchanged blobs not re-matched); Load reporting scores the antipatterns quality part.",
+      "role": "Forked worker entry (pipeline.js attachWorker) and stage runner executing STAGES in order: extract_files, extract_history, extract_blame, transform, deps_secrets, load_reporting, ai_enrichment, embed_code. Writes all raw_*, metric_*, report_* and pipeline_* rows, Extract files runs the anti-pattern engine per blob on the parsed tree (raw_antipattern_match, unchanged blobs not re-matched); Load reporting scores the antipatterns quality part and ranks Key Risks with rankRisks (severity, then position inside the category, then category priority; at most RISK_CATEGORY_CAP = 3 per category, RISK_LIMIT = 10; epic 45) over the risk providers in report/providers.js (source-only ownership risks; a single owner is critical only for a top-50 hotspot, an untested hotspot at rank 1 to 3).",
       "entrypoints": [
         "src/worker/pipeline.js (attachWorker)",
         "runPipeline (stageRunner.js)",
         "STAGES (stages/index.js)",
-        "transformCommit (stages/transform.js)"
+        "transformCommit (stages/transform.js)",
+        "rankRisks (stages/loadReporting.js)"
       ],
       "external_dependencies": [],
       "tests": [
@@ -1610,6 +1630,7 @@
         "tests/unit/shared/egress.test.js",
         "tests/unit/shared/files/fileHeuristics.test.js",
         "tests/unit/shared/help/glossary.test.js",
+        "tests/unit/shared/help/keyRisksHelp.test.js",
         "tests/unit/shared/help/structureHelp.test.js",
         "tests/unit/shared/pipeline/stageSwitches.test.js",
         "tests/unit/shared/report/noUndocumentedExports.test.js",
@@ -1696,6 +1717,8 @@
         "tests/unit/worker/railsCallbacks.pipeline.test.js",
         "tests/unit/worker/railsRouteHandlers.pipeline.test.js",
         "tests/unit/worker/railsRoutes.pipeline.test.js",
+        "tests/unit/worker/rankRisks.test.js",
+        "tests/unit/worker/riskSeverityCalibration.test.js",
         "tests/unit/worker/rubyClassDiagrams.pipeline.test.js",
         "tests/unit/worker/secretScan.test.js",
         "tests/unit/worker/secretScanContext.test.js",
@@ -1714,8 +1737,10 @@
         "tests/unit/worker/transform/duplicationPeriodic.test.js",
         "tests/unit/worker/transform/smells.rustTestCode.test.js",
         "tests/unit/worker/transform/stateMachines.test.js",
+        "tests/unit/worker/transformAuthorIdentity.test.js",
         "tests/unit/worker/transformDeadCode.test.js",
         "tests/unit/worker/transformDuplication.test.js",
+        "tests/unit/worker/transformHumanOwnership.test.js",
         "tests/unit/worker/transformModules.test.js",
         "tests/unit/worker/transformOwnership.test.js",
         "tests/unit/worker/transformSmells.test.js",
@@ -1842,16 +1867,21 @@
         "tests/unit/scripts/antipatternBenchmark.test.js",
         "tests/unit/scripts/antipatternLabel.test.js",
         "tests/unit/scripts/qualityBaseline.test.js",
+        "tests/unit/scripts/riskBaseline.test.js",
         "tests/unit/shared/help/analysisPipelineHelp.test.js",
+        "tests/unit/shared/help/assumptions.test.js",
+        "tests/unit/shared/help/assumptionsHelp.test.js",
         "tests/unit/shared/help/externalHelp.test.js",
         "tests/unit/shared/help/localLlmOnlyHelp.test.js",
         "tests/unit/spikes/semret001.test.js",
-        "tests/unit/worker/transform/duplication.test.js"
+        "tests/unit/worker/transform/duplication.test.js",
+        "tests/unit/worker/transform/stateMachinePrecision.test.js"
       ],
       "constraints": [
         "Stage ids match pipeline_stage.stage in Schema.ddl.",
         "Each stage writes inside a runner transaction; ai_enrichment and embed_code are optional/async and never fail the run.",
-        "extractVersion bump forces re-extraction of stored commits."
+        "extractVersion bump forces re-extraction of stored commits.",
+        "report_risk keeps the top RISK_LIMIT risks ranked by rankRisks; raw provider scores are compared only inside one category (KRISK-002)."
       ],
       "evidence": [
         {
@@ -1877,6 +1907,14 @@
         {
           "path": "src/worker/stages/extractFiles.js",
           "symbol": "defaultMatchAntipatterns"
+        },
+        {
+          "path": "src/worker/stages/loadReporting.js",
+          "symbol": "rankRisks"
+        },
+        {
+          "path": "src/worker/report/providers.js",
+          "symbol": "OWNERSHIP_CRITICAL_HOTSPOT_RANK"
         }
       ]
     },
@@ -2018,6 +2056,7 @@
         "tests/unit/worker/transform/duplicationPeriodic.test.js",
         "tests/unit/worker/transform/smellLexer.ruby.test.js",
         "tests/unit/worker/transform/sqlSchema.test.js",
+        "tests/unit/worker/transform/stateMachinePrecision.test.js",
         "tests/unit/worker/transformDuplication.test.js",
         "tests/unit/worker/typeEdges.pipeline.test.js"
       ],
@@ -2183,7 +2222,9 @@
         "tests/unit/worker/transform/importEdges.ruby.test.js",
         "tests/unit/worker/transform/railsCallbacks.test.js",
         "tests/unit/worker/transform/stateMachines.test.js",
+        "tests/unit/worker/transformAuthorIdentity.test.js",
         "tests/unit/worker/transformDeadCode.test.js",
+        "tests/unit/worker/transformHumanOwnership.test.js",
         "tests/unit/worker/transformModules.test.js",
         "tests/unit/worker/transformOwnership.test.js",
         "tests/unit/worker/transformSmells.test.js"
@@ -2213,7 +2254,7 @@
       "boundary": "Analysis worker (utilityProcess)",
       "lane": 4,
       "path": "src/worker/transform",
-      "role": "Pure-ish metric computations used by the transform stage: complexity bands, churn, ownership, import/type/call/infra edges, modules (folders with a source or test file; module LOC counts code only; test-only module edges kept apart, cycles / fan-in / fan-out over production edges, epic 48), cochange (source and test files only, at least 3 shared commits), smells, test mapping, duplication (detect/verify/persist; declarative-token and same-file self-match filters), dead code, SQL schema, state machines, routes, entry points, flow reach, Rails, security findings, egress, Rust inline-test regions (#[cfg(test)] modules skipped by smells, counted as tests), anti-pattern findings (production-only filter, entry-point reach, line-independent fingerprint, inline / repo suppression, noise budget, smell and security overlap removal).",
+      "role": "Pure-ish metric computations used by the transform stage: complexity bands, churn, ownership (author identities resolved from mailmap names; author count, bus factor and top owner over human identities only, epic 46), import/type/call/infra edges, modules (folders with a source or test file; module LOC counts code only; test-only module edges kept apart, cycles / fan-in / fan-out over production edges, epic 48), cochange (source and test files only, at least 3 shared commits), smells, test mapping, duplication (detect/verify/persist; declarative-token and same-file self-match filters), dead code, SQL schema, state machines, routes, entry points, flow reach, Rails, security findings, egress, Rust inline-test regions (#[cfg(test)] modules skipped by smells, counted as tests), anti-pattern findings (production-only filter, entry-point reach, line-independent fingerprint, inline / repo suppression, noise budget, smell and security overlap removal).",
       "entrypoints": [
         "detectDeadCode (deadCode.js)",
         "resolveImportEdges (importEdges.js)",
@@ -2292,6 +2333,7 @@
         "tests/unit/worker/transform/smells.rustTestCode.test.js",
         "tests/unit/worker/transform/smells.test.js",
         "tests/unit/worker/transform/sqlSchema.test.js",
+        "tests/unit/worker/transform/stateMachinePrecision.test.js",
         "tests/unit/worker/transform/stateMachines.test.js",
         "tests/unit/worker/transform/testMapping.inline.test.js",
         "tests/unit/worker/transform/testMapping.links.test.js",
@@ -2471,10 +2513,12 @@
         "tests/unit/scripts/antipatternLabel.test.js",
         "tests/unit/scripts/deadcodeBaseline.test.js",
         "tests/unit/scripts/qualityBaseline.test.js",
+        "tests/unit/scripts/riskBaseline.test.js",
         "tests/unit/shared/files/fileRoles.test.js",
         "tests/unit/shared/help/analysisPipelineHelp.test.js",
         "tests/unit/shared/help/assumptions.test.js",
         "tests/unit/shared/help/assumptionsHelp.test.js",
+        "tests/unit/shared/help/keyRisksHelp.test.js",
         "tests/unit/shared/help/localLlmOnlyHelp.test.js",
         "tests/unit/shared/pipeline/stageSwitches.test.js",
         "tests/unit/spikes/aidiag001.test.js",
@@ -2538,6 +2582,8 @@
         "tests/unit/worker/pipeline.test.js",
         "tests/unit/worker/railsRouteHandlers.pipeline.test.js",
         "tests/unit/worker/railsRoutes.pipeline.test.js",
+        "tests/unit/worker/rankRisks.test.js",
+        "tests/unit/worker/riskSeverityCalibration.test.js",
         "tests/unit/worker/rubyClassDiagrams.pipeline.test.js",
         "tests/unit/worker/secretScan.test.js",
         "tests/unit/worker/secretScanContext.test.js",
@@ -2548,7 +2594,9 @@
         "tests/unit/worker/stageSwitches.runner.test.js",
         "tests/unit/worker/transform.test.js",
         "tests/unit/worker/transform/deadCode.accuracy.test.js",
+        "tests/unit/worker/transformAuthorIdentity.test.js",
         "tests/unit/worker/transformDeadCode.test.js",
+        "tests/unit/worker/transformHumanOwnership.test.js",
         "tests/unit/worker/transformOwnership.test.js",
         "tests/unit/worker/transformSmells.test.js",
         "tests/unit/worker/typeEdges.pipeline.test.js"
@@ -2587,6 +2635,14 @@
         {
           "path": "src/worker/transform/declarativeTokens.js",
           "symbol": "declarativeClassifier"
+        },
+        {
+          "path": "src/worker/transform/authorIdentities.js",
+          "symbol": "writeAuthorIdentities"
+        },
+        {
+          "path": "src/worker/transform/ownership.js",
+          "symbol": "computeFileOwnership"
         }
       ]
     },
@@ -2874,10 +2930,13 @@
         "tests/unit/worker/transform/railsRouteHandlers.test.js",
         "tests/unit/worker/transform/rubyConstants.test.js",
         "tests/unit/worker/transform/smellLexer.ruby.test.js",
+        "tests/unit/worker/transform/stateMachinePrecision.test.js",
         "tests/unit/worker/transform/stateMachines.test.js",
         "tests/unit/worker/transform/testMapping.ruby.test.js",
+        "tests/unit/worker/transformAuthorIdentity.test.js",
         "tests/unit/worker/transformDeadCode.test.js",
         "tests/unit/worker/transformDuplication.test.js",
+        "tests/unit/worker/transformHumanOwnership.test.js",
         "tests/unit/worker/transformModules.test.js",
         "tests/unit/worker/transformOwnership.test.js",
         "tests/unit/worker/transformSmells.test.js",
@@ -3061,6 +3120,7 @@
         "tests/unit/scripts/ciRelease.test.js",
         "tests/unit/scripts/deadcodeBaseline.test.js",
         "tests/unit/scripts/qualityBaseline.test.js",
+        "tests/unit/scripts/riskBaseline.test.js",
         "tests/unit/scripts/structureBaseline.test.js",
         "tests/unit/shared/authorIdentitySchema.test.js",
         "tests/unit/shared/dependencyRegistryStatusSchema.test.js",
@@ -3278,9 +3338,12 @@
         "tests/unit/worker/transform/duplication.perf.test.js",
         "tests/unit/worker/transform/duplication.test.js",
         "tests/unit/worker/transform/duplicationPeriodic.test.js",
+        "tests/unit/worker/transform/stateMachinePrecision.test.js",
         "tests/unit/worker/transform/stateMachines.test.js",
+        "tests/unit/worker/transformAuthorIdentity.test.js",
         "tests/unit/worker/transformDeadCode.test.js",
         "tests/unit/worker/transformDuplication.test.js",
+        "tests/unit/worker/transformHumanOwnership.test.js",
         "tests/unit/worker/transformModules.test.js",
         "tests/unit/worker/transformOwnership.test.js",
         "tests/unit/worker/transformSmells.test.js"
@@ -3320,7 +3383,7 @@
       "excludes": [
         "src/shared/db"
       ],
-      "role": "Code shared by main, worker and renderer: ipcChannels (IPC/WORKER_MSG), inferenceProtocol, git runner, file heuristics/exclusions and the file-role classifier (fileRole: source, test, generated, lockfile, manifest, snapshot, docs, config, data; epic 48), report renderers and health score, help content, security catalogue/matcher, egress, diagrams, duplication contract, history (incl. author identity and author-kind rules), pipeline stage switches, settings scopes, codemap frame document, anti-pattern engine (rule catalogue, concept adapters for the JS family, Python and Ruby, library models, maturity and graduation gates; epic 41), assumption register and Assumptions & scoring help generator, quality parts and scoring-method history.",
+      "role": "Code shared by main, worker and renderer: ipcChannels (IPC/WORKER_MSG), inferenceProtocol, git runner, file heuristics/exclusions and the file-role classifier (fileRole: source, test, generated, lockfile, manifest, snapshot, docs, config, data; epic 48), report renderers and health score, help content, security catalogue/matcher, egress, diagrams, duplication contract, history (incl. author identity and author-kind rules), pipeline stage switches, settings scopes, codemap frame document, anti-pattern engine (rule catalogue, concept adapters for the JS family, Python and Ruby, library models, maturity and graduation gates; epic 41), assumption register and Assumptions & scoring help generator (incl. the Key Risks ranking area, read from loadReporting.js and providers.js), quality parts and scoring-method history.",
       "entrypoints": [
         "IPC / WORKER_MSG (ipcChannels.js)",
         "runGit (git/gitRunner.js)",
@@ -3554,6 +3617,7 @@
         "tests/unit/shared/help/glossary.test.js",
         "tests/unit/shared/help/helpContent.test.js",
         "tests/unit/shared/help/helpCoverage.test.js",
+        "tests/unit/shared/help/keyRisksHelp.test.js",
         "tests/unit/shared/help/localLlmOnlyHelp.test.js",
         "tests/unit/shared/help/localRuntimeHelp.test.js",
         "tests/unit/shared/help/navigationHelp.test.js",
@@ -3639,6 +3703,7 @@
         "tests/unit/worker/transform/duplicationDiscovery.test.js",
         "tests/unit/worker/transform/duplicationGrouping.test.js",
         "tests/unit/worker/transform/duplicationPeriodic.test.js",
+        "tests/unit/worker/transform/importEdges.test.js",
         "tests/unit/worker/transform/railsCallbacks.test.js",
         "tests/unit/worker/transformDuplication.test.js"
       ],
@@ -3879,6 +3944,7 @@
         "tests/unit/renderer/trendModel.test.js",
         "tests/unit/scripts/antipatternBenchmark.test.js",
         "tests/unit/scripts/qualityBaseline.test.js",
+        "tests/unit/scripts/riskBaseline.test.js",
         "tests/unit/shared/duplicationSchema.test.js",
         "tests/unit/spikes/aidiag001.test.js",
         "tests/unit/worker/callEdges.pipeline.test.js",
@@ -3946,6 +4012,8 @@
         "tests/unit/worker/railsCallbacks.pipeline.test.js",
         "tests/unit/worker/railsRouteHandlers.pipeline.test.js",
         "tests/unit/worker/railsRoutes.pipeline.test.js",
+        "tests/unit/worker/rankRisks.test.js",
+        "tests/unit/worker/riskSeverityCalibration.test.js",
         "tests/unit/worker/rubyClassDiagrams.pipeline.test.js",
         "tests/unit/worker/securityFindings.pipeline.test.js",
         "tests/unit/worker/securitySuppressions.test.js",
@@ -3954,6 +4022,7 @@
         "tests/unit/worker/sqlSchema.pipeline.test.js",
         "tests/unit/worker/transform/antipatternFindings.test.js",
         "tests/unit/worker/transform/callEdges.ruby.test.js",
+        "tests/unit/worker/transform/callEdges.test.js",
         "tests/unit/worker/transform/cochange.test.js",
         "tests/unit/worker/transform/deadCode.accuracy.test.js",
         "tests/unit/worker/transform/deadCode.conventionLoaded.test.js",
@@ -3963,19 +4032,26 @@
         "tests/unit/worker/transform/entryPoints.test.js",
         "tests/unit/worker/transform/flowReach.test.js",
         "tests/unit/worker/transform/importEdges.ruby.test.js",
+        "tests/unit/worker/transform/modules.test.js",
+        "tests/unit/worker/transform/ownership.test.js",
         "tests/unit/worker/transform/railsFramework.test.js",
         "tests/unit/worker/transform/railsRouteHandlers.test.js",
         "tests/unit/worker/transform/securityFindings.test.js",
         "tests/unit/worker/transform/smellLexer.ruby.test.js",
         "tests/unit/worker/transform/smells.rustTestCode.test.js",
         "tests/unit/worker/transform/smells.test.js",
+        "tests/unit/worker/transform/stateMachinePrecision.test.js",
         "tests/unit/worker/transform/stateMachines.test.js",
         "tests/unit/worker/transform/testMapping.inline.test.js",
         "tests/unit/worker/transform/testMapping.links.test.js",
         "tests/unit/worker/transform/testMapping.rails.test.js",
         "tests/unit/worker/transform/testMapping.ruby.test.js",
         "tests/unit/worker/transform/testMapping.test.js",
+        "tests/unit/worker/transform/typeEdges.ruby.test.js",
+        "tests/unit/worker/transform/typeEdges.test.js",
+        "tests/unit/worker/transformAuthorIdentity.test.js",
         "tests/unit/worker/transformDeadCode.test.js",
+        "tests/unit/worker/transformHumanOwnership.test.js",
         "tests/unit/worker/transformModules.test.js",
         "tests/unit/worker/transformOwnership.test.js",
         "tests/unit/worker/transformSmells.test.js",
@@ -4017,6 +4093,10 @@
         {
           "path": "src/shared/history/authorIdentity.js",
           "symbol": "resolveIdentities"
+        },
+        {
+          "path": "src/shared/help/assumptionsHelp.js",
+          "symbol": "keyRisksRuleText"
         }
       ]
     },
@@ -4034,6 +4114,8 @@
       "external_dependencies": [],
       "tests": [
         "tests/unit/grammars.smoke.test.js",
+        "tests/unit/launcher/package.test.js",
+        "tests/unit/scripts/ciRelease.test.js",
         "tests/unit/shared/files/languageByExtension.test.js",
         "tests/unit/worker/parse/grammarLoader.test.js"
       ],
@@ -5053,7 +5135,7 @@
       "from": "worker-transform",
       "to": "shared-lib",
       "type": "imports",
-      "label": "12 file(s) in worker-transform import shared-lib",
+      "label": "14 file(s) in worker-transform import shared-lib",
       "evidence": [
         {
           "path": "src/worker/transform/antipatternFindings.js",
@@ -5066,10 +5148,14 @@
         {
           "path": "src/worker/transform/duplication.js",
           "symbol": "DUPLICATION_VERSION"
+        },
+        {
+          "path": "src/worker/transform/authorIdentities.js",
+          "symbol": "resolveIdentities"
         }
       ],
       "source": "static import scan",
-      "importing_files": 12
+      "importing_files": 14
     },
     {
       "id": "e60",
@@ -6006,6 +6092,21 @@
         }
       ],
       "source": "static import scan"
+    },
+    {
+      "id": "e116",
+      "from": "shared-lib",
+      "to": "worker-pipeline",
+      "type": "imports",
+      "label": "1 file(s) in shared-lib import worker-pipeline",
+      "evidence": [
+        {
+          "path": "src/shared/help/assumptionsGenerator.js",
+          "symbol": "RISK_CATEGORY_PRIORITY"
+        }
+      ],
+      "source": "static import scan",
+      "importing_files": 1
     }
   ],
   "flows": [
@@ -6057,6 +6158,10 @@
         {
           "node": "worker-deps-secrets",
           "action": "deps_secrets: lockfiles, advisories, secret scan"
+        },
+        {
+          "node": "worker-pipeline",
+          "action": "load_reporting: health score, hotspots, risk providers -> rankRisks -> report_risk (Key Risks, top 10, at most 3 per category)"
         },
         {
           "node": "insight-db",

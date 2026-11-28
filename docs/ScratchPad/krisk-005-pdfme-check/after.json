@@ -1,0 +1,100 @@
+{
+  "commitSha": "edb3663dbe075321551772627735e729d6d46d72",
+  "risks": [
+    {
+      "rank": 1,
+      "category": "quality",
+      "severity": "critical",
+      "title": "Untested hotspot: packages/ui/src/components/Designer/Canvas/index.tsx",
+      "targetKind": "file",
+      "targetRef": "packages/ui/src/components/Designer/Canvas/index.tsx"
+    },
+    {
+      "rank": 2,
+      "category": "complexity",
+      "severity": "critical",
+      "title": "Complex code in packages/ui/src/components/Designer/index.tsx",
+      "targetKind": "file",
+      "targetRef": "packages/ui/src/components/Designer/index.tsx"
+    },
+    {
+      "rank": 3,
+      "category": "ownership",
+      "severity": "critical",
+      "title": "Single owner for packages/pdf-lib/src/core/crypto.ts",
+      "targetKind": "file",
+      "targetRef": "packages/pdf-lib/src/core/crypto.ts"
+    },
+    {
+      "rank": 4,
+      "category": "complexity",
+      "severity": "critical",
+      "title": "Complex code in packages/ui/src/components/Designer/Canvas/index.tsx",
+      "targetKind": "file",
+      "targetRef": "packages/ui/src/components/Designer/Canvas/index.tsx"
+    },
+    {
+      "rank": 5,
+      "category": "ownership",
+      "severity": "critical",
+      "title": "Single owner for packages/jsx/src/render.ts",
+      "targetKind": "file",
+      "targetRef": "packages/jsx/src/render.ts"
+    },
+    {
+      "rank": 6,
+      "category": "complexity",
+      "severity": "critical",
+      "title": "Complex code in packages/ui/src/components/Designer/RightSidebar/DetailView/index.tsx",
+      "targetKind": "file",
+      "targetRef": "packages/ui/src/components/Designer/RightSidebar/DetailView/index.tsx"
+    },
+    {
+      "rank": 7,
+      "category": "ownership",
+      "severity": "critical",
+      "title": "Single owner for packages/cli/src/diagnostics.ts",
+      "targetKind": "file",
+      "targetRef": "packages/cli/src/diagnostics.ts"
+    },
+    {
+      "rank": 8,
+      "category": "secret",
+      "severity": "high",
+      "title": "Possible secret (high entropy): website/docusaurus.config.js:196",
+      "targetKind": "secret",
+      "targetRef": "1"
+    },
+    {
+      "rank": 9,
+      "category": "dependency",
+      "severity": "high",
+      "title": "Vulnerable dependency: body-parser@1.20.8",
+      "targetKind": "package",
+      "targetRef": "body-parser@1.20.8"
+    },
+    {
+      "rank": 10,
+      "category": "dependency",
+      "severity": "high",
+      "title": "Vulnerable dependency: joi@17.13.8",
+      "targetKind": "package",
+      "targetRef": "joi@17.13.8"
+    }
+  ],
+  "categoryCounts": {
+    "quality": 1,
+    "complexity": 3,
+    "ownership": 3,
+    "secret": 1,
+    "dependency": 2
+  },
+  "checks": {
+    "pass": true,
+    "noiseTargets": [],
+    "overCap": [],
+    "hasDependency": true,
+    "hasSecret": true,
+    "hasUntestedHotspot": true
+  }
+}
