@@ -32,6 +32,7 @@ import { getSecretFindings } from '../queries/secretQueries.js';
 import { getCommitStats, getCommitInsights, getCommitList } from '../queries/commitHistoryQueries.js';
 import { getRunStatus } from '../queries/repoQueries.js';
 import { SMELL_SECTION_NOTE, INLINE_TESTS_RULE, INLINE_TESTS_TAG } from '../../shared/help/qualityRules.js';
+import { qualityPartRows, partRowsText } from '../../shared/report/qualityParts.js';
 
 /** NFR-042: the most estimated tokens a screen summary may take. */
 export const SCREEN_CONTEXT_MAX_TOKENS = 2000;
@@ -210,6 +211,10 @@ function reportBuilder(db, sha) {
     lines: [scored.length ? 'Each is out of 100; lower is worse.' : 'No sub-score has been scored yet.'],
     rows: scored.map((x) => `- ${x.label}: ${fmt(x.score, 0)}/100`),
   };
+  // XLAP-027: the quality sub-score's scored parts (Anti-patterns in place of
+  // smells); parts left out are not sent (HELP-014).
+  const qualityParts = partRowsText(qualityPartRows(scored.find((x) => x.key === 'quality')?.detail), { analysedOnly: true });
+  if (qualityParts) subscores.lines.push(`Quality parts (out of 100): ${qualityParts}. Smells are not scored.`);
   const { risks } = getReportRisks(db, sha, { limit: CONTEXT_LIMITS.overviewRisks });
   const riskBlock = {
     heading: 'Key risks',
@@ -481,6 +486,17 @@ function qualityTab(db, sha, tab) {
   }
 }
 
+/**
+ * XLAP-027: the quality score's parts as the Overview breakdown shows them
+ * (Anti-patterns in place of smells), scored parts only (HELP-014); [] when
+ * the quality sub-score was not scored.
+ */
+function qualityScoreLine(db, sha) {
+  const q = getReportOverview(db, sha).subscores.find((x) => x.key === 'quality' && x.status === 'analysed');
+  const text = partRowsText(qualityPartRows(q?.detail), { analysedOnly: true });
+  return text ? [`Quality score parts (out of 100): ${text}`] : [];
+}
+
 function qualityBuilder(db, sha, d) {
   const s = getQualityStats(db, sha);
   const tab = QUALITY_TABS.includes(d.tab) ? d.tab : 'dup';
@@ -490,7 +506,8 @@ function qualityBuilder(db, sha, d) {
     lines: [
       `Duplication: ${s.duplication.clusters} clusters, ${s.duplication.instances} instances, ${s.duplication.duplicatedLines} of ${s.duplication.totalLines} lines (${pct(s.duplication.share)})`,
       `Dead code: ${s.deadCode.count} confident findings (${s.deadCode.unreferencedExports} unreferenced exports, ${s.deadCode.unimportedFiles} unimported files, ${s.deadCode.unusedPrivates} unused privates); not counted: ${s.deadCode.possibleDynamicUse} possible dynamic use, ${s.deadCode.testOnlyUse} used only by tests`,
-      `Smells: ${s.smells.count} (${s.smells.bySeverity.error} error, ${s.smells.bySeverity.warning} warning, ${s.smells.bySeverity.info} info)`,
+      `Smells (Type Safety, not scored): ${s.smells.count} (${s.smells.bySeverity.error} error, ${s.smells.bySeverity.warning} warning, ${s.smells.bySeverity.info} info)`,
+      ...qualityScoreLine(db, sha),
       `TODOs: ${s.docsTodos.todos} TODO-style comments`,
       `Tests: ${s.tests.untestedFiles} untested of ${s.tests.sourceFiles} source files, ${s.tests.testFiles} test files, ${s.tests.inlineTestedFiles} source files with ${INLINE_TESTS_TAG}`,
     ],

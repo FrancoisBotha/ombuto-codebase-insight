@@ -26,6 +26,8 @@ import { diagramSvg } from '../../renderer/lib/diagramSvg.js';
 import { GRAPH_NODE_HEIGHT } from '../../renderer/lib/diagramLayoutCore.js';
 import { REPORT_SECTION_LABELS } from './reportSections.js';
 import { NOT_COMPARABLE, boundaryReasons, duplicationQualifiers, duplicationUnavailableText, excludedRisksText } from './duplicationText.js';
+import { antipatternsPartText, partRowsText, smellsUnscoredText } from './qualityParts.js';
+import { scoringMethodChange } from './scoringMethod.js';
 
 /** Body text font: the platform UI font, no web fonts (NFR-045). */
 export const REPORT_FONT_STACK = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
@@ -336,7 +338,10 @@ function healthBody(s) {
     const status = sub.status;
     const analysed = status === 'analysed' && isNum(sub.score);
     const value = status === 'off' ? 'off' : analysed ? one(sub.score) : 'n/a';
-    const label = `${esc(sub.label)}${nonEmpty(sub.reason) ? `<span class="sub">${esc(sub.reason)}</span>` : ''}`;
+    // XLAP-027: the quality sub-score's parts, Anti-patterns in place of smells.
+    const parts = Array.isArray(sub.parts) && sub.parts.length ? partRowsText(sub.parts) : '';
+    const label = `${esc(sub.label)}${nonEmpty(sub.reason) ? `<span class="sub">${esc(sub.reason)}</span>` : ''}${
+      parts ? `<span class="sub">Parts: ${esc(parts)}</span>` : ''}`;
     const bar = scoreBar(key, analysed ? sub.score : null, sub.tone);
     const weight = isNum(sub.weight) && analysed ? pct(sub.weight) : DASH;
     return row([label, { cls: 'bar-cell', html: bar }, num(esc(value)), num(esc(weight))], ` data-subscore="${key}"`);
@@ -368,9 +373,13 @@ function trendBody(s) {
   const change = (x) => (x?.comparable === false ? NOT_COMPARABLE : signed(x?.delta));
   const head = `<p class="line">Health score ${mono(one(h.previous))} → ${mono(one(h.current))} <strong>(${esc(change(h))})</strong>${since ? ` since the previous analysis (${since})` : ''}.</p>`;
   // DUPACC-006: a methodology boundary is stated, and its scores show "Not comparable" instead of a change.
-  const boundary = [...boundaryReasons(s.comparability), excludedRisksText(s.comparability)]
+  // XLAP-027: the snapshot where weights_version changed is marked "Scoring method changed".
+  const scoring = scoringMethodChange(s.comparability);
+  const boundary = [
+    scoring ? `<p class="note" data-marker="scoring-method-changed"><strong>${esc(scoring.label)}</strong> ${esc(scoring.text.slice(scoring.label.length).trim())}</p>` : '',
+    ...[...boundaryReasons(s.comparability), excludedRisksText(s.comparability)].filter(Boolean).map((t) => `<p class="note">${esc(t)}</p>`),
+  ]
     .filter(Boolean)
-    .map((t) => `<p class="note">${esc(t)}</p>`)
     .join('\n');
   const subRows = list(s.subscores)
     .filter((x) => isNum(x.delta) || (x.comparable === false && (isNum(x.previous) || isNum(x.current))))
@@ -428,9 +437,9 @@ function qualityBody(s) {
   const t = s.tests ?? {};
   const join = (parts) => parts.filter(Boolean).join(', ');
   return facts([
-    // TSAFE-005: the counts are occurrences; the score counts each file and rule once.
-    ['Code smells', esc(`${int(smells.count)}${isNum(smells.count) && smells.count > 0 ? ` (${join([`${int(sev.error ?? 0)} error`, `${int(sev.warning ?? 0)} warning`, `${int(sev.info ?? 0)} info`])})` : ''}${
-      isNum(smells.scoredPairs) && smells.count > 0 ? `; the score counts ${plural(smells.scoredPairs, 'file-rule pair')} (each rule once per file, at its highest severity)` : ''}`)],
+    // XLAP-027: the score part is anti-patterns; smells are listed but not scored.
+    ['Anti-patterns', esc(antipatternsPartText(s.antipatterns))],
+    ['Code smells', esc(`${int(smells.count)}${isNum(smells.count) && smells.count > 0 ? ` (${join([`${int(sev.error ?? 0)} error`, `${int(sev.warning ?? 0)} warning`, `${int(sev.info ?? 0)} info`])})` : ''}; ${smellsUnscoredText()}`)],
     ['Duplication', d.available === false
       ? esc(duplicationUnavailableText(d))
       : esc(`${pct(d.share)} of lines (${[`${plural(d.duplicatedLines, 'duplicated line')} in ${plural(d.clusters, 'cluster')}`, ...duplicationQualifiers(d)].join('; ')})`)],

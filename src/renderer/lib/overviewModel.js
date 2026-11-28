@@ -5,6 +5,7 @@
 import { languageColor, languageLabel } from './codeLanguage.js';
 import { HISTORY_UNAVAILABLE } from './historyModel.js';
 import { parseSecurityRef } from '../../shared/report/securityRef.js';
+import { qualityPartRows, partRowsText } from '../../shared/report/qualityParts.js';
 
 /** Label for signals the analysis does not produce yet (FR-030). */
 export const NOT_ANALYSED = 'Not analysed';
@@ -140,7 +141,9 @@ const SUBSCORE_LINKS = Object.freeze({
  * say so (a dependency sub-score with every package not_checked is not
  * written, so it shows Not analysed, never 100; likewise the secret
  * sub-score when the secret scan was off). `link` is null for bars that
- * open nothing.
+ * open nothing. The analysed quality row also carries `parts` (shared
+ * qualityParts.js rows from its detail) and `partsText`, the breakdown
+ * with Anti-patterns in place of smells (XLAP-027); [] / '' on other rows.
  *
  * `ownershipOff` (OVHS-007, FR-150: single-owner risks not counted for the
  * snapshot, overview.ownershipRisks.counted false) turns the ownership row
@@ -160,6 +163,7 @@ export function subscoreRows(subscores, { ownershipOff = false } = {}) {
     }
     const analysed = s.status === 'analysed' && isNum(s.score);
     const link = SUBSCORE_LINKS[s.key];
+    const parts = analysed && s.key === 'quality' ? qualityPartRows(s.detail) : [];
     return {
       key: s.key,
       label: s.label ?? s.key,
@@ -170,6 +174,9 @@ export function subscoreRows(subscores, { ownershipOff = false } = {}) {
       w: analysed ? `${Math.max(0, Math.min(100, s.score))}%` : '0%',
       fg: TONE_FG[s.tone] ?? TONE_FG.neutral,
       link: link ? { id: link.id, extra: { ...link.extra } } : null,
+      // XLAP-027: the quality sub-score's breakdown, Anti-patterns in place of smells.
+      parts,
+      partsText: partRowsText(parts),
     };
   });
 }

@@ -100,6 +100,11 @@ describe('buildReportModel (SHARE-001)', () => {
       expect(byKey.secrets.status).toBe('analysed');
       expect(byKey.ownership.status).toBe('analysed');
       for (const s of h.subscores) expect(s).not.toHaveProperty('detail');
+      // XLAP-027: the quality sub-score's parts, Anti-patterns in place of smells.
+      const labels = byKey.quality.parts.map((x) => x.label);
+      expect(labels).toContain('Anti-patterns');
+      expect(labels.join(' ')).not.toMatch(/smell/i);
+      expect(byKey.complexity).not.toHaveProperty('parts');
     });
 
     it('shows the secrets sub-score as off when the secret scan was off', async () => {
@@ -178,15 +183,19 @@ describe('buildReportModel (SHARE-001)', () => {
     it('has counts for smells, duplication, dead code and TODO age', async () => {
       const q = (await build()).sections.quality;
       expect(q.available).toBe(true);
+      // XLAP-027: smells are listed but not scored; the score part is anti-patterns.
       expect(q.smells).toEqual({
         count: expect.any(Number),
         bySeverity: { info: expect.any(Number), warning: expect.any(Number), error: expect.any(Number) },
-        // TSAFE-005: the score counts distinct (path, rule_id) pairs at their highest severity.
-        scoredPairs: expect.any(Number),
-        scoredBySeverity: { info: expect.any(Number), warning: expect.any(Number), error: expect.any(Number) },
-        countingRule: SMELL_COUNTING_RULE,
+        scored: false,
+        note: SMELL_COUNTING_RULE,
       });
-      expect(q.smells.scoredPairs).toBeLessThanOrEqual(q.smells.count);
+      expect(q.antipatterns).toEqual({
+        scored: expect.any(Boolean),
+        scoredPairs: expect.any(Number),
+        scoredBySeverity: { error: expect.any(Number), warning: expect.any(Number) },
+        findings: expect.any(Number),
+      });
       expect(q.duplication).toMatchObject({ clusters: 0, instances: 0, duplicatedLines: 0 });
       expect(q.deadCode.count).toBe(3);
       // DEADC-012: the confident count, with the uncounted findings beside it.

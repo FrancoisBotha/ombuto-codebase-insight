@@ -85,7 +85,8 @@ Top 2 of 12 ranked files.
 
 | Metric | Value |
 | --- | --- |
-| Smells | 6 (2 error, 3 warning, 1 info) |
+| Anti-patterns | Not scored: no rule is at default maturity for this repository's languages, so the part is left out of the quality score. |
+| Smells | 6 (2 error, 3 warning, 1 info); not scored \(listed on Type Safety; the quality score counts anti-patterns instead\) |
 | Duplication | 2 clusters, 5 instances, 120 of 4,000 lines (3%) |
 | Dead code | 4 findings (2 unreferenced exports, 1 unimported files, 1 unused privates); not counted: 1 possible dynamic use, 2 used only by tests |
 | TODOs | 7 (oldest 400 days) |

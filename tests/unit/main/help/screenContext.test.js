@@ -251,6 +251,17 @@ describe('screenContext (HELP-007)', () => {
       expect(c.text).toMatch(/Modules/);
     });
 
+    it('XLAP-027: overview and quality name Anti-patterns as the score part; smells are not scored', () => {
+      const o = build({ screen: 'overview' });
+      expect(o.text).toMatch(/Quality parts \(out of 100\): .*Dead code \d/);
+      expect(o.text).not.toMatch(/Quality parts[^\n]*Smells \d/);
+      expect(o.text).toContain('Smells are not scored.');
+      const q = build({ screen: 'quality', tab: 'types' });
+      expect(q.text).toMatch(/Smells \(Type Safety, not scored\): \d+/);
+      expect(q.text).toMatch(/Quality score parts \(out of 100\): .*Tests \d/);
+      expect(q.text).not.toMatch(/not analysed/i);
+    });
+
     it('quality gives the stat strip and the current tab', () => {
       const c = build({ screen: 'quality', tab: 'tests' });
       expect(c.facts.tab).toBe('tests');

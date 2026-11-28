@@ -18,6 +18,8 @@ import { REPORT_SECTION_KEYS, REPORT_SECTION_LABELS, normaliseReportSections } f
 import { formatReportDate } from './reportFooter.js';
 import { footerFor, AI_WRITTEN_MARK, REPORT_DISPLAY_ORDER } from './reportHtml.js';
 import { NOT_COMPARABLE, boundaryReasons, duplicationQualifiers, duplicationUnavailableText, excludedRisksText } from './duplicationText.js';
+import { antipatternsPartText, partRowsText, smellsUnscoredText } from './qualityParts.js';
+import { scoringMethodChange } from './scoringMethod.js';
 
 const DASH = '—';
 
@@ -134,7 +136,9 @@ function health(s) {
   const rows = (s.subscores ?? []).map((x) => {
     if (x.status === 'off') return [text(x.label), 'Off', DASH, text(x.reason)];
     if (x.status !== 'analysed') return [text(x.label), DASH, DASH, text(x.reason)];
-    return [text(x.label), `${num(x.score)} / 100`, num(x.weight), DASH];
+    // XLAP-027: the quality sub-score's parts, Anti-patterns in place of smells.
+    const parts = Array.isArray(x.parts) && x.parts.length ? partRowsText(x.parts) : '';
+    return [text(x.label), `${num(x.score)} / 100`, num(x.weight), parts ? text(`Parts: ${parts}`) : DASH];
   });
   if (rows.length > 0) out.push(table(['Signal', 'Score', 'Weight', 'Note'], rows, ['', 'r', 'r']));
   return out;
@@ -145,6 +149,9 @@ function trend(s) {
   const out = [`Compared with commit ${text(p.shortSha)}, analysed ${date(p.analysedAt)}.`];
   // DUPACC-006: across a methodology boundary a score shows "Not comparable", and the boundary is stated.
   const row = (label, d) => [text(label), num(d?.previous), num(d?.current), d?.comparable === false ? NOT_COMPARABLE : signed(d?.delta)];
+  // XLAP-027: the snapshot where weights_version changed is marked "Scoring method changed".
+  const scoring = scoringMethodChange(s.comparability);
+  if (scoring) out.push(`**${text(scoring.label)}** ${text(scoring.text.slice(scoring.label.length).trim())}`);
   for (const t of [...boundaryReasons(s.comparability), excludedRisksText(s.comparability)]) if (t) out.push(text(t));
   out.push(
     table(['Score', 'Previous', 'Current', 'Change'], [row('Health score', s.health), ...(s.subscores ?? []).map((x) => row(x.label, x))], ['', 'r', 'r', 'r']),
@@ -188,14 +195,9 @@ function quality(s) {
   const td = s.todos ?? {};
   const tests = s.tests ?? {};
   const rows = [
-    // TSAFE-005: the counts are occurrences; the score counts each file and rule once.
-    [
-      'Smells',
-      `${num(sm.count ?? 0)} (${num(sev.error ?? 0)} error, ${num(sev.warning ?? 0)} warning, ${num(sev.info ?? 0)} info)` +
-        (Number.isFinite(sm.scoredPairs) && sm.count > 0
-          ? `; the score counts ${plural(sm.scoredPairs, 'file-rule pair')} (each rule once per file, at its highest severity)`
-          : ''),
-    ],
+    // XLAP-027: the score part is anti-patterns; smells are listed but not scored.
+    ['Anti-patterns', text(antipatternsPartText(s.antipatterns))],
+    ['Smells', `${num(sm.count ?? 0)} (${num(sev.error ?? 0)} error, ${num(sev.warning ?? 0)} warning, ${num(sev.info ?? 0)} info); ${text(smellsUnscoredText())}`],
     [
       'Duplication',
       d.available === false

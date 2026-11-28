@@ -34,7 +34,7 @@ import { stageReason } from '../diagrams/diagramContext.js';
 import { SECRET_RULES, SEVERITY_PROVIDER } from '../../shared/secretRules.js';
 import { riskLevel } from '../../shared/report/scoreTone.js';
 import { SMELL_COUNTING_RULE } from '../../shared/report/healthScore.js';
-import { smellScoreInput } from '../../worker/report/providers.js';
+import { qualityPartRows } from '../../shared/report/qualityParts.js';
 import {
   REPORT_SECTION_KEYS,
   REPORT_SECTION_LABELS,
@@ -197,6 +197,8 @@ function healthSection(ctx) {
       return { ...out, status: 'off', score: null, weight: null, tone: 'neutral', reason: ownership.reason };
     }
     if (s.status !== 'analysed') return { ...out, reason: 'No data for this signal in this analysis.' };
+    // XLAP-027: the quality sub-score's parts, Anti-patterns in place of smells.
+    if (s.key === 'quality') return { ...out, parts: qualityPartRows(s.detail) };
     return out;
   });
   return section('health', true, null, {
@@ -290,14 +292,22 @@ function todoAges(db, commitSha, headAt) {
   return { count: rows.length, oldestDays, unknownAge, byAge };
 }
 
-/** The smell pairs the quality score counts, by highest severity, and the counting rule (TSAFE-005). */
-function scoredSmells(ctx) {
-  const { smells } = smellScoreInput(ctx.db, ctx.commitSha);
-  const scoredBySeverity = { info: smells.info ?? 0, warning: smells.warning ?? 0, error: smells.error ?? 0 };
+/**
+ * XLAP-027 (FR-212): the antipatterns part of the quality score, from the
+ * stored quality detail: the scored (path, rule_id) pairs by highest severity
+ * and the finding rows they come from. `scored: false` when the part was left
+ * out (no rule × language for the repo's languages at `default`).
+ */
+function scoredAntipatterns(ctx) {
+  const quality = (ctx.overview?.subscores ?? []).find((s) => s.key === 'quality' && s.status === 'analysed');
+  const ap = quality?.detail?.antipatterns;
+  const scored = ap !== null && typeof ap === 'object';
+  const scoredBySeverity = { error: scored ? ap.error ?? 0 : 0, warning: scored ? ap.warning ?? 0 : 0 };
   return {
-    scoredPairs: scoredBySeverity.info + scoredBySeverity.warning + scoredBySeverity.error,
+    scored,
+    scoredPairs: scoredBySeverity.error + scoredBySeverity.warning,
     scoredBySeverity,
-    countingRule: SMELL_COUNTING_RULE,
+    findings: scored ? quality.detail.antipattern_findings ?? 0 : 0,
   };
 }
 
@@ -306,9 +316,10 @@ function qualitySection(ctx) {
   if (!stats.available) return unavailable('quality', 'Code quality was not analysed for this commit.');
   const d = stats.duplication;
   return section('quality', true, null, {
-    // TSAFE-005: `count` / `bySeverity` are occurrences; the quality score counts
-    // `scoredPairs` distinct (path, rule_id) pairs, each at its highest severity.
-    smells: { ...stats.smells, ...scoredSmells(ctx) },
+    // XLAP-027: smells are listed (occurrences by severity) but not scored; the
+    // score part is anti-patterns, each (path, rule_id) pair once at its highest severity.
+    smells: { ...stats.smells, scored: false, note: SMELL_COUNTING_RULE },
+    antipatterns: scoredAntipatterns(ctx),
     // DUPACC-006: the Code Quality coverage with its availability, completeness and test scope;
     // `available: false` (a legacy analysis) is rendered as unavailable, never as 0%.
     duplication: {

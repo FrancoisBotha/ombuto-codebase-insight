@@ -5,6 +5,11 @@
 // (worse) tones, the trend card's first-snapshot note, the new and resolved
 // risks, the Complexity Δ cell and the Welcome change status. No DOM, no IPC,
 // no Vue (tests/unit/renderer/trendModel.test.js).
+//
+// XLAP-027 (epic 41 §3.6, FR-212): a trend across a weights_version change
+// carries `scoringMarker` ("Scoring method changed"), shown on the chart so the
+// jump is not read as the code improving or getting worse.
+import { scoringMethodChange } from '../../shared/report/scoringMethod.js';
 
 /** Trends start from the first analysed snapshot; nothing is back-filled (epic 14 §3, out of scope). */
 export const TREND_START_NOTE =
@@ -64,7 +69,7 @@ export function trendBadge(item, previous, { higherIsBetter = true } = {}) {
  * @param {object|null} trend  the trends:health answer
  */
 export function healthTrendView(trend) {
-  if (!trend?.hasTrend || !trend.previous) return { hasTrend: false, note: TREND_START_NOTE, since: null, health: null, subscores: {}, ownershipMarker: null, boundary: null };
+  if (!trend?.hasTrend || !trend.previous) return { hasTrend: false, note: TREND_START_NOTE, since: null, health: null, subscores: {}, ownershipMarker: null, boundary: null, scoringMarker: null };
   const note = comparabilityNote(trend.comparability);
   const badgeOf = (item) => (item?.comparable === false ? notComparableBadge(trend.previous, note) : trendBadge(item, trend.previous));
   const subscores = {};
@@ -76,7 +81,22 @@ export function healthTrendView(trend) {
     hasTrend: true, note: null, since: sinceOf(trend.previous), health: badgeOf(trend.health), subscores,
     ownershipMarker: ownershipMarker(trend.ownershipRisks, trend.previous),
     boundary: note ? { tip: note } : null,
+    scoringMarker: scoringMarker(trend.comparability, trend.previous),
   };
+}
+
+/**
+ * XLAP-027: the "Scoring method changed" marker for the snapshot where
+ * weights_version changed: `{ label, previous, current, tip }`, or null.
+ * @param {object|null|undefined} comparability  trendQueries comparability
+ * @param {object|null} previous  the previous snapshot
+ */
+export function scoringMarker(comparability, previous) {
+  const change = scoringMethodChange(comparability);
+  if (!change) return null;
+  const since = sinceOf(previous);
+  const tip = `${change.label}: this snapshot is scored with ${change.current}, the previous one${since ? ` (${since})` : ''} with ${change.previous} (${change.previous} → ${change.current}). The jump is not a code change.`;
+  return { label: change.label, previous: change.previous, current: change.current, tip };
 }
 
 /**

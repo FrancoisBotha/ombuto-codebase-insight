@@ -156,31 +156,36 @@ describe('WEIGHTS_VERSION and the trend boundary (TSAFE-005)', () => {
   });
 });
 
-describe('reports and the AI metrics tool state the counting rule (TSAFE-005)', () => {
+describe('reports and the AI metrics tool state the counting rule (TSAFE-005, XLAP-027)', () => {
   const withPairs = () => {
     const m = fullModel();
-    m.sections.quality.smells = { ...m.sections.quality.smells, scoredPairs: 4, countingRule: SMELL_COUNTING_RULE };
+    m.sections.quality.smells = { ...m.sections.quality.smells, scored: false, note: SMELL_COUNTING_RULE };
+    m.sections.quality.antipatterns = { scored: true, scoredPairs: 4, scoredBySeverity: { error: 1, warning: 3 }, findings: 9 };
     return m;
   };
 
-  it('the rule text names once per file and rule and the highest severity', () => {
+  it('the rule text names once per file and rule, the highest severity, and that smells are not scored', () => {
     expect(SMELL_COUNTING_RULE).toMatch(/once per file/i);
     expect(SMELL_COUNTING_RULE).toMatch(/highest severity/i);
+    expect(SMELL_COUNTING_RULE).toMatch(/not scored/i);
   });
 
-  it('Markdown: the Smells row gives the occurrences and the scored file-rule pairs', () => {
-    const md = renderReportMarkdown(withPairs(), RENDER_OPTIONS);
-    const row = md.split('\n').find((l) => l.startsWith('| Smells'));
+  it('Markdown: the Smells row gives the occurrences, unscored; the Anti-patterns row the scored file-rule pairs', () => {
+    const lines = renderReportMarkdown(withPairs(), RENDER_OPTIONS).split('\n');
+    const row = lines.find((l) => l.startsWith('| Smells'));
     expect(row).toContain('6 (2 error, 3 warning, 1 info)');
-    expect(row).toContain('4 file-rule pairs');
-    expect(row).toMatch(/once per file/i);
+    expect(row).toMatch(/not scored/i);
+    const ap = lines.find((l) => l.startsWith('| Anti-patterns'));
+    expect(ap).toContain('4 file-rule pairs');
+    expect(ap).toMatch(/once per file/i);
   });
 
-  it('HTML: the Code smells row gives the occurrences and the scored file-rule pairs', () => {
-    const html = renderReportHtml(withPairs(), RENDER_OPTIONS);
-    const row = html.split('\n').find((l) => l.includes('Code smells'));
-    expect(row).toContain('4 file-rule pairs');
-    expect(row).toMatch(/once per file/i);
+  it('HTML: the Code smells row is unscored; the Anti-patterns row gives the scored file-rule pairs', () => {
+    const lines = renderReportHtml(withPairs(), RENDER_OPTIONS).split('\n');
+    expect(lines.find((l) => l.includes('Code smells'))).toMatch(/not scored/i);
+    const ap = lines.find((l) => l.includes('>Anti-patterns<'));
+    expect(ap).toContain('4 file-rule pairs');
+    expect(ap).toMatch(/once per file/i);
   });
 
   it('get_overview tells the model how smells count toward the quality score', () => {

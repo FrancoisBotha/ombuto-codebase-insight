@@ -92,7 +92,8 @@ export function qualityStatCells(stats) {
     {
       k: 'Type safety',
       v: num(sm?.count),
-      sub: sm ? `${num(sm.bySeverity?.error ?? 0)} error · ${num(sm.bySeverity?.warning ?? 0)} warning · ${num(sm.bySeverity?.info ?? 0)} info` : '',
+      // XLAP-027: smells are listed, not scored (the score part is Anti-patterns).
+      sub: sm ? `${num(sm.bySeverity?.error ?? 0)} error · ${num(sm.bySeverity?.warning ?? 0)} warning · ${num(sm.bySeverity?.info ?? 0)} info · not scored` : '',
     },
     {
       k: 'TODO / FIXME / HACK',
