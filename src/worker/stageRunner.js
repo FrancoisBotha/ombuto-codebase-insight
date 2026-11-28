@@ -82,6 +82,7 @@ import { createPathMatcher, normalisePatterns } from '../shared/files/pathExclus
 import { normaliseOwnershipRisksSetting } from '../shared/report/ownershipRisks.js';
 import { normaliseUserEntryPoints } from '../shared/files/userEntryPoints.js';
 import { normaliseSuppressionRules } from '../shared/security/suppressionRules.js';
+import { normaliseAuthorAliases, resolveAuthorAliases } from '../shared/history/authorAliases.js';
 import { rebuildIfExclusionsChanged, rebuildIfExtractVersionChanged } from './exclusionsRebuild.js';
 import { EXTRACT_UPGRADE_REASON, recordExtractVersion } from './extractVersion.js';
 import { applySnapshotRetention } from './snapshotRetention.js';
@@ -155,7 +156,10 @@ function validateStages(stages) {
  *          historyMonths?: number|null, semanticSearch?: boolean,
  *          embeddingModel?: {id: string, dimensions: number}|null, userEntryPoints?: string[],
  *          securitySuppressions?: Array<{ruleId: string, path?: string|null}>,
+ *          authorAliases?: Array<{authors: Array<{name: string, email: string}>, kind?: string, standalone?: boolean}>,
  *          stages?: Record<string, boolean>|null}} args.startRun
+ *          authorAliases: the repo's author aliases (AUTHID-009), entries by (name, email), default [];
+ *          stages get them as ctx.authorAliases resolved to raw_author ids;
  *          stages: the repo's stage switches (epic 32, PIPE-004), `{[switchId]: boolean}`; missing = all on;
  *          userEntryPoints: the repo's user entry points (FLOW-002), file paths or path#symbol, default [];
  *          securitySuppressions: the repo's security suppression rules (SECF-008), [{ruleId, path}], default [];
@@ -222,10 +226,19 @@ export function runPipeline({ db, stages, post = () => {}, startRun, requestAi =
   // Not part of any rebuild key, so a changed list re-matches no blob and only
   // metric_security_finding changes.
   const securitySuppressions = Object.freeze(normaliseSuppressionRules(startRun.securitySuppressions ?? []));
-  // Author aliases (epic 46 FR-224): the repository's alias list Transform
-  // passes to resolveIdentities. Empty until the per-repo setting exists
-  // (AUTHID-009).
-  const authorAliases = Object.freeze([]);
+  // Author aliases (epic 46 FR-224, AUTHID-009): the repository's alias list,
+  // entries naming records by (name, email), normalised once. Stages get it as
+  // ctx.authorAliases resolved to raw_author ids when the stage starts (after
+  // Extract history added this run's authors), the form resolveIdentities
+  // takes. Not part of any rebuild key: a changed list only changes
+  // Transform's output.
+  const authorAliasEntries = Object.freeze(normaliseAuthorAliases(startRun.authorAliases ?? []));
+  const authorAliasesNow = () =>
+    Object.freeze(
+      authorAliasEntries.length === 0
+        ? []
+        : resolveAuthorAliases(authorAliasEntries, db.prepare('SELECT id, name, email FROM raw_author').all()),
+    );
   // Per-repo stage switches (epic 32, PIPE-004), resolved against the global
   // settings as this run reads them (an absent moduleSummaries or
   // semanticSearch is off, so those stages are off_global).
@@ -436,7 +449,12 @@ export function runPipeline({ db, stages, post = () => {}, startRun, requestAi =
         embeddingModel,
         userEntryPoints,
         securitySuppressions,
-        authorAliases,
+        // Resolved on first read, so only the stage that uses it (Transform) queries raw_author.
+        get authorAliases() {
+          const value = authorAliasesNow();
+          Object.defineProperty(this, 'authorAliases', { value, enumerable: true });
+          return value;
+        },
         requestAi: requestAiForRun,
         stage: { id: stage.id, label: stage.label },
         progress: ({ done = null, total = null, unit = null, message = null } = {}) =>

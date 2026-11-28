@@ -1019,6 +1019,54 @@ export const addSecuritySuppression = (rule) => changeSuppression('addSecuritySu
  */
 export const removeSecuritySuppression = (rule) => changeSuppression('removeSecuritySuppression', rule, 'remove');
 
+// --- Repository Settings: author aliases (epic 46 FR-228, AUTHID-009) ---------
+
+/**
+ * The open repo's saved author aliases: { aliases: [{ authors: [{ name, email }],
+ * kind?, standalone? }] }, or null with no repo open, no bridge or an IPC error.
+ */
+export async function getAuthorAliases() {
+  const api = bridge()?.settings;
+  if (typeof api?.authorAliases !== 'function') return null;
+  try {
+    return (await api.authorAliases()) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Validates and replaces the open repo's author aliases in main. Resolves to
+ * { ok: true, aliases, pending: true } or { ok: false, message }. Does not
+ * start a run or rebuild: it applies from the next analysis.
+ * @param {Array<{authors: Array<{name: string, email: string}>, kind?: string, standalone?: boolean}>} aliases
+ */
+export async function saveAuthorAliases(aliases) {
+  const api = bridge()?.settings;
+  if (typeof api?.setAuthorAliases !== 'function') return { ok: false, message: NO_BRIDGE };
+  try {
+    return (await api.setAuthorAliases(aliases)) ?? { ok: false, message: 'No response from the application.' };
+  } catch (err) {
+    return { ok: false, message: `Could not save the author aliases: ${err?.message ?? err}` };
+  }
+}
+
+/**
+ * The Contributors section data for the open repo: { aliases, identities:
+ * [{ identityId, displayName, kind, commitCount, members: [{ authorId, name,
+ * email, mailmapName, mailmapEmail, commitCount, mergeRule }] }], suggestions:
+ * [{ name, identityIds }] }, or null with no repo open, no bridge or an IPC error.
+ */
+export async function getAuthorIdentities() {
+  const api = bridge()?.settings;
+  if (typeof api?.authorIdentities !== 'function') return null;
+  try {
+    return (await api.authorIdentities()) ?? null;
+  } catch {
+    return null;
+  }
+}
+
 // --- Help panel: open state and width (epic 21 FR-144, HELP-006) --------------
 
 /**

@@ -86,6 +86,8 @@ export function attachWorker(port, { stages = STAGES, openDb = openInsightDb, re
       userEntryPoints,
       // SECF-008: the repo's security suppression rules, optional (default []).
       securitySuppressions,
+      // AUTHID-009: the repo's author aliases, optional (default []).
+      authorAliases,
       // PIPE-004: the repo's stage switches, optional (absent = all on).
       stages: stageSwitches,
     } = msg;
@@ -117,6 +119,7 @@ export function attachWorker(port, { stages = STAGES, openDb = openInsightDb, re
           embeddingModel,
           userEntryPoints,
           securitySuppressions,
+          authorAliases,
           stages: stageSwitches,
         },
       });
