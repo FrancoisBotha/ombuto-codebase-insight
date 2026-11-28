@@ -33,6 +33,10 @@
 // Expected external services (epic 35 §3, EGRS-006): the repo's allowlist of
 // host patterns and environment variable names, after Suppressions; changes
 // apply at once (components/settings/ExpectedServicesSection.vue).
+// Contributors (epic 46 FR-228, AUTHID-010): after Risks, the identities the
+// last analysis resolved, suggested same-name merges, merge, split and kind
+// actions; a change offers "Re-analyse to apply"
+// (components/settings/ContributorsSection.vue). The only place emails show.
 // Dismissed findings (epic 41 FR-211, XLAP-023): the anti-pattern findings
 // dismissed from the Code Quality screen, each with "Restore"; applies at once
 // (components/settings/DismissedFindingsSection.vue).
@@ -46,6 +50,7 @@ import { OWNERSHIP_RISKS_AUTO, ownershipRisksStatus, resolveOwnershipRisks } fro
 import { languageSegments } from '../lib/overviewModel.js';
 import OmButton from '../components/ds/OmButton.vue';
 import EntryPointsSection from '../components/settings/EntryPointsSection.vue';
+import ContributorsSection from '../components/settings/ContributorsSection.vue';
 import SecuritySuppressionsSection from '../components/settings/SecuritySuppressionsSection.vue';
 import ExpectedServicesSection from '../components/settings/ExpectedServicesSection.vue';
 import DismissedFindingsSection from '../components/settings/DismissedFindingsSection.vue';
@@ -334,6 +339,10 @@ const HEADING_STYLE = 'font-size:.66rem;font-weight:600;text-transform:uppercase
               </div>
             </div>
           </div>
+        </div>
+        <!-- Contributors: identities, suggested merges, merge / split / kind (AUTHID-010, epic 46 FR-228). -->
+        <div data-repo-settings-section="contributors">
+          <ContributorsSection @reanalyse="reanalyse" />
         </div>
         <!-- EntryPointsSection is its own card with its ENTRY POINTS heading; its top margin gives the same 12px gap. -->
         <div data-repo-settings-section="entry-points" style="margin-top:-12px">
