@@ -40,14 +40,17 @@ function goodPack(overrides = {}) {
   return { filename: 'ombuto-codebase-insight-0.1.0.tgz', size: 12 * 1024 * 1024, unpackedSize: 40 * 1024 * 1024, files, bundled: [], ...overrides };
 }
 
-describe('workflow: smoke job on push and pull request, three OSes (criterion 1)', () => {
+describe('workflow: smoke job on a release tag or a manual run, three OSes (criterion 1)', () => {
   const smoke = jobText('smoke');
 
-  it('runs on push (including v* tags) and on pull_request', () => {
+  // The owner does not want CI on every push or merge: it runs for a v* tag or by hand.
+  it('runs on a v* tag and on a manual run only, not on branch pushes or pull requests', () => {
     expect(WORKFLOW).toMatch(/^on:\s*$/m);
     expect(WORKFLOW).toMatch(/^ {2}push:\s*$/m);
-    expect(WORKFLOW).toMatch(/^ {2}pull_request:/m);
     expect(WORKFLOW).toMatch(/tags:\s*\[\s*'v\*'\s*\]/);
+    expect(WORKFLOW).toMatch(/^ {2}workflow_dispatch:/m);
+    expect(WORKFLOW).not.toMatch(/^ {2}pull_request:/m);
+    expect(WORKFLOW).not.toMatch(/^ {4}branches:/m);
   });
 
   it('runs on windows-latest, macos-latest and ubuntu-latest', () => {

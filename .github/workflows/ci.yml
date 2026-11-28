@@ -2,13 +2,15 @@
 # what it contains, and install and launch it from a clean directory on
 # Windows, macOS and Linux. A v* tag also publishes to npm once every smoke
 # job has passed. Release steps: RELEASING.md.
+#
+# It does not run on ordinary pushes or pull requests (the owner's choice):
+# only for a v* release tag, or when started by hand from the Actions tab.
 name: CI
 
 on:
   push:
-    branches: ['**']
     tags: ['v*']
-  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read

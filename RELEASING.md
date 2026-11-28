@@ -8,8 +8,10 @@ CI (`.github/workflows/ci.yml`) from a `v*` git tag. Nobody runs
 
 ## What CI does
 
-On every push and pull request, the `smoke` job runs on windows-latest,
-macos-latest and ubuntu-latest:
+CI does not run on ordinary pushes or pull requests. It runs for a `v*` tag,
+or when you start it by hand: **Actions → CI → Run workflow**, or
+`gh workflow run CI --ref master`. Each run starts with the `smoke` job on
+windows-latest, macos-latest and ubuntu-latest:
 
 1. `npm ci`, the unit tests (`npx vitest run --project unit tests/unit`) and
    the renderer build (`npm run build`).
@@ -59,7 +61,9 @@ and npm links the published version to the workflow run that built it.
 
 ## Cutting a release
 
-1. Start from an up-to-date `master` with CI green:
+1. Start from an up-to-date `master`. Nothing checks `master` between
+   releases, so run CI by hand first (`gh workflow run CI --ref master`) and
+   wait for it to pass. A tag whose smoke jobs fail publishes nothing.
 
    ```sh
    git checkout master
