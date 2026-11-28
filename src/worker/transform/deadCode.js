@@ -105,6 +105,14 @@
 // path, or a "generated, do not edit" header) and `.d.ts` declaration files
 // produce no findings. Exports of a package.json entry file (main, module,
 // bin, exports) are the package's public API and are not reported either.
+//
+// Convention-loaded files (QFP-001, epic 51 FR-249): a file classifyEntryPoint
+// accepts (a convention folder such as __mocks__, scripts/, pages/ or api/, an
+// entry file such as main, middleware or instrumentation, a framework
+// file name, a config file or Go's package main) is loaded by its framework or
+// tool rather than imported by name, so it gets no unreferenced_export and no
+// export-level test_only_use finding. Module roots other code imports by name
+// (index, lib, mod, __init__ outside a convention folder) are still checked.
 import { isGeneratedPath } from '../../shared/files/fileHeuristics.js';
 import { isTestPath } from './fileMetrics.js';
 import { maskSource } from './smellLexer.js';
@@ -181,6 +189,14 @@ export const ENTRY_STEMS = Object.freeze([
   'service-worker',
 ]);
 
+/**
+ * ENTRY_STEMS that name a module root other code imports by name (a JS / TS
+ * folder index, a Rust crate or module root, a Python package). Unlike every
+ * other classifyEntryPoint rule, the exports of such a file are still checked
+ * unless a convention folder holds it (exportsLoadedByConvention).
+ */
+const MODULE_ROOT_STEMS = new Set(['index', 'lib', 'mod', '__init__']);
+
 /** Folder names (any depth) whose files are entry points by convention. */
 export const ENTRY_DIRS = Object.freeze({
   pages: 'file-system route (Next.js, Nuxt, Gatsby, Astro)',
@@ -208,6 +224,18 @@ export const ENTRY_DIRS = Object.freeze({
   '.github': 'CI config',
   '.vscode': 'editor config',
 });
+
+/**
+ * Whether a framework or tool loads `path` by convention, so its exports are
+ * not imported by name (QFP-001, epic 51 FR-249). `label` is
+ * classifyEntryPoint's result for it: every convention folder and entry-file
+ * rule counts, except a MODULE_ROOT_STEMS file outside any ENTRY_DIRS folder.
+ */
+function exportsLoadedByConvention(path, label) {
+  if (label === null) return false;
+  if (!MODULE_ROOT_STEMS.has(stemOf(baseOf(path)))) return true;
+  return segmentsOf(path).slice(0, -1).some((d) => ENTRY_DIRS[d.toLowerCase()]);
+}
 
 /** Next.js app-router special files, inside an `app` folder. */
 const NEXT_APP_STEMS = new Set(['page', 'layout', 'route', 'loading', 'error', 'not-found', 'template', 'default', 'middleware', 'instrumentation', 'global-error']);
@@ -780,12 +808,16 @@ export function detectDeadCode({
     // findings. They stay importers: their resolutions above still count.
     const isTest = isTestPath(f.path);
 
+    // A file a framework or tool loads by convention (QFP-001, FR-249).
+    const entryPoint = isSource && !isTest ? classifyEntryPoint(f.path, { content: f.content, packageEntries, language: f.language }) : null;
+    const conventionLoaded = exportsLoadedByConvention(f.path, entryPoint);
+
     // unimported_file / file-level test_only_use
     let testOnlyFile = false;
     if (
       isSource &&
       !isTest &&
-      classifyEntryPoint(f.path, { content: f.content, packageEntries, language: f.language }) === null &&
+      entryPoint === null &&
       !(f.language === 'ruby' && isRailsInitializerPath(f.path, railsApps))
     ) {
       const importers = directImportersOf(f.path);
@@ -799,7 +831,7 @@ export function detectDeadCode({
     }
 
     // unreferenced_export / export-level test_only_use
-    if (isSource && !isTest && !NO_EXPORT_FINDINGS.has(f.language) && !packageEntries.has(f.path)) {
+    if (isSource && !isTest && !NO_EXPORT_FINDINGS.has(f.language) && !conventionLoaded && !packageEntries.has(f.path)) {
       const exports = exportsOf(f);
       if (exports.length > 0) {
         const inb = effectiveInbound(f.path);

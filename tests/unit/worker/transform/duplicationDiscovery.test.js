@@ -80,6 +80,66 @@ describe('bounded duplication discovery', () => {
     expect(Math.max(...result.clusters.map(c => c.sharedTokens))).toBe(60);
     expectCoherent(result.clusters);
   });
+  describe('budget prefers distinct files (DUPHL-003)', () => {
+    const at = (path, i) => ({ path, hash: 1, startLine: i * 10 + 1, endLine: i * 10 + 6 });
+    // 3,000 rows of one table file plus one row in each of five other files.
+    const tableBucket = () => [...Array.from({ length: 3000 }, (_, i) => at('a/table.ts', i)),
+      ...['b', 'c', 'd', 'e', 'f'].map(p => at(`${p}.ts`, 0))];
+    const pathsOf = candidates => new Set(candidates.flatMap(c => [c.anchor.path, c.member.path]));
+    const crossFirst = candidates => {
+      const firstSame = candidates.findIndex(c => c.anchor.path === c.member.path);
+      return firstSame === -1 || candidates.slice(firstSame).every(c => c.anchor.path === c.member.path);
+    };
+
+    it('keeps every other file of a 3,000-member table bucket', () => {
+      const { candidates, discovery } = discoverCandidates(tableBucket());
+      expect(candidates).toHaveLength(2048);
+      for (const p of ['b.ts', 'c.ts', 'd.ts', 'e.ts', 'f.ts']) expect(pathsOf(candidates).has(p)).toBe(true);
+      expect(discovery).toMatchObject({ status: 'incomplete', reason: 'candidate_budget', candidateCount: 2048,
+        exhausted: ['maxCandidatesPerHash'] });
+      expect(discovery.skippedCount).toBe(discovery.eligibleCount - 2048);
+    });
+
+    it('takes members round-robin by file, in path order, until the per-hash cap', () => {
+      const rows = [...[0, 1, 2, 3].map(i => at('a', i)), ...[0, 1].map(i => at('b', i)), at('c', 0)];
+      const { candidates } = discoverCandidates(rows, { maxCandidatesPerHash: 3 });
+      // Round-robin order a0 b0 c0 a1 b1 a2 a3: the first anchor pairs with the next file's first members.
+      expect(candidates.map(c => [c.anchor.path, c.anchor.startLine, c.member.path, c.member.startLine]))
+        .toEqual([['a', 1, 'b', 1], ['a', 1, 'c', 1], ['a', 1, 'b', 11]]);
+      const wide = discoverCandidates(rows, { maxCandidatesPerHash: 6 }).candidates;
+      expect(pathsOf(wide.slice(0, 2))).toEqual(new Set(['a', 'b', 'c']));
+    });
+
+    it('emits cross-file pairs before same-file pairs when maxCandidates is reached', () => {
+      const rows = [...Array.from({ length: 50 }, (_, i) => at('a', i)), at('b', 0), at('c', 0)];
+      for (const maxCandidates of [5, 101, 102, 110]) {
+        const { candidates, discovery } = discoverCandidates(rows, { maxCandidates });
+        expect(candidates).toHaveLength(maxCandidates);
+        expect(crossFirst(candidates)).toBe(true);
+        expect(candidates.slice(0, Math.min(maxCandidates, 101)).every(c => c.anchor.path !== c.member.path)).toBe(true);
+        expect(discovery).toMatchObject({ status: 'incomplete', reason: 'candidate_budget', candidateCount: maxCandidates,
+          eligibleCount: 52 * 51 / 2, skippedCount: 52 * 51 / 2 - maxCandidates, exhausted: ['maxCandidates'] });
+      }
+    });
+
+    it('keeps the anchor before the member in path order and stays permutation-invariant', () => {
+      const rows = tableBucket();
+      const result = discoverCandidates(rows, { maxCandidatesPerHash: 300 });
+      expect(result.candidates.every(({ anchor, member }) => anchor.path < member.path ||
+        (anchor.path === member.path && anchor.endLine < member.startLine))).toBe(true);
+      expect(new Set(result.candidates.map(c => `${c.anchor.path}:${c.anchor.startLine}|${c.member.path}:${c.member.startLine}`)).size)
+        .toBe(result.candidates.length);
+      expect(discoverCandidates(rows.slice().reverse(), { maxCandidatesPerHash: 300 })).toEqual(result);
+    });
+
+    it('leaves buckets within budget complete and unchanged in meaning', () => {
+      const rows = [...[0, 1, 2].map(i => at('a', i)), at('b', 0)];
+      const { candidates, discovery } = discoverCandidates(rows);
+      expect(candidates).toHaveLength(6);
+      expect(discovery).toMatchObject({ status: 'complete', reason: null, candidateCount: 6, eligibleCount: 6, skippedCount: 0, exhausted: [] });
+    });
+  });
+
   it('preserves distinct token windows on one line for the grouping worker', () => {
     const rows = [0, 30, 60].map(startToken => ({ path: 'a', hash: 1, startLine: 1, endLine: 1,
       startToken, endToken: startToken + 30, blobSha: 'blob', language: 'javascript', algorithmVersion: 'duplication-v1' }));

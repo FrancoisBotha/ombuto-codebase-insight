@@ -757,19 +757,21 @@ describe('detectDeadCode: workspace packages built to dist/ (DEADC-007)', () => 
   });
 
   it('LibreChat shape: require of a workspace package reaches its src/index.ts export * barrel; used names are not reported, an unused one is', () => {
+    // The package folder is not named `api`: an `api` folder is a convention
+    // directory, whose exports are not checked (QFP-001, FR-249).
     const contents = {
-      'packages/api/package.json': JSON.stringify({ name: '@scope/api', main: 'dist/index.cjs', exports: { '.': { require: { types: './dist/index.d.cts', default: './dist/index.cjs' } } } }),
-      'packages/api/src/index.ts': "export * from './client';\nexport * from './format';\n",
-      'packages/api/src/client.ts': 'export function createClient(url: string) {\n  return { url };\n}\nexport function unusedHelper() {\n  return 0;\n}\n',
+      'packages/data-provider/package.json': JSON.stringify({ name: '@scope/api', main: 'dist/index.cjs', exports: { '.': { require: { types: './dist/index.d.cts', default: './dist/index.cjs' } } } }),
+      'packages/data-provider/src/index.ts': "export * from './client';\nexport * from './format';\n",
+      'packages/data-provider/src/client.ts': 'export function createClient(url: string) {\n  return { url };\n}\nexport function unusedHelper() {\n  return 0;\n}\n',
       'packages/lib/package.json': JSON.stringify({ name: '@scope/lib', main: 'dist/lib.cjs' }),
       'packages/lib/src/lib.ts': "export * from './util';\n",
       'packages/lib/src/util.ts': 'export function formatName(n: string) {\n  return n.trim();\n}\n',
-      'packages/api/src/format.ts': 'export function formatDate(d: Date) {\n  return d.toISOString();\n}\n',
+      'packages/data-provider/src/format.ts': 'export function formatDate(d: Date) {\n  return d.toISOString();\n}\n',
       'api/server/app.js': "const { createClient, formatDate } = require('@scope/api');\nconst { formatName } = require('@scope/lib');\nconsole.log(createClient(formatName(' u ')), formatDate(new Date()));\n",
     };
     const imports = [
-      { path: 'packages/api/src/index.ts', language: 'typescript', specifier: './client', kind: 'static', importedNames: null },
-      { path: 'packages/api/src/index.ts', language: 'typescript', specifier: './format', kind: 'static', importedNames: null },
+      { path: 'packages/data-provider/src/index.ts', language: 'typescript', specifier: './client', kind: 'static', importedNames: null },
+      { path: 'packages/data-provider/src/index.ts', language: 'typescript', specifier: './format', kind: 'static', importedNames: null },
       { path: 'packages/lib/src/lib.ts', language: 'typescript', specifier: './util', kind: 'static', importedNames: null },
       { path: 'api/server/app.js', language: 'javascript', specifier: '@scope/api', kind: 'require', importedNames: null },
       { path: 'api/server/app.js', language: 'javascript', specifier: '@scope/lib', kind: 'require', importedNames: null },
@@ -779,12 +781,12 @@ describe('detectDeadCode: workspace packages built to dist/ (DEADC-007)', () => 
     const { resolutions } = resolveImportEdges({ paths, imports, readText });
     const files = paths.filter((p) => !p.endsWith('.json')).map((p) => file(p, contents[p]));
     const symbols = [
-      sym('packages/api/src/client.ts', 'createClient'),
-      sym('packages/api/src/client.ts', 'unusedHelper'),
-      sym('packages/api/src/format.ts', 'formatDate'),
+      sym('packages/data-provider/src/client.ts', 'createClient'),
+      sym('packages/data-provider/src/client.ts', 'unusedHelper'),
+      sym('packages/data-provider/src/format.ts', 'formatDate'),
       sym('packages/lib/src/util.ts', 'formatName'),
     ];
     const out = byReason(detectDeadCode({ files, symbols, resolutions, paths, readText }), 'unreferenced_export');
-    expect(out.map((f) => [f.path, names([f], symbols)[0]])).toEqual([['packages/api/src/client.ts', 'unusedHelper']]);
+    expect(out.map((f) => [f.path, names([f], symbols)[0]])).toEqual([['packages/data-provider/src/client.ts', 'unusedHelper']]);
   });
 });

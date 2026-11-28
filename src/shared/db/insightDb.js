@@ -63,8 +63,10 @@ import Database from 'better-sqlite3';
  * 46: metric_antipattern_finding (XLAP-009). Migrated from 45 by adding what Schema.ddl has.
  * 47: raw_antipattern_never_rejects (XLAP-018). Migrated from 46 by adding what Schema.ddl has.
  * 48: metric_module_edge.test_only (STRAC-002). Migrated from 47 by adding what Schema.ddl has.
+ * 49: raw_author.mailmap_name / mailmap_email, metric_author, metric_file.machine_lines / assisted_lines
+ *     (AUTHID-002). Migrated from 48 by adding what Schema.ddl has; all NULL or empty until the next run.
  */
-export const SCHEMA_VERSION = 48;
+export const SCHEMA_VERSION = 49;
 
 /**
  * In-place migrations, keyed by the version they upgrade from. A writable
@@ -74,6 +76,9 @@ export const SCHEMA_VERSION = 48;
  * database matching Schema.ddl; any other version mismatch still rebuilds.
  */
 const MIGRATIONS = Object.freeze({
+  // AUTHID-002: nullable raw_author / metric_file columns and the metric_author
+  // table; Extract history and Transform fill them on the next run.
+  48: (db, { ddl }) => addMissingFromDdl(db, ddl),
   // STRAC-002: metric_module_edge.test_only (DEFAULT 0); Transform fills it on the next run.
   47: (db, { ddl }) => addMissingFromDdl(db, ddl),
   // XLAP-018: a new blob-keyed table. Its rows come from Extract files, and the

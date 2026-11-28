@@ -42,7 +42,9 @@
 //          skipped history, or an all-excluded HEAD): its ancestry is then
 //          unknown and nothing could be safely called unreachable;
 //        - raw_author rows no remaining commit, metric_file, metric_ownership
-//          or report_hotspot row points at.
+//          or report_hotspot row points at, and that are not the identity of
+//          another author (metric_author.identity_id). Their own
+//          metric_author row goes with them by cascade.
 //      Lookup caches that are not per snapshot (raw_package,
 //      raw_package_version, raw_advisory, raw_advisory_query) are kept: they
 //      are refreshed by their own freshness windows.
@@ -136,7 +138,8 @@ export function applySnapshotRetention(db, { commitSha, repoPath, keepCount = SN
             AND NOT EXISTS (SELECT 1 FROM raw_commit c WHERE c.committer_id = raw_author.id)
             AND NOT EXISTS (SELECT 1 FROM metric_file f WHERE f.top_owner_id = raw_author.id)
             AND NOT EXISTS (SELECT 1 FROM metric_ownership o WHERE o.author_id = raw_author.id)
-            AND NOT EXISTS (SELECT 1 FROM report_hotspot h WHERE h.top_owner_id = raw_author.id)`,
+            AND NOT EXISTS (SELECT 1 FROM report_hotspot h WHERE h.top_owner_id = raw_author.id)
+            AND NOT EXISTS (SELECT 1 FROM metric_author m WHERE m.identity_id = raw_author.id AND m.author_id <> raw_author.id)`,
       )
       .run().changes;
     return stats;

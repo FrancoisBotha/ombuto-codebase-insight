@@ -50,11 +50,69 @@ const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 export const CANDIDATE_BUDGET = Object.freeze({ maxCandidates: 50_000, maxCandidatesPerHash: 2048 });
 
+/**
+ * Spends `room` candidates on a bucket whose eligible pairs exceed it
+ * (DUPHL-003, FR-241). `rows` is sorted (path first) and deduplicated;
+ * `firstEligible[i]` is the first row after i that does not overlap it.
+ * Members are visited round-robin by file: the first row of each path in path
+ * order, then the second of each, and so on. Pairs of two different files are
+ * emitted first (anchor in round-robin order, members after it in that order),
+ * then same-file pairs. Every pair keeps the sort-order-earlier row as anchor.
+ * Cost is O(rows + emitted + rounds per anchor): same-file rows are skipped at
+ * most once per round, and the single-file tail is never scanned for its own file.
+ */
+function emitBudgeted(rows, firstEligible, room, candidates) {
+  const n = rows.length;
+  const groupOf = new Int32Array(n);
+  const groupEnd = [];
+  for (let i = 0, g = -1; i < n; i++) {
+    if (i === 0 || rows[i].path !== rows[i - 1].path) groupEnd[++g] = i;
+    groupOf[i] = g;
+    groupEnd[g] = i + 1;
+  }
+  const groupStart = groupEnd.map((_, g) => (g === 0 ? 0 : groupEnd[g - 1]));
+  const rr = new Int32Array(n);
+  let filled = 0;
+  let tailStart = -1;
+  let active = groupEnd.map((_, g) => g);
+  for (let round = 0; active.length; round++) {
+    if (active.length === 1 && tailStart < 0) tailStart = filled;
+    for (const g of active) rr[filled++] = groupStart[g] + round;
+    active = active.filter(g => groupStart[g] + round + 1 < groupEnd[g]);
+  }
+  if (tailStart < 0) tailStart = n;
+  const tailGroup = tailStart < n ? groupOf[rr[tailStart]] : -1;
+  let emitted = 0;
+  const push = (a, b) => {
+    const [anchor, member] = a < b ? [rows[a], rows[b]] : [rows[b], rows[a]];
+    candidates.push({ hash: anchor.hash, anchor, member });
+    emitted++;
+  };
+  // Cross-file pairs. Anchors in the single-file tail have no later member of another file.
+  for (let k = 0; k < tailStart && emitted < room; k++) {
+    const a = rr[k];
+    const g = groupOf[a];
+    const scanEnd = g === tailGroup ? tailStart : n;
+    for (let m = k + 1; m < scanEnd && emitted < room; m++) {
+      if (groupOf[rr[m]] !== g) push(a, rr[m]);
+    }
+  }
+  // Same-file pairs, anchors still in round-robin order.
+  for (let k = 0; k < n && emitted < room; k++) {
+    const a = rr[k];
+    const last = groupEnd[groupOf[a]];
+    for (let j = firstEligible[a]; j < last && emitted < room; j++) push(a, j);
+  }
+  return emitted;
+}
+
 /** Indexed discovery costs O(W log W + B) time and O(W + B) memory.
  * Count eligible suffixes with binary search rather than enumerating skipped
  * pairs. B caps emitted pairs globally and per hash/language/version partition.
  * Token ranges are half-open; legacy line ranges are inclusive. No sampling
  * can claim completeness: every omitted eligible pair is counted explicitly.
+ * A bucket within budget emits every pair; an over-budget bucket spends its
+ * room on distinct files first (emitBudgeted).
  */
 export function discoverCandidates(fingerprints, options = {}) {
   const budget = { ...CANDIDATE_BUDGET, ...Object.fromEntries(
@@ -78,7 +136,9 @@ export function discoverCandidates(fingerprints, options = {}) {
   const exhausted = new Set();
   for (const key of [...partitions.keys()].sort()) {
     const rows = partitions.get(key).sort(order).filter((r, i, all) => i === 0 || order(all[i - 1], r) !== 0);
-    let emitted = 0;
+    // firstEligible[i]: the first row after i that does not overlap it (same path, start before i's end).
+    const firstEligible = new Int32Array(rows.length);
+    let bucketEligible = 0;
     for (let i = 0; i < rows.length; i++) {
       const anchor = rows[i];
       let lo = i + 1; let hi = rows.length;
@@ -87,15 +147,21 @@ export function discoverCandidates(fingerprints, options = {}) {
         if (rows[mid].path === anchor.path && start(rows[mid]) < end(anchor)) lo = mid + 1;
         else hi = mid;
       }
-      const eligible = rows.length - lo;
-      eligibleCount += eligible;
-      const take = Math.min(eligible, budget.maxCandidates - candidates.length, budget.maxCandidatesPerHash - emitted);
-      for (let j = lo; j < lo + take; j++) candidates.push({ hash: anchor.hash, anchor, member: rows[j] });
-      emitted += take;
-      if (take < eligible) {
-        if (candidates.length === budget.maxCandidates) exhausted.add('maxCandidates');
-        if (emitted === budget.maxCandidatesPerHash) exhausted.add('maxCandidatesPerHash');
+      firstEligible[i] = lo;
+      bucketEligible += rows.length - lo;
+    }
+    eligibleCount += bucketEligible;
+    const room = Math.min(budget.maxCandidates - candidates.length, budget.maxCandidatesPerHash);
+    if (bucketEligible <= room) {
+      for (let i = 0; i < rows.length; i++) {
+        for (let j = firstEligible[i]; j < rows.length; j++) candidates.push({ hash: rows[i].hash, anchor: rows[i], member: rows[j] });
       }
+      continue;
+    }
+    const emitted = emitBudgeted(rows, firstEligible, room, candidates);
+    if (emitted < bucketEligible) {
+      if (candidates.length === budget.maxCandidates) exhausted.add('maxCandidates');
+      if (emitted === budget.maxCandidatesPerHash) exhausted.add('maxCandidatesPerHash');
     }
   }
   const skippedCount = eligibleCount - candidates.length;
