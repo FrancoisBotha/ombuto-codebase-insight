@@ -41,11 +41,17 @@ const BYPASSED_TITLE = 'Guard bypassed: the CLI reads the repository directly wi
 export const CODEMAP_BYPASSED_LABEL = 'Guard bypassed · Code Map';
 const CODEMAP_TITLE = 'Guard bypassed · Code Map: a code map run is going. The CLI reads the repository directly with read-only tools, so the outbound guard does not check what it sends. The run is logged as "bypassed" in "What was sent".';
 
+/** The badge chip while "Local LLM only" is on (epic 43 §4, LOCLLM-002). */
+export const LOCAL_ONLY_LABEL = 'Local only';
+const LOCAL_ONLY_TITLE = 'Local LLM only is on: no request is sent to an external LLM service. OpenRouter, Direct API, Local CLI and remote Ollama are turned off in Settings → LLM Provider.';
+
 /**
  * The title-bar badge for a privacy mode: { mode, label, remote, icon, color, title,
- * state, stateLabel, bypassed, codemap }. state is 'local' | 'guarded' | 'guard_bypassed';
+ * state, stateLabel, bypassed, codemap, localOnly, localOnlyLabel }. state is 'local' | 'guarded' | 'guard_bypassed';
  * 'guard_bypassed' (yellow) for a local CLI with bypass on (stateLabel "Guard bypassed"),
  * and while a code map run is going (stateLabel "Guard bypassed · Code Map", codemap true).
+ * localOnly while main reports "Local LLM only" on (privacyMode.localLlmOnly, epic 43):
+ * localOnlyLabel is then "Local only" and the title says so.
  * @param {object} privacyMode  main's privacy mode
  * @param {{codemapRunning?: boolean}} [options]  codemapRunning: a code map CLI run is going
  */
@@ -64,6 +70,8 @@ export function privacyBadge(privacyMode, { codemapRunning = false } = {}) {
   if (bypassed) title = codemap ? CODEMAP_TITLE : BYPASSED_TITLE;
   let stateLabel = '';
   if (bypassed) stateLabel = codemap ? CODEMAP_BYPASSED_LABEL : GUARD_BYPASSED_LABEL;
+  const localOnly = privacyMode?.localLlmOnly === true;
+  if (localOnly) title = `${LOCAL_ONLY_TITLE} ${title}`;
   return {
     mode,
     label: cliLabel ?? LABELS[mode],
@@ -75,6 +83,8 @@ export function privacyBadge(privacyMode, { codemapRunning = false } = {}) {
     stateLabel,
     bypassed,
     codemap,
+    localOnly,
+    localOnlyLabel: localOnly ? LOCAL_ONLY_LABEL : '',
   };
 }
 

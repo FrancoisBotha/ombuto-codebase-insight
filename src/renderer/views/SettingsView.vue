@@ -19,6 +19,12 @@
 // The embedding model (epic 16 FR-100, SEMRET-007) is one file shared by all
 // repos, so it stays here in its own card (components/settings/EmbeddingModelSection.vue);
 // Repository Settings' Semantic search row links to it (`sanchor`).
+// "Local LLM only" (epic 43 §4, LOCLLM-002): a toggle at the top of the LLM
+// Provider card, saved in main (saveProviderSettings { localLlmOnly }) and read
+// back from it. While it is on, the OpenRouter, Direct API and Local CLI tabs
+// are disabled with a tooltip saying why, a remote tab left open shows the
+// local provider main reports, and the Ollama pane says a remote endpoint
+// can't be used. Main enforces it (LOCLLM-001); this only reflects it.
 // Anti-patterns (epic 41 FR-213, XLAP-025): Rule health per rule × language for
 // the open repo, and the app-wide developer setting that reveals `audit`
 // findings, marked unverified (components/settings/RuleHealthSection.vue).
@@ -43,6 +49,7 @@ import EmbeddingModelSection from '../components/settings/EmbeddingModelSection.
 import RuleHealthSection from '../components/settings/RuleHealthSection.vue';
 import OmButton from '../components/ds/OmButton.vue';
 import OmBadge from '../components/ds/OmBadge.vue';
+import OmTooltip from '../components/ds/OmTooltip.vue';
 import PromptsTab from '../components/settings/PromptsTab.vue';
 import DatabasesTab from '../components/settings/DatabasesTab.vue';
 
@@ -70,12 +77,17 @@ const PROVIDER_TABS = [
   ['cli', 'Local CLI', 'Reuse a coding CLI already signed in here — Claude Code, Codex or Gemini CLI.', 'console'],
 ];
 const localProvider = computed(() => (S.localProvider === 'ollama' ? 'ollama' : 'embedded'));
+const providerSettings = ref(null);
+// "Local LLM only" as main reports it (epic 43); off until main has answered.
+const localLlmOnly = computed(() => providerSettings.value?.localLlmOnly === true);
 const providerTab = computed(() => {
   const t = S.ptab || (S.llm === 'local' ? localProvider.value : S.llm);
+  if (localLlmOnly.value && REMOTE_TABS.includes(t)) return localProvider.value;
   return PROVIDER_TABS.some(([id]) => id === t) ? t : localProvider.value;
 });
+const LOCAL_ONLY_SUB = 'No request is sent to an external LLM service. OpenRouter, Direct API, Local CLI and remote Ollama are turned off.';
+const localOnlyTip = (name) => `Turned off while "Local LLM only" is on: ${name} sends requests to an external LLM service. Turn "Local LLM only" off above to use it.`;
 
-const providerSettings = ref(null);
 // Mirror main's active provider: a remote one selects its tab family; a local
 // one sets which local provider (and replaces a remote S.llm that main no longer has).
 function applyActiveProvider(active) {
@@ -91,6 +103,33 @@ function loadProviderSettings() {
   });
 }
 loadProviderSettings();
+
+// --- Local LLM only (epic 43 §4, LOCLLM-002) ---
+// Saved in main first; main moves a remote active provider to embedded when it
+// is turned on, so the active provider and the privacy mode are re-read from
+// its answer. A remote tab left open goes to the local provider.
+const savingLocalOnly = ref(false);
+async function toggleLocalOnly() {
+  if (savingLocalOnly.value || !providerSettings.value) return;
+  const on = !localLlmOnly.value;
+  savingLocalOnly.value = true;
+  try {
+    const res = await saveProviderSettings({ localLlmOnly: on });
+    if (!res?.ok) {
+      store.toast(res?.message || 'Could not change "Local LLM only"');
+      return;
+    }
+    providerSettings.value = res.settings ?? { ...providerSettings.value, localLlmOnly: on };
+    applyActiveProvider(res.settings?.activeProvider);
+    if (on && REMOTE_TABS.includes(S.ptab)) store.setState({ ptab: localProvider.value });
+    privacy.refresh();
+    store.toast(on ? '"Local LLM only" is on: no request is sent to an external LLM service' : '"Local LLM only" is off');
+  } finally {
+    savingLocalOnly.value = false;
+  }
+}
+const switchStyle = (on) => ({ width: '34px', height: '18px', borderRadius: '999px', background: on ? 'var(--om-teal-btn)' : 'var(--om-gray-500)', position: 'relative', cursor: savingLocalOnly.value ? 'default' : 'pointer', flexShrink: 0, opacity: savingLocalOnly.value ? 0.6 : 1 });
+const knobStyle = (on) => ({ position: 'absolute', top: '2px', left: on ? '16px' : '2px', width: '14px', height: '14px', borderRadius: '50%', background: '#fff', transition: 'left .15s' });
 
 // --- "Sent per request" / "Never sent" (epic 11 GUARD-007, FR-075) ---
 // Describe the real behaviour of the active privacy mode reported by main, and
@@ -179,7 +218,13 @@ const st = computed(() => {
     isCloud: PT === 'cloud', isOR: PT === 'openrouter', isCli: PT === 'cli',
     cards: PROVIDER_TABS.map(([id, t, d, ic]) => {
       const cur = PT === id, act = tabActive(id);
-      return { id, t, d, ic, act, cur, fg: cur ? 'var(--om-mint)' : 'var(--om-text-muted)', bd: cur ? 'var(--om-mint)' : 'transparent', dot: act ? 'var(--om-mint)' : 'transparent', pick: () => store.setState({ ptab: id }) };
+      // "Local LLM only" (epic 43): the remote tabs can't be opened; the tooltip says why.
+      const locked = localLlmOnly.value && REMOTE_TABS.includes(id);
+      return {
+        id, t, d, ic, act, cur, locked, tip: locked ? localOnlyTip(t) : '',
+        fg: cur ? 'var(--om-mint)' : 'var(--om-text-muted)', bd: cur ? 'var(--om-mint)' : 'transparent', dot: act ? 'var(--om-mint)' : 'transparent',
+        pick: () => { if (!locked) store.setState({ ptab: id }); },
+      };
     }),
     // The local panes have their own "Use Embedded" / "Use Ollama" buttons,
     // which save the choice in main first.
@@ -216,10 +261,18 @@ const st = computed(() => {
       <div v-show="settingsTab === 'general'" id="settings-panel-general" role="tabpanel" aria-labelledby="settings-tab-general" style="display:flex;flex-direction:column;gap:28px">
       <div style="display:flex;flex-direction:column;gap:12px">
         <div style="display:flex;flex-direction:column;gap:2px"><span style="font-size:.95rem;font-weight:600;color:var(--om-text-strong)">LLM Provider</span><span style="font-size:.76rem;color:var(--om-text-muted)">Used for summaries, Q&amp;A, tours and explanations. Deterministic analysis never uses an LLM.</span></div>
+        <!-- "Local LLM only" (epic 43 §4, LOCLLM-002): at the top of the card. -->
+        <div data-local-llm-only :data-on="String(localLlmOnly)" style="display:flex;align-items:center;gap:12px;padding:12px 14px;background:var(--om-card);border:1px solid var(--om-border);border-radius:8px">
+          <span :class="'mdi ' + (localLlmOnly ? 'mdi-shield-lock' : 'mdi-shield-lock-outline')" :style="{ fontSize: '1.1rem', color: localLlmOnly ? 'var(--om-mint)' : 'var(--om-text-muted)' }"></span>
+          <div style="flex:1;display:flex;flex-direction:column;gap:2px;min-width:0"><span style="font-size:.84rem;font-weight:600;color:var(--om-text-strong)">Local LLM only</span><span data-local-llm-only-sub style="font-size:.74rem;color:var(--om-text-muted)">{{ LOCAL_ONLY_SUB }}</span></div>
+          <div data-local-llm-only-toggle role="switch" tabindex="0" :aria-checked="String(localLlmOnly)" :aria-disabled="String(savingLocalOnly)" aria-label="Local LLM only" @click="toggleLocalOnly" @keydown.enter.prevent="toggleLocalOnly" @keydown.space.prevent="toggleLocalOnly" :style="switchStyle(localLlmOnly)"><div :style="knobStyle(localLlmOnly)"></div></div>
+        </div>
         <div style="display:flex;align-items:flex-end;border-bottom:1px solid var(--om-border);gap:4px;flex-wrap:wrap">
-          <button v-for="c in st.cards" :key="c.id" :data-provider-tab="c.id" @click="c.pick" v-hover="'color:var(--om-text-strong)'" :style="{ display: 'flex', alignItems: 'center', gap: '7px', border: 'none', background: 'transparent', fontFamily: 'inherit', fontSize: '.8rem', fontWeight: 500, padding: '9px 14px 8px', cursor: 'pointer', color: c.fg, borderBottom: '2px solid ' + c.bd, marginBottom: '-1px', whiteSpace: 'nowrap' }">
-            <span :class="'mdi mdi-' + c.ic"></span>{{ c.t }}<span data-active-dot :data-on="String(c.act)" title="Active provider" :style="{ width: '6px', height: '6px', borderRadius: '50%', background: c.dot }"></span>
-          </button>
+          <OmTooltip v-for="c in st.cards" :key="c.id" :disabled="!c.locked" :text="c.tip" placement="bottom" v-bind="c.locked ? { 'data-provider-tab-tip': c.id } : {}" style="display:flex">
+            <button type="button" :data-provider-tab="c.id" :disabled="c.locked" :aria-disabled="String(c.locked)" @click="c.pick" v-hover="c.locked ? '' : 'color:var(--om-text-strong)'" :style="{ display: 'flex', alignItems: 'center', gap: '7px', border: 'none', background: 'transparent', fontFamily: 'inherit', fontSize: '.8rem', fontWeight: 500, padding: '9px 14px 8px', cursor: c.locked ? 'not-allowed' : 'pointer', color: c.fg, borderBottom: '2px solid ' + c.bd, marginBottom: '-1px', whiteSpace: 'nowrap', opacity: c.locked ? 0.45 : 1, pointerEvents: c.locked ? 'none' : 'auto' }">
+              <span :class="'mdi mdi-' + c.ic"></span>{{ c.t }}<span data-active-dot :data-on="String(c.act)" title="Active provider" :style="{ width: '6px', height: '6px', borderRadius: '50%', background: c.dot }"></span>
+            </button>
+          </OmTooltip>
           <span style="margin-left:auto;padding-bottom:9px;font-size:.68rem;color:var(--om-text-muted);white-space:nowrap">Active: <span style="color:var(--om-mint);font-weight:500">{{ st.activeName }}</span></span>
         </div>
         <div style="display:flex;align-items:center;gap:12px">
@@ -230,7 +283,7 @@ const st = computed(() => {
         </div>
         <!-- Every LLM Provider pane is real (ASK-008, GUARD-006, LCLI-006): no Prototype banner here. -->
         <LocalEmbeddedPane v-if="st.isEmbedded" :is-active="st.pane.isActive" @activated="onLocalActivated" />
-        <LocalOllamaPane v-if="st.isOllama" :is-active="st.pane.isActive" @activated="onLocalActivated" @saved="onLocalSaved" />
+        <LocalOllamaPane v-if="st.isOllama" :is-active="st.pane.isActive" :local-only="localLlmOnly" @activated="onLocalActivated" @saved="onLocalSaved" />
         <OpenRouterPane v-if="st.isOR" />
         <LocalCliPane v-if="st.isCli" @selected="onCliSelected" @bypass="onCliBypass" />
         <DirectApiPane v-if="st.isCloud" />

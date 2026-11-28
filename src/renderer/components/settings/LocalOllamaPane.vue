@@ -4,6 +4,9 @@
 // the Test call), tests the connection and makes Ollama the active provider.
 // A non-loopback endpoint is accepted (epic 11, GUARD-006): the pane says it
 // will be treated as remote and guarded. Main validates again on save.
+// While "Local LLM only" is on (epic 43 LOCLLM-002, `localOnly`), the pane says
+// a remote endpoint can't be used; with one entered, the guarded notice gives
+// way to that and Save / Use Ollama are disabled (main refuses it too).
 // Real data: no Prototype banner.
 import { computed, ref } from 'vue';
 import { fetchProviderSettings, saveProviderSettings, testOllamaConnection } from '../../data/insightData.js';
@@ -13,6 +16,8 @@ import OmButton from '../ds/OmButton.vue';
 const props = defineProps({
   /** Ollama is the active provider. */
   isActive: { type: Boolean, default: false },
+  /** "Local LLM only" is on (epic 43): a remote endpoint can't be used. */
+  localOnly: { type: Boolean, default: false },
 });
 const emit = defineEmits(['activated', 'saved']);
 
@@ -28,6 +33,9 @@ const saveError = ref('');
 const kind = computed(() => endpointKind(endpoint.value));
 const remote = computed(() => kind.value === 'remote');
 const blocked = computed(() => kind.value === 'invalid');
+// "Local LLM only" (epic 43): a remote endpoint can't be saved or used.
+const localOnlyBlocked = computed(() => props.localOnly && remote.value);
+const LOCAL_ONLY_NOTE = '"Local LLM only" is on: a remote endpoint can’t be used. Use an Ollama server on this machine (localhost, 127.0.0.1 or ::1).';
 const modelOptions = computed(() => {
   const list = [...serverModels.value];
   if (model.value && !list.includes(model.value)) list.unshift(model.value);
@@ -59,7 +67,7 @@ fetchProviderSettings().then((settings) => {
 });
 
 async function save(activate) {
-  if (blocked.value || saving.value) return;
+  if (blocked.value || localOnlyBlocked.value || saving.value) return;
   saving.value = true;
   saveError.value = '';
   try {
@@ -92,15 +100,17 @@ const label = 'font-size:.66rem;font-weight:600;text-transform:uppercase;letter-
       </label>
       <OmButton data-ollama-test variant="secondary" icon="lan-connect" :disabled="blocked || testing" @click="test">Test</OmButton>
     </div>
-    <div v-if="remote" data-ollama-remote-notice role="status" style="display:flex;gap:8px;padding:8px 12px;border-radius:6px;background:var(--om-tone-yellow-bg);color:var(--om-tone-yellow-fg);font-size:.72rem;line-height:1.45"><span class="mdi mdi-shield-alert-outline"></span><span>{{ REMOTE_OLLAMA_NOTE }}</span></div>
+    <div v-if="props.localOnly" data-ollama-local-only-notice :data-remote="String(remote)" role="status" :style="{ display: 'flex', gap: '8px', padding: '8px 12px', borderRadius: '6px', fontSize: '.72rem', lineHeight: 1.45, background: remote ? 'var(--om-tone-yellow-bg)' : 'var(--om-mint-tint)', color: remote ? 'var(--om-tone-yellow-fg)' : 'var(--om-mint)' }"><span :class="'mdi ' + (remote ? 'mdi-shield-off-outline' : 'mdi-shield-lock-outline')"></span><span>{{ LOCAL_ONLY_NOTE }}</span></div>
+    <div v-else-if="remote" data-ollama-remote-notice role="status" style="display:flex;gap:8px;padding:8px 12px;border-radius:6px;background:var(--om-tone-yellow-bg);color:var(--om-tone-yellow-fg);font-size:.72rem;line-height:1.45"><span class="mdi mdi-shield-alert-outline"></span><span>{{ REMOTE_OLLAMA_NOTE }}</span></div>
     <span v-if="testResult" data-ollama-test-result :data-ok="String(testResult.ok)" :style="{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '.72rem', color: testResult.ok ? 'var(--om-success)' : 'var(--om-danger)' }"><span :class="'mdi ' + (testResult.ok ? 'mdi-check-circle-outline' : 'mdi-alert-circle-outline')"></span>{{ testResult.message }}</span>
     <span v-if="testing" style="font-size:.72rem;color:var(--om-text-muted)">Testing the connection…</span>
     <div style="display:flex;align-items:center;gap:10px;border-top:1px solid var(--om-border);padding-top:10px">
       <span v-if="saveError" data-ollama-save-error role="alert" style="flex:1;font-size:.72rem;color:var(--om-danger)">{{ saveError }}</span>
+      <span v-else-if="localOnlyBlocked" style="flex:1;font-size:.72rem;color:var(--om-text-muted)">Remote Ollama server · turned off while "Local LLM only" is on.</span>
       <span v-else-if="remote" style="flex:1;font-size:.72rem;color:var(--om-text-muted)">Remote Ollama server · guarded like OpenRouter and the Direct API.</span>
       <span v-else style="flex:1;font-size:.72rem;color:var(--om-text-muted)">Optional. Uses an Ollama server running on this machine.</span>
-      <OmButton v-if="props.isActive" data-ollama-save variant="secondary" icon="content-save-outline" :disabled="blocked || saving" @click="save(false)">Save</OmButton>
-      <OmButton v-else data-use-local="ollama" variant="primary" icon="swap-horizontal" :disabled="blocked || saving" @click="save(true)">Use Ollama</OmButton>
+      <OmButton v-if="props.isActive" data-ollama-save variant="secondary" icon="content-save-outline" :disabled="blocked || localOnlyBlocked || saving" @click="save(false)">Save</OmButton>
+      <OmButton v-else data-use-local="ollama" variant="primary" icon="swap-horizontal" :disabled="blocked || localOnlyBlocked || saving" @click="save(true)">Use Ollama</OmButton>
     </div>
   </div>
 </template>

@@ -118,7 +118,8 @@ const capitalise = (s) => (/^the /.test(s) ? `T${s.slice(1)}` : s);
 /**
  * The indicator for a privacy mode:
  * { mode, remote, label, prefix, model, modelText, truncated, readiness, readinessLabel, dotColor,
- *   icon, iconColor, guard: { state, label, text }, bypassed, details: [{ key, label, value }] }.
+ *   icon, iconColor, guard: { state, label, text }, bypassed, localOnly, localOnlyLabel,
+ *   details: [{ key, label, value }] }. localOnly while "Local LLM only" is on (epic 43).
  * details keys: model (the full name), status, destination, endpoint (Ollama), routing and
  * dataCollection (OpenRouter), guard.
  * @param {object} privacyMode  main's privacy mode, or one derived from the store before it answers
@@ -170,6 +171,9 @@ export function providerIndicator(privacyMode, { settings = null, codemapRunning
     iconColor: badge.color,
     guard,
     bypassed: badge.bypassed,
+    // "Local LLM only" (epic 43 LOCLLM-002): the title bar shows a "Local only" chip.
+    localOnly: badge.localOnly,
+    localOnlyLabel: badge.localOnlyLabel,
     details,
   };
 }

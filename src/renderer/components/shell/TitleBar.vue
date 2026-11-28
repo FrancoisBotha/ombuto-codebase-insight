@@ -41,7 +41,9 @@ loadProviderSettings();
 // and follows PRIVACY_MODE_EVENT when the provider, model or readiness changes.
 // Until main has answered it is derived from the store. An active local CLI
 // (epic 13) shows "Local CLI · <name>" and, while bypass is on, a yellow
-// "Guard bypassed" chip. Display only: it has no click action.
+// "Guard bypassed" chip. While "Local LLM only" is on (epic 43 LOCLLM-002, main's
+// privacy mode carries localLlmOnly) it shows a "Local only" chip. Display only:
+// it has no click action.
 const privacy = usePrivacyStore();
 onMounted(() => privacy.start());
 onBeforeUnmount(() => privacy.stop());
@@ -104,6 +106,7 @@ const onNav = (dir) => navigate(store, dir);
         <span data-readiness-dot aria-hidden="true" :style="{ width: '8px', height: '8px', flexShrink: 0, borderRadius: '50%', background: indicator.dotColor, boxShadow: '0 0 0 1px rgba(0,0,0,.35)' }"></span>
         <span :class="'mdi mdi-' + indicator.icon" aria-hidden="true" :style="{ color: indicator.iconColor, fontSize: '.85rem' }"></span>
         <span data-provider-label style="min-width:0;overflow:hidden;text-overflow:ellipsis"><span data-privacy-badge>{{ indicator.prefix }}</span><template v-if="indicator.modelText"><span aria-hidden="true">{{ ' · ' }}</span><span data-provider-model :data-truncated="String(indicator.truncated)">{{ indicator.modelText }}</span></template></span>
+        <span v-if="indicator.localOnly" data-local-only style="padding:0 6px;border-radius:3px;line-height:1.6;font-weight:600;background:var(--om-mint-tint);color:var(--om-mint);border:1px solid var(--om-mint)">{{ indicator.localOnlyLabel }}</span>
         <span v-if="indicator.bypassed" data-guard-bypassed style="padding:0 6px;border-radius:3px;line-height:1.6;font-weight:600;background:var(--om-tone-yellow-bg);color:var(--om-tone-yellow-fg);border:1px solid var(--om-tone-yellow-border)">{{ indicator.guard.label }}</span>
       </span>
       <template #content>
