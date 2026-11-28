@@ -6,7 +6,7 @@
 
 ### Know where the risk lives, *before you touch the code.*
 
-A local-first desktop app that reads a git repository's **structure and its history**, then shows you where the risk, complexity and knowledge gaps are, and why.
+**Comprehension debt is the new tech debt.** Ombuto Codebase Insight is a local-first desktop app that reads a git repository's **structure and its history**, then shows you where the risk, complexity and knowledge gaps are, and why.
 
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-3e7d4f.svg)](LICENSE)
 [![Node.js 24 LTS](https://img.shields.io/badge/node-24%20LTS-3e7d4f.svg?logo=node.js&logoColor=white)](https://nodejs.org)
@@ -26,11 +26,30 @@ A local-first desktop app that reads a git repository's **structure and its hist
 
 ---
 
+## Comprehension debt is the new tech debt
+
+Code is being written faster than anyone can read it. Agents, new teammates and years of churn leave codebases that work but that nobody fully understands. That gap is **comprehension debt**, and it comes due the moment you need to change something. Ombuto Codebase Insight pays it down.
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+**🧭 New to a project?**<br>
+Joining, inheriting or auditing a codebase? See the hotspots, the owners, the real architecture and the risky corners on day one, then ask questions and get answers that cite their lines. Get your bearings in hours, not weeks.
+
+</td>
+<td width="50%" valign="top">
+
+**🔍 Reviewing more PRs than you can read?**<br>
+Know where the risk is before you open the diff: whether a change lands on a hotspot, who else understands that code, what it's quietly coupled to, and whether it's tested. Spend your review attention where it counts.
+
+</td>
+</tr>
+</table>
+
 ## Why
 
-You've just joined, inherited or been asked to review a codebase: tens or hundreds of thousands of lines, years of git history, and authors who may have left. Line counts and linters don't tell you **where to look first**.
-
-Ombuto Codebase Insight answers the questions you actually have:
+Line counts and linters don't tell you **where to look first**. Ombuto Codebase Insight answers the questions you actually have:
 
 | Question | Where you'll find the answer |
 |---|---|
