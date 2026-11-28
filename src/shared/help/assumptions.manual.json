@@ -445,9 +445,9 @@
     {
       "id": "health.ownership",
       "area": "health score",
-      "statement": "Ownership / bus factor: each blamed file's bus factor (the fewest authors owning at least half its lines), capped at the target and divided by it, weighted by lines of code. Not analysed when no file could be blamed.",
-      "why": "Knowledge held by too few people is a delivery risk.",
-      "effect": "Inputs: metric_file.bus_factor and loc from git blame at the analysed commit; authors are git's name and email pairs with no alias merging, and a 0-loc file counts as 1 line.",
+      "statement": "Ownership / bus factor: each blamed source file's bus factor (the fewest human identities owning at least half its human-owned lines), capped at the target and divided by it, weighted by lines of code. A file no human owns (bus factor 0) earns no credit. Not analysed when no source file could be blamed.",
+      "why": "Knowledge held by too few people is a delivery risk. Bots and AI agents hold no knowledge a team can lose, so they are never owners.",
+      "effect": "Inputs: metric_file.bus_factor and loc from git blame at the analysed commit, over source files only; author records are human identities merged by .mailmap, the same email, the same GitHub noreply account or a Repository Settings alias (a shared name is only suggested, never merged), bot and agent lines are left out, and a 0-loc file counts as 1 line.",
       "source": "src/shared/report/healthScore.js#ownershipBusFactorScore"
     },
     {

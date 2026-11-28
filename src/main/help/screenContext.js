@@ -203,6 +203,10 @@ function reportBuilder(db, sha) {
     lines: [
       `Health score: ${o.healthScore}/100${o.tone?.label ? ` (${o.tone.label})` : ''}${o.provisional ? ', provisional weights' : ''}`,
       `Files ${s.files}, lines of code ${s.loc}, contributors ${s.contributors} (${orNa(s.activeContributors)} active), commits ${s.commits}, age ${orNa(s.ageDays)} days, import cycles ${s.cycles}`,
+      // AUTHID-012 (epic 46): contributors are human identities; bots and
+      // agents are counted apart, and the machine-authored share is reported,
+      // not scored.
+      `Contributors are human identities (records of one person merged; bots and AI agents left out). Automation: ${orNa(s.automation)} bot or agent identities. Machine-authored: ${pct(s.machineShare)} of blamed source lines (reported, not scored)`,
       ...(languages ? [`Languages: ${languages}`] : []),
       `Tests: ${s.coverage.testFiles} test files for ${s.coverage.sourceFiles} source files, ${s.coverage.untestedFiles} untested`,
     ],

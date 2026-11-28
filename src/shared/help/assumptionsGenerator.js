@@ -659,7 +659,7 @@ function scoreEntries(sources, problems) {
   }
   out.push(
     constEntry('health.constant.CHURN_TOP_SHARE', HS, `Churn concentration measures the share of churn held by the busiest ${pct(s.CHURN_TOP_SHARE)} of files (at least one file).`, provisional, 'CHURN_TOP_SHARE', null, s.CHURN_TOP_SHARE),
-    constEntry('health.constant.BUS_FACTOR_TARGET', HS, `A file's bus factor earns full ownership credit at ${s.BUS_FACTOR_TARGET} authors or more.`, provisional, 'BUS_FACTOR_TARGET', null, s.BUS_FACTOR_TARGET),
+    constEntry('health.constant.BUS_FACTOR_TARGET', HS, `A file's bus factor earns full ownership credit at ${s.BUS_FACTOR_TARGET} human identities or more.`, provisional, 'BUS_FACTOR_TARGET', null, s.BUS_FACTOR_TARGET),
   );
   for (const [k, v] of Object.entries(s.ADVISORY_CREDIT)) {
     out.push(constEntry(`health.constant.ADVISORY_CREDIT.${k}`, HS, `A package version whose worst advisory is ${k} keeps credit ${v} in the dependency sub-score.`, provisional, 'ADVISORY_CREDIT', k, v));
@@ -699,9 +699,9 @@ function riskEntries(sources) {
     entry(
       'risks.ownership.source-files',
       KR,
-      'Single-owner (ownership) risks are raised only for source files: files a test can map to that are not tests themselves. Docs, config, data fixtures, generated and vendored files and tests never get one.',
+      'Single-owner (ownership) risks are raised only for source files: files a test can map to that are not tests themselves. Docs, config, data fixtures, generated and vendored files and tests never get one. A source file no human owns (bus factor 0) raises "No human owner" instead; a bot or agent is never named as the owner.',
       'A file nobody edits as code (a font map, a README, a test) is not a knowledge silo worth a Key Risk (epic 45 FR-220).',
-      'Inputs: metric_file.has_test not NULL and is_test = 0, bus factor 1, history and blame known, more than 0 lines.',
+      'Inputs: metric_file.has_test not NULL and is_test = 0, bus factor 1 (or 0 for No human owner) over human identities, history and blame known, more than 0 lines.',
       `${PROVIDERS_SRC}#ownershipRisks`,
     ),
     entry(
@@ -731,7 +731,7 @@ function riskEntries(sources) {
     entry(
       'risks.severity.ownership',
       KR,
-      `A single-owner file's risk is critical only when one author owns at least ${share} of its lines, it has at least ${r.OWNERSHIP_LOC.critical} lines of code and it is a top-${r.OWNERSHIP_CRITICAL_HOTSPOT_RANK} hotspot; otherwise the same file is high.`,
+      `A single-owner file's risk is critical only when one human identity owns at least ${share} of its human-owned lines, it has at least ${r.OWNERSHIP_LOC.critical} lines of code and it is a top-${r.OWNERSHIP_CRITICAL_HOTSPOT_RANK} hotspot; otherwise the same file is high.`,
       'A large siloed file that never changes is a smaller risk than one that changes often (epic 45 FR-222).',
       `Below ${r.OWNERSHIP_LOC.critical} lines a siloed file is high from ${r.OWNERSHIP_LOC.high} lines and medium below; a file under ${share} is medium from ${r.OWNERSHIP_LOC.critical} lines and low below. Hotspot rank is the report_hotspot rank. ${tail('OWNERSHIP_CRITICAL_HOTSPOT_RANK', r.OWNERSHIP_CRITICAL_HOTSPOT_RANK)}`,
       `${PROVIDERS_SRC}#ownershipSeverity`,

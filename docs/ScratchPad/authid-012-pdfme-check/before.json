@@ -1,0 +1,1392 @@
+{
+  "commitSha": "edb3663dbe075321551772627735e729d6d46d72",
+  "identities": false,
+  "records": 69,
+  "identityCount": 69,
+  "contributors": 68,
+  "activeContributors": 12,
+  "automationIdentities": {
+    "automation": 4,
+    "bots": 1,
+    "agents": 3
+  },
+  "maintainer": {
+    "records": [
+      {
+        "id": 3,
+        "name": "Kyohei Fukuda",
+        "email": "kyouhei.fukuda0729@gmail.com",
+        "commits": 385,
+        "identityId": 3,
+        "mergeRule": "none"
+      },
+      {
+        "id": 7,
+        "name": "Kyohei Fukuda",
+        "email": "kyoheif@wix.com",
+        "commits": 114,
+        "identityId": 7,
+        "mergeRule": "none"
+      },
+      {
+        "id": 10,
+        "name": "hand-dot",
+        "email": "kyouhei.fukuda0729@gmail.com",
+        "commits": 581,
+        "identityId": 10,
+        "mergeRule": "none"
+      },
+      {
+        "id": 32,
+        "name": "Kyohei Fukuda",
+        "email": "kyoheifukuda@Kyoheis-Mac-mini.local",
+        "commits": 1,
+        "identityId": 32,
+        "mergeRule": "none"
+      },
+      {
+        "id": 69,
+        "name": "Kyohei",
+        "email": "kyouhei.fukuda0729@gmail.com",
+        "commits": 5,
+        "identityId": 69,
+        "mergeRule": "none"
+      }
+    ],
+    "identities": [
+      3,
+      7,
+      10,
+      32,
+      69
+    ],
+    "sharedEmailIdentities": [
+      3,
+      10,
+      69
+    ],
+    "commits": 1086
+  },
+  "automation": [
+    {
+      "id": 1,
+      "name": "dependabot[bot]",
+      "commits": 260,
+      "identityId": 1,
+      "kind": "bot"
+    },
+    {
+      "id": 9,
+      "name": "Cursor Agent",
+      "commits": 61,
+      "identityId": 9,
+      "kind": "agent"
+    },
+    {
+      "id": 27,
+      "name": "devin-ai-integration[bot]",
+      "commits": 23,
+      "identityId": 27,
+      "kind": "agent"
+    },
+    {
+      "id": 33,
+      "name": "Devin AI",
+      "commits": 12,
+      "identityId": 33,
+      "kind": "agent"
+    }
+  ],
+  "machineTopOwners": [
+    {
+      "path": ".nvmrc",
+      "owner": "Cursor Agent"
+    },
+    {
+      "path": "CLAUDE.md",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/generator/__tests__/barcode-svg.test.ts",
+      "owner": "Cursor Agent"
+    },
+    {
+      "path": "packages/generator/__tests__/hex-alpha.test.ts",
+      "owner": "Cursor Agent"
+    },
+    {
+      "path": "packages/generator/__tests__/invalid-font.test.ts",
+      "owner": "Cursor Agent"
+    },
+    {
+      "path": "packages/generator/__tests__/readonly-table.test.ts",
+      "owner": "Cursor Agent"
+    },
+    {
+      "path": "packages/generator/src/constants.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/manipulator/__tests__/e2e/insert.e2e.test.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/manipulator/__tests__/e2e/merge.e2e.test.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/manipulator/__tests__/e2e/move.e2e.test.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/manipulator/__tests__/e2e/organize-complex.e2e.test.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/manipulator/__tests__/e2e/organize-single.e2e.test.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/manipulator/__tests__/e2e/remove.e2e.test.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/manipulator/__tests__/e2e/rotate.e2e.test.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/manipulator/__tests__/e2e/split.e2e.test.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/manipulator/__tests__/insert.test.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/manipulator/__tests__/merge.test.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/manipulator/__tests__/move.test.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/manipulator/__tests__/organize.test.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/manipulator/__tests__/remove.test.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/manipulator/__tests__/rotate.test.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/manipulator/__tests__/split.test.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/manipulator/__tests__/test-helpers.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/LICENSE.md",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/README.md",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/api/PDFDocument.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/api/PDFImage.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/api/PDFPage.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/api/form/PDFCheckBox.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/api/form/PDFDropdown.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/api/form/PDFForm.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/api/form/PDFOptionList.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/api/form/PDFRadioGroup.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/api/form/PDFTextField.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/api/svgPath.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/api/text/layout.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/compression.test.ts",
+      "owner": "dependabot[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/PDFContext.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/PDFObjectCopier.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/acroform/PDFAcroField.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/acroform/PDFAcroTerminal.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/annotation/PDFWidgetAnnotation.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/document/PDFCrossRefSection.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/document/PDFHeader.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/document/PDFTrailer.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/document/PDFTrailerDict.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/embedders/CMap.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/embedders/CustomFontSubsetEmbedder.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/embedders/FileEmbedder.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/embedders/JpegEmbedder.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/embedders/PDFPageEmbedder.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/embedders/PngEmbedder.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/embedders/StandardFontEmbedder.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/embedders/data/SourceHanSerifJP-Regular.otf.cmap",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/embedders/data/Ubuntu-R.ttf.cmap",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/objects/PDFArray.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/objects/PDFBool.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/objects/PDFDict.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/objects/PDFHexString.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/objects/PDFInvalidObject.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/objects/PDFName.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/objects/PDFNull.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/objects/PDFNumber.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/objects/PDFObject.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/objects/PDFRawStream.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/objects/PDFRef.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/objects/PDFString.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/operators/PDFOperator.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/parser/PDFObjectParser.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/parser/PDFObjectStreamParser.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/parser/PDFParser.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/parser/PDFXRefStreamParser.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/parser/data/object-stream-invalid",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/parser/data/object-stream1",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/parser/data/object-stream2",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/streams/Ascii85Stream.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/streams/AsciiHexStream.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/streams/FlateStream.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/streams/LZWStream.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/streams/RunLengthStream.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/streams/Stream.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/streams/data/ascii85/1.encoded",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/streams/data/asciihex/1.decoded",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/streams/data/asciihex/1.encoded",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/streams/data/asciihex/2.decoded",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/streams/data/asciihex/2.encoded",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/streams/data/flate/1.corrupt.encoded",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/streams/data/flate/1.encoded",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/streams/data/flate/2.decoded",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/streams/data/flate/3.decoded",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/streams/data/flate/4.decoded",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/streams/data/flate/6.decoded",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/streams/data/flate/7.decoded",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/streams/data/flate/7.encoded",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/streams/data/lzw/3.decoded",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/streams/data/lzw/3.encoded",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/streams/data/lzw/4.decoded",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/streams/data/lzw/4.encoded",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/streams/data/runlength/1.decoded",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/streams/data/runlength/1.encoded",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/streams/data/runlength/2.decoded",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/streams/data/runlength/2.encoded",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/streams/data/runlength/4.decoded",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/streams/data/runlength/4.encoded",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/streams/data/runlength/5.decoded",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/streams/data/runlength/5.encoded",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/streams/data/runlength/empty.encoded",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/structures/PDFCatalog.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/structures/PDFContentStream.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/structures/PDFCrossRefStream.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/structures/PDFObjectStream.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/structures/PDFPageLeaf.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/structures/PDFPageTree.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/writers/PDFStreamWriter.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/core/writers/PDFWriter.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/index.test.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/utils/base64.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/utils/data/simple.pdf",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/utils/pdfDocEncoding.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/utils/rng.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/utils/strings.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/__tests__/utils/unicode.spec.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/assets/pdfs/just_metadata.pdf",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/assets/pdfs/missing_endobj_keyword.pdf",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/assets/pdfs/missing_xref_trailer_dict.pdf",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/assets/pdfs/pdf20examples/PDF 2.0 with offset start.pdf",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/assets/pdfs/with_invalid_objects.pdf",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/api/Embeddable.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/api/PDFDocument.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/api/PDFDocumentOptions.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/api/PDFEmbeddedFile.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/api/PDFEmbeddedPage.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/api/PDFFont.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/api/PDFImage.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/api/PDFJavaScript.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/api/PDFPage.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/api/PDFPageOptions.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/api/StandardFonts.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/api/colors.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/api/errors.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/api/form/PDFButton.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/api/form/PDFCheckBox.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/api/form/PDFDropdown.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/api/form/PDFField.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/api/form/PDFForm.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/api/form/PDFOptionList.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/api/form/PDFRadioGroup.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/api/form/PDFSignature.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/api/form/PDFTextField.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/api/form/appearances.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/api/image/alignment.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/api/objects.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/api/operations.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/api/operators.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/api/rotations.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/api/sizes.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/api/svg.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/api/svgPath.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/api/text/alignment.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/api/text/layout.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/PDFContext.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/PDFObjectCopier.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/acroform/PDFAcroButton.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/acroform/PDFAcroCheckBox.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/acroform/PDFAcroChoice.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/acroform/PDFAcroComboBox.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/acroform/PDFAcroField.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/acroform/PDFAcroForm.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/acroform/PDFAcroListBox.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/acroform/PDFAcroNonTerminal.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/acroform/PDFAcroPushButton.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/acroform/PDFAcroRadioButton.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/acroform/PDFAcroSignature.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/acroform/PDFAcroTerminal.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/acroform/PDFAcroText.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/acroform/flags.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/acroform/utils.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/annotation/AppearanceCharacteristics.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/annotation/BorderStyle.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/annotation/PDFAnnotation.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/annotation/PDFWidgetAnnotation.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/annotation/flags.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/crypto.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/document/PDFCrossRefSection.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/document/PDFHeader.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/document/PDFTrailer.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/document/PDFTrailerDict.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/embedders/CMap.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/embedders/CustomFontEmbedder.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/embedders/CustomFontSubsetEmbedder.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/embedders/FileEmbedder.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/embedders/FontFlags.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/embedders/JavaScriptEmbedder.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/embedders/JpegEmbedder.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/embedders/PDFPageEmbedder.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/embedders/PngEmbedder.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/embedders/StandardFontEmbedder.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/errors.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/interactive/ViewerPreferences.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/objects/PDFArray.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/objects/PDFBool.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/objects/PDFDict.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/objects/PDFHexString.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/objects/PDFInvalidObject.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/objects/PDFName.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/objects/PDFNull.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/objects/PDFNumber.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/objects/PDFObject.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/objects/PDFRawStream.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/objects/PDFRef.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/objects/PDFStream.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/objects/PDFString.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/operators/PDFOperator.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/operators/PDFOperatorNames.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/parser/BaseParser.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/parser/ByteStream.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/parser/PDFObjectParser.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/parser/PDFObjectStreamParser.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/parser/PDFParser.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/parser/PDFXRefStreamParser.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/streams/Ascii85Stream.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/streams/AsciiHexStream.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/streams/DecodeStream.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/streams/DecryptStream.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/streams/FlateStream.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/streams/LZWStream.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/streams/RunLengthStream.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/streams/Stream.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/streams/decode.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/structures/PDFCatalog.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/structures/PDFContentStream.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/structures/PDFCrossRefStream.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/structures/PDFFlateStream.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/structures/PDFObjectStream.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/structures/PDFPageLeaf.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/structures/PDFPageTree.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/syntax/CharCodes.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/syntax/Delimiters.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/syntax/Irregular.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/syntax/Keywords.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/syntax/Numeric.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/syntax/Whitespace.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/writers/PDFStreamWriter.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/core/writers/PDFWriter.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/types/fontkit.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/types/index.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/types/matrix.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/utils/Cache.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/utils/arrays.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/utils/async.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/utils/base64.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/utils/elements/Arc.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/utils/elements/Circle.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/utils/elements/Ellipse.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/utils/elements/GraphElement.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/utils/elements/Line.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/utils/elements/Plot.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/utils/elements/Point.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/utils/elements/Rectangle.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/utils/elements/Segment.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/utils/errors.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/utils/intersections.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/utils/maths.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/utils/numbers.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/utils/objects.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/utils/pdfDocEncoding.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/utils/png.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/utils/rng.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/utils/strings.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/utils/unicode.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/pdf-lib/src/utils/validators.ts",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/schemas/__tests__/barcode.ui.test.ts",
+      "owner": "Cursor Agent"
+    },
+    {
+      "path": "packages/schemas/__tests__/image.test.ts",
+      "owner": "Cursor Agent"
+    },
+    {
+      "path": "packages/schemas/__tests__/multiVariableText.test.ts",
+      "owner": "Cursor Agent"
+    },
+    {
+      "path": "packages/schemas/__tests__/pdfFont.test.ts",
+      "owner": "Cursor Agent"
+    },
+    {
+      "path": "packages/schemas/src/constants.ts",
+      "owner": "Cursor Agent"
+    },
+    {
+      "path": "packages/schemas/src/multiVariableText/helper.ts",
+      "owner": "Cursor Agent"
+    },
+    {
+      "path": "packages/ui/__mocks__/lucide-react.js",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "packages/ui/__tests__/class.test.tsx",
+      "owner": "Cursor Agent"
+    },
+    {
+      "path": "packages/ui/__tests__/components/ColorWidget.test.tsx",
+      "owner": "Cursor Agent"
+    },
+    {
+      "path": "packages/ui/__tests__/components/Designer.test.tsx",
+      "owner": "Cursor Agent"
+    },
+    {
+      "path": "packages/ui/src/containerSize.ts",
+      "owner": "Cursor Agent"
+    },
+    {
+      "path": "tsconfig.base.json",
+      "owner": "dependabot[bot]"
+    },
+    {
+      "path": "website/.npmrc",
+      "owner": "Cursor Agent"
+    },
+    {
+      "path": "website/docs/manipulator.md",
+      "owner": "devin-ai-integration[bot]"
+    },
+    {
+      "path": "website/i18n/ja/code.json",
+      "owner": "Devin AI"
+    },
+    {
+      "path": "website/i18n/ja/docusaurus-plugin-content-docs/current.json",
+      "owner": "Devin AI"
+    },
+    {
+      "path": "website/i18n/ja/docusaurus-plugin-content-docs/current/custom-fonts.md",
+      "owner": "Devin AI"
+    },
+    {
+      "path": "website/i18n/ja/docusaurus-plugin-content-docs/current/custom-schemas.md",
+      "owner": "Devin AI"
+    },
+    {
+      "path": "website/i18n/ja/docusaurus-plugin-content-docs/current/custom-ui.md",
+      "owner": "Devin AI"
+    },
+    {
+      "path": "website/i18n/ja/docusaurus-plugin-content-docs/current/development-guide.md",
+      "owner": "Devin AI"
+    },
+    {
+      "path": "website/i18n/ja/docusaurus-plugin-content-docs/current/expression.md",
+      "owner": "Devin AI"
+    },
+    {
+      "path": "website/i18n/ja/docusaurus-plugin-content-docs/current/getting-started.md",
+      "owner": "Devin AI"
+    },
+    {
+      "path": "website/i18n/ja/docusaurus-plugin-content-docs/current/headers-and-footers.md",
+      "owner": "Devin AI"
+    },
+    {
+      "path": "website/i18n/ja/docusaurus-plugin-content-docs/current/manipulator.md",
+      "owner": "Devin AI"
+    },
+    {
+      "path": "website/i18n/ja/docusaurus-plugin-content-docs/current/supported-features.md",
+      "owner": "Devin AI"
+    },
+    {
+      "path": "website/i18n/ja/docusaurus-plugin-content-docs/current/tables.md",
+      "owner": "Devin AI"
+    },
+    {
+      "path": "website/i18n/ja/docusaurus-plugin-content-docs/current/template-contribution-guide.md",
+      "owner": "Devin AI"
+    },
+    {
+      "path": "website/i18n/ja/docusaurus-theme-classic/footer.json",
+      "owner": "Devin AI"
+    },
+    {
+      "path": "website/i18n/ja/docusaurus-theme-classic/navbar.json",
+      "owner": "Devin AI"
+    },
+    {
+      "path": "website/static/llms.txt",
+      "owner": "devin-ai-integration[bot]"
+    }
+  ],
+  "ownershipRisks": [
+    {
+      "rank": 1,
+      "severity": "critical",
+      "title": "Single owner for packages/pdf-lib/__tests__/core/embedders/data/SourceHanSerifJP-Regular.otf.cmap",
+      "detail": "devin-ai-integration[bot] wrote 100% of the current lines (bus factor 1, 1 author); 16096 lines of code."
+    },
+    {
+      "rank": 2,
+      "severity": "critical",
+      "title": "Single owner for packages/pdf-lib/src/core/crypto.ts",
+      "detail": "devin-ai-integration[bot] wrote 92% of the current lines (bus factor 1, 4 authors); 1611 lines of code."
+    },
+    {
+      "rank": 3,
+      "severity": "critical",
+      "title": "Single owner for packages/jsx/src/__tests__/render.test.tsx",
+      "detail": "Kyohei Fukuda wrote 98% of the current lines (bus factor 1, 2 authors); 1500 lines of code."
+    },
+    {
+      "rank": 4,
+      "severity": "critical",
+      "title": "Single owner for packages/schemas/src/text/lineBreak.ts",
+      "detail": "Kyohei Fukuda wrote 100% of the current lines (bus factor 1, 1 author); 1366 lines of code."
+    },
+    {
+      "rank": 5,
+      "severity": "critical",
+      "title": "Single owner for packages/jsx/src/render.ts",
+      "detail": "Kyohei Fukuda wrote 98% of the current lines (bus factor 1, 3 authors); 1325 lines of code."
+    },
+    {
+      "rank": 6,
+      "severity": "critical",
+      "title": "Single owner for packages/pdf-lib/__tests__/core/embedders/data/Ubuntu-R.ttf.cmap",
+      "detail": "devin-ai-integration[bot] wrote 100% of the current lines (bus factor 1, 1 author); 1211 lines of code."
+    },
+    {
+      "rank": 7,
+      "severity": "critical",
+      "title": "Single owner for packages/pdf-lib/README.md",
+      "detail": "devin-ai-integration[bot] wrote 100% of the current lines (bus factor 1, 1 author); 1143 lines of code."
+    }
+  ],
+  "machineOwnershipRisks": [
+    {
+      "rank": 1,
+      "severity": "critical",
+      "title": "Single owner for packages/pdf-lib/__tests__/core/embedders/data/SourceHanSerifJP-Regular.otf.cmap",
+      "detail": "devin-ai-integration[bot] wrote 100% of the current lines (bus factor 1, 1 author); 16096 lines of code."
+    },
+    {
+      "rank": 2,
+      "severity": "critical",
+      "title": "Single owner for packages/pdf-lib/src/core/crypto.ts",
+      "detail": "devin-ai-integration[bot] wrote 92% of the current lines (bus factor 1, 4 authors); 1611 lines of code."
+    },
+    {
+      "rank": 6,
+      "severity": "critical",
+      "title": "Single owner for packages/pdf-lib/__tests__/core/embedders/data/Ubuntu-R.ttf.cmap",
+      "detail": "devin-ai-integration[bot] wrote 100% of the current lines (bus factor 1, 1 author); 1211 lines of code."
+    },
+    {
+      "rank": 7,
+      "severity": "critical",
+      "title": "Single owner for packages/pdf-lib/README.md",
+      "detail": "devin-ai-integration[bot] wrote 100% of the current lines (bus factor 1, 1 author); 1143 lines of code."
+    }
+  ],
+  "file": {
+    "path": "packages/ui/src/components/Designer/index.tsx",
+    "blamedLines": 836,
+    "machineLines": 274,
+    "machineShare": 0.3277511961722488
+  },
+  "suggestions": [],
+  "checks": {
+    "sharedEmailOneIdentity": false,
+    "maintainerOneIdentity": false,
+    "automationKinds": true,
+    "noMachineTopOwner": false,
+    "noMachineOwnershipRisk": false,
+    "machineShareInRange": true,
+    "pass": false
+  }
+}

@@ -1,18 +1,28 @@
 {
-  "commit": "145a7b42f29400f10464cdf1a64d77bb54b9ec9b",
+  "commit": "0cf76459d58d4ac74c1354b78d17ddb004f2843d",
   "working_tree_dirty": true,
   "uncommitted_changes": [
     " M \"docs/Code Map/codemap.html\"",
     " M \"docs/Code Map/codemap.json\"",
-    "?? docs/Epics/epic_45_KEY_RISKS_RANKING.md",
-    "?? docs/ScratchPad/krisk-005-pdfme-check/README.md",
-    "?? docs/ScratchPad/krisk-005-pdfme-check/after.json",
-    "?? docs/ScratchPad/krisk-005-pdfme-check/analyse.mjs",
-    "?? docs/ScratchPad/krisk-005-pdfme-check/before.json",
-    "?? scripts/risk-baseline.mjs",
-    "?? tests/unit/scripts/riskBaseline.test.js"
+    " M docs/Epics/epic_04_OWNERSHIP_AND_HISTORY.md",
+    " M src/main/help/screenContext.js",
+    " M src/shared/help/assumptions.json",
+    " M src/shared/help/assumptions.manual.json",
+    " M src/shared/help/assumptionsGenerator.js",
+    " M src/shared/help/metrics.json",
+    " M tests/unit/main/help/screenContext.test.js",
+    "?? docs/Epics/epic_46_AUTHOR_IDENTITY_AND_MACHINE_AUTHORSHIP.md",
+    "?? docs/ScratchPad/authid-012-pdfme-check/README.md",
+    "?? docs/ScratchPad/authid-012-pdfme-check/after-aliases.json",
+    "?? docs/ScratchPad/authid-012-pdfme-check/after.json",
+    "?? docs/ScratchPad/authid-012-pdfme-check/aliases.json",
+    "?? docs/ScratchPad/authid-012-pdfme-check/analyse.mjs",
+    "?? docs/ScratchPad/authid-012-pdfme-check/before.json",
+    "?? scripts/identity-baseline.mjs",
+    "?? tests/unit/scripts/identityBaseline.test.js",
+    "?? tests/unit/shared/help/authorIdentityHelp.test.js"
   ],
-  "generated_at": "2026-11-28T13:20:58Z",
+  "generated_at": "2026-11-28T14:02:35Z",
   "scanned_scope": [
     "src/main",
     "src/preload",
@@ -137,11 +147,11 @@
       "file_count": 3
     },
     "insight-db": {
-      "fingerprint": "b65009580c0691fd26f549b9b802631126a39fe8ad556bd74504fc8059448cde",
+      "fingerprint": "ca6107479825e5e2d6b5f78344804af46868b922f50d706db11cbae9500e64b7",
       "file_count": 2
     },
     "main-ai": {
-      "fingerprint": "6c2cbf5b2f32ad66f50568d832891a32b2379a8169b2ca01607ad8bbe4f4f493",
+      "fingerprint": "4165040f9646f2cbd1117a088f51512df613db02dcb58e7be7d7e005b417e21b",
       "file_count": 112
     },
     "main-ai-guard": {
@@ -149,11 +159,11 @@
       "file_count": 20
     },
     "main-app": {
-      "fingerprint": "529f800aba88dcac4ac7270ed7880a53fb914a9cdd07a15048c1ceb87fa7094f",
+      "fingerprint": "8f335c9165c404593c49782d493f69fd118487d0d50c388714b05dbd591558e8",
       "file_count": 10
     },
     "main-diagrams": {
-      "fingerprint": "38cc9a02445b3602e56774f0c4f50fde6b92a4a810b28d1b738f00f6f6137fa6",
+      "fingerprint": "8d8c92155ba2199dad579fc444cb60ea0ab7e41f436bf4304912cde97bb26b15",
       "file_count": 20
     },
     "main-pipeline": {
@@ -161,32 +171,32 @@
       "file_count": 1
     },
     "main-queries": {
-      "fingerprint": "219903954c2bee738e25a174f3c660c45bad93f22729731d5d52639e9709c03b",
-      "file_count": 25
+      "fingerprint": "c42daa0ae4b6aed59aee8ba511a01c6789f9a2685dc2eb7fb7177e7d9e6cd2a2",
+      "file_count": 27
     },
     "main-repo": {
       "fingerprint": "58aa7efd626158968591a2fbe741a086a54b2dac5e68411891a3fd7752db56ce",
       "file_count": 7
     },
     "main-report": {
-      "fingerprint": "8d376a8c8e64e931af0cb10f6fde167d35ea77a2ae5af58f93a698c45df5064b",
+      "fingerprint": "939bb166b6818ff2abfceb9900951e78c0ba46fbd4f40abef4f51efcfe148515",
       "file_count": 5
     },
     "main-settings": {
-      "fingerprint": "061a9f57a6ec60345d971cac2dd39cecf57f459f149761b2faa62b1002a221c8",
-      "file_count": 23
+      "fingerprint": "5a8c5b744e66d1e4b0c9fcd32d74088f930a0f248cd319538baf405b0c1b60cf",
+      "file_count": 25
     },
     "mcp-server": {
       "fingerprint": "d58a69cb1e43d5ab80b8178d29df058fd11189db0ea55c1cb43a111407ec215d",
       "file_count": 3
     },
     "preload": {
-      "fingerprint": "a5f9b38834a057b12d0c9cef5fa72a18b973afdcf0040094293110ba0aa1eba0",
+      "fingerprint": "573a5f23552e3c967e76ca52b5e97251fd64756b2db9f6cef0cbc80116ba3342",
       "file_count": 1
     },
     "renderer": {
-      "fingerprint": "5454a74762bb68f991c753a872e888cad09effd566e44ec41f8888c54e0572c1",
-      "file_count": 194
+      "fingerprint": "6eda460c144d16e04e7955d1343ca869912c9c7aab52fb4bfccf568d2a2e6cda",
+      "file_count": 197
     },
     "resources-other": {
       "fingerprint": "8c4df1327179502e81dc2b62a81a87434029059c41bccb9422215067e280132d",
@@ -197,16 +207,16 @@
       "file_count": 8
     },
     "scripts": {
-      "fingerprint": "d586e4a987e672fdd785befea3b760bab89cf4d29aba1c54af1798b4b1feb6e9",
-      "file_count": 64
+      "fingerprint": "c97053e1caa5a3a5fc5e44a36a1ad9e6b1fa8fb02a3f7bdd3d09e02c6f138b1f",
+      "file_count": 65
     },
     "shared-lib": {
-      "fingerprint": "9cf9bf73c4ec694e6d80527d7996aed3815e827e5329b0037953cbf23148b301",
-      "file_count": 123
+      "fingerprint": "33d307e51a12125c6c8c26fc38cdbacd7f5185f4b756b53389b74a3f2ac458bd",
+      "file_count": 125
     },
     "tests": {
-      "fingerprint": "30c535415aa7479ee1c662f366d5af1f853b4e31ce8bd954610bd76c9039b8ad",
-      "file_count": 1398
+      "fingerprint": "7d46e0c8b2f109cd0a21a7c8a9cbc1d87d0b7d334615ab3b16da710cd309cdfe",
+      "file_count": 1412
     },
     "worker-deps-secrets": {
       "fingerprint": "b74ff927bd425bfdcd4dd66af2b37400779d2d8411c55c246b1efcdccfbb4ddd",
@@ -217,12 +227,12 @@
       "file_count": 78
     },
     "worker-pipeline": {
-      "fingerprint": "b113d8a5e843dbcb3885cc8765e52dd8b459948868ae697f033e36eeadee2a4c",
+      "fingerprint": "4b7d4e11a363c351292b22b2e184e45ef893c255ea88bdf051c6a93a27c6a18a",
       "file_count": 23
     },
     "worker-transform": {
-      "fingerprint": "994e01e0f08985435cf80f13c9fe465f6fb768784b9abc06dd126a514044c7b8",
-      "file_count": 45
+      "fingerprint": "ac53e0af61c7ab002aa8ce7faf2218695383d67dd92b72a308a285c8e08739f3",
+      "file_count": 46
     }
   }
 }

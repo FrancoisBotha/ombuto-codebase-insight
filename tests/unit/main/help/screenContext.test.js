@@ -184,6 +184,14 @@ describe('screenContext (HELP-007)', () => {
       expect(c.text).not.toMatch(/not analysed/i);
     });
 
+    it('AUTHID-012: says contributors are human identities and gives the automation count and machine-authored share', () => {
+      const s = getReportOverview(db, COMMIT_A).summary;
+      const c = build({ screen: 'overview' });
+      expect(c.text).toContain('Contributors are human identities');
+      expect(c.text).toContain(`Automation: ${s.automation} bot or agent identities`);
+      expect(c.text).toMatch(/Machine-authored: (\d+%|n\/a) of blamed source lines \(reported, not scored\)/);
+    });
+
     it('Share report summarises the same report data', () => {
       const c = build({ screen: 'report' });
       expect(c.screen).toBe('report');
