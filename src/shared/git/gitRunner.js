@@ -55,6 +55,8 @@ export const READ_ONLY_SUBCOMMANDS = new Set([
   'count-objects',
   'check-ignore',
   'check-attr',
+  // Reads .mailmap / mailmap.file / mailmap.blob and prints the mapped contact.
+  'check-mailmap',
   'merge-base',
   'var',
 ]);

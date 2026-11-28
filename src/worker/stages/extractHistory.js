@@ -51,6 +51,17 @@
 // their commit, and the window-based transforms (churn, ownership commit
 // counts, co-change) apply history_since when they recompute for the commit.
 //
+// Mailmap facts (epic 46 FR-223): after the commits are read, one
+// `git check-mailmap --stdin` maps every raw_author row (not only the ones
+// this read touched, since .mailmap can change while old commits are not
+// re-read) and the result is stored in mailmap_name / mailmap_email. A row
+// that maps to itself gets NULL in both, so a repository without .mailmap
+// leaves every row NULL. raw_author itself stays what the commit says
+// (git log runs with --no-mailmap). If check-mailmap fails, the columns keep
+// their previous values and the stage finishes with a warning saying why.
+// git reads the working tree's .mailmap, not the analysed commit's (epic 46
+// §8, accepted).
+//
 // The stage runner is synchronous (better-sqlite3 transactions can't span
 // awaits), so git runs to completion via runGitSyncToFile before parsing
 // starts. Writes are idempotent: authors are upserted by (name, email),
@@ -157,6 +168,72 @@ export function gitLogArgs(commitSha, knownTips = []) {
 
 const splitParents = (text) => (text === '' ? [] : text.split(' '));
 
+/** check-mailmap over every author is one short process; generous for huge author lists. */
+const MAILMAP_TIMEOUT_MS = 5 * 60 * 1000;
+
+// "Name <email>" as git check-mailmap prints it; an empty name prints "<email>".
+const CONTACT_RE = /^(?:(.*) )?<([^<>]*)>$/;
+
+/**
+ * Refreshes raw_author.mailmap_name / mailmap_email for every row from one
+ * `git check-mailmap --stdin` (FR-223). A row that maps to itself gets NULL in
+ * both. Returns `{ updated, warning }`: rows whose stored values changed, and
+ * a warning (null on success). On failure nothing is written, so the columns
+ * keep their previous values.
+ *
+ * @param {import('better-sqlite3').Database} db
+ * @param {{repoPath: string, runGitSync: Function}} args
+ * @returns {{updated: number, warning: string|null}}
+ */
+export function refreshMailmap(db, { repoPath, runGitSync }) {
+  const authors = db.prepare('SELECT id, name, email, mailmap_name, mailmap_email FROM raw_author ORDER BY id').all();
+  if (authors.length === 0) return { updated: 0, warning: null };
+  const fail = (detail) => ({
+    updated: 0,
+    warning: `Mailmap names not refreshed: git check-mailmap failed (${detail}). The previous names are kept.`,
+  });
+
+  let lines;
+  try {
+    const input = authors.map((a) => `${a.name} <${a.email}>\n`).join('');
+    const { stdout } = runGitSync(['check-mailmap', '--stdin'], {
+      cwd: repoPath,
+      input,
+      encoding: 'utf8',
+      timeoutMs: MAILMAP_TIMEOUT_MS,
+    });
+    lines = String(stdout).split('\n');
+    if (lines.at(-1) === '') lines.pop();
+  } catch (err) {
+    return fail((err?.stderr || err?.message || String(err)).trim());
+  }
+  if (lines.length !== authors.length) {
+    return fail(`expected ${authors.length} contacts back, got ${lines.length}`);
+  }
+
+  const updates = [];
+  for (let i = 0; i < authors.length; i++) {
+    const a = authors[i];
+    const m = CONTACT_RE.exec(lines[i].replace(/\r$/, ''));
+    if (!m) return fail(`unreadable output line "${lines[i]}"`);
+    const name = m[1] ?? '';
+    const email = m[2];
+    const self = name === a.name && email === a.email;
+    const mailmapName = self ? null : name;
+    const mailmapEmail = self ? null : email;
+    if (mailmapName !== a.mailmap_name || mailmapEmail !== a.mailmap_email) {
+      updates.push({ id: a.id, mailmapName, mailmapEmail });
+    }
+  }
+  if (updates.length > 0) {
+    const update = db.prepare('UPDATE raw_author SET mailmap_name = @mailmapName, mailmap_email = @mailmapEmail WHERE id = @id');
+    db.transaction((rows) => {
+      for (const r of rows) update.run(r);
+    })(updates);
+  }
+  return { updated: updates.length, warning: null };
+}
+
 /**
  * The nearest kept ancestors of `parents`: a dropped parent is replaced by its
  * own parents, recursively, in order and without duplicates.
@@ -206,17 +283,20 @@ export function relinkParents(db, dropped) {
 
 /**
  * Runs the Extract history stage for `ctx.commitSha`. Commits its own batched
- * transactions. Returns `{ rowsWritten, stats }` (rows: authors + commits +
- * commit files written by this run; stats: `{ commitsRead, incremental }`, the
- * commits parsed from git log and whether the read was bounded by known tips),
- * or `{ skipped: reason }` when history can't be read.
+ * transactions. Returns `{ rowsWritten, stats, warning? }` (rows: authors +
+ * commits + commit files written by this run; stats: `{ commitsRead,
+ * incremental, mailmapUpdated }`, the commits parsed from git log, whether the
+ * read was bounded by known tips and the raw_author rows whose mailmap facts
+ * changed; warning: set when git check-mailmap failed), or `{ skipped: reason }`
+ * when history can't be read.
  *
  * @param {{db: import('better-sqlite3').Database, repoPath: string, commitSha: string,
  *          isExcluded?: (path: string) => boolean, historyMonths?: number|null,
  *          progress?: (p: {done?: number, total?: number, unit?: string, message?: string}) => void}} ctx
  * @param {{runGitSync?: Function, runGitSyncToFile?: Function, batchSize?: number,
  *          chunkBytes?: number, tmpDir?: string}} [deps]
- * @returns {{rowsWritten: number, stats: {commitsRead: number, incremental: boolean}} | {skipped: string}}
+ * @returns {{rowsWritten: number, stats: {commitsRead: number, incremental: boolean, mailmapUpdated: number},
+ *            warning?: string} | {skipped: string}}
  */
 export function runExtractHistory(ctx, deps = {}) {
   const { db, repoPath, commitSha } = ctx;
@@ -415,10 +495,15 @@ export function runExtractHistory(ctx, deps = {}) {
     const headTime = q.commitTime.pluck().get(commitSha) ?? q.snapshotTime.pluck().get(commitSha) ?? null;
     setHistorySince.run(historyWindowStart(headTime, historyMonths), commitSha);
 
+    // 5. Mailmap facts (FR-223) for every raw_author row, on every run.
+    progress({ done: commitRows, total, unit: 'commits', message: 'Reading .mailmap' });
+    const mailmap = refreshMailmap(db, { repoPath, runGitSync });
+
     progress({ done: commitRows, total: total ?? commitRows, unit: 'commits', message: `Processed ${commitRows} commits` });
     return {
       rowsWritten: authorIds.size + commitRows + fileRows,
-      stats: { commitsRead: result.parsed, incremental },
+      stats: { commitsRead: result.parsed, incremental, mailmapUpdated: mailmap.updated },
+      ...(mailmap.warning ? { warning: mailmap.warning } : {}),
     };
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
