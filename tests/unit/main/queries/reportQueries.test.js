@@ -182,8 +182,8 @@ describe('reportQueries', () => {
         [2, 'complexity', 'high', 'file', 'src/app.js'],
         [3, 'quality', 'high', 'file', 'src/b.js'],
         [4, 'ownership', 'medium', 'file', 'src/b.js'],
-        [5, 'ownership', 'medium', 'file', 'README.md'],
-        [6, 'ownership', 'low', 'file', 'src/app.js'],
+        // No ownership risk for README.md: not a source file (KRISK-001).
+        [5, 'ownership', 'low', 'file', 'src/app.js'],
       ]);
       for (const x of r.risks) {
         expect(x.title).toContain(x.targetRef);

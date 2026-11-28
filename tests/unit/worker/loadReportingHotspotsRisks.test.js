@@ -154,7 +154,8 @@ describe('load_reporting: report_hotspot and report_risk (OVHS-002)', () => {
       expect(complexity[0].severity).toBe('high');
       expect(complexity[0].detail).toContain('26');
       const ownership = rows.filter((r) => r.category === 'ownership');
-      expect(ownership.map((r) => r.target_ref).sort()).toEqual(['README.md', 'src/app.js', 'src/b.js']);
+      // README.md is single-owner too, but not a source file (KRISK-001).
+      expect(ownership.map((r) => r.target_ref).sort()).toEqual(['src/app.js', 'src/b.js']);
       expect(ownership.find((r) => r.target_ref === 'src/b.js').detail).toContain('Ann');
     });
 
@@ -165,8 +166,7 @@ describe('load_reporting: report_hotspot and report_risk (OVHS-002)', () => {
         [2, 'complexity', 'high', 'src/app.js'],
         [3, 'quality', 'high', 'src/b.js'],
         [4, 'ownership', 'medium', 'src/b.js'],
-        [5, 'ownership', 'medium', 'README.md'],
-        [6, 'ownership', 'low', 'src/app.js'],
+        [5, 'ownership', 'low', 'src/app.js'],
       ]);
     });
 

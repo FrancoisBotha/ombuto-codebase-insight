@@ -550,13 +550,23 @@ export function ownershipSeverity(topOwnerShare, loc) {
  * Ownership risks: one per file with bus factor 1 (one author owns at least
  * half its lines, from blame). Score = loc x top owner share (siloed lines).
  * Files without history or blame (bus_factor / top_owner_share NULL) and
- * empty files produce nothing. None when single-owner risks are not counted
- * for the repo (ctx.ownershipRisks === false, OVHS-006).
+ * empty files produce nothing. Only source files qualify (KRISK-001, FR-220):
+ * files that can have a test (metric_file.has_test not NULL) and are not test
+ * files, so docs, config, data fixtures and tests produce nothing. None when
+ * single-owner risks are not counted for the repo (ctx.ownershipRisks ===
+ * false, OVHS-006).
  */
 function ownershipRisks({ db, files, ownershipRisks: counted }) {
   if (counted === false) return [];
   const candidates = files.filter(
-    (f) => f.churnCommits !== null && f.busFactor === 1 && f.topOwnerShare !== null && f.loc > 0,
+    (f) =>
+      f.hasTest !== null &&
+      f.hasTest !== undefined &&
+      !f.isTest &&
+      f.churnCommits !== null &&
+      f.busFactor === 1 &&
+      f.topOwnerShare !== null &&
+      f.loc > 0,
   );
   if (candidates.length === 0) return [];
   const nameOf = db.prepare('SELECT name FROM raw_author WHERE id = ?');

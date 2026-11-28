@@ -166,13 +166,15 @@ describe('buildReportModel (SHARE-001)', () => {
       expect(r.available).toBe(true);
       // src/app.js + src/util.js change together twice only: below
       // MIN_CO_COMMITS (STRAC-006), so no hidden-coupling risk.
-      expect(r.risks.length).toBe(9);
+      // Ownership risks only for source files (KRISK-001).
+      expect(r.risks.length).toBe(8);
+      expect(r.risks.filter((x) => x.category === 'ownership').map((x) => x.targetRef).sort()).toEqual(['src/app.js', 'src/util.js']);
       expect(r.risks[0]).toMatchObject({ rank: 1, category: 'secret', severity: 'critical', level: 'critical', targetKind: 'secret' });
       const complexity = r.risks.find((x) => x.category === 'complexity');
       expect(complexity).toMatchObject({ targetKind: 'file', targetRef: 'src/app.js' });
       expect(r.risks.some((x) => x.title.startsWith('Hidden coupling'))).toBe(false);
-      expect(r.counts.total).toBe(9);
-      expect(r.counts.critical + r.counts.warning + r.counts.info).toBe(9);
+      expect(r.counts.total).toBe(8);
+      expect(r.counts.critical + r.counts.warning + r.counts.info).toBe(8);
     });
 
     it('describes a secret risk by rule and path only (no masked preview, no line)', async () => {
