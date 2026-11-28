@@ -99,14 +99,14 @@ export const DEFAULT_NOISE_BUDGET = 25;
 const NON_PRODUCTION = new Set(NON_PRODUCTION_DIRS);
 
 /** A hidden folder: tool state or a vendored tool copy (`.ombutocode/src/`), not production code. */
-const HIDDEN_DIR = /^[.][^.]/;
+export const HIDDEN_DIR = /^[.][^.]/;
 
 /**
  * A scratch folder: `tmp`, `temp`, `scratch` or `sandbox` as a whole word of
  * the folder name (`rebase-tmp/`, `sandbox-test/`). Labelling round 1
  * (XLAP-018) found committed scratch copies of a whole repo there.
  */
-const SCRATCH_DIR = /(?:^|[-_.])(?:tmp|temp|scratch|sandbox)(?:[-_.]|$)/i;
+export const SCRATCH_DIR = /(?:^|[-_.])(?:tmp|temp|scratch|sandbox)(?:[-_.]|$)/i;
 
 /**
  * True when anti-pattern findings are never reported for the path: a test
@@ -126,7 +126,7 @@ export function isNonProductionPath(filePath) {
 }
 
 /** A wheel's metadata folder (`flask-3.0.1.dist-info`), which pip writes next to each installed package. */
-const DIST_INFO_DIR = /^[^/]+-[^/]+\.dist-info$/i;
+export const DIST_INFO_DIR = /^[^/]+-[^/]+\.dist-info$/i;
 
 /**
  * The folders of a commit that are a `pip install --target` copy of

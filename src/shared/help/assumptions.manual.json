@@ -1,0 +1,574 @@
+{
+  "$comment": "Hand-written part of the assumption register (XLAP-028, epic 41 §3.7a). scripts/generate-assumptions.mjs merges it with the entries generated from the code into assumptions.json. `excuses` gives the plain-words statement and the reason for each rule excuse; `match` is the excuse exactly as the rule catalogue writes it (an `unless` predicate, {crossFile}, {silentPath} or {reachFrom, reachBy}). `entries` are register entries {id, area, statement, why, effect, source}; `source` is a repo path, optionally `#symbol`, and must exist (NFR-079).",
+  "excuses": [
+    {
+      "rule": "async/floating-promise",
+      "slug": "fire-and-forget-handler",
+      "match": { "field": "handlerOf", "op": "inModel", "model": "intentSignals.fireAndForget" },
+      "statement": "A call inside a callback registered as an event handler, lifecycle hook, watcher, effect, timer or done callback is not reported: the caller ignores what the callback returns anyway.",
+      "why": "XLAP-012 harness run: most of the first 155 findings were calls in Vue lifecycle hooks, watchers and timer callbacks, which no reviewer would change."
+    },
+    {
+      "rule": "async/floating-promise",
+      "slug": "callee-catches-errors",
+      "match": { "field": "calleeHandlesErrors", "op": "eq", "value": true },
+      "statement": "A call to a same-file async function that puts every await inside a try whose catch does not throw is not reported: its promise does not reject on those awaits.",
+      "why": "Labelling round 1 (XLAP-018): 54 findings were callees that catch their own errors (callee-catches-errors), such as JHipster retrieveX functions and store savers."
+    },
+    {
+      "rule": "async/floating-promise",
+      "slug": "callee-never-awaits",
+      "match": { "field": "calleeAwaits", "op": "eq", "value": false },
+      "statement": "A call to a same-file async function whose body awaits nothing and returns no value is not reported: all its work is done before the call returns.",
+      "why": "Labelling round 1 (XLAP-018): 9 findings were async functions with a synchronous body (callee-never-awaits), such as LibreChat's addContentData."
+    },
+    {
+      "rule": "async/floating-promise",
+      "slug": "promise-chain-handled",
+      "match": { "field": "calleeName", "op": "in", "value": ["then", "catch"] },
+      "statement": "A `.then` or `.catch` call is not reported: it is already the handling of the promise (`fs.unlink(p).catch(() => {})`).",
+      "why": "Labelling round 1 (XLAP-018): the `fs/promises:*` wildcard matched the handled chain itself (promise-chain-handled)."
+    },
+    {
+      "rule": "async/floating-promise",
+      "slug": "combined-never-reject",
+      "match": { "field": "combinedCalls", "op": "allInModel", "model": "intentSignals.neverRejects" },
+      "statement": "A `Promise.all([...])` whose every element calls a library API that resolves even when its work fails (React Query `invalidateQueries`) is not reported.",
+      "why": "Labelling round 1 (XLAP-018): query invalidation never rejects, so dropping its promise loses no error (invalidate-queries-never-rejects)."
+    },
+    {
+      "rule": "async/floating-promise",
+      "slug": "awaited-imports-never-reject",
+      "match": { "crossFile": "awaitedImportsNeverReject" },
+      "statement": "A call to a same-file async function that awaits only the repository's own exports from other files, all of which never reject, is not reported.",
+      "why": "Labelling round 1 (XLAP-018): 6 findings awaited this repository's insightData.js wrappers, which catch every error; the cross-file excuse silences 5 of them."
+    },
+    {
+      "rule": "async/blocking-call-in-async",
+      "slug": "request-or-message-reach",
+      "match": { "reachFrom": ["http_route", "message"], "reachBy": "call" },
+      "statement": "A blocking call is reported only in an async function that a request route or message handler reaches by call. CLI, start-up, job, event, IPC and public API code is not reported.",
+      "why": "A blocking call stalls other work only where other requests or messages wait on the same loop; file-level reach can't tell a handler from start-up code in the same file (epic 41 §3.4)."
+    },
+    {
+      "rule": "error-handling/swallowed-exception",
+      "slug": "comment",
+      "match": { "field": "commentKinds", "op": "inModel", "model": "intentSignals.comments" },
+      "statement": "An empty handler with a comment in or beside it is treated as deliberate.",
+      "why": "XLAP-001 spike: a comment is the most common way developers say an empty handler is intended; none of the 31 naive findings was worth fixing."
+    },
+    {
+      "rule": "error-handling/swallowed-exception",
+      "slug": "optional-binding",
+      "match": { "field": "optionalBinding", "op": "eq", "value": true },
+      "statement": "`catch {}` without a variable is treated as deliberate (ES2019 optional binding), as is a Ruby `rescue` with no variable or the rescue modifier.",
+      "why": "XLAP-001 spike: leaving out the binding is a deliberate way of saying the error does not matter."
+    },
+    {
+      "rule": "error-handling/swallowed-exception",
+      "slug": "intent-name",
+      "match": { "field": "binding", "op": "inModel", "model": "intentSignals.intentNames" },
+      "statement": "A handler whose error variable has an intent name (`_`, `ignored`, `expected`, `unused` and similar) is treated as deliberate.",
+      "why": "XLAP-001 spike: an intent-named binding is the developer saying the error is ignored on purpose."
+    },
+    {
+      "rule": "error-handling/swallowed-exception",
+      "slug": "value-errors-only",
+      "match": { "field": "caughtTypes", "op": "allInModel", "model": "intentSignals.valueErrorTypes" },
+      "statement": "A handler that catches only value-error or expected types (parse errors, a missing key, a missing file, iteration end) is treated as deliberate.",
+      "why": "XLAP-001 spike: 0 of 31 empty handlers with a narrow parse-error type were worth fixing."
+    },
+    {
+      "rule": "error-handling/swallowed-exception",
+      "slug": "cleanup-only",
+      "match": {
+        "all": [
+          { "field": "tryCalls", "op": "inModel", "model": "intentSignals.cleanupCalls" },
+          {
+            "not": {
+              "contains": "Call",
+              "in": "tryBody",
+              "where": [
+                { "field": "calleeName", "op": "notInModel", "model": "intentSignals.cleanupCalls" },
+                { "field": "calleeName", "op": "notInModel", "model": "intentSignals.noSideEffects" }
+              ]
+            }
+          }
+        ]
+      },
+      "statement": "A handler around best-effort cleanup (closing, deleting or stopping something, and nothing else that changes state) is treated as deliberate.",
+      "why": "XLAP-001 spike: a failed cleanup is usually safe to ignore, and reporting it is noise."
+    },
+    {
+      "rule": "error-handling/swallowed-exception",
+      "slug": "optional-import",
+      "match": { "field": "tryImportsOnly", "op": "eq", "value": true },
+      "statement": "A handler around code that only imports something (an optional dependency) is treated as deliberate.",
+      "why": "XLAP-001 spike: try / import / except is the standard optional-import idiom."
+    },
+    {
+      "rule": "error-handling/swallowed-exception",
+      "slug": "no-side-effect",
+      "match": { "not": { "contains": "Call", "in": "tryBody", "where": [{ "field": "calleeName", "op": "notInModel", "model": "intentSignals.noSideEffects" }] } },
+      "statement": "A handler whose protected code calls nothing that changes state is not reported: nothing can be lost when it fails.",
+      "why": "XLAP-001 spike: the failure only matters when the protected code makes a call that changes something."
+    },
+    {
+      "rule": "error-handling/swallowed-exception",
+      "slug": "in-cleanup",
+      "match": { "field": "inCleanup", "op": "eq", "value": true },
+      "statement": "A handler inside `finally` / `ensure`, or in a Python `__exit__` / `__del__`, is treated as deliberate.",
+      "why": "XLAP-001 spike: an error during cleanup must not hide the original error, so ignoring it there is correct."
+    },
+    {
+      "rule": "logic/self-assign-or-compare",
+      "slug": "nan-idiom",
+      "match": { "field": "operator", "op": "in", "value": ["!=", "!==", "<>"] },
+      "statement": "`x !== x` and `x != x` are not reported: they are the NaN test.",
+      "why": "NaN is the only value not equal to itself, so the self-comparison is a deliberate idiom (ESLint no-self-compare)."
+    },
+    {
+      "rule": "logic/self-assign-or-compare",
+      "slug": "in-setter",
+      "match": { "all": [{ "field": "kind", "op": "eq", "value": "Assign" }, { "field": "inSetter", "op": "eq", "value": true }] },
+      "statement": "A self-assignment inside a setter is not reported.",
+      "why": "Inside a setter, assigning a property to itself can re-run the setter's side effects on purpose."
+    },
+    {
+      "rule": "logic/self-assign-or-compare",
+      "slug": "property-setter",
+      "match": { "all": [{ "field": "kind", "op": "eq", "value": "Assign" }, { "field": "propertySetter", "op": "eq", "value": true }] },
+      "statement": "Assigning a property to itself is not reported when the property may have a setter (JS `set`, Python `@property` / descriptors, Ruby `attr_writer` / `def x=`).",
+      "why": "Re-assigning a property runs its setter, which is sometimes the point (ESLint no-self-assign props option)."
+    },
+    {
+      "rule": "logic/self-assign-or-compare",
+      "slug": "class-body-copy",
+      "match": { "all": [{ "field": "kind", "op": "eq", "value": "Assign" }, { "field": "inClassBody", "op": "eq", "value": true }] },
+      "statement": "A name copied into a Python class body (`limit = limit`) is not reported.",
+      "why": "In a class body the left side is a new class attribute and the right side reads the enclosing scope, so the two are different variables."
+    },
+    {
+      "rule": "logic/self-assign-or-compare",
+      "slug": "literal-operands",
+      "match": {
+        "field": "left",
+        "op": "matches",
+        "value": "^(?:-?[0-9][0-9A-Za-z_.]*|\"[^\"]*\"|'[^']*'|:[A-Za-z_][A-Za-z0-9_]*[?!]?|true|false|null|undefined|nil|None|True|False|NaN)$"
+      },
+      "statement": "Comparing two literals (`1 == 1`, `true === true`) is not reported.",
+      "why": "A literal compared with itself is a deliberate constant condition, not a mistyped variable."
+    },
+    {
+      "rule": "performance/query-in-loop",
+      "slug": "batched-chain",
+      "match": { "field": "chainArgs", "op": "inModel", "model": "ormBatching" },
+      "statement": "A query whose call chain already batches or eager-loads (`includes`, `preload`, `select_related`, `prefetch_related`, `$in`, an IN list) is not reported.",
+      "why": "A batched query loads all items in one round trip, so it is not an N+1 (epic 41 §3.4)."
+    },
+    {
+      "rule": "performance/query-in-loop",
+      "slug": "preloaded-iterable",
+      "match": { "within": "Loop", "where": [{ "field": "iterable", "op": "inModel", "model": "ormBatching" }] },
+      "statement": "A query inside a loop over a collection that was loaded with batching or eager loading is not reported.",
+      "why": "The loop's rows were preloaded, so the inner call is answered from memory (epic 41 §3.4)."
+    },
+    {
+      "rule": "performance/query-in-loop",
+      "slug": "inner-chain-call",
+      "match": { "within": "Call", "where": [{ "field": "resolution", "op": "eq", "value": "resolved" }, { "field": "callee", "op": "inModel", "model": "ormQueries" }] },
+      "statement": "Only the outer call of a query chain is reported, once per chain.",
+      "why": "`Model.where(...).first` is one query; reporting each link would list one problem several times."
+    },
+    {
+      "rule": "performance/query-in-loop",
+      "slug": "job-or-migration-class",
+      "match": { "field": "enclosingFunction", "op": "matches", "value": "(?:Job|Worker|Migration|Seeder|Seeds?)(?:[.#:]|$)" },
+      "statement": "Queries in Job, Worker, Migration, Seeder and Seeds classes are not reported.",
+      "why": "Background jobs, migrations and seeds do not serve requests, so per-item queries there do not slow a user down (epic 41 §3.4)."
+    },
+    {
+      "rule": "performance/query-in-loop",
+      "slug": "silent-path-jobs",
+      "match": { "silentPath": "(?:^|/)(?:jobs|workers|migrate|migrations|seeds|seeders)/" },
+      "statement": "Files under `jobs/`, `workers/`, `migrate/`, `migrations/`, `seeds/` and `seeders/` folders are not reported.",
+      "why": "Jobs, migrations and seeds do not serve requests (epic 41 §3.4)."
+    },
+    {
+      "rule": "performance/query-in-loop",
+      "slug": "silent-path-seeds",
+      "match": { "silentPath": "(?:^|/)seeds?\\.[a-z]+$" },
+      "statement": "Seed files (`seed.rb`, `seeds.py` and similar) are not reported.",
+      "why": "Seeding runs once at set-up, not per request (epic 41 §3.4)."
+    },
+    {
+      "rule": "performance/query-in-loop",
+      "slug": "request-reach",
+      "match": { "reachFrom": ["http_route"] },
+      "statement": "A query in a loop is reported only in code that an HTTP request route reaches.",
+      "why": "N+1 latency matters where a user waits for the response; elsewhere the cost is not on a request path (epic 41 §3.4)."
+    }
+  ],
+  "entries": [
+    {
+      "id": "antipatterns.charter.concrete-consequence",
+      "area": "anti-patterns",
+      "statement": "An anti-pattern is shown only when it has a concrete consequence (data loss, silent failure, wrong result, a stall, a leak, latency that grows with data), evidence at that line, a specific fix and no known legitimate reason.",
+      "why": "Epic 41 §3.1 precision charter: users' trust in Code Quality is the asset, and one frivolous finding costs more than one missed bug.",
+      "effect": "Every rule states its consequence (message) and fix; metric-threshold, style and naming rules are never anti-patterns.",
+      "source": "src/shared/antipatterns/catalogue.schema.json"
+    },
+    {
+      "id": "antipatterns.charter.silence-when-unsure",
+      "area": "anti-patterns",
+      "statement": "When a rule needs something it can't resolve (the callee, the receiver's model, whether a function is async, the loop's collection), it reports nothing. There is no \"info\" severity.",
+      "why": "XLAP-001 spike: a naive swallowed-exception rule gave 31 findings on 1.03 M lines and none was worth fixing; precision came entirely from knowing why the code was written that way.",
+      "effect": "Rule predicates are three-valued: an unknown field fails `where` and triggers `unless`, so unresolved code gives no finding. Missing knowledge lowers recall, never precision.",
+      "source": "src/shared/antipatterns/catalogue.js#loadAntipatternCatalogue"
+    },
+    {
+      "id": "antipatterns.charter.production-only",
+      "area": "anti-patterns",
+      "statement": "Anti-patterns are reported in production code only. Test, generated, vendored and minified files, non-production folders, hidden folders, scratch folders, pip install --target folders and the run's excluded paths give no finding.",
+      "why": "Epic 41 §3.1: a finding in a fixture, a script or a vendored copy is not one a reviewer would fix.",
+      "effect": "Transform drops these matches before anything is counted, shown or scored. The exact folder rules are listed under non-production paths.",
+      "source": "src/worker/transform/antipatternFindings.js#isNonProductionPath"
+    },
+    {
+      "id": "antipatterns.paths.minified-blobs",
+      "area": "anti-patterns",
+      "statement": "A blob detected as generated or minified from its content (very long average lines, a generated-file marker) gives no anti-pattern finding, whatever its path.",
+      "why": "Minified and generated code is not edited by hand, so a finding there cannot be acted on.",
+      "effect": "Matches in blobs with raw_blob.is_generated set are dropped in Transform.",
+      "source": "src/shared/files/fileHeuristics.js#MINIFIED_AVG_LINE_LENGTH"
+    },
+    {
+      "id": "antipatterns.charter.rules-earn-visibility",
+      "area": "anti-patterns",
+      "statement": "Every rule × language starts in `audit`, which is never shown, and becomes visible only by passing the graduation gates on labelled findings from real repositories.",
+      "why": "Epic 41 §3.1 and §3.5: a rule is trusted only after measured precision, and a rule × language with too few real findings to reach the gate stays in audit.",
+      "effect": "A pair not named in maturity.json is audit. tests/unit/antipatterns/maturity.test.js (NFR-074) fails if maturity.json promotes a pair beyond what its committed labels support.",
+      "source": "src/shared/antipatterns/catalogue.js#DEFAULT_MATURITY"
+    },
+    {
+      "id": "antipatterns.charter.repository-never-modified",
+      "area": "anti-patterns",
+      "statement": "The app never writes to the analysed repository. Dismissals and every other user decision live in the app's per-repo database; `insight-ignore` comments are only read if the developer wrote them, and the app never offers to insert them.",
+      "why": "Epic 41 §3.1: the repository belongs to its developers, and analysis must not change it.",
+      "effect": "Dismissals are rows in user_finding_dismissal, never files or comments in the repository.",
+      "source": "docs/Data Model/Schema.ddl#user_finding_dismissal"
+    },
+    {
+      "id": "antipatterns.models.not-listed-not-checked",
+      "area": "anti-patterns",
+      "statement": "Only the frameworks and APIs listed in the library models are recognised. An ORM, async API or blocking call that is not listed is not checked.",
+      "why": "Epic 41 §10: missing models cause silence, not false positives, which is the right direction for a tool biased towards silence.",
+      "effect": "Recall depends on model coverage: for example SQLModel's `session.exec` is not in the Python ORM model, so a query in a loop through it is not reported.",
+      "source": "src/shared/antipatterns/model.schema.json"
+    },
+    {
+      "id": "antipatterns.languages.out-of-scope",
+      "area": "anti-patterns",
+      "statement": "Anti-patterns are checked only for the JS family (JavaScript, TypeScript, TSX and Vue scripts), Python and Ruby. Java, C#, Go and Rust code is not checked.",
+      "why": "Epic 41 §3.8: the other languages need their own adapters, models and labels (epic 42).",
+      "effect": "A repository in an unchecked language gets no anti-pattern findings, and its anti-patterns score part is left out rather than scored 100.",
+      "source": "src/shared/antipatterns/concepts/index.js"
+    },
+    {
+      "id": "antipatterns.resolution.js",
+      "area": "anti-patterns",
+      "statement": "In the JS family a call is \"resolved\" when its callee is bound through the file's imports (named, default and namespace imports, `node:` looked through) or is a JS global such as `fetch`; a same-file function counts as known when the call certainly reaches it.",
+      "why": "Epic 41 §3.2: a rule that needs a resolved callee must know which function is called, not just its name.",
+      "effect": "Calls through parameters, `let` bindings, reassigned names, aliases or unknown receivers are unresolved, so rules that need resolution are silent there.",
+      "source": "src/shared/antipatterns/concepts/jsFamily.js"
+    },
+    {
+      "id": "antipatterns.resolution.python",
+      "area": "anti-patterns",
+      "statement": "In Python a call is \"resolved\" when its callee is bound through the file's imports (`import x`, `from x import y`); the method's own `self` / `cls` resolves within the class.",
+      "why": "Epic 41 §10: Python callee resolution depends on imports and raw_call; there is no type inference.",
+      "effect": "Calls on parameters and other unknown receivers are unresolved, so rules that need resolution are silent there.",
+      "source": "src/shared/antipatterns/concepts/python.js"
+    },
+    {
+      "id": "antipatterns.resolution.ruby",
+      "area": "anti-patterns",
+      "statement": "In Ruby a call is \"resolved\" when its receiver is an ActiveRecord model constant known from the Rails conventions (epic 31).",
+      "why": "Epic 41 §10: Ruby has no imports to follow, so resolution depends on Rails model resolution.",
+      "effect": "Calls on local variables, instance variables and other receivers are unresolved, so rules that need resolution are silent there.",
+      "source": "src/shared/antipatterns/concepts/ruby.js"
+    },
+    {
+      "id": "antipatterns.resolution.unresolved-silent",
+      "area": "anti-patterns",
+      "statement": "A rule that needs a resolved callee reports nothing for an unresolved call. A Call rule whose callee is known by name only gives a medium-confidence finding.",
+      "why": "Epic 41 §3.1: uncertainty means silence; confidence records how much the finding rests on a name match.",
+      "effect": "Only high-confidence findings count toward the quality score.",
+      "source": "src/worker/transform/antipatternFindings.js#computeAntipatternFindings"
+    },
+    {
+      "id": "antipatterns.reach.entry-points",
+      "area": "anti-patterns",
+      "statement": "A finding's reach is the production entry points (epic 27) whose call walk reaches its enclosing function (call) or whose file-level reach covers its file (import). Rules with a reach requirement keep a finding only when an entry point of the required kind reaches it.",
+      "why": "Epic 41 §3.4: N+1 queries and blocking calls matter only where requests wait.",
+      "effect": "Findings are ordered by production reach first; unreached code gives no finding for rules that require reach.",
+      "source": "src/worker/transform/securityFindings.js#findingReach"
+    },
+    {
+      "id": "antipatterns.overlaps",
+      "area": "anti-patterns",
+      "statement": "A construct also reported by a security rule keeps only the security finding. A smell named in a graduated rule's `replacesSmells` on the same line as one of its findings is listed once, as the anti-pattern.",
+      "why": "Epic 41 §3.6: the same problem must not be listed or counted twice.",
+      "effect": "Overlapping anti-pattern rows are not written; smells are listed unchanged otherwise.",
+      "source": "src/worker/transform/antipatternFindings.js#loadAntipatternFindings"
+    },
+    {
+      "id": "antipatterns.fingerprint",
+      "area": "anti-patterns",
+      "statement": "A finding's fingerprint is a hash of the rule id, the enclosing function's file-qualified name, the normalised evidence anchor and the anchor's ordinal in the function. Line numbers are never part of it, and local names in the anchor are replaced by numbered placeholders.",
+      "why": "NFR-075: on a mutation corpus (renamed locals, intermediate assignments, moved functions, inserted lines) 60 of 60 findings kept their fingerprint.",
+      "effect": "Dismissals and \"fixed\" counts follow a finding across edits that do not change it; renaming the enclosing function or editing the evidence gives a new fingerprint.",
+      "source": "src/worker/transform/antipatternFindings.js#antipatternFingerprint"
+    },
+    {
+      "id": "antipatterns.dismissals",
+      "area": "anti-patterns",
+      "statement": "A finding dismissed as \"not a problem\" or \"intended\" is stored by fingerprint in the app's per-repo database, survives re-analysis and extractor-version resets, and can be restored from Repository Settings → Dismissed findings.",
+      "why": "Epic 41 §7: dismissals are user input, so they are applied when findings are read, not when they are computed.",
+      "effect": "Every consumer (panel, score, report, Ask, insight tools) filters through one shared helper, so a dismissed finding is hidden and not scored on the next read without a re-run.",
+      "source": "src/main/queries/antipatternDismissals.js#notDismissed"
+    },
+    {
+      "id": "antipatterns.suppression.inline",
+      "area": "anti-patterns",
+      "statement": "An `insight-ignore: <rule-id>` comment the developer wrote on the finding's line or the line above suppresses it.",
+      "why": "Epic 41 FR-211: developers can record a decision in their own code; the app only reads these comments.",
+      "effect": "Suppressed findings are kept with suppressed = 1 (inline), not shown and not scored.",
+      "source": "src/shared/antipatterns/engine.js#findInlineSuppressions"
+    },
+    {
+      "id": "antipatterns.suppression.repo",
+      "area": "anti-patterns",
+      "statement": "A repository's anti-pattern suppression rules (a rule id and an optional path glob) suppress matching findings.",
+      "why": "Epic 41 §3.6: a team can turn off a rule that does not fit its codebase without editing the code.",
+      "effect": "Suppressed findings are kept with suppressed = 1 (repo), not shown and not scored.",
+      "source": "src/worker/transform/antipatternFindings.js#computeAntipatternFindings"
+    },
+    {
+      "id": "antipatterns.maturity.levels",
+      "area": "anti-patterns",
+      "statement": "Each rule × language has a maturity: `audit` (never shown to users), `warning` (shown, not scored) or `default` (shown and scored).",
+      "why": "Epic 41 FR-208: visibility and scoring are earned separately through the gates.",
+      "effect": "Help, the glossary, Ask and the report show only warning and default findings; only default findings count toward the score.",
+      "source": "src/shared/antipatterns/catalogue.js#MATURITY_LEVELS"
+    },
+    {
+      "id": "antipatterns.maturity.demotion",
+      "area": "anti-patterns",
+      "statement": "A rule × language drops one maturity level when its local action rate falls below 50 %, when \"not a problem\" dismissals exceed 15 %, or when the noise budget trips in more than one repository. A pair that fails two fix-and-relabel rounds is removed from the catalogue.",
+      "why": "Epic 41 §3.5: a rule that stops being acted on is no longer trusted.",
+      "effect": "Rule health in Settings shows the local counts behind these decisions; demotion and removal are made by tickets, not automatically.",
+      "source": "src/main/queries/antipatternRuleHealth.js#getAntipatternRuleHealth"
+    },
+    {
+      "id": "antipatterns.maturity.developer-setting",
+      "area": "anti-patterns",
+      "statement": "A developer setting, off by default, shows `audit` findings marked as unverified, for labelling only.",
+      "why": "Epic 41 §3.7: labellers need to see unverified findings; users must not.",
+      "effect": "With the setting off no audit finding is visible anywhere; it never changes the score.",
+      "source": "src/main/settings/settingsStore.js#SHOW_AUDIT_FINDINGS_KEY"
+    },
+    {
+      "id": "antipatterns.extract.versions",
+      "area": "anti-patterns",
+      "statement": "The rule catalogue, model and maturity versions are part of the extractor version, so changing any of them re-matches every blob. Unchanged blobs are otherwise not re-matched.",
+      "why": "Epic 41 §3.3 and NFR-073: stored matches must always come from the current rules.",
+      "effect": "A rule or model change takes effect on the next analysis after the extractor-version reset.",
+      "source": "src/worker/extractVersion.js#ANTIPATTERN_CATALOGUE_VERSION"
+    },
+    {
+      "id": "antipatterns.limits.ruby-metaprogramming",
+      "area": "anti-patterns",
+      "statement": "Ruby metaprogramming (`send`, `public_send`, `define_method`, `method_missing`) is not followed.",
+      "why": "Epic 41 §3.7a known limits: calls made through metaprogramming can't be resolved statically.",
+      "effect": "Calls made that way are unresolved, so they give no finding.",
+      "source": "src/shared/antipatterns/concepts/ruby.js"
+    },
+    {
+      "id": "antipatterns.limits.receivers-unknown",
+      "area": "anti-patterns",
+      "statement": "Python and Ruby receivers are often unknown: there is no type inference, so a method called on a parameter or a local variable is usually unresolved.",
+      "why": "Epic 41 §10: resolution quality differs by language.",
+      "effect": "Python and Ruby get fewer findings than the JS family for the same code; missing findings are silence, not a clean bill of health.",
+      "source": "src/shared/antipatterns/concepts/python.js"
+    },
+    {
+      "id": "antipatterns.limits.cross-file-async",
+      "area": "anti-patterns",
+      "statement": "Whether a function in another file is async is not resolved, except for the never-reject exports the cross-file excuse reads.",
+      "why": "Each blob is matched on its own (NFR-073); cross-file facts are joined in Transform only for named excuses.",
+      "effect": "async/floating-promise reports only calls to same-file async functions and modelled async APIs.",
+      "source": "src/shared/antipatterns/concepts/jsFamily.js"
+    },
+    {
+      "id": "health.not-analysed",
+      "area": "health score",
+      "statement": "A sub-score with no inputs is \"Not analysed\": it is left out of the health score and the weights of the sub-scores that remain are renormalised to sum to 1.",
+      "why": "A missing signal must never count as perfect (FR-030).",
+      "effect": "The health score is the weighted mean of the analysed sub-scores only; a repo is never given 100 for something that was not checked.",
+      "source": "src/shared/report/healthScore.js#combineHealthScore"
+    },
+    {
+      "id": "health.badge",
+      "area": "health score",
+      "statement": "The health score badge reads GOOD from 80, FAIR from 60 and POOR below 60; sub-score bars are green from 70, amber from 55 and red below.",
+      "why": "The bands are display thresholds only; they do not change the score.",
+      "effect": "The same number shows the same colour on every screen and in the report.",
+      "source": "src/shared/report/scoreTone.js"
+    },
+    {
+      "id": "health.complexity",
+      "area": "health score",
+      "statement": "Complexity: every function's cyclomatic complexity puts it in a band (low 1–5, moderate 6–10, high 11–20, very high 21+); the sub-score is 100 × the average band credit. Not analysed when the commit has no functions.",
+      "why": "Very complex functions are where defects and review cost concentrate; banding keeps one huge function from dominating.",
+      "effect": "Inputs: metric_function.band. Functions the parser does not see (unsupported languages) do not count.",
+      "source": "src/shared/report/healthScore.js#complexityScore"
+    },
+    {
+      "id": "health.churn_concentration",
+      "area": "health score",
+      "statement": "Churn concentration: the share of all commits touching files that lands in the busiest files, above an even spread. An even spread scores 100 and all churn in those files scores 0. Not analysed without git history.",
+      "why": "When a few files absorb most of the change, bugs and merge conflicts collect there.",
+      "effect": "Inputs: metric_file.churn_commits over the history window, following renames; merge commits do not count.",
+      "source": "src/shared/report/healthScore.js#churnConcentrationScore"
+    },
+    {
+      "id": "health.ownership",
+      "area": "health score",
+      "statement": "Ownership / bus factor: each blamed file's bus factor (the fewest authors owning at least half its lines), capped at the target and divided by it, weighted by lines of code. Not analysed when no file could be blamed.",
+      "why": "Knowledge held by too few people is a delivery risk.",
+      "effect": "Inputs: metric_file.bus_factor and loc from git blame at the analysed commit; authors are git's name and email pairs with no alias merging, and a 0-loc file counts as 1 line.",
+      "source": "src/shared/report/healthScore.js#ownershipBusFactorScore"
+    },
+    {
+      "id": "health.structure",
+      "area": "health score",
+      "statement": "Structure: 100 × the share of lines of code in modules (folders) that are in no import cycle. Not analysed when there are no modules.",
+      "why": "Modules that import each other in a loop can't be changed, built or tested in isolation.",
+      "effect": "Inputs: metric_module.cycle_id and metric_module.loc; a module is the first 2 folders of a file's path, and only resolved imports inside the repository form edges.",
+      "source": "src/shared/report/healthScore.js#structureScore"
+    },
+    {
+      "id": "health.quality",
+      "area": "health score",
+      "statement": "Quality: the weighted mean of five Code Quality parts (duplication, dead code, anti-patterns, TODOs and tests), each 100 with no findings and 0 at its limit. Not analysed without source files.",
+      "why": "Each part is a different kind of maintenance cost; the weights say how much each counts.",
+      "effect": "A part with no evidence (no verified duplication analysis, no anti-pattern rule at default) is left out and the other parts' weights are renormalised.",
+      "source": "src/shared/report/healthScore.js#qualityScore"
+    },
+    {
+      "id": "health.dependencies",
+      "area": "health score",
+      "statement": "Dependencies: the mean credit of checked package versions, each multiplied down by its worst advisory, deprecation, licence flag and being a major version behind; direct dependencies weigh more than transitive ones. Not analysed when no package could be checked.",
+      "why": "Vulnerable, abandoned or badly licensed packages are a risk the code itself does not show.",
+      "effect": "Inputs: metric_dependency rows with check_status 'checked'. No lockfiles, or registry lookups off or offline, leave it Not analysed rather than perfect.",
+      "source": "src/shared/report/healthScore.js#dependencyScore"
+    },
+    {
+      "id": "health.secrets",
+      "area": "health score",
+      "statement": "Secrets: 100 with no committed secret; each provider key and each high-entropy hit multiplies it down. Not analysed when the secret scan was off for the run.",
+      "why": "A committed secret is exposed to everyone with the repository, however old the commit.",
+      "effect": "Inputs: metric_secret_finding at the analysed commit. Lockfiles, generated, vendored, minified and binary files are not scanned.",
+      "source": "src/shared/report/healthScore.js#secretScore"
+    },
+    {
+      "id": "health.history.provisional-6",
+      "area": "health score",
+      "statement": "Scoring method provisional-6 (DUPACC-006) measured duplication as the share of eligible lines in verified duplicate instances, instead of provisional-5's line count × (instances − 1) over every stored cluster.",
+      "why": "The old rate counted unverified clusters and could exceed the real duplicated share.",
+      "effect": "Trends across provisional-5 and provisional-6 snapshots show \"Not comparable\".",
+      "source": "src/main/queries/trendQueries.js"
+    },
+    {
+      "id": "health.history.provisional-7",
+      "area": "health score",
+      "statement": "Scoring method provisional-7 (TSAFE-005) counted each smell rule once per file at its highest severity, instead of every occurrence.",
+      "why": "One common rule in one file (40 `rust/unwrap` calls) used to saturate the smells part.",
+      "effect": "Trends across provisional-6 and provisional-7 snapshots show \"Not comparable\".",
+      "source": "src/main/queries/trendQueries.js"
+    },
+    {
+      "id": "health.history.provisional-8",
+      "area": "health score",
+      "statement": "Scoring method provisional-8 (XLAP-026, epic 41 FR-212) replaced the smells part of the quality sub-score with the anti-patterns part: same weight, same per-file-rule formula and limit. Smells are no longer scored.",
+      "why": "Smells are per-language text heuristics that can't judge harm; graduated anti-patterns have measured precision.",
+      "effect": "Every repo's quality score moves; repos that scored badly on smells jump up. Trends across provisional-7 and provisional-8 snapshots show \"Not comparable\" (\"scoring method changed\").",
+      "source": "src/shared/report/healthScore.js#WEIGHTS_VERSION"
+    },
+    {
+      "id": "quality.not-analysed-parts",
+      "area": "quality score",
+      "statement": "A Code Quality part with no evidence is left out of the quality sub-score, and the other parts' weights are renormalised.",
+      "why": "No evidence is not a perfect score: a repo is never given 100 for \"nothing was checked\".",
+      "effect": "Duplication is left out before a verified duplication analysis; anti-patterns are left out when no rule × language for the repo's languages is at default.",
+      "source": "src/shared/report/healthScore.js#qualityScore"
+    },
+    {
+      "id": "quality.source-files",
+      "area": "quality score",
+      "statement": "Per-file rates divide by source files: code files that are not tests, generated or vendored.",
+      "why": "Test, generated and vendored files are not the code under review.",
+      "effect": "Dead code, anti-patterns, TODOs and tests are all measured per source file.",
+      "source": "src/worker/transform/testMapping.js#isSourceFile"
+    },
+    {
+      "id": "quality.duplication",
+      "area": "quality score",
+      "statement": "Duplication counts the lines of verified duplicate instances (at least 50 shared tokens), once per path however many groups cover them, over the physical lines of every eligible file. Tests are included on both sides.",
+      "why": "Only verified copies are counted, so near-misses from candidate detection never lower the score (DUPACC-006).",
+      "effect": "Files in unsupported languages, unparsed, generated, vendored or excluded files are not eligible. Left out before a reanalysis with the current detector.",
+      "source": "src/shared/duplication/eligibility.js#eligibleScope"
+    },
+    {
+      "id": "quality.dead_code",
+      "area": "quality score",
+      "statement": "Dead code counts confident findings only: unreferenced exports, unimported files and unused privates. Possible dynamic use and code used only by tests are listed but not counted.",
+      "why": "Dead-code detection rests on resolved imports plus text heuristics, so uncertain findings must not lower the score (epic 39).",
+      "effect": "Tests, fixtures, entry points, config files, package entries, generated files and .d.ts files are not analysed.",
+      "source": "src/worker/transform/deadCode.js#DEAD_CODE_REASONS"
+    },
+    {
+      "id": "quality.antipatterns",
+      "area": "quality score",
+      "statement": "Anti-patterns count only findings at `default` maturity with high confidence that are not suppressed (inline, repo or noise budget) and not dismissed. Each distinct (file, rule) pair counts once, at its highest severity.",
+      "why": "Only rules that passed the precision gates may change a score (epic 41 FR-212); per-file-rule counting keeps one common rule from saturating the part.",
+      "effect": "audit and warning findings, medium-confidence findings and dismissed findings never change the score. The part is left out when no rule × language for the repo's languages is at default.",
+      "source": "src/main/queries/antipatternDismissals.js#notDismissed"
+    },
+    {
+      "id": "quality.docs_todo",
+      "area": "quality score",
+      "statement": "TODOs counts TODO, FIXME, HACK and XXX comments per source file. Exports without a doc comment do not count.",
+      "why": "Open TODO markers are acknowledged, unfinished work (DUPACC-008 dropped missing doc comments from the part).",
+      "effect": "Generated and vendored files are not scanned; tags are found in comments only.",
+      "source": "src/worker/parse/todos.js#TODO_TAGS"
+    },
+    {
+      "id": "quality.tests",
+      "area": "quality score",
+      "statement": "Tests is the share of source files a test maps to: by name (foo.test.js for foo.js, foo_spec.rb, test_foo.py and similar), by import, or by an inline Rust #[cfg(test)] module.",
+      "why": "A file count, not line coverage: nothing is run, so mapping by name and import is the evidence available.",
+      "effect": "A test that neither names nor imports its subject does not count; a high ratio does not prove every file is tested.",
+      "source": "src/worker/transform/testMapping.js#mapTestsToSources"
+    },
+    {
+      "id": "quality.smells-not-scored",
+      "area": "quality score",
+      "statement": "Smells are listed on the Type Safety tab but are not scored; the quality score counts anti-patterns instead.",
+      "why": "Epic 41 §3.6: smells are text heuristics that can't tell a deliberate idiom from a defect.",
+      "effect": "Smell counts stay in the quality detail (smell_counting 'not_scored') for display only.",
+      "source": "src/shared/report/healthScore.js#SMELL_COUNTING_RULE"
+    }
+  ]
+}
