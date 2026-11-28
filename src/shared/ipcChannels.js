@@ -771,6 +771,12 @@
 //                     'schema' | 'extractor', from, to } | null, error }. Without withStats the statistics are
 //                     null (statsLoaded false), so the list never waits on a large file.
 //   DATABASES_STATS (repoId) → { ok: true, database } (one row with its statistics) | { ok: false, message }
+//
+// Epic 44 command-line open (NPX-002; src/main/shell/launchOpen.js). A repository path on the command line
+// (first launch, or a second launch handed over by the single-instance lock) waits in main until a window asks:
+//   APP_LAUNCH_OPEN   → opens the waiting path through openRepo (exactly as Open Folder) and returns its
+//                     OpenResult, or null when no path is waiting
+//   APP_LAUNCH_OPEN_EVENT main → every window (no payload): a path is waiting; the renderer calls APP_LAUNCH_OPEN
 export const IPC = Object.freeze({
   EGRESS_STATS: 'egress:stats',
   EGRESS_DESTINATIONS: 'egress:destinations',
@@ -787,6 +793,8 @@ export const IPC = Object.freeze({
   EGRESS_AUDIT_LATEST: 'egress:audit:latest',
   EGRESS_AUDIT_EVENT: 'egress:audit:event',
   APP_INFO: 'app:info',
+  APP_LAUNCH_OPEN: 'app:launch-open',
+  APP_LAUNCH_OPEN_EVENT: 'app:launch-open-event',
   WINDOW_MINIMIZE: 'window:minimize',
   WINDOW_TOGGLE_MAXIMIZE: 'window:toggle-maximize',
   WINDOW_CLOSE: 'window:close',

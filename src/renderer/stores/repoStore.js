@@ -8,14 +8,14 @@
 // recent's change status (epic 14 FR-090) and the incremental re-analysis
 // behind ⌘R and the sidebar refresh.
 import { defineStore } from 'pinia';
-import { ref, computed, nextTick } from 'vue';
+import { ref, computed, nextTick, watch } from 'vue';
 import { WORKER_MSG } from '../../shared/ipcChannels.js';
 import { useInsightStore } from './insightStore.js';
 import { useQualityStore } from './qualityStore.js';
 import {
   checkGit, listRecents, removeRecent, openRepoDialog, openRepoPath, openDroppedFolder,
   refreshRepo, reanalyseRepo, getRepoInfo, getRunStatus, onRunEvent, getHealthScore, getChangeSummary,
-  onHeadChanged, getRepoPreferences, saveRepoPreferences,
+  onHeadChanged, getRepoPreferences, saveRepoPreferences, takeLaunchOpen, onLaunchOpen,
 } from '../data/insightData.js';
 import { emptyRun, runFromStatus, applyRunEvent, overallProgress, canExplore, readyItems, withStatusTimes } from '../lib/indexingModel.js';
 import { historyIssue } from '../lib/historyModel.js';
@@ -129,19 +129,26 @@ export const useRepoStore = defineStore('repo', () => {
   }
 
   let unsubscribeHead = null;
+  let unsubscribeLaunch = null;
 
-  /** Subscribe to worker and HEAD-change events (once, from the app shell). */
+  /** Subscribe to worker, HEAD-change and launch-open events (once, from the app shell). */
   function start() {
     if (unsubscribe) return;
     unsubscribe = onRunEvent(handleEvent);
     unsubscribeHead = onHeadChanged(handleHeadChanged);
+    // NPX-002: a repository path from the command line, now (first launch)
+    // or later (a second launch handed over by the single-instance lock).
+    unsubscribeLaunch = onLaunchOpen(openLaunchPath);
+    openLaunchPath();
   }
 
   function stop() {
     if (unsubscribe) unsubscribe();
     if (unsubscribeHead) unsubscribeHead();
+    if (unsubscribeLaunch) unsubscribeLaunch();
     unsubscribe = null;
     unsubscribeHead = null;
+    unsubscribeLaunch = null;
   }
 
   async function loadInfo() {
@@ -314,6 +321,32 @@ export const useRepoStore = defineStore('repo', () => {
   const openPath = (folderPath) => guardedOpen(() => openRepoPath(folderPath));
   /** FR-001: a folder dropped on the Welcome drop zone. */
   const openDropped = (file) => guardedOpen(() => openDroppedFolder(file));
+
+  /**
+   * NPX-002 (epic 44 §3.2): main opens the command-line path waiting there
+   * through openRepo, as Open Folder does, and this applies its OpenResult
+   * (a not-a-repository refusal shows on Welcome like any failed open). No
+   * path waiting → nothing changes. While another open or run request is in
+   * flight the path stays in main and is taken when that one ends.
+   */
+  let launchWaiting = false;
+  async function openLaunchPath() {
+    if (!canOpen.value) {
+      launchWaiting = true;
+      return null;
+    }
+    launchWaiting = false;
+    busy.value = true;
+    try {
+      const result = await takeLaunchOpen();
+      return result ? await setOpened(result) : null;
+    } finally {
+      busy.value = false;
+    }
+  }
+  watch(canOpen, (open) => {
+    if (open && launchWaiting && unsubscribeLaunch) openLaunchPath();
+  });
 
   /** Starts a run with `call` and shows its progress on Indexing (which lands on Overview when it ends). */
   async function startRun(call) {

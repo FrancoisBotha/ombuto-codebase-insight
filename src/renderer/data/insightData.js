@@ -1080,6 +1080,24 @@ export async function reanalyseRepo() {
   }
 }
 
+/**
+ * NPX-002: main opens a repository path from the command line (first launch or
+ * a second launch) through openRepo and returns the OpenResult; null when no
+ * path is waiting, without a bridge or on an IPC error.
+ */
+export async function takeLaunchOpen() {
+  const fn = bridge()?.repo?.takeLaunchOpen;
+  if (typeof fn !== 'function') return null;
+  try {
+    return (await fn()) ?? null;
+  } catch (err) {
+    return { ok: false, reason: 'error', message: `Could not open the repository: ${err?.message ?? err}` };
+  }
+}
+
+/** NPX-002: main has a command-line path waiting; returns an unsubscribe function. */
+export const onLaunchOpen = (callback) => bridge()?.repo?.onLaunchOpen?.(callback) ?? (() => {});
+
 /** FR-091: HEAD moved while the app was in the background; returns an unsubscribe function. */
 export const onHeadChanged = (callback) => bridge()?.repo?.onHeadChanged?.(callback) ?? (() => {});
 

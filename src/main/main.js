@@ -111,6 +111,7 @@ import { detectClis } from './ai/providers/cli/cliDetect.js';
 import { createHelpHandlers } from './help/helpIpc.js';
 import { attachNavCommands } from './navCommands.js';
 import { createOpenExternalHandler } from './shell/openExternalIpc.js';
+import { parseLaunchPath, secondInstancePath, createLaunchOpenQueue, revealWindow } from './shell/launchOpen.js';
 import { registerCodemapFrameScheme, installCodemapFrame, denyWindowOpen } from './shell/codemapFrame.js';
 import { getCodeMapById } from './ai/codemap/codemapStore.js';
 import { openPromptOverridesStore } from './ai/prompts/promptOverridesStore.js';
@@ -322,6 +323,17 @@ async function openRepo(folderPath) {
   if (result.ok && session.repoId !== result.repo.repoId) closeSessionDb();
   return result;
 }
+
+// A repository path from the command line (NPX-002, epic 44 §3.2): this
+// launch's own, or a second launch's handed over by the single-instance lock.
+// It waits here until the renderer asks, then opens through openRepo exactly
+// as Open Folder does (recents, analysis or the cached result, the same
+// not-a-repository refusal).
+const launchOpens = createLaunchOpenQueue({ notify: () => broadcast(IPC.APP_LAUNCH_OPEN_EVENT) });
+ipcMain.handle(IPC.APP_LAUNCH_OPEN, () => {
+  const folderPath = launchOpens.take();
+  return folderPath ? openRepo(folderPath) : null;
+});
 
 ipcMain.handle(IPC.RECENTS_LIST, () => recents.list());
 
@@ -1513,7 +1525,28 @@ if (process.platform === 'win32') app.setAppUserModelId('com.ombuto.codebase-ins
 // registered before the app is ready (src/main/shell/codemapFrame.js).
 registerCodemapFrameScheme(protocol);
 
+// NPX-002: `ombuto-codebase-insight [path]`, `npm start -- <path>` or a
+// packaged app with a path. One instance only: a second launch passes its
+// resolved path to this one through the lock's additional data and quits.
+const launchPath = parseLaunchPath(process.argv, { cwd: process.cwd(), defaultApp: process.defaultApp === true });
+const hasInstanceLock = app.requestSingleInstanceLock({ repoPath: launchPath });
+/** True once the window exists; a second launch before then only queues its path. */
+let windowReady = false;
+if (!hasInstanceLock) app.quit();
+else {
+  if (launchPath) launchOpens.request(launchPath);
+  app.on('second-instance', (_event, argv, workingDirectory, additionalData) => {
+    const folderPath = secondInstancePath({ argv, workingDirectory, additionalData, defaultApp: process.defaultApp === true });
+    if (windowReady) {
+      const win = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed()) ?? createWindow();
+      revealWindow(win);
+    }
+    launchOpens.request(folderPath);
+  });
+}
+
 app.whenReady().then(async () => {
+  if (!hasInstanceLock) return;
   // The Map frame document of a stored map in the open repo, and the
   // session-level block: every request from a sub-frame is cancelled except
   // that document load.
@@ -1691,6 +1724,7 @@ app.whenReady().then(async () => {
   await createAiServices(userDataPath);
 
   createWindow();
+  windowReady = true;
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });

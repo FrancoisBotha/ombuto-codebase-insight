@@ -23,6 +23,8 @@ const IPC = {
   EGRESS_AUDIT_LATEST: 'egress:audit:latest',
   EGRESS_AUDIT_EVENT: 'egress:audit:event',
   APP_INFO: 'app:info',
+  APP_LAUNCH_OPEN: 'app:launch-open',
+  APP_LAUNCH_OPEN_EVENT: 'app:launch-open-event',
   WINDOW_MINIMIZE: 'window:minimize',
   WINDOW_TOGGLE_MAXIMIZE: 'window:toggle-maximize',
   WINDOW_CLOSE: 'window:close',
@@ -377,6 +379,8 @@ const IPC = {
  *   reanalyse: () => Promise<(OpenResult & { incremental?: boolean }) | { ok: false, reason: 'busy', message: string }>,
  *   changeSummary: (repoId?: string) => Promise<ChangeSummary|null>,
  *   onHeadChanged: (cb: (event: HeadChangedEvent) => void) => () => void,
+ *   takeLaunchOpen: () => Promise<OpenResult|null>,
+ *   onLaunchOpen: (cb: () => void) => () => void,
  *   info: () => Promise<(RepoSummary & { analysedAt: number|null, fileCount: number, lastRun: RunSummary|null }) | null>,
  *   score: (repoId?: string) => Promise<HealthScore|null>,
  * }} repo
@@ -711,6 +715,10 @@ const api = {
     changeSummary: (repoId) => (repoId === undefined ? ipcRenderer.invoke(IPC.CHANGE_SUMMARY) : ipcRenderer.invoke(IPC.CHANGE_SUMMARY, repoId)),
     // HEAD moved while the app was in the background (epic 14 FR-091).
     onHeadChanged: (callback) => subscribe(IPC.HEAD_CHANGED_EVENT, callback),
+    // A repository path from the command line (NPX-002): main opens it through openRepo and
+    // returns the OpenResult (null when none is waiting); onLaunchOpen fires when one is waiting.
+    takeLaunchOpen: () => ipcRenderer.invoke(IPC.APP_LAUNCH_OPEN),
+    onLaunchOpen: (callback) => subscribe(IPC.APP_LAUNCH_OPEN_EVENT, callback),
     info: () => ipcRenderer.invoke(IPC.REPO_INFO),
     score: (repoId) => (repoId === undefined ? ipcRenderer.invoke(IPC.HEALTH_SCORE) : ipcRenderer.invoke(IPC.HEALTH_SCORE, repoId)),
   },
