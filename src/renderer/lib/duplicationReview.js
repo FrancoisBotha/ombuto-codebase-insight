@@ -25,6 +25,7 @@
 //     filter summary reports matching / total groups, what was hidden, and
 //     that the stat strip is unfiltered.
 import { DUPLICATION_DEFINITIONS, DEFAULT_MIN_SIMILARITY, MIN_MATCHED_TOKENS } from '../../shared/duplication/contract.js';
+import { duplicationIncompleteText, duplicationUnavailableText } from '../../shared/report/duplicationText.js';
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const num = (v) => (isNum(v) ? v.toLocaleString('en-US') : '—');
@@ -55,16 +56,9 @@ export const matchKindLabel = (kind) => MATCH_KIND_LABELS[kindKey(kind)];
 /** The badge tone of a match kind. */
 export const matchKindTone = (kind) => MATCH_KIND_TONES[kindKey(kind)];
 
-/** What a stored incomplete-analysis reason means. */
-const REASONS = Object.freeze({
-  candidate_budget: 'The candidate budget was reached: some candidate regions were not verified, so groups may be missing.',
-  grouping_budget: 'The grouping budget was reached: some verified pairs were not grouped, so groups may be missing.',
-  unavailable_evidence: 'Stored token evidence was missing for some candidates, so they could not be verified.',
-  reanalysis_required: 'These results were not produced by the current duplication detector (or none are stored). Run the analysis again to see verified groups.',
-});
-
-const reasonText = (reason) =>
-  REASONS[reason] ?? (reason ? `The analysis stopped early (${reason}); some groups may be missing.` : 'The analysis did not finish; some groups may be missing.');
+// DUPHL-005 (epic 49 FR-242): an incomplete or unavailable analysis is
+// explained with the shared report wording (duplicationText.js), never a raw
+// reason code, so the screen says what the reports say.
 
 /** `kind` of a group as the list shows it: the query's kind, unavailable without stored source. */
 const groupKind = (c) => kindKey(c?.kind);
@@ -147,7 +141,7 @@ export function duplicationSummary(dup) {
   if (!dup) return null;
   if (dup.available !== true) {
     const reason = dup.reason ?? 'reanalysis_required';
-    return { available: false, counts: '', cap: null, kinds: '', analysis: '', incomplete: { reason, text: reasonText(reason) } };
+    return { available: false, counts: '', cap: null, kinds: '', analysis: '', incomplete: { reason, text: duplicationUnavailableText(dup) } };
   }
   const listed = dup.clusters ?? [];
   const by = { exact: 0, structural: 0, changed_literal: 0, unavailable: 0 };
@@ -163,7 +157,7 @@ export function duplicationSummary(dup) {
       : null,
     kinds: `${num(by.exact)} exact · ${num(by.structural)} structural · ${num(by.changed_literal)} changed literals · ${num(by.unavailable)} evidence unavailable`,
     analysis: `Analysis ${incomplete ? 'incomplete' : 'complete'} · ${plural(dup.candidates, 'candidate')} · ${num(dup.verified)} verified · ${num(dup.skipped)} skipped`,
-    incomplete: incomplete ? { reason: dup.reason ?? null, text: reasonText(dup.reason) } : null,
+    incomplete: incomplete ? { reason: dup.reason ?? null, text: duplicationIncompleteText(dup) } : null,
   };
 }
 
@@ -328,7 +322,7 @@ const listed = (list, format) => {
 export function comparisonView(evidence, { maxLines = MAX_COMPARE_LINES } = {}) {
   if (!evidence) return { state: 'error', message: 'Couldn’t load this pair.' };
   if (evidence.available !== true) {
-    return { state: 'reanalysis', message: reasonText(evidence.reason ?? 'reanalysis_required') };
+    return { state: 'reanalysis', message: duplicationUnavailableText(evidence) };
   }
   if (!evidence.found) return { state: 'missing', message: 'This pair is not in the stored analysis of this revision.' };
   const kind = kindKey(evidence.kind);

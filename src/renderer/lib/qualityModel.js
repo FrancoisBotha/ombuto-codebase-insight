@@ -8,6 +8,7 @@
 import { formatRepoAge } from './overviewModel.js';
 import { duplicationRows } from './duplicationReview.js';
 import { SMELL_SECTION_NOTE, INLINE_TESTS_TAG } from '../../shared/help/qualityRules.js';
+import { duplicationIncompleteText, duplicationShareText, isDuplicationLowerBound } from '../../shared/report/duplicationText.js';
 
 export { SMELL_SECTION_NOTE, INLINE_TESTS_TAG };
 
@@ -76,13 +77,15 @@ export function qualityStatCells(stats) {
   const dt = s.docsTodos;
   const t = s.tests;
   return [
-    // DUPACC-007: no percentage before a current analysis; an incomplete one says so.
+    // DUPACC-007: no percentage before a current analysis. DUPHL-005: an
+    // incomplete one reads "at least N%", its tooltip note the shared why.
     d?.available === false
       ? { k: 'Duplicated lines', v: DASH, sub: 'reanalysis required' }
       : {
           k: 'Duplicated lines',
-          v: d && isNum(d.share) ? `${(d.share * 100).toFixed(1)}%` : DASH,
-          sub: d ? `${plural(d.duplicatedLines, 'line')} · ${plural(d.clusters, 'clone group')}${d.incomplete === true ? ' · incomplete' : ''}` : '',
+          v: d && isNum(d.share) ? duplicationShareText(d, `${(d.share * 100).toFixed(1)}%`) : DASH,
+          sub: d ? `${plural(d.duplicatedLines, 'line')} · ${plural(d.clusters, 'clone group')}` : '',
+          ...(isDuplicationLowerBound(d) ? { note: duplicationIncompleteText(d) } : {}),
         },
     {
       k: 'Dead code',

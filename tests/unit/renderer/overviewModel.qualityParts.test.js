@@ -4,6 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import { subscoreRows } from '../../../src/renderer/lib/overviewModel.js';
 import { qualityStatCells } from '../../../src/renderer/lib/qualityModel.js';
+import { REASON_TEXT, duplicationIncompleteText } from '../../../src/shared/report/duplicationText.js';
 
 const QUALITY_DETAIL = {
   parts: { duplication: 90, dead_code: 80, antipatterns: 75, docs_todo: 100, tests: 50 },
@@ -22,6 +23,22 @@ describe('Overview quality breakdown (XLAP-027)', () => {
     const detail = { parts: { ...QUALITY_DETAIL.parts, antipatterns: null }, part_weights: {} };
     const [q] = subscoreRows([{ key: 'quality', label: 'Quality', status: 'analysed', score: 70, tone: 'yellow', detail }]);
     expect(q.partsText).toContain('Anti-patterns not analysed');
+  });
+
+  it('the quality tooltip note says "at least N%" and why for an incomplete duplication analysis (DUPHL-005)', () => {
+    const duplication = { status: 'incomplete', algorithm_version: 'duplication-v2', reason: 'grouping_budget', duplicated_lines: 150, eligible_lines: 1000, share: 0.15, includes_tests: true, lower_bound: true };
+    const [q] = subscoreRows([{ key: 'quality', label: 'Quality', status: 'analysed', score: 70, tone: 'yellow', detail: { ...QUALITY_DETAIL, duplication } }]);
+    expect(q.note).toBe(`Duplicated lines: at least 15.0%. ${duplicationIncompleteText(duplication)}`);
+    expect(q.note).toContain(REASON_TEXT.grouping_budget);
+    expect(q.note).not.toContain('grouping_budget');
+  });
+
+  it('a complete duplication analysis adds no quality tooltip note (DUPHL-005)', () => {
+    const duplication = { status: 'complete', reason: null, duplicated_lines: 150, eligible_lines: 1000, share: 0.15, includes_tests: true };
+    const [q] = subscoreRows([{ key: 'quality', label: 'Quality', status: 'analysed', score: 70, tone: 'yellow', detail: { ...QUALITY_DETAIL, duplication } }]);
+    expect(q.note).toBe('');
+    const [plain] = subscoreRows([{ key: 'quality', label: 'Quality', status: 'analysed', score: 70, tone: 'yellow', detail: QUALITY_DETAIL }]);
+    expect(plain.note).toBe('');
   });
 
   it('other sub-scores have no parts', () => {

@@ -13,6 +13,7 @@ import { nextTick } from 'vue';
 import QualityView from '../../../src/renderer/views/QualityView.vue';
 import { useInsightStore } from '../../../src/renderer/stores/insightStore.js';
 import { DUPLICATION_DEFINITIONS } from '../../../src/shared/duplication/contract.js';
+import { duplicationIncompleteText } from '../../../src/shared/report/duplicationText.js';
 
 const SHA = 'd'.repeat(40);
 const STATS = {
@@ -143,8 +144,34 @@ describe('QualityView duplication list (DUPACC-007)', () => {
     await flushPromises();
     const n = wrapper.find('[data-test="q-dup-incomplete"]');
     expect(n.exists()).toBe(true);
-    expect(n.text()).toMatch(/candidate budget/i);
+    // DUPHL-005: the shared lower-bound sentence with "X of Y candidate matches checked", never the code.
+    expect(n.text()).toBe(duplicationIncompleteText({ reason: 'candidate_budget', candidates: 14, skipped: 3 }));
+    expect(n.text()).toContain('lower bound');
+    expect(n.text()).toContain('14 of 17 candidate matches checked.');
+    expect(n.text()).not.toContain('candidate_budget');
     expect(wrapper.find('[data-test="q-dup-summary"]').text()).toContain('Analysis incomplete · 14 candidates · 11 verified · 3 skipped');
+    wrapper.unmount();
+  });
+
+  it('the duplication tile says "at least N%" for an incomplete analysis, never "· incomplete" (DUPHL-005)', async () => {
+    const q = bridge({ dup: dupDto({ status: 'incomplete', incomplete: true, reason: 'candidate_budget', skipped: 3 }) });
+    q.stats.mockResolvedValue({ ...STATS, duplication: { ...STATS.duplication, incomplete: true, status: 'incomplete', reason: 'candidate_budget', candidates: 14, skipped: 3 } });
+    const { wrapper } = mountView();
+    await flushPromises();
+    const tile = wrapper.findAll('[data-test="q-stat"]').find((c) => c.text().includes('Duplicated lines'));
+    expect(tile.text()).toContain('at least 4.0%');
+    expect(tile.text()).not.toContain('incomplete');
+    wrapper.unmount();
+  });
+
+  it('a complete analysis tile is unchanged (DUPHL-005)', async () => {
+    bridge();
+    const { wrapper } = mountView();
+    await flushPromises();
+    const tile = wrapper.findAll('[data-test="q-stat"]').find((c) => c.text().includes('Duplicated lines'));
+    expect(tile.text()).toContain('4.0%');
+    expect(tile.text()).not.toContain('at least');
+    expect(tile.text()).toContain('40 lines · 1 clone group');
     wrapper.unmount();
   });
 

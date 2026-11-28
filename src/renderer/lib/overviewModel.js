@@ -6,6 +6,7 @@ import { languageColor, languageLabel } from './codeLanguage.js';
 import { HISTORY_UNAVAILABLE } from './historyModel.js';
 import { parseSecurityRef } from '../../shared/report/securityRef.js';
 import { qualityPartRows, partRowsText } from '../../shared/report/qualityParts.js';
+import { duplicationIncompleteText, duplicationShareText, isDuplicationLowerBound } from '../../shared/report/duplicationText.js';
 
 /** Label for signals the analysis does not produce yet (FR-030). */
 export const NOT_ANALYSED = 'Not analysed';
@@ -165,6 +166,21 @@ function registryNote(detail) {
   return `${num(n)} ${n === 1 ? 'package' : 'packages'} not checked against the registry${direct > 0 ? ` (${num(direct)} direct)` : ''}: their outdated, licence and deprecation credit is not counted`;
 }
 
+const QUALITY_KEY = 'quality';
+
+/**
+ * DUPHL-005 (epic 49 FR-242): the quality sub-score tooltip's note when its
+ * duplication part came from an incomplete analysis (detail.duplication
+ * lower_bound, DUPHL-004): "Duplicated lines: at least N%." and the shared
+ * reason sentence (duplicationText.js); '' for a complete analysis.
+ */
+function duplicationNote(detail) {
+  const d = detail?.duplication;
+  if (!d || !(d.lower_bound === true || isDuplicationLowerBound(d))) return '';
+  const share = isNum(d.share) ? `Duplicated lines: ${duplicationShareText({ ...d, incomplete: true }, `${(d.share * 100).toFixed(1)}%`)}. ` : '';
+  return `${share}${duplicationIncompleteText(d)}`;
+}
+
 /**
  * Sub-score bars: { key, label, metric, value, analysed, v, w, fg, link, note }
  * (`metric` the glossary id subscore_<key>, HELP-004); not-analysed rows
@@ -196,7 +212,7 @@ export function subscoreRows(subscores, { ownershipOff = false } = {}) {
     const parts = analysed && s.key === 'quality' ? qualityPartRows(s.detail) : [];
     return {
       // DEPCK-005: the tooltip note (MetricTip `note`), '' when there is none.
-      note: s.key === DEPENDENCIES_KEY ? registryNote(s.detail) : '',
+      note: s.key === DEPENDENCIES_KEY ? registryNote(s.detail) : s.key === QUALITY_KEY ? duplicationNote(s.detail) : '',
       key: s.key,
       label: s.label ?? s.key,
       metric: `subscore_${s.key}`,
