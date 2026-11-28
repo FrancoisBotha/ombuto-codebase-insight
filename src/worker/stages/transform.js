@@ -50,9 +50,11 @@
 //      Rust source files, metric_file.inline_test_modules plus the first
 //      module's start / end lines (TSAFE-007);
 //   6. builds the module graph from those edges (src/worker/transform/modules.js):
-//      metric_module per folder-level module (folder at MODULE_DEPTH) with
-//      file_count, loc, fan_in, fan_out, instability, bus_factor (from the
-//      files' blame ownership, MODULE_BUS_FACTOR_UNKNOWN without it) and
+//      metric_module per folder-level module (folder at MODULE_DEPTH) that
+//      holds a fileRole 'source' or 'test' file (STRAC-003, FR-236) with
+//      file_count and loc of those code files, fan_in, fan_out, instability,
+//      bus_factor (from the code files' blame ownership,
+//      MODULE_BUS_FACTOR_UNKNOWN without it) and
 //      cycle_id; metric_module_edge between distinct modules with in_cycle
 //      and test_only (every import behind it has a fileRole 'test' file at
 //      one end); metric_cycle per strongly connected component of more than
@@ -507,7 +509,7 @@ export function transformCommit(ctx) {
   };
   progress({ done: 0, total, unit: 'files', message: `Computing file metrics for ${total} files` });
   const progressStep = Math.max(1, Math.floor(total / 100));
-  const moduleFiles = []; // { path, loc, owners } for the module graph (step 6)
+  const moduleFiles = []; // { path, loc, owners, role } for the module graph (step 6)
   let done = 0;
   for (const file of files) {
     const agg = perBlob.get(file.blob_sha) ?? { count: 0, sum: 0, max: 0 };

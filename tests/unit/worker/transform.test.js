@@ -167,14 +167,17 @@ describe('transform stage', () => {
     expect(db.prepare('SELECT count(*) AS n FROM metric_function').get().n).toBe(4);
     expect(db.prepare('SELECT count(*) AS n FROM metric_file').get().n).toBe(5);
     expect(second.stages[0].rowsWritten).toBe(first.stages[0].rowsWritten);
-    // 4 functions + 5 files + 5 modules ('.', dist, lib, src, tests); no import edges, so no module edges or cycles.
+    // 4 functions + 5 files + 3 modules (lib, src, tests; README.md is docs and
+    // dist/bundle.min.js generated, so '.' and dist are no modules, STRAC-003);
+    // no import edges, so no module edges or cycles.
     // Dead code (CQUAL-003): src/app.js and lib/util.py are unimported, and their
     // private functions a, b and c are named only once in their files.
     // Entry points (FLOW-002): tests/app.test.js is one test entry point, plus
     // the public API cap row. Flow reach (FLOW-003): the test entry point
     // reaches its own file (one metric_flow_entry_file row and one
-    // metric_flow_file row), plus the metric_flow_input row.
-    expect(first.stages[0].rowsWritten).toBe(4 + 5 + 5 + 5 + 1 + 1 + 3);
+    // metric_flow_file row), plus the metric_flow_input row. Duplication
+    // (DUPACC-004): one metric_duplication_analysis row even with no groups.
+    expect(first.stages[0].rowsWritten).toBe(4 + 5 + 3 + 5 + 1 + 1 + 3 + 1);
   });
 
   it('picks up changed inputs on a re-run (a function re-extracted with a different complexity)', () => {
@@ -188,7 +191,7 @@ describe('transform stage', () => {
   it('runTransform reports progress in files and returns the row count', () => {
     const progress = [];
     const rows = db.transaction(() => runTransform({ db, commitSha: COMMIT_A, progress: (p) => progress.push(p) }))();
-    expect(rows).toBe(4 + 5 + 5 + 5 + 1 + 1 + 3); // functions + files + modules + dead code + test entry point + cap row + flow reach (see above)
+    expect(rows).toBe(4 + 5 + 3 + 5 + 1 + 1 + 3 + 1); // functions + files + modules + dead code + test entry point + cap row + flow reach + duplication analysis (see above)
     expect(progress.at(-1)).toMatchObject({ done: 5, total: 5, unit: 'files' });
   });
 });

@@ -243,7 +243,8 @@ export function ownershipBusFactorScore(files) {
 
 /**
  * Structure sub-score: the share of the code outside import cycles, weighted
- * by lines of code (a module with 0 loc still counts as 1 line).
+ * by lines of code (a module with 0 loc still counts as 1 line). Module loc is
+ * code loc: source and test files only (metric_module, epic 48 FR-236).
  *
  * @param {Array<{loc: number, cycleId: number|null}>} modules  the commit's metric_module rows
  * @param {{hiddenCouplingPairs?: number}} [extra]  counts carried into `detail` only

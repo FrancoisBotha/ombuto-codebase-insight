@@ -3,7 +3,9 @@
 // instability / bus factor per module, and import cycles as strongly
 // connected components. Edges that exist only because of test files are
 // marked test-only and left out of cycles and fan-in / fan-out (epic 48
-// FR-235). Feeds metric_module, metric_module_edge and metric_cycle. Pure: no I/O.
+// FR-235). Only folders with source or test files are modules, and module
+// size counts those files (FR-236). Feeds metric_module, metric_module_edge
+// and metric_cycle. Pure: no I/O.
 import { busFactor } from './ownership.js';
 
 /**
@@ -113,12 +115,25 @@ export function stronglyConnectedComponents(nodes, adjacency) {
 const byString = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
+ * File roles (fileRole) that make a folder a module and count towards its
+ * file_count, loc and bus factor (epic 48 FR-236).
+ */
+export const MODULE_CODE_ROLES = Object.freeze(['source', 'test']);
+
+/** A file without a role counts as code (callers that do not classify files). */
+const isCodeRole = (role) => role === undefined || role === null || MODULE_CODE_ROLES.includes(role);
+
+/**
  * Builds the module graph of one commit.
  *
- * Modules are the moduleOf() folders of `files` (the analysed files at HEAD),
- * so every file is in exactly one module. File edges become module edges
- * summing import_count; edges inside one module, and edges to paths not in
- * `files`, are dropped. fan_in / fan_out count distinct other modules.
+ * Modules are the moduleOf() folders of `files` (the analysed files at HEAD)
+ * that hold at least one code file: role 'source' or 'test'
+ * (MODULE_CODE_ROLES; a file without a role counts as code). A module's
+ * fileCount, loc and bus factor count its code files only, so a lockfile,
+ * manifest, docs, config, data, snapshot or generated file adds nothing
+ * (epic 48 FR-236). File edges become module edges summing import_count;
+ * edges inside one module, and edges to paths not in `files` or in a folder
+ * without a module, are dropped. fan_in / fan_out count distinct other modules.
  * Instability is fan_out / (fan_in + fan_out), NULL when both are 0. The
  * module bus factor is the bus factor of the module's blamed lines summed per
  * author across its files, MODULE_BUS_FACTOR_UNKNOWN when none are blamed.
@@ -142,18 +157,24 @@ const byString = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
  *            cycles: Array<{cycleId: number, moduleCount: number, edgeCount: number}>}}
  */
 export function computeModuleGraph({ files, edges, depth = MODULE_DEPTH }) {
-  const moduleOfPath = new Map();
   const testPaths = new Set();
   const agg = new Map(); // module -> { fileCount, loc, lines: Map<authorId, lines> }
   for (const f of files) {
-    const m = moduleOf(f.path, depth);
-    moduleOfPath.set(f.path, m);
     if (f.role === 'test') testPaths.add(f.path);
+    if (!isCodeRole(f.role)) continue;
+    const m = moduleOf(f.path, depth);
     let a = agg.get(m);
     if (!a) agg.set(m, (a = { fileCount: 0, loc: 0, lines: new Map() }));
     a.fileCount++;
     a.loc += f.loc ?? 0;
     for (const o of f.owners ?? []) a.lines.set(o.authorId, (a.lines.get(o.authorId) ?? 0) + o.linesOwned);
+  }
+  // Every file of a code module (a manifest or config file there too) maps to
+  // it; files of folders without code have no module, so their edges drop.
+  const moduleOfPath = new Map();
+  for (const f of files) {
+    const m = moduleOf(f.path, depth);
+    if (agg.has(m)) moduleOfPath.set(f.path, m);
   }
 
   const edgeCounts = new Map(); // from -> Map<to, { importCount, production }>

@@ -160,6 +160,8 @@ export function getModuleDetail(db, commitSha, modulePath) {
  * folder-level module, see moduleOf) and whether that module is in a cycle;
  * plus the file's own module and whether it is in a cycle (the header CYCLE
  * badge). Empty lists, modulePath null, when Transform wrote no module graph.
+ * A file of a folder without code (no metric_module row, epic 48 FR-236)
+ * still gets its moduleOf folder, not in a cycle.
  *
  * @param {import('better-sqlite3').Database} db
  * @param {string} commitSha

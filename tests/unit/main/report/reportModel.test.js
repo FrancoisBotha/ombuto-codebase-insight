@@ -259,16 +259,17 @@ describe('buildReportModel (SHARE-001)', () => {
       const a = (await build()).sections.architecture;
       expect(a.available).toBe(true);
       expect(a.diagram.type).toBe('module_graph');
-      expect(a.diagram.nodes.map((n) => n.id).sort()).toEqual(['module:config', 'module:src', 'module:src/api', 'module:tests']);
+      // config/app.env is not code, so config is no module (STRAC-003, FR-236).
+      expect(a.diagram.nodes.map((n) => n.id).sort()).toEqual(['module:src', 'module:src/api', 'module:tests']);
       expect(a.diagram.edges.length).toBe(2);
-      expect(a).toMatchObject({ shownModules: 4, totalModules: 4, limit: DEFAULT_ARCHITECTURE_MODULES, truncated: false, note: null });
+      expect(a).toMatchObject({ shownModules: 3, totalModules: 3, limit: DEFAULT_ARCHITECTURE_MODULES, truncated: false, note: null });
     });
 
     it('caps the graph to the largest modules and says so', async () => {
       const a = (await build({}, { architectureLimit: 2 })).sections.architecture;
       expect(a.diagram.nodes.map((n) => n.id)).toContain('module:src');
-      expect(a).toMatchObject({ shownModules: 2, totalModules: 4, truncated: true });
-      expect(a.note).toBe('Showing the 2 largest of 4 modules.');
+      expect(a).toMatchObject({ shownModules: 2, totalModules: 3, truncated: true });
+      expect(a.note).toBe('Showing the 2 largest of 3 modules.');
     });
   });
 
