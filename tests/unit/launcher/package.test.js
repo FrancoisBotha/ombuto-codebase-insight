@@ -46,6 +46,16 @@ describe('package.json is publishable (NPX-001)', () => {
     expect(lock.packages['node_modules/electron'].dev).toBeUndefined();
   });
 
+  it('does not install node-llama-cpp: it is a devDependency at the pinned version (NPX-005)', () => {
+    for (const field of ['dependencies', 'optionalDependencies', 'peerDependencies', 'bundleDependencies', 'bundledDependencies']) {
+      expect(pkg[field] ?? {}, field).not.toHaveProperty('node-llama-cpp');
+    }
+    expect(pkg.devDependencies['node-llama-cpp']).toBe('3.22.3');
+    expect(lock.packages[''].dependencies ?? {}).not.toHaveProperty('node-llama-cpp');
+    expect(lock.packages[''].devDependencies['node-llama-cpp']).toBe('3.22.3');
+    expect(lock.packages['node_modules/node-llama-cpp'].dev).toBe(true);
+  });
+
   it('supports Node >=20 for users', () => {
     expect(pkg.engines.node).toBe('>=20');
   });
@@ -100,5 +110,13 @@ describe('npm pack contents (NPX-001)', () => {
       f.startsWith('node_modules/') ||
       (f.startsWith('docs/') && f !== 'docs/Data Model/Schema.ddl'));
     expect(leaked).toEqual([]);
+  });
+
+  it('ships no node-llama-cpp: the packed package.json does not depend on it (NPX-005)', () => {
+    expect(files.filter((f) => f.includes('node-llama-cpp'))).toEqual([]);
+    const packed = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')); // npm pack ships package.json as is
+    expect(files).toContain('package.json');
+    expect(packed.dependencies ?? {}).not.toHaveProperty('node-llama-cpp');
+    expect(packed.optionalDependencies ?? {}).not.toHaveProperty('node-llama-cpp');
   });
 });

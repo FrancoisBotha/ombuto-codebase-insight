@@ -88,6 +88,9 @@ import { openProviderSettingsStore } from './settings/providerSettingsStore.js';
 import { openApiKeyStore } from './settings/apiKeyStore.js';
 import { openGuardSettingsStore } from './settings/guardSettingsStore.js';
 import { createInferenceClient } from './ai/inferenceClient.js';
+import { RUNTIME_DIR_ARG, RUNTIME_STATUS, resolveLlamaRuntime, runtimeDirFor } from '../inference/llamaRuntime.js';
+import { createLlamaRuntimeInstaller } from './ai/llamaRuntimeInstaller.js';
+import { createLlamaRuntimeHandlers } from './ai/llamaRuntimeIpc.js';
 import { createEmbeddedProvider } from './ai/providers/embeddedProvider.js';
 import { createOllamaProvider } from './ai/providers/ollamaProvider.js';
 import { getAnswer, listAnswers } from './ai/answerStore.js';
@@ -164,6 +167,8 @@ let guardedOpen = null;
 let inferenceClient = null;
 /** Models, providers and Ask handlers (epic 10 ASK-007). */
 let aiHandlers = null;
+/** The local AI runtime (node-llama-cpp) status and its on-demand install (epic 44 NPX-005). */
+let llamaRuntimeHandlers = null;
 /** Guard decisions (warn / "ask before each request") awaiting a window's answer (epic 11 GUARD-005). */
 let guardDecisions = null;
 /** Guard settings, the outbound request log and decision answers (epic 11 GUARD-005). */
@@ -1093,6 +1098,14 @@ ipcMain.handle(IPC.PROVIDER_SETTINGS_SET, (_e, patch) => aiHandlers.setProviderS
 ipcMain.handle(IPC.PROVIDER_TEST, (_e, candidate) => aiHandlers.testProvider(candidate));
 ipcMain.handle(IPC.PROVIDER_RUNTIME_STATUS, () => aiHandlers.runtimeStatus());
 
+// --- The local AI runtime on demand (epic 44 NPX-005) ---------------------------
+// Logic in src/main/ai/llamaRuntimeIpc.js. node-llama-cpp is not a dependency
+// of the published package; the user's npm installs it into <userData>/runtime
+// only from LOCAL_RUNTIME_INSTALL. npm's output goes to the requesting window.
+ipcMain.handle(IPC.LOCAL_RUNTIME_STATUS, () => llamaRuntimeHandlers.status());
+ipcMain.handle(IPC.LOCAL_RUNTIME_INSTALL, (e) => llamaRuntimeHandlers.install(e.sender));
+ipcMain.handle(IPC.LOCAL_RUNTIME_INSTALL_CANCEL, () => llamaRuntimeHandlers.cancel());
+
 ipcMain.handle(IPC.ASK_START, (e, request) => aiHandlers.startAsk(e.sender, request));
 ipcMain.handle(IPC.ASK_CANCEL, (e, requestId) => aiHandlers.cancelAsk(e.sender, requestId));
 ipcMain.handle(IPC.ASK_HISTORY, (_e, options) => aiHandlers.askHistory(options));
@@ -1258,9 +1271,15 @@ async function createAiServices(userDataPath) {
   const downloader = createModelDownloader({ modelsDir });
   const modelStore = await openModelStore({ modelsDir, downloader });
   const providerSettings = await openProviderSettingsStore();
+  // node-llama-cpp (NPX-005): the app's own node_modules in a source build, else
+  // <userData>/runtime once the user installs it. The host resolves it the same
+  // way from the folder passed on its command line.
+  const runtimeDir = runtimeDirFor(userDataPath);
+  const resolveRuntime = () => resolveLlamaRuntime({ runtimeDir });
+  const runtimeMissing = () => resolveRuntime().status === RUNTIME_STATUS.MISSING;
   inferenceClient = createInferenceClient({
     fork: () =>
-      utilityProcess.fork(path.join(__dirname, '../inference/host.js'), [], {
+      utilityProcess.fork(path.join(__dirname, '../inference/host.js'), [RUNTIME_DIR_ARG, runtimeDir], {
         serviceName: 'insight-inference',
       }),
     // embed(texts) uses the registry's embedding model once it is downloaded and verified (SEMRET-002).
@@ -1275,7 +1294,7 @@ async function createAiServices(userDataPath) {
   embedRequests = createEmbedRequestHandler({ embed: (texts) => inferenceClient.embed(texts) });
   embeddingModelForRun = () => {
     const model = modelStore.getEmbeddingModel();
-    if (!model || model.state !== MODEL_STATE.READY) return null;
+    if (!model || model.state !== MODEL_STATE.READY || runtimeMissing()) return null;
     return { id: model.id, dimensions: model.dimensions };
   };
   const embedded = createEmbeddedProvider({
@@ -1283,6 +1302,7 @@ async function createAiServices(userDataPath) {
     modelStore,
     modelsDir,
     getSettings: () => ({ cpuOnly: providerSettings.getCpuOnly() }),
+    resolveRuntime,
   });
   const ollama = createOllamaProvider({ getConfig: () => providerSettings.getOllamaConfig() });
   // The only path to a remote provider (epic 11 GUARD-004, NFR-019). A
@@ -1356,6 +1376,13 @@ async function createAiServices(userDataPath) {
       const detected = await cliHandlers?.detect();
       return detected?.ok === true && detected.clis.some((c) => c.id === id && c.installed === true);
     },
+    // The embedded provider and semantic search report 'runtime_missing' without node-llama-cpp (NPX-005).
+    resolveRuntime,
+  });
+  llamaRuntimeHandlers = createLlamaRuntimeHandlers({
+    resolve: resolveRuntime,
+    installer: createLlamaRuntimeInstaller({ runtimeDir }),
+    onChange: () => void aiHandlers.refreshReadiness().catch(() => {}),
   });
   // The slow readiness refresh; provider changes and downloads refresh it at once.
   aiHandlers.startReadinessMonitor();
@@ -1742,6 +1769,7 @@ app.on('before-quit', () => {
   reportNarrativeHandlers?.dispose();
   codemapHandlers?.dispose();
   egressAuditHandlers?.dispose();
+  llamaRuntimeHandlers?.cancel(); // a running npm install of the local AI runtime stops with the app
   inferenceClient?.dispose();
   closeSessionDb();
   workerManager?.dispose();

@@ -344,10 +344,18 @@
 //                     models?: string[], modelAvailable? } with the saved or the candidate settings
 //   PROVIDER_RUNTIME_STATUS → { activeProvider, badge, model, running, loaded, loadedModelId, generating,
 //                     backend ('vulkan'|'cuda'|'metal'|'cpu'|null), cpuOnly (the setting), cpuOnlyInUse,
-//                     contextSize, threads }                                                   (FR-099)
+//                     contextSize, threads, localRuntime: { status, version } }               (FR-099, NPX-005)
+//   LOCAL_RUNTIME_STATUS → { status ('bundled'|'installed'|'missing'), version, pinnedVersion, installing }:
+//                     where node-llama-cpp (the built-in model and on-device embeddings) is   (epic 44 NPX-005)
+//   LOCAL_RUNTIME_INSTALL → { ok: true, started } at once (started false: already running, this window
+//                     joins its stream); nothing is installed until this is called. Then on
+//                     LOCAL_RUNTIME_INSTALL_EVENT to the requesting window: { type: 'line', line } (npm's
+//                     output) and one of { type: 'done', runtime } | { type: 'cancelled' } |
+//                     { type: 'error', code ('npm_not_found'|'network_failure'|'install_failed'), message, tail? }
+//   LOCAL_RUNTIME_INSTALL_CANCEL → boolean (true when an install was running)
 //   ASK_START         ({ question, scope?: { path, mode?: 'restrict'|'boost' } }) → { ok: true, requestId } |
 //                     { ok: false, code ('no_repo'|'bad_request'|'busy'|'model_not_downloaded'|
-//                     'no_ollama_model'), message }; one Ask at a time                       (FR-063, FR-066)
+//                     'no_ollama_model'|'runtime_missing' (NPX-005)), message }; one Ask at a time (FR-063, FR-066)
 //   ASK_EVENT         main → requesting window: { requestId, type: 'node', node, step, attempt } |
 //                     { requestId, type: 'token', token, attempt } and finally one of
 //                     { requestId, type: 'done', result } | { requestId, type: 'cancelled' } |
@@ -907,6 +915,10 @@ export const IPC = Object.freeze({
   PROVIDER_SETTINGS_SET: 'providers:settings:set',
   PROVIDER_TEST: 'providers:test',
   PROVIDER_RUNTIME_STATUS: 'providers:runtime-status',
+  LOCAL_RUNTIME_STATUS: 'local-runtime:status',
+  LOCAL_RUNTIME_INSTALL: 'local-runtime:install',
+  LOCAL_RUNTIME_INSTALL_EVENT: 'local-runtime:install-event',
+  LOCAL_RUNTIME_INSTALL_CANCEL: 'local-runtime:install-cancel',
   ASK_START: 'ask:start',
   ASK_EVENT: 'ask:event',
   ASK_CANCEL: 'ask:cancel',

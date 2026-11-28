@@ -137,6 +137,10 @@ const IPC = {
   PROVIDER_SETTINGS_SET: 'providers:settings:set',
   PROVIDER_TEST: 'providers:test',
   PROVIDER_RUNTIME_STATUS: 'providers:runtime-status',
+  LOCAL_RUNTIME_STATUS: 'local-runtime:status',
+  LOCAL_RUNTIME_INSTALL: 'local-runtime:install',
+  LOCAL_RUNTIME_INSTALL_EVENT: 'local-runtime:install-event',
+  LOCAL_RUNTIME_INSTALL_CANCEL: 'local-runtime:install-cancel',
   ASK_START: 'ask:start',
   ASK_EVENT: 'ask:event',
   ASK_CANCEL: 'ask:cancel',
@@ -942,6 +946,15 @@ const api = {
     delete: (modelId) => ipcRenderer.invoke(IPC.MODEL_DELETE, modelId),
     select: (modelId) => ipcRenderer.invoke(IPC.MODEL_SELECT, modelId),
     onDownloadEvent: (callback) => subscribe(IPC.MODEL_DOWNLOAD_EVENT, callback),
+  },
+  // The local AI runtime, node-llama-cpp (epic 44 NPX-005): its status, and
+  // the on-demand install into <userData>/runtime with npm's output on
+  // onInstallEvent, in the window that asked.
+  localRuntime: {
+    status: () => ipcRenderer.invoke(IPC.LOCAL_RUNTIME_STATUS),
+    install: () => ipcRenderer.invoke(IPC.LOCAL_RUNTIME_INSTALL),
+    cancel: () => ipcRenderer.invoke(IPC.LOCAL_RUNTIME_INSTALL_CANCEL),
+    onInstallEvent: (callback) => subscribe(IPC.LOCAL_RUNTIME_INSTALL_EVENT, callback),
   },
   // AI providers (epic 10 FR-067, FR-098, FR-099).
   providers: {

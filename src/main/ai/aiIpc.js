@@ -136,6 +136,8 @@ export const PROVIDER_READINESS = Object.freeze({
   MODEL_MISSING: 'model_missing',
   UNREACHABLE: 'unreachable',
   DOWNLOADING: 'downloading',
+  // NPX-005: the embedded provider's model is ready but node-llama-cpp is not installed.
+  RUNTIME_MISSING: 'runtime_missing',
 });
 
 /** How long the loopback Ollama readiness probe (GET /api/tags) waits. */
@@ -151,7 +153,11 @@ export const RETRIEVAL_MODE_UNAVAILABLE = Object.freeze({
   disabled: 'Semantic search is off. Turn it on in Settings → Analysis → Semantic search.',
   no_model: 'The embedding model is not downloaded. Download it in Settings → Analysis → Semantic search.',
   no_vectors: 'This repository has no vectors yet. Re-analyse it with semantic search on to embed the code.',
+  runtime_missing: 'The local AI runtime is not installed. Install it in Settings → Analysis → Semantic search.',
 });
+
+/** The error code for "node-llama-cpp is not installed" (NPX-005), as the inference host reports it. */
+export const RUNTIME_MISSING = 'runtime_missing';
 
 const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const messageOf = (err) => (err instanceof Error ? err.message || String(err) : String(err));
@@ -203,6 +209,9 @@ function redact(text, hidden) {
  * @param {(texts: string[]) => Promise<Float32Array[]>} [deps.embed]  the inference host's embed, for the semantic leg
  * @param {(repo: object, modelId: string) => number} [deps.countVectors]  the open snapshot's vectors for the model
  * @param {(answerId: number) => object|null} [deps.readAnswer]  a stored answer of the open repo ("Ask again with…")
+ * @param {() => ({status: 'bundled'|'installed'|'missing', version: string|null})} [deps.resolveRuntime]
+ *        where node-llama-cpp is (src/inference/llamaRuntime.js, NPX-005); 'missing' makes the embedded
+ *        provider and semantic search report 'runtime_missing'. Without it the runtime counts as present.
  * @param {(id: string) => boolean | Promise<boolean>} [deps.detectCli]  whether a local CLI ('cli:<name>') is
  *        installed, for its readiness (HELP-010); without it a CLI counts as ready
  * @param {number} [deps.readinessTimeoutMs]  the loopback Ollama readiness probe's timeout
@@ -235,6 +244,7 @@ export function createAiHandlers({
   countVectors = null,
   readAnswer = null,
   detectCli = null,
+  resolveRuntime = null,
   readinessTimeoutMs = READINESS_PROBE_TIMEOUT_MS,
   egressAllowlist = null,
 } = {}) {
@@ -403,6 +413,20 @@ export function createAiHandlers({
     return Array.isArray(allowed) && allowed.length === 1 && typeof allowed[0] === 'string' && allowed[0] !== '' ? allowed[0] : null;
   }
 
+  /** The local AI runtime (NPX-005): { status, version }, or null when main didn't say. */
+  function runtimeInfo() {
+    if (typeof resolveRuntime !== 'function') return null;
+    try {
+      const r = resolveRuntime();
+      return r && typeof r.status === 'string' ? { status: r.status, version: r.version ?? null } : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** True when node-llama-cpp is neither bundled nor installed. */
+  const runtimeMissing = () => runtimeInfo()?.status === 'missing';
+
   function embeddedReadiness(modelId) {
     let state;
     try {
@@ -410,7 +434,7 @@ export function createAiHandlers({
     } catch {
       state = MODEL_STATE.NOT_DOWNLOADED;
     }
-    if (state === MODEL_STATE.READY) return R.READY;
+    if (state === MODEL_STATE.READY) return runtimeMissing() ? R.RUNTIME_MISSING : R.READY;
     if (state === MODEL_STATE.DOWNLOADING) return R.DOWNLOADING;
     return R.MODEL_MISSING; // not downloaded, or present but not verified
   }
@@ -749,6 +773,11 @@ export function createAiHandlers({
         state,
       });
     }
+    if (runtimeMissing()) {
+      return fail(RUNTIME_MISSING, 'The local AI runtime is not installed yet. Install it in Settings → LLM Provider → Local · Embedded.', {
+        modelId,
+      });
+    }
     return { ok: true, provider: providers.embedded };
   }
 
@@ -825,11 +854,15 @@ export function createAiHandlers({
     const model = embeddingModel();
     const modelDownloaded = model?.state === MODEL_STATE.READY;
     const vectorsPresent = modelDownloaded && vectorCount(repo, model.id) > 0;
-    let reason = null;
-    if (!repo) reason = RETRIEVAL_MODE_UNAVAILABLE.no_repo;
-    else if (!enabled) reason = RETRIEVAL_MODE_UNAVAILABLE.disabled;
-    else if (!modelDownloaded) reason = RETRIEVAL_MODE_UNAVAILABLE.no_model;
-    else if (!vectorsPresent) reason = RETRIEVAL_MODE_UNAVAILABLE.no_vectors;
+    const runtime = runtimeInfo();
+    const runtimeInstalled = runtime ? runtime.status !== 'missing' : true;
+    let code = null;
+    if (!repo) code = 'no_repo';
+    else if (!enabled) code = 'disabled';
+    else if (!modelDownloaded) code = 'no_model';
+    else if (!runtimeInstalled) code = RUNTIME_MISSING;
+    else if (!vectorsPresent) code = 'no_vectors';
+    const reason = code ? RETRIEVAL_MODE_UNAVAILABLE[code] : null;
     const modes = {
       lexical: { available: true, reason: null },
       semantic: { available: reason === null, reason },
@@ -845,6 +878,12 @@ export function createAiHandlers({
       embeddingModel: model,
       modelDownloaded,
       vectorsPresent,
+      // NPX-005: whether node-llama-cpp is there to embed the question, and
+      // why Semantic and Hybrid are unavailable as a code ('runtime_missing'
+      // lets the renderer offer "Install local AI runtime").
+      runtimeInstalled,
+      runtime,
+      unavailableCode: code,
       savedDefaultMode: saved,
       defaultMode,
       modes,
@@ -855,7 +894,7 @@ export function createAiHandlers({
   function semanticFor(repo) {
     if (!repoSemanticSearchOn(repo) || typeof embed !== 'function') return null;
     const model = embeddingModel();
-    if (model?.state !== MODEL_STATE.READY) return null;
+    if (model?.state !== MODEL_STATE.READY || runtimeMissing()) return null;
     return { embed: (texts) => embed(texts), modelId: model.id };
   }
 
@@ -1295,6 +1334,9 @@ export function createAiHandlers({
         cpuOnlyInUse: status?.loaded ? status.cpuOnly === true : null,
         contextSize: Number.isFinite(status?.contextSize) ? status.contextSize : null,
         threads: Number.isFinite(status?.threads) ? status.threads : null,
+        // NPX-005: node-llama-cpp for the embedded provider: { status: 'bundled'|'installed'|'missing', version },
+        // when main resolves it.
+        ...(typeof resolveRuntime === 'function' ? { localRuntime: runtimeInfo() } : {}),
       };
     },
 

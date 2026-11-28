@@ -30,6 +30,13 @@
 //   treated as a clean cancel (ASK-001). A Stop during prompt processing is
 //   not honoured by the runtime; main kills and restarts the host for that.
 //
+// - Runtime (NPX-005): node-llama-cpp is not a dependency of the published
+//   package. loadLlamaModule imports it from where llamaRuntime.js resolves it
+//   (the app's node_modules, or the --insight-runtime-dir main passes, i.e.
+//   <userData>/runtime). When it is missing, load and embed answer with the
+//   typed 'runtime_missing' error and the host keeps serving; the module is
+//   resolved again on the next request, so an install needs no host restart.
+//
 // attachHost() takes the port and its dependencies, so unit tests drive it
 // with a fake port and a stubbed node-llama-cpp. When this file is the
 // utilityProcess entry it attaches to process.parentPort; when it is forked
@@ -49,6 +56,7 @@ import {
   unwrapMessage,
 } from '../shared/inferenceProtocol.js';
 import { deriveRuntimeConfig, deriveThreads } from './runtimeConfig.js';
+import { createLlamaModuleLoader, runtimeDirFromArgv } from './llamaRuntime.js';
 
 const ROLES = new Set(['system', 'user', 'assistant']);
 const DEFAULT_MAX_TOKENS = 1024;
@@ -56,6 +64,9 @@ const DEFAULT_MAX_TOKENS = 1024;
 const URL_LIKE = /^[a-z][a-z0-9+.-]+:\/\//i;
 /** Tokens left for the BOS/EOS node-llama-cpp adds to each embedded text. */
 const EMBED_SPECIAL_TOKENS = 4;
+
+/** True for the resolver's typed error: node-llama-cpp is not installed. */
+const isRuntimeMissing = (err) => err?.code === INFERENCE_ERROR.RUNTIME_MISSING;
 
 const errorMessage = (err) => (err instanceof Error ? err.message || String(err) : String(err));
 const isAbortError = (err) => err?.name === 'AbortError';
@@ -191,11 +202,12 @@ const defaultStatSize = (file) => {
 /**
  * @param {{on: Function, off?: Function, postMessage: Function}} port  process.parentPort, a process.send adapter or a fake
  * @param {object} [deps]
- * @param {() => Promise<object>} [deps.loadLlamaModule]  resolves to the node-llama-cpp module
+ * @param {() => Promise<object>} [deps.loadLlamaModule]  resolves to the node-llama-cpp module; rejects with
+ *        code 'runtime_missing' when it isn't installed (default: llamaRuntime.js's loader)
  * @param {{freeMemBytes: () => number, physicalCores: () => number, pid: () => number}} [deps.system]
  * @param {(file: string) => number} [deps.statSize]
  */
-export function attachHost(port, { loadLlamaModule = () => import('node-llama-cpp'), system = defaultSystem, statSize = defaultStatSize } = {}) {
+export function attachHost(port, { loadLlamaModule = createLlamaModuleLoader({ runtimeDir: runtimeDirFromArgv(process.argv) }), system = defaultSystem, statSize = defaultStatSize } = {}) {
   const post = (msg) => {
     try {
       port.postMessage(msg);
@@ -231,7 +243,14 @@ export function attachHost(port, { loadLlamaModule = () => import('node-llama-cp
     generatesPending === 0 ? Promise.resolve() : new Promise((resolve) => generateIdleWaiters.push(resolve));
 
   const getModule = () => {
-    llamaModulePromise ??= loadLlamaModule();
+    if (!llamaModulePromise) {
+      const attempt = Promise.resolve().then(() => loadLlamaModule());
+      llamaModulePromise = attempt;
+      // A failed import (e.g. the runtime isn't installed yet) is retried on the next request.
+      attempt.catch(() => {
+        if (llamaModulePromise === attempt) llamaModulePromise = null;
+      });
+    }
     return llamaModulePromise;
   };
 
@@ -332,6 +351,10 @@ export function attachHost(port, { loadLlamaModule = () => import('node-llama-cp
       const info = await runLifecycle(() => doLoad(msg.modelPath, options));
       reply(id, INFERENCE_OP.LOAD, info);
     } catch (err) {
+      if (isRuntimeMissing(err)) {
+        fail(id, INFERENCE_OP.LOAD, INFERENCE_ERROR.RUNTIME_MISSING, errorMessage(err));
+        return;
+      }
       const message = errorMessage(err);
       const oom = isOutOfMemoryMessage(message);
       fail(
@@ -510,7 +533,9 @@ export function attachHost(port, { loadLlamaModule = () => import('node-llama-cp
 
   function failEmbed(id, err, { loading }) {
     const message = errorMessage(err);
-    if (isOutOfMemoryMessage(message)) {
+    if (isRuntimeMissing(err)) {
+      fail(id, INFERENCE_OP.EMBED, INFERENCE_ERROR.RUNTIME_MISSING, message);
+    } else if (isOutOfMemoryMessage(message)) {
       fail(id, INFERENCE_OP.EMBED, INFERENCE_ERROR.OOM, `Out of memory while ${loading ? 'loading the embedding model' : 'embedding'}: ${message}`);
     } else if (loading) {
       fail(id, INFERENCE_OP.EMBED, INFERENCE_ERROR.LOAD_FAILED, `Could not load the embedding model: ${message}`);

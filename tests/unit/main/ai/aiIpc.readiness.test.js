@@ -65,7 +65,7 @@ afterEach(() => {
 
 describe('privacy mode payload: provider, model and readiness (HELP-010, FR-149)', () => {
   it('exports the readiness states', () => {
-    expect(Object.values(PROVIDER_READINESS).sort()).toEqual(['downloading', 'model_missing', 'not_configured', 'ready', 'unreachable']);
+    expect(Object.values(PROVIDER_READINESS).sort()).toEqual(['downloading', 'model_missing', 'not_configured', 'ready', 'runtime_missing', 'unreachable']);
   });
 
   it('embedded: the model display name, ready when the file is present and verified', () => {

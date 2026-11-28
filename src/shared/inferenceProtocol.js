@@ -60,6 +60,10 @@ export const INFERENCE_ERROR = Object.freeze({
   HOST_EXITED: 'host_exited',
   HOST_START_FAILED: 'host_start_failed',
   DISPOSED: 'disposed',
+  // NPX-005: node-llama-cpp is neither in the app's node_modules nor installed
+  // in <userData>/runtime (src/inference/llamaRuntime.js); load and embed
+  // answer with it so the renderer can offer "Install local AI runtime".
+  RUNTIME_MISSING: 'runtime_missing',
 });
 
 /**

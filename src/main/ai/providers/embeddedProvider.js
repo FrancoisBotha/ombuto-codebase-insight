@@ -12,6 +12,11 @@
 // - budgetInfo() reports the host's context size, the backend and the prompt
 //   throughput measured from previous answers, for the Ask snippet budget
 //   (ASK-011, ../snippetBudget.js).
+// - The local AI runtime (NPX-005): node-llama-cpp is installed on demand.
+//   When resolveRuntime() reports it 'missing', load and generate fail with
+//   code 'runtime_missing' before any host starts (and the host's own
+//   runtime_missing answer keeps that code), so the renderer can offer
+//   "Install local AI runtime".
 // - The provider makes no network requests (NFR-027).
 // - Tool calls (TOOLS-006, FR-203): generate({ tools }) forwards the
 //   definitions to the host, which runs them as node-llama-cpp functions and
@@ -25,6 +30,7 @@ import { normalizeTools, toolSupport } from './tools.js';
 import { backendClass, estimatePromptTokens } from '../snippetBudget.js';
 
 export const MODEL_NOT_DOWNLOADED = 'model not downloaded';
+export const RUNTIME_NOT_INSTALLED = 'local AI runtime not installed';
 
 /** Throughput measurements kept per loaded model (the slowest is used). */
 export const THROUGHPUT_SAMPLES = 3;
@@ -37,8 +43,10 @@ export const MIN_MEASURED_PROMPT_TOKENS = 256;
  * @param {{registry: object, getActiveModelId: () => string, getState: (id: string) => string}} deps.modelStore
  * @param {string} deps.modelsDir  <userData>/models
  * @param {() => {cpuOnly?: boolean, contextSize?: number, threads?: number}} [deps.getSettings]
+ * @param {() => {status: 'bundled'|'installed'|'missing'}} [deps.resolveRuntime]  where node-llama-cpp is
+ *        (src/inference/llamaRuntime.js); without it the runtime counts as present
  */
-export function createEmbeddedProvider({ client, modelStore, modelsDir, getSettings = () => ({}) } = {}) {
+export function createEmbeddedProvider({ client, modelStore, modelsDir, getSettings = () => ({}), resolveRuntime = null } = {}) {
   if (!client || typeof client.load !== 'function' || typeof client.generate !== 'function') {
     throw new TypeError('createEmbeddedProvider needs an inference client');
   }
@@ -86,6 +94,16 @@ export function createEmbeddedProvider({ client, modelStore, modelsDir, getSetti
     recordSample(info, promptTokens / (ms / 1000));
   }
 
+  /** True when node-llama-cpp is neither bundled nor installed. */
+  function runtimeMissing() {
+    if (typeof resolveRuntime !== 'function') return false;
+    try {
+      return resolveRuntime()?.status === 'missing';
+    } catch {
+      return false;
+    }
+  }
+
   /** The model path and load options for `id` (the model must be in the registry). */
   function loadTarget(id) {
     const model = findModel(modelStore.registry, id);
@@ -125,6 +143,9 @@ export function createEmbeddedProvider({ client, modelStore, modelsDir, getSetti
         state,
       });
     }
+    if (runtimeMissing()) {
+      throw new ProviderError(RUNTIME_NOT_INSTALLED, { code: 'runtime_missing', provider: PROVIDER_IDS.EMBEDDED, modelId: id });
+    }
     const target = loadTarget(id);
     const current = residentFor(target);
     if (current) return { ...current, modelId: id };
@@ -148,7 +169,7 @@ export function createEmbeddedProvider({ client, modelStore, modelsDir, getSetti
     } catch {
       return false;
     }
-    if (state !== MODEL_STATE.READY) return false;
+    if (state !== MODEL_STATE.READY || runtimeMissing()) return false;
     return residentFor(loadTarget(id)) === null;
   }
 
