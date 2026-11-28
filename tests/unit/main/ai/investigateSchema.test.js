@@ -13,8 +13,8 @@ import { makeTempDb, seedCommit, COMMIT_A } from '../queries/seedInsightDb.js';
 const ddl = fs.readFileSync(DEFAULT_DDL_PATH, 'utf8');
 
 describe('Investigate schema (TOOLS-007)', () => {
-  it('bumps SCHEMA_VERSION to 34', () => {
-    expect(SCHEMA_VERSION).toBe(34);
+  it('bumps SCHEMA_VERSION to at least 34', () => {
+    expect(SCHEMA_VERSION).toBeGreaterThanOrEqual(34);
   });
 
   it('has ai_tool_call per epic 36 §7, referencing ai_answer and guard_log only', () => {

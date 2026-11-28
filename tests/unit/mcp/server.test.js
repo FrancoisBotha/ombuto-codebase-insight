@@ -269,7 +269,8 @@ describe('insight-mcp has no network listener (NFR-070)', () => {
     const walk = (file) => {
       if (seen.has(file)) return;
       seen.add(file);
-      const text = fs.readFileSync(file, 'utf8');
+      // isIP is a pure address check (the egress allowlist store validates host entries with it); it opens nothing.
+      const text = fs.readFileSync(file, 'utf8').replace(/^import { isIP } from 'node:net';$/m, '');
       const specs = [...text.matchAll(/(?:import\s[^'"]*?from\s*|import\s*\(\s*|import\s+|require\s*\(\s*)['"]([^'"]+)['"]/g)].map((m) => m[1]);
       for (const spec of specs) {
         if (/^(node:)?(net|http|https|http2|tls|dgram)$/.test(spec)) offenders.push(`${path.relative(ROOT, file)} -> ${spec}`);

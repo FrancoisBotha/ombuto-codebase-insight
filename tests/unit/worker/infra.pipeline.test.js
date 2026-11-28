@@ -190,7 +190,12 @@ describe('Infrastructure through Extract files and Transform', () => {
         }
       }
     }
-    expect(hits).toEqual([]);
+    // The egress stage (EGRS-002) records where a URL points, sanitised before it is
+    // stored: scheme, host and path stay, the credentials go. The credential marker
+    // VALUE_DB_URL_7731 is still checked in every table above.
+    const sanitisedDestination = 'raw_egress_literal.value holds postgres://';
+    expect(hits.filter((h) => h !== sanitisedDestination)).toEqual([]);
+    expect(a.db.prepare("SELECT value FROM raw_egress_literal WHERE value LIKE 'postgres://%'").pluck().all()).toEqual(['postgres://db/app']);
     // The names are kept.
     const detail = a.db.prepare("SELECT detail FROM raw_infra_node WHERE kind = 'secret'").pluck().get();
     expect(JSON.parse(detail).keys).toEqual(['password', 'username']);

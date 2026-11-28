@@ -111,11 +111,12 @@ describe('help screens and glossary mention Ruby (RUBY-010)', () => {
     expect(help('deps')).toContain('Gemfile.lock');
   });
 
-  it('Architecture help says plain Ruby imports look sparse on Rails apps until Rails conventions (epic 31)', () => {
+  // RUBY-010 said Rails graphs look sparse until epic 31; RAILS-009 replaced that with how the edges are found.
+  it('Architecture help says how a Rails app gets its import edges (constant references, Zeitwerk)', () => {
     const text = help('architecture');
     expect(text).toMatch(/Rails/);
-    expect(text).toMatch(/sparse/);
-    expect(text).toMatch(/epic 31/i);
+    expect(text).toMatch(/constant/);
+    expect(text).toMatch(/Zeitwerk/);
   });
 
   it('glossary entries that list ecosystems or per-language rules mention Ruby', () => {

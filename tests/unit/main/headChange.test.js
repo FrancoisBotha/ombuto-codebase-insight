@@ -65,7 +65,7 @@ describe('opener reanalyse() and checkHead()', () => {
   let firstSha;
 
   beforeAll(async () => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'insight-head-'));
+    dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'insight-head-')));
     git = simpleGit(dir);
     await git.init(['--initial-branch=main']);
     await git.addConfig('user.email', 'test@example.com');

@@ -92,8 +92,9 @@ function fakeLlamaModule() {
 describe('ASK-001 dependencies (AC1, AC5)', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
   it.each(['node-llama-cpp', '@langchain/langgraph', '@langchain/core'])('%s is pinned to an exact version', (name) => {
-    const v = pkg.dependencies[name];
-    expect(v, `${name} missing from dependencies`).toBeTruthy();
+    // node-llama-cpp is a devDependency since NPX-005: the published package installs it on demand.
+    const v = pkg.dependencies[name] ?? pkg.devDependencies[name];
+    expect(v, `${name} missing from dependencies and devDependencies`).toBeTruthy();
     expect(v).toMatch(/^\d+\.\d+\.\d+$/);
   });
 });

@@ -78,6 +78,7 @@ describe('Ruby plain gem · class members, type edges and diagrams', () => {
       .all()
       .map((r) => [r.qualified_name, r.kind, r.target_name]);
     expect(rows).toEqual([
+      ['Greeter::Hello', 'extends', 'Base'],
       ['Shop::Item', 'extends', 'Base'],
       ['Shop::Item', 'mixin', 'Priceable'],
       ['Shop::Item', 'mixin', 'Comparable'],
@@ -111,11 +112,15 @@ describe('Ruby plain gem · class members, type edges and diagrams', () => {
       .all(h.head)
       .map((r) => [r.f, r.kind, r.t, r.from_path, r.to_path]);
     expect(edges).toEqual([
+      ['Greeter::Hello', 'extends', 'Greeter::Base', 'lib/greeter/hello.rb', 'lib/greeter/hello.rb'],
       ['Shop::Item', 'extends', 'Shop::Base', 'lib/shop/item.rb', 'lib/shop/base.rb'],
       ['Shop::Item', 'implements', 'Shop::Priceable', 'lib/shop/item.rb', 'lib/shop/priceable.rb'],
     ]);
-    const counts = h.db.prepare('SELECT module_path, ref_count, resolved_count, external_count FROM metric_type_ref_count WHERE commit_sha = ?').all(h.head);
-    expect(counts).toEqual([{ module_path: 'lib/shop', ref_count: 3, resolved_count: 2, external_count: 1 }]);
+    const counts = h.db.prepare('SELECT module_path, ref_count, resolved_count, external_count FROM metric_type_ref_count WHERE commit_sha = ? ORDER BY module_path').all(h.head);
+    expect(counts).toEqual([
+      { module_path: 'lib/greeter', ref_count: 1, resolved_count: 1, external_count: 0 },
+      { module_path: 'lib/shop', ref_count: 3, resolved_count: 2, external_count: 1 },
+    ]);
   });
 
   it('class diagram: Ruby modules are boxes, the superclass and mixin are edges, fields and methods are rows', () => {

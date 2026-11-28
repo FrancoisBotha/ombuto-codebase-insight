@@ -8,6 +8,7 @@ import { makeTempDb, seedCommit } from '../main/queries/seedInsightDb.js';
 import { STAGES } from '../../../src/worker/stages/index.js';
 import { runPipeline } from '../../../src/worker/stageRunner.js';
 import { WORKER_MSG } from '../../../src/shared/ipcChannels.js';
+import { recordExtractVersion } from '../../../src/worker/extractVersion.js';
 import {
   extractBlameStage,
   runExtractBlame,
@@ -189,6 +190,9 @@ describe('extract_blame stage', () => {
     const fake = fakeRunner({ fail: new Set(['src/a.js']) });
     const stage = { ...extractBlameStage, run: (c) => runExtractBlame(c, { runBlames: fake.runBlames }) };
     const posted = [];
+    // The seeded rows count as analysed with the current extractors; otherwise the
+    // runner empties the database before the run (epic 17 FR-105).
+    recordExtractVersion(t.db);
     const res = runPipeline({
       db: t.db,
       stages: [{ id: 'extract_history', label: 'Extract history', run: () => 0 }, stage],

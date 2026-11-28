@@ -13,10 +13,12 @@ export const GRAMMAR_LANGUAGES = Object.freeze([
   'java',
   'javascript',
   'python',
+  'ruby',
   'rust',
   'sql',
   'tsx',
   'typescript',
+  'yaml',
 ]);
 
 /** Lower-case extension (with the dot) → language id. */

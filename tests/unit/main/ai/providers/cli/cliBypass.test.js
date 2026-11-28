@@ -24,6 +24,11 @@ import {
 import { stubSpawn, installedAt } from './cliStub.js';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '../../../../../..');
+/** True when `child` is `parent` or under it. On Windows a path on another drive has an absolute relative path. */
+const isInside = (parent, child) => {
+  const rel = path.relative(parent, child);
+  return !rel.startsWith('..') && !path.isAbsolute(rel);
+};
 const MESSAGES = [{ role: 'user', content: 'What does loadConfig return?' }];
 const REPLY = {
   'cli:claude': JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 'OK.' }),
@@ -193,8 +198,8 @@ describe('the runner with bypass off is exactly LCLI-002', () => {
     const [call] = cliCalls();
     expect(call.args).toEqual([...DEFAULT_CLI_TEMPLATES[id]]);
     expect(call.options.shell).toBe(false);
-    expect(path.relative(REPO_ROOT, call.options.cwd).startsWith('..')).toBe(true);
-    expect(path.relative(os.tmpdir(), call.options.cwd).startsWith('..')).toBe(false);
+    expect(isInside(REPO_ROOT, call.options.cwd)).toBe(false);
+    expect(isInside(os.tmpdir(), call.options.cwd)).toBe(true);
     if (id === 'cli:gemini') expect(settings()).toEqual(JSON.parse(JSON.stringify(GEMINI_NO_TOOLS_SETTINGS)));
     expect(provider.describe().bypass).toBe(false);
   });
@@ -211,7 +216,7 @@ describe('the runner with bypass on', () => {
     if (id === 'cli:gemini') {
       expect(settings()).toEqual(JSON.parse(JSON.stringify(GEMINI_READ_ONLY_SETTINGS)));
       // the settings file is not written into the repo
-      expect(path.relative(REPO_ROOT, call.options.env.GEMINI_CLI_SYSTEM_SETTINGS_PATH).startsWith('..')).toBe(true);
+      expect(isInside(REPO_ROOT, call.options.env.GEMINI_CLI_SYSTEM_SETTINGS_PATH)).toBe(false);
     }
     expect(provider.describe().bypass).toBe(true);
   });

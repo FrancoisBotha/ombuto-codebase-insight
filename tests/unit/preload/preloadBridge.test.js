@@ -592,17 +592,17 @@ describe('main process hardening and handlers (text contract; main.js needs Elec
   it('wires the online lookups setting to the settings store and passes it with every run (epic 8 FR-054)', () => {
     expect(text).toMatch(/ipcMain\.handle\(\s*IPC\.SETTINGS_ONLINE_LOOKUPS_GET,[^\n]*settings\.getOnlineDependencyLookups\(\)/);
     expect(text).toMatch(/ipcMain\.handle\(\s*IPC\.SETTINGS_ONLINE_LOOKUPS_SET,[^\n]*settings\.setOnlineDependencyLookups\(/);
-    // The opener's startRun reads the setting at run time, not once at start-up.
-    expect(text).toMatch(/startRun: \(msg\) =>\s*workerManager\.startRun\(\{[^}]*\.\.\.msg,[^}]*onlineLookups: settings\.getOnlineDependencyLookups\(\)[^}]*\}\)/);
+    // The opener's startRun reads the flag at run time, not once at start-up. Since epic 33
+    // it comes from the repo's preferences through runFlagsFor (repoRunFlags.js).
+    expect(text).toMatch(/startRun: \(msg\) =>\s*workerManager\.startRun\(\{\s*\.\.\.msg,[\s\S]*?\.\.\.runFlagsFor\(repoPreferences, msg\.repoId\),\s*\}\)/);
   });
 
   it('wires the secret scan setting to the settings store and passes it with every run (epic 9 FR-060)', () => {
     expect(text).toMatch(/ipcMain\.handle\(\s*IPC\.SETTINGS_SECRET_SCAN_GET,[^\n]*settings\.getSecretScan\(\)/);
     expect(text).toMatch(/ipcMain\.handle\(\s*IPC\.SETTINGS_SECRET_SCAN_SET,[^\n]*settings\.setSecretScan\(/);
-    // START_RUN carries secretScan alongside onlineLookups, read at run time.
-    expect(text).toMatch(
-      /startRun: \(msg\) =>\s*workerManager\.startRun\(\{[^}]*\.\.\.msg,[^}]*onlineLookups: settings\.getOnlineDependencyLookups\(\),[^}]*secretScan: settings\.getSecretScan\(\)[^}]*\}\)/,
-    );
+    // START_RUN carries secretScan alongside onlineLookups, read at run time. Since epic 33
+    // both come from the repo's preferences through runFlagsFor (repoRunFlags.js).
+    expect(text).toMatch(/startRun: \(msg\) =>\s*workerManager\.startRun\(\{\s*\.\.\.msg,[\s\S]*?\.\.\.runFlagsFor\(repoPreferences, msg\.repoId\),\s*\}\)/);
   });
 });
 
