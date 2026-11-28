@@ -4,7 +4,7 @@
 
 Settings holds the app-wide options. They apply to every repository you open. There are four tabs: **General**, **Prompts**, **MCP** and **Databases**. The **General** tab has these sections:
 
-- **LLM Provider**: which AI model the app uses for summaries, Q&A, tours and explanations. Deterministic analysis never uses an LLM.
+- **LLM Provider**: which AI model the app uses for summaries, Q&A, tours and explanations. Deterministic analysis never uses an LLM. The **Local LLM only** switch at the top of the card makes sure no request goes to an external LLM service.
 - **Outbound Guard**: checks every request to a remote provider before it leaves your machine.
 - **What was sent**: a log of every request sent to a remote AI provider.
 - **Defaults for new repositories**: the Analysis options a repository starts with. A repository copies them the first time it is opened. Changing a default later never changes an existing repository.
@@ -18,6 +18,18 @@ Settings holds the app-wide options. They apply to every repository you open. Th
 The **Prompts** tab shows every AI prompt and lets you edit its instructions. The **MCP** tab is for external AI agents: how to connect one to the app's local MCP server, **AI tool access** (whether agents may query what the app has learned, and what they may read) and the **Available tools** they can call. The **Databases** tab lists the local database the app keeps for each analysed repository, and lets you delete one.
 
 Settings for a single repository are not here. Its own Analysis options, **Ignored Paths**, **Risks** and **Entry points** are in **Repository Settings**. Open it from the sidebar item under the repository name, or click the repository name in the title bar.
+
+### Local LLM only
+
+This switch is at the top of the **LLM Provider** card and is off by default. While it is on, no request is sent to an external LLM service, that is, one that leaves this machine for an LLM:
+
+- **OpenRouter** and **Direct API** (Anthropic, OpenAI).
+- **Local CLI** (Claude Code, Codex, Gemini CLI), which sends the prompt to its own provider.
+- Ollama with an endpoint not on this machine. Only `localhost`, `127.0.0.1` and `::1` are local.
+
+**Local · Embedded** and Ollama on this machine keep working. Turning it on moves a remote provider to **Local · Embedded**; a remote Ollama endpoint is kept but can't be used. The remote tabs are disabled (hover to see why) and the title-bar badge says **Local only**. Every AI feature follows it, and a refused request is neither sent nor logged. Turning it off changes nothing else: pick a provider again.
+
+Not covered, since they are not LLM requests: **Online dependency lookups** (they have their own switch), model downloads, and the **MCP** server (external agents calling in).
 
 ## How to read it
 
@@ -63,6 +75,7 @@ The header shows the totals, for example "6 databases · 1.8 GB · embedding mod
 ## What to do next
 
 - Pick a provider tab and set it up. **Local · Embedded**: **Download** a model, then **Use Embedded**. **Local · Ollama**: enter the **Endpoint**, click **Test**, then **Use Ollama**. **OpenRouter** and **Direct API**: enter an API key and a model, then click **Use This Provider**. **Local CLI**: pick a CLI under **Detected CLIs**, then **Use This Provider**.
+- To keep every AI request on this machine, turn on **Local LLM only** at the top of the **LLM Provider** card. Turn it off to pick **OpenRouter**, **Direct API** or **Local CLI** again.
 - Add words or paths that must never be sent under **Deny-list terms** and **Deny-list paths**.
 - Turn on **Local-LLM check** for a second check by the local model.
 - Turn on **Keep full sent text** to store the exact text of each remote request.
@@ -82,7 +95,7 @@ The header shows the totals, for example "6 databases · 1.8 GB · embedding mod
 
 ### Does my code leave my machine?
 
-It depends on the provider. **Local · Embedded** sends nothing over the network. **OpenRouter** and **Direct API** receive snippets that the outbound guard has checked. **Local CLI** sends prompts to that CLI's own provider. **Sent per request** and **Never sent** describe the active provider, and **What was sent** logs every remote request. The log stays empty until you use a remote provider.
+It depends on the provider. **Local · Embedded** sends nothing over the network. **OpenRouter** and **Direct API** receive snippets that the outbound guard has checked. **Local CLI** sends prompts to that CLI's own provider. **Sent per request** and **Never sent** describe the active provider, and **What was sent** logs every remote request. The log stays empty until you use a remote provider. To be sure no request goes to an external LLM service, turn on **Local LLM only**. It doesn't cover online dependency lookups, model downloads or the MCP server.
 
 ### Why is Use This Provider disabled on the Local CLI tab?
 

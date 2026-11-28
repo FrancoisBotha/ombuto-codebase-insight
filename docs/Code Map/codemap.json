@@ -1,7 +1,7 @@
 {
   "repo": "ombuto-codebase-insight",
-  "generated_at": "2026-11-27T06:11:22Z",
-  "generated_from_commit": "83fbcd5a0190e4c0cd31fa30b44e9f3c9fc46eb2",
+  "generated_at": "2026-11-28T03:36:21Z",
+  "generated_from_commit": "ee46ef8e039422f67a9fc8c01ff41ff17bbc5002",
   "working_tree_dirty": true,
   "scope": [
     "src/main",
@@ -55,7 +55,7 @@
         "src/renderer/data",
         "src/renderer/workers"
       ],
-      "role": "Vue 3 + Pinia single-page UI: views (Overview, Quality, Ask, Report, Diagrams, Settings...), components, stores, and pure view-model libs in lib/. Talks to main only through window.insight via data/insightData.js.",
+      "role": "Vue 3 + Pinia single-page UI: views (Overview, Quality, Ask, Report, Diagrams, Settings...), components, stores, and pure view-model libs in lib/. Includes the Code Quality Anti-patterns panel, Settings Rule health and Dismissed findings sections, the \"Local LLM only\" switch and \"Local only\" title-bar chip, the Assumptions & scoring help section, and styled title tooltips. Talks to main only through window.insight via data/insightData.js.",
       "entrypoints": [
         "src/renderer/index.html",
         "src/renderer/main.js (createApp)",
@@ -87,12 +87,17 @@
         "tests/integration/codemapFrame.sandbox.test.js",
         "tests/integration/shallowHistory.test.js",
         "tests/unit/App.test.js",
+        "tests/unit/antipatterns/labellingRound1.test.js",
+        "tests/unit/deadCodeRemoval.test.js",
+        "tests/unit/main/antipatternSurfaces.test.js",
         "tests/unit/main/helpPanelSetting.test.js",
         "tests/unit/main/ownershipRisksSetting.test.js",
         "tests/unit/main/queries/duplicationReview.pipeline.test.js",
         "tests/unit/main/repoPreferencesStore.test.js",
         "tests/unit/preload/preloadBridge.aiDiagrams.test.js",
         "tests/unit/renderer/AnalysisOptions.test.js",
+        "tests/unit/renderer/AntipatternsDismiss.test.js",
+        "tests/unit/renderer/AntipatternsPanel.test.js",
         "tests/unit/renderer/App.navControls.test.js",
         "tests/unit/renderer/ArchitectureView.budget.perf.test.js",
         "tests/unit/renderer/ArchitectureView.c4.test.js",
@@ -104,6 +109,7 @@
         "tests/unit/renderer/AskView.semanticEndToEnd.test.js",
         "tests/unit/renderer/AskView.test.js",
         "tests/unit/renderer/AskView.whatWasSent.test.js",
+        "tests/unit/renderer/AssumptionsHelp.test.js",
         "tests/unit/renderer/CodeMapView.tabs.test.js",
         "tests/unit/renderer/CodeMapView.test.js",
         "tests/unit/renderer/ComplexityView.rising.test.js",
@@ -165,6 +171,7 @@
         "tests/unit/renderer/OverviewView.branchEmpty.test.js",
         "tests/unit/renderer/OverviewView.layout.test.js",
         "tests/unit/renderer/OverviewView.ownershipOff.test.js",
+        "tests/unit/renderer/OverviewView.scoringMethod.test.js",
         "tests/unit/renderer/OverviewView.structure.test.js",
         "tests/unit/renderer/OverviewView.test.js",
         "tests/unit/renderer/OverviewView.trends.test.js",
@@ -179,10 +186,12 @@
         "tests/unit/renderer/RepoSettingsView.test.js",
         "tests/unit/renderer/ReportView.badges.test.js",
         "tests/unit/renderer/ReportView.test.js",
+        "tests/unit/renderer/RuleHealthSection.test.js",
         "tests/unit/renderer/SecurityView.test.js",
         "tests/unit/renderer/SettingsView.analysis.test.js",
         "tests/unit/renderer/SettingsView.localCli.test.js",
         "tests/unit/renderer/SettingsView.localEmbedded.test.js",
+        "tests/unit/renderer/SettingsView.localLlmOnly.test.js",
         "tests/unit/renderer/SettingsView.localOllama.test.js",
         "tests/unit/renderer/SettingsView.mcpTab.test.js",
         "tests/unit/renderer/SettingsView.onlineLookups.test.js",
@@ -193,6 +202,7 @@
         "tests/unit/renderer/SettingsView.toolAccess.test.js",
         "tests/unit/renderer/SettingsView.whatWasSent.test.js",
         "tests/unit/renderer/TitleBar.guardBypassed.test.js",
+        "tests/unit/renderer/TitleBar.localOnly.test.js",
         "tests/unit/renderer/TitleBar.navButtons.test.js",
         "tests/unit/renderer/TitleBar.privacyBadge.test.js",
         "tests/unit/renderer/TitleBar.privacyModes.test.js",
@@ -202,6 +212,7 @@
         "tests/unit/renderer/aiDiagramModel.test.js",
         "tests/unit/renderer/aiExplanationModel.test.js",
         "tests/unit/renderer/analysisPipeline.test.js",
+        "tests/unit/renderer/antipatternModel.test.js",
         "tests/unit/renderer/askEntryPoints.test.js",
         "tests/unit/renderer/askMarkdown.test.js",
         "tests/unit/renderer/askModel.test.js",
@@ -271,11 +282,13 @@
         "tests/unit/renderer/navControls.test.js",
         "tests/unit/renderer/navHistory.test.js",
         "tests/unit/renderer/originNoteModel.test.js",
+        "tests/unit/renderer/overviewModel.qualityParts.test.js",
         "tests/unit/renderer/overviewModel.test.js",
         "tests/unit/renderer/ownershipModel.test.js",
         "tests/unit/renderer/palette.test.js",
         "tests/unit/renderer/periodSelects.test.js",
         "tests/unit/renderer/privacyModel.cliBypass.test.js",
+        "tests/unit/renderer/privacyModel.localOnly.test.js",
         "tests/unit/renderer/privacyModel.test.js",
         "tests/unit/renderer/prototypeBannerPlacement.test.js",
         "tests/unit/renderer/providerIndicatorModel.test.js",
@@ -295,27 +308,32 @@
         "tests/unit/renderer/shellChrome.test.js",
         "tests/unit/renderer/stateTestApiEntryPoints.test.js",
         "tests/unit/renderer/structureModel.test.js",
+        "tests/unit/renderer/titleTooltips.test.js",
         "tests/unit/renderer/tooltipPosition.test.js",
         "tests/unit/renderer/trendModel.duplication.test.js",
+        "tests/unit/renderer/trendModel.scoringMethod.test.js",
         "tests/unit/renderer/trendModel.test.js",
         "tests/unit/shared/diagrams/routeSurfaceSource.test.js",
         "tests/unit/shared/help/externalHelp.test.js",
         "tests/unit/shared/help/glossary.test.js",
         "tests/unit/shared/help/helpCoverage.test.js",
         "tests/unit/shared/help/repoSettingsHelp.test.js",
+        "tests/unit/shared/report/noUndocumentedExports.test.js",
         "tests/unit/worker/deps/gemfileLock.test.js",
         "tests/unit/worker/extractVersion.test.js",
         "tests/unit/worker/loadReportingSecurity.test.js",
+        "tests/unit/worker/parse/extractImports.workers.test.js",
         "tests/unit/worker/railsCallbacks.pipeline.test.js",
         "tests/unit/worker/transform/railsCallbacks.test.js"
       ],
       "tests_indirect": [
         "tests/unit/main/report/reportExportIpc.test.js",
-        "tests/unit/shared/report/noUndocumentedExports.test.js",
+        "tests/unit/shared/report/reportAntipatternsPart.test.js",
         "tests/unit/shared/report/reportDuplication.test.js",
         "tests/unit/shared/report/reportFooter.test.js",
         "tests/unit/shared/report/reportHtml.test.js",
-        "tests/unit/shared/report/reportMarkdown.test.js"
+        "tests/unit/shared/report/reportMarkdown.test.js",
+        "tests/unit/worker/loadReportingSmellPairs.test.js"
       ],
       "constraints": [
         "No Node, ipcRenderer or filesystem access: every call goes through window.insight (preload) (NFR-002).",
@@ -333,6 +351,18 @@
         {
           "path": "src/renderer/views/QualityView.vue",
           "symbol": "fetchDeadCode"
+        },
+        {
+          "path": "src/renderer/components/quality/AntipatternsPanel.vue",
+          "symbol": "fetchAntipatternGroups"
+        },
+        {
+          "path": "src/renderer/views/SettingsView.vue",
+          "symbol": "localLlmOnly"
+        },
+        {
+          "path": "src/renderer/main.js",
+          "symbol": "installTitleTooltips"
         }
       ]
     },
@@ -353,6 +383,7 @@
       "tests": [
         "tests/unit/main/ai/reportNarrative.test.js",
         "tests/unit/main/analysisStagesSetting.test.js",
+        "tests/unit/main/antipatternDismissalStore.test.js",
         "tests/unit/main/databaseInventory.test.js",
         "tests/unit/main/egressAllowlist.test.js",
         "tests/unit/main/entryPointsSetting.test.js",
@@ -361,6 +392,7 @@
         "tests/unit/main/ownershipRisksSetting.test.js",
         "tests/unit/main/repoPreferencesStore.test.js",
         "tests/unit/main/securitySuppressionsSetting.test.js",
+        "tests/unit/main/showAuditFindingsSetting.test.js",
         "tests/unit/main/toolAccessPanel.test.js",
         "tests/unit/main/toolAccessSetting.test.js",
         "tests/unit/main/toolAccessTools.test.js",
@@ -396,6 +428,10 @@
         {
           "path": "src/preload/preload.cjs",
           "symbol": "QUALITY_DEAD_CODE"
+        },
+        {
+          "path": "src/preload/preload.cjs",
+          "symbol": "ANTIPATTERN_DISMISS"
         }
       ]
     },
@@ -413,7 +449,7 @@
         "src/main/help",
         "src/main/models"
       ],
-      "role": "Electron main entry: creates the window, registers every ipcMain.handle channel, wires stores/services, forks the pipeline worker and inference host, broadcasts worker events. Also groups navCommands, shell (open external, codemap frame), help IPC and model download/store.",
+      "role": "Electron main entry: creates the window, registers every ipcMain.handle channel (incl. anti-pattern stats/findings/groups, dismiss/restore, rule health), wires stores/services, forks the pipeline worker and inference host, broadcasts worker events. Also groups navCommands, shell (open external, codemap frame), help IPC and screen context (the Settings context describes the \"Local LLM only\" switch and needs no open repo) and model download/store.",
       "entrypoints": [
         "package.json \"main\": src/main/main.js",
         "createWindow()",
@@ -424,17 +460,49 @@
         "electron-store"
       ],
       "tests": [
+        "tests/unit/ipcChannels.test.js",
+        "tests/unit/main/ai/citations.test.js",
+        "tests/unit/main/ai/codemap/codemapRun.test.js",
         "tests/unit/main/ai/providers/embeddedProvider.tools.test.js",
+        "tests/unit/main/analysisStagesSetting.test.js",
+        "tests/unit/main/antipatternDismissalStore.test.js",
+        "tests/unit/main/antipatternSurfaces.test.js",
         "tests/unit/main/codemapFrame.test.js",
+        "tests/unit/main/databaseInventory.test.js",
+        "tests/unit/main/egressAllowlist.test.js",
+        "tests/unit/main/entryPointsSetting.test.js",
         "tests/unit/main/help/helpIpc.test.js",
         "tests/unit/main/help/screenContext.test.js",
+        "tests/unit/main/helpPanelSetting.test.js",
         "tests/unit/main/models/embeddingModels.test.js",
         "tests/unit/main/models/modelDownloader.test.js",
         "tests/unit/main/models/modelRegistry.test.js",
         "tests/unit/main/models/modelStore.test.js",
         "tests/unit/main/navCommands.test.js",
         "tests/unit/main/openExternalIpc.test.js",
-        "tests/unit/shared/help/analysisPipelineHelp.test.js"
+        "tests/unit/main/ownershipRisksSetting.test.js",
+        "tests/unit/main/queries/qualityQueries.inlineTests.test.js",
+        "tests/unit/main/repoForget.test.js",
+        "tests/unit/main/repoPreferencesReaders.test.js",
+        "tests/unit/main/repoPreferencesStore.test.js",
+        "tests/unit/main/report/reportExportIpc.test.js",
+        "tests/unit/main/securitySuppressionsSetting.test.js",
+        "tests/unit/main/showAuditFindingsSetting.test.js",
+        "tests/unit/main/toolAccessPanel.test.js",
+        "tests/unit/main/toolAccessSetting.test.js",
+        "tests/unit/main/toolAccessTools.test.js",
+        "tests/unit/preload/preloadBridge.aiDiagrams.test.js",
+        "tests/unit/preload/preloadBridge.cli.test.js",
+        "tests/unit/preload/preloadBridge.codemap.test.js",
+        "tests/unit/preload/preloadBridge.codemapLatest.test.js",
+        "tests/unit/preload/preloadBridge.semantic.test.js",
+        "tests/unit/preload/preloadBridge.test.js",
+        "tests/unit/renderer/OriginNote.test.js",
+        "tests/unit/shared/help/analysisPipelineHelp.test.js",
+        "tests/unit/shared/help/localLlmOnlyHelp.test.js",
+        "tests/unit/shared/report/noUndocumentedExports.test.js",
+        "tests/unit/worker/parse/entryPoints.ipcEvents.test.js",
+        "tests/unit/worker/parse/entryPoints.test.js"
       ],
       "tests_indirect": [
         "tests/unit/main/ai/aiIpc.cli.test.js",
@@ -448,14 +516,15 @@
         "tests/unit/main/ai/explanationIpc.test.js",
         "tests/unit/main/ai/guard/guardedSend.nfr.test.js",
         "tests/unit/main/ai/investigateCloseoutFixes.test.js",
+        "tests/unit/main/ai/localOnly.callers.test.js",
         "tests/unit/main/ai/moduleSummaries.test.js",
         "tests/unit/main/ai/providers/embeddedProvider.test.js",
-        "tests/unit/main/ai/snippetBudget.test.js",
-        "tests/unit/main/repoPreferencesReaders.test.js"
+        "tests/unit/main/ai/snippetBudget.test.js"
       ],
       "constraints": [
         "Main validates every IPC argument (requireString/optionalLimit) before querying.",
-        "Read queries go through query(fn) against the open repo insight.db."
+        "Read queries go through query(fn) against the open repo insight.db; anti-pattern dismiss/restore open a writable connection (withWritableInsightDb).",
+        "Building a help screen context never sends anything to a provider."
       ],
       "evidence": [
         {
@@ -469,6 +538,18 @@
         {
           "path": "src/main/main.js",
           "symbol": "broadcast"
+        },
+        {
+          "path": "src/main/main.js",
+          "symbol": "withWritableInsightDb"
+        },
+        {
+          "path": "src/main/help/screenContext.js",
+          "symbol": "LOCAL_LLM_ONLY_LINES"
+        },
+        {
+          "path": "src/main/help/helpIpc.js",
+          "symbol": "createHelpHandlers"
         }
       ]
     },
@@ -490,6 +571,7 @@
         "electron-store"
       ],
       "tests": [
+        "tests/unit/deadCodeRemoval.test.js",
         "tests/unit/main/analysisStagesSetting.test.js",
         "tests/unit/main/databaseInventory.test.js",
         "tests/unit/main/headChange.test.js",
@@ -499,7 +581,8 @@
         "tests/unit/main/repoForget.test.js",
         "tests/unit/main/repoPreferencesReaders.test.js",
         "tests/unit/main/repoPreferencesStore.test.js",
-        "tests/unit/main/validateRepoFolder.test.js"
+        "tests/unit/main/validateRepoFolder.test.js",
+        "tests/unit/userLayer.test.js"
       ],
       "tests_indirect": [],
       "constraints": [
@@ -554,7 +637,7 @@
       "boundary": "Electron main process",
       "lane": 2,
       "path": "src/main/settings",
-      "role": "electron-store backed app and per-repo settings (exclusions, analysis stage switches, entry points, suppressions, provider/API keys, guard, tool access, egress allowlist) and their IPC handlers; runFlagsFor turns them into worker run flags.",
+      "role": "electron-store backed app and per-repo settings (exclusions, analysis stage switches, entry points, suppressions, provider/API keys, the \"Local LLM only\" switch, guard, tool access, egress allowlist, developer audit-findings switch) and their IPC handlers; runFlagsFor turns them into worker run flags.",
       "entrypoints": [
         "openSettingsStore (settingsStore.js)",
         "runFlagsFor (repoRunFlags.js)",
@@ -590,6 +673,7 @@
         "tests/unit/main/openRepo.test.js",
         "tests/unit/main/ownershipRisksSetting.test.js",
         "tests/unit/main/providerSettingsStore.bypass.test.js",
+        "tests/unit/main/providerSettingsStore.localOnly.test.js",
         "tests/unit/main/providerSettingsStore.test.js",
         "tests/unit/main/repoForget.test.js",
         "tests/unit/main/repoPreferencesReaders.test.js",
@@ -597,6 +681,7 @@
         "tests/unit/main/securitySuppressionsSetting.test.js",
         "tests/unit/main/semanticSearchSetting.test.js",
         "tests/unit/main/settingsStore.test.js",
+        "tests/unit/main/showAuditFindingsSetting.test.js",
         "tests/unit/main/toolAccessPanel.test.js",
         "tests/unit/main/toolAccessSetting.test.js",
         "tests/unit/main/toolAccessTools.test.js",
@@ -632,13 +717,16 @@
         "tests/unit/main/ai/guard/guardDecisions.test.js",
         "tests/unit/main/ai/guard/guardedSend.bypass.test.js",
         "tests/unit/main/ai/guard/guardedSend.cli.test.js",
+        "tests/unit/main/ai/guard/guardedSend.localOnly.test.js",
         "tests/unit/main/ai/guard/guardedSend.nfr.test.js",
         "tests/unit/main/ai/guard/guardedSend.test.js",
         "tests/unit/main/ai/helpAskIpc.test.js",
+        "tests/unit/main/ai/helpAssumptions.test.js",
         "tests/unit/main/ai/helpBudget.test.js",
         "tests/unit/main/ai/helpGraph.test.js",
         "tests/unit/main/ai/investigateCloseoutFixes.test.js",
         "tests/unit/main/ai/investigateGraph.test.js",
+        "tests/unit/main/ai/localOnly.callers.test.js",
         "tests/unit/main/ai/moduleSummaries.test.js",
         "tests/unit/main/ai/prompts/promptRegistry.test.js",
         "tests/unit/main/ai/prompts/promptSnapshots.test.js",
@@ -664,12 +752,14 @@
         "tests/unit/main/ai/tools/runSql.test.js",
         "tests/unit/main/ai/tools/scopes.test.js",
         "tests/unit/main/ai/tools/sourceTools.test.js",
+        "tests/unit/main/antipatternSurfaces.test.js",
         "tests/unit/main/codemapFrame.test.js",
         "tests/unit/main/diagrams/diagramIpc.test.js",
         "tests/unit/renderer/AskView.semanticEndToEnd.test.js"
       ],
       "constraints": [
-        "Settings live outside insight.db (electron-store JSON under userData)."
+        "Settings live outside insight.db (electron-store JSON under userData).",
+        "\"Local LLM only\" defaults to off (DEFAULT_LOCAL_LLM_ONLY); while on, a remote provider cannot be made active."
       ],
       "evidence": [
         {
@@ -683,6 +773,10 @@
         {
           "path": "src/main/settings/toolAccessStore.js",
           "symbol": "openToolAccessStore"
+        },
+        {
+          "path": "src/main/settings/providerSettingsStore.js",
+          "symbol": "getLocalLlmOnly"
         }
       ]
     },
@@ -693,9 +787,11 @@
       "boundary": "Electron main process",
       "lane": 3,
       "path": "src/main/queries",
-      "role": "Synchronous better-sqlite3 read queries per screen: repo/run status, inventory, complexity, history, ownership, report, trends, quality (duplication, dead code, smells, TODOs, untested), dependencies, secrets, security, flows, egress.",
+      "role": "Synchronous better-sqlite3 queries per screen: repo/run status, inventory, complexity, history, ownership, report, trends, quality (duplication, dead code, smells, TODOs, untested), anti-patterns (findings, stats, groups, rule health, dismissals), dependencies, secrets, security, flows, egress.",
       "entrypoints": [
         "getDeadCode / getQualityStats (qualityQueries.js)",
+        "getAntipatternFindings / getAntipatternGroups (antipatternQueries.js)",
+        "dismissFinding / restoreFinding / notDismissed (antipatternDismissals.js)",
         "getRunStatus (repoQueries.js)",
         "getReportOverview (reportQueries.js)"
       ],
@@ -706,8 +802,13 @@
         "tests/unit/main/ai/egress/egressAuditVerify.test.js",
         "tests/unit/main/ai/tools/metricsTools.test.js",
         "tests/unit/main/ai/tools/rawTools.test.js",
+        "tests/unit/main/antipatternDismissalStore.test.js",
+        "tests/unit/main/antipatternDismissals.test.js",
+        "tests/unit/main/antipatternSurfaces.test.js",
         "tests/unit/main/egressQueries.test.js",
         "tests/unit/main/help/screenContext.test.js",
+        "tests/unit/main/queries/antipatternQueries.test.js",
+        "tests/unit/main/queries/antipatternRuleHealth.test.js",
         "tests/unit/main/queries/commitHistoryQueries.test.js",
         "tests/unit/main/queries/complexityQueries.test.js",
         "tests/unit/main/queries/dependencyQueries.test.js",
@@ -739,12 +840,15 @@
         "tests/unit/main/queries/trendQueries.test.js",
         "tests/unit/main/report/reportBadgesIpc.test.js",
         "tests/unit/main/report/reportModel.duplication.test.js",
+        "tests/unit/main/showAuditFindingsSetting.test.js",
         "tests/unit/shared/help/glossary.test.js",
+        "tests/unit/shared/report/noUndocumentedExports.test.js",
         "tests/unit/worker/deps/gemfileLock.test.js",
         "tests/unit/worker/deps/rubygemsLookups.test.js",
         "tests/unit/worker/extractFiles.ruby.test.js",
         "tests/unit/worker/importEdges.rails.pipeline.test.js",
         "tests/unit/worker/importEdges.ruby.pipeline.test.js",
+        "tests/unit/worker/loadReportingAntipatterns.test.js",
         "tests/unit/worker/loadReportingDependencies.test.js",
         "tests/unit/worker/loadReportingDuplication.test.js",
         "tests/unit/worker/loadReportingHotspotsRisks.test.js",
@@ -757,6 +861,7 @@
         "tests/unit/worker/stageSwitches.runner.test.js"
       ],
       "tests_indirect": [
+        "tests/integration/incrementalEquivalence.test.js",
         "tests/unit/main/ai/aiDiagramIpc.test.js",
         "tests/unit/main/ai/aiIpc.cli.test.js",
         "tests/unit/main/ai/aiIpc.investigate.test.js",
@@ -769,27 +874,39 @@
         "tests/unit/main/ai/askGraph.modes.test.js",
         "tests/unit/main/ai/askGraph.test.js",
         "tests/unit/main/ai/citations.test.js",
+        "tests/unit/main/ai/codemap/codemapFixture.js",
         "tests/unit/main/ai/codemap/codemapIpc.test.js",
         "tests/unit/main/ai/codemap/codemapStore.test.js",
         "tests/unit/main/ai/codemap/codemapStoreFrame.test.js",
         "tests/unit/main/ai/codemap/codemapValidate.test.js",
+        "tests/unit/main/ai/codemap/codemapValidateFixture.js",
         "tests/unit/main/ai/codemap/computedContext.test.js",
+        "tests/unit/main/ai/codemap/updateContext.test.js",
         "tests/unit/main/ai/diagramGraph.sequenceQuestion.test.js",
         "tests/unit/main/ai/diagramGraph.skeletons.test.js",
         "tests/unit/main/ai/diagramGraph.test.js",
         "tests/unit/main/ai/diagramSkeletons.test.js",
+        "tests/unit/main/ai/diagramValidator.test.js",
         "tests/unit/main/ai/egress/egressAuditIpc.test.js",
         "tests/unit/main/ai/egressExplanation.test.js",
         "tests/unit/main/ai/embeddedRuntime.real.test.js",
         "tests/unit/main/ai/explanationIpc.test.js",
         "tests/unit/main/ai/explanations.test.js",
+        "tests/unit/main/ai/guard/guardIpc.test.js",
+        "tests/unit/main/ai/guard/guardedSend.bypass.test.js",
         "tests/unit/main/ai/guard/guardedSend.cli.test.js",
+        "tests/unit/main/ai/guard/guardedSend.localOnly.test.js",
         "tests/unit/main/ai/guard/guardedSend.nfr.test.js",
+        "tests/unit/main/ai/guard/guardedSend.test.js",
+        "tests/unit/main/ai/guard/llmGuard.test.js",
         "tests/unit/main/ai/helpAskIpc.test.js",
+        "tests/unit/main/ai/helpAssumptions.test.js",
         "tests/unit/main/ai/helpBudget.test.js",
         "tests/unit/main/ai/helpGraph.test.js",
         "tests/unit/main/ai/investigateCloseoutFixes.test.js",
         "tests/unit/main/ai/investigateGraph.test.js",
+        "tests/unit/main/ai/investigateSchema.test.js",
+        "tests/unit/main/ai/localOnly.callers.test.js",
         "tests/unit/main/ai/moduleSummaries.test.js",
         "tests/unit/main/ai/prompts/promptRegistry.test.js",
         "tests/unit/main/ai/prompts/promptSnapshots.test.js",
@@ -798,6 +915,11 @@
         "tests/unit/main/ai/providers/providerTools.test.js",
         "tests/unit/main/ai/questionSkeleton.test.js",
         "tests/unit/main/ai/reportNarrative.test.js",
+        "tests/unit/main/ai/retrieval.test.js",
+        "tests/unit/main/ai/semanticRetrieval.test.js",
+        "tests/unit/main/ai/sequenceQuestionFixture.js",
+        "tests/unit/main/ai/sequenceSkeleton.test.js",
+        "tests/unit/main/ai/skeletonFixture.js",
         "tests/unit/main/ai/snippetBudget.test.js",
         "tests/unit/main/ai/tools/aiTools.test.js",
         "tests/unit/main/ai/tools/readOnlyAdversarial.test.js",
@@ -805,37 +927,83 @@
         "tests/unit/main/ai/tools/runSql.test.js",
         "tests/unit/main/ai/tools/scopes.test.js",
         "tests/unit/main/ai/tools/sourceTools.test.js",
+        "tests/unit/main/ai/tools/toolsDb.test.js",
+        "tests/unit/main/ai/tools/toolsFixture.js",
         "tests/unit/main/analysisStagesSetting.test.js",
         "tests/unit/main/codemapFrame.test.js",
         "tests/unit/main/diagrams/callDiagramIpc.test.js",
         "tests/unit/main/diagrams/callDiagrams.test.js",
+        "tests/unit/main/diagrams/callGraphSeed.js",
         "tests/unit/main/diagrams/diagramIpc.test.js",
         "tests/unit/main/diagrams/diagramQueries.test.js",
         "tests/unit/main/diagrams/moduleApi.test.js",
+        "tests/unit/main/diagrams/moduleApiSeed.js",
         "tests/unit/main/diagrams/routeSurface.test.js",
+        "tests/unit/main/diagrams/routeSurfaceSeed.js",
         "tests/unit/main/diagrams/stateMachine.test.js",
+        "tests/unit/main/diagrams/stateMachineSeed.js",
         "tests/unit/main/diagrams/testMap.test.js",
+        "tests/unit/main/diagrams/testMapSeed.js",
         "tests/unit/main/headChange.test.js",
         "tests/unit/main/help/helpIpc.test.js",
         "tests/unit/main/openRepo.test.js",
+        "tests/unit/main/queries/seedInsightDb.js",
         "tests/unit/main/repoPreferencesReaders.test.js",
         "tests/unit/main/repoPreferencesStore.test.js",
         "tests/unit/main/report/reportCanary.test.js",
+        "tests/unit/main/report/reportFixture.js",
         "tests/unit/main/report/reportIpc.test.js",
         "tests/unit/main/report/reportModel.test.js",
         "tests/unit/main/toolAccessSetting.test.js",
         "tests/unit/main/toolAccessTools.test.js",
+        "tests/unit/main/workerManager.test.js",
         "tests/unit/mcp/server.test.js",
         "tests/unit/renderer/AskView.semanticEndToEnd.test.js",
         "tests/unit/shared/help/analysisPipelineHelp.test.js",
+        "tests/unit/shared/help/localLlmOnlyHelp.test.js",
+        "tests/unit/shared/pipeline/stageSwitches.test.js",
+        "tests/unit/worker/aiEnrichment.test.js",
         "tests/unit/worker/callEdges.ruby.pipeline.test.js",
+        "tests/unit/worker/deps/advisoryLookups.test.js",
+        "tests/unit/worker/deps/dependencyMetrics.test.js",
+        "tests/unit/worker/deps/jvmGoNugetFormats.test.js",
+        "tests/unit/worker/deps/registryLookups.test.js",
+        "tests/unit/worker/depsSecrets.test.js",
+        "tests/unit/worker/embed/chunker.test.js",
+        "tests/unit/worker/embedCode.test.js",
+        "tests/unit/worker/exclusionsContext.test.js",
+        "tests/unit/worker/extractBlame.test.js",
+        "tests/unit/worker/extractFiles.parse.test.js",
+        "tests/unit/worker/extractFiles.test.js",
+        "tests/unit/worker/extractHistory.incremental.test.js",
+        "tests/unit/worker/extractHistory.test.js",
+        "tests/unit/worker/loadReporting.aiQuarantine.test.js",
+        "tests/unit/worker/loadReporting.test.js",
+        "tests/unit/worker/onlineLookupsContext.test.js",
+        "tests/unit/worker/pipeline.test.js",
         "tests/unit/worker/railsCallbacks.pipeline.test.js",
         "tests/unit/worker/railsRouteHandlers.pipeline.test.js",
-        "tests/unit/worker/rubyClassDiagrams.pipeline.test.js"
+        "tests/unit/worker/rubyClassDiagrams.pipeline.test.js",
+        "tests/unit/worker/secretScan.test.js",
+        "tests/unit/worker/secretScanContext.test.js",
+        "tests/unit/worker/snapshotRetention.test.js",
+        "tests/unit/worker/stageIndependence.pipe008.test.js",
+        "tests/unit/worker/transform.test.js",
+        "tests/unit/worker/transform/cochange.test.js",
+        "tests/unit/worker/transform/duplication.perf.test.js",
+        "tests/unit/worker/transform/duplication.test.js",
+        "tests/unit/worker/transform/smells.rustTestCode.test.js",
+        "tests/unit/worker/transform/stateMachines.test.js",
+        "tests/unit/worker/transformDeadCode.test.js",
+        "tests/unit/worker/transformDuplication.test.js",
+        "tests/unit/worker/transformModules.test.js",
+        "tests/unit/worker/transformOwnership.test.js",
+        "tests/unit/worker/transformSmells.test.js"
       ],
       "constraints": [
-        "Read-only over metric_*/report_*/raw_* tables for one commit_sha.",
-        "Dead-code counts and score use confident findings only (DEADC-012)."
+        "Read-only over metric_*/report_*/raw_* tables for one commit_sha; the exception is antipatternDismissals.js, the only reader/writer of user_finding_dismissal.",
+        "Dead-code counts and score use confident findings only (DEADC-012).",
+        "Dismissed anti-pattern findings are filtered at read time by fingerprint (notDismissed); audit-maturity findings show only with the developer setting on."
       ],
       "evidence": [
         {
@@ -845,6 +1013,14 @@
         {
           "path": "src/main/queries/repoQueries.js",
           "symbol": "getRunStatus"
+        },
+        {
+          "path": "src/main/queries/antipatternQueries.js",
+          "symbol": "getAntipatternFindings"
+        },
+        {
+          "path": "src/main/queries/antipatternDismissals.js",
+          "symbol": "dismissFinding"
         }
       ]
     },
@@ -855,7 +1031,7 @@
       "boundary": "Electron main process",
       "lane": 3,
       "path": "src/main/report",
-      "role": "Builds the report model from queries, report settings/sections, badges, and exports HTML/Markdown/PDF via save dialog or printToPDF.",
+      "role": "Builds the report model from queries (incl. the anti-patterns section and the antipatterns quality part), report settings/sections, badges, and exports HTML/Markdown/PDF via save dialog or printToPDF.",
       "entrypoints": [
         "createReportHandlers (reportIpc.js)",
         "createReportExportHandlers / createReportPdfPrinter (reportExportIpc.js)",
@@ -866,6 +1042,7 @@
       ],
       "tests": [
         "tests/unit/main/ai/reportNarrative.test.js",
+        "tests/unit/main/antipatternSurfaces.test.js",
         "tests/unit/main/repoForget.test.js",
         "tests/unit/main/repoPreferencesReaders.test.js",
         "tests/unit/main/report/reportBadgesIpc.test.js",
@@ -873,7 +1050,8 @@
         "tests/unit/main/report/reportExportIpc.test.js",
         "tests/unit/main/report/reportIpc.test.js",
         "tests/unit/main/report/reportModel.duplication.test.js",
-        "tests/unit/main/report/reportModel.test.js"
+        "tests/unit/main/report/reportModel.test.js",
+        "tests/unit/shared/report/noUndocumentedExports.test.js"
       ],
       "tests_indirect": [],
       "constraints": [
@@ -887,6 +1065,10 @@
         {
           "path": "src/main/report/reportExportIpc.js",
           "symbol": "createReportExportHandlers"
+        },
+        {
+          "path": "src/main/report/reportModel.js",
+          "symbol": "getAntipatternStats"
         }
       ]
     },
@@ -904,6 +1086,7 @@
       ],
       "external_dependencies": [],
       "tests": [
+        "tests/unit/deadCodeRemoval.test.js",
         "tests/unit/main/ai/diagramGraph.skeletons.test.js",
         "tests/unit/main/ai/diagramSkeletons.test.js",
         "tests/unit/main/diagrams/callDiagramIpc.test.js",
@@ -926,6 +1109,7 @@
         "tests/unit/main/ai/diagramGraph.sequenceQuestion.test.js",
         "tests/unit/main/ai/diagramGraph.test.js",
         "tests/unit/main/ai/reportNarrative.test.js",
+        "tests/unit/main/antipatternSurfaces.test.js",
         "tests/unit/main/repoPreferencesReaders.test.js",
         "tests/unit/main/report/reportBadgesIpc.test.js",
         "tests/unit/main/report/reportCanary.test.js",
@@ -956,7 +1140,7 @@
         "src/main/ai/guard",
         "src/main/ai/providers"
       ],
-      "role": "LangGraph Ask / Investigate / Help / report narrative / AI diagrams / module summaries / code map / egress audit; lexical+semantic retrieval over insight.db; tool registry shared with MCP; inference client to the local model host; answer store.",
+      "role": "LangGraph Ask / Investigate / Help / report narrative / AI diagrams / module summaries / code map / egress audit; lexical+semantic retrieval and Ask context sources (incl. anti-pattern findings) over insight.db; tool registry shared with MCP; inference client to the local model host; answer store.",
       "entrypoints": [
         "createAiHandlers (aiIpc.js)",
         "runAsk (askGraph.js)",
@@ -970,6 +1154,8 @@
         "electron-store"
       ],
       "tests": [
+        "tests/unit/deadCodeRemoval.test.js",
+        "tests/unit/inference/host.embed.test.js",
         "tests/unit/main/ai/aiDiagramIpc.test.js",
         "tests/unit/main/ai/aiIpc.cli.test.js",
         "tests/unit/main/ai/aiIpc.investigate.test.js",
@@ -1008,6 +1194,7 @@
         "tests/unit/main/ai/guard/guardedSend.cli.test.js",
         "tests/unit/main/ai/guard/guardedSend.nfr.test.js",
         "tests/unit/main/ai/helpAskIpc.test.js",
+        "tests/unit/main/ai/helpAssumptions.test.js",
         "tests/unit/main/ai/helpBudget.test.js",
         "tests/unit/main/ai/helpGraph.test.js",
         "tests/unit/main/ai/inferenceClient.embed.test.js",
@@ -1016,10 +1203,12 @@
         "tests/unit/main/ai/investigateGraph.test.js",
         "tests/unit/main/ai/investigateSchema.test.js",
         "tests/unit/main/ai/knownExternals.test.js",
+        "tests/unit/main/ai/localOnly.callers.test.js",
         "tests/unit/main/ai/moduleSummaries.test.js",
         "tests/unit/main/ai/prompts/promptOverridesStore.test.js",
         "tests/unit/main/ai/prompts/promptRegistry.test.js",
         "tests/unit/main/ai/prompts/promptSnapshots.test.js",
+        "tests/unit/main/ai/prompts/promptSourceScan.test.js",
         "tests/unit/main/ai/prompts/promptsIpc.test.js",
         "tests/unit/main/ai/providers/embeddedProvider.test.js",
         "tests/unit/main/ai/providers/embeddedProvider.tools.test.js",
@@ -1040,15 +1229,19 @@
         "tests/unit/main/ai/tools/scopes.test.js",
         "tests/unit/main/ai/tools/sourceTools.test.js",
         "tests/unit/main/ai/tools/toolsDb.test.js",
+        "tests/unit/main/antipatternSurfaces.test.js",
         "tests/unit/main/codemap.test.js",
         "tests/unit/main/diagrams/diagramIpc.test.js",
         "tests/unit/main/help/screenContext.test.js",
+        "tests/unit/main/queries/antipatternQueries.test.js",
         "tests/unit/main/repoPreferencesReaders.test.js",
         "tests/unit/main/toolAccessSetting.test.js",
         "tests/unit/main/toolAccessTools.test.js",
         "tests/unit/mcp/server.test.js",
         "tests/unit/renderer/AskView.semanticEndToEnd.test.js",
         "tests/unit/renderer/PromptsTab.test.js",
+        "tests/unit/scripts/deadcodeBaseline.test.js",
+        "tests/unit/shared/help/localLlmOnlyHelp.test.js",
         "tests/unit/spikes/aidiag001.test.js",
         "tests/unit/spikes/semret001.test.js",
         "tests/unit/worker/aiEnrichment.test.js",
@@ -1057,14 +1250,17 @@
       "tests_indirect": [
         "tests/unit/main/ai/guard/guardDecisions.test.js",
         "tests/unit/main/ai/guard/guardedSend.bypass.test.js",
+        "tests/unit/main/ai/guard/guardedSend.localOnly.test.js",
         "tests/unit/main/ai/guard/guardedSend.test.js",
         "tests/unit/main/ai/guard/llmGuard.test.js",
         "tests/unit/main/codemapFrame.test.js",
         "tests/unit/main/help/helpIpc.test.js",
+        "tests/unit/main/queries/qualityQueries.inlineTests.test.js",
         "tests/unit/shared/help/analysisPipelineHelp.test.js"
       ],
       "constraints": [
         "Remote providers may only be used through the outbound guard (askGraph rejects unguarded providers).",
+        "\"Local LLM only\": aiIpc and codemapIpc read getLocalLlmOnly and refuse remote work with local_only.",
         "AI output is stored in ai_* tables only; nothing outside ai_* references ai_* or guard_log."
       ],
       "evidence": [
@@ -1083,6 +1279,14 @@
         {
           "path": "src/main/ai/inferenceClient.js",
           "symbol": "createInferenceClient"
+        },
+        {
+          "path": "src/main/ai/askContextSources.js",
+          "symbol": "antipatternContext"
+        },
+        {
+          "path": "src/main/ai/aiIpc.js",
+          "symbol": "getLocalLlmOnly"
         }
       ]
     },
@@ -1097,7 +1301,7 @@
         "src/main/ai/guard",
         "src/main/ai/providers"
       ],
-      "role": "createGuardedSend wraps every LLM request: secret/PII guard, optional local LLM guard, user confirm decisions, guard_log row; then dispatches to a provider (embedded local model, Ollama, remote OpenAI-compatible/OpenRouter, CLI agents) under src/main/ai/providers.",
+      "role": "createGuardedSend wraps every LLM request: \"Local LLM only\" refusal (local_only), secret/PII guard, optional local LLM guard, user confirm decisions, guard_log row; then dispatches to a provider (embedded local model, Ollama, remote OpenAI-compatible/OpenRouter, CLI agents) under src/main/ai/providers.",
       "entrypoints": [
         "createGuardedSend (guard/guardedSend.js)",
         "runGuard (guard/guard.js)",
@@ -1105,6 +1309,7 @@
       ],
       "external_dependencies": [],
       "tests": [
+        "tests/unit/deadCodeRemoval.test.js",
         "tests/unit/main/ai/aiDiagramIpc.test.js",
         "tests/unit/main/ai/aiIpc.cli.test.js",
         "tests/unit/main/ai/aiIpc.readiness.test.js",
@@ -1131,6 +1336,7 @@
         "tests/unit/main/ai/guard/guardIpc.test.js",
         "tests/unit/main/ai/guard/guardedSend.bypass.test.js",
         "tests/unit/main/ai/guard/guardedSend.cli.test.js",
+        "tests/unit/main/ai/guard/guardedSend.localOnly.test.js",
         "tests/unit/main/ai/guard/guardedSend.nfr.test.js",
         "tests/unit/main/ai/guard/guardedSend.test.js",
         "tests/unit/main/ai/guard/llmGuard.test.js",
@@ -1139,6 +1345,7 @@
         "tests/unit/main/ai/helpGraph.test.js",
         "tests/unit/main/ai/investigateCloseoutFixes.test.js",
         "tests/unit/main/ai/investigateGraph.test.js",
+        "tests/unit/main/ai/localOnly.callers.test.js",
         "tests/unit/main/ai/moduleSummaries.test.js",
         "tests/unit/main/ai/prompts/promptSnapshots.test.js",
         "tests/unit/main/ai/providers/cli/cliBypass.test.js",
@@ -1173,6 +1380,7 @@
         "tests/unit/main/ai/diagramGraph.skeletons.test.js",
         "tests/unit/main/ai/diagramSkeletons.test.js",
         "tests/unit/main/ai/guard/guardedSendHarness.js",
+        "tests/unit/main/ai/helpAssumptions.test.js",
         "tests/unit/main/ai/helpBudget.test.js",
         "tests/unit/main/ai/questionSkeleton.test.js",
         "tests/unit/main/ai/tools/aiTools.test.js",
@@ -1186,6 +1394,7 @@
         "tests/unit/main/codemapFrame.test.js",
         "tests/unit/main/codemapTimeoutSetting.test.js",
         "tests/unit/main/diagrams/diagramIpc.test.js",
+        "tests/unit/main/providerSettingsStore.localOnly.test.js",
         "tests/unit/main/repoPreferencesReaders.test.js",
         "tests/unit/main/toolAccessSetting.test.js",
         "tests/unit/main/toolAccessTools.test.js",
@@ -1193,6 +1402,7 @@
       ],
       "constraints": [
         "Every outbound payload is checked and logged in guard_log before sending.",
+        "While \"Local LLM only\" is on, remote requests (OpenRouter, Direct API, CLI agents, non-local Ollama) throw a local_only ProviderError before any fetch, spawn or guard_log row; an unreadable setting counts as on.",
         "External network endpoints (Ollama, remote APIs, CLI tools) are reached only from here."
       ],
       "evidence": [
@@ -1207,6 +1417,10 @@
         {
           "path": "src/main/ai/providers/ollamaProvider.js",
           "symbol": "createOllamaProvider"
+        },
+        {
+          "path": "src/main/ai/guard/guardedSend.js",
+          "symbol": "localOnlyRefusal"
         }
       ]
     },
@@ -1231,7 +1445,7 @@
         "src/worker/egress",
         "src/worker/report"
       ],
-      "role": "Forked worker entry (pipeline.js attachWorker) and stage runner executing STAGES in order: extract_files, extract_history, extract_blame, transform, deps_secrets, load_reporting, ai_enrichment, embed_code. Writes all raw_*, metric_*, report_* and pipeline_* rows.",
+      "role": "Forked worker entry (pipeline.js attachWorker) and stage runner executing STAGES in order: extract_files, extract_history, extract_blame, transform, deps_secrets, load_reporting, ai_enrichment, embed_code. extract_files also runs the anti-pattern engine (raw_antipattern_match); transform turns matches into metric_antipattern_finding; load_reporting scores the antipatterns quality part (non-dismissed findings). Writes all raw_*, metric_*, report_* and pipeline_* rows.",
       "entrypoints": [
         "src/worker/pipeline.js (attachWorker)",
         "runPipeline (stageRunner.js)",
@@ -1246,7 +1460,10 @@
         "tests/integration/exclusionsEndToEnd.test.js",
         "tests/integration/incrementalEquivalence.test.js",
         "tests/integration/shallowHistory.test.js",
+        "tests/unit/antipatterns/fingerprintStability.test.js",
+        "tests/unit/antipatterns/labellingRound1.crossFile.test.js",
         "tests/unit/main/databaseInventory.test.js",
+        "tests/unit/main/entryPointsSetting.test.js",
         "tests/unit/main/headChange.test.js",
         "tests/unit/main/openRepo.test.js",
         "tests/unit/main/queries/duplicationCoverage.pipeline.test.js",
@@ -1258,16 +1475,24 @@
         "tests/unit/main/queries/seedInsightDb.js",
         "tests/unit/main/repoPreferencesReaders.test.js",
         "tests/unit/main/report/reportFixture.js",
+        "tests/unit/main/securitySuppressionsSetting.test.js",
         "tests/unit/renderer/FileView.history.test.js",
         "tests/unit/renderer/HotspotsView.history.test.js",
         "tests/unit/renderer/IndexingView.history.test.js",
+        "tests/unit/renderer/c4ContainersModel.test.js",
         "tests/unit/renderer/historyModel.test.js",
         "tests/unit/renderer/historyWindowModel.test.js",
+        "tests/unit/scripts/deadcodeBaseline.test.js",
+        "tests/unit/shared/antipatterns/catalogue.test.js",
         "tests/unit/shared/duplicationSchema.test.js",
         "tests/unit/shared/egress.test.js",
+        "tests/unit/shared/files/fileHeuristics.test.js",
         "tests/unit/shared/help/glossary.test.js",
         "tests/unit/shared/pipeline/stageSwitches.test.js",
+        "tests/unit/shared/report/noUndocumentedExports.test.js",
+        "tests/unit/userLayer.test.js",
         "tests/unit/worker/aiEnrichment.test.js",
+        "tests/unit/worker/antipatternFindings.pipeline.test.js",
         "tests/unit/worker/callEdges.pipeline.test.js",
         "tests/unit/worker/callEdges.ruby.pipeline.test.js",
         "tests/unit/worker/deadCode.pipeline.test.js",
@@ -1286,6 +1511,7 @@
         "tests/unit/worker/entryPoints.ruby.pipeline.test.js",
         "tests/unit/worker/exclusionsContext.test.js",
         "tests/unit/worker/extractBlame.test.js",
+        "tests/unit/worker/extractFiles.antipatterns.test.js",
         "tests/unit/worker/extractFiles.calls.test.js",
         "tests/unit/worker/extractFiles.cliEntryPoints.test.js",
         "tests/unit/worker/extractFiles.entryPoints.test.js",
@@ -1315,6 +1541,7 @@
         "tests/unit/worker/infra.pipeline.test.js",
         "tests/unit/worker/loadReporting.aiQuarantine.test.js",
         "tests/unit/worker/loadReporting.test.js",
+        "tests/unit/worker/loadReportingAntipatterns.test.js",
         "tests/unit/worker/loadReportingDependencies.test.js",
         "tests/unit/worker/loadReportingDuplication.test.js",
         "tests/unit/worker/loadReportingHotspotsRisks.test.js",
@@ -1357,6 +1584,7 @@
         "tests/unit/worker/transform/cochange.test.js",
         "tests/unit/worker/transform/deadCode.accuracy.test.js",
         "tests/unit/worker/transform/duplication.perf.test.js",
+        "tests/unit/worker/transform/smells.rustTestCode.test.js",
         "tests/unit/worker/transform/stateMachines.test.js",
         "tests/unit/worker/transformDeadCode.test.js",
         "tests/unit/worker/transformDuplication.test.js",
@@ -1397,6 +1625,7 @@
         "tests/unit/main/ai/guard/guardIpc.test.js",
         "tests/unit/main/ai/guard/guardedSend.bypass.test.js",
         "tests/unit/main/ai/guard/guardedSend.cli.test.js",
+        "tests/unit/main/ai/guard/guardedSend.localOnly.test.js",
         "tests/unit/main/ai/guard/guardedSend.nfr.test.js",
         "tests/unit/main/ai/guard/guardedSend.test.js",
         "tests/unit/main/ai/guard/llmGuard.test.js",
@@ -1405,6 +1634,7 @@
         "tests/unit/main/ai/investigateCloseoutFixes.test.js",
         "tests/unit/main/ai/investigateGraph.test.js",
         "tests/unit/main/ai/investigateSchema.test.js",
+        "tests/unit/main/ai/localOnly.callers.test.js",
         "tests/unit/main/ai/moduleSummaries.test.js",
         "tests/unit/main/ai/prompts/promptSnapshots.test.js",
         "tests/unit/main/ai/providers/providerTools.test.js",
@@ -1425,6 +1655,8 @@
         "tests/unit/main/ai/tools/sourceTools.test.js",
         "tests/unit/main/ai/tools/toolsDb.test.js",
         "tests/unit/main/ai/tools/toolsFixture.js",
+        "tests/unit/main/antipatternDismissalStore.test.js",
+        "tests/unit/main/antipatternSurfaces.test.js",
         "tests/unit/main/diagrams/callDiagramIpc.test.js",
         "tests/unit/main/diagrams/callDiagrams.test.js",
         "tests/unit/main/diagrams/callGraphSeed.js",
@@ -1440,10 +1672,13 @@
         "tests/unit/main/diagrams/testMapSeed.js",
         "tests/unit/main/help/helpIpc.test.js",
         "tests/unit/main/help/screenContext.test.js",
+        "tests/unit/main/queries/antipatternQueries.test.js",
+        "tests/unit/main/queries/antipatternRuleHealth.test.js",
         "tests/unit/main/queries/commitHistoryQueries.test.js",
         "tests/unit/main/queries/complexityQueries.test.js",
         "tests/unit/main/queries/dependencyQueries.test.js",
         "tests/unit/main/queries/duplicationQueries.test.js",
+        "tests/unit/main/queries/duplicationSimilarity.test.js",
         "tests/unit/main/queries/fileQueries.test.js",
         "tests/unit/main/queries/flowQueries.test.js",
         "tests/unit/main/queries/historyQueries.hasTest.test.js",
@@ -1452,6 +1687,7 @@
         "tests/unit/main/queries/moduleQueries.test.js",
         "tests/unit/main/queries/originQueries.test.js",
         "tests/unit/main/queries/qualityQueries.duplication.test.js",
+        "tests/unit/main/queries/qualityQueries.inlineTests.test.js",
         "tests/unit/main/queries/qualityQueries.test.js",
         "tests/unit/main/queries/railsQueries.test.js",
         "tests/unit/main/queries/repoQueries.test.js",
@@ -1466,6 +1702,7 @@
         "tests/unit/main/report/reportIpc.test.js",
         "tests/unit/main/report/reportModel.duplication.test.js",
         "tests/unit/main/report/reportModel.test.js",
+        "tests/unit/main/showAuditFindingsSetting.test.js",
         "tests/unit/main/toolAccessSetting.test.js",
         "tests/unit/main/toolAccessTools.test.js",
         "tests/unit/main/workerManager.test.js",
@@ -1473,6 +1710,7 @@
         "tests/unit/renderer/AskView.semanticEndToEnd.test.js",
         "tests/unit/shared/help/analysisPipelineHelp.test.js",
         "tests/unit/shared/help/externalHelp.test.js",
+        "tests/unit/shared/help/localLlmOnlyHelp.test.js",
         "tests/unit/worker/transform/duplication.test.js"
       ],
       "constraints": [
@@ -1492,6 +1730,14 @@
         {
           "path": "src/worker/stages/index.js",
           "symbol": "STAGES"
+        },
+        {
+          "path": "src/worker/stages/extractFiles.js",
+          "symbol": "raw_antipattern_match"
+        },
+        {
+          "path": "src/worker/stages/transform.js",
+          "symbol": "loadAntipatternFindings"
         }
       ]
     },
@@ -1502,7 +1748,7 @@
       "boundary": "Analysis worker (utilityProcess)",
       "lane": 4,
       "path": "src/worker/parse",
-      "role": "web-tree-sitter parsing: grammar loading, per-language symbol extractors, import extractors, SFC (Vue/Svelte) handling, SQL DDL, routes, entry points, state machines, OpenAPI, infra, TODOs, fingerprints.",
+      "role": "web-tree-sitter parsing: grammar loading, per-language symbol extractors, import extractors, SFC (Vue/Svelte) handling, SQL DDL, routes, entry points, state machines, OpenAPI, infra, TODOs, fingerprints; parseSource also hands each tree to the anti-pattern matcher and collects never-rejecting exports (exportFacts).",
       "entrypoints": [
         "ensureGrammarsLoaded (grammarLoader.js)",
         "parseSource (extractSymbols.js)",
@@ -1519,23 +1765,45 @@
         "tests/integration/exclusionsEndToEnd.test.js",
         "tests/integration/incrementalEquivalence.test.js",
         "tests/integration/shallowHistory.test.js",
+        "tests/unit/antipatterns/fingerprintStability.test.js",
+        "tests/unit/antipatterns/labellingRound1.crossFile.test.js",
+        "tests/unit/antipatterns/labellingRound1.test.js",
+        "tests/unit/antipatterns/labellingRound2.test.js",
+        "tests/unit/antipatterns/queryInLoop.test.js",
+        "tests/unit/deadCodeRemoval.test.js",
         "tests/unit/main/queries/duplicationCoverage.pipeline.test.js",
         "tests/unit/main/queries/duplicationReview.pipeline.test.js",
         "tests/unit/main/queries/duplicationSimilarity.pipeline.test.js",
+        "tests/unit/scripts/antipatternBenchmark.test.js",
+        "tests/unit/scripts/antipatternLabel.test.js",
+        "tests/unit/shared/antipatterns/blockingCallInAsync.test.js",
+        "tests/unit/shared/antipatterns/concepts.python.test.js",
+        "tests/unit/shared/antipatterns/concepts.test.js",
+        "tests/unit/shared/antipatterns/duplicateCondition.test.js",
+        "tests/unit/shared/antipatterns/engine.test.js",
+        "tests/unit/shared/antipatterns/floatingPromise.test.js",
+        "tests/unit/shared/antipatterns/mutateWhileIterating.test.js",
+        "tests/unit/shared/antipatterns/rubyConcepts.test.js",
+        "tests/unit/shared/antipatterns/selfAssignOrCompare.test.js",
+        "tests/unit/shared/antipatterns/swallowedException.test.js",
         "tests/unit/shared/security/goRustRules.test.js",
         "tests/unit/shared/security/javaCsharpRules.test.js",
         "tests/unit/shared/security/matcher.test.js",
+        "tests/unit/shared/security/matcherAdapters.test.js",
         "tests/unit/shared/security/rubyRules.test.js",
         "tests/unit/shared/security/ruleFixtures.test.js",
         "tests/unit/shared/security/ruleSetCoverage.test.js",
         "tests/unit/spikes/secf001.test.js",
         "tests/unit/spikes/semret001.test.js",
+        "tests/unit/spikes/xlap001.test.js",
+        "tests/unit/worker/antipatternFindings.pipeline.test.js",
         "tests/unit/worker/callEdges.pipeline.test.js",
         "tests/unit/worker/callEdges.ruby.pipeline.test.js",
         "tests/unit/worker/deadCode.pipeline.test.js",
         "tests/unit/worker/egressTransform.test.js",
         "tests/unit/worker/entryPoints.pipeline.test.js",
         "tests/unit/worker/entryPoints.ruby.pipeline.test.js",
+        "tests/unit/worker/extractFiles.antipatterns.test.js",
         "tests/unit/worker/extractFiles.calls.test.js",
         "tests/unit/worker/extractFiles.cliEntryPoints.test.js",
         "tests/unit/worker/extractFiles.entryPoints.test.js",
@@ -1639,6 +1907,7 @@
         "tests/unit/main/ai/guard/guardIpc.test.js",
         "tests/unit/main/ai/guard/guardedSend.bypass.test.js",
         "tests/unit/main/ai/guard/guardedSend.cli.test.js",
+        "tests/unit/main/ai/guard/guardedSend.localOnly.test.js",
         "tests/unit/main/ai/guard/guardedSend.nfr.test.js",
         "tests/unit/main/ai/guard/guardedSend.test.js",
         "tests/unit/main/ai/guard/llmGuard.test.js",
@@ -1647,6 +1916,7 @@
         "tests/unit/main/ai/investigateCloseoutFixes.test.js",
         "tests/unit/main/ai/investigateGraph.test.js",
         "tests/unit/main/ai/investigateSchema.test.js",
+        "tests/unit/main/ai/localOnly.callers.test.js",
         "tests/unit/main/ai/moduleSummaries.test.js",
         "tests/unit/main/ai/prompts/promptSnapshots.test.js",
         "tests/unit/main/ai/questionSkeleton.test.js",
@@ -1666,6 +1936,8 @@
         "tests/unit/main/ai/tools/sourceTools.test.js",
         "tests/unit/main/ai/tools/toolsDb.test.js",
         "tests/unit/main/ai/tools/toolsFixture.js",
+        "tests/unit/main/antipatternDismissalStore.test.js",
+        "tests/unit/main/antipatternSurfaces.test.js",
         "tests/unit/main/diagrams/callDiagramIpc.test.js",
         "tests/unit/main/diagrams/callDiagrams.test.js",
         "tests/unit/main/diagrams/callGraphSeed.js",
@@ -1680,10 +1952,13 @@
         "tests/unit/main/diagrams/testMap.test.js",
         "tests/unit/main/diagrams/testMapSeed.js",
         "tests/unit/main/help/screenContext.test.js",
+        "tests/unit/main/queries/antipatternQueries.test.js",
+        "tests/unit/main/queries/antipatternRuleHealth.test.js",
         "tests/unit/main/queries/commitHistoryQueries.test.js",
         "tests/unit/main/queries/complexityQueries.test.js",
         "tests/unit/main/queries/dependencyQueries.test.js",
         "tests/unit/main/queries/duplicationQueries.test.js",
+        "tests/unit/main/queries/duplicationSimilarity.test.js",
         "tests/unit/main/queries/fileQueries.test.js",
         "tests/unit/main/queries/flowQueries.test.js",
         "tests/unit/main/queries/historyQueries.hasTest.test.js",
@@ -1694,6 +1969,7 @@
         "tests/unit/main/queries/originQueries.test.js",
         "tests/unit/main/queries/ownershipQueries.test.js",
         "tests/unit/main/queries/qualityQueries.duplication.test.js",
+        "tests/unit/main/queries/qualityQueries.inlineTests.test.js",
         "tests/unit/main/queries/qualityQueries.test.js",
         "tests/unit/main/queries/railsQueries.test.js",
         "tests/unit/main/queries/repoQueries.test.js",
@@ -1712,6 +1988,7 @@
         "tests/unit/main/report/reportIpc.test.js",
         "tests/unit/main/report/reportModel.duplication.test.js",
         "tests/unit/main/report/reportModel.test.js",
+        "tests/unit/main/showAuditFindingsSetting.test.js",
         "tests/unit/main/workerManager.test.js",
         "tests/unit/mcp/server.test.js",
         "tests/unit/renderer/AskView.semanticEndToEnd.test.js",
@@ -1734,6 +2011,7 @@
         "tests/unit/worker/extractHistory.test.js",
         "tests/unit/worker/loadReporting.aiQuarantine.test.js",
         "tests/unit/worker/loadReporting.test.js",
+        "tests/unit/worker/loadReportingAntipatterns.test.js",
         "tests/unit/worker/loadReportingDependencies.test.js",
         "tests/unit/worker/loadReportingDuplication.test.js",
         "tests/unit/worker/loadReportingHotspotsRisks.test.js",
@@ -1741,6 +2019,7 @@
         "tests/unit/worker/loadReportingQuality.test.js",
         "tests/unit/worker/loadReportingSecrets.test.js",
         "tests/unit/worker/loadReportingSecurity.test.js",
+        "tests/unit/worker/loadReportingSmellPairs.test.js",
         "tests/unit/worker/loadReportingStructure.test.js",
         "tests/unit/worker/onlineLookupsContext.test.js",
         "tests/unit/worker/pipeline.test.js",
@@ -1773,6 +2052,10 @@
         {
           "path": "src/worker/parse/extractSymbols.js",
           "symbol": "parseSource"
+        },
+        {
+          "path": "src/worker/parse/extractSymbols.js",
+          "symbol": "matchAntipatterns"
         }
       ]
     },
@@ -1783,19 +2066,27 @@
       "boundary": "Analysis worker (utilityProcess)",
       "lane": 4,
       "path": "src/worker/transform",
-      "role": "Pure-ish metric computations used by the transform stage: complexity bands, churn, ownership, import/type/call/infra edges, modules, cochange, smells, test mapping, duplication (detect/verify/persist), dead code, SQL schema, state machines, routes, entry points, flow reach, Rails, security findings, egress, Rust inline-test regions (#[cfg(test)] modules skipped by smells, counted as tests).",
+      "role": "Pure-ish metric computations used by the transform stage: complexity bands, churn, ownership, import/type/call/infra edges, modules, cochange, smells, test mapping, duplication (detect/verify/persist), dead code, SQL schema, state machines, routes, entry points, flow reach, Rails, security findings, egress, Rust inline-test regions (#[cfg(test)] modules skipped by smells, counted as tests), anti-pattern findings (rule metadata, line-independent fingerprints, non-production path excuses, noise budget, cross-file never-rejects).",
       "entrypoints": [
         "detectDeadCode (deadCode.js)",
         "resolveImportEdges (importEdges.js)",
         "persistDuplicationAnalysis (duplication.js)",
-        "loadSecurityFindings (securityFindings.js)"
+        "loadSecurityFindings (securityFindings.js)",
+        "computeAntipatternFindings / loadAntipatternFindings (antipatternFindings.js)"
       ],
       "external_dependencies": [],
       "tests": [
+        "tests/unit/antipatterns/fingerprintStability.test.js",
+        "tests/unit/antipatterns/labellingRound1.test.js",
+        "tests/unit/antipatterns/labellingRound2.test.js",
+        "tests/unit/antipatterns/queryInLoop.test.js",
+        "tests/unit/deadCodeRemoval.test.js",
         "tests/unit/main/queries/duplicationCoverage.pipeline.test.js",
         "tests/unit/main/queries/duplicationReview.pipeline.test.js",
         "tests/unit/main/queries/duplicationSimilarity.pipeline.test.js",
         "tests/unit/main/queries/moduleQueries.test.js",
+        "tests/unit/shared/antipatterns/blockingCallInAsync.test.js",
+        "tests/unit/shared/antipatterns/rubyConcepts.test.js",
         "tests/unit/shared/help/externalHelp.test.js",
         "tests/unit/shared/help/glossary.test.js",
         "tests/unit/spikes/secf001.test.js",
@@ -1810,6 +2101,7 @@
         "tests/unit/worker/railsCallbacks.pipeline.test.js",
         "tests/unit/worker/securitySuppressions.test.js",
         "tests/unit/worker/stageIndependence.pipe008.test.js",
+        "tests/unit/worker/transform/antipatternFindings.test.js",
         "tests/unit/worker/transform/callEdges.ruby.test.js",
         "tests/unit/worker/transform/callEdges.test.js",
         "tests/unit/worker/transform/churn.test.js",
@@ -1862,6 +2154,7 @@
         "tests/integration/exclusionsEndToEnd.test.js",
         "tests/integration/incrementalEquivalence.test.js",
         "tests/integration/shallowHistory.test.js",
+        "tests/unit/antipatterns/labellingRound1.crossFile.test.js",
         "tests/unit/main/ai/aiDiagramIpc.test.js",
         "tests/unit/main/ai/aiIpc.cli.test.js",
         "tests/unit/main/ai/aiIpc.investigate.test.js",
@@ -1893,6 +2186,7 @@
         "tests/unit/main/ai/guard/guardIpc.test.js",
         "tests/unit/main/ai/guard/guardedSend.bypass.test.js",
         "tests/unit/main/ai/guard/guardedSend.cli.test.js",
+        "tests/unit/main/ai/guard/guardedSend.localOnly.test.js",
         "tests/unit/main/ai/guard/guardedSend.nfr.test.js",
         "tests/unit/main/ai/guard/guardedSend.test.js",
         "tests/unit/main/ai/guard/llmGuard.test.js",
@@ -1901,6 +2195,7 @@
         "tests/unit/main/ai/investigateCloseoutFixes.test.js",
         "tests/unit/main/ai/investigateGraph.test.js",
         "tests/unit/main/ai/investigateSchema.test.js",
+        "tests/unit/main/ai/localOnly.callers.test.js",
         "tests/unit/main/ai/moduleSummaries.test.js",
         "tests/unit/main/ai/prompts/promptSnapshots.test.js",
         "tests/unit/main/ai/providers/providerTools.test.js",
@@ -1921,6 +2216,8 @@
         "tests/unit/main/ai/tools/sourceTools.test.js",
         "tests/unit/main/ai/tools/toolsDb.test.js",
         "tests/unit/main/ai/tools/toolsFixture.js",
+        "tests/unit/main/antipatternDismissalStore.test.js",
+        "tests/unit/main/antipatternSurfaces.test.js",
         "tests/unit/main/codemapFrame.test.js",
         "tests/unit/main/diagrams/callDiagramIpc.test.js",
         "tests/unit/main/diagrams/callDiagrams.test.js",
@@ -1937,10 +2234,13 @@
         "tests/unit/main/diagrams/testMapSeed.js",
         "tests/unit/main/help/helpIpc.test.js",
         "tests/unit/main/help/screenContext.test.js",
+        "tests/unit/main/queries/antipatternQueries.test.js",
+        "tests/unit/main/queries/antipatternRuleHealth.test.js",
         "tests/unit/main/queries/commitHistoryQueries.test.js",
         "tests/unit/main/queries/complexityQueries.test.js",
         "tests/unit/main/queries/dependencyQueries.test.js",
         "tests/unit/main/queries/duplicationQueries.test.js",
+        "tests/unit/main/queries/duplicationSimilarity.test.js",
         "tests/unit/main/queries/fileQueries.test.js",
         "tests/unit/main/queries/flowQueries.test.js",
         "tests/unit/main/queries/historyQueries.hasTest.test.js",
@@ -1950,6 +2250,7 @@
         "tests/unit/main/queries/originQueries.test.js",
         "tests/unit/main/queries/ownershipQueries.test.js",
         "tests/unit/main/queries/qualityQueries.duplication.test.js",
+        "tests/unit/main/queries/qualityQueries.inlineTests.test.js",
         "tests/unit/main/queries/qualityQueries.test.js",
         "tests/unit/main/queries/railsQueries.test.js",
         "tests/unit/main/queries/repoQueries.test.js",
@@ -1968,14 +2269,19 @@
         "tests/unit/main/report/reportIpc.test.js",
         "tests/unit/main/report/reportModel.duplication.test.js",
         "tests/unit/main/report/reportModel.test.js",
+        "tests/unit/main/showAuditFindingsSetting.test.js",
         "tests/unit/main/toolAccessSetting.test.js",
         "tests/unit/main/toolAccessTools.test.js",
         "tests/unit/main/workerManager.test.js",
         "tests/unit/mcp/server.test.js",
         "tests/unit/renderer/AskView.semanticEndToEnd.test.js",
         "tests/unit/shared/help/analysisPipelineHelp.test.js",
+        "tests/unit/shared/help/assumptions.test.js",
+        "tests/unit/shared/help/assumptionsHelp.test.js",
+        "tests/unit/shared/help/localLlmOnlyHelp.test.js",
         "tests/unit/shared/pipeline/stageSwitches.test.js",
         "tests/unit/worker/aiEnrichment.test.js",
+        "tests/unit/worker/antipatternFindings.pipeline.test.js",
         "tests/unit/worker/callEdges.pipeline.test.js",
         "tests/unit/worker/callEdges.ruby.pipeline.test.js",
         "tests/unit/worker/deadCode.pipeline.test.js",
@@ -1992,6 +2298,7 @@
         "tests/unit/worker/entryPoints.ruby.pipeline.test.js",
         "tests/unit/worker/exclusionsContext.test.js",
         "tests/unit/worker/extractBlame.test.js",
+        "tests/unit/worker/extractFiles.antipatterns.test.js",
         "tests/unit/worker/extractFiles.calls.test.js",
         "tests/unit/worker/extractFiles.cliEntryPoints.test.js",
         "tests/unit/worker/extractFiles.entryPoints.test.js",
@@ -2015,6 +2322,7 @@
         "tests/unit/worker/infra.pipeline.test.js",
         "tests/unit/worker/loadReporting.aiQuarantine.test.js",
         "tests/unit/worker/loadReporting.test.js",
+        "tests/unit/worker/loadReportingAntipatterns.test.js",
         "tests/unit/worker/loadReportingDependencies.test.js",
         "tests/unit/worker/loadReportingDuplication.test.js",
         "tests/unit/worker/loadReportingHotspotsRisks.test.js",
@@ -2022,6 +2330,7 @@
         "tests/unit/worker/loadReportingQuality.test.js",
         "tests/unit/worker/loadReportingSecrets.test.js",
         "tests/unit/worker/loadReportingSecurity.test.js",
+        "tests/unit/worker/loadReportingSmellPairs.test.js",
         "tests/unit/worker/loadReportingStructure.test.js",
         "tests/unit/worker/onlineLookupsContext.test.js",
         "tests/unit/worker/openapi.pipeline.test.js",
@@ -2059,6 +2368,10 @@
         {
           "path": "src/worker/transform/rustTestRegions.js",
           "symbol": "rustTestRegions"
+        },
+        {
+          "path": "src/worker/transform/antipatternFindings.js",
+          "symbol": "computeAntipatternFindings"
         }
       ]
     },
@@ -2081,6 +2394,7 @@
       ],
       "external_dependencies": [],
       "tests": [
+        "tests/unit/deadCodeRemoval.test.js",
         "tests/unit/worker/deps/advisoryLookups.test.js",
         "tests/unit/worker/deps/cargoLock.test.js",
         "tests/unit/worker/deps/dependencyMetrics.test.js",
@@ -2103,7 +2417,8 @@
         "tests/unit/worker/deps/syncBridge.test.js",
         "tests/unit/worker/deps/versions.test.js",
         "tests/unit/worker/deps/yarnLock.test.js",
-        "tests/unit/worker/depsSecrets.test.js"
+        "tests/unit/worker/depsSecrets.test.js",
+        "tests/unit/worker/parse/extractImports.workers.test.js"
       ],
       "tests_indirect": [
         "tests/integration/blame.test.js",
@@ -2112,6 +2427,8 @@
         "tests/integration/exclusionsEndToEnd.test.js",
         "tests/integration/incrementalEquivalence.test.js",
         "tests/integration/shallowHistory.test.js",
+        "tests/unit/antipatterns/fingerprintStability.test.js",
+        "tests/unit/antipatterns/labellingRound1.crossFile.test.js",
         "tests/unit/main/ai/aiDiagramIpc.test.js",
         "tests/unit/main/ai/aiIpc.cli.test.js",
         "tests/unit/main/ai/aiIpc.investigate.test.js",
@@ -2143,6 +2460,7 @@
         "tests/unit/main/ai/guard/guardIpc.test.js",
         "tests/unit/main/ai/guard/guardedSend.bypass.test.js",
         "tests/unit/main/ai/guard/guardedSend.cli.test.js",
+        "tests/unit/main/ai/guard/guardedSend.localOnly.test.js",
         "tests/unit/main/ai/guard/guardedSend.nfr.test.js",
         "tests/unit/main/ai/guard/guardedSend.test.js",
         "tests/unit/main/ai/guard/llmGuard.test.js",
@@ -2151,6 +2469,7 @@
         "tests/unit/main/ai/investigateCloseoutFixes.test.js",
         "tests/unit/main/ai/investigateGraph.test.js",
         "tests/unit/main/ai/investigateSchema.test.js",
+        "tests/unit/main/ai/localOnly.callers.test.js",
         "tests/unit/main/ai/moduleSummaries.test.js",
         "tests/unit/main/ai/prompts/promptSnapshots.test.js",
         "tests/unit/main/ai/providers/providerTools.test.js",
@@ -2171,6 +2490,8 @@
         "tests/unit/main/ai/tools/sourceTools.test.js",
         "tests/unit/main/ai/tools/toolsDb.test.js",
         "tests/unit/main/ai/tools/toolsFixture.js",
+        "tests/unit/main/antipatternDismissalStore.test.js",
+        "tests/unit/main/antipatternSurfaces.test.js",
         "tests/unit/main/diagrams/callDiagramIpc.test.js",
         "tests/unit/main/diagrams/callDiagrams.test.js",
         "tests/unit/main/diagrams/callGraphSeed.js",
@@ -2186,12 +2507,16 @@
         "tests/unit/main/diagrams/testMapSeed.js",
         "tests/unit/main/help/helpIpc.test.js",
         "tests/unit/main/help/screenContext.test.js",
+        "tests/unit/main/queries/antipatternQueries.test.js",
+        "tests/unit/main/queries/antipatternRuleHealth.test.js",
         "tests/unit/main/queries/commitHistoryQueries.test.js",
         "tests/unit/main/queries/complexityQueries.test.js",
         "tests/unit/main/queries/dependencyQueries.test.js",
         "tests/unit/main/queries/duplicationCoverage.pipeline.test.js",
         "tests/unit/main/queries/duplicationQueries.test.js",
         "tests/unit/main/queries/duplicationReview.pipeline.test.js",
+        "tests/unit/main/queries/duplicationSimilarity.pipeline.test.js",
+        "tests/unit/main/queries/duplicationSimilarity.test.js",
         "tests/unit/main/queries/fileQueries.test.js",
         "tests/unit/main/queries/flowQueries.test.js",
         "tests/unit/main/queries/historyQueries.hasTest.test.js",
@@ -2202,6 +2527,7 @@
         "tests/unit/main/queries/originQueries.test.js",
         "tests/unit/main/queries/ownershipQueries.test.js",
         "tests/unit/main/queries/qualityQueries.duplication.test.js",
+        "tests/unit/main/queries/qualityQueries.inlineTests.test.js",
         "tests/unit/main/queries/qualityQueries.test.js",
         "tests/unit/main/queries/railsQueries.test.js",
         "tests/unit/main/queries/repoQueries.test.js",
@@ -2220,16 +2546,20 @@
         "tests/unit/main/report/reportIpc.test.js",
         "tests/unit/main/report/reportModel.duplication.test.js",
         "tests/unit/main/report/reportModel.test.js",
+        "tests/unit/main/showAuditFindingsSetting.test.js",
         "tests/unit/main/toolAccessSetting.test.js",
         "tests/unit/main/toolAccessTools.test.js",
         "tests/unit/main/workerManager.test.js",
         "tests/unit/mcp/server.test.js",
         "tests/unit/renderer/AskView.semanticEndToEnd.test.js",
+        "tests/unit/shared/antipatterns/rubyConcepts.test.js",
         "tests/unit/shared/help/analysisPipelineHelp.test.js",
         "tests/unit/shared/help/externalHelp.test.js",
         "tests/unit/shared/help/glossary.test.js",
+        "tests/unit/shared/help/localLlmOnlyHelp.test.js",
         "tests/unit/shared/pipeline/stageSwitches.test.js",
         "tests/unit/worker/aiEnrichment.test.js",
+        "tests/unit/worker/antipatternFindings.pipeline.test.js",
         "tests/unit/worker/callEdges.pipeline.test.js",
         "tests/unit/worker/callEdges.ruby.pipeline.test.js",
         "tests/unit/worker/deadCode.pipeline.test.js",
@@ -2242,6 +2572,7 @@
         "tests/unit/worker/entryPoints.ruby.pipeline.test.js",
         "tests/unit/worker/exclusionsContext.test.js",
         "tests/unit/worker/extractBlame.test.js",
+        "tests/unit/worker/extractFiles.antipatterns.test.js",
         "tests/unit/worker/extractFiles.calls.test.js",
         "tests/unit/worker/extractFiles.cliEntryPoints.test.js",
         "tests/unit/worker/extractFiles.entryPoints.test.js",
@@ -2267,6 +2598,7 @@
         "tests/unit/worker/infra.pipeline.test.js",
         "tests/unit/worker/loadReporting.aiQuarantine.test.js",
         "tests/unit/worker/loadReporting.test.js",
+        "tests/unit/worker/loadReportingAntipatterns.test.js",
         "tests/unit/worker/loadReportingDependencies.test.js",
         "tests/unit/worker/loadReportingDuplication.test.js",
         "tests/unit/worker/loadReportingHotspotsRisks.test.js",
@@ -2274,12 +2606,12 @@
         "tests/unit/worker/loadReportingQuality.test.js",
         "tests/unit/worker/loadReportingSecrets.test.js",
         "tests/unit/worker/loadReportingSecurity.test.js",
+        "tests/unit/worker/loadReportingSmellPairs.test.js",
         "tests/unit/worker/loadReportingStructure.test.js",
         "tests/unit/worker/onlineLookupsContext.test.js",
         "tests/unit/worker/openapi.pipeline.test.js",
         "tests/unit/worker/parse/constantRefs.ruby.test.js",
         "tests/unit/worker/parse/duplicationEvidence.test.js",
-        "tests/unit/worker/parse/extractImports.workers.test.js",
         "tests/unit/worker/pipeline.test.js",
         "tests/unit/worker/railsCallbacks.pipeline.test.js",
         "tests/unit/worker/railsRouteHandlers.pipeline.test.js",
@@ -2356,7 +2688,13 @@
         "tests/unit/inference/fakeHostChild.js",
         "tests/unit/inference/host.embed.test.js",
         "tests/unit/inference/host.test.js",
-        "tests/unit/inference/runtimeConfig.test.js"
+        "tests/unit/inference/runtimeConfig.test.js",
+        "tests/unit/main/ai/tools/metricsTools.test.js",
+        "tests/unit/main/ai/tools/sourceTools.test.js",
+        "tests/unit/main/openRepo.test.js",
+        "tests/unit/scripts/antipatternLabel.test.js",
+        "tests/unit/shared/security/suppressionRules.test.js",
+        "tests/unit/worker/loadReportingQuality.test.js"
       ],
       "tests_indirect": [
         "tests/unit/main/ai/inferenceClient.embed.test.js",
@@ -2425,7 +2763,7 @@
         "src/shared/db/insightDb.js",
         "docs/Data Model/Schema.ddl"
       ],
-      "role": "Per-repo better-sqlite3 database: open/configure/migrate, repoId and path helpers. Layers raw_* -> metric_* -> report_*, plus ai_*, pipeline_*, guard_log, schema_meta. Canonical schema: docs/Data Model/Schema.ddl.",
+      "role": "Per-repo better-sqlite3 database: open/configure/migrate, repoId and path helpers. Layers raw_* -> metric_* -> report_*, plus ai_*, user_* (user decisions: user_finding_dismissal), pipeline_*, guard_log, schema_meta. Canonical schema: docs/Data Model/Schema.ddl (adds raw_antipattern_match, raw_antipattern_never_rejects, metric_antipattern_finding, metric_file inline_test_* columns).",
       "entrypoints": [
         "openInsightDb",
         "configureInsightDb",
@@ -2441,6 +2779,7 @@
         "tests/integration/exclusionsEndToEnd.test.js",
         "tests/integration/incrementalEquivalence.test.js",
         "tests/integration/shallowHistory.test.js",
+        "tests/unit/antipatterns/labellingRound1.crossFile.test.js",
         "tests/unit/main/ai/aiBoundary.test.js",
         "tests/unit/main/ai/aiDiagramIpc.test.js",
         "tests/unit/main/ai/askAgain.test.js",
@@ -2452,6 +2791,7 @@
         "tests/unit/main/ai/investigateCloseoutFixes.test.js",
         "tests/unit/main/ai/investigateGraph.test.js",
         "tests/unit/main/ai/investigateSchema.test.js",
+        "tests/unit/main/ai/localOnly.callers.test.js",
         "tests/unit/main/ai/moduleSummaries.test.js",
         "tests/unit/main/ai/reportNarrative.test.js",
         "tests/unit/main/ai/tools/maskedColumns.test.js",
@@ -2459,6 +2799,9 @@
         "tests/unit/main/ai/tools/registry.test.js",
         "tests/unit/main/ai/tools/runSql.test.js",
         "tests/unit/main/ai/tools/toolsDb.test.js",
+        "tests/unit/main/antipatternDismissalStore.test.js",
+        "tests/unit/main/antipatternDismissals.test.js",
+        "tests/unit/main/antipatternSurfaces.test.js",
         "tests/unit/main/codemap.test.js",
         "tests/unit/main/codemapSchema.test.js",
         "tests/unit/main/databaseInventory.test.js",
@@ -2478,11 +2821,15 @@
         "tests/unit/shared/duplicationSchema.test.js",
         "tests/unit/shared/files/fileHeuristics.test.js",
         "tests/unit/shared/files/languageByExtension.test.js",
+        "tests/unit/shared/help/assumptions.test.js",
         "tests/unit/shared/help/glossary.test.js",
+        "tests/unit/shared/inlineTestColumnsSchema.test.js",
         "tests/unit/shared/insightDb.test.js",
         "tests/unit/shared/pipeline/stageSwitches.test.js",
         "tests/unit/shared/undocumentedExportsSchema.test.js",
+        "tests/unit/userLayer.test.js",
         "tests/unit/worker/aiEnrichment.test.js",
+        "tests/unit/worker/antipatternFindings.pipeline.test.js",
         "tests/unit/worker/callEdges.pipeline.test.js",
         "tests/unit/worker/callEdges.ruby.pipeline.test.js",
         "tests/unit/worker/deadCode.pipeline.test.js",
@@ -2493,6 +2840,7 @@
         "tests/unit/worker/entryPoints.pipeline.test.js",
         "tests/unit/worker/entryPoints.ruby.pipeline.test.js",
         "tests/unit/worker/exclusionsContext.test.js",
+        "tests/unit/worker/extractFiles.antipatterns.test.js",
         "tests/unit/worker/extractFiles.calls.test.js",
         "tests/unit/worker/extractFiles.cliEntryPoints.test.js",
         "tests/unit/worker/extractFiles.entryPoints.test.js",
@@ -2572,6 +2920,7 @@
         "tests/unit/main/ai/guard/guardIpc.test.js",
         "tests/unit/main/ai/guard/guardedSend.bypass.test.js",
         "tests/unit/main/ai/guard/guardedSend.cli.test.js",
+        "tests/unit/main/ai/guard/guardedSend.localOnly.test.js",
         "tests/unit/main/ai/guard/guardedSend.nfr.test.js",
         "tests/unit/main/ai/guard/guardedSend.test.js",
         "tests/unit/main/ai/guard/llmGuard.test.js",
@@ -2605,10 +2954,14 @@
         "tests/unit/main/diagrams/testMapSeed.js",
         "tests/unit/main/help/screenContext.test.js",
         "tests/unit/main/openGuard.test.js",
+        "tests/unit/main/queries/antipatternQueries.test.js",
+        "tests/unit/main/queries/antipatternRuleHealth.test.js",
         "tests/unit/main/queries/commitHistoryQueries.test.js",
         "tests/unit/main/queries/dependencyQueries.test.js",
         "tests/unit/main/queries/duplicationCoverage.pipeline.test.js",
         "tests/unit/main/queries/duplicationReview.pipeline.test.js",
+        "tests/unit/main/queries/duplicationSimilarity.pipeline.test.js",
+        "tests/unit/main/queries/duplicationSimilarity.test.js",
         "tests/unit/main/queries/fileQueries.test.js",
         "tests/unit/main/queries/flowQueries.test.js",
         "tests/unit/main/queries/historyQueries.hasTest.test.js",
@@ -2618,6 +2971,7 @@
         "tests/unit/main/queries/originQueries.test.js",
         "tests/unit/main/queries/ownershipQueries.test.js",
         "tests/unit/main/queries/qualityQueries.duplication.test.js",
+        "tests/unit/main/queries/qualityQueries.inlineTests.test.js",
         "tests/unit/main/queries/qualityQueries.test.js",
         "tests/unit/main/queries/railsQueries.test.js",
         "tests/unit/main/queries/repoQueries.test.js",
@@ -2635,6 +2989,7 @@
         "tests/unit/main/report/reportIpc.test.js",
         "tests/unit/main/report/reportModel.duplication.test.js",
         "tests/unit/main/report/reportModel.test.js",
+        "tests/unit/main/showAuditFindingsSetting.test.js",
         "tests/unit/main/toolAccessSetting.test.js",
         "tests/unit/main/toolAccessTools.test.js",
         "tests/unit/main/workerManager.ai.test.js",
@@ -2649,12 +3004,14 @@
         "tests/unit/worker/embed/chunker.test.js",
         "tests/unit/worker/extractBlame.test.js",
         "tests/unit/worker/loadReporting.test.js",
+        "tests/unit/worker/loadReportingAntipatterns.test.js",
         "tests/unit/worker/loadReportingDependencies.test.js",
         "tests/unit/worker/loadReportingDuplication.test.js",
         "tests/unit/worker/loadReportingHotspotsRisks.test.js",
         "tests/unit/worker/loadReportingOwnershipRisks.test.js",
         "tests/unit/worker/loadReportingQuality.test.js",
         "tests/unit/worker/loadReportingSecrets.test.js",
+        "tests/unit/worker/loadReportingSmellPairs.test.js",
         "tests/unit/worker/loadReportingStructure.test.js",
         "tests/unit/worker/secretScan.test.js",
         "tests/unit/worker/stageIndependence.pipe008.test.js",
@@ -2671,7 +3028,8 @@
       ],
       "constraints": [
         "Schema.ddl is canonical; schema changes update it in the same ticket (tests/unit/schema.test.js).",
-        "Layer rules: raw_* refs raw_*; metric_* refs raw_/metric_; report_* refs lower layers; only ai_* may reference ai_*/guard_log."
+        "Layer rules: raw_* refs raw_*; metric_* refs raw_/metric_; report_* refs lower layers; only ai_* may reference ai_*/guard_log.",
+        "user_* rows are written only by user actions (never the ETL), have no foreign keys, and are joined by fingerprint at read time."
       ],
       "evidence": [
         {
@@ -2681,6 +3039,14 @@
         {
           "path": "docs/Data Model/Schema.ddl",
           "symbol": "metric_dead_code"
+        },
+        {
+          "path": "docs/Data Model/Schema.ddl",
+          "symbol": "metric_antipattern_finding"
+        },
+        {
+          "path": "docs/Data Model/Schema.ddl",
+          "symbol": "user_finding_dismissal"
         }
       ]
     },
@@ -2694,12 +3060,15 @@
       "excludes": [
         "src/shared/db"
       ],
-      "role": "Code shared by main, worker and renderer: ipcChannels (IPC/WORKER_MSG), inferenceProtocol, git runner, file heuristics/exclusions, report renderers and health score, help content, security catalogue/matcher, egress, diagrams, duplication contract, history, pipeline stage switches, settings scopes, codemap frame document.",
+      "role": "Code shared by main, worker and renderer: ipcChannels (IPC/WORKER_MSG), inferenceProtocol, git runner, file heuristics/exclusions, cross-language anti-pattern catalogue (rules/models/maturity JSON + schemas), concept adapters (JS family, Python, Ruby) and engine (matchBlob), report renderers, health score and quality parts, help content (incl. the generated assumption register and Assumptions & scoring model), security catalogue/matcher, egress, diagrams, duplication contract, history, pipeline stage switches, settings scopes, codemap frame document.",
       "entrypoints": [
         "IPC / WORKER_MSG (ipcChannels.js)",
         "runGit (git/gitRunner.js)",
+        "matchBlob (antipatterns/engine.js)",
+        "loadAntipatternCatalogue (antipatterns/catalogue.js)",
         "renderReportHtml (report/reportHtml.js)",
-        "combineHealthScore (report/healthScore.js)"
+        "combineHealthScore (report/healthScore.js)",
+        "assumptionsHelp (help/assumptionsHelp.js)"
       ],
       "external_dependencies": [
         "web-tree-sitter"
@@ -2708,6 +3077,13 @@
         "tests/integration/exclusions.test.js",
         "tests/integration/exclusionsEndToEnd.test.js",
         "tests/integration/incrementalEquivalence.test.js",
+        "tests/unit/antipatterns/fingerprintStability.test.js",
+        "tests/unit/antipatterns/labellingRound1.crossFile.test.js",
+        "tests/unit/antipatterns/labellingRound1.test.js",
+        "tests/unit/antipatterns/labellingRound2.test.js",
+        "tests/unit/antipatterns/maturity.test.js",
+        "tests/unit/antipatterns/queryInLoop.test.js",
+        "tests/unit/deadCodeRemoval.test.js",
         "tests/unit/inference/host.embed.test.js",
         "tests/unit/inference/host.test.js",
         "tests/unit/ipcChannels.test.js",
@@ -2725,6 +3101,7 @@
         "tests/unit/main/ai/embeddedRuntime.real.test.js",
         "tests/unit/main/ai/guard/guardDecisions.test.js",
         "tests/unit/main/ai/helpAskIpc.test.js",
+        "tests/unit/main/ai/helpAssumptions.test.js",
         "tests/unit/main/ai/helpBudget.test.js",
         "tests/unit/main/ai/helpGraph.test.js",
         "tests/unit/main/ai/inferenceClient.embed.test.js",
@@ -2737,6 +3114,8 @@
         "tests/unit/main/ai/sequenceQuestionFixture.js",
         "tests/unit/main/ai/sequenceSkeleton.test.js",
         "tests/unit/main/analysisStagesSetting.test.js",
+        "tests/unit/main/antipatternDismissalStore.test.js",
+        "tests/unit/main/antipatternSurfaces.test.js",
         "tests/unit/main/codemapFrame.test.js",
         "tests/unit/main/databaseInventory.test.js",
         "tests/unit/main/diagrams/callDiagramIpc.test.js",
@@ -2755,6 +3134,7 @@
         "tests/unit/main/helpPanelSetting.test.js",
         "tests/unit/main/navCommands.test.js",
         "tests/unit/main/ownershipRisksSetting.test.js",
+        "tests/unit/main/queries/antipatternRuleHealth.test.js",
         "tests/unit/main/queries/commitHistoryQueries.test.js",
         "tests/unit/main/queries/duplicationCoverage.pipeline.test.js",
         "tests/unit/main/queries/duplicationQueries.test.js",
@@ -2778,6 +3158,7 @@
         "tests/unit/main/report/reportModel.duplication.test.js",
         "tests/unit/main/report/reportModel.test.js",
         "tests/unit/main/securitySuppressionsSetting.test.js",
+        "tests/unit/main/showAuditFindingsSetting.test.js",
         "tests/unit/main/toolAccessPanel.test.js",
         "tests/unit/main/toolAccessSetting.test.js",
         "tests/unit/main/toolAccessTools.test.js",
@@ -2801,7 +3182,10 @@
         "tests/unit/preload/preloadBridge.semantic.test.js",
         "tests/unit/preload/preloadBridge.test.js",
         "tests/unit/preload/preloadBridge.trend.test.js",
+        "tests/unit/renderer/ArchitectureView.test.js",
+        "tests/unit/renderer/AskView.localNotice.test.js",
         "tests/unit/renderer/AskView.semanticEndToEnd.test.js",
+        "tests/unit/renderer/AssumptionsHelp.test.js",
         "tests/unit/renderer/DiagramsView.ai.test.js",
         "tests/unit/renderer/DiagramsView.aiExport.test.js",
         "tests/unit/renderer/DiagramsView.export.test.js",
@@ -2828,6 +3212,7 @@
         "tests/unit/renderer/callDiagramViewModel.test.js",
         "tests/unit/renderer/codeLanguage.test.js",
         "tests/unit/renderer/commitHistoryModel.test.js",
+        "tests/unit/renderer/diagramEntryPoints.test.js",
         "tests/unit/renderer/diagramSvg.aiFooter.test.js",
         "tests/unit/renderer/diagramSvg.test.js",
         "tests/unit/renderer/duplicationReview.test.js",
@@ -2841,6 +3226,7 @@
         "tests/unit/renderer/insightDataExclusions.test.js",
         "tests/unit/renderer/insightDataReport.test.js",
         "tests/unit/renderer/metricTipAssertions.js",
+        "tests/unit/renderer/moduleGraphModel.test.js",
         "tests/unit/renderer/moduleSummaries.views.test.js",
         "tests/unit/renderer/periodSelects.test.js",
         "tests/unit/renderer/refreshShortcut.test.js",
@@ -2849,6 +3235,19 @@
         "tests/unit/renderer/screenMetricTips.js",
         "tests/unit/renderer/sequenceDiagramSvg.test.js",
         "tests/unit/renderer/shellChrome.test.js",
+        "tests/unit/renderer/stateTestApiEntryPoints.test.js",
+        "tests/unit/scripts/antipatternLabel.test.js",
+        "tests/unit/shared/antipatterns/blockingCallInAsync.test.js",
+        "tests/unit/shared/antipatterns/catalogue.test.js",
+        "tests/unit/shared/antipatterns/concepts.python.test.js",
+        "tests/unit/shared/antipatterns/concepts.test.js",
+        "tests/unit/shared/antipatterns/duplicateCondition.test.js",
+        "tests/unit/shared/antipatterns/engine.test.js",
+        "tests/unit/shared/antipatterns/floatingPromise.test.js",
+        "tests/unit/shared/antipatterns/mutateWhileIterating.test.js",
+        "tests/unit/shared/antipatterns/rubyConcepts.test.js",
+        "tests/unit/shared/antipatterns/selfAssignOrCompare.test.js",
+        "tests/unit/shared/antipatterns/swallowedException.test.js",
         "tests/unit/shared/codemapFrameDocument.test.js",
         "tests/unit/shared/commitNotes.test.js",
         "tests/unit/shared/diagrams/aiDiagramContract.test.js",
@@ -2870,12 +3269,16 @@
         "tests/unit/shared/gitGraph.test.js",
         "tests/unit/shared/help/analysisPipelineHelp.test.js",
         "tests/unit/shared/help/askInvestigateHelp.test.js",
+        "tests/unit/shared/help/assumptions.test.js",
+        "tests/unit/shared/help/assumptionsHelp.test.js",
         "tests/unit/shared/help/databasesHelp.test.js",
         "tests/unit/shared/help/externalHelp.test.js",
         "tests/unit/shared/help/fileHelp.test.js",
         "tests/unit/shared/help/glossary.test.js",
         "tests/unit/shared/help/helpContent.test.js",
         "tests/unit/shared/help/helpCoverage.test.js",
+        "tests/unit/shared/help/localLlmOnlyHelp.test.js",
+        "tests/unit/shared/help/navigationHelp.test.js",
         "tests/unit/shared/help/railsHelp.test.js",
         "tests/unit/shared/help/repoSettingsHelp.test.js",
         "tests/unit/shared/help/toolAccessHelp.test.js",
@@ -2886,6 +3289,8 @@
         "tests/unit/shared/report/badges.test.js",
         "tests/unit/shared/report/healthScore.test.js",
         "tests/unit/shared/report/noUndocumentedExports.test.js",
+        "tests/unit/shared/report/qualityParts.test.js",
+        "tests/unit/shared/report/reportAntipatternsPart.test.js",
         "tests/unit/shared/report/reportDuplication.test.js",
         "tests/unit/shared/report/reportFooter.test.js",
         "tests/unit/shared/report/reportHtml.test.js",
@@ -2896,6 +3301,7 @@
         "tests/unit/shared/security/goRustRules.test.js",
         "tests/unit/shared/security/javaCsharpRules.test.js",
         "tests/unit/shared/security/matcher.test.js",
+        "tests/unit/shared/security/matcherAdapters.test.js",
         "tests/unit/shared/security/rubyRules.test.js",
         "tests/unit/shared/security/ruleAudit.js",
         "tests/unit/shared/security/ruleFixtures.test.js",
@@ -2904,7 +3310,10 @@
         "tests/unit/shared/vectorBlob.test.js",
         "tests/unit/spikes/secf001.test.js",
         "tests/unit/spikes/semret001.test.js",
+        "tests/unit/spikes/xlap001.test.js",
+        "tests/unit/userLayer.test.js",
         "tests/unit/worker/aiEnrichment.test.js",
+        "tests/unit/worker/antipatternFindings.pipeline.test.js",
         "tests/unit/worker/deps/advisoryLookups.test.js",
         "tests/unit/worker/deps/registryLookups.test.js",
         "tests/unit/worker/egressGate.test.js",
@@ -2913,6 +3322,7 @@
         "tests/unit/worker/entryPoints.ruby.pipeline.test.js",
         "tests/unit/worker/exclusionsContext.test.js",
         "tests/unit/worker/extractBlame.test.js",
+        "tests/unit/worker/extractFiles.antipatterns.test.js",
         "tests/unit/worker/extractFiles.incremental.test.js",
         "tests/unit/worker/extractFiles.parse.test.js",
         "tests/unit/worker/extractFiles.security.test.js",
@@ -2923,6 +3333,7 @@
         "tests/unit/worker/importEdges.pipeline.test.js",
         "tests/unit/worker/importEdges.rails.pipeline.test.js",
         "tests/unit/worker/loadReporting.test.js",
+        "tests/unit/worker/loadReportingAntipatterns.test.js",
         "tests/unit/worker/loadReportingDependencies.test.js",
         "tests/unit/worker/loadReportingDuplication.test.js",
         "tests/unit/worker/loadReportingHotspotsRisks.test.js",
@@ -2979,6 +3390,7 @@
         "tests/unit/main/ai/guard/guardIpc.test.js",
         "tests/unit/main/ai/guard/guardedSend.bypass.test.js",
         "tests/unit/main/ai/guard/guardedSend.cli.test.js",
+        "tests/unit/main/ai/guard/guardedSend.localOnly.test.js",
         "tests/unit/main/ai/guard/guardedSend.nfr.test.js",
         "tests/unit/main/ai/guard/guardedSend.test.js",
         "tests/unit/main/ai/guard/guardedSendHarness.js",
@@ -2987,6 +3399,7 @@
         "tests/unit/main/ai/investigateCloseoutFixes.test.js",
         "tests/unit/main/ai/investigateGraph.test.js",
         "tests/unit/main/ai/investigateSchema.test.js",
+        "tests/unit/main/ai/localOnly.callers.test.js",
         "tests/unit/main/ai/moduleSummaries.test.js",
         "tests/unit/main/ai/prompts/promptOverridesStore.test.js",
         "tests/unit/main/ai/providers/embeddedProvider.test.js",
@@ -3005,6 +3418,7 @@
         "tests/unit/main/ai/tools/sourceTools.test.js",
         "tests/unit/main/ai/tools/toolsDb.test.js",
         "tests/unit/main/ai/tools/toolsFixture.js",
+        "tests/unit/main/antipatternDismissals.test.js",
         "tests/unit/main/codemap.test.js",
         "tests/unit/main/diagrams/callGraphSeed.js",
         "tests/unit/main/diagrams/moduleApiSeed.js",
@@ -3018,6 +3432,7 @@
         "tests/unit/main/headChange.test.js",
         "tests/unit/main/openGuard.test.js",
         "tests/unit/main/openRepo.test.js",
+        "tests/unit/main/queries/antipatternQueries.test.js",
         "tests/unit/main/queries/complexityQueries.test.js",
         "tests/unit/main/queries/dependencyQueries.test.js",
         "tests/unit/main/queries/duplicationReview.pipeline.test.js",
@@ -3028,6 +3443,7 @@
         "tests/unit/main/queries/inventoryQueries.test.js",
         "tests/unit/main/queries/moduleQueries.test.js",
         "tests/unit/main/queries/originQueries.test.js",
+        "tests/unit/main/queries/qualityQueries.inlineTests.test.js",
         "tests/unit/main/queries/railsQueries.test.js",
         "tests/unit/main/queries/repoQueries.test.js",
         "tests/unit/main/queries/seedInsightDb.js",
@@ -3037,13 +3453,13 @@
         "tests/unit/main/report/reportExportIpc.test.js",
         "tests/unit/mcp/server.test.js",
         "tests/unit/renderer/AnalysisOptions.test.js",
+        "tests/unit/renderer/AntipatternsDismiss.test.js",
+        "tests/unit/renderer/AntipatternsPanel.test.js",
         "tests/unit/renderer/App.navControls.test.js",
         "tests/unit/renderer/ArchitectureView.budget.perf.test.js",
         "tests/unit/renderer/ArchitectureView.c4.test.js",
-        "tests/unit/renderer/ArchitectureView.test.js",
         "tests/unit/renderer/AskView.guardBlocked.test.js",
         "tests/unit/renderer/AskView.investigate.test.js",
-        "tests/unit/renderer/AskView.localNotice.test.js",
         "tests/unit/renderer/AskView.retrievalModes.test.js",
         "tests/unit/renderer/AskView.test.js",
         "tests/unit/renderer/AskView.whatWasSent.test.js",
@@ -3088,6 +3504,7 @@
         "tests/unit/renderer/OverviewView.branchEmpty.test.js",
         "tests/unit/renderer/OverviewView.layout.test.js",
         "tests/unit/renderer/OverviewView.ownershipOff.test.js",
+        "tests/unit/renderer/OverviewView.scoringMethod.test.js",
         "tests/unit/renderer/OverviewView.structure.test.js",
         "tests/unit/renderer/OverviewView.trends.test.js",
         "tests/unit/renderer/PromptsTab.test.js",
@@ -3098,10 +3515,12 @@
         "tests/unit/renderer/RepoSettingsView.ownershipRisks.test.js",
         "tests/unit/renderer/RepoSettingsView.suppressions.test.js",
         "tests/unit/renderer/RepoSettingsView.test.js",
+        "tests/unit/renderer/RuleHealthSection.test.js",
         "tests/unit/renderer/SecurityView.test.js",
         "tests/unit/renderer/SettingsView.analysis.test.js",
         "tests/unit/renderer/SettingsView.localCli.test.js",
         "tests/unit/renderer/SettingsView.localEmbedded.test.js",
+        "tests/unit/renderer/SettingsView.localLlmOnly.test.js",
         "tests/unit/renderer/SettingsView.localOllama.test.js",
         "tests/unit/renderer/SettingsView.mcpTab.test.js",
         "tests/unit/renderer/SettingsView.onlineLookups.test.js",
@@ -3112,6 +3531,7 @@
         "tests/unit/renderer/SettingsView.toolAccess.test.js",
         "tests/unit/renderer/SettingsView.whatWasSent.test.js",
         "tests/unit/renderer/TitleBar.guardBypassed.test.js",
+        "tests/unit/renderer/TitleBar.localOnly.test.js",
         "tests/unit/renderer/TitleBar.navButtons.test.js",
         "tests/unit/renderer/TitleBar.privacyBadge.test.js",
         "tests/unit/renderer/TitleBar.privacyModes.test.js",
@@ -3125,7 +3545,6 @@
         "tests/unit/renderer/codemapNav.test.js",
         "tests/unit/renderer/coreInsightsNav.test.js",
         "tests/unit/renderer/databaseRemoval.test.js",
-        "tests/unit/renderer/diagramEntryPoints.test.js",
         "tests/unit/renderer/diagramLayout.test.js",
         "tests/unit/renderer/egressExpected.test.js",
         "tests/unit/renderer/egressExplain.test.js",
@@ -3145,20 +3564,22 @@
         "tests/unit/renderer/insightDataSeam.test.js",
         "tests/unit/renderer/insightDataSecrets.test.js",
         "tests/unit/renderer/insightDataSecurity.test.js",
-        "tests/unit/renderer/moduleGraphModel.test.js",
         "tests/unit/renderer/moduleLayout.test.js",
         "tests/unit/renderer/moduleSummaryModel.test.js",
         "tests/unit/renderer/navControls.test.js",
         "tests/unit/renderer/navHistory.test.js",
         "tests/unit/renderer/originNoteModel.test.js",
+        "tests/unit/renderer/overviewModel.qualityParts.test.js",
         "tests/unit/renderer/overviewModel.test.js",
         "tests/unit/renderer/palette.test.js",
         "tests/unit/renderer/prototypeBannerPlacement.test.js",
         "tests/unit/renderer/qualityModel.test.js",
         "tests/unit/renderer/repoSettingsEntry.test.js",
         "tests/unit/renderer/repoSwitcher.test.js",
-        "tests/unit/renderer/stateTestApiEntryPoints.test.js",
         "tests/unit/renderer/structureModel.test.js",
+        "tests/unit/renderer/trendModel.duplication.test.js",
+        "tests/unit/renderer/trendModel.scoringMethod.test.js",
+        "tests/unit/renderer/trendModel.test.js",
         "tests/unit/shared/duplicationSchema.test.js",
         "tests/unit/worker/callEdges.pipeline.test.js",
         "tests/unit/worker/callEdges.ruby.pipeline.test.js",
@@ -3229,6 +3650,7 @@
         "tests/unit/worker/sfc.pipeline.test.js",
         "tests/unit/worker/snapshotRetention.test.js",
         "tests/unit/worker/sqlSchema.pipeline.test.js",
+        "tests/unit/worker/transform/antipatternFindings.test.js",
         "tests/unit/worker/transform/callEdges.ruby.test.js",
         "tests/unit/worker/transform/cochange.test.js",
         "tests/unit/worker/transform/deadCode.accuracy.test.js",
@@ -3243,8 +3665,10 @@
         "tests/unit/worker/transform/railsRouteHandlers.test.js",
         "tests/unit/worker/transform/securityFindings.test.js",
         "tests/unit/worker/transform/smellLexer.ruby.test.js",
+        "tests/unit/worker/transform/smells.rustTestCode.test.js",
         "tests/unit/worker/transform/smells.test.js",
         "tests/unit/worker/transform/stateMachines.test.js",
+        "tests/unit/worker/transform/testMapping.inline.test.js",
         "tests/unit/worker/transform/testMapping.links.test.js",
         "tests/unit/worker/transform/testMapping.rails.test.js",
         "tests/unit/worker/transform/testMapping.ruby.test.js",
@@ -3271,6 +3695,14 @@
         {
           "path": "src/shared/report/reportHtml.js",
           "symbol": "renderReportHtml"
+        },
+        {
+          "path": "src/shared/antipatterns/engine.js",
+          "symbol": "matchBlob"
+        },
+        {
+          "path": "src/shared/help/assumptionsHelp.js",
+          "symbol": "assumptionsHelp"
         }
       ]
     },
@@ -3322,6 +3754,10 @@
         {
           "path": "src/renderer/data/insightData.js",
           "symbol": "fetchDeadCode"
+        },
+        {
+          "path": "src/renderer/data/insightData.js",
+          "symbol": "fetchAntipatternGroups"
         }
       ],
       "source": "curated from source"
@@ -3358,6 +3794,10 @@
         {
           "path": "src/preload/preload.cjs",
           "symbol": "ipcRenderer.invoke(IPC.REPORT_EXPORT"
+        },
+        {
+          "path": "src/preload/preload.cjs",
+          "symbol": "ipcRenderer.invoke(IPC.ANTIPATTERN_DISMISS"
         }
       ],
       "source": "curated from source"
@@ -3427,7 +3867,7 @@
       "from": "main-app",
       "to": "main-queries",
       "type": "calls",
-      "label": "QUALITY_DEAD_CODE -> getDeadCode etc.",
+      "label": "QUALITY_DEAD_CODE -> getDeadCode, ANTIPATTERN_* -> antipattern queries etc.",
       "evidence": [
         {
           "path": "src/main/main.js",
@@ -3436,6 +3876,10 @@
         {
           "path": "src/main/main.js",
           "symbol": "getRunStatus(db"
+        },
+        {
+          "path": "src/main/main.js",
+          "symbol": "getAntipatternRuleHealth(db"
         }
       ],
       "source": "curated from source"
@@ -3689,7 +4133,7 @@
       "from": "worker-pipeline",
       "to": "insight-db",
       "type": "writes",
-      "label": "pipeline_run/stage, raw_*, metric_dead_code, report_*",
+      "label": "pipeline_run/stage, raw_* (incl. raw_antipattern_match), metric_dead_code, metric_antipattern_finding, report_*",
       "evidence": [
         {
           "path": "src/worker/stageRunner.js",
@@ -3706,6 +4150,14 @@
         {
           "path": "src/worker/stages/loadReporting.js",
           "symbol": "INSERT INTO report_snapshot"
+        },
+        {
+          "path": "src/worker/stages/extractFiles.js",
+          "symbol": "INSERT INTO raw_antipattern_match"
+        },
+        {
+          "path": "src/worker/stages/transform.js",
+          "symbol": "INSERT INTO metric_antipattern_finding"
         }
       ],
       "source": "curated from source"
@@ -3715,7 +4167,7 @@
       "from": "worker-pipeline",
       "to": "worker-transform",
       "type": "calls",
-      "label": "transformCommit -> detectDeadCode, resolveImportEdges...",
+      "label": "transformCommit -> detectDeadCode, resolveImportEdges, loadAntipatternFindings...",
       "evidence": [
         {
           "path": "src/worker/stages/transform.js",
@@ -3724,6 +4176,10 @@
         {
           "path": "src/worker/stages/transform.js",
           "symbol": "resolveImportEdges("
+        },
+        {
+          "path": "src/worker/stages/transform.js",
+          "symbol": "loadAntipatternFindings(db"
         }
       ],
       "source": "curated from source"
@@ -4028,34 +4484,128 @@
     },
     {
       "id": "e46",
+      "from": "worker-pipeline",
+      "to": "shared-lib",
+      "type": "calls",
+      "label": "extract_files runs the anti-pattern engine (matchBlob) on each parsed tree",
+      "evidence": [
+        {
+          "path": "src/worker/stages/extractFiles.js",
+          "symbol": "matchBlob as defaultMatchAntipatterns"
+        },
+        {
+          "path": "src/worker/stages/extractFiles.js",
+          "symbol": "parseDeps.matchAntipatterns"
+        }
+      ],
+      "source": "curated from source"
+    },
+    {
+      "id": "e47",
+      "from": "main-queries",
+      "to": "insight-db",
+      "type": "writes",
+      "label": "user_finding_dismissal (dismiss / restore)",
+      "evidence": [
+        {
+          "path": "src/main/queries/antipatternDismissals.js",
+          "symbol": "INSERT INTO user_finding_dismissal"
+        },
+        {
+          "path": "src/main/queries/antipatternDismissals.js",
+          "symbol": "DELETE FROM user_finding_dismissal"
+        }
+      ],
+      "source": "curated from source"
+    },
+    {
+      "id": "e48",
+      "from": "worker-pipeline",
+      "to": "main-queries",
+      "type": "calls",
+      "label": "load_reporting scores only non-dismissed findings (notDismissed)",
+      "evidence": [
+        {
+          "path": "src/worker/report/providers.js",
+          "symbol": "notDismissed"
+        }
+      ],
+      "source": "curated from source"
+    },
+    {
+      "id": "e49",
+      "from": "main-ai-guard",
+      "to": "main-settings",
+      "type": "reads",
+      "label": "\"Local LLM only\" (getLocalLlmOnly) before any remote send",
+      "evidence": [
+        {
+          "path": "src/main/ai/guard/guardedSend.js",
+          "symbol": "providerSettings.getLocalLlmOnly()"
+        }
+      ],
+      "source": "curated from source"
+    },
+    {
+      "id": "e50",
+      "from": "main-ai",
+      "to": "main-settings",
+      "type": "calls",
+      "label": "provider settings: read / set \"Local LLM only\"",
+      "evidence": [
+        {
+          "path": "src/main/ai/aiIpc.js",
+          "symbol": "providerSettings.getLocalLlmOnly()"
+        },
+        {
+          "path": "src/main/ai/aiIpc.js",
+          "symbol": "providerSettings.setLocalLlmOnly(true)"
+        }
+      ],
+      "source": "curated from source"
+    },
+    {
+      "id": "e51",
+      "from": "main-app",
+      "to": "main-ai",
+      "type": "calls",
+      "label": "help screen context reads \"Local LLM only\" from provider settings",
+      "evidence": [
+        {
+          "path": "src/main/main.js",
+          "symbol": "aiHandlers?.getProviderSettings()?.localLlmOnly"
+        }
+      ],
+      "source": "curated from source"
+    },
+    {
+      "id": "e52",
       "from": "renderer",
       "to": "shared-lib",
       "type": "imports",
-      "label": "36 file(s) in renderer import shared-lib",
-      "importing_files": 36,
+      "label": "40 file(s) in renderer import shared-lib",
       "evidence": [
         {
           "path": "src/renderer/components/ds/MetricTip.vue",
           "symbol": "getMetric"
         },
         {
-          "path": "src/renderer/components/help/HelpPanel.vue",
-          "symbol": "HELP_PANEL_MAX_WIDTH"
+          "path": "src/renderer/components/help/AssumptionsHelp.vue",
+          "symbol": "assumptionsHelp"
         },
         {
-          "path": "src/renderer/components/settings/TitleBarSwatches.vue",
-          "symbol": "SETTINGS_SWATCHES"
+          "path": "src/renderer/components/help/HelpPanel.vue",
+          "symbol": "HELP_PANEL_MAX_WIDTH"
         }
       ],
       "source": "static import scan"
     },
     {
-      "id": "e47",
+      "id": "e53",
       "from": "main-ai",
       "to": "shared-lib",
       "type": "imports",
       "label": "28 file(s) in main-ai import shared-lib",
-      "importing_files": 28,
       "evidence": [
         {
           "path": "src/main/ai/aiDiagramIpc.js",
@@ -4073,12 +4623,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e48",
+      "id": "e54",
       "from": "main-ai",
       "to": "main-ai-guard",
       "type": "imports",
       "label": "24 file(s) in main-ai import main-ai-guard",
-      "importing_files": 24,
       "evidence": [
         {
           "path": "src/main/ai/aiDiagramIpc.js",
@@ -4096,12 +4645,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e49",
+      "id": "e55",
       "from": "main-diagrams",
       "to": "shared-lib",
       "type": "imports",
       "label": "19 file(s) in main-diagrams import shared-lib",
-      "importing_files": 19,
       "evidence": [
         {
           "path": "src/main/diagrams/apiDiagrams.js",
@@ -4119,12 +4667,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e50",
+      "id": "e56",
       "from": "worker-pipeline",
       "to": "shared-lib",
       "type": "imports",
-      "label": "16 file(s) in worker-pipeline import shared-lib",
-      "importing_files": 16,
+      "label": "15 file(s) in worker-pipeline import shared-lib",
       "evidence": [
         {
           "path": "src/worker/aiRequester.js",
@@ -4142,12 +4689,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e51",
+      "id": "e57",
       "from": "main-ai",
       "to": "main-queries",
       "type": "imports",
       "label": "12 file(s) in main-ai import main-queries",
-      "importing_files": 12,
       "evidence": [
         {
           "path": "src/main/ai/askContextSources.js",
@@ -4165,12 +4711,55 @@
       "source": "static import scan"
     },
     {
-      "id": "e52",
+      "id": "e58",
+      "from": "main-queries",
+      "to": "shared-lib",
+      "type": "imports",
+      "label": "12 file(s) in main-queries import shared-lib",
+      "evidence": [
+        {
+          "path": "src/main/queries/antipatternDismissals.js",
+          "symbol": "loadAntipatternCatalogue"
+        },
+        {
+          "path": "src/main/queries/antipatternQueries.js",
+          "symbol": "loadAntipatternCatalogue"
+        },
+        {
+          "path": "src/main/queries/antipatternRuleHealth.js",
+          "symbol": "loadAntipatternCatalogue"
+        }
+      ],
+      "source": "static import scan"
+    },
+    {
+      "id": "e59",
+      "from": "worker-transform",
+      "to": "shared-lib",
+      "type": "imports",
+      "label": "12 file(s) in worker-transform import shared-lib",
+      "evidence": [
+        {
+          "path": "src/worker/transform/antipatternFindings.js",
+          "symbol": "loadAntipatternCatalogue"
+        },
+        {
+          "path": "src/worker/transform/deadCode.js",
+          "symbol": "isGeneratedPath"
+        },
+        {
+          "path": "src/worker/transform/duplication.js",
+          "symbol": "DUPLICATION_VERSION"
+        }
+      ],
+      "source": "static import scan"
+    },
+    {
+      "id": "e60",
       "from": "main-settings",
       "to": "shared-lib",
       "type": "imports",
       "label": "11 file(s) in main-settings import shared-lib",
-      "importing_files": 11,
       "evidence": [
         {
           "path": "src/main/settings/analysisStagesStore.js",
@@ -4188,58 +4777,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e53",
-      "from": "worker-transform",
-      "to": "shared-lib",
-      "type": "imports",
-      "label": "11 file(s) in worker-transform import shared-lib",
-      "importing_files": 11,
-      "evidence": [
-        {
-          "path": "src/worker/transform/deadCode.js",
-          "symbol": "isGeneratedPath"
-        },
-        {
-          "path": "src/worker/transform/duplication.js",
-          "symbol": "DUPLICATION_VERSION"
-        },
-        {
-          "path": "src/worker/transform/egress.js",
-          "symbol": "matchCall"
-        }
-      ],
-      "source": "static import scan"
-    },
-    {
-      "id": "e54",
-      "from": "main-queries",
-      "to": "shared-lib",
-      "type": "imports",
-      "label": "9 file(s) in main-queries import shared-lib",
-      "importing_files": 9,
-      "evidence": [
-        {
-          "path": "src/main/queries/commitHistoryQueries.js",
-          "symbol": "commitAutoNotes"
-        },
-        {
-          "path": "src/main/queries/duplicationQueries.js",
-          "symbol": "DUPLICATION_VERSION"
-        },
-        {
-          "path": "src/main/queries/egressQueries.js",
-          "symbol": "matchPackage"
-        }
-      ],
-      "source": "static import scan"
-    },
-    {
-      "id": "e55",
+      "id": "e61",
       "from": "main-diagrams",
       "to": "worker-transform",
       "type": "imports",
       "label": "6 file(s) in main-diagrams import worker-transform",
-      "importing_files": 6,
       "evidence": [
         {
           "path": "src/main/diagrams/builders/classDiagram.js",
@@ -4257,12 +4799,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e56",
+      "id": "e62",
       "from": "main-queries",
       "to": "worker-transform",
       "type": "imports",
       "label": "6 file(s) in main-queries import worker-transform",
-      "importing_files": 6,
       "evidence": [
         {
           "path": "src/main/queries/commitHistoryQueries.js",
@@ -4280,12 +4821,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e57",
+      "id": "e63",
       "from": "main-ai-guard",
       "to": "main-settings",
       "type": "imports",
       "label": "5 file(s) in main-ai-guard import main-settings",
-      "importing_files": 5,
       "evidence": [
         {
           "path": "src/main/ai/guard/guardIpc.js",
@@ -4303,12 +4843,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e58",
+      "id": "e64",
       "from": "main-report",
       "to": "shared-lib",
       "type": "imports",
       "label": "5 file(s) in main-report import shared-lib",
-      "importing_files": 5,
       "evidence": [
         {
           "path": "src/main/report/reportBadgesIpc.js",
@@ -4326,12 +4865,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e59",
+      "id": "e65",
       "from": "worker-pipeline",
       "to": "worker-transform",
       "type": "imports",
       "label": "5 file(s) in worker-pipeline import worker-transform",
-      "importing_files": 5,
       "evidence": [
         {
           "path": "src/worker/report/providers.js",
@@ -4349,12 +4887,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e60",
+      "id": "e66",
       "from": "main-ai",
       "to": "main-diagrams",
       "type": "imports",
       "label": "4 file(s) in main-ai import main-diagrams",
-      "importing_files": 4,
       "evidence": [
         {
           "path": "src/main/ai/diagramSkeletons/annotationSkeleton.js",
@@ -4372,12 +4909,33 @@
       "source": "static import scan"
     },
     {
-      "id": "e61",
+      "id": "e67",
+      "from": "main-app",
+      "to": "shared-lib",
+      "type": "imports",
+      "label": "4 file(s) in main-app import shared-lib",
+      "evidence": [
+        {
+          "path": "src/main/help/screenContext.js",
+          "symbol": "SMELL_SECTION_NOTE"
+        },
+        {
+          "path": "src/main/main.js",
+          "symbol": "IPC"
+        },
+        {
+          "path": "src/main/navCommands.js",
+          "symbol": "IPC"
+        }
+      ],
+      "source": "static import scan"
+    },
+    {
+      "id": "e68",
       "from": "main-ai-guard",
       "to": "main-ai",
       "type": "imports",
       "label": "3 file(s) in main-ai-guard import main-ai",
-      "importing_files": 3,
       "evidence": [
         {
           "path": "src/main/ai/guard/guardedSend.js",
@@ -4395,12 +4953,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e62",
+      "id": "e69",
       "from": "main-app",
       "to": "main-ai",
       "type": "imports",
       "label": "3 file(s) in main-app import main-ai",
-      "importing_files": 3,
       "evidence": [
         {
           "path": "src/main/help/screenContext.js",
@@ -4418,35 +4975,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e63",
-      "from": "main-app",
-      "to": "shared-lib",
-      "type": "imports",
-      "label": "3 file(s) in main-app import shared-lib",
-      "importing_files": 3,
-      "evidence": [
-        {
-          "path": "src/main/main.js",
-          "symbol": "IPC"
-        },
-        {
-          "path": "src/main/navCommands.js",
-          "symbol": "IPC"
-        },
-        {
-          "path": "src/main/shell/codemapFrame.js",
-          "symbol": "CODEMAP_FRAME_CSP"
-        }
-      ],
-      "source": "static import scan"
-    },
-    {
-      "id": "e64",
+      "id": "e70",
       "from": "main-repo",
       "to": "insight-db",
       "type": "imports",
       "label": "3 file(s) in main-repo import insight-db",
-      "importing_files": 3,
       "evidence": [
         {
           "path": "src/main/repo/databaseInventory.js",
@@ -4464,12 +4997,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e65",
+      "id": "e71",
       "from": "worker-deps-secrets",
       "to": "shared-lib",
       "type": "imports",
       "label": "3 file(s) in worker-deps-secrets import shared-lib",
-      "importing_files": 3,
       "evidence": [
         {
           "path": "src/worker/deps/dependencyMetrics.js",
@@ -4487,12 +5019,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e66",
+      "id": "e72",
       "from": "main-ai",
       "to": "insight-db",
       "type": "imports",
       "label": "2 file(s) in main-ai import insight-db",
-      "importing_files": 2,
       "evidence": [
         {
           "path": "src/main/ai/tools/schemaCatalog.js",
@@ -4506,12 +5037,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e67",
+      "id": "e73",
       "from": "main-ai",
       "to": "worker-transform",
       "type": "imports",
       "label": "2 file(s) in main-ai import worker-transform",
-      "importing_files": 2,
       "evidence": [
         {
           "path": "src/main/ai/diagramSkeletons/c4Skeleton.js",
@@ -4525,12 +5055,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e68",
+      "id": "e74",
       "from": "main-ai-guard",
       "to": "shared-lib",
       "type": "imports",
       "label": "2 file(s) in main-ai-guard import shared-lib",
-      "importing_files": 2,
       "evidence": [
         {
           "path": "src/main/ai/guard/guard.js",
@@ -4544,12 +5073,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e69",
+      "id": "e75",
       "from": "main-app",
       "to": "main-queries",
       "type": "imports",
       "label": "2 file(s) in main-app import main-queries",
-      "importing_files": 2,
       "evidence": [
         {
           "path": "src/main/help/screenContext.js",
@@ -4563,12 +5091,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e70",
+      "id": "e76",
       "from": "main-queries",
       "to": "worker-pipeline",
       "type": "imports",
       "label": "2 file(s) in main-queries import worker-pipeline",
-      "importing_files": 2,
       "evidence": [
         {
           "path": "src/main/queries/historyQueries.js",
@@ -4582,12 +5109,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e71",
+      "id": "e77",
       "from": "main-repo",
       "to": "shared-lib",
       "type": "imports",
       "label": "2 file(s) in main-repo import shared-lib",
-      "importing_files": 2,
       "evidence": [
         {
           "path": "src/main/repo/openRepo.js",
@@ -4601,12 +5127,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e72",
+      "id": "e78",
       "from": "main-report",
       "to": "main-queries",
       "type": "imports",
       "label": "2 file(s) in main-report import main-queries",
-      "importing_files": 2,
       "evidence": [
         {
           "path": "src/main/report/reportBadgesIpc.js",
@@ -4620,12 +5145,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e73",
+      "id": "e79",
       "from": "main-settings",
       "to": "main-ai-guard",
       "type": "imports",
       "label": "2 file(s) in main-settings import main-ai-guard",
-      "importing_files": 2,
       "evidence": [
         {
           "path": "src/main/settings/guardSettingsStore.js",
@@ -4639,12 +5163,29 @@
       "source": "static import scan"
     },
     {
-      "id": "e74",
+      "id": "e80",
+      "from": "worker-parse",
+      "to": "shared-lib",
+      "type": "imports",
+      "label": "2 file(s) in worker-parse import shared-lib",
+      "evidence": [
+        {
+          "path": "src/worker/parse/extractSymbols.js",
+          "symbol": "exportFacts"
+        },
+        {
+          "path": "src/worker/parse/sourceTokens.js",
+          "symbol": "DUPLICATION_VERSION"
+        }
+      ],
+      "source": "static import scan"
+    },
+    {
+      "id": "e81",
       "from": "worker-pipeline",
       "to": "worker-deps-secrets",
       "type": "imports",
       "label": "2 file(s) in worker-pipeline import worker-deps-secrets",
-      "importing_files": 2,
       "evidence": [
         {
           "path": "src/worker/pipeline.js",
@@ -4658,12 +5199,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e75",
+      "id": "e82",
       "from": "worker-pipeline",
       "to": "worker-parse",
       "type": "imports",
       "label": "2 file(s) in worker-pipeline import worker-parse",
-      "importing_files": 2,
       "evidence": [
         {
           "path": "src/worker/pipeline.js",
@@ -4677,12 +5217,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e76",
+      "id": "e83",
       "from": "worker-transform",
       "to": "worker-parse",
       "type": "imports",
       "label": "2 file(s) in worker-transform import worker-parse",
-      "importing_files": 2,
       "evidence": [
         {
           "path": "src/worker/transform/deadCode.js",
@@ -4696,12 +5235,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e77",
+      "id": "e84",
       "from": "inference-host",
       "to": "shared-lib",
       "type": "imports",
       "label": "1 file(s) in inference-host import shared-lib",
-      "importing_files": 1,
       "evidence": [
         {
           "path": "src/inference/host.js",
@@ -4711,12 +5249,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e78",
+      "id": "e85",
       "from": "main-ai",
       "to": "main-app",
       "type": "imports",
       "label": "1 file(s) in main-ai import main-app",
-      "importing_files": 1,
       "evidence": [
         {
           "path": "src/main/ai/aiIpc.js",
@@ -4726,12 +5263,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e79",
+      "id": "e86",
       "from": "main-ai",
       "to": "main-report",
       "type": "imports",
       "label": "1 file(s) in main-ai import main-report",
-      "importing_files": 1,
       "evidence": [
         {
           "path": "src/main/ai/reportNarrativeIpc.js",
@@ -4741,12 +5277,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e80",
+      "id": "e87",
       "from": "main-ai",
       "to": "main-settings",
       "type": "imports",
       "label": "1 file(s) in main-ai import main-settings",
-      "importing_files": 1,
       "evidence": [
         {
           "path": "src/main/ai/aiIpc.js",
@@ -4756,12 +5291,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e81",
+      "id": "e88",
       "from": "main-ai",
       "to": "worker-deps-secrets",
       "type": "imports",
       "label": "1 file(s) in main-ai import worker-deps-secrets",
-      "importing_files": 1,
       "evidence": [
         {
           "path": "src/main/ai/diagramSkeletons/c4Skeleton.js",
@@ -4771,12 +5305,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e82",
+      "id": "e89",
       "from": "main-ai-guard",
       "to": "main-app",
       "type": "imports",
       "label": "1 file(s) in main-ai-guard import main-app",
-      "importing_files": 1,
       "evidence": [
         {
           "path": "src/main/ai/providers/embeddedProvider.js",
@@ -4786,12 +5319,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e83",
+      "id": "e90",
       "from": "main-app",
       "to": "insight-db",
       "type": "imports",
       "label": "1 file(s) in main-app import insight-db",
-      "importing_files": 1,
       "evidence": [
         {
           "path": "src/main/main.js",
@@ -4801,12 +5333,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e84",
+      "id": "e91",
       "from": "main-app",
       "to": "main-ai-guard",
       "type": "imports",
       "label": "1 file(s) in main-app import main-ai-guard",
-      "importing_files": 1,
       "evidence": [
         {
           "path": "src/main/main.js",
@@ -4816,12 +5347,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e85",
+      "id": "e92",
       "from": "main-app",
       "to": "main-diagrams",
       "type": "imports",
       "label": "1 file(s) in main-app import main-diagrams",
-      "importing_files": 1,
       "evidence": [
         {
           "path": "src/main/main.js",
@@ -4831,12 +5361,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e86",
+      "id": "e93",
       "from": "main-app",
       "to": "main-pipeline",
       "type": "imports",
       "label": "1 file(s) in main-app import main-pipeline",
-      "importing_files": 1,
       "evidence": [
         {
           "path": "src/main/main.js",
@@ -4846,12 +5375,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e87",
+      "id": "e94",
       "from": "main-app",
       "to": "main-repo",
       "type": "imports",
       "label": "1 file(s) in main-app import main-repo",
-      "importing_files": 1,
       "evidence": [
         {
           "path": "src/main/main.js",
@@ -4861,12 +5389,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e88",
+      "id": "e95",
       "from": "main-app",
       "to": "main-report",
       "type": "imports",
       "label": "1 file(s) in main-app import main-report",
-      "importing_files": 1,
       "evidence": [
         {
           "path": "src/main/main.js",
@@ -4876,12 +5403,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e89",
+      "id": "e96",
       "from": "main-app",
       "to": "main-settings",
       "type": "imports",
       "label": "1 file(s) in main-app import main-settings",
-      "importing_files": 1,
       "evidence": [
         {
           "path": "src/main/main.js",
@@ -4891,12 +5417,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e90",
+      "id": "e97",
       "from": "main-diagrams",
       "to": "main-queries",
       "type": "imports",
       "label": "1 file(s) in main-diagrams import main-queries",
-      "importing_files": 1,
       "evidence": [
         {
           "path": "src/main/diagrams/builders/structureGraphs.js",
@@ -4906,12 +5431,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e91",
+      "id": "e98",
       "from": "main-pipeline",
       "to": "insight-db",
       "type": "imports",
       "label": "1 file(s) in main-pipeline import insight-db",
-      "importing_files": 1,
       "evidence": [
         {
           "path": "src/main/pipeline/workerManager.js",
@@ -4921,12 +5445,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e92",
+      "id": "e99",
       "from": "main-pipeline",
       "to": "shared-lib",
       "type": "imports",
       "label": "1 file(s) in main-pipeline import shared-lib",
-      "importing_files": 1,
       "evidence": [
         {
           "path": "src/main/pipeline/workerManager.js",
@@ -4936,12 +5459,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e93",
+      "id": "e100",
       "from": "main-queries",
       "to": "main-settings",
       "type": "imports",
       "label": "1 file(s) in main-queries import main-settings",
-      "importing_files": 1,
       "evidence": [
         {
           "path": "src/main/queries/egressQueries.js",
@@ -4951,12 +5473,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e94",
+      "id": "e101",
       "from": "main-repo",
       "to": "main-queries",
       "type": "imports",
       "label": "1 file(s) in main-repo import main-queries",
-      "importing_files": 1,
       "evidence": [
         {
           "path": "src/main/repo/openRepo.js",
@@ -4966,12 +5487,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e95",
+      "id": "e102",
       "from": "main-repo",
       "to": "worker-pipeline",
       "type": "imports",
       "label": "1 file(s) in main-repo import worker-pipeline",
-      "importing_files": 1,
       "evidence": [
         {
           "path": "src/main/repo/databaseInventory.js",
@@ -4981,12 +5501,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e96",
+      "id": "e103",
       "from": "main-report",
       "to": "main-diagrams",
       "type": "imports",
       "label": "1 file(s) in main-report import main-diagrams",
-      "importing_files": 1,
       "evidence": [
         {
           "path": "src/main/report/reportModel.js",
@@ -4996,12 +5515,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e97",
+      "id": "e104",
       "from": "main-settings",
       "to": "mcp-server",
       "type": "imports",
       "label": "1 file(s) in main-settings import mcp-server",
-      "importing_files": 1,
       "evidence": [
         {
           "path": "src/main/settings/toolAccessIpc.js",
@@ -5011,12 +5529,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e98",
+      "id": "e105",
       "from": "mcp-server",
       "to": "insight-db",
       "type": "imports",
       "label": "1 file(s) in mcp-server import insight-db",
-      "importing_files": 1,
       "evidence": [
         {
           "path": "src/mcp/server.js",
@@ -5026,12 +5543,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e99",
+      "id": "e106",
       "from": "mcp-server",
       "to": "main-ai",
       "type": "imports",
       "label": "1 file(s) in mcp-server import main-ai",
-      "importing_files": 1,
       "evidence": [
         {
           "path": "src/mcp/server.js",
@@ -5041,12 +5557,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e100",
+      "id": "e107",
       "from": "mcp-server",
       "to": "main-settings",
       "type": "imports",
       "label": "1 file(s) in mcp-server import main-settings",
-      "importing_files": 1,
       "evidence": [
         {
           "path": "src/mcp/server.js",
@@ -5056,12 +5571,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e101",
+      "id": "e108",
       "from": "shared-lib",
       "to": "renderer",
       "type": "imports",
       "label": "1 file(s) in shared-lib import renderer",
-      "importing_files": 1,
       "evidence": [
         {
           "path": "src/shared/report/reportHtml.js",
@@ -5071,27 +5585,25 @@
       "source": "static import scan"
     },
     {
-      "id": "e102",
-      "from": "worker-parse",
-      "to": "shared-lib",
+      "id": "e109",
+      "from": "shared-lib",
+      "to": "worker-transform",
       "type": "imports",
-      "label": "1 file(s) in worker-parse import shared-lib",
-      "importing_files": 1,
+      "label": "1 file(s) in shared-lib import worker-transform",
       "evidence": [
         {
-          "path": "src/worker/parse/sourceTokens.js",
-          "symbol": "DUPLICATION_VERSION"
+          "path": "src/shared/help/assumptionsGenerator.js",
+          "symbol": "NON_PRODUCTION_DIRS"
         }
       ],
       "source": "static import scan"
     },
     {
-      "id": "e103",
+      "id": "e110",
       "from": "worker-pipeline",
       "to": "insight-db",
       "type": "imports",
       "label": "1 file(s) in worker-pipeline import insight-db",
-      "importing_files": 1,
       "evidence": [
         {
           "path": "src/worker/pipeline.js",
@@ -5101,12 +5613,25 @@
       "source": "static import scan"
     },
     {
-      "id": "e104",
+      "id": "e111",
+      "from": "worker-pipeline",
+      "to": "main-queries",
+      "type": "imports",
+      "label": "1 file(s) in worker-pipeline import main-queries",
+      "evidence": [
+        {
+          "path": "src/worker/report/providers.js",
+          "symbol": "notDismissed"
+        }
+      ],
+      "source": "static import scan"
+    },
+    {
+      "id": "e112",
       "from": "worker-transform",
       "to": "worker-deps-secrets",
       "type": "imports",
       "label": "1 file(s) in worker-transform import worker-deps-secrets",
-      "importing_files": 1,
       "evidence": [
         {
           "path": "src/worker/transform/imports/railsApps.js",
@@ -5116,12 +5641,11 @@
       "source": "static import scan"
     },
     {
-      "id": "e105",
+      "id": "e113",
       "from": "worker-transform",
       "to": "worker-pipeline",
       "type": "imports",
       "label": "1 file(s) in worker-transform import worker-pipeline",
-      "importing_files": 1,
       "evidence": [
         {
           "path": "src/worker/transform/egress.js",
@@ -5201,52 +5725,60 @@
       "outcome": "insight.db holds a completed pipeline_run for HEAD with all metric and report rows; the UI switches from indexing to ready."
     },
     {
-      "id": "dead-code-review",
-      "name": "Dead code: computed at analysis, shown in Code Quality",
-      "trigger": "Analysis transform stage runs; later the user opens Code Quality > Dead code.",
+      "id": "antipattern-review",
+      "name": "Anti-patterns: detected at analysis, reviewed and dismissed in Code Quality",
+      "trigger": "Analysis extract_files / transform stages run; later the user opens Code Quality > Anti-patterns and dismisses or restores a finding.",
       "steps": [
         {
           "node": "worker-pipeline",
-          "action": "[analysis] transformCommit gathers paths, imports, symbols, entry points"
+          "action": "[analysis] extract_files: parseSource per blob with matchAntipatterns"
+        },
+        {
+          "node": "worker-parse",
+          "action": "[analysis] tree-sitter tree + exportFacts (never-rejecting exports)"
+        },
+        {
+          "node": "shared-lib",
+          "action": "[analysis] matchBlob: catalogue rules over concept adapters (JS family, Python, Ruby)"
+        },
+        {
+          "node": "insight-db",
+          "action": "[analysis] raw_antipattern_match, raw_antipattern_never_rejects rows per blob"
         },
         {
           "node": "worker-transform",
-          "action": "[analysis] detectDeadCode classifies unreferenced exports/files with reason and possible_dynamic_use"
-        },
-        {
-          "node": "worker-pipeline",
-          "action": "[analysis] INSERT INTO metric_dead_code (and loadReporting quality subscore)"
+          "action": "[analysis] computeAntipatternFindings: rule metadata, fingerprint, path excuses, noise budget"
         },
         {
           "node": "insight-db",
-          "action": "[analysis] metric_dead_code rows for the commit"
+          "action": "[analysis] metric_antipattern_finding rows for the commit; load_reporting scores the antipatterns quality part"
         },
         {
           "node": "renderer",
-          "action": "[view] QualityView dead tab -> fetchDeadCode"
+          "action": "[view] AntipatternsPanel -> fetchAntipatternStats / fetchAntipatternGroups"
         },
         {
           "node": "preload",
-          "action": "[view] window.insight.quality.deadCode -> invoke(QUALITY_DEAD_CODE)"
+          "action": "[view] window.insight.antipatterns.* -> invoke(ANTIPATTERN_GROUPS / ANTIPATTERN_DISMISS)"
         },
         {
           "node": "main-app",
-          "action": "[view] ipcMain.handle(QUALITY_DEAD_CODE) -> query(getDeadCode)"
+          "action": "[view] ipcMain.handle(ANTIPATTERN_*) -> query / withWritableInsightDb"
         },
         {
           "node": "main-queries",
-          "action": "[view] getDeadCode / getDeadCodeCounts read metric_dead_code"
+          "action": "[view] getAntipatternGroups (notDismissed) / dismissFinding / restoreFinding"
         },
         {
           "node": "insight-db",
-          "action": "[view] SELECT ... FROM metric_dead_code WHERE commit_sha = ?"
+          "action": "[view] SELECT metric_antipattern_finding; INSERT/DELETE user_finding_dismissal"
         },
         {
           "node": "renderer",
-          "action": "[view] findings list, test-only group, reason filter"
+          "action": "[view] grouped findings with reach and trend; Settings lists dismissed findings and rule health"
         }
       ],
-      "outcome": "Confident dead-code findings (and dynamic-use flagged ones) are listed per reason; counts and score use confident findings only."
+      "outcome": "Anti-pattern findings are listed by rule and file; dismissals persist by fingerprint across re-analysis and are excluded from counts and the quality score."
     },
     {
       "id": "ask-local-ai",
@@ -5267,7 +5799,7 @@
         },
         {
           "node": "main-ai",
-          "action": "runAsk LangGraph: route retrieval, retrieve, fuse, build prompt"
+          "action": "runAsk LangGraph: route retrieval, retrieve, fuse context sources (incl. anti-pattern findings), build prompt"
         },
         {
           "node": "insight-db",
@@ -5275,7 +5807,11 @@
         },
         {
           "node": "main-ai-guard",
-          "action": "guardedSend: runGuard (+ optional LLM guard), insertGuardLog, dispatch to provider"
+          "action": "guardedSend: \"Local LLM only\" check (remote -> local_only, nothing sent), runGuard (+ optional LLM guard), insertGuardLog, dispatch to provider"
+        },
+        {
+          "node": "main-settings",
+          "action": "providerSettingsStore.getLocalLlmOnly / active provider"
         },
         {
           "node": "main-ai",
@@ -5302,7 +5838,7 @@
           "action": "onAskEvent renders steps, answer and citations"
         }
       ],
-      "outcome": "A cited answer is shown and stored; the outbound payload is recorded in guard_log."
+      "outcome": "A cited answer is shown and stored; the outbound payload is recorded in guard_log. With \"Local LLM only\" on, a remote provider is refused with local_only and nothing leaves the machine."
     },
     {
       "id": "report-export",

@@ -117,19 +117,16 @@ describe('screenContext (HELP-007)', () => {
       expect(SCREEN_CONTEXT_MAX_TOKENS).toBe(2000);
     });
 
-    it('has a builder for every screen with repo data, and none for Welcome or Settings', () => {
-      for (const s of ['overview', 'inventory', 'architecture', 'complexity', 'quality', 'deps', 'hotspots', 'history', 'file', 'report', 'indexing']) {
+    it('has a builder for every screen with repo data and for Settings (LOCLLM-003), and none for Welcome', () => {
+      for (const s of ['overview', 'inventory', 'architecture', 'complexity', 'quality', 'deps', 'hotspots', 'history', 'file', 'report', 'indexing', 'settings']) {
         expect(CONTEXT_SCREENS, s).toContain(s);
       }
       expect(CONTEXT_SCREENS).not.toContain('welcome');
-      expect(CONTEXT_SCREENS).not.toContain('settings');
     });
 
-    it('Welcome and Settings return an empty context', () => {
-      for (const screen of ['welcome', 'settings']) {
-        expect(build({ screen })).toEqual({ screen, text: '', facts: {}, truncated: false });
-        expect(emptyScreenContext(screen)).toEqual({ screen, text: '', facts: {}, truncated: false });
-      }
+    it('Welcome returns an empty context', () => {
+      expect(build({ screen: 'welcome' })).toEqual({ screen: 'welcome', text: '', facts: {}, truncated: false });
+      expect(emptyScreenContext('welcome')).toEqual({ screen: 'welcome', text: '', facts: {}, truncated: false });
     });
 
     it('an unknown screen, a bad descriptor or no database returns an empty context', () => {

@@ -16,15 +16,27 @@ function parseThresholds(preset) {
  * @param {(fn: (db: object, repo: {headSha: string}) => any) => any} deps.query
  *        runs fn against the open repo's insight.db; null with no repo open
  * @param {() => string} [deps.thresholds]  the saved Complexity thresholds preset
+ * @param {() => boolean|undefined} [deps.localLlmOnly]  the "Local LLM only" switch (epic 43); a
+ *        non-boolean or a throw leaves its state out of the Settings context
  * @param {typeof buildScreenContext} [deps.build]
  */
-export function createHelpHandlers({ query, thresholds = () => null, build = buildScreenContext }) {
+export function createHelpHandlers({ query, thresholds = () => null, localLlmOnly = () => undefined, build = buildScreenContext }) {
+  const localOnlyState = () => {
+    try {
+      const v = localLlmOnly();
+      return typeof v === 'boolean' ? { localLlmOnly: v } : {};
+    } catch {
+      return {};
+    }
+  };
   return {
     /** IPC.HELP_CONTEXT (descriptor) → { screen, text, facts, truncated }; an empty context on any failure. */
     context(descriptor) {
       const d = normaliseDescriptor(descriptor);
       if (!d) return emptyScreenContext(null);
       try {
+        // Settings (LOCLLM-003) needs no repo: built without the database, so it answers with none open.
+        if (d.screen === 'settings') return build(null, d, localOnlyState());
         const result = query((db, repo) => build(db, d, { commitSha: repo.headSha, thresholds: parseThresholds(thresholds()) }));
         return result ?? emptyScreenContext(d.screen);
       } catch {

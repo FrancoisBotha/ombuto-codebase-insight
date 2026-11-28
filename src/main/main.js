@@ -1125,7 +1125,12 @@ ipcMain.handle(IPC.GUARD_LOG_FOR_ANSWER, (_e, answerId) => guardHandlers.guardLo
 // main builds the screen's bounded summary from the query modules for the
 // open repo's HEAD. Read-only; nothing goes to a provider here.
 
-const helpHandlers = createHelpHandlers({ query, thresholds: () => settings?.getComplexityThresholds() });
+const helpHandlers = createHelpHandlers({
+  query,
+  thresholds: () => settings?.getComplexityThresholds(),
+  // "Local LLM only" (epic 43 LOCLLM-003): its state goes into the Settings context; unknown before the AI services are up.
+  localLlmOnly: () => aiHandlers?.getProviderSettings()?.localLlmOnly,
+});
 ipcMain.handle(IPC.HELP_CONTEXT, (_e, descriptor) => helpHandlers.context(descriptor));
 
 // --- In-app help: the help chatbot (epic 21 HELP-008, FR-146, FR-147) ----------------

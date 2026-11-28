@@ -17,9 +17,11 @@
 // The text is at most SCREEN_CONTEXT_MAX_TOKENS estimated tokens (the
 // retrieval estimate, about four characters per token). It is cut at whole
 // lines, never mid-row; a final "(… N more rows not shown)" line says how
-// many were left out. Screens without repo data (Welcome, Settings), and
-// Ask / Diagrams (whose content is not read from the query modules), return an
-// empty context. Building a context never sends anything anywhere.
+// many were left out. Welcome (no repo data) and Ask / Diagrams (whose content
+// is not read from the query modules) return an empty context. Settings needs
+// no repo: its context describes the "Local LLM only" switch (epic 43
+// LOCLLM-003) and, when the caller passes options.localLlmOnly, its state.
+// Building a context never sends anything anywhere.
 import { estimateTokens } from '../ai/retrieval.js';
 import { getReportOverview, getReportRisks, getTopHotspots } from '../queries/reportQueries.js';
 import { getHotspots, getFileHistory } from '../queries/historyQueries.js';
@@ -68,6 +70,7 @@ const TITLES = Object.freeze({
   hotspots: 'Hotspots',
   history: 'Commit History',
   file: 'Files (file view)',
+  settings: 'Settings',
 });
 
 const MAX_TEXT = 500; // longest string kept from the descriptor
@@ -632,6 +635,30 @@ function indexingBuilder(db) {
   };
 }
 
+/**
+ * Epic 43 §2 (LOCLLM-003): what "Local LLM only" turns off, what stays local,
+ * and the network uses it does not cover. The same rule as describe().remote.
+ */
+export const LOCAL_LLM_ONLY_LINES = Object.freeze([
+  'Local LLM only: a switch at the top of the LLM Provider card, off by default. While it is on, no request is sent to an external LLM service.',
+  'External (turned off while it is on): OpenRouter; the Direct API (Anthropic, OpenAI); the Local CLI providers (Claude Code, Codex, Gemini CLI), which send the prompt to their own provider; Ollama with an endpoint that is not on this machine.',
+  'Local (still allowed): Local · Embedded, and Ollama on localhost, 127.0.0.1 or ::1.',
+  'Turning it on while a remote provider is active moves to Local · Embedded. The OpenRouter, Direct API and Local CLI tabs are then disabled, and the title-bar badge says Local only. Every AI feature (Ask, Explain, summaries, diagrams, help, report narrative, Investigate, code map) follows it; a refused request is not sent and not logged in What was sent.',
+  'Turning it off changes nothing else: pick a provider again, for example OpenRouter, and click Use This Provider.',
+  'Out of scope (not LLM requests): online dependency lookups (they have their own switch), embedding or LLM model downloads, and the MCP server (external agents calling in).',
+]);
+
+/** Settings needs no repo data; `db` and `sha` are unused. */
+function settingsBuilder(_db, _sha, _d, options) {
+  const state = typeof options.localLlmOnly === 'boolean' ? options.localLlmOnly : null;
+  const facts = state === null ? {} : { localLlmOnly: state };
+  const lines = [...(state === null ? [] : [`Local LLM only: ${state ? 'on' : 'off'}`]), ...LOCAL_LLM_ONLY_LINES];
+  return { facts, blocks: [{ heading: 'Local LLM only', lines }] };
+}
+
+/** Screens whose context needs no repository database or snapshot. */
+const NO_REPO_SCREENS = Object.freeze(['settings']);
+
 const BUILDERS = Object.freeze({
   overview: reportBuilder,
   report: reportBuilder,
@@ -644,6 +671,7 @@ const BUILDERS = Object.freeze({
   hotspots: hotspotsBuilder,
   history: historyBuilder,
   file: fileBuilder,
+  settings: settingsBuilder,
 });
 
 /** Screens that have a context builder; every other screen answers an empty context. */
@@ -668,9 +696,10 @@ export function buildScreenContext(db, descriptor, options = {}) {
   const d = normaliseDescriptor(descriptor);
   if (!d) return emptyScreenContext(descriptor?.screen);
   const builder = BUILDERS[d.screen];
-  if (!builder || !db) return emptyScreenContext(d.screen);
-  const commitSha = typeof options.commitSha === 'string' && options.commitSha ? options.commitSha : latestCommit(db);
-  if (!commitSha && d.screen !== 'indexing') return emptyScreenContext(d.screen);
+  const noRepo = NO_REPO_SCREENS.includes(d.screen);
+  if (!builder || (!db && !noRepo)) return emptyScreenContext(d.screen);
+  const commitSha = noRepo ? null : typeof options.commitSha === 'string' && options.commitSha ? options.commitSha : latestCommit(db);
+  if (!commitSha && d.screen !== 'indexing' && !noRepo) return emptyScreenContext(d.screen);
   const built = builder(db, commitSha, d, options);
   if (!built) return emptyScreenContext(d.screen);
   const maxTokens = isNum(options.maxTokens) && options.maxTokens > 0 ? Math.min(options.maxTokens, SCREEN_CONTEXT_MAX_TOKENS) : SCREEN_CONTEXT_MAX_TOKENS;

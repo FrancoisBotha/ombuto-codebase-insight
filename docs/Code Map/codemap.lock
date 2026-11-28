@@ -1,20 +1,18 @@
 {
-  "commit": "83fbcd5a0190e4c0cd31fa30b44e9f3c9fc46eb2",
+  "commit": "ee46ef8e039422f67a9fc8c01ff41ff17bbc5002",
   "working_tree_dirty": true,
   "uncommitted_changes": [
     " M \"docs/Code Map/codemap.html\"",
     " M \"docs/Code Map/codemap.json\"",
     " M \"docs/Code Map/codemap.lock\"",
-    " M \"docs/Data Model/Schema.ddl\"",
-    " M docs/Epics/epic_40_TYPE_SAFETY_SCORING_AND_RUST_INLINE_TESTS.md",
-    " M src/main/queries/qualityQueries.js",
-    " M src/shared/db/insightDb.js",
-    " M src/worker/stages/transform.js",
-    " M src/worker/transform/testMapping.js",
-    " M tests/unit/main/queries/qualityQueries.inlineTests.test.js",
-    "?? tests/unit/shared/inlineTestColumnsSchema.test.js"
+    " M src/main/help/helpIpc.js",
+    " M src/main/help/screenContext.js",
+    " M src/main/main.js",
+    " M src/shared/help/screens/settings.md",
+    " M tests/unit/main/help/screenContext.test.js",
+    "?? tests/unit/shared/help/localLlmOnlyHelp.test.js"
   ],
-  "generated_at": "2026-11-27T06:11:22Z",
+  "generated_at": "2026-11-28T03:36:21Z",
   "scanned_scope": [
     "src/main",
     "src/preload",
@@ -139,19 +137,19 @@
       "file_count": 2
     },
     "insight-db": {
-      "fingerprint": "516d8471b547d89497236dd3ebd68eaadb68f2557f2e9efad02fda3f0678fad7",
+      "fingerprint": "e297b09f280be089e6033a76cd140c8abef6072fc2d8af24d852c9cee6164734",
       "file_count": 2
     },
     "main-ai": {
-      "fingerprint": "27a301fe6b55e5ed0c742d4a2aa525bc170d743babddbcc2a0ff3462da720492",
+      "fingerprint": "29a8aa76b435cfe753d4e6f3a163a12a3a527a4ac939b240532f7a82eb244524",
       "file_count": 110
     },
     "main-ai-guard": {
-      "fingerprint": "726b28b633e5a28707d0699db60ba76b65363cbb6f85eb3102a6a6383749b953",
+      "fingerprint": "c7b6c78d995861a0ef0de1d5c60bf54ed7f0184957fdce12678c84b290bec915",
       "file_count": 20
     },
     "main-app": {
-      "fingerprint": "dcdf285ea83defd36fcdb78ff05d99970506d17cb798b563bf9085a70d5dfc20",
+      "fingerprint": "e93a261bd79035167d2c35f4b9ee890f9797f83e3cd13933a9084c2cd3f55830",
       "file_count": 9
     },
     "main-diagrams": {
@@ -163,19 +161,19 @@
       "file_count": 1
     },
     "main-queries": {
-      "fingerprint": "5ea91de107e127051fba2d26a7c3d0ed6641b3af2bfbc40a5096f9b1ecb71a67",
-      "file_count": 23
+      "fingerprint": "eaf80b2920a3522721f1c0777050457144f6e0ae7e3cf9038e19bcaabb3f2663",
+      "file_count": 25
     },
     "main-repo": {
       "fingerprint": "58aa7efd626158968591a2fbe741a086a54b2dac5e68411891a3fd7752db56ce",
       "file_count": 7
     },
     "main-report": {
-      "fingerprint": "175949d76a4b82dae9d5c8fc4e3f82b1f33706ce04ccb933705689a247cd9fc4",
+      "fingerprint": "8d376a8c8e64e931af0cb10f6fde167d35ea77a2ae5af58f93a698c45df5064b",
       "file_count": 5
     },
     "main-settings": {
-      "fingerprint": "e64b5299ba6747fb7a16d71197bac41845fbd7f1ac0fdb82c5ab8576336e2979",
+      "fingerprint": "061a9f57a6ec60345d971cac2dd39cecf57f459f149761b2faa62b1002a221c8",
       "file_count": 23
     },
     "mcp-server": {
@@ -183,48 +181,48 @@
       "file_count": 3
     },
     "preload": {
-      "fingerprint": "6deaf296fbd771aa928166432d79743a9d6cf208bf98f9d1c5e5bbb3cdf8ef39",
+      "fingerprint": "5db72cfadeece45348c9469ddd19d39f76fa024d0a18eb1c8020594526767b3d",
       "file_count": 1
     },
     "renderer": {
-      "fingerprint": "c68789a51d76006f5b831e55050e8377b583b8ef9d0dbcc7734ca9eb8608db2d",
-      "file_count": 186
+      "fingerprint": "fa78bf67441a55e33ba0448ce2724930f915c0832bb7626e0a3364b0764930e9",
+      "file_count": 192
     },
     "resources-other": {
       "fingerprint": "8c4df1327179502e81dc2b62a81a87434029059c41bccb9422215067e280132d",
       "file_count": 3
     },
     "root-config": {
-      "fingerprint": "91a5f67e566817532ee48a0cdca78a01ae35f6ec37fe874eb5eee2c7225ea656",
+      "fingerprint": "18bdc4565cece13998a86e5737d1c576a5e6fa89fdc7dc8e4ebb9595988b53cf",
       "file_count": 8
     },
     "scripts": {
-      "fingerprint": "de33ffd63ec52375a60386fcb5158bef42c2a745b0afb9f6b61b35013c7ad659",
-      "file_count": 43
+      "fingerprint": "5a567ecb40c74dd2c0e3da036767f5c74c17e790d8dd173d6265900381b54bed",
+      "file_count": 58
     },
     "shared-lib": {
-      "fingerprint": "5174a73a7f9732aa2a5577f6c508e68275102461c52b3d9dd965639ae72be79e",
-      "file_count": 94
+      "fingerprint": "ee2ceafd65283f73e7ca8c3b096e89ae5dc6638b23ef38cb9c71ddaf61c790a2",
+      "file_count": 121
     },
     "tests": {
-      "fingerprint": "bebb565a43474a01fd753d1accf389cff2bc20c942220125955889a017b9c176",
-      "file_count": 1195
+      "fingerprint": "1909d6f85130f6669e8dc80a82e507c445fa54b7c1c7ba56206b903db9fe1d51",
+      "file_count": 1356
     },
     "worker-deps-secrets": {
       "fingerprint": "3b55e9d950628206ed9fae2d65ad411e174f30da27c4f70c0a035609ba46d9e8",
       "file_count": 36
     },
     "worker-parse": {
-      "fingerprint": "55432d0c51f84816d4c5779234f9200dfc8eccbcc0675bf7662ca38fe2b2d7a7",
+      "fingerprint": "d34ddbefa639b588524044ef41e7fad446f38435d481dd31c02d0b7b7e4d31de",
       "file_count": 78
     },
     "worker-pipeline": {
-      "fingerprint": "bdbc15965a785929ca18f9138536b04c2fdedaf868d78af262640e638898aa2a",
+      "fingerprint": "081ddd7a188ba156da6941a04b9e3ae5b2978ea4a6815754c28dc49fad77cb70",
       "file_count": 23
     },
     "worker-transform": {
-      "fingerprint": "0fa3975447cb9f417b6f28fddc7dac001735122ebf44d11c7ad668fa258988a8",
-      "file_count": 42
+      "fingerprint": "7f4e48b40ca3c55e6f869d196fbb5c3fe26b37c5cdfc2493ed50ab72fc09714a",
+      "file_count": 43
     }
   }
 }
