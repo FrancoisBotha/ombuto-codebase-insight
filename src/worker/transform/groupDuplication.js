@@ -14,7 +14,10 @@
 //      verified again over the whole region, so one identifier mapping holds
 //      across it. Different displacements never merge (no line arithmetic),
 //      and a same-file region may not overlap its own copy. Regions shorter
-//      than the matched-token minimum are discarded.
+//      than the matched-token minimum are discarded. So is a region made
+//      entirely of import/export tokens (any files), and a same-file region
+//      whose tokens are at least DECLARATIVE_SHARE declarative (FR-240,
+//      declarativeTokens.js). Cross-file declarative regions are kept.
 //   3. Common cores: boundary refinement. Every region boundary is projected
 //      through every region covering it, to a fixpoint, so each region splits
 //      into elementary token segments that correspond one-to-one with the
@@ -26,6 +29,7 @@
 //      A-B / B-C overlap never claims an A-B-C region unless the verified
 //      common core meets the minimum: transitive overlap alone merges nothing.
 //   5. Each group is verified anchor-to-member; members that fail are dropped.
+//      The FR-240 rule is applied again to the group's common region.
 //   6. Of groups whose instances all lie in one file over the same merged
 //      line coverage, only the highest-ranked is kept.
 //
@@ -41,6 +45,7 @@
 // nothing promises the same id for the same code in another analysis.
 import { DUPLICATION_VERSION, MIN_MATCHED_TOKENS } from '../../shared/duplication/contract.js';
 import { verifyCandidate } from './verifyDuplication.js';
+import { declarativeClassifier } from './declarativeTokens.js';
 
 export const GROUPING_BUDGET = Object.freeze({ maxRefinementCuts: 200_000 });
 
@@ -50,6 +55,14 @@ export const GROUPING_BUDGET = Object.freeze({ maxRefinementCuts: 200_000 });
  * (epic 49 FR-239). Hand-written code pasted twice has one displacement.
  */
 export const PERIODIC_MIN_DISPLACEMENTS = 3;
+
+/**
+ * A same-file verified match whose matched tokens are at least this share
+ * declarative (object, array, enum, type and interface bodies; import and
+ * export lists) is a data table or declaration, not duplicated logic (epic 49
+ * FR-240). Cross-file declarative matches are kept.
+ */
+export const DECLARATIVE_SHARE = 0.9;
 
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const ACCEPTED = new Set(['exact', 'structural', 'changed_literal']);
@@ -79,7 +92,8 @@ function slice(side, start, end) {
 export function groupVerifiedCandidates(candidates, options = {}) {
   const { readEvidence = (r) => r, minTokens = MIN_MATCHED_TOKENS } = options;
   const maxCuts = options.maxRefinementCuts ?? GROUPING_BUDGET.maxRefinementCuts;
-  const grouping = { verifiedCount: 0, unavailableCount: 0, rejectedMatchCount: 0, periodicPairCount: 0, regionCount: 0,
+  const grouping = { verifiedCount: 0, unavailableCount: 0, rejectedMatchCount: 0, periodicPairCount: 0, declarativePairCount: 0,
+    importExportPairCount: 0, regionCount: 0,
     coreGroupCount: 0, pairGroupCount: 0, droppedMemberCount: 0, duplicateCoverageCount: 0, refinementCuts: 0,
     status: 'complete', reason: null };
 
@@ -117,9 +131,11 @@ export function groupVerifiedCandidates(candidates, options = {}) {
   }
 
   // 2. Maximal pair regions with one consistent token alignment.
+  const notDuplication = declarativeRule(grouping);
   const regions = [];
   const retain = (pair) => {
     if (!pair || pair.a.endToken - pair.a.startToken < minTokens || sameFileOverlap(pair.a, pair.b)) return;
+    if (notDuplication([pair.a, pair.b])) return;
     regions.push(pair);
   };
   for (const k of [...alignments.keys()].sort()) {
@@ -160,6 +176,7 @@ export function groupVerifiedCandidates(candidates, options = {}) {
     const id = JSON.stringify(members.map(rowKey));
     if (seen.has(id)) continue;
     seen.add(id);
+    if (notDuplication(members)) continue;
     const [anchor, ...rest] = members;
     const evidence = [];
     for (const member of rest) {
@@ -241,6 +258,39 @@ function periodicPairs(pairs) {
     }
   }
   return periodic;
+}
+
+/**
+ * FR-240: whether a verified match (its instances, which share one token
+ * ancestry per position) is not duplication: every matched token is an
+ * import/export token (counted in importExportPairCount), or all instances lie
+ * in one file and at least DECLARATIVE_SHARE of the tokens are import/export
+ * or declarative (counted in declarativePairCount).
+ * @returns {(members: object[]) => boolean}
+ */
+function declarativeRule(grouping) {
+  const classifiers = new Map();
+  return (members) => {
+    const [first] = members;
+    const language = first.language ?? '';
+    if (!classifiers.has(language)) classifiers.set(language, declarativeClassifier(language));
+    const classify = classifiers.get(language);
+    let imports = 0;
+    let declarative = 0;
+    for (const t of first.tokens) {
+      const cls = classify(t.syntaxContext);
+      if (cls === 'import') imports++;
+      else if (cls === 'declarative') declarative++;
+    }
+    const n = first.tokens.length;
+    if (imports === n) { grouping.importExportPairCount++; return true; }
+    const loc = locOf(first);
+    if (members.every((m) => locOf(m) === loc) && (imports + declarative) / n >= DECLARATIVE_SHARE) {
+      grouping.declarativePairCount++;
+      return true;
+    }
+    return false;
+  };
 }
 
 /** Path and merged line coverage of a group whose instances all share one location, else null. */

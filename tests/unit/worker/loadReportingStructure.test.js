@@ -115,7 +115,8 @@ describe('load_reporting · structure sub-score and risks (MODST-005)', () => {
       expect(row).toBeDefined();
       expect(row.score).toBeGreaterThanOrEqual(0);
       expect(row.score).toBeLessThan(100);
-      expect(JSON.parse(row.detail)).toMatchObject({ modules: 6, modules_in_cycles: 5, cycles: 2, largest_cycle: 3 });
+      // README.md is docs, so the root folder is no module (STRAC-003): every module is in a cycle.
+      expect(JSON.parse(row.detail)).toMatchObject({ modules: 5, modules_in_cycles: 5, cycles: 2, largest_cycle: 3 });
       // No functions and no history: structure, quality (CQUAL-006) and
       // secrets (SECRT-004: scan on by default, nothing found) are the only signals.
       const quality = subscore('quality');

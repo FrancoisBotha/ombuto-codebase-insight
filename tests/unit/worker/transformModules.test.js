@@ -60,13 +60,13 @@ describe('transform stage · module graph', () => {
   it('writes metric_module, metric_module_edge and metric_cycle without history or blame', () => {
     expect(run().status).toBe('done');
     const rows = Object.fromEntries(modules().map((m) => [m.module_path, m]));
-    expect(Object.keys(rows)).toEqual(['.', 'lib/x', 'lib/y', 'src/a', 'src/b', 'src/c']);
+    // The root README.md is docs, so '.' is not a module (STRAC-003, FR-236).
+    expect(Object.keys(rows)).toEqual(['lib/x', 'lib/y', 'src/a', 'src/b', 'src/c']);
     expect(rows['src/a']).toMatchObject({ file_count: 2, fan_in: 1, fan_out: 2, cycle_id: 1, bus_factor: MODULE_BUS_FACTOR_UNKNOWN });
     expect(rows['src/a'].instability).toBeCloseTo(2 / 3, 10);
     expect(rows['lib/y']).toMatchObject({ fan_in: 1, fan_out: 0, instability: 0, cycle_id: null });
-    expect(rows['.']).toMatchObject({ file_count: 1, fan_in: 0, fan_out: 0, instability: null, cycle_id: null });
-    // Every analysed file at HEAD is in exactly one module.
-    const fileCount = db.prepare('SELECT count(*) AS n FROM metric_file WHERE commit_sha = ?').get(COMMIT_A).n;
+    // Every analysed code file at HEAD is in exactly one module.
+    const fileCount = db.prepare("SELECT count(*) AS n FROM metric_file WHERE commit_sha = ? AND path <> 'README.md'").get(COMMIT_A).n;
     expect(modules().reduce((s, m) => s + m.file_count, 0)).toBe(fileCount);
     expect(moduleEdges()).toEqual([
       ['lib/x', 'lib/y', 1, 0],

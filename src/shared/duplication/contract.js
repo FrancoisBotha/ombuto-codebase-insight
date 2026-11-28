@@ -1,6 +1,7 @@
 import { isGeneratedPath } from '../files/fileHeuristics.js';
 
-// v2 (epic 49): periodic same-file self-matches are dropped. Stored v1 results read as reanalysis_required.
+// v2 (epic 49): periodic same-file self-matches (DUPHL-001), same-file declarative matches and
+// import/export lists (DUPHL-002) are dropped. Stored v1 results read as reanalysis_required.
 export const DUPLICATION_VERSION = 'duplication-v2';
 export const MIN_MATCHED_TOKENS = 50;
 /** The Duplication list's initial minimum similarity to the reference, in percent (AD_HOC-001). */

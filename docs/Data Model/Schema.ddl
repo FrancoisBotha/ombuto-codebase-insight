@@ -841,13 +841,19 @@ CREATE TABLE metric_rails_app (
 -- Folder-level modules of the module graph. A module is the folder made of a
 -- file's first MODULE_DEPTH (2) folders (src/worker/transform/modules.js), so
 -- it can be an ancestor of metric_file.module_path; root files are in '.'.
+-- Only a folder holding at least one code file (file role source or test) is
+-- a module (epic 48 FR-236): a file of a folder without code has no
+-- metric_module row, and readers joining on module_path must allow for that.
+-- file_count, loc and bus_factor count the code files only; lockfiles,
+-- manifests, docs, config, data, snapshots and generated files add nothing.
+-- The structure sub-score weights modules by this code loc.
 -- fan_in, fan_out, instability and cycle_id count production module edges
 -- only (metric_module_edge.test_only = 0).
 CREATE TABLE metric_module (
     commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
     module_path     TEXT NOT NULL,
-    file_count      INTEGER NOT NULL,       -- analysed (metric_file) files in the module
-    loc             INTEGER NOT NULL,
+    file_count      INTEGER NOT NULL,       -- code (source or test) files in the module
+    loc             INTEGER NOT NULL,       -- lines of code of those code files
     fan_in          INTEGER NOT NULL,       -- modules depending on this one
     fan_out         INTEGER NOT NULL,       -- modules this one depends on
     instability     REAL,                   -- fan_out / (fan_in + fan_out); NULL when both are 0

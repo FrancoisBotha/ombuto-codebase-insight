@@ -61,6 +61,21 @@ contract is the one in `duplication-evidence.md`). Results stored by
    Cross-file pairs that touch a periodic region are kept. After ranking,
    of the groups whose instances all lie in one file over the same merged
    line coverage, only the highest-ranked is kept (`duplicateCoverageCount`).
+8. **Declarative matches and import/export lists (DUPHL-002, epic 49
+   FR-240).** Each token is classified from the grammar ancestry already
+   stored in `raw_duplication_syntax` (no schema change), read from the
+   innermost node outwards through a per-language node-kind table
+   (`src/worker/transform/declarativeTokens.js`). A token is *import* inside
+   an import statement or an export specifier list / re-export, and
+   *declarative* inside an object or array literal, an enum body, a type
+   alias, an interface or type-literal body, unless a function, method or
+   lambda (or its body) nested within them is met first. A language without
+   an entry has no declarative tokens. A pair region (and again a group's
+   common region) made entirely of import tokens is discarded in one file or
+   across files (`importExportPairCount`). A same-file one whose import plus
+   declarative tokens are at least `DECLARATIVE_SHARE` (0.9) of its tokens is
+   discarded (`declarativePairCount`). Cross-file declarative matches (the
+   same config object in two files) are kept with their match kind.
 
 ## Eligibility and completeness
 
