@@ -165,7 +165,7 @@ ombuto-codebase-insight ~/code/my-repo # and open a repo directly
 - **Static analysis is local.** Parsing, history, metrics and diagrams run on your machine and are stored in a local database. No account and no upload.
 - **Read-only.** Ombuto Codebase Insight never modifies your repository.
 - **Online lookups are a switch.** Dependency advisories and registry checks send package names and versions only. Turn them off and nothing is sent.
-- **AI is your choice.** Static analysis never needs AI. With a local model, no code leaves your machine. With a cloud model, an egress guard scans each request for secrets before it's sent.
+- **AI is your choice.** Static analysis never needs AI. With a local model, no code leaves your machine. With a cloud model, an egress guard scans each prompt for secrets before it's sent. Code Map is the exception: a CLI agent reads the repository directly, so it runs only when you start it and confirm the warning.
 
 <img src="docs/readme/pipeline.png" alt="Analysis pipeline with per-stage progress and switches" width="560" align="right">
 
@@ -181,7 +181,7 @@ Git history, churn and ownership work for every language in the repo.
 
 Built-in local model · Ollama · OpenRouter · Anthropic · OpenAI · Gemini · Claude Code CLI · Codex CLI
 
-Whichever you choose, the same guardrails apply: an egress guard checks every request for secrets before it leaves your machine, a **Local only** switch keeps all AI on the machine, answers without validated line citations are flagged, and AI output is always labelled and kept apart from computed facts.
+Whichever you choose, the same guardrails apply: an egress guard checks prompts for secrets before they leave your machine, a **Local only** switch keeps all AI on the machine, answers without validated line citations are flagged, and AI output is always labelled and kept apart from computed facts.
 
 ### Use it from your agent
 
