@@ -31,6 +31,11 @@
 //      src/worker/transform/ownership.js). commit_count is counted in the
 //      same rename-following history walk as churn. Files not blamed, and
 //      every file when history is unavailable, keep NULL ownership columns.
+//      The same pass fills machine_lines (blamed lines whose author identity
+//      is a bot or agent) and assisted_lines (blamed lines of a human commit
+//      whose trailer block has an agent Co-authored-by trailer), NULL exactly
+//      when the ownership columns are (AUTHID-006, FR-226;
+//      src/worker/transform/machineAuthorship.js).
 //      The same pass fills todo_count (raw_todo rows of the file's blob)
 //      for files whose blob was parsed; unparsed files and generated /
 //      vendored files keep NULL ("not analysed"), never a misleading zero
@@ -228,6 +233,7 @@ import { countLoc, isTestPath, modulePathOf } from '../transform/fileMetrics.js'
 import { historyAvailable, loadFileChurn } from '../transform/churn.js';
 import { writeAuthorIdentities } from '../transform/authorIdentities.js';
 import { authorCommitCounter, computeFileOwnership, loadAuthorIdentities, loadBlameLines } from '../transform/ownership.js';
+import { computeMachineLines, loadBlameCommitLines } from '../transform/machineAuthorship.js';
 import { formatImportStats, resolveImportEdges } from '../transform/importEdges.js';
 import { computeModuleGraph } from '../transform/modules.js';
 import { loadCochange } from '../transform/cochange.js';
@@ -255,6 +261,7 @@ import { writeEgress } from '../transform/egress.js';
 
 const NO_HISTORY = Object.freeze({ churnCommits: null, churnLines: null, firstCommitAt: null, lastCommitAt: null });
 const NO_OWNERSHIP = Object.freeze({ owners: [], authorCount: null, busFactor: null, topOwnerId: null, topOwnerShare: null });
+const NO_MACHINE_LINES = Object.freeze({ machineLines: null, assistedLines: null });
 
 /**
  * Runs the Transform stage for `ctx.commitSha` inside the transaction the
@@ -318,11 +325,11 @@ export function transformCommit(ctx) {
       INSERT INTO metric_file (
         commit_sha, path, module_path, language, loc, function_count, complexity_sum, complexity_max,
         churn_commits, churn_lines, first_commit_at, last_commit_at, author_count, bus_factor,
-        top_owner_id, top_owner_share, todo_count, is_test, has_test)
+        top_owner_id, top_owner_share, todo_count, is_test, has_test, machine_lines, assisted_lines)
       VALUES (
         @commitSha, @path, @modulePath, @language, @loc, @functionCount, @complexitySum, @complexityMax,
         @churnCommits, @churnLines, @firstCommitAt, @lastCommitAt, @authorCount, @busFactor,
-        @topOwnerId, @topOwnerShare, @todoCount, @isTest, NULL)`),
+        @topOwnerId, @topOwnerShare, @todoCount, @isTest, NULL, @machineLines, @assistedLines)`),
     updateHasTest: db.prepare('UPDATE metric_file SET has_test = ? WHERE commit_sha = ? AND path = ?'),
     updateInlineTests: db.prepare(
       'UPDATE metric_file SET inline_test_modules = ?, inline_test_start_line = ?, inline_test_end_line = ? WHERE commit_sha = ? AND path = ?',
@@ -527,6 +534,15 @@ export function transformCommit(ctx) {
     // Blamed but only by bots / agents: rows kept, bus factor 0, no top owner.
     return own.owners.length > 0 ? own : NO_OWNERSHIP;
   };
+  // 4a. Machine-authored and agent-assisted lines (AUTHID-006, FR-226): NULL
+  // exactly when ownership is (no history or no blame), else counts.
+  const blameCommitLines = churn === null ? new Map() : loadBlameCommitLines(db, commitSha);
+  const assistedCache = new Map();
+  const machineOf = (path) => {
+    const rows = blameCommitLines.get(path);
+    if (!rows) return NO_MACHINE_LINES;
+    return computeMachineLines(rows, identities, assistedCache);
+  };
   progress({ done: 0, total, unit: 'files', message: `Computing file metrics for ${total} files` });
   const progressStep = Math.max(1, Math.floor(total / 100));
   const moduleFiles = []; // { path, loc, owners, role } for the module graph (step 6)
@@ -535,6 +551,7 @@ export function transformCommit(ctx) {
     const agg = perBlob.get(file.blob_sha) ?? { count: 0, sum: 0, max: 0 };
     const history = churn?.get(file.path) ?? NO_HISTORY;
     const own = ownershipOf(file.path);
+    const machine = own === NO_OWNERSHIP ? NO_MACHINE_LINES : machineOf(file.path);
     const loc = countLoc(file.content ?? '', file.language);
     // Quality counts only for parsed, non-generated files (NULL = not analysed).
     const quality = file.parse_status === 'parsed' && !file.is_generated && !isGeneratedPath(file.path);
@@ -559,6 +576,8 @@ export function transformCommit(ctx) {
       topOwnerId: own.topOwnerId,
       topOwnerShare: own.topOwnerShare,
       todoCount: quality ? file.todo_count : null,
+      machineLines: machine.machineLines,
+      assistedLines: machine.assistedLines,
     });
     rows++;
     for (const o of own.owners) {
