@@ -20,7 +20,7 @@
 
 <img src="docs/readme/overview.png" alt="Ombuto Codebase Insight: Overview screen with health score, hotspot map and top hotspots" width="100%">
 
-<sub>Ombuto Codebase Insight analysing the open-source <a href="https://github.com/honojs/hono">hono</a> repository. Contributor names and findings are blurred.</sub>
+<sub>Ombuto Codebase Insight analysing <b>northwind</b>, a demo repository with a fictional name and fictional contributors.</sub>
 
 </div>
 
