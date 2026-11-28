@@ -3,8 +3,9 @@
 // layer: report_snapshot (health score and summary counts), report_subscore
 // (one row per sub-score with data), report_hotspot (the churn x complexity
 // ranking, with a computed reason) and report_risk (from the risk
-// providers, ranked by severity, then score, then target, capped at
-// RISK_LIMIT).
+// providers, ranked by rankRisks: severity, then position inside the
+// category, then RISK_CATEGORY_PRIORITY; at most RISK_CATEGORY_CAP per
+// category and RISK_LIMIT in all; epic 45, FR-221).
 //
 // The sub-scores, hotspots and risks come from the providers in
 // src/worker/report/providers.js; the weights and formula from
@@ -57,17 +58,85 @@ const SEVERITY_ORDER = Object.freeze(['critical', 'high', 'medium', 'low']);
 /** Most report_risk rows kept per commit: the Overview's short list of priorities. */
 export const RISK_LIMIT = 10;
 
-const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+/** Most report_risk rows of one category, unless the list would otherwise be shorter than the limit (epic 45, FR-221). */
+export const RISK_CATEGORY_CAP = 3;
 
-/** Risk ranking: severity, then score (higher first), then target, then provider order. */
-function compareRisks(a, b) {
-  return (
-    SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity) ||
-    b.score - a.score ||
-    byText(a.targetRef, b.targetRef) ||
-    a.order - b.order ||
-    a.seq - b.seq
+/** Category tie-break between risks of the same severity and position; unknown categories sort after these. */
+export const RISK_CATEGORY_PRIORITY = Object.freeze([
+  'secret',
+  'security',
+  'dependency',
+  'quality',
+  'complexity',
+  'structure',
+  'ownership',
+]);
+
+const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+const severityRank = (r) => SEVERITY_ORDER.indexOf(r.severity);
+const categoryRank = (category) => {
+  const i = RISK_CATEGORY_PRIORITY.indexOf(category);
+  return i === -1 ? RISK_CATEGORY_PRIORITY.length : i;
+};
+// Provider order and collection sequence: the last, always-distinct tie-break.
+const byProvider = (a, b) => (a.order ?? 0) - (b.order ?? 0) || (a.seq ?? 0) - (b.seq ?? 0);
+
+/** Order inside one category: severity, then score (higher first), then target. */
+function compareInCategory(a, b) {
+  return severityRank(a) - severityRank(b) || (b.score ?? 0) - (a.score ?? 0) || byText(a.targetRef, b.targetRef) || byProvider(a, b);
+}
+
+/**
+ * Fair Key Risks ranking (epic 45, FR-221). Raw scores are compared only
+ * inside one category (they are not comparable across providers):
+ *   1. inside each category, order by severity, score descending, targetRef;
+ *      the index is the risk's position;
+ *   2. order all risks by severity, position, RISK_CATEGORY_PRIORITY
+ *      (unknown categories last, by name), targetRef, provider order, seq;
+ *   3. walk that order taking a risk unless its category already has
+ *      `categoryCap` rows; if fewer than `limit` were taken, fill from the
+ *      skipped risks in the same order.
+ * Pure: the input is not changed; returns a new array of the same objects.
+ *
+ * @template {{category: string, severity: string, score?: number, targetRef: string, order?: number, seq?: number}} R
+ * @param {ReadonlyArray<R>} risks
+ * @param {{limit?: number, categoryCap?: number}} [options]
+ * @returns {R[]}
+ */
+export function rankRisks(risks, { limit = RISK_LIMIT, categoryCap = RISK_CATEGORY_CAP } = {}) {
+  const max = Math.max(0, limit);
+  if (max === 0) return [];
+  const byCategory = new Map();
+  for (const r of risks) {
+    if (!byCategory.has(r.category)) byCategory.set(r.category, []);
+    byCategory.get(r.category).push(r);
+  }
+  const position = new Map();
+  for (const list of byCategory.values()) list.sort(compareInCategory).forEach((r, i) => position.set(r, i));
+  const ordered = [...risks].sort(
+    (a, b) =>
+      severityRank(a) - severityRank(b) ||
+      position.get(a) - position.get(b) ||
+      categoryRank(a.category) - categoryRank(b.category) ||
+      byText(a.category, b.category) ||
+      byText(a.targetRef, b.targetRef) ||
+      byProvider(a, b),
   );
+  const taken = [];
+  const skipped = [];
+  const perCategory = new Map();
+  for (const r of ordered) {
+    if (taken.length === max) break;
+    const n = perCategory.get(r.category) ?? 0;
+    if (n >= categoryCap) {
+      skipped.push(r);
+      continue;
+    }
+    perCategory.set(r.category, n + 1);
+    taken.push(r);
+  }
+  // Too few rows under the cap: the skipped risks fill the remaining rows, in ranked order.
+  return taken.concat(skipped.slice(0, max - taken.length));
 }
 
 function loadFiles(db, commitSha) {
@@ -170,7 +239,7 @@ function validateHotspot(providerId, h) {
  *          secretFindingsCarried?: boolean, ownershipRisks?: 'auto'|boolean,
  *          progress?: (p: {done?: number, total?: number, unit?: string, message?: string}) => void}} ctx
  * @param {{subscoreProviders?: ReadonlyArray<object>, riskProviders?: ReadonlyArray<object>,
- *          hotspotProvider?: object, riskLimit?: number,
+ *          hotspotProvider?: object, riskLimit?: number, riskCategoryCap?: number,
  *          weights?: Record<string, number>, weightsVersion?: string}} [options]
  * @returns {number | {skipped: string}}
  */
@@ -183,6 +252,7 @@ export function runLoadReporting(ctx, options = {}) {
     riskProviders = RISK_PROVIDERS,
     hotspotProvider = HOTSPOT_PROVIDER,
     riskLimit = RISK_LIMIT,
+    riskCategoryCap = RISK_CATEGORY_CAP,
     weights = WEIGHTS,
     weightsVersion = WEIGHTS_VERSION,
   } = options;
@@ -272,8 +342,7 @@ export function runLoadReporting(ctx, options = {}) {
     }
     done++;
   }
-  risks.sort(compareRisks);
-  risks.splice(Math.max(0, riskLimit));
+  const listed = rankRisks(risks, { limit: riskLimit, categoryCap: riskCategoryCap });
 
   const hasHistory = files.some((f) => f.churnCommits !== null);
   const counts = hasHistory
@@ -315,7 +384,7 @@ export function runLoadReporting(ctx, options = {}) {
     });
     rows++;
   });
-  risks.forEach((r, i) => {
+  listed.forEach((r, i) => {
     q.insertRisk.run({
       commitSha,
       rank: i + 1,
