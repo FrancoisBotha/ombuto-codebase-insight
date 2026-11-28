@@ -80,6 +80,11 @@
           "uniqueItems": true,
           "items": { "type": "string", "enum": ["main", "http_route", "cli_command", "job", "message", "ipc", "event", "public_api", "user"] }
         },
+        "reachBy": {
+          "description": "How `reachFrom` must be met (XLAP-013). `any` (the default): reach by call or file-level reach, and the finding's reach counts every production entry point. `call`: only the call walk of an entry point of those kinds with a handler symbol counts, since file-level (import) reach cannot tell handlers from start-up code in the same file; the finding's reach counts only those entry points.",
+          "type": "string",
+          "enum": ["any", "call"]
+        },
         "silentPaths": {
           "description": "Regular expressions (case-insensitive) over the repo path; Transform gives no finding of this rule in a matching file (e.g. jobs, migrations, seeds), in addition to the production-only filter.",
           "type": "array",

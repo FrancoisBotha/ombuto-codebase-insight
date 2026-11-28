@@ -8,10 +8,15 @@
 //   position), voided, returned, assigned, passed on or chained; `await` is
 //   looked through and recorded.
 // - Callees are resolved only through this file's imports and `require`s,
-//   and only when no enclosing function rebinds the name.
+//   and only when no enclosing function rebinds the name. A resolved call's
+//   `resolvedName` is the module and member path (`fs.readFileSync` for
+//   `import fs from 'node:fs'` or `const { readFileSync } = require('fs')`),
+//   with the `node:` prefix dropped.
 // - A call records whether its callee is a same-file async function
 //   (`calleeAsync`), its `api` (`module:member`, or `global:<callee>`) and
 //   the calls its enclosing function is registered with (`handlerOf`).
+// - `inAsyncFunction`: the innermost function around a call is async (a
+//   sync callback inside an async function is not).
 //
 // Anything the adapter cannot determine is left null and its field named in
 // the record's `unresolved` list, so rules can stay silent (§3.1).
@@ -714,6 +719,13 @@ function chainArgs(call) {
   return out.reverse().join('');
 }
 
+/** `module.member…` of a resolved callee: default and namespace imports name the module itself. */
+function resolvedNameOf(module, imported, rest) {
+  const mod = module.startsWith('node:') ? module.slice(5) : module;
+  const head = imported === '*' || imported === 'default' ? [] : [imported];
+  return [mod, ...head, ...rest].join('.');
+}
+
 function buildCalls(root, language, ctx) {
   const out = [];
   const imp = imports(ctx);
@@ -734,13 +746,16 @@ function buildCalls(root, language, ctx) {
     let resolution = parts ? 'name' : 'unresolved';
     let module = null;
     let importedName = null;
+    let resolvedName = null;
     const bound = parts && imp.get(parts[0]);
     const isResolved = bound && !shadowed(parts[0], call, ctx);
     if (isResolved) {
       resolution = 'resolved';
       module = bound.module;
       importedName = [bound.imported, ...parts.slice(1)].join('.');
+      resolvedName = resolvedNameOf(bound.module, bound.imported, parts.slice(1));
     }
+    const fn = nearestAncestor(call, FUNCTION_TYPES);
     Object.assign(rec, {
       callee: parts ? parts.join('.') : null,
       calleeName,
@@ -758,6 +773,8 @@ function buildCalls(root, language, ctx) {
       calleeAsync: isNew || isResolved ? null : calleeAsyncOf(parts, call, ctx),
       api: isNew ? null : apiOf(parts, isResolved ? { module, importedName } : null, call, ctx),
       handlerOf: handlerOfCall(call, ctx),
+      resolvedName,
+      inAsyncFunction: fn ? tokenChild(fn, 'async') : false,
       enclosingFunction: enclosingFunctionName(call, ctx),
     });
     if (!parts) rec.unresolved.push('callee');

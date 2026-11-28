@@ -55,7 +55,7 @@
     "axios:request",
     "electron:ipcRenderer.invoke"
   ],
-  "blockingCalls": [],
+  "blockingCalls": ["fs.*Sync", "child_process.*Sync"],
   "collectionMutators": ["splice", "push", "pop", "shift", "unshift"],
   "copyIdioms": ["[...*]", "*.slice()", "Array.from(*)", "*.concat()", "structuredClone(*)", "Object.keys(*)", "Object.values(*)", "Object.entries(*)"],
   "intentSignals": {

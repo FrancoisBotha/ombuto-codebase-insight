@@ -27,7 +27,9 @@
 // `where` predicate holds; the engine supplies them through `ctx.inside`
 // (XLAP-017: a resolved side-effecting call in a handler's protected code).
 // The first such record found while checking `where` is the match's witness,
-// which the engine adds to the evidence.
+// which the engine adds to the evidence. A rule's `reachFrom` lists the
+// entry-point kinds that must reach a finding, and `reachBy` (XLAP-013) how;
+// Transform applies them (antipatternFindings.js).
 //
 // Pipeline-free and synchronous: the worker, the tests and scripts share it.
 import fs from 'node:fs';
@@ -59,7 +61,8 @@ export const CONCEPT_FIELDS = Object.freeze({
   Handler: ['caughtTypes', 'bareCatchAll', 'catchAll', 'binding', 'optionalBinding', 'statements', 'hasComment',
     'commentKinds', 'bindingUsed', 'tryCalls', 'tryStatementCount', 'tryImportsOnly', 'tryBody', 'inCleanup'],
   Call: ['callee', 'calleeName', 'receiver', 'optional', 'isNew', 'args', 'chainArgs', 'position', 'discarded',
-    'awaited', 'resolution', 'module', 'importedName', 'calleeAsync', 'api', 'handlerOf'],
+    'awaited', 'resolution', 'module', 'importedName', 'calleeAsync', 'api', 'handlerOf', 'resolvedName',
+    'inAsyncFunction'],
   Loop: ['loopKind', 'iterable', 'variable', 'condition', 'awaitEach', 'body'],
   Branch: ['branchKind', 'condition', 'chain', 'then', 'else', 'hasDefault'],
   Assign: ['operator', 'declaration', 'left', 'right', 'inSetter', 'propertySetter', 'inClassBody'],

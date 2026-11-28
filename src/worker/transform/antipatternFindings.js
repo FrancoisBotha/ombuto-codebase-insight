@@ -29,6 +29,12 @@
 //                      (securityFindings.js findingReach): production entry
 //                      points whose call walk reaches the enclosing function
 //                      (call) or whose file-level reach covers the file (import);
+//   required reach     a rule with `reachBy: "call"` (XLAP-013) and `reachFrom`
+//                      gives a row only when an entry point of one of those
+//                      kinds reaches the enclosing function by call; its reach
+//                      counts only those entry points. File-level reach alone
+//                      can't tell a handler from start-up code in the same
+//                      file, so it gives no row (stats.outOfReach);
 //   fingerprint        hash(rule id, enclosing function's qualified name,
 //                      anchor, ordinal of the anchor in that function). The
 //                      qualified name is file-qualified (`path#Foo.bar`; the
@@ -171,7 +177,7 @@ function parseEvidence(text) {
  *                anchor: string, suppressedInline: number|boolean, isGenerated?: number|boolean}>} input.matches
  *   raw_antipattern_match rows per commit path, with the enclosing raw_symbol's qualified name
  * @param {Map<string, {id: string, theme: string, category: string, severity: string, concept: string,
- *                      reachFrom?: string[], silentPaths?: string[]}>} input.rules
+ *                      reachFrom?: string[], reachBy?: 'any'|'call', silentPaths?: string[]}>} input.rules
  * @param {(ruleId: string, language: string) => 'audit'|'warning'|'default'} [input.maturityOf]
  * @param {(path: string) => boolean} [input.isExcludedPath]  the run's path exclusions
  * @param {Array<{path: string, startLine: number, endLine: number}>} [input.securityFindings]  the commit's metric_security_finding rows
@@ -187,7 +193,7 @@ function parseEvidence(text) {
  *            fingerprint: string, suppressed: 0|1, suppression: 'inline'|'repo'|'noise_budget'|null}>,
  *            stats: {matches: number, findings: number, nonProduction: number, unknownRule: number,
  *                    outOfScope: number, unreached: number, overlapSecurity: number, suppressed: number, suppressedInline: number, suppressedRepo: number,
- *                    suppressedNoiseBudget: number, noiseBudgetRules: string[], reached: number}}}
+ *                    suppressedNoiseBudget: number, noiseBudgetRules: string[], reached: number, outOfReach: number}}}
  */
 export function computeAntipatternFindings({
   matches = [],
@@ -216,6 +222,7 @@ export function computeAntipatternFindings({
     suppressedNoiseBudget: 0,
     noiseBudgetRules: [],
     reached: 0,
+    outOfReach: 0,
   };
   const security = new Set(securityFindings.map((s) => `${s.path}\u0000${s.startLine}\u0000${s.endLine}`));
   const repoSuppressed = repoSuppressionMatcher(suppressions);
@@ -245,29 +252,48 @@ export function computeAntipatternFindings({
 
   const reachOf = kept.length ? findingReach({ entries, entryFiles, callEdges, symbols }) : null;
   // Reach from the entry-point kinds a rule requires, one walk per kind set.
+  // `reachBy: "call"` (XLAP-013) counts only entry points with a handler
+  // symbol, and only reach by call; the row's reach is then that reach.
   const scopedReach = new Map();
-  const reachFromKinds = (kinds) => {
-    const key = [...kinds].sort().join('\u0000');
+  const reachFromKinds = (kinds, byCall) => {
+    const key = [byCall ? 'call' : 'any', ...[...kinds].sort()].join(' ');
     if (!scopedReach.has(key)) {
       const only = new Set(kinds);
-      scopedReach.set(key, findingReach({ entries: entries.filter((e) => only.has(e.kind)), entryFiles, callEdges, symbols }));
+      scopedReach.set(key, findingReach({
+        entries: entries.filter((e) => only.has(e.kind) && (!byCall || e.symbolId != null)),
+        entryFiles,
+        callEdges,
+        symbols,
+      }));
     }
     return scopedReach.get(key);
   };
-  const inScope = kept.filter(({ m, rule }) => {
+  const reachOfRow = new Map();
+  const inScope = kept.filter((k) => {
+    const { m, rule } = k;
     if (!Array.isArray(rule.reachFrom) || rule.reachFrom.length === 0) return true;
-    if (reachFromKinds(rule.reachFrom)(m.path, m.symbolId ?? null).entryPointsReached > 0) return true;
+    if (rule.reachBy === 'call') {
+      const reach = reachFromKinds(rule.reachFrom, true)(m.path, m.symbolId ?? null);
+      if (reach.reach === 'call') {
+        reachOfRow.set(k, reach);
+        return true;
+      }
+      stats.outOfReach++;
+      return false;
+    }
+    if (reachFromKinds(rule.reachFrom, false)(m.path, m.symbolId ?? null).entryPointsReached > 0) return true;
     stats.unreached++;
     return false;
   });
 
   const ordinals = new Map();
-  const findings = inScope.map(({ m, rule }) => {
+  const findings = inScope.map((k) => {
+    const { m, rule } = k;
     const qualifiedName = m.symbolId == null ? null : m.qualifiedName ?? null;
     const key = [m.ruleId, m.path, qualifiedName ?? '', m.anchor].join('\u0000');
     const ordinal = ordinals.get(key) ?? 0;
     ordinals.set(key, ordinal + 1);
-    const reach = reachOf(m.path, m.symbolId ?? null);
+    const reach = reachOfRow.get(k) ?? reachOf(m.path, m.symbolId ?? null);
     const language = m.language ?? '';
     const suppression = m.suppressedInline ? 'inline' : repoSuppressed(m.ruleId, m.path) ? 'repo' : null;
     return {

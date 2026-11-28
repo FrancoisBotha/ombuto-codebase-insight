@@ -17,11 +17,15 @@
 // - Callees are resolved only through this file's module-level imports, and
 //   only when the name is bound once at module level and no enclosing
 //   function rebinds it. Receivers such as `self.x` or parameters stay
-//   `name`-resolved: the adapter does not infer types. A call does record
+//   `name`-resolved: the adapter does not infer types. A resolved call's
+//   `resolvedName` is the module and member path (`time.sleep` for
+//   `import time` or `from time import sleep`). A call does record
 //   whether its callee is a same-file coroutine function (`calleeAsync`,
 //   including `self.m()` within the class), its `api` (`module:member`) and
 //   the calls or decorators its enclosing function is registered with
 //   (`handlerOf`).
+// - `inAsyncFunction`: the innermost function around a call is an
+//   `async def` (a nested `def` or a `lambda` is not).
 //
 // Anything the adapter cannot determine is left null and its field named in
 // the record's `unresolved` list, so rules can stay silent (§3.1).
@@ -765,13 +769,16 @@ function buildCalls(root, language, ctx) {
     let resolution = parts ? 'name' : 'unresolved';
     let module = null;
     let importedName = null;
+    let resolvedName = null;
     const bound = parts && imp.get(parts[0]);
     const isResolved = Boolean(bound && !shadowed(parts[0], call, ctx));
     if (isResolved) {
       resolution = 'resolved';
       module = bound.module;
       importedName = [bound.imported, ...parts.slice(1)].join('.');
+      resolvedName = [bound.module, ...(bound.imported === '*' ? [] : [bound.imported]), ...parts.slice(1)].join('.');
     }
+    const fn = nearestAncestor(call, FUNCTION_TYPES);
     Object.assign(rec, {
       callee: parts ? parts.join('.') : null,
       calleeName,
@@ -789,6 +796,8 @@ function buildCalls(root, language, ctx) {
       calleeAsync: isResolved ? null : calleeAsyncOf(parts, call, ctx),
       api: apiOf(isResolved, module, importedName),
       handlerOf: handlerOfCall(call, ctx),
+      resolvedName,
+      inAsyncFunction: fn ? tokenChild(fn, 'async') : false,
       withContexts: withContexts(call),
       enclosingFunction: enclosingFunctionName(call, ctx),
     });
