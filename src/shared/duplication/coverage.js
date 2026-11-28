@@ -36,9 +36,12 @@ export const verifiedSpan = (r) =>
 
 /**
  * Duplicated-line coverage (see the header): `{ commitSha, available,
- * algorithmVersion, status, incomplete, reason, clusters, instances,
- * duplicatedLines, totalLines, share, eligibleFiles, outOfScopeInstances,
- * includesTests, definition }`.
+ * algorithmVersion, status, incomplete, reason, candidates, verified,
+ * skipped, clusters, instances, duplicatedLines, totalLines, share,
+ * eligibleFiles, outOfScopeInstances, includesTests, definition }`.
+ * candidates / verified / skipped are the analysis counters as stored (null
+ * when unavailable); an incomplete analysis is explained from them
+ * (duplicationIncompleteText, DUPHL-004).
  *
  * @param {import('better-sqlite3').Database} db
  * @param {string} commitSha
@@ -98,6 +101,9 @@ export function computeDuplicationCoverage(db, commitSha) {
     status: available ? analysis.status : null,
     incomplete: !available || analysis.status !== 'complete',
     reason: available ? analysis.reason ?? null : 'reanalysis_required',
+    candidates: available ? analysis.candidate_count : null,
+    verified: available ? analysis.verified_count : null,
+    skipped: available ? analysis.skipped_count : null,
     clusters,
     instances,
     duplicatedLines,

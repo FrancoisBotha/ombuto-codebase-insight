@@ -37,6 +37,7 @@ import { getRunStatus } from '../queries/repoQueries.js';
 import { SMELL_SECTION_NOTE, INLINE_TESTS_RULE, INLINE_TESTS_TAG } from '../../shared/help/qualityRules.js';
 import { keyRisksRuleText } from '../../shared/help/assumptionsHelp.js';
 import { qualityPartRows, partRowsText } from '../../shared/report/qualityParts.js';
+import { duplicationIncompleteText, duplicationShareText, isDuplicationLowerBound } from '../../shared/report/duplicationText.js';
 
 /** NFR-042: the most estimated tokens a screen summary may take. */
 export const SCREEN_CONTEXT_MAX_TOKENS = 2000;
@@ -491,8 +492,10 @@ function qualityTab(db, sha, tab) {
         heading: 'Duplication tab',
         lines: [
           r.available
-            ? `${r.total} verified duplicate groups (${r.returned} listed${r.capped ? `, capped at ${r.limit}` : ''}); analysis ${r.status}${r.reason ? ` (${r.reason})` : ''}; ${r.candidates} candidates, ${r.verified} verified, ${r.skipped} skipped`
+            ? `${r.total} verified duplicate groups (${r.returned} listed${r.capped ? `, capped at ${r.limit}` : ''}); analysis ${r.status}; ${r.candidates} candidates, ${r.verified} verified, ${r.skipped} skipped`
             : 'Duplication results need a reanalysis with the current detector',
+          // DUPHL-004: the report's plain-language wording, never the raw reason code.
+          ...(isDuplicationLowerBound(r) ? [`The figures are a lower bound. ${duplicationIncompleteText(r)}`] : []),
           `Minimum ${d.minMatchedTokens} shared tokens. Comments and insignificant whitespace are ignored; tokens are compared in source order; tests included.`,
           `Match kinds: ${['exact', 'structural', 'changed_literal', 'unavailable'].map((k) => `${k} = ${d.matchKinds[k]}`).join(' ')}`,
           `Size: ${d.size}`,
@@ -558,7 +561,8 @@ function qualityBuilder(db, sha, d) {
   const strip = {
     heading: 'Stat strip',
     lines: [
-      `Duplication: ${s.duplication.clusters} clusters, ${s.duplication.instances} instances, ${s.duplication.duplicatedLines} of ${s.duplication.totalLines} lines (${pct(s.duplication.share)})`,
+      `Duplication: ${s.duplication.clusters} clusters, ${s.duplication.instances} instances, ${s.duplication.duplicatedLines} of ${s.duplication.totalLines} lines (${duplicationShareText(s.duplication, pct(s.duplication.share))})` +
+        (isDuplicationLowerBound(s.duplication) ? `. ${duplicationIncompleteText(s.duplication)}` : ''),
       `Dead code: ${s.deadCode.count} confident findings (${s.deadCode.unreferencedExports} unreferenced exports, ${s.deadCode.unimportedFiles} unimported files, ${s.deadCode.unusedPrivates} unused privates); not counted: ${s.deadCode.possibleDynamicUse} possible dynamic use, ${s.deadCode.testOnlyUse} used only by tests`,
       ...antipatternLine(ap),
       `Smells (Type Safety, not scored): ${s.smells.count} (${s.smells.bySeverity.error} error, ${s.smells.bySeverity.warning} warning, ${s.smells.bySeverity.info} info)`,

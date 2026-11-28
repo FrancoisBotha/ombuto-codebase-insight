@@ -304,7 +304,9 @@ const count = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
  * `detail.duplication` records the methodology the score used: status
  * ('complete' | 'incomplete' | 'unavailable'), algorithm_version (null when
  * unavailable), reason, duplicated_lines, eligible_lines, share and
- * includes_tests. Trend queries compare it across snapshots.
+ * includes_tests. Trend queries compare it across snapshots. An incomplete
+ * analysis also carries lower_bound: true (DUPHL-004): the duplicated-line
+ * share is at least the stored figure. The score uses the figure as it is.
  *
  * @param {{sourceFiles: number, untestedFiles: number, testFiles?: number, sourceLoc?: number,
  *          duplication?: {available: boolean, status?: string|null, algorithmVersion?: string|null, reason?: string|null,
@@ -401,14 +403,16 @@ function duplicationInput(d) {
       includes_tests: true,
     };
   }
+  const complete = d.status === 'complete';
   return {
-    status: d.status === 'complete' ? 'complete' : 'incomplete',
+    status: complete ? 'complete' : 'incomplete',
     algorithm_version: d.algorithmVersion,
     reason: d.reason ?? null,
     duplicated_lines: duplicatedLines,
     eligible_lines: eligibleLines,
     share: eligibleLines > 0 ? round3(duplicatedLines / eligibleLines) : 0,
     includes_tests: d.includesTests !== false,
+    ...(complete ? {} : { lower_bound: true }),
   };
 }
 

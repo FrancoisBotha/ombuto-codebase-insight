@@ -96,6 +96,7 @@ import { formatSecurityRef } from '../../shared/report/securityRef.js';
 import { churnComplexityScore, compareRankValues, hotspotReason } from '../../shared/history/hotspotMetrics.js';
 import { computeDuplicationCoverage, duplicationAnalysisOf, isCurrentAnalysis } from '../../shared/duplication/coverage.js';
 import { DUPLICATION_VERSION, groupMatchKind } from '../../shared/duplication/contract.js';
+import { duplicationIncompleteText } from '../../shared/report/duplicationText.js';
 import { BAND_CUTOFFS, bandOf } from '../transform/complexityBands.js';
 import { orderNewestFirst } from '../transform/churn.js';
 import { fileRole } from '../../shared/files/fileRoles.js';
@@ -830,8 +831,9 @@ function duplicationRisks({ db, commitSha }) {
        FROM metric_duplication_evidence WHERE commit_sha = ? AND cluster_id = ? AND algorithm_version = ?`,
   );
   const hasContent = db.prepare('SELECT 1 FROM raw_blob_content WHERE blob_sha = ?').pluck();
+  // DUPHL-004: the report's plain-language wording, never the raw reason code.
   const incomplete = analysis.status !== 'complete'
-    ? ` Duplicate discovery was incomplete for this analysis${analysis.reason ? ` (${analysis.reason})` : ''}, so other copies may be missing.`
+    ? ` Duplicate discovery was incomplete for this analysis, so other copies may be missing. ${duplicationIncompleteText(analysis)}`
     : '';
   const out = [];
   for (const c of clusters) {

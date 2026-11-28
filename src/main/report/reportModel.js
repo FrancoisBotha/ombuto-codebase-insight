@@ -395,6 +395,9 @@ function qualitySection(ctx) {
       available: d.available,
       incomplete: d.incomplete,
       reason: d.reason,
+      // DUPHL-004: the counters behind "X of Y candidate matches checked" for an incomplete analysis.
+      candidates: d.candidates,
+      skipped: d.skipped,
       algorithmVersion: d.algorithmVersion,
       includesTests: d.includesTests,
       clusters: d.clusters,

@@ -25,7 +25,16 @@
 import { diagramSvg } from '../../renderer/lib/diagramSvg.js';
 import { GRAPH_NODE_HEIGHT } from '../../renderer/lib/diagramLayoutCore.js';
 import { REPORT_SECTION_LABELS } from './reportSections.js';
-import { NOT_COMPARABLE, boundaryReasons, duplicationQualifiers, duplicationUnavailableText, excludedRisksText } from './duplicationText.js';
+import {
+  NOT_COMPARABLE,
+  boundaryReasons,
+  duplicationIncompleteText,
+  duplicationQualifiers,
+  duplicationShareText,
+  duplicationUnavailableText,
+  excludedRisksText,
+  isDuplicationLowerBound,
+} from './duplicationText.js';
 import { antipatternsPartText, partRowsText, smellsUnscoredText } from './qualityParts.js';
 import { scoringMethodChange } from './scoringMethod.js';
 import { dependencyCheckText } from './dependencyCheckText.js';
@@ -444,7 +453,9 @@ function qualityBody(s) {
     ['Code smells', esc(`${int(smells.count)}${isNum(smells.count) && smells.count > 0 ? ` (${join([`${int(sev.error ?? 0)} error`, `${int(sev.warning ?? 0)} warning`, `${int(sev.info ?? 0)} info`])})` : ''}; ${smellsUnscoredText()}`)],
     ['Duplication', d.available === false
       ? esc(duplicationUnavailableText(d))
-      : esc(`${pct(d.share)} of lines (${[`${plural(d.duplicatedLines, 'duplicated line')} in ${plural(d.clusters, 'cluster')}`, ...duplicationQualifiers(d)].join('; ')})`)],
+      : esc(`${duplicationShareText(d, pct(d.share))} of lines (${[`${plural(d.duplicatedLines, 'duplicated line')} in ${plural(d.clusters, 'cluster')}`, ...duplicationQualifiers(d)].join('; ')})`) +
+        // DUPHL-004: a lower bound gives its plain-language reason under the figure.
+        (isDuplicationLowerBound(d) ? `<span class="sub">${esc(duplicationIncompleteText(d))}</span>` : '')],
     // Confident findings only (DEADC-012); the uncertain ones are named, not counted.
     ['Dead code', esc(`${int(dead.count)}${isNum(dead.count) && dead.count > 0 ? ` (${join([
       `${int(dead.unreferencedExports ?? 0)} unreferenced exports`,

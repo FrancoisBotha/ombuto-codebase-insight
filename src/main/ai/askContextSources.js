@@ -2,7 +2,7 @@
 // results that Ask the Codebase adds to a question's prompt when the question
 // is about them, next to the retrieved snippets.
 //
-// Two sources. The destination inventory (epic 35): for a question about
+// Three sources. The destination inventory (epic 35): for a question about
 // the code's external services ("what external services does this call?",
 // "does it phone home?") the prompt gets
 //   - the inventory as text: one line per destination with its service label,
@@ -21,6 +21,12 @@
 // which applies the shared dismissal helper, so the count is the panel's and a
 // dismissal hides a finding at once. With no findings the text is the panel's
 // empty state. The findings' lines come as citable snippets.
+// The duplication summary (epic 49 FR-242, DUPHL-004): for a question about
+// duplicated code the prompt gets the Code Quality coverage (groups, copies,
+// duplicated lines over the eligible lines) in the report's wording: an
+// incomplete analysis reads "at least N%" with the plain-language reason and
+// "X of Y candidate matches checked" (duplicationText.js), never a raw
+// reason code. No snippets.
 // The sources take at most SOURCE_BUDGET_SHARE of the snippet budget; the
 // retrieved snippets fill the rest. Questions about anything else, and
 // snapshots without an inventory (older databases, no egress tables), get no
@@ -29,6 +35,8 @@
 // Read-only. Everything comes from insight.db; no working-tree reads.
 import { getEgressDestinations } from '../queries/egressQueries.js';
 import { getAntipatternFindings, getAntipatternStats } from '../queries/antipatternQueries.js';
+import { getDuplicationCoverage } from '../queries/duplicationQueries.js';
+import { duplicationIncompleteText, duplicationShareText, isDuplicationLowerBound, duplicationUnavailableText } from '../../shared/report/duplicationText.js';
 import { estimateTokens, splitLines, applyBudget, SNIPPET_OVERHEAD_TOKENS } from './retrieval.js';
 
 /** At most this share of the snippet budget goes to context sources (text and snippets). */
@@ -291,10 +299,63 @@ function antipatternSource(db, { commitSha, tokenBudget }) {
   return { source: { id: ctx.id, label: ctx.label, text: ctx.text }, snippets, tokensUsed: textTokens + tokensUsed };
 }
 
+// --- duplication (DUPHL-004) ---------------------------------------------------------------
+
+export const DUPLICATION_SOURCE_ID = 'duplication';
+export const DUPLICATION_SOURCE_LABEL = 'Duplication summary';
+
+const DUPLICATION_PATTERNS = [
+  /\bduplicat(e|es|ed|ion|ions|ing)\b/i,
+  /\bcopy[- ]?(and[- ])?past(e|ed|es|ing)\b/i,
+  /\b(code\s+clones?|clones)\b/i,
+  /\brepeated\s+code\b/i,
+];
+
+/** Whether a question asks about duplicated code. */
+export function isDuplicationQuestion(question) {
+  const q = typeof question === 'string' ? question : '';
+  return DUPLICATION_PATTERNS.some((re) => re.test(q));
+}
+
+const sharePct = (share) => `${Math.round((Number.isFinite(share) ? share : 0) * 100)}%`;
+
+/**
+ * The commit's duplication coverage as prompt text, in the report's wording.
+ * Null when the database has no duplication tables.
+ *
+ * @param {import('better-sqlite3').Database} db
+ * @param {{commitSha: string}} opts
+ * @returns {null | {id: string, label: string, text: string}}
+ */
+export function duplicationContext(db, { commitSha } = {}) {
+  let d;
+  try {
+    d = getDuplicationCoverage(db, commitSha);
+  } catch {
+    return null; // no duplication tables in this database
+  }
+  const base = { id: DUPLICATION_SOURCE_ID, label: DUPLICATION_SOURCE_LABEL };
+  if (!d.available) return { ...base, text: `Duplication: ${duplicationUnavailableText(d)}` };
+  const lines = [
+    `Duplication: ${plural(d.clusters, 'verified duplicate group')}, ${plural(d.instances, 'copy', 'copies')}; ` +
+      `${d.duplicatedLines} of ${d.totalLines} eligible lines are duplicated (${duplicationShareText(d, sharePct(d.share))}), tests included.`,
+  ];
+  if (isDuplicationLowerBound(d)) lines.push(duplicationIncompleteText(d));
+  return { ...base, text: lines.join('\n') };
+}
+
+function duplicationSource(db, { commitSha }) {
+  const ctx = duplicationContext(db, { commitSha });
+  if (!ctx) return null;
+  const tokensUsed = SNIPPET_OVERHEAD_TOKENS + estimateTokens(ctx.label) + estimateTokens(ctx.text);
+  return { source: ctx, snippets: [], tokensUsed };
+}
+
 /** The registered sources, tried in order. */
 export const ASK_CONTEXT_SOURCES = Object.freeze([
   Object.freeze({ id: EGRESS_SOURCE_ID, label: EGRESS_SOURCE_LABEL, matches: isEgressQuestion, build: egressSource }),
   Object.freeze({ id: ANTIPATTERN_SOURCE_ID, label: ANTIPATTERN_SOURCE_LABEL, matches: isAntipatternQuestion, build: antipatternSource }),
+  Object.freeze({ id: DUPLICATION_SOURCE_ID, label: DUPLICATION_SOURCE_LABEL, matches: isDuplicationQuestion, build: duplicationSource }),
 ]);
 
 /**
