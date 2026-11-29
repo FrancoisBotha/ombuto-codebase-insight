@@ -2,6 +2,11 @@
 // metric_secret_finding, with the first-seen commit from raw_commit. Scoped to
 // one commit. Nothing writes.
 //
+// - Dismissals (QFP-007, epic 51 FR-255): each finding carries its fingerprint
+//   (src/shared/secretFingerprint.js) and whether the user dismissed it, read
+//   through dismissalReasons() (antipatternDismissals.js). Dismissed findings
+//   stay in the list, flagged; the counts by tone cover active findings only.
+//
 // - Rule label and severity come from the shared rule catalogue
 //   (SECRET_RULES in src/shared/secretRules.js). Tone follows epic 9 §6:
 //   provider keys are 'critical', entropy-only hits (and an unknown rule id)
@@ -11,6 +16,8 @@
 // - With the scan off, nothing found, or a commit that was never scanned,
 //   every query answers empty lists and zero counts, never an error.
 import { SECRET_RULES, SEVERITY_PROVIDER, SEVERITY_ENTROPY } from '../../shared/secretRules.js';
+import { secretFingerprint } from '../../shared/secretFingerprint.js';
+import { dismissalReasons } from './antipatternDismissals.js';
 
 export const DEFAULT_SECRET_LIMIT = 5000;
 export const MAX_SECRET_LIMIT = 100_000;
@@ -48,16 +55,20 @@ const byToneThenLocation = (a, b) =>
   (a.ruleId < b.ruleId ? -1 : a.ruleId > b.ruleId ? 1 : 0);
 
 /**
- * The Secrets tab list (FR-058): every finding at the commit, critical first,
- * then by path and line.
+ * The Secrets tab list (FR-058): every finding at the commit, active before
+ * dismissed (QFP-007, FR-255), then critical first, then by path and line.
+ * `total` counts every finding, `active` and `dismissed` split it, and
+ * `counts` (by tone) covers the active findings only.
  *
  * @param {import('better-sqlite3').Database} db
  * @param {string} commitSha
  * @param {{limit?: number}} [options]
- * @returns {{commitSha: string, total: number, counts: {critical: number, warning: number},
+ * @returns {{commitSha: string, total: number, active: number, dismissed: number,
+ *           counts: {critical: number, warning: number},
  *           findings: Array<{id: number, ruleId: string, ruleLabel: string, severity: 'provider'|'entropy',
  *             tone: 'critical'|'warning', path: string, line: number, maskedPreview: string, entropy: number|null,
- *             firstSeen: {sha: string, shortSha: string, subject: string|null, committedAt: number|null}|null}>}}
+ *             firstSeen: {sha: string, shortSha: string, subject: string|null, committedAt: number|null}|null,
+ *             fingerprint: string, dismissed: boolean, reason: 'not_a_problem'|'intended'|null}>}}
  *   firstSeen is null without blame for the line; subject / committedAt are
  *   null when the commit is not in raw_commit.
  */
@@ -72,30 +83,49 @@ export function getSecretFindings(db, commitSha, options = {}) {
     )
     .all(commitSha);
 
+  const reasons = rows.length ? dismissalReasons(db) : new Map();
   const all = rows
-    .map((r) => ({
-      id: r.id,
-      ruleId: r.rule_id,
-      ...ruleInfo(r.rule_id),
-      path: r.path,
-      line: r.line,
-      maskedPreview: r.masked_preview,
-      entropy: Number.isFinite(r.entropy) ? r.entropy : null,
-      firstSeen: r.first_seen_sha
-        ? {
-            sha: r.first_seen_sha,
-            shortSha: r.first_seen_sha.slice(0, 7),
-            subject: shortSubject(r.subject),
-            committedAt: Number.isFinite(r.committed_at) ? r.committed_at : null,
-          }
-        : null,
-    }))
-    .sort(byToneThenLocation);
+    .map((r) => {
+      const fingerprint = secretFingerprint({ ruleId: r.rule_id, path: r.path, maskedPreview: r.masked_preview });
+      const reason = reasons.get(fingerprint) ?? null;
+      return {
+        id: r.id,
+        ruleId: r.rule_id,
+        ...ruleInfo(r.rule_id),
+        path: r.path,
+        line: r.line,
+        maskedPreview: r.masked_preview,
+        entropy: Number.isFinite(r.entropy) ? r.entropy : null,
+        firstSeen: r.first_seen_sha
+          ? {
+              sha: r.first_seen_sha,
+              shortSha: r.first_seen_sha.slice(0, 7),
+              subject: shortSubject(r.subject),
+              committedAt: Number.isFinite(r.committed_at) ? r.committed_at : null,
+            }
+          : null,
+        fingerprint,
+        dismissed: reason !== null,
+        reason,
+      };
+    })
+    .sort((a, b) => Number(a.dismissed) - Number(b.dismissed) || byToneThenLocation(a, b));
 
   const counts = { critical: 0, warning: 0 };
-  for (const f of all) counts[f.tone]++;
+  let dismissed = 0;
+  for (const f of all) {
+    if (f.dismissed) dismissed++;
+    else counts[f.tone]++;
+  }
 
-  return { commitSha, total: all.length, counts, findings: all.slice(0, clampLimit(options.limit)) };
+  return {
+    commitSha,
+    total: all.length,
+    active: all.length - dismissed,
+    dismissed,
+    counts,
+    findings: all.slice(0, clampLimit(options.limit)),
+  };
 }
 
 /**

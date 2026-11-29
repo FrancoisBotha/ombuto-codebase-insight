@@ -126,7 +126,14 @@ describe('secret findings queries (SECRT-005)', () => {
     it('returns an empty result, not an error, when the scan was off or found nothing', () => {
       seedCommit(db, { commitSha: COMMIT_A, files: FILES });
       scan(COMMIT_A, { secretScan: false });
-      expect(getSecretFindings(db, COMMIT_A)).toEqual({ commitSha: COMMIT_A, total: 0, counts: { critical: 0, warning: 0 }, findings: [] });
+      expect(getSecretFindings(db, COMMIT_A)).toEqual({
+        commitSha: COMMIT_A,
+        total: 0,
+        active: 0,
+        dismissed: 0,
+        counts: { critical: 0, warning: 0 },
+        findings: [],
+      });
 
       seedCommit(db, { commitSha: COMMIT_B, files: [{ path: 'src/clean.js', content: 'export const x = 1;\n' }] });
       scan(COMMIT_B);

@@ -54,7 +54,8 @@
 // off for the run) and risks of category 'secret' targeting the finding
 // (target_kind 'secret', target_ref metric_secret_finding.id): critical for
 // provider-key rules, high (WARNING level) for entropy-only hits. Risk text
-// carries the stored masked preview only, never the value.
+// carries the stored masked preview only, never the value. Findings the user
+// dismissed (QFP-007, FR-255) are left out of both (secretRows).
 //
 // Security (SECF-009, epic 29): risks of category 'security' targeting the
 // finding's lines (target_kind 'security_finding', target_ref
@@ -101,7 +102,8 @@ import { BAND_CUTOFFS, bandOf } from '../transform/complexityBands.js';
 import { orderNewestFirst } from '../transform/churn.js';
 import { fileRole } from '../../shared/files/fileRoles.js';
 import { DEFAULT_MATURITY, loadAntipatternCatalogue } from '../../shared/antipatterns/catalogue.js';
-import { notDismissed } from '../../main/queries/antipatternDismissals.js';
+import { dismissalReasons, notDismissed } from '../../main/queries/antipatternDismissals.js';
+import { secretFingerprint } from '../../shared/secretFingerprint.js';
 
 /**
  * The history's commits (raw_commit) with their author's human identity
@@ -464,16 +466,23 @@ const SECRET_RULE_BY_ID = new Map(SECRET_RULES.map((r) => [r.id, r]));
 const secretKind = (ruleId) => (SECRET_RULE_BY_ID.get(ruleId)?.severity === SEVERITY_ENTROPY ? 'entropy' : 'provider');
 
 /**
- * The commit's secret findings (metric_secret_finding), provider keys first,
- * then by path and line. Masked previews only: the table never holds a value.
+ * The commit's active secret findings (metric_secret_finding), provider keys
+ * first, then by path and line. Masked previews only: the table never holds a
+ * value. Findings the user dismissed (QFP-007, FR-255: by secretFingerprint,
+ * read through dismissalReasons()) are left out, so the Secrets sub-score and
+ * the secret risks cover active findings only; a dismissal counts on the next
+ * run of Load reporting.
  */
 function secretRows(db, commitSha) {
-  return db
+  const rows = db
     .prepare(
       `SELECT id, path, line, rule_id, masked_preview, first_seen_sha
          FROM metric_secret_finding WHERE commit_sha = ? ORDER BY path, line, id`,
     )
-    .all(commitSha)
+    .all(commitSha);
+  const dismissed = rows.length ? dismissalReasons(db) : new Map();
+  return rows
+    .filter((r) => !dismissed.has(secretFingerprint({ ruleId: r.rule_id, path: r.path, maskedPreview: r.masked_preview })))
     .map((r) => ({
       id: r.id,
       path: r.path,

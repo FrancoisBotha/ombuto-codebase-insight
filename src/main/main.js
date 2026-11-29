@@ -78,6 +78,7 @@ import { getQualityStats, getDuplication, getDeadCode, getSmells, getDocsTodos, 
 import { getDuplicationEvidence, normalizeEvidenceRequest, normalizeMinSimilarity, invalidateDuplicationCaches } from './queries/duplicationQueries.js';
 import { getDependencySummary, getDependencies, getDependencyAdvisories, getDependencyUsage } from './queries/dependencyQueries.js';
 import { getSecretFindings, getFileSecretLines } from './queries/secretQueries.js';
+import { dismissSecretFinding, restoreSecretFinding } from './queries/secretDismissals.js';
 import { getFlowReach, listFlowReach, getEntryPoints } from './queries/flowQueries.js';
 import { getSecurityStats, getSecurityFindings, getSecurityFinding, getFileSecurityLines } from './queries/securityQueries.js';
 import { getAntipatternStats, getAntipatternFindings, getAntipatternGroups, includeAuditFor } from './queries/antipatternQueries.js';
@@ -710,6 +711,22 @@ ipcMain.handle(IPC.SECRET_LIST, (_e, options) =>
 ipcMain.handle(IPC.SECRET_FILE_LINES, (_e, filePath) => {
   requireString(filePath, 'path');
   return query((db, repo) => getFileSecretLines(db, repo.headSha, filePath));
+});
+
+// Dismiss / restore a secret finding (QFP-007, epic 51 FR-255): user actions,
+// written exactly as the anti-pattern dismissals (below) are, through a
+// short-lived writable connection; only the user_ dismissal table is written.
+ipcMain.handle(IPC.SECRET_DISMISS, (_e, args) => {
+  requireString(args?.fingerprint, 'fingerprint');
+  if (!DISMISSAL_REASONS.includes(args?.reason)) throw new TypeError(`reason must be one of ${DISMISSAL_REASONS.join(', ')}`);
+  return withWritableInsightDb((db, repo) =>
+    dismissSecretFinding(db, { commitSha: repo.headSha ?? null, fingerprint: args.fingerprint, reason: args.reason }),
+  );
+});
+
+ipcMain.handle(IPC.SECRET_RESTORE, (_e, fingerprint) => {
+  requireString(fingerprint, 'fingerprint');
+  return withWritableInsightDb((db) => restoreSecretFinding(db, fingerprint));
 });
 
 // --- Security findings: Security screen and Files gutter (epic 29) -------------

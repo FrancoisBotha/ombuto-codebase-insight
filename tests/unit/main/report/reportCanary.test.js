@@ -7,6 +7,8 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { buildReportModel } from '../../../../src/main/report/reportModel.js';
 import { REPORT_SECTION_KEYS } from '../../../../src/shared/report/reportSections.js';
 import { buildReportFixture, recordingDb, CURRENT, CANARY_SOURCE, CANARY_SECRET } from './reportFixture.js';
+import { SECRET_FINGERPRINT_SQL, dismissedSecretFindingIds } from '../../../../src/main/queries/secretDismissals.js';
+import { getSecretFindings } from '../../../../src/main/queries/secretQueries.js';
 
 describe('report model no-source canary (NFR-044)', () => {
   let fx;
@@ -47,7 +49,23 @@ describe('report model no-source canary (NFR-044)', () => {
     for (const sql of log) {
       expect(sql).not.toMatch(/raw_blob_content/i);
       expect(sql).not.toMatch(/_fts\b|fts5/i);
+      // QFP-007: the one exception hashes the preview into a dismissal
+      // fingerprint and returns finding ids only (checked below).
+      if (sql === SECRET_FINGERPRINT_SQL) continue;
       expect(sql).not.toMatch(/masked_preview/i);
     }
+  });
+
+  it('the dismissed-secret helper returns finding ids only, never a preview (QFP-007)', async () => {
+    fx = await buildReportFixture();
+    const id = fx.db.prepare('SELECT id FROM metric_secret_finding').pluck().get();
+    expect(dismissedSecretFindingIds(fx.db, CURRENT)).toEqual(new Set());
+    fx.db
+      .prepare(
+        `INSERT INTO user_finding_dismissal (fingerprint, rule_id, reason, path_at_dismissal, dismissed_at, commit_sha_at_dismissal)
+         SELECT ?, 'aws-access-key-id', 'intended', 'config/app.env', 1, ?`,
+      )
+      .run(getSecretFindings(fx.db, CURRENT).findings[0].fingerprint, CURRENT);
+    expect([...dismissedSecretFindingIds(fx.db, CURRENT)]).toEqual([id]);
   });
 });

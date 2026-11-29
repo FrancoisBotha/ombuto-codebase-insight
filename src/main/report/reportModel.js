@@ -8,7 +8,9 @@
 //
 // Metrics, file paths and package / rule names only (FR-152, NFR-044):
 //   - nothing here reads raw_blob_content or the FTS tables, and no query
-//     selects a secret's masked preview or a TODO's text;
+//     selects a secret's masked preview or a TODO's text (the dismissed secret
+//     findings come as ids from dismissedSecretFindingIds, which hashes the
+//     preview and returns nothing else; QFP-007);
 //   - secret risks are rebuilt from the finding's rule and path (the stored
 //     risk text names the line and the masked preview);
 //   - contributor names are replaced with "Contributor A", "Contributor B", ...
@@ -35,6 +37,7 @@ import { getHealthTrend, getRiskChanges } from '../queries/trendQueries.js';
 import { getQualityStats } from '../queries/qualityQueries.js';
 import { getAntipatternFindings, getAntipatternStats, MAX_ANTIPATTERN_LIMIT } from '../queries/antipatternQueries.js';
 import { getDependencies } from '../queries/dependencyQueries.js';
+import { dismissedSecretFindingIds } from '../queries/secretDismissals.js';
 import { getDiagram } from '../diagrams/diagramQueries.js';
 import { stageReason } from '../diagrams/diagramContext.js';
 import { SECRET_RULES, SEVERITY_PROVIDER } from '../../shared/secretRules.js';
@@ -503,7 +506,13 @@ function secretsSection(ctx) {
   const stage = stageReason(ctx.db, ctx.commitSha, 'deps_secrets');
   if (stage) return unavailable('secrets', `Secrets were not scanned (${stage}).`);
 
-  const rows = ctx.db.prepare('SELECT rule_id, path FROM metric_secret_finding WHERE commit_sha = ?').all(ctx.commitSha);
+  // QFP-007 (FR-255): counts cover active findings only; dismissed ones are
+  // counted apart, by id (the preview never reaches this module).
+  const dismissedIds = dismissedSecretFindingIds(ctx.db, ctx.commitSha);
+  const rows = ctx.db
+    .prepare('SELECT id, rule_id, path FROM metric_secret_finding WHERE commit_sha = ?')
+    .all(ctx.commitSha)
+    .filter((r) => !dismissedIds.has(r.id));
   const bySeverity = { critical: 0, warning: 0 };
   const rules = new Map();
   const paths = new Map();
@@ -518,6 +527,7 @@ function secretsSection(ctx) {
   const order = { critical: 0, warning: 1 };
   return section('secrets', true, null, {
     total: rows.length,
+    dismissed: dismissedIds.size,
     bySeverity,
     byRule: [...rules.values()].sort((a, b) => order[a.severity] - order[b.severity] || b.count - a.count || byString(a.ruleId, b.ruleId)),
     pathCount: paths.size,

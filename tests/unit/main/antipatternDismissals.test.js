@@ -32,9 +32,9 @@ describe('antipatternDismissals', () => {
 
   afterAll(() => db?.close());
 
-  it('exposes exactly one filter helper, notDismissed(alias), beside the user actions (XLAP-022)', () => {
+  it('exposes exactly one filter helper, notDismissed(alias), beside the user actions (XLAP-022) and the secret helpers (QFP-007)', () => {
     const fns = Object.entries(helper).filter(([, v]) => typeof v === 'function').map(([k]) => k).sort();
-    expect(fns).toEqual(['dismissFinding', 'listDismissedFindings', 'notDismissed', 'restoreFinding']);
+    expect(fns).toEqual(['dismissFinding', 'dismissalReasons', 'listDismissedFindings', 'notDismissed', 'restoreFinding', 'saveDismissal']);
     expect(helper.DISMISSAL_REASONS).toEqual(['not_a_problem', 'intended']);
   });
 

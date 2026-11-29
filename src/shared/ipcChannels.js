@@ -233,12 +233,23 @@
 // NFR-015: payloads carry only the stored masked preview, never the secret
 // value. Null without a repo or insight.db; zero counts / empty lists when the
 // scan was off, found nothing or has not run, never an error:
-//   SECRET_LIST       ({ limit }) → { commitSha, total, counts: { critical, warning }, findings: [{ id,
-//                     ruleId, ruleLabel, severity ('provider'|'entropy'), tone ('critical'|'warning'),
-//                     path, line, maskedPreview, entropy, firstSeen: { sha, shortSha, subject,
-//                     committedAt } | null }] }, critical first then path / line (FR-058)
+//   SECRET_LIST       ({ limit }) → { commitSha, total, active, dismissed, counts: { critical, warning }
+//                     (active only), findings: [{ id, ruleId, ruleLabel, severity ('provider'|'entropy'),
+//                     tone ('critical'|'warning'), path, line, maskedPreview, entropy, firstSeen: { sha,
+//                     shortSha, subject, committedAt } | null, fingerprint, dismissed (boolean), reason
+//                     ('not_a_problem'|'intended'|null) }] }, active first, then critical first, then
+//                     path / line (FR-058, QFP-007)
 //   SECRET_FILE_LINES (path: string) → { path, lines: [{ line, ruleId, ruleLabel, severity, tone,
 //                     maskedPreview }] } for the Files gutter (FR-059)
+// Secret dismissals (QFP-007, epic 51 FR-255; src/main/queries/secretDismissals.js),
+// by fingerprint (SHA-256 of rule id, path and masked preview). Written to the
+// user_ dismissal table exactly as the anti-pattern dismissals are (never the
+// analysed repository); SECRET_LIST shows it on its next read, the Secrets
+// sub-score and risks on the next analysis. Null without a repo or insight.db:
+//   SECRET_DISMISS    ({ fingerprint, reason: 'not_a_problem'|'intended' }) → { fingerprint, ruleId,
+//                     reason, pathAtDismissal, dismissedAt, commitShaAtDismissal }, or null when no
+//                     snapshot has the fingerprint
+//   SECRET_RESTORE    (fingerprint: string) → { fingerprint, restored }
 //
 // Epic 29 security findings channels (read-only, over metric_security_finding
 // with the rule text from the bundled catalogue and reach from metric_entry_point /
@@ -910,6 +921,8 @@ export const IPC = Object.freeze({
   DEPENDENCY_USED_IN: 'dependencies:used-in',
   SECRET_LIST: 'secrets:list',
   SECRET_FILE_LINES: 'secrets:file-lines',
+  SECRET_DISMISS: 'secrets:dismiss',
+  SECRET_RESTORE: 'secrets:restore',
   FLOW_REACH: 'flow:reach',
   FLOW_REACH_LIST: 'flow:reach-list',
   FLOW_ENTRY_POINTS: 'flow:entry-points',

@@ -524,7 +524,8 @@ function secretsBody(s) {
   });
   const paths = list(s.paths).map((x) => row([mono(x.path), num(esc(int(x.count)))]));
   return [
-    `<p class="line">${esc(plural(s.total, 'finding'))} in ${esc(plural(s.pathCount, 'file'))} (${esc(int(b.critical ?? 0))} critical, ${esc(int(b.warning ?? 0))} warning).</p>`,
+    // QFP-007 (FR-255): counts cover active findings; dismissed ones are named apart.
+    `<p class="line">${esc(plural(s.total, 'finding'))} in ${esc(plural(s.pathCount, 'file'))} (${esc(int(b.critical ?? 0))} critical, ${esc(int(b.warning ?? 0))} warning)${isNum(s.dismissed) && s.dismissed > 0 ?`; ${esc(int(s.dismissed))} dismissed` : ''}.</p>`,
     '<p class="note">Rules and file paths only: secret values, previews and line content are never included.</p>',
     rules.length ? `<h3>By rule</h3>\n${table(['Rule', 'Severity', { cls: 'num', text: 'Findings' }], rules)}` : '',
     paths.length ? `<h3>Files</h3>\n${table(['Path', { cls: 'num', text: 'Findings' }], paths)}${shownOf(paths.length, s.pathCount, 'file')}` : '',

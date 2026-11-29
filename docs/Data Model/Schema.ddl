@@ -1887,8 +1887,12 @@ CREATE TABLE ai_report_narrative (
 -- User decisions (user_*: see the header; Architecture §3)
 -- -----------------------------------------------------------------------------
 
--- Anti-pattern findings the user dismissed (epic 41 FR-211, XLAP-007), by
--- finding fingerprint, so a dismissal survives re-analysis and code moves.
+-- Findings the user dismissed, by finding fingerprint, so a dismissal survives
+-- re-analysis and code moves: anti-pattern findings (epic 41 FR-211, XLAP-007;
+-- metric_antipattern_finding.fingerprint) and secret findings (epic 51
+-- FR-255, QFP-007; metric_secret_finding has no fingerprint column: it is the
+-- SHA-256 hex of rule id, path and masked preview, computed when read, never
+-- the value or the line). rule_id is the catalogue or secret rule id.
 -- Read only through src/main/queries/antipatternDismissals.js. The *_at_dismissal
 -- columns record where the finding was; commit_sha_at_dismissal is plain text,
 -- not a foreign key, because snapshots are pruned and reset (FR-088, FR-105).

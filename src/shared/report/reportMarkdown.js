@@ -296,9 +296,17 @@ function deps(s) {
 function secrets(s) {
   const b = s.bySeverity ?? {};
   const total = s.total ?? 0;
-  if (total === 0) return ['No secrets found. Secret values are never included in this report.'];
+  // QFP-007 (FR-255): counts cover active findings; dismissed ones are named apart.
+  const dismissed = isNum(s.dismissed) && s.dismissed > 0 ?` ${num(s.dismissed)} dismissed.` : '';
+  if (total === 0) {
+    return [
+      dismissed
+        ? `No active secret findings.${dismissed} Secret values are never included in this report.`
+        : 'No secrets found. Secret values are never included in this report.',
+    ];
+  }
   const out = [
-    `${plural(total, 'finding')} in ${plural(s.pathCount ?? 0, 'file')}: ${num(b.critical ?? 0)} critical, ${num(b.warning ?? 0)} warning. Secret values are never included in this report.`,
+    `${plural(total, 'finding')} in ${plural(s.pathCount ?? 0, 'file')}: ${num(b.critical ?? 0)} critical, ${num(b.warning ?? 0)} warning.${dismissed} Secret values are never included in this report.`,
   ];
   if (s.byRule?.length) {
     out.push(table(['Rule', 'Severity', 'Findings'], s.byRule.map((r) => [text(r.ruleLabel), level(r.severity), num(r.count)]), ['', '', 'r']));

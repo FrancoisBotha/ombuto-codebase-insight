@@ -13,6 +13,10 @@
 // and listDismissedFindings. Dismiss and restore write user_finding_dismissal
 // and nothing else (they read metric_antipattern_finding for the rule and path);
 // the database is in userData, so the analysed repository is never written.
+//
+// Secret findings (QFP-007, epic 51 FR-255) are dismissed into the same table
+// through saveDismissal and restoreFinding (src/main/queries/secretDismissals.js);
+// their fingerprint is computed, not stored, so readers use dismissalReasons().
 import { loadAntipatternCatalogue } from '../../shared/antipatterns/catalogue.js';
 
 /** The reasons a user can give, as stored in user_finding_dismissal.reason. */
@@ -64,14 +68,31 @@ export function dismissFinding(db, { commitSha = null, fingerprint, reason, now 
   if (!DISMISSAL_REASONS.includes(reason)) throw new TypeError(`reason must be one of ${DISMISSAL_REASONS.join(', ')}`);
   const finding = db.prepare(LATEST_FINDING_SQL).get({ fingerprint, commitSha: commitSha ?? '' });
   if (!finding) return null;
-  const record = {
+  return saveDismissal(db, {
     fingerprint,
     ruleId: finding.rule_id,
     reason,
     pathAtDismissal: finding.path,
     dismissedAt: Number.isInteger(now) ? now : Math.floor(Date.now() / 1000),
     commitShaAtDismissal: finding.commit_sha,
-  };
+  });
+}
+
+/**
+ * Writes one user_finding_dismissal row, replacing an earlier dismissal of the
+ * same fingerprint, and nothing else. The one write path for every kind of
+ * finding: dismissFinding (anti-patterns) and dismissSecretFinding
+ * (secretDismissals.js, QFP-007) build the record and call this.
+ *
+ * @param {import('better-sqlite3').Database} db  a writable connection
+ * @param {{fingerprint: string, ruleId: string, reason: 'not_a_problem'|'intended', pathAtDismissal: string,
+ *          dismissedAt: number, commitShaAtDismissal: string}} record
+ * @returns {typeof record}
+ */
+export function saveDismissal(db, { fingerprint, ruleId, reason, pathAtDismissal, dismissedAt, commitShaAtDismissal } = {}) {
+  requireFingerprint(fingerprint);
+  if (!DISMISSAL_REASONS.includes(reason)) throw new TypeError(`reason must be one of ${DISMISSAL_REASONS.join(', ')}`);
+  const record = { fingerprint, ruleId, reason, pathAtDismissal, dismissedAt, commitShaAtDismissal };
   db.prepare(
     `INSERT INTO user_finding_dismissal (fingerprint, rule_id, reason, path_at_dismissal, dismissed_at, commit_sha_at_dismissal)
      VALUES (@fingerprint, @ruleId, @reason, @pathAtDismissal, @dismissedAt, @commitShaAtDismissal)
@@ -130,6 +151,19 @@ export function listDismissedFindings(db, commitSha = null) {
       inCommit: Boolean(commitSha) && found?.commit_sha === commitSha,
     };
   });
+}
+
+/**
+ * Every dismissal's reason by fingerprint. For findings whose fingerprint is
+ * computed in JS rather than stored in a column (secret findings, QFP-007), so
+ * the notDismissed() SQL predicate can't be used. Read-only.
+ *
+ * @param {import('better-sqlite3').Database} db
+ * @returns {Map<string, 'not_a_problem'|'intended'>}
+ */
+export function dismissalReasons(db) {
+  const rows = db.prepare('SELECT fingerprint, reason FROM user_finding_dismissal').all();
+  return new Map(rows.map((r) => [r.fingerprint, r.reason]));
 }
 
 /**

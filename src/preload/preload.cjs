@@ -114,6 +114,8 @@ const IPC = {
   DEPENDENCY_USED_IN: 'dependencies:used-in',
   SECRET_LIST: 'secrets:list',
   SECRET_FILE_LINES: 'secrets:file-lines',
+  SECRET_DISMISS: 'secrets:dismiss',
+  SECRET_RESTORE: 'secrets:restore',
   FLOW_REACH: 'flow:reach',
   FLOW_REACH_LIST: 'flow:reach-list',
   FLOW_ENTRY_POINTS: 'flow:entry-points',
@@ -826,6 +828,9 @@ const api = {
   secrets: {
     list: (options) => (options === undefined ? ipcRenderer.invoke(IPC.SECRET_LIST) : ipcRenderer.invoke(IPC.SECRET_LIST, options)),
     fileLines: (filePath) => ipcRenderer.invoke(IPC.SECRET_FILE_LINES, filePath),
+    // Dismissals (QFP-007): write only the per-repo database's user_ layer.
+    dismiss: (fingerprint, reason) => ipcRenderer.invoke(IPC.SECRET_DISMISS, { fingerprint, reason }),
+    restore: (fingerprint) => ipcRenderer.invoke(IPC.SECRET_RESTORE, fingerprint),
   },
   // Security findings (epic 29): read-only; options are passed only when given.
   security: {
