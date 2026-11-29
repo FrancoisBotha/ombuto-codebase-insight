@@ -607,6 +607,8 @@ function depsBuilder(db, sha, d) {
         heading: 'Header',
         lines: [
           `${counts.total} package versions (${counts.direct} direct, ${counts.dev} dev); ${counts.vulnerable} vulnerable (${counts.critical} critical, ${counts.high} high, ${counts.moderate} moderate, ${counts.low} low), ${counts.outdated} outdated, ${counts.majorBehind} a major version behind, ${counts.deprecated} deprecated, ${counts.licenseIssues} licence issues; ${counts.notChecked} not checked for advisories, ${counts.registryNotChecked} not checked against the registry (${counts.registryNotCheckedDirect} direct)`,
+          // DEPCK-006 (epic 47 closeout): what the two checks are, so the answer can explain the counts.
+          'Two checks: advisories (OSV.dev) and the package registry (latest version, licence, deprecation). For a package not checked against the registry the latest version, licence and deprecation are unknown, not healthy. Registry lookups take direct dependencies first, within a time budget per registry; the next analysis continues with the rest.',
         ],
       },
       {

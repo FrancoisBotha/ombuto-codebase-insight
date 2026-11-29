@@ -1,0 +1,120 @@
+{
+  "commitSha": "edb3663dbe075321551772627735e729d6d46d72",
+  "stage": {
+    "status": "done",
+    "durationSeconds": 171,
+    "warning": null
+  },
+  "packages": {
+    "total": 1643,
+    "direct": 23,
+    "advisoryNotChecked": 0,
+    "registryNotChecked": 0
+  },
+  "direct": {
+    "total": 23,
+    "registryChecked": 23,
+    "registryNotChecked": []
+  },
+  "score": {
+    "score": 96,
+    "packages": 1643,
+    "checked": 1643,
+    "not_checked": 0,
+    "registry_not_checked": 0,
+    "registry_not_checked_direct": 0,
+    "direct": 23,
+    "vulnerable": {
+      "high": 2,
+      "moderate": 1,
+      "low": 1
+    },
+    "deprecated": 5,
+    "license_flags": {
+      "none": 3,
+      "copyleft": 12
+    },
+    "major_behind": 597,
+    "direct_weight": 2
+  },
+  "report": {
+    "available": true,
+    "notChecked": 0,
+    "registryNotChecked": 0,
+    "outdatedCount": 902,
+    "checkSentence": "0 not checked for advisories, 0 not checked against the registry.",
+    "outdated": [
+      {
+        "package": "@types/react",
+        "version": "19.3.0",
+        "latestVersion": "19.3.3",
+        "majorBehind": 0,
+        "isDirect": true
+      },
+      {
+        "package": "antd",
+        "version": "6.7.1",
+        "latestVersion": "6.7.2",
+        "majorBehind": 0,
+        "isDirect": true
+      },
+      {
+        "package": "jsdom",
+        "version": "30.1.3",
+        "latestVersion": "31.0.1",
+        "majorBehind": 1,
+        "isDirect": true
+      },
+      {
+        "package": "@types/node",
+        "version": "26.6.6",
+        "latestVersion": "26.6.11",
+        "majorBehind": 0,
+        "isDirect": true
+      },
+      {
+        "package": "vite",
+        "version": "8.3.8",
+        "latestVersion": "8.4.0",
+        "majorBehind": 0,
+        "isDirect": true
+      },
+      {
+        "package": "vite-plus",
+        "version": "1.7.0",
+        "latestVersion": "1.8.0",
+        "majorBehind": 0,
+        "isDirect": true
+      },
+      {
+        "package": "vitest",
+        "version": "5.1.0",
+        "latestVersion": "5.1.2",
+        "majorBehind": 0,
+        "isDirect": true
+      },
+      {
+        "package": "@pnpm/config.env-replace",
+        "version": "1.1.0",
+        "latestVersion": "1100.0.0",
+        "majorBehind": 1099,
+        "isDirect": false
+      },
+      {
+        "package": "@pnpm/network.ca-file",
+        "version": "1.0.2",
+        "latestVersion": "1100.0.2",
+        "majorBehind": 1099,
+        "isDirect": false
+      },
+      {
+        "package": "@jsonjoy.com/base64",
+        "version": "1.1.2",
+        "latestVersion": "18.30.0",
+        "majorBehind": 17,
+        "isDirect": false
+      }
+    ],
+    "leadingDirect": 7
+  }
+}

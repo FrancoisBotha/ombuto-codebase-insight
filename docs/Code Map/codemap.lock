@@ -1,8 +1,34 @@
 {
-  "commit": "15c3b8dfb16b646fa27b8964afa964efa8296642",
-  "working_tree_dirty": false,
-  "uncommitted_changes": [],
-  "generated_at": "2026-11-28T23:55:47Z",
+  "commit": "01dfda6febb91aae6810948287bf805579970447",
+  "working_tree_dirty": true,
+  "uncommitted_changes": [
+    " M \"docs/Code Map/codemap.html\"",
+    " M \"docs/Code Map/codemap.json\"",
+    " M docs/Epics/epic_47_DEPENDENCY_CHECK_COMPLETENESS.md",
+    " A docs/ScratchPad/depck-006-pdfme-check/README.md",
+    " A docs/ScratchPad/depck-006-pdfme-check/after-report-outdated.md",
+    " A docs/ScratchPad/depck-006-pdfme-check/after-screen.txt",
+    " A docs/ScratchPad/depck-006-pdfme-check/after.json",
+    " A docs/ScratchPad/depck-006-pdfme-check/analyse.mjs",
+    " A docs/ScratchPad/depck-006-pdfme-check/before.json",
+    " A docs/ScratchPad/depck-006-pdfme-check/before.mjs",
+    " A docs/ScratchPad/depck-006-pdfme-check/low-budget-report-outdated.md",
+    " A docs/ScratchPad/depck-006-pdfme-check/low-budget-screen.txt",
+    " A docs/ScratchPad/depck-006-pdfme-check/low-budget.json",
+    " A docs/ScratchPad/depck-006-pdfme-check/lowBudgetRegistries.mjs",
+    " A docs/ScratchPad/depck-006-pdfme-check/report.mjs",
+    " A docs/ScratchPad/depck-006-pdfme-check/screen.mjs",
+    " A scripts/dependency-baseline.mjs",
+    " M src/main/help/screenContext.js",
+    " M src/renderer/views/DepsView.vue",
+    " M src/shared/help/assumptions.json",
+    " M src/shared/help/assumptions.manual.json",
+    " M src/shared/help/metrics.json",
+    " M src/shared/help/screens/deps.md",
+    " A tests/unit/scripts/dependencyBaseline.test.js",
+    " A tests/unit/shared/help/dependencyCheckHelp.test.js"
+  ],
+  "generated_at": "2026-11-29T00:00:00Z",
   "scanned_scope": [
     "src/main",
     "src/preload",
@@ -153,7 +179,7 @@
       "file_count": 20
     },
     "main-app": {
-      "fingerprint": "116792b7867a5417724c287a72236ce9b484bf2ccfd494d2c88014979c3bce05",
+      "fingerprint": "8eaec9b93b8e923e9ac7105169e159cb7d257b306380d1fec315a9e4732cec3f",
       "file_count": 12
     },
     "preload": {
@@ -161,7 +187,7 @@
       "file_count": 1
     },
     "renderer": {
-      "fingerprint": "fb88d0aff2809ef3ee25d55f151744b78418f3a6b8f0806e0b58251bf2dfc021",
+      "fingerprint": "39a6f3d7668444af8bf8411632adbdfaa0562b6043262055f67be41b1e211b21",
       "file_count": 197
     },
     "worker-parse": {
@@ -185,8 +211,8 @@
       "file_count": 2
     },
     "shared-lib": {
-      "fingerprint": "63bcd21351c743a5fcf220c83f092dc732cf0d0311461a639328da3d8a839fb6",
-      "file_count": 126
+      "fingerprint": "41f8b7b8a0ebe62451d1d9e55644bfe51e9b4f4d1c1cb6c8d3d864b775c359f4",
+      "file_count": 127
     },
     "inference-host": {
       "fingerprint": "acb4543fe290c26770f85b655e8e5c5689171cefed39f326d5b8fb540820bf1d",
@@ -201,12 +227,12 @@
       "file_count": 22
     },
     "scripts": {
-      "fingerprint": "aa01319b53206072690db6a4a9656c3465aaae68a49394b16b076ffcbd1d0e92",
-      "file_count": 65
+      "fingerprint": "80679f0b9254e8fc606804b9d281bfca4c65aae1dc89fd6fb97fd0f1d00b715f",
+      "file_count": 66
     },
     "tests": {
-      "fingerprint": "e6d1d5a7ea524d5bb23d4b2f056188116f3bb4716d0c4ab534eee0ac2f66b5d5",
-      "file_count": 1421
+      "fingerprint": "ffea8bb3c50aee89fdf0053f5d7ff48025788f4492279626ff219d1b0e8ad54e",
+      "file_count": 1423
     },
     "resources-other": {
       "fingerprint": "a309ce3d55b518626340fce2f7ad008d17e4729bfda6218498f0b4d1bf28e34f",

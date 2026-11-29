@@ -168,7 +168,7 @@ const SGRID = '100px minmax(150px,1.2fr) minmax(200px,1.6fr) minmax(180px,1.4fr)
 // columns other than Severity describe one finding. None of those is a metric.
 const COUNT_METRIC = { Critical: 'advisories', Warning: 'advisories', 'Major Behind': 'major_behind' };
 const TAB_METRIC = { packages: 'package_count', secrets: 'secret_findings' };
-const PILL_METRIC = { all: 'package_count', vuln: 'advisories', major: 'major_behind', license: 'license_flag', deprecated: 'deprecated_packages', registry: 'package_count' };
+const PILL_METRIC = { all: 'package_count', vuln: 'advisories', major: 'major_behind', license: 'license_flag', deprecated: 'deprecated_packages', registry: 'dependency_not_checked' };
 const COL_METRIC = { status: 'major_behind', vulns: 'advisories', lic: 'license_flag', used: 'used_in' };
 const SECRET_COL_METRIC = { sev: 'secret_findings' };
 /** A MetricTip around `metric`'s element, or a plain span when it is not a metric. */

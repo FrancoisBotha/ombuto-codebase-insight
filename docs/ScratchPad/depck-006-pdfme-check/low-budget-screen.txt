@@ -1,0 +1,5 @@
+subtitle: 23 direct · 1620 transitive · 0 not checked for advisories · 1448 not checked against the registry
+notice:   1448 packages were not checked against the registry: the lookup ran out of time or was unavailable. The next analysis continues it.
+pills:    All 1643 · Vulnerable 4 · Major Behind 129 · License Issues 0 · Deprecated 0 · Registry not checked 1448
+screen context header:
+  1643 package versions (23 direct, 308 dev); 4 vulnerable (0 critical, 2 high, 1 moderate, 1 low), 168 outdated, 129 a major version behind, 0 deprecated, 0 licence issues; 0 not checked for advisories, 1448 not checked against the registry (0 direct)

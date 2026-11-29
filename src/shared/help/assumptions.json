@@ -1766,8 +1766,16 @@
       "area": "health score",
       "statement": "Dependencies: the mean credit of checked package versions, each multiplied down by its worst advisory, deprecation, licence flag and being a major version behind; direct dependencies weigh more than transitive ones. A package the registry did not answer for gets its advisory credit only. Not analysed when no package could be checked.",
       "why": "Vulnerable, abandoned or badly licensed packages are a risk the code itself does not show.",
-      "effect": "Inputs: metric_dependency rows with check_status 'checked'. No lockfiles, or registry lookups off or offline, leave it Not analysed rather than perfect.",
+      "effect": "Inputs: metric_dependency rows with check_status 'checked' (the advisory check answered); the deprecated, licence and major-behind credits apply only where registry_status is 'checked' too. The detail counts registry_not_checked and registry_not_checked_direct. No lockfiles, or online lookups off or offline, leave it Not analysed rather than perfect.",
       "source": "src/shared/report/healthScore.js#dependencyScore"
+    },
+    {
+      "id": "health.dependencies.registry-lookup",
+      "area": "health score",
+      "statement": "The registry check (latest version, licence, deprecation) looks package versions up in priority order: direct runtime, direct dev, transitive runtime, transitive dev dependencies, then by name, with a few requests in flight per registry and a time budget per registry per run.",
+      "why": "On a first analysis of a large repository the registry budget runs out; it should run out on the packages that matter least, not on the direct dependencies (epic 47 audit: react, vite and typescript were left unchecked on pdfme).",
+      "effect": "REGISTRY_CONCURRENCY = 4 requests in flight per registry; REGISTRY_BUDGET_MS = 240 s per registry. Packages not reached stay registry_status 'not_checked' and are looked up first on the next run (answers are kept for 24 hours).",
+      "source": "src/worker/deps/lookups/registries/index.js#REGISTRY_BUDGET_MS"
     },
     {
       "id": "health.secrets",

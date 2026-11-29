@@ -1,0 +1,5 @@
+subtitle: 23 direct · 1620 transitive · 0 not checked for advisories · 0 not checked against the registry
+notice:   (none)
+pills:    All 1643 · Vulnerable 4 · Major Behind 597 · License Issues 15 · Deprecated 5
+screen context header:
+  1643 package versions (23 direct, 308 dev); 4 vulnerable (0 critical, 2 high, 1 moderate, 1 low), 902 outdated, 597 a major version behind, 5 deprecated, 15 licence issues; 0 not checked for advisories, 0 not checked against the registry (0 direct)

@@ -7,16 +7,21 @@ This screen shows the third-party packages your repository uses and how healthy 
 - **Packages** lists every package read from the lockfiles at the analysed commit, with its version, status, known vulnerabilities and licence.
 - **Secrets** lists possible secrets found in the text files at the analysed commit. Only a masked preview of each value is shown.
 
-The subtitle names the lockfiles and counts direct and transitive packages. It also counts packages that were not checked online.
+The subtitle names the lockfiles and counts direct and transitive packages. It also gives the two not-checked counts, one per online check: packages **not checked for advisories** and packages **not checked against the registry**. When some packages were not checked against the registry, a notice under the header says how many (and how many are direct).
+
+Each package gets two checks when **Online dependency lookups** is on:
+
+- the advisory check asks OSV.dev for known vulnerabilities;
+- the registry check asks the package's registry for its latest version, licence and deprecation.
 
 ## How to read it
 
 - The counts at the top right show **Critical** vulnerabilities, **Warning** vulnerabilities (high and moderate together) and packages that are **Major Behind**.
 - **Package** shows the name, ecosystem, and whether it is direct, transitive or dev.
-- **Current** is the installed version and **Latest** is the newest release.
-- **Status** shows one of **Up to date**, **Patch behind**, **Minor behind**, **Major behind**, **Deprecated** or **Not checked**.
-- **Vulnerabilities** shows the worst advisory severity (CRITICAL, HIGH, MODERATE or LOW) and the top advisory. **None known** means the lookup found no advisories. **Not checked** means the lookup did not run.
-- **License** shows the declared licence. An amber note flags a **Copyleft license**, an **Unrecognised license** or **No license declared**.
+- **Current** is the installed version and **Latest** is the newest release. **Registry not checked** in place of the latest version means the registry check did not answer for the package.
+- **Status** shows one of **Up to date**, **Patch behind**, **Minor behind**, **Major behind**, **Deprecated**, **Unknown** or **Not checked**. **Unknown** means the advisory check answered but the registry check did not, so whether the package is outdated or deprecated is not known. **Not checked** means the advisory check did not answer.
+- **Vulnerabilities** shows the worst advisory severity (CRITICAL, HIGH, MODERATE or LOW) and the top advisory. **None known** means the advisory check found no advisories. **Not checked** means the advisory check did not answer. Sorted by this column (the default), each severity lists direct dependencies before transitive ones.
+- **License** shows the declared licence from the registry. An amber note flags a **Copyleft license**, an **Unrecognised license** or **No license declared**. A package not checked against the registry shows a dash.
 - **Size** and **Last Release** always show a dash. There is no data for them yet.
 - **Used In** counts the source files that import the package. A dash means imports were not analysed for this commit.
 - On **Secrets**, **Severity** is CRITICAL for provider keys and WARNING for high-entropy strings. **Location** is the file and line. **Masked Preview** hides most of the value. **First Seen** is the commit git blame names for that line.
@@ -24,7 +29,7 @@ The subtitle names the lockfiles and counts direct and transitive packages. It a
 ## What to do next
 
 - Type in **Filter packages** to search by package name.
-- Use the **All**, **Vulnerable**, **Major Behind**, **License Issues** and **Deprecated** pills to narrow the list.
+- Use the **All**, **Vulnerable**, **Major Behind**, **License Issues** and **Deprecated** pills to narrow the list. A **Registry not checked** pill appears when some packages were not checked against the registry; it lists them.
 - Click a column header to sort by it. Click it again to reverse the order.
 - Click the **Used In** count to list the files that import the package. Click a file to open it in Files at the import line.
 - On **Secrets**, filter with **Filter by file or rule** or the **All**, **Critical** and **Warning** pills. Click a row to open the line in Files.
@@ -32,9 +37,13 @@ The subtitle names the lockfiles and counts direct and transitive packages. It a
 
 ## Common questions
 
-### Why do packages show "Not checked"?
+### Why do packages show "Not checked", "Registry not checked" or "Unknown"?
 
-Latest versions, licences and advisories come from online lookups. They show **Not checked** when the lookup did not run, for example because **Online dependency lookups** is off in Settings, you are offline, or the lookup failed.
+Advisories, latest versions, licences and deprecation come from two online checks. **Not checked** in the Status or Vulnerabilities column means the advisory check did not answer, for example because **Online dependency lookups** is off in Settings, you are offline, or the lookup failed.
+
+**Registry not checked** and **Unknown** mean the registry check did not answer for the package. Each registry gets a time budget of 240 s per analysis. Packages are looked up in order: direct dependencies first (runtime, then dev), then transitive ones (runtime, then dev). On a first analysis of a large repository the budget can run out on transitive packages; the next analysis continues with the rest, because answers are kept for a day. A registry that is down or rate-limits the app also leaves its packages not checked.
+
+These packages are never counted as up to date, licensed or not deprecated. The dependencies sub-score gives them their advisory credit only, and the report states how many were not checked against the registry.
 
 ### Why does the screen say "No supported lockfiles found."?
 

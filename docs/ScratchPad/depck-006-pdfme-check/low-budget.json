@@ -1,0 +1,117 @@
+{
+  "commitSha": "edb3663dbe075321551772627735e729d6d46d72",
+  "stage": {
+    "status": "done",
+    "durationSeconds": 25,
+    "warning": "Registry lookups: 1448 of 1643 packages not checked (npm registry: stopped after 20 s (time budget); the rest are checked on a later run)"
+  },
+  "packages": {
+    "total": 1643,
+    "direct": 23,
+    "advisoryNotChecked": 0,
+    "registryNotChecked": 1448
+  },
+  "direct": {
+    "total": 23,
+    "registryChecked": 23,
+    "registryNotChecked": []
+  },
+  "score": {
+    "score": 99.1,
+    "packages": 1643,
+    "checked": 1643,
+    "not_checked": 0,
+    "registry_not_checked": 1448,
+    "registry_not_checked_direct": 0,
+    "direct": 23,
+    "vulnerable": {
+      "high": 2,
+      "moderate": 1,
+      "low": 1
+    },
+    "deprecated": 0,
+    "license_flags": {},
+    "major_behind": 129,
+    "direct_weight": 2
+  },
+  "report": {
+    "available": true,
+    "notChecked": 0,
+    "registryNotChecked": 1448,
+    "outdatedCount": 168,
+    "checkSentence": "0 not checked for advisories, 1448 not checked against the registry. Outdated, licence and deprecation figures cover the packages the registry answered for.",
+    "outdated": [
+      {
+        "package": "@types/react",
+        "version": "19.3.0",
+        "latestVersion": "19.3.3",
+        "majorBehind": 0,
+        "isDirect": true
+      },
+      {
+        "package": "antd",
+        "version": "6.7.1",
+        "latestVersion": "6.7.2",
+        "majorBehind": 0,
+        "isDirect": true
+      },
+      {
+        "package": "jsdom",
+        "version": "30.1.3",
+        "latestVersion": "31.0.1",
+        "majorBehind": 1,
+        "isDirect": true
+      },
+      {
+        "package": "@types/node",
+        "version": "26.6.6",
+        "latestVersion": "26.6.11",
+        "majorBehind": 0,
+        "isDirect": true
+      },
+      {
+        "package": "vite",
+        "version": "8.3.8",
+        "latestVersion": "8.4.0",
+        "majorBehind": 0,
+        "isDirect": true
+      },
+      {
+        "package": "vite-plus",
+        "version": "1.7.0",
+        "latestVersion": "1.8.0",
+        "majorBehind": 0,
+        "isDirect": true
+      },
+      {
+        "package": "vitest",
+        "version": "5.1.0",
+        "latestVersion": "5.1.2",
+        "majorBehind": 0,
+        "isDirect": true
+      },
+      {
+        "package": "@types/node",
+        "version": "17.0.45",
+        "latestVersion": "26.6.11",
+        "majorBehind": 9,
+        "isDirect": false
+      },
+      {
+        "package": "@11ty/gray-matter",
+        "version": "1.0.0",
+        "latestVersion": "3.0.0",
+        "majorBehind": 2,
+        "isDirect": false
+      },
+      {
+        "package": "@colordx/core",
+        "version": "5.8.0",
+        "latestVersion": "7.5.0",
+        "majorBehind": 2,
+        "isDirect": false
+      }
+    ],
+    "leadingDirect": 7
+  }
+}

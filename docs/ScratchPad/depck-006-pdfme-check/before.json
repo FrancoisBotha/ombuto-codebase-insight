@@ -1,0 +1,41 @@
+{
+  "commitSha": "edb3663dbe075321551772627735e729d6d46d72",
+  "stage": {
+    "status": "done",
+    "seconds": 246,
+    "error": "Registry lookups: 521 of 1643 packages not checked (npm registry: stopped after 240 s (time budget); the rest are checked on a later run)"
+  },
+  "packageVersions": 1643,
+  "direct": 23,
+  "checkedWithoutRegistryAnswer": 521,
+  "directWithoutRegistryAnswer": [
+    "react@19.3.1",
+    "react-dom@19.3.1",
+    "react-github-btn@1.4.0",
+    "rimraf@6.1.4",
+    "typescript@7.0.2",
+    "vite@8.3.8",
+    "vite-plus@1.7.0",
+    "vitest@5.1.0",
+    "vitest-image-snapshot@0.6.52"
+  ],
+  "dependencies": {
+    "score": 97.2,
+    "packages": 1643,
+    "checked": 1643,
+    "not_checked": 0,
+    "direct": 23,
+    "vulnerable": {
+      "high": 2,
+      "moderate": 1,
+      "low": 1
+    },
+    "deprecated": 2,
+    "license_flags": {
+      "none": 1,
+      "copyleft": 12
+    },
+    "major_behind": 411,
+    "direct_weight": 2
+  }
+}

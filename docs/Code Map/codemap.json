@@ -1,8 +1,8 @@
 {
   "repo": "ombuto-codebase-insight",
-  "generated_at": "2026-11-28T23:55:47Z",
-  "generated_from_commit": "15c3b8dfb16b646fa27b8964afa964efa8296642",
-  "working_tree_dirty": false,
+  "generated_at": "2026-11-29T00:00:00Z",
+  "generated_from_commit": "01dfda6febb91aae6810948287bf805579970447",
+  "working_tree_dirty": true,
   "scope": [
     "src/main",
     "src/preload",
@@ -240,6 +240,7 @@
         "tests/unit/renderer/databaseRemoval.test.js",
         "tests/unit/renderer/databasesModel.test.js",
         "tests/unit/renderer/depsModel.test.js",
+        "tests/unit/renderer/depsRegistryStatus.test.js",
         "tests/unit/renderer/diagramEntryPoints.test.js",
         "tests/unit/renderer/diagramLayout.test.js",
         "tests/unit/renderer/diagramSvg.aiFooter.test.js",
@@ -324,6 +325,7 @@
         "tests/unit/renderer/trendModel.scoringMethod.test.js",
         "tests/unit/renderer/trendModel.test.js",
         "tests/unit/shared/diagrams/routeSurfaceSource.test.js",
+        "tests/unit/shared/help/dependencyCheckHelp.test.js",
         "tests/unit/shared/help/externalHelp.test.js",
         "tests/unit/shared/help/glossary.test.js",
         "tests/unit/shared/help/helpCoverage.test.js",
@@ -347,7 +349,8 @@
       ],
       "constraints": [
         "No Node, ipcRenderer or filesystem access: every call goes through window.insight (preload) (NFR-002).",
-        "Built by Vite with root src/renderer; aliases @ -> src/renderer, @shared -> src/shared."
+        "Built by Vite with root src/renderer; aliases @ -> src/renderer, @shared -> src/shared.",
+        "The Dependencies screen shows \"Registry not checked\" for a package with no registry answer and a notice with the count (depRegistryNotice, DEPCK-005)."
       ],
       "evidence": [
         {
@@ -393,6 +396,10 @@
         {
           "path": "src/renderer/lib/qualityModel.js",
           "symbol": "deadCodeFileGroups"
+        },
+        {
+          "path": "src/renderer/lib/depsModel.js",
+          "symbol": "depRegistryNotice"
         },
         {
           "path": "src/renderer/components/settings/ContributorsSection.vue",
@@ -575,6 +582,7 @@
         "tests/unit/renderer/OriginNote.test.js",
         "tests/unit/scripts/ciRelease.test.js",
         "tests/unit/shared/help/analysisPipelineHelp.test.js",
+        "tests/unit/shared/help/dependencyCheckHelp.test.js",
         "tests/unit/shared/help/authorIdentityHelp.test.js",
         "tests/unit/shared/help/keyRisksHelp.test.js",
         "tests/unit/shared/help/localLlmOnlyHelp.test.js",
@@ -1157,12 +1165,14 @@
         "tests/unit/renderer/repoTitleBarColor.test.js",
         "tests/unit/renderer/securityModel.test.js",
         "tests/unit/renderer/shellChrome.test.js",
+        "tests/unit/scripts/dependencyBaseline.test.js",
         "tests/unit/scripts/identityBaseline.test.js",
         "tests/unit/scripts/qualityBaseline.test.js",
         "tests/unit/scripts/riskBaseline.test.js",
         "tests/unit/shared/help/analysisPipelineHelp.test.js",
         "tests/unit/shared/help/assumptions.test.js",
         "tests/unit/shared/help/assumptionsHelp.test.js",
+        "tests/unit/shared/help/dependencyCheckHelp.test.js",
         "tests/unit/shared/help/authorIdentityHelp.test.js",
         "tests/unit/shared/help/externalHelp.test.js",
         "tests/unit/shared/help/keyRisksHelp.test.js",
@@ -1213,6 +1223,7 @@
         "tests/unit/worker/transformHumanOwnership.test.js",
         "tests/unit/worker/transformMachineLines.test.js",
         "tests/unit/worker/transformModules.test.js",
+        "tests/unit/worker/transformNestedComplexity.test.js",
         "tests/unit/worker/transformOwnership.test.js",
         "tests/unit/worker/transformSmells.test.js"
       ],
@@ -1222,6 +1233,8 @@
         "Dismissed anti-pattern findings are filtered at read time by fingerprint (notDismissed); audit-maturity findings show only with the developer setting on.",
         "Every anti-pattern consumer (panel, score, report, Ask, tools) filters dismissals through notDismissed (antipatternDismissals.js); dismissals are user_ rows, never written to the analysed repository.",
         "getModuleGraph leaves out test-only module edges unless includeTestOnly is true (STRAC-004).",
+        "Dependency readers report two checks apart: not checked for advisories (check_status) and not checked against the registry (registry_status); a registry-unchecked package has no latest version, licence or deprecation (DEPCK-004, epic 47).",
+        "Author counts and owners are per identity (metric_author), with bots and agents counted apart (automationCounts) (AUTHID-008).",
         "Authors are identities: queries LEFT JOIN metric_author (identityJoin); a record without a row is its own human identity. Contributor counts, bus factor and top owners count human identities only; bots and agents are the separate automation count; machine share = machine_lines over blamed lines, null without blame (AUTHID-008).",
         "automationCounts (identityQueries.js) is also imported by scripts/identity-baseline.mjs, the epic 46 closeout baseline that reads a stored insight.db read-only (scripts are fingerprinted, not drawn; AUTHID-012)."
       ],
@@ -1249,6 +1262,10 @@
         {
           "path": "src/main/queries/moduleQueries.js",
           "symbol": "includeTestOnly"
+        },
+        {
+          "path": "src/main/queries/dependencyQueries.js",
+          "symbol": "registryNotChecked"
         },
         {
           "path": "src/main/queries/identityQueries.js",
@@ -1294,9 +1311,12 @@
         "tests/unit/main/report/reportModel.test.js",
         "tests/unit/shared/report/noUndocumentedExports.test.js"
       ],
-      "tests_indirect": [],
+      "tests_indirect": [
+        "tests/unit/scripts/dependencyBaseline.test.js"
+      ],
       "constraints": [
-        "Rendering is delegated to pure src/shared/report renderers."
+        "Rendering is delegated to pure src/shared/report renderers.",
+        "Outdated package lists put direct dependencies first, then runtime before dev, then majors behind, then name (byOutdatedPriority, DEPCK-004)."
       ],
       "evidence": [
         {
@@ -1310,6 +1330,10 @@
         {
           "path": "src/main/report/reportModel.js",
           "symbol": "getAntipatternStats"
+        },
+        {
+          "path": "src/main/report/reportModel.js",
+          "symbol": "byOutdatedPriority"
         },
         {
           "path": "src/main/report/reportModel.js",
@@ -1366,6 +1390,7 @@
         "tests/unit/main/report/reportIpc.test.js",
         "tests/unit/main/report/reportModel.duplication.test.js",
         "tests/unit/main/report/reportModel.test.js",
+        "tests/unit/scripts/dependencyBaseline.test.js",
         "tests/unit/shared/report/noUndocumentedExports.test.js",
         "tests/unit/spikes/aidiag001.test.js"
       ],
@@ -1528,6 +1553,7 @@
         "tests/unit/main/queries/qualityQueries.inlineTests.test.js",
         "tests/unit/main/toolAccessPanel.test.js",
         "tests/unit/shared/help/analysisPipelineHelp.test.js",
+        "tests/unit/shared/help/dependencyCheckHelp.test.js",
         "tests/unit/shared/help/authorIdentityHelp.test.js",
         "tests/unit/shared/help/keyRisksHelp.test.js",
         "tests/unit/shared/help/structureHelp.test.js",
@@ -1900,6 +1926,7 @@
         "tests/unit/worker/transformHumanOwnership.test.js",
         "tests/unit/worker/transformMachineLines.test.js",
         "tests/unit/worker/transformModules.test.js",
+        "tests/unit/worker/transformNestedComplexity.test.js",
         "tests/unit/worker/transformOwnership.test.js",
         "tests/unit/worker/transformSmells.test.js",
         "tests/unit/worker/typeEdges.pipeline.test.js"
@@ -2030,11 +2057,13 @@
         "tests/unit/renderer/AskView.semanticEndToEnd.test.js",
         "tests/unit/scripts/antipatternBenchmark.test.js",
         "tests/unit/scripts/antipatternLabel.test.js",
+        "tests/unit/scripts/dependencyBaseline.test.js",
         "tests/unit/scripts/qualityBaseline.test.js",
         "tests/unit/scripts/riskBaseline.test.js",
         "tests/unit/shared/help/analysisPipelineHelp.test.js",
         "tests/unit/shared/help/assumptions.test.js",
         "tests/unit/shared/help/assumptionsHelp.test.js",
+        "tests/unit/shared/help/dependencyCheckHelp.test.js",
         "tests/unit/shared/help/authorIdentityHelp.test.js",
         "tests/unit/shared/help/externalHelp.test.js",
         "tests/unit/shared/help/localLlmOnlyHelp.test.js",
@@ -2047,6 +2076,7 @@
         "Each stage writes inside a runner transaction; ai_enrichment and embed_code are optional/async and never fail the run.",
         "extractVersion bump forces re-extraction of stored commits.",
         "report_risk keeps the top RISK_LIMIT risks ranked by rankRisks; raw provider scores are compared only inside one category (KRISK-002).",
+        "File complexity sums cyclomatic complexity over non-nested functions only (a parent already includes its nested functions) (SCORE-001).",
         "Author aliases are not part of any rebuild key: a changed list only changes Transform's output (stageRunner.js, AUTHID-009)."
       ],
       "evidence": [
@@ -2081,6 +2111,10 @@
         {
           "path": "src/worker/report/providers.js",
           "symbol": "OWNERSHIP_CRITICAL_HOTSPOT_RANK"
+        },
+        {
+          "path": "src/worker/stages/transform.js",
+          "symbol": "nested"
         },
         {
           "path": "src/worker/stageRunner.js",
@@ -2408,6 +2442,7 @@
         "tests/unit/worker/transformHumanOwnership.test.js",
         "tests/unit/worker/transformMachineLines.test.js",
         "tests/unit/worker/transformModules.test.js",
+        "tests/unit/worker/transformNestedComplexity.test.js",
         "tests/unit/worker/transformOwnership.test.js",
         "tests/unit/worker/transformSmells.test.js"
       ],
@@ -2711,6 +2746,7 @@
         "tests/unit/scripts/antipatternBenchmark.test.js",
         "tests/unit/scripts/antipatternLabel.test.js",
         "tests/unit/scripts/deadcodeBaseline.test.js",
+        "tests/unit/scripts/dependencyBaseline.test.js",
         "tests/unit/scripts/identityBaseline.test.js",
         "tests/unit/scripts/qualityBaseline.test.js",
         "tests/unit/scripts/riskBaseline.test.js",
@@ -2719,6 +2755,7 @@
         "tests/unit/shared/help/analysisPipelineHelp.test.js",
         "tests/unit/shared/help/assumptions.test.js",
         "tests/unit/shared/help/assumptionsHelp.test.js",
+        "tests/unit/shared/help/dependencyCheckHelp.test.js",
         "tests/unit/shared/help/authorIdentityHelp.test.js",
         "tests/unit/shared/help/keyRisksHelp.test.js",
         "tests/unit/shared/help/localLlmOnlyHelp.test.js",
@@ -2802,6 +2839,7 @@
         "tests/unit/worker/transformDeadCode.test.js",
         "tests/unit/worker/transformHumanOwnership.test.js",
         "tests/unit/worker/transformMachineLines.test.js",
+        "tests/unit/worker/transformNestedComplexity.test.js",
         "tests/unit/worker/transformOwnership.test.js",
         "tests/unit/worker/transformSmells.test.js",
         "tests/unit/worker/typeEdges.pipeline.test.js"
@@ -2876,6 +2914,7 @@
       "external_dependencies": [],
       "tests": [
         "tests/unit/deadCodeRemoval.test.js",
+        "tests/unit/shared/help/dependencyCheckHelp.test.js",
         "tests/unit/worker/deps/advisoryLookups.test.js",
         "tests/unit/worker/deps/cargoLock.test.js",
         "tests/unit/worker/deps/dependencyMetrics.test.js",
@@ -3047,6 +3086,7 @@
         "tests/unit/renderer/AskView.semanticEndToEnd.test.js",
         "tests/unit/scripts/antipatternBenchmark.test.js",
         "tests/unit/scripts/antipatternLabel.test.js",
+        "tests/unit/scripts/dependencyBaseline.test.js",
         "tests/unit/shared/antipatterns/rubyConcepts.test.js",
         "tests/unit/shared/files/fileHeuristics.test.js",
         "tests/unit/shared/help/analysisPipelineHelp.test.js",
@@ -3162,12 +3202,14 @@
         "tests/unit/worker/transformHumanOwnership.test.js",
         "tests/unit/worker/transformMachineLines.test.js",
         "tests/unit/worker/transformModules.test.js",
+        "tests/unit/worker/transformNestedComplexity.test.js",
         "tests/unit/worker/transformOwnership.test.js",
         "tests/unit/worker/transformSmells.test.js",
         "tests/unit/worker/typeEdges.pipeline.test.js"
       ],
       "constraints": [
-        "Online lookups only when the repo setting enables them (withOnlineLookups in pipeline.js)."
+        "Online lookups only when the repo setting enables them (withOnlineLookups in pipeline.js).",
+        "Registry lookups run direct runtime, direct dev, transitive runtime, transitive dev, with REGISTRY_CONCURRENCY requests in flight within REGISTRY_BUDGET_MS per registry (DEPCK-003)."
       ],
       "evidence": [
         {
@@ -3177,6 +3219,14 @@
         {
           "path": "src/worker/secrets/scanSecrets.js",
           "symbol": "scanSecrets"
+        },
+        {
+          "path": "src/worker/deps/registryLookups.js",
+          "symbol": "lookupRanks"
+        },
+        {
+          "path": "src/worker/deps/lookups/registries/index.js",
+          "symbol": "REGISTRY_CONCURRENCY"
         }
       ]
     },
@@ -3344,6 +3394,7 @@
         "tests/unit/schema.test.js",
         "tests/unit/scripts/ciRelease.test.js",
         "tests/unit/scripts/deadcodeBaseline.test.js",
+        "tests/unit/scripts/dependencyBaseline.test.js",
         "tests/unit/scripts/identityBaseline.test.js",
         "tests/unit/scripts/qualityBaseline.test.js",
         "tests/unit/scripts/riskBaseline.test.js",
@@ -3354,6 +3405,7 @@
         "tests/unit/shared/files/fileHeuristics.test.js",
         "tests/unit/shared/files/languageByExtension.test.js",
         "tests/unit/shared/help/assumptions.test.js",
+        "tests/unit/shared/help/dependencyCheckHelp.test.js",
         "tests/unit/shared/help/glossary.test.js",
         "tests/unit/shared/help/structureHelp.test.js",
         "tests/unit/shared/inlineTestColumnsSchema.test.js",
@@ -3581,6 +3633,7 @@
         "tests/unit/worker/transformHumanOwnership.test.js",
         "tests/unit/worker/transformMachineLines.test.js",
         "tests/unit/worker/transformModules.test.js",
+        "tests/unit/worker/transformNestedComplexity.test.js",
         "tests/unit/worker/transformOwnership.test.js",
         "tests/unit/worker/transformSmells.test.js"
       ],
@@ -3588,7 +3641,8 @@
         "Schema.ddl is canonical; schema changes update it in the same ticket (tests/unit/schema.test.js).",
         "Layer rules: raw_* refs raw_*; metric_* refs raw_/metric_; report_* refs lower layers; only ai_* may reference ai_*/guard_log.",
         "user_* rows are written only by user actions (never the ETL), have no foreign keys, and are joined by fingerprint at read time.",
-        "user_* tables have no foreign keys in either direction and are written only by user actions, never by the ETL (epic 41 §7)."
+        "user_* tables have no foreign keys in either direction and are written only by user actions, never by the ETL (epic 41 §7).",
+        "metric_dependency.registry_status (checked | not_checked) records the registry answer apart from check_status (advisories) (DEPCK-001)."
       ],
       "evidence": [
         {
@@ -3606,6 +3660,10 @@
         {
           "path": "docs/Data Model/Schema.ddl",
           "symbol": "user_finding_dismissal"
+        },
+        {
+          "path": "docs/Data Model/Schema.ddl",
+          "symbol": "registry_status"
         },
         {
           "path": "docs/Data Model/Schema.ddl",
@@ -3865,6 +3923,7 @@
         "tests/unit/shared/help/assumptionsHelp.test.js",
         "tests/unit/shared/help/authorIdentityHelp.test.js",
         "tests/unit/shared/help/databasesHelp.test.js",
+        "tests/unit/shared/help/dependencyCheckHelp.test.js",
         "tests/unit/shared/help/externalHelp.test.js",
         "tests/unit/shared/help/fileHelp.test.js",
         "tests/unit/shared/help/glossary.test.js",
@@ -4164,6 +4223,7 @@
         "tests/unit/renderer/codemapNav.test.js",
         "tests/unit/renderer/coreInsightsNav.test.js",
         "tests/unit/renderer/databaseRemoval.test.js",
+        "tests/unit/renderer/depsRegistryStatus.test.js",
         "tests/unit/renderer/diagramLayout.test.js",
         "tests/unit/renderer/egressAudit.test.js",
         "tests/unit/renderer/egressExpected.test.js",
@@ -4205,6 +4265,7 @@
         "tests/unit/renderer/trendModel.scoringMethod.test.js",
         "tests/unit/renderer/trendModel.test.js",
         "tests/unit/scripts/antipatternBenchmark.test.js",
+        "tests/unit/scripts/dependencyBaseline.test.js",
         "tests/unit/scripts/qualityBaseline.test.js",
         "tests/unit/scripts/riskBaseline.test.js",
         "tests/unit/shared/duplicationSchema.test.js",
@@ -4317,13 +4378,15 @@
         "tests/unit/worker/transformHumanOwnership.test.js",
         "tests/unit/worker/transformMachineLines.test.js",
         "tests/unit/worker/transformModules.test.js",
+        "tests/unit/worker/transformNestedComplexity.test.js",
         "tests/unit/worker/transformOwnership.test.js",
         "tests/unit/worker/transformSmells.test.js",
         "tests/unit/worker/typeEdges.pipeline.test.js"
       ],
       "constraints": [
         "Pure modules: no Electron imports, usable from worker and renderer (@shared alias).",
-        "Anti-pattern rules × languages start in audit and move up only through the committed-label gates (maturity.json, gates.js; NFR-074)."
+        "Anti-pattern rules × languages start in audit and move up only through the committed-label gates (maturity.json, gates.js; NFR-074).",
+        "The dependencies sub-score gives a registry-unchecked package its advisory credit only and its detail counts registry_not_checked (dependencyScore, DEPCK-002); the report states both not-checked counts (dependencyCheckText)."
       ],
       "evidence": [
         {
@@ -4361,6 +4424,14 @@
         {
           "path": "src/shared/help/assumptionsHelp.js",
           "symbol": "keyRisksRuleText"
+        },
+        {
+          "path": "src/shared/report/healthScore.js",
+          "symbol": "registry_not_checked"
+        },
+        {
+          "path": "src/shared/report/dependencyCheckText.js",
+          "symbol": "dependencyCheckText"
         },
         {
           "path": "src/shared/history/authorAliases.js",
@@ -6603,7 +6674,7 @@
         },
         {
           "node": "worker-deps-secrets",
-          "action": "deps_secrets: lockfiles, advisories, secret scan"
+          "action": "deps_secrets: lockfiles, advisories, registry lookups (direct first), secret scan"
         },
         {
           "node": "worker-pipeline",
