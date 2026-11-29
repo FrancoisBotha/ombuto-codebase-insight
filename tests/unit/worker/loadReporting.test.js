@@ -158,7 +158,7 @@ describe('load_reporting stage', () => {
     expect(row).toEqual({ commit_sha: COMMIT_A, category: 'complexity', severity: 'high', title: 'Hard file', detail: 'd', target_kind: 'file', target_ref: 'src/app.js' });
   });
 
-  it('writes the six sub-scores 0..100 with equal weights and a JSON detail of their inputs', () => {
+  it('writes the six sub-scores 0..100 with equal weights (churn concentration 0, information only) and a JSON detail of their inputs', () => {
     expect(runAll().status).toBe('done');
     const rows = subscores();
     // secrets: the scan is on by default and nothing was found (SECRT-004).
@@ -166,7 +166,8 @@ describe('load_reporting stage', () => {
     for (const r of rows) {
       expect(r.score).toBeGreaterThanOrEqual(0);
       expect(r.score).toBeLessThanOrEqual(100);
-      expect(r.weight).toBeCloseTo(1 / 6);
+      // SCORE-003: churn concentration is stored with weight 0; the other five share the score.
+      expect(r.weight).toBeCloseTo(r.score_key === 'churn_concentration' ? 0 : 1 / 5);
       expect(typeof JSON.parse(r.detail)).toBe('object');
     }
     const complexity = JSON.parse(rows.find((r) => r.score_key === 'complexity').detail);
@@ -207,7 +208,7 @@ describe('load_reporting stage', () => {
     runAll();
     const rows = subscores();
     expect(rows.map((r) => r.score_key)).toEqual(['churn_concentration', 'complexity', 'quality', 'secrets', 'structure']);
-    for (const r of rows) expect(r.weight).toBeCloseTo(1 / 5);
+    for (const r of rows) expect(r.weight).toBeCloseTo(r.score_key === 'churn_concentration' ? 0 : 1 / 4);
   });
 
   it('deletes and rewrites its rows: re-running only the stage gives identical report_* rows (NFR-010)', () => {
@@ -241,7 +242,7 @@ describe('load_reporting stage', () => {
 
     const after = snapshot();
     expect(after.health_score).not.toBe(before.health_score);
-    expect(subscores().find((r) => r.score_key === 'complexity').weight).toBeCloseTo(5 / 10);
+    expect(subscores().find((r) => r.score_key === 'complexity').weight).toBeCloseTo(5 / 9); // churn concentration weighs 0 (SCORE-003)
     expect(rawCounts()).toEqual(countsBefore);
     expect(db.prepare('SELECT * FROM metric_file ORDER BY path').all()).toEqual(fileRowsBefore);
   });

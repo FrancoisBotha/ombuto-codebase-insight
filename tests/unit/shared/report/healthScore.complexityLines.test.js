@@ -50,7 +50,7 @@ describe('complexityScore weighted by function length (SCORE-002)', () => {
     expect(complexityScore({ low: { functions: 0, lines: 0 } })).toBeNull();
   });
 
-  it('bumps WEIGHTS_VERSION to provisional-10', () => {
-    expect(WEIGHTS_VERSION).toBe('provisional-10');
+  it('bumps WEIGHTS_VERSION past provisional-9 (provisional-10; SCORE-003 then bumped it to provisional-11)', () => {
+    expect(WEIGHTS_VERSION).toBe('provisional-11');
   });
 });

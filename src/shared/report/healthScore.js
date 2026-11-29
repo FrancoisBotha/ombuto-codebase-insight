@@ -8,9 +8,12 @@
 // `detail` of the inputs behind it (stored in report_subscore.detail). A
 // formula returns null when it has no inputs ("Not analysed"): that sub-score
 // is not written and is left out of the health score, and the weights of the
-// sub-scores that remain are renormalised to sum to 1.
+// sub-scores that remain are renormalised to sum to 1. A sub-score with
+// weight 0 is information only (SCORE-003): it is computed and stored
+// (report_subscore.weight 0) but left out of the health score.
 //
-// Provisional sub-scores (provisional-10, equal weights):
+// Provisional sub-scores (provisional-11; equal weights, churn concentration
+// information only):
 //   complexity           lines of code by function band (metric_function.band),
 //                        over functions with no function or method ancestor:
 //                        low and moderate lines count fully, high half, very
@@ -18,7 +21,12 @@
 //                        function counted once whatever its length);
 //   churn_concentration  how much of the churn (metric_file.churn_commits)
 //                        the busiest 10% of files hold, above an even spread:
-//                        an even spread is 100, all churn in the top files 0;
+//                        an even spread is 100, all churn in the top files 0.
+//                        Weight 0, information only (provisional-11,
+//                        SCORE-003): concentrated change is the normal shape
+//                        of a repository and what hotspots are built on, so
+//                        it says how focused the hotspot list is, not how
+//                        healthy the code is;
 //   ownership            bus factor per file (metric_file.bus_factor) against
 //                        a target of 3, weighted by lines of code;
 //   structure            share of the code (metric_module.loc) outside import
@@ -97,12 +105,15 @@
 // Pure: no I/O.
 
 /** Id of the scoring formula, stored in report_snapshot.weights_version. Bump it when the formula changes. */
-export const WEIGHTS_VERSION = 'provisional-10';
+export const WEIGHTS_VERSION = 'provisional-11';
 
-/** Weight per sub-score key (report_subscore.score_key). Relative; renormalised over the sub-scores present. */
+/**
+ * Weight per sub-score key (report_subscore.score_key). Relative; renormalised
+ * over the sub-scores present. 0 = information only: stored, not scored.
+ */
 export const WEIGHTS = Object.freeze({
   complexity: 1,
-  churn_concentration: 1,
+  churn_concentration: 0,
   ownership: 1,
   structure: 1,
   quality: 1,
@@ -536,7 +547,9 @@ export function secretScore(findings, { scanned = true } = {}) {
 
 /**
  * Combines sub-scores into the health score: the weighted mean over the
- * sub-scores present, with their weights renormalised to sum to 1.
+ * sub-scores present, with their weights renormalised to sum to 1. A weight-0
+ * sub-score (information only) adds nothing to the mean and gets weight 0;
+ * when every sub-score present weighs 0 there is no health score (null).
  *
  * @param {Array<{key: string, score: number}>} subscores
  * @param {Record<string, number>} weights  relative weight per key (normally WEIGHTS)
@@ -550,7 +563,10 @@ export function combineHealthScore(subscores, weights) {
     total += w;
   }
   const normalised = {};
-  if (total === 0) return { healthScore: null, weights: normalised };
+  if (total === 0) {
+    for (const s of subscores) normalised[s.key] = 0;
+    return { healthScore: null, weights: normalised };
+  }
   let sum = 0;
   for (const s of subscores) {
     normalised[s.key] = weights[s.key] / total;

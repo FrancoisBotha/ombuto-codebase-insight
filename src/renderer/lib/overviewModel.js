@@ -6,6 +6,7 @@ import { languageColor, languageLabel } from './codeLanguage.js';
 import { HISTORY_UNAVAILABLE } from './historyModel.js';
 import { parseSecurityRef } from '../../shared/report/securityRef.js';
 import { qualityPartRows, partRowsText } from '../../shared/report/qualityParts.js';
+import { INFORMATION_ONLY_LABEL, isInformationOnly } from '../../shared/report/scoreTone.js';
 import { duplicationIncompleteText, duplicationShareText, isDuplicationLowerBound } from '../../shared/report/duplicationText.js';
 
 /** Label for signals the analysis does not produce yet (FR-030). */
@@ -191,6 +192,10 @@ function duplicationNote(detail) {
  * qualityParts.js rows from its detail) and `partsText`, the breakdown
  * with Anti-patterns in place of smells (XLAP-027); [] / '' on other rows.
  *
+ * An analysed weight-0 sub-score (churn concentration, SCORE-003) is
+ * information only: `informationOnly` true, `infoLabel` "Information only"
+ * (otherwise ''), and its value and bar in the neutral tone whatever its score.
+ *
  * `ownershipOff` (OVHS-007, FR-150: single-owner risks not counted for the
  * snapshot, overview.ownershipRisks.counted false) turns the ownership row
  * into "Off for this repo" (`off: true`) with `repoSettings: true`: its link
@@ -208,6 +213,7 @@ export function subscoreRows(subscores, { ownershipOff = false } = {}) {
       };
     }
     const analysed = s.status === 'analysed' && isNum(s.score);
+    const informationOnly = analysed && isInformationOnly(s);
     const link = SUBSCORE_LINKS[s.key];
     const parts = analysed && s.key === 'quality' ? qualityPartRows(s.detail) : [];
     return {
@@ -220,7 +226,10 @@ export function subscoreRows(subscores, { ownershipOff = false } = {}) {
       analysed,
       v: analysed ? String(Math.round(s.score)) : NOT_ANALYSED,
       w: analysed ? `${Math.max(0, Math.min(100, s.score))}%` : '0%',
-      fg: TONE_FG[s.tone] ?? TONE_FG.neutral,
+      fg: informationOnly ? TONE_FG.neutral : TONE_FG[s.tone] ?? TONE_FG.neutral,
+      // SCORE-003: a weight-0 sub-score is shown, not scored.
+      informationOnly,
+      infoLabel: informationOnly ? INFORMATION_ONLY_LABEL : '',
       link: link ? { id: link.id, extra: { ...link.extra } } : null,
       // XLAP-027: the quality sub-score's breakdown, Anti-patterns in place of smells.
       parts,

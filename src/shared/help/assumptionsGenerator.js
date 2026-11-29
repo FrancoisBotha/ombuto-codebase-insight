@@ -593,7 +593,9 @@ function scoreEntries(sources, problems) {
       constEntry(
         `health.weight.${k}`,
         HS,
-        `The ${SUBSCORE_LABELS[k] ?? k} sub-score has weight ${v} in the health score; weights are relative and renormalised over the sub-scores that were analysed.`,
+        v === 0
+          ? `The ${SUBSCORE_LABELS[k] ?? k} sub-score has weight 0: it is information only, shown but left out of the health score.`
+          : `The ${SUBSCORE_LABELS[k] ?? k} sub-score has weight ${v} in the health score; weights are relative and renormalised over the sub-scores that were analysed.`,
         provisional,
         'WEIGHTS',
         k,
@@ -838,10 +840,16 @@ function bandWords(thresholds) {
 export function generateScoreMetrics(sources, manual, metrics) {
   const s = sources.score;
   const problems = [];
-  const keys = Object.keys(s.WEIGHTS);
+  // SCORE-003: a weight-0 sub-score is information only, not one of the scored signals.
+  const keys = Object.keys(s.WEIGHTS).filter((k) => s.WEIGHTS[k] !== 0);
+  const infoKeys = Object.keys(s.WEIGHTS).filter((k) => s.WEIGHTS[k] === 0);
   const labels = keys.map((k) => (SUBSCORE_LABELS[k] ?? k).toLowerCase());
-  const weights = Object.values(s.WEIGHTS);
+  const infoLabels = infoKeys.map((k) => (SUBSCORE_LABELS[k] ?? k).toLowerCase());
+  const weights = keys.map((k) => s.WEIGHTS[k]);
   const equal = weights.every((w) => w === weights[0]);
+  const infoText = infoKeys.length
+    ? ` ${capitalise(andList(infoLabels))} ${infoKeys.length === 1 ? 'is' : 'are'} information only (weight 0): shown, but not part of the health score.`
+    : '';
   const history = (manual.entries ?? []).filter((e) => typeof e.id === 'string' && e.id.startsWith('health.history.'));
   for (const e of history) if (typeof e.summary !== 'string' || !e.summary.trim()) problems.push(`hand-written entry ${e.id} has no summary for metrics.json health_score`);
   const historyText = history.map((e) => `${e.id.slice('health.history.'.length)} ${e.summary ?? ''}`.trim()).join(', ');
@@ -856,12 +864,13 @@ export function generateScoreMetrics(sources, manual, metrics) {
       (equal
         ? `all ${numberWord(keys.length)} sub-scores have equal weights (${weights[0]}).`
         : `the sub-scores are weighted ${andList(keys.map((k) => `${k} ${s.WEIGHTS[k]}`))}.`) +
+      infoText +
       ' A sub-score with no inputs is "Not analysed": it is left out and the weights of the sub-scores that remain are renormalised to sum to 1, so a missing signal never counts as perfect.' +
       (hs ? ` The badge reads ${bandWords(hs.thresholds)}.` : '') +
       ' Open the sub-scores to see which signal pulls the score down.',
     formula: `sum(sub-score × weight) / sum(weight) over the analysed sub-scores; weights_version ${s.WEIGHTS_VERSION}, ${
       equal ? 'equal weights' : `weights ${keys.map((k) => `${k} ${s.WEIGHTS[k]}`).join(', ')}`
-    }`,
+    }${infoKeys.length ? `; ${infoKeys.join(', ')} weight 0 (information only)` : ''}`,
     generatedBy: METRICS_GENERATED_BY,
   };
 
@@ -1067,11 +1076,16 @@ export function metricsProblems(metrics, score) {
       problems.push(`metrics.json health_score does not state the current weights_version ${s.WEIGHTS_VERSION} (health.weights_version)`);
     }
   }
-  const weights = Object.values(s.WEIGHTS);
+  // SCORE-003: weight-0 sub-scores are information only; the equal-weights check covers the scored ones.
+  const scored = Object.entries(s.WEIGHTS).filter(([, w]) => w !== 0);
+  const weights = scored.map(([, w]) => w);
   if (weights.every((w) => w === weights[0])) {
     expect('health_score', new RegExp(`equal weights \\(${num(weights[0])}\\)`), `the equal WEIGHTS (${weights[0]}) (health.weight.*)`);
   } else {
-    for (const [k, w] of Object.entries(s.WEIGHTS)) expect('health_score', new RegExp(`${esc(k)} ${num(w)}`), `WEIGHTS.${k} = ${w} (health.weight.${k})`);
+    for (const [k, w] of scored) expect('health_score', new RegExp(`${esc(k)} ${num(w)}`), `WEIGHTS.${k} = ${w} (health.weight.${k})`);
+  }
+  for (const [k, w] of Object.entries(s.WEIGHTS)) {
+    if (w === 0) expect('health_score', new RegExp(`${esc(k)} weight 0 \\(information only\\)`), `WEIGHTS.${k} = 0, information only (health.weight.${k})`);
   }
   for (const k of Object.keys(s.WEIGHTS)) if (!byId.has(`subscore_${k}`)) problems.push(`metrics.json has no subscore_${k} entry (health.weight.${k})`);
 

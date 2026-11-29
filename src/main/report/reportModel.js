@@ -254,7 +254,8 @@ function healthSection(ctx) {
   const ownership = overview.ownershipRisks;
   const secretsOff = secretScanOff(ctx);
   const subscores = overview.subscores.map((s) => {
-    const out = { key: s.key, label: s.label, status: s.status, score: s.score, weight: s.weight, tone: s.tone, reason: null };
+    // SCORE-003: a weight-0 sub-score is information only (neutral bar, no weight).
+    const out = { key: s.key, label: s.label, status: s.status, score: s.score, weight: s.weight, tone: s.tone, informationOnly: s.informationOnly === true, reason: null };
     if (s.key === 'secrets' && s.status !== 'analysed' && secretsOff) {
       return { ...out, status: 'off', score: null, weight: null, tone: 'neutral', reason: 'The secret scan was off for this analysis.' };
     }

@@ -36,6 +36,7 @@ import {
   isDuplicationLowerBound,
 } from './duplicationText.js';
 import { antipatternsPartText, partRowsText, smellsUnscoredText } from './qualityParts.js';
+import { INFORMATION_ONLY_LABEL, isInformationOnly } from './scoreTone.js';
 import { scoringMethodChange } from './scoringMethod.js';
 import { dependencyCheckText } from './dependencyCheckText.js';
 
@@ -353,8 +354,10 @@ function healthBody(s) {
     // DEPCK-004: the Dependencies sub-score names the packages not checked against the registry.
     const label = `${esc(sub.label)}${nonEmpty(sub.reason) ? `<span class="sub">${esc(sub.reason)}</span>` : ''}${
       parts ? `<span class="sub">Parts: ${esc(parts)}</span>` : ''}${nonEmpty(sub.note) ? `<span class="sub">${esc(sub.note)}</span>` : ''}`;
-    const bar = scoreBar(key, analysed ? sub.score : null, sub.tone);
-    const weight = isNum(sub.weight) && analysed ? pct(sub.weight) : DASH;
+    // SCORE-003: a weight-0 sub-score is information only: neutral bar, no weight.
+    const infoOnly = analysed && isInformationOnly(sub);
+    const bar = scoreBar(key, analysed ? sub.score : null, infoOnly ? 'neutral' : sub.tone);
+    const weight = infoOnly ? INFORMATION_ONLY_LABEL : isNum(sub.weight) && analysed ? pct(sub.weight) : DASH;
     return row([label, { cls: 'bar-cell', html: bar }, num(esc(value)), num(esc(weight))], ` data-subscore="${key}"`);
   });
   return [

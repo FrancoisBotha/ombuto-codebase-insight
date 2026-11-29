@@ -91,13 +91,17 @@ describe('buildReportModel (SHARE-001)', () => {
     it('has the score, tone, weights_version, provisional and every sub-score with its status', async () => {
       const h = (await build()).sections.health;
       expect(h.available).toBe(true);
-      expect(h.score).toBeCloseTo(55); // provisional-10 (SCORE-002): complexity is line-weighted, 3 of 8 lines credited (37.5, was 75)
+      // provisional-10 (SCORE-002): complexity is line-weighted, 3 of 8 lines credited (37.5, was 75);
+      // provisional-11 (SCORE-003): churn concentration is information only, out of the mean (was 55).
+      expect(h.score).toBeCloseTo(52.6);
       expect(h.tone).toBeTypeOf('string');
       expect(h.weightsVersion).toBe(WEIGHTS_VERSION);
       expect(h.provisional).toBe(true);
       const byKey = Object.fromEntries(h.subscores.map((s) => [s.key, s]));
       expect(byKey.complexity).toMatchObject({ status: 'analysed', label: 'Complexity' });
       expect(byKey.complexity.score).toBeTypeOf('number');
+      expect(byKey.complexity.informationOnly).toBe(false);
+      expect(byKey.churn_concentration).toMatchObject({ status: 'analysed', weight: 0, tone: 'neutral', informationOnly: true });
       expect(byKey.secrets.status).toBe('analysed');
       expect(byKey.ownership.status).toBe('analysed');
       for (const s of h.subscores) expect(s).not.toHaveProperty('detail');
@@ -140,7 +144,7 @@ describe('buildReportModel (SHARE-001)', () => {
       const t = (await build()).sections.trend;
       expect(t.available).toBe(true);
       expect(t.previous).toMatchObject({ shortSha: PREVIOUS.slice(0, 7), healthScore: 60 });
-      expect(t.health).toMatchObject({ current: 55, previous: 60, delta: -5, direction: 'down' });
+      expect(t.health).toMatchObject({ current: 52.6, previous: 60, delta: -7.4, direction: 'down' });
       expect(t.newRisks.length).toBeGreaterThan(0);
       expect(t.resolvedRisks.map((r) => r.title)).toEqual(['Old resolved risk in src/gone.js']);
       expect(t.counts.resolved.total).toBe(1);

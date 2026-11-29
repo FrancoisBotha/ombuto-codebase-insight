@@ -36,7 +36,20 @@ export function subscoreTone(score) {
   return 'red';
 }
 
-const RISK_LEVEL = Object.freeze({ critical: 'critical', high: 'warning', medium: 'warning', low: 'info' });
+/** How a weight-0 sub-score (stored, not scored; SCORE-003) is labelled on the Overview and in the reports. */
+export const INFORMATION_ONLY_LABEL = 'Information only';
+
+/**
+ * Whether a stored sub-score is information only: weight 0 in report_subscore
+ * (left out of the health score). Not-analysed and off rows (weight null) are not.
+ * @param {{weight?: number|null, informationOnly?: boolean}|null|undefined} subscore
+ * @returns {boolean}
+ */
+export function isInformationOnly(subscore) {
+  return subscore?.informationOnly === true || subscore?.weight === 0;
+}
+
+const RISK_LEVEL =Object.freeze({ critical: 'critical', high: 'warning', medium: 'warning', low: 'info' });
 
 /**
  * The shared severity level (SEV key) for a report_risk.severity.

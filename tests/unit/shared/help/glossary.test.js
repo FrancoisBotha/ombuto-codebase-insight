@@ -206,7 +206,8 @@ describe('the glossary matches the code that computes each metric', () => {
   it('health score: weights_version, equal weights, renormalisation and the badge bands', () => {
     const e = entry('health_score');
     expect(text(e)).toContain(WEIGHTS_VERSION);
-    expect(new Set(Object.values(WEIGHTS)).size).toBe(1); // the text says "equal weights"
+    // the text says "equal weights" for the scored sub-scores; weight 0 is information only (SCORE-003)
+    expect(new Set(Object.values(WEIGHTS).filter((w) => w !== 0)).size).toBe(1);
     expect(text(e)).toMatch(/equal/i);
     expect(text(e)).toMatch(/renormalis/i);
     expect(e.thresholds.map((b) => b.min)).toEqual([0, HEALTH_TONE_CUTOFFS.fair, HEALTH_TONE_CUTOFFS.good]);
@@ -217,7 +218,9 @@ describe('the glossary matches the code that computes each metric', () => {
     for (const p of SUBSCORE_PROVIDERS) {
       const e = entry(`subscore_${p.key}`);
       expect(e.thresholds.map((b) => b.min)).toEqual([0, SUBSCORE_TONE_CUTOFFS.yellow, SUBSCORE_TONE_CUTOFFS.green]);
-      for (const b of e.thresholds) expect(subscoreTone(b.min)).toBe(b.tone);
+      // SCORE-003: a weight-0 sub-score is information only, its bar always neutral.
+      const tone = (min) => (WEIGHTS[p.key] === 0 ? 'neutral' : subscoreTone(min));
+      for (const b of e.thresholds) expect(tone(b.min)).toBe(b.tone);
       expect(e.direction).toBe('higher_better');
     }
   });

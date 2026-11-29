@@ -143,7 +143,7 @@ describe('quality sub-score · lower bound flag (DUPHL-004)', () => {
     expect(incomplete.detail.parts).toEqual(complete.detail.parts);
   });
 
-  it('does not bump WEIGHTS_VERSION (provisional-10 is SCORE-002, not this change)', () => {
-    expect(WEIGHTS_VERSION).toBe('provisional-10');
+  it('does not bump WEIGHTS_VERSION (provisional-10 is SCORE-002 and provisional-11 SCORE-003, not this change)', () => {
+    expect(WEIGHTS_VERSION).toBe('provisional-11');
   });
 });

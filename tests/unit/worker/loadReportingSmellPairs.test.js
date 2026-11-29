@@ -131,7 +131,7 @@ describe('WEIGHTS_VERSION and the trend boundary (TSAFE-005)', () => {
   }
 
   it('is bumped past provisional-7 (XLAP-026: antipatterns replace smells)', () => {
-    expect(WEIGHTS_VERSION).toBe('provisional-10');
+    expect(WEIGHTS_VERSION).toBe('provisional-11');
   });
 
   it('a provisional-7 snapshot against the current one is a weights boundary (XLAP-026)', () => {

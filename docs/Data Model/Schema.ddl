@@ -1670,7 +1670,7 @@ CREATE TABLE report_subscore (
     commit_sha      TEXT NOT NULL REFERENCES report_snapshot(commit_sha) ON DELETE CASCADE,
     score_key       TEXT NOT NULL,
     score           REAL NOT NULL,          -- 0..100
-    weight          REAL NOT NULL,
+    weight          REAL NOT NULL,          -- share of the health score (renormalised over the sub-scores present); 0 = information only: stored and shown, not scored (SCORE-003)
     detail          TEXT,                   -- JSON: inputs behind the score
     PRIMARY KEY (commit_sha, score_key)
 );

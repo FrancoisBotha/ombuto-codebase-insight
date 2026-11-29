@@ -15,13 +15,14 @@ import {
 } from '../../../../src/shared/report/healthScore.js';
 
 describe('healthScore · constants', () => {
-  it("exports WEIGHTS_VERSION = 'provisional-10' (SCORE-002: the complexity sub-score is weighted by function length)", () => {
-    expect(WEIGHTS_VERSION).toBe('provisional-10');
+  it("exports WEIGHTS_VERSION = 'provisional-11' (SCORE-003: churn concentration is information only)", () => {
+    expect(WEIGHTS_VERSION).toBe('provisional-11');
   });
 
-  it('weights complexity, churn concentration, ownership, structure, quality, dependencies and secrets equally', () => {
+  it('weights complexity, ownership, structure, quality, dependencies and secrets equally; churn concentration 0 (SCORE-003)', () => {
     expect(Object.keys(WEIGHTS).sort()).toEqual(['churn_concentration', 'complexity', 'dependencies', 'ownership', 'quality', 'secrets', 'structure']);
-    const values = Object.values(WEIGHTS);
+    expect(WEIGHTS.churn_concentration).toBe(0);
+    const values = Object.entries(WEIGHTS).filter(([k]) => k !== 'churn_concentration').map(([, w]) => w);
     expect(new Set(values).size).toBe(1);
     expect(values[0]).toBeGreaterThan(0);
   });
@@ -74,7 +75,7 @@ describe('healthScore · combineHealthScore', () => {
     const all = combineHealthScore(
       [
         { key: 'complexity', score: 90 },
-        { key: 'churn_concentration', score: 60 },
+        { key: 'structure', score: 60 },
         { key: 'ownership', score: 30 },
       ],
       WEIGHTS,

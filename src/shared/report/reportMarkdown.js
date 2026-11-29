@@ -28,6 +28,7 @@ import {
   isDuplicationLowerBound,
 } from './duplicationText.js';
 import { antipatternsPartText, partRowsText, smellsUnscoredText } from './qualityParts.js';
+import { INFORMATION_ONLY_LABEL, isInformationOnly } from './scoreTone.js';
 import { scoringMethodChange } from './scoringMethod.js';
 import { dependencyCheckText } from './dependencyCheckText.js';
 
@@ -150,7 +151,9 @@ function health(s) {
     const parts = Array.isArray(x.parts) && x.parts.length ? partRowsText(x.parts) : '';
     // DEPCK-004: the Dependencies sub-score names the packages not checked against the registry.
     const note = [parts ? `Parts: ${parts}` : '', x.note ?? ''].filter((t) => String(t).trim() !== '').join(' · ');
-    return [text(x.label), `${num(x.score)} / 100`, num(x.weight), note ? text(note) : DASH];
+    // SCORE-003: a weight-0 sub-score is shown, not scored: no weight.
+    const weight = isInformationOnly(x) ? INFORMATION_ONLY_LABEL : num(x.weight);
+    return [text(x.label), `${num(x.score)} / 100`, weight, note ? text(note) : DASH];
   });
   if (rows.length > 0) out.push(table(['Signal', 'Score', 'Weight', 'Note'], rows, ['', 'r', 'r']));
   return out;

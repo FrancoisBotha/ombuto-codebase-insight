@@ -19,7 +19,7 @@ import { SUBSCORE_PROVIDERS, historyWindowAuthorCount } from '../../worker/repor
 import { automationCounts, blamedLinesSql, identityJoin, machineShareOf, repoMachineLines } from './identityQueries.js';
 import { ownershipRisksStatus } from '../../shared/report/ownershipRisks.js';
 import { orderNewestFirst } from '../../worker/transform/churn.js';
-import { healthTone, riskLevel, subscoreTone } from '../../shared/report/scoreTone.js';
+import { healthTone, isInformationOnly, riskLevel, subscoreTone } from '../../shared/report/scoreTone.js';
 
 const DAY = 86_400;
 
@@ -74,8 +74,18 @@ function subscoreList(rows) {
   const byKey = new Map(rows.map((r) => [r.score_key, r]));
   const entry = (key, label, r) =>
     r
-      ? { key, label, status: 'analysed', score: r.score, weight: r.weight, tone: subscoreTone(r.score), detail: parseJson(r.detail) }
-      : { key, label, status: 'not_analysed', score: null, weight: null, tone: 'neutral', detail: null };
+      ? {
+          key,
+          label,
+          status: 'analysed',
+          score: r.score,
+          weight: r.weight,
+          // SCORE-003: a weight-0 sub-score is information only, drawn in the neutral tone.
+          tone: isInformationOnly(r) ? 'neutral' : subscoreTone(r.score),
+          informationOnly: isInformationOnly(r),
+          detail: parseJson(r.detail),
+        }
+      : { key, label, status: 'not_analysed', score: null, weight: null, tone: 'neutral', informationOnly: false, detail: null };
   const known = KNOWN_SUBSCORES.map(({ key, label }) => entry(key, label, byKey.get(key)));
   // Keys written by a provider this build does not list (kept, after the known ones).
   const knownKeys = new Set(KNOWN_SUBSCORES.map((k) => k.key));
@@ -88,7 +98,9 @@ function subscoreList(rows) {
  * provisional flag and the sub-score list. Sub-scores: every known key (in
  * report order) with `status` 'analysed' (score, weight, detail from
  * report_subscore) or 'not_analysed' (no row: the signal had no data, or the
- * load stage has not run; score / weight / detail null).
+ * load stage has not run; score / weight / detail null). `informationOnly`
+ * is true for a stored weight-0 sub-score (SCORE-003): it is not part of the
+ * health score and its tone is neutral.
  *
  * Summary: languages as [{language, loc, share}] largest first (share of
  * the summed language loc); loc and files over metric_file; contributors

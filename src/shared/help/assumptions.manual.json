@@ -437,8 +437,8 @@
     {
       "id": "health.churn_concentration",
       "area": "health score",
-      "statement": "Churn concentration: the share of all commits touching files that lands in the busiest files, above an even spread. An even spread scores 100 and all churn in those files scores 0. Not analysed without git history.",
-      "why": "When a few files absorb most of the change, bugs and merge conflicts collect there.",
+      "statement": "Churn concentration: the share of all commits touching files that lands in the busiest files, above an even spread. An even spread scores 100 and all churn in those files scores 0. Information only: shown with weight 0, not part of the health score (SCORE-003). Not analysed without git history.",
+      "why": "Concentrated change is normal and is what hotspots are built on, so it is not scored as unhealthy; the figure tells you how focused the hotspot list is.",
       "effect": "Inputs: metric_file.churn_commits over the history window, following renames; merge commits do not count.",
       "source": "src/shared/report/healthScore.js#churnConcentrationScore"
     },
@@ -533,6 +533,15 @@
       "statement": "Scoring method provisional-10 (SCORE-002, epic 50 FR-244) weights the complexity sub-score by function length: 100 × Σ(band credit × lines) / Σ lines over functions not nested in a function or method, instead of the average band credit per function.",
       "why": "A few very long, very complex functions barely moved a per-function average (pdfme scored 97 beside three critical complexity risks).",
       "effect": "The complexity sub-score detail adds lines and lines_by_band. Trends across provisional-9 and provisional-10 snapshots show \"Not comparable\" (\"scoring method changed\").",
+      "source": "src/shared/report/healthScore.js#WEIGHTS_VERSION"
+    },
+    {
+      "id": "health.history.provisional-11",
+      "area": "health score",
+      "summary": "makes churn concentration information only",
+      "statement": "Scoring method provisional-11 (SCORE-003, epic 50 FR-245) gives churn concentration weight 0: it is still computed, stored and shown, labelled \"Information only\", but left out of the health score.",
+      "why": "Concentrated change is the normal shape of a repository and the premise of hotspot analysis, so it was scored as unhealthy when it is not (pdfme: the top 10% of files hold 62% of changes, churn concentration 42.3).",
+      "effect": "report_subscore.weight is 0 for churn concentration; a commit whose only sub-scores weigh 0 has no health score. Trends across provisional-10 and provisional-11 snapshots show \"Not comparable\" (\"scoring method changed\").",
       "source": "src/shared/report/healthScore.js#WEIGHTS_VERSION"
     },
     {

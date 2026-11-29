@@ -13,7 +13,10 @@
 // src/worker/report/providers.js; the weights and formula from
 // src/shared/report/healthScore.js (the only place weights live). A provider
 // that returns null (inputs missing) writes no row and is left out of the
-// health score; the remaining weights are renormalised.
+// health score; the remaining weights are renormalised. A sub-score with
+// weight 0 (churn concentration, SCORE-003) is written with weight 0 and left
+// out of the health score; with only such sub-scores there is no health score
+// and the stage skips, as with no data.
 //
 // Anti-pattern findings (XLAP-026, FR-212) are read for the quality sub-score
 // through the shared dismissal helper (notDismissed(),

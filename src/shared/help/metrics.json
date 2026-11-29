@@ -4,9 +4,9 @@
     "name": "Health score",
     "generatedBy": "scripts/generate-assumptions.mjs",
     "short": "Overall code health from 0 to 100: the weighted mean of the sub-scores that were analysed. Higher is healthier.",
-    "long": "The health score combines the seven sub-scores (complexity, churn concentration, ownership / bus factor, structure, quality, dependencies and secrets) into one number from 0 to 100. Each sub-score is 0..100 with higher healthier. The formula is PROVISIONAL: its id is weights_version provisional-10 (provisional-6 measured duplication with verified groups, provisional-7 counted each smell rule once per file, provisional-8 scores anti-patterns instead of smells, provisional-9 scores registry-unchecked packages as unknown, provisional-10 weights the complexity sub-score by function length; trends against an earlier formula show \"Not comparable\"), and all seven sub-scores have equal weights (1). A sub-score with no inputs is \"Not analysed\": it is left out and the weights of the sub-scores that remain are renormalised to sum to 1, so a missing signal never counts as perfect. The badge reads GOOD from 80, FAIR from 60 and POOR below 60. Open the sub-scores to see which signal pulls the score down.",
+    "long": "The health score combines the six sub-scores (complexity, ownership / bus factor, structure, quality, dependencies and secrets) into one number from 0 to 100. Each sub-score is 0..100 with higher healthier. The formula is PROVISIONAL: its id is weights_version provisional-11 (provisional-6 measured duplication with verified groups, provisional-7 counted each smell rule once per file, provisional-8 scores anti-patterns instead of smells, provisional-9 scores registry-unchecked packages as unknown, provisional-10 weights the complexity sub-score by function length, provisional-11 makes churn concentration information only; trends against an earlier formula show \"Not comparable\"), and all six sub-scores have equal weights (1). Churn concentration is information only (weight 0): shown, but not part of the health score. A sub-score with no inputs is \"Not analysed\": it is left out and the weights of the sub-scores that remain are renormalised to sum to 1, so a missing signal never counts as perfect. The badge reads GOOD from 80, FAIR from 60 and POOR below 60. Open the sub-scores to see which signal pulls the score down.",
     "computedFrom": ["src/shared/report/healthScore.js", "src/worker/stages/loadReporting.js", "report_snapshot.health_score", "report_snapshot.weights_version"],
-    "formula": "sum(sub-score × weight) / sum(weight) over the analysed sub-scores; weights_version provisional-10, equal weights",
+    "formula": "sum(sub-score × weight) / sum(weight) over the analysed sub-scores; weights_version provisional-11, equal weights; churn_concentration weight 0 (information only)",
     "direction": "higher_better",
     "thresholds": [
       { "min": 0, "label": "POOR", "tone": "red" },
@@ -33,15 +33,15 @@
   {
     "id": "subscore_churn_concentration",
     "name": "Churn concentration",
-    "short": "Health sub-score (0–100): how much of all change lands in the busiest 10% of files. An even spread scores 100; all churn in those files scores 0.",
-    "long": "Takes the commits touching each file (churn) and measures the share held by the busiest 10% of files (at least one file). If that share is no more than an even spread would give them, the score is 100; if they hold all the churn, it is 0; in between it falls linearly. Concentrated churn means a few files absorb most of the change, which is where bugs and merge conflicts collect. Not analysed without git history.",
+    "short": "Information only (0–100, not part of the health score): how much of all change lands in the busiest 10% of files. An even spread scores 100; all churn in those files scores 0.",
+    "long": "Takes the commits touching each file (churn) and measures the share held by the busiest 10% of files (at least one file). If that share is no more than an even spread would give them, the score is 100; if they hold all the churn, it is 0; in between it falls linearly. Concentrated change is normal: most repositories put most of their change into a few files, and that is what hotspots are built on. So this figure is information only, with weight 0, and is left out of the health score; it tells you how focused the hotspot list is (a low value means a few files take most of the change, so the top hotspots matter most). Not analysed without git history.",
     "computedFrom": ["src/shared/report/healthScore.js", "metric_file.churn_commits", "report_subscore.score"],
     "formula": "100 × (1 − (top_share − even_share) / (1 − even_share)), top = busiest 10% of files",
     "direction": "higher_better",
     "thresholds": [
-      { "min": 0, "label": "Poor", "tone": "red" },
-      { "min": 55, "label": "Fair", "tone": "yellow" },
-      { "min": 70, "label": "Good", "tone": "green" }
+      { "min": 0, "label": "Focused", "tone": "neutral" },
+      { "min": 55, "label": "Moderate", "tone": "neutral" },
+      { "min": 70, "label": "Even", "tone": "neutral" }
     ],
     "screens": ["overview", "report"]
   },
