@@ -1722,6 +1722,30 @@
       "source": "src/shared/report/healthScore.js#complexityScore"
     },
     {
+      "id": "health.complexity.file-total",
+      "area": "health score",
+      "statement": "A file's complexity (metric_file.complexity_sum, and the function_count behind its average) sums the cyclomatic complexity of the functions not nested inside another function or method; its Max CC still takes every function, nested ones included. A function's own complexity stays inclusive of its nested functions.",
+      "why": "A function's cyclomatic complexity already counts the decisions of the callbacks and helpers inside it, so summing every function counted those decisions twice (pdfme's Designer/index.tsx read 122 where its decisions add up to 89).",
+      "effect": "Inputs: raw_symbol.parent_id walked through any symbol; a class method counts, because its parent is a class. The hotspot score (churn × complexity) and the Complexity and Files screens use this total.",
+      "source": "src/worker/stages/transform.js#complexity_sum"
+    },
+    {
+      "id": "health.lines-of-code",
+      "area": "health score",
+      "statement": "\"Lines of code\" on the Overview and in the shareable reports (report_snapshot.loc) counts lines in source and test files only, and the language list (report_snapshot.languages) covers the same files. The file count still counts every analysed file.",
+      "why": "Lockfiles, fixtures and other data files made up much of the total and listed json as a main language (pdfme: 148,230 lines, of which 28,544 were two package-lock.json files).",
+      "effect": "Lockfiles, manifests, snapshots, docs, config, data and generated files add nothing (fileRole, epic 48), and a test file counts only in a programming language, so test data (JSON templates, YAML fixtures) adds nothing either (SCORE-008). The Overview and the reports show the source and test figures beside the total. A snapshot written before SCORE-005 stored loc over every file, so its total drops once on re-analysis.",
+      "source": "src/shared/files/codeSize.js#codeSizeOf"
+    },
+    {
+      "id": "risks.hotspots.scope",
+      "area": "key risks",
+      "statement": "The stored hotspot ranking (report_hotspot: the Overview's Top Hotspots, the reports and the hotspot-based risks) holds source files with known churn, a bus factor and a churn × complexity score above 0.",
+      "why": "A file with score 0 has no commits or no functions and is not a hotspot, and tests, docs, config and data files are not where production defects concentrate (pdfme ranked 734 files, 359 of them with score 0 and tests from rank 20).",
+      "effect": "\"Top-10\" and \"top-50 hotspot\" in the untested-hotspot and single-owner risks count source files only. The Hotspots screen ranks source files by default; Include test files ranks test files too, without changing the stored ranking.",
+      "source": "src/worker/report/providers.js#HOTSPOT_PROVIDER"
+    },
+    {
       "id": "health.churn_concentration",
       "area": "health score",
       "statement": "Churn concentration: the share of all commits touching files that lands in the busiest files, above an even spread. An even spread scores 100 and all churn in those files scores 0. Information only: shown with weight 0, not part of the health score (SCORE-003). Not analysed without git history.",

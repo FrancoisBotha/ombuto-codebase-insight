@@ -33,7 +33,10 @@ export function helpDescriptor(screen, S = {}) {
   switch (screen) {
     case 'hotspots': {
       const metric = resolveHotspotMetric(S.metric);
-      return { selection: str(S.sel), tab: null, filters: metric?.key ? { metric: metric.key } : {} };
+      const filters = metric?.key ? { metric: metric.key } : {};
+      // SCORE-008: the "Include test files" toggle (S.hsTests, SCORE-007).
+      if (S.hsTests === true) filters.includeTests = true;
+      return { selection: str(S.sel), tab: null, filters };
     }
     case 'file':
       return { selection: str(S.fsel), tab: str(S.ftab), filters: {} };

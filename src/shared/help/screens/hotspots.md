@@ -4,7 +4,7 @@
 
 Hotspots shows where risk concentrates in the open repository. It combines how complex each file is with how often it changes, who owns it and how often it needs fixes. All of this comes from the last analysis of HEAD and its git history.
 
-The screen has three parts: a treemap of every analysed file, a **Top Files** list of the ten highest-ranked files, and an inspector for the file you select.
+The screen has three parts: a treemap of the source files, a **Top Files** list of the ten highest-ranked files, and an inspector for the file you select.
 
 Open **Hotspots** from **Core Insights**, the first sidebar group, or press ⌘3 (Ctrl+3 on Windows/Linux).
 
@@ -12,6 +12,7 @@ Open **Hotspots** from **Core Insights**, the first sidebar group, or press ⌘3
 
 - **Treemap.** Each tile is a file. Its area is its lines of code. Its colour is the metric you picked, from the low end of the legend to the high end. Tiles are grouped into frames by folder. On large repositories only the largest files are drawn, and a note says how many are shown.
 - *Metric tabs.* **Churn × Complexity** (the default), **Churn**, **Complexity**, **Code Age**, **Ownership** and **Bug Fixes** each recolour the treemap and re-rank the list.
+- **Include test files.** By default the treemap and the ranking hold source files only, and **Churn × Complexity** leaves out files with a score of 0. Click **Include test files** to rank test files too. The stored ranking on the Overview and in the report stays source files only.
 - **Period.** The period select (**All history**, **Last 2 years**, **Last 12 months**, **Last 6 months**, **Last 3 months**) counts churn and fix commits from that date only. Periods older than the analysed history window are disabled.
 - **Top Files.** The ten highest-ranked files for the current metric, with their value.
 - **Flow reach.** Once flow reach is analysed, Top Files has a **Flow reach** column: how many production entry points (HTTP routes, CLI commands, mains, jobs, handlers, public API, your own) reach the file through the call graph, out of all of them, with a small bar. Hover it for the breakdown by kind and the count including name-only (weak) calls. A branch icon marks a chokepoint: a file that most of an entry point's code must pass through. A test-tube icon marks a file no test maps to.

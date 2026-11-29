@@ -172,7 +172,8 @@ describe('screenContext (HELP-007)', () => {
 
     it('HELP-014: sends only scored sub-scores; unscored ones are not in the screen data', () => {
       const o = getReportOverview(db, COMMIT_A);
-      const scored = o.subscores.filter((s) => s.status === 'analysed');
+      // SCORE-008: a weight-0 (information only) sub-score is not in the scored list.
+      const scored = o.subscores.filter((s) => s.status === 'analysed' && !s.informationOnly);
       const unscored = o.subscores.filter((s) => s.status !== 'analysed');
       expect(scored.length).toBeGreaterThan(0);
       expect(unscored.length).toBeGreaterThan(0);

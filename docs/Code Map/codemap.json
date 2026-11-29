@@ -1,7 +1,7 @@
 {
   "repo": "ombuto-codebase-insight",
-  "generated_at": "2026-11-29T00:00:00Z",
-  "generated_from_commit": "01dfda6febb91aae6810948287bf805579970447",
+  "generated_at": "2026-11-29T01:03:41Z",
+  "generated_from_commit": "c6c4bf4fdbed3d94bd401fa1c7d59162b7bd8eaa",
   "working_tree_dirty": true,
   "scope": [
     "src/main",
@@ -154,6 +154,7 @@
         "tests/unit/renderer/HotspotsView.explain.test.js",
         "tests/unit/renderer/HotspotsView.flowReach.test.js",
         "tests/unit/renderer/HotspotsView.history.test.js",
+        "tests/unit/renderer/HotspotsView.includeTests.test.js",
         "tests/unit/renderer/HotspotsView.ownership.test.js",
         "tests/unit/renderer/HotspotsView.test.js",
         "tests/unit/renderer/IndexingView.embedCode.test.js",
@@ -293,6 +294,7 @@
         "tests/unit/renderer/navControls.test.js",
         "tests/unit/renderer/navHistory.test.js",
         "tests/unit/renderer/originNoteModel.test.js",
+        "tests/unit/renderer/overviewModel.codeSize.test.js",
         "tests/unit/renderer/overviewModel.qualityParts.test.js",
         "tests/unit/renderer/overviewModel.test.js",
         "tests/unit/renderer/ownershipModel.test.js",
@@ -330,6 +332,8 @@
         "tests/unit/shared/help/glossary.test.js",
         "tests/unit/shared/help/helpCoverage.test.js",
         "tests/unit/shared/help/repoSettingsHelp.test.js",
+        "tests/unit/shared/help/scoreConsistencyHelp.test.js",
+        "tests/unit/shared/report/healthScore.churnInformation.test.js",
         "tests/unit/shared/report/noUndocumentedExports.test.js",
         "tests/unit/worker/deps/gemfileLock.test.js",
         "tests/unit/worker/extractVersion.test.js",
@@ -350,7 +354,8 @@
       "constraints": [
         "No Node, ipcRenderer or filesystem access: every call goes through window.insight (preload) (NFR-002).",
         "Built by Vite with root src/renderer; aliases @ -> src/renderer, @shared -> src/shared.",
-        "The Dependencies screen shows \"Registry not checked\" for a package with no registry answer and a notice with the count (depRegistryNotice, DEPCK-005)."
+        "The Dependencies screen shows \"Registry not checked\" for a package with no registry answer and a notice with the count (depRegistryNotice, DEPCK-005).",
+        "The Hotspots screen's \"Include test files\" toggle (S.hsTests, repo-keyed) reloads the ranking with includeTests; the Overview language bar shows code languages only (codeLanguageSegments, SCORE-007)."
       ],
       "evidence": [
         {
@@ -420,6 +425,14 @@
         {
           "path": "src/renderer/data/insightData.js",
           "symbol": "saveAuthorAliases"
+        },
+        {
+          "path": "src/renderer/views/HotspotsView.vue",
+          "symbol": "hsTests"
+        },
+        {
+          "path": "src/renderer/lib/overviewModel.js",
+          "symbol": "codeLanguageSegments"
         }
       ]
     },
@@ -582,12 +595,14 @@
         "tests/unit/renderer/OriginNote.test.js",
         "tests/unit/scripts/ciRelease.test.js",
         "tests/unit/shared/help/analysisPipelineHelp.test.js",
-        "tests/unit/shared/help/dependencyCheckHelp.test.js",
         "tests/unit/shared/help/authorIdentityHelp.test.js",
+        "tests/unit/shared/help/dependencyCheckHelp.test.js",
         "tests/unit/shared/help/keyRisksHelp.test.js",
         "tests/unit/shared/help/localLlmOnlyHelp.test.js",
+        "tests/unit/shared/help/scoreConsistencyHelp.test.js",
         "tests/unit/shared/help/structureHelp.test.js",
         "tests/unit/shared/report/noUndocumentedExports.test.js",
+        "tests/unit/worker/duplicationLowerBound.db.test.js",
         "tests/unit/worker/parse/entryPoints.ipcEvents.test.js",
         "tests/unit/worker/parse/entryPoints.test.js"
       ],
@@ -618,7 +633,8 @@
         "The Overview screen context starts its Key risks block with how the list is chosen (keyRisksRuleText).",
         "Saving author aliases never rebuilds: the list is read at each run start and applies from the next analysis (AUTHID-009).",
         "The launcher makes no network calls of its own and never disables the sandbox on Windows or macOS.",
-        "A command-line path opens exactly as Open Folder does (APP_LAUNCH_OPEN -> openRepo)."
+        "A command-line path opens exactly as Open Folder does (APP_LAUNCH_OPEN -> openRepo).",
+        "The Ask screen context lists information-only sub-scores apart from the scored ones and follows the Hotspots \"Include test files\" toggle (screenContext, SCORE-008)."
       ],
       "evidence": [
         {
@@ -684,6 +700,10 @@
         {
           "path": "bin/launcher.js",
           "symbol": "sandboxFallbackMessage"
+        },
+        {
+          "path": "src/main/help/screenContext.js",
+          "symbol": "informationOnly"
         }
       ]
     },
@@ -987,6 +1007,7 @@
         "tests/unit/main/queries/moduleQueries.test.js",
         "tests/unit/main/queries/originQueries.test.js",
         "tests/unit/main/queries/ownershipQueries.test.js",
+        "tests/unit/main/queries/qualityQueries.duplication.perf.test.js",
         "tests/unit/main/queries/qualityQueries.duplication.test.js",
         "tests/unit/main/queries/qualityQueries.inlineTests.test.js",
         "tests/unit/main/queries/qualityQueries.test.js",
@@ -1008,10 +1029,14 @@
         "tests/unit/worker/codeModules.test.js",
         "tests/unit/worker/deps/gemfileLock.test.js",
         "tests/unit/worker/deps/rubygemsLookups.test.js",
+        "tests/unit/worker/duplicationLowerBound.db.test.js",
         "tests/unit/worker/extractFiles.ruby.test.js",
+        "tests/unit/worker/hotspotScope.test.js",
         "tests/unit/worker/importEdges.rails.pipeline.test.js",
         "tests/unit/worker/importEdges.ruby.pipeline.test.js",
         "tests/unit/worker/loadReportingAntipatterns.test.js",
+        "tests/unit/worker/loadReportingChurnInformation.test.js",
+        "tests/unit/worker/loadReportingCodeSize.test.js",
         "tests/unit/worker/loadReportingDependencies.test.js",
         "tests/unit/worker/loadReportingDuplication.test.js",
         "tests/unit/worker/loadReportingHotspotsRisks.test.js",
@@ -1236,7 +1261,8 @@
         "Dependency readers report two checks apart: not checked for advisories (check_status) and not checked against the registry (registry_status); a registry-unchecked package has no latest version, licence or deprecation (DEPCK-004, epic 47).",
         "Author counts and owners are per identity (metric_author), with bots and agents counted apart (automationCounts) (AUTHID-008).",
         "Authors are identities: queries LEFT JOIN metric_author (identityJoin); a record without a row is its own human identity. Contributor counts, bus factor and top owners count human identities only; bots and agents are the separate automation count; machine share = machine_lines over blamed lines, null without blame (AUTHID-008).",
-        "automationCounts (identityQueries.js) is also imported by scripts/identity-baseline.mjs, the epic 46 closeout baseline that reads a stored insight.db read-only (scripts are fingerprinted, not drawn; AUTHID-012)."
+        "automationCounts (identityQueries.js) is also imported by scripts/identity-baseline.mjs, the epic 46 closeout baseline that reads a stored insight.db read-only (scripts are fingerprinted, not drawn; AUTHID-012).",
+        "getHotspots ranks source files by default; includeTests also ranks test files (SCORE-006); getReportOverview gives sourceLoc and testLoc (codeSplit, SCORE-005)."
       ],
       "evidence": [
         {
@@ -1278,6 +1304,14 @@
         {
           "path": "src/main/queries/authorIdentityQueries.js",
           "symbol": "getAuthorIdentities"
+        },
+        {
+          "path": "src/main/queries/historyQueries.js",
+          "symbol": "includeTests"
+        },
+        {
+          "path": "src/main/queries/reportQueries.js",
+          "symbol": "codeSplit"
         }
       ]
     },
@@ -1309,7 +1343,9 @@
         "tests/unit/main/report/reportIpc.test.js",
         "tests/unit/main/report/reportModel.duplication.test.js",
         "tests/unit/main/report/reportModel.test.js",
-        "tests/unit/shared/report/noUndocumentedExports.test.js"
+        "tests/unit/shared/report/noUndocumentedExports.test.js",
+        "tests/unit/worker/hotspotScope.test.js",
+        "tests/unit/worker/loadReportingCodeSize.test.js"
       ],
       "tests_indirect": [
         "tests/unit/scripts/dependencyBaseline.test.js"
@@ -1536,6 +1572,7 @@
         "tests/unit/spikes/semret001.test.js",
         "tests/unit/worker/aiEnrichment.test.js",
         "tests/unit/worker/codeModules.test.js",
+        "tests/unit/worker/duplicationLowerBound.db.test.js",
         "tests/unit/worker/loadReportingSmellPairs.test.js"
       ],
       "tests_indirect": [
@@ -1831,6 +1868,7 @@
         "tests/unit/worker/deps/registryPriority.test.js",
         "tests/unit/worker/deps/rubygemsLookups.test.js",
         "tests/unit/worker/depsSecrets.test.js",
+        "tests/unit/worker/duplicationLowerBound.db.test.js",
         "tests/unit/worker/egressLiterals.test.js",
         "tests/unit/worker/egressTransform.test.js",
         "tests/unit/worker/embed/chunker.test.js",
@@ -1863,6 +1901,7 @@
         "tests/unit/worker/flowReach.pipeline.test.js",
         "tests/unit/worker/history/blamePorcelain.test.js",
         "tests/unit/worker/history/gitLogParser.test.js",
+        "tests/unit/worker/hotspotScope.test.js",
         "tests/unit/worker/importEdges.pipeline.test.js",
         "tests/unit/worker/importEdges.rails.pipeline.test.js",
         "tests/unit/worker/importEdges.ruby.pipeline.test.js",
@@ -1871,6 +1910,9 @@
         "tests/unit/worker/loadReporting.aiQuarantine.test.js",
         "tests/unit/worker/loadReporting.test.js",
         "tests/unit/worker/loadReportingAntipatterns.test.js",
+        "tests/unit/worker/loadReportingChurnInformation.test.js",
+        "tests/unit/worker/loadReportingCodeSize.test.js",
+        "tests/unit/worker/loadReportingComplexityLines.test.js",
         "tests/unit/worker/loadReportingDependencies.test.js",
         "tests/unit/worker/loadReportingDuplication.test.js",
         "tests/unit/worker/loadReportingHotspotsRisks.test.js",
@@ -2077,7 +2119,8 @@
         "extractVersion bump forces re-extraction of stored commits.",
         "report_risk keeps the top RISK_LIMIT risks ranked by rankRisks; raw provider scores are compared only inside one category (KRISK-002).",
         "File complexity sums cyclomatic complexity over non-nested functions only (a parent already includes its nested functions) (SCORE-001).",
-        "Author aliases are not part of any rebuild key: a changed list only changes Transform's output (stageRunner.js, AUTHID-009)."
+        "Author aliases are not part of any rebuild key: a changed list only changes Transform's output (stageRunner.js, AUTHID-009).",
+        "report_hotspot ranks fileRole source files with a churn x complexity score above 0 (HOTSPOT_PROVIDER, inHotspotScope, SCORE-006); report_snapshot.loc and languages come from codeSizeOf (SCORE-005)."
       ],
       "evidence": [
         {
@@ -2123,6 +2166,14 @@
         {
           "path": "src/worker/report/providers.js",
           "symbol": "commitsWithHumanIdentity"
+        },
+        {
+          "path": "src/worker/report/providers.js",
+          "symbol": "HOTSPOT_PROVIDER"
+        },
+        {
+          "path": "src/worker/stages/loadReporting.js",
+          "symbol": "codeSizeOf"
         }
       ]
     },
@@ -3909,6 +3960,7 @@
         "tests/unit/shared/diagrams/stateMachineSource.test.js",
         "tests/unit/shared/duplicationContract.test.js",
         "tests/unit/shared/egress.test.js",
+        "tests/unit/shared/files/codeSize.test.js",
         "tests/unit/shared/files/fileHeuristics.test.js",
         "tests/unit/shared/files/fileRoles.test.js",
         "tests/unit/shared/files/languageByExtension.test.js",
@@ -3942,14 +3994,19 @@
         "tests/unit/shared/inferenceProtocol.test.js",
         "tests/unit/shared/pipeline/stageSwitches.test.js",
         "tests/unit/shared/report/badges.test.js",
+        "tests/unit/shared/report/duplicationLowerBound.test.js",
+        "tests/unit/shared/report/healthScore.churnInformation.test.js",
+        "tests/unit/shared/report/healthScore.complexityLines.test.js",
         "tests/unit/shared/report/healthScore.test.js",
         "tests/unit/shared/report/noUndocumentedExports.test.js",
         "tests/unit/shared/report/qualityParts.test.js",
         "tests/unit/shared/report/reportAntipatternsPart.test.js",
+        "tests/unit/shared/report/reportCodeSize.test.js",
         "tests/unit/shared/report/reportDuplication.test.js",
         "tests/unit/shared/report/reportFooter.test.js",
         "tests/unit/shared/report/reportHtml.test.js",
         "tests/unit/shared/report/reportMarkdown.test.js",
+        "tests/unit/shared/report/reportMarkdown.weights.test.js",
         "tests/unit/shared/report/reportMarkdownFixtures.js",
         "tests/unit/shared/secretRules.test.js",
         "tests/unit/shared/security/catalogueLoader.test.js",
@@ -3972,6 +4029,7 @@
         "tests/unit/worker/codeModules.test.js",
         "tests/unit/worker/deps/advisoryLookups.test.js",
         "tests/unit/worker/deps/registryLookups.test.js",
+        "tests/unit/worker/duplicationLowerBound.db.test.js",
         "tests/unit/worker/egressGate.test.js",
         "tests/unit/worker/embed/chunker.test.js",
         "tests/unit/worker/embedCode.test.js",
@@ -4386,7 +4444,9 @@
       "constraints": [
         "Pure modules: no Electron imports, usable from worker and renderer (@shared alias).",
         "Anti-pattern rules × languages start in audit and move up only through the committed-label gates (maturity.json, gates.js; NFR-074).",
-        "The dependencies sub-score gives a registry-unchecked package its advisory credit only and its detail counts registry_not_checked (dependencyScore, DEPCK-002); the report states both not-checked counts (dependencyCheckText)."
+        "The dependencies sub-score gives a registry-unchecked package its advisory credit only and its detail counts registry_not_checked (dependencyScore, DEPCK-002); the report states both not-checked counts (dependencyCheckText).",
+        "The complexity sub-score is weighted by function length over non-nested functions (complexityScore, SCORE-002); churn concentration has weight 0 and is information only, left out of the health score (WEIGHTS, isInformationOnly, SCORE-003); weights_version provisional-11.",
+        "Lines of code and the language list count source files and test files in a programming language only; lockfiles, docs, config, data and test data add nothing (codeSizeOf, SCORE-005, SCORE-008)."
       ],
       "evidence": [
         {
@@ -4448,6 +4508,18 @@
         {
           "path": "src/shared/report/healthScore.js",
           "symbol": "registryStatus"
+        },
+        {
+          "path": "src/shared/report/healthScore.js",
+          "symbol": "complexityScore"
+        },
+        {
+          "path": "src/shared/report/scoreTone.js",
+          "symbol": "isInformationOnly"
+        },
+        {
+          "path": "src/shared/files/codeSize.js",
+          "symbol": "codeSizeOf"
         }
       ]
     },
@@ -6421,7 +6493,7 @@
       "from": "shared-lib",
       "to": "worker-transform",
       "type": "imports",
-      "label": "2 file(s) in shared-lib import worker-transform",
+      "label": "3 file(s) in shared-lib import worker-transform",
       "evidence": [
         {
           "path": "src/shared/help/assumptionsGenerator.js",
@@ -6430,10 +6502,14 @@
         {
           "path": "src/shared/files/fileRoles.js",
           "symbol": "isTestPath"
+        },
+        {
+          "path": "src/shared/files/codeSize.js",
+          "symbol": "SOURCE_LANGUAGES"
         }
       ],
       "source": "static import scan",
-      "importing_files": 2
+      "importing_files": 3
     },
     {
       "id": "e110",
@@ -6624,6 +6700,21 @@
         }
       ],
       "source": "curated from source"
+    },
+    {
+      "id": "e122",
+      "from": "renderer",
+      "to": "worker-transform",
+      "type": "imports",
+      "label": "1 file(s) in renderer import worker-transform",
+      "evidence": [
+        {
+          "path": "src/renderer/lib/overviewModel.js",
+          "symbol": "SOURCE_LANGUAGES"
+        }
+      ],
+      "source": "static import scan",
+      "importing_files": 1
     }
   ],
   "flows": [

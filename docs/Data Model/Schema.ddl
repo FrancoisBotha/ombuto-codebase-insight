@@ -1654,11 +1654,11 @@ CREATE TABLE report_snapshot (
     health_score    REAL NOT NULL,          -- 0..100
     weights_version TEXT NOT NULL,          -- id of the scoring formula (Architecture §6: weights are open)
     file_count      INTEGER NOT NULL,       -- every analysed file (metric_file rows), whatever its role
-    loc             INTEGER NOT NULL,       -- sum of metric_file.loc over files with fileRole source or test only; lockfiles, manifests, snapshots, docs, config, data and generated files add nothing (SCORE-005)
+    loc             INTEGER NOT NULL,       -- sum of metric_file.loc over files with fileRole source, and fileRole test in a programming language (SOURCE_LANGUAGES); lockfiles, manifests, snapshots, docs, config, data, generated files and test data (JSON or YAML fixtures under a test folder) add nothing (SCORE-005, SCORE-008)
     commit_count    INTEGER NOT NULL,
     author_count    INTEGER NOT NULL,       -- distinct human identities of reachable commits (raw_commit.author_id joined to metric_author; bots and agents left out)
     active_author_count INTEGER NOT NULL,   -- human identities with commits in the last 90 days
-    languages       TEXT NOT NULL,          -- JSON: {"typescript": 41200, ...} loc per language over the same source and test files as loc (files without a language left out)
+    languages       TEXT NOT NULL,          -- JSON: {"typescript": 41200, ...} loc per language over the same files as loc (files without a language left out)
     test_file_count INTEGER NOT NULL,       -- Coverage measure (not line coverage): metric_file rows with is_test = 1
     source_file_count INTEGER NOT NULL,     -- metric_file rows with has_test NOT NULL (files that can have a test)
     untested_file_count INTEGER NOT NULL,   -- metric_file rows with has_test = 0

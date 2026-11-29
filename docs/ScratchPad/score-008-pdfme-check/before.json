@@ -1,0 +1,101 @@
+{
+  "commitSha": "edb3663dbe075321551772627735e729d6d46d72",
+  "weightsVersion": "provisional-8",
+  "healthScore": 73.8,
+  "subscores": [
+    {
+      "key": "churn_concentration",
+      "score": 42.3,
+      "weight": 0.1429
+    },
+    {
+      "key": "complexity",
+      "score": 97,
+      "weight": 0.1429,
+      "detail": {
+        "functions": 3229,
+        "low": 2783,
+        "moderate": 290,
+        "high": 116,
+        "very_high": 40,
+        "band_credit": {
+          "low": 1,
+          "moderate": 1,
+          "high": 0.5,
+          "very_high": 0
+        }
+      }
+    },
+    {
+      "key": "dependencies",
+      "score": 97.2,
+      "weight": 0.1429
+    },
+    {
+      "key": "ownership",
+      "score": 37.5,
+      "weight": 0.1429
+    },
+    {
+      "key": "quality",
+      "score": 65,
+      "weight": 0.1429
+    },
+    {
+      "key": "secrets",
+      "score": 85,
+      "weight": 0.1429
+    },
+    {
+      "key": "structure",
+      "score": 92.8,
+      "weight": 0.1429
+    }
+  ],
+  "fileCount": 745,
+  "storedLoc": 148230,
+  "locOverEveryFile": 148230,
+  "locSourceAndTest": 108441,
+  "sourceLoc": 51566,
+  "testLoc": 56875,
+  "storedLanguages": [
+    "typescript 75640 (58.6%)",
+    "json 34367 (26.6%)",
+    "tsx 10513 (8.1%)",
+    "markdown 6224 (4.8%)",
+    "javascript 869 (0.7%)",
+    "yaml 802 (0.6%)",
+    "shell 477 (0.4%)",
+    "xml 119 (0.1%)",
+    "gitignore 46 (0%)",
+    "text 31 (0%)",
+    "css 24 (0%)",
+    "ini 4 (0%)"
+  ],
+  "file": {
+    "path": "packages/ui/src/components/Designer/index.tsx",
+    "function_count": 20,
+    "complexity_sum": 122,
+    "complexity_max": 80,
+    "loc": 723
+  },
+  "hotspots": {
+    "rows": 734,
+    "scoreZero": 359,
+    "testPaths": 232,
+    "nonSourcePaths": 375,
+    "firstTestRank": 20,
+    "topTen": [
+      "1. packages/ui/src/components/Designer/index.tsx — 141 × 122 = 17202",
+      "2. packages/ui/src/components/Designer/Canvas/index.tsx — 132 × 115 = 15180",
+      "3. packages/ui/src/helper.ts — 73 × 175 = 12775",
+      "4. packages/common/src/helper.ts — 72 × 143 = 10296",
+      "5. packages/ui/src/components/Designer/RightSidebar/DetailView/index.tsx — 73 × 105 = 7665",
+      "6. packages/ui/src/components/Preview.tsx — 96 × 66 = 6336",
+      "7. packages/jsx/src/render.ts — 14 × 419 = 5866",
+      "8. packages/schemas/src/text/uiRender.ts — 40 × 144 = 5760",
+      "9. packages/cli/src/diagnostics.ts — 14 × 365 = 5110",
+      "10. packages/ui/src/hooks.ts — 54 × 90 = 4860"
+    ]
+  }
+}

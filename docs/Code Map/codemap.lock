@@ -1,34 +1,30 @@
 {
-  "commit": "01dfda6febb91aae6810948287bf805579970447",
+  "commit": "c6c4bf4fdbed3d94bd401fa1c7d59162b7bd8eaa",
   "working_tree_dirty": true,
   "uncommitted_changes": [
     " M \"docs/Code Map/codemap.html\"",
     " M \"docs/Code Map/codemap.json\"",
-    " M docs/Epics/epic_47_DEPENDENCY_CHECK_COMPLETENESS.md",
-    " A docs/ScratchPad/depck-006-pdfme-check/README.md",
-    " A docs/ScratchPad/depck-006-pdfme-check/after-report-outdated.md",
-    " A docs/ScratchPad/depck-006-pdfme-check/after-screen.txt",
-    " A docs/ScratchPad/depck-006-pdfme-check/after.json",
-    " A docs/ScratchPad/depck-006-pdfme-check/analyse.mjs",
-    " A docs/ScratchPad/depck-006-pdfme-check/before.json",
-    " A docs/ScratchPad/depck-006-pdfme-check/before.mjs",
-    " A docs/ScratchPad/depck-006-pdfme-check/low-budget-report-outdated.md",
-    " A docs/ScratchPad/depck-006-pdfme-check/low-budget-screen.txt",
-    " A docs/ScratchPad/depck-006-pdfme-check/low-budget.json",
-    " A docs/ScratchPad/depck-006-pdfme-check/lowBudgetRegistries.mjs",
-    " A docs/ScratchPad/depck-006-pdfme-check/report.mjs",
-    " A docs/ScratchPad/depck-006-pdfme-check/screen.mjs",
-    " A scripts/dependency-baseline.mjs",
+    " M \"docs/Code Map/codemap.lock\"",
+    " M \"docs/Data Model/Schema.ddl\"",
+    " M docs/Epics/epic_50_SCORE_AND_SIZE_CONSISTENCY.md",
     " M src/main/help/screenContext.js",
-    " M src/renderer/views/DepsView.vue",
+    " M src/renderer/lib/helpChatModel.js",
+    " M src/shared/files/codeSize.js",
     " M src/shared/help/assumptions.json",
     " M src/shared/help/assumptions.manual.json",
     " M src/shared/help/metrics.json",
-    " M src/shared/help/screens/deps.md",
-    " A tests/unit/scripts/dependencyBaseline.test.js",
-    " A tests/unit/shared/help/dependencyCheckHelp.test.js"
+    " M src/shared/help/screens/hotspots.md",
+    " M tests/unit/main/help/screenContext.test.js",
+    " A docs/ScratchPad/score-008-pdfme-check/README.md",
+    " A docs/ScratchPad/score-008-pdfme-check/after-report.md",
+    " A docs/ScratchPad/score-008-pdfme-check/after.json",
+    " A docs/ScratchPad/score-008-pdfme-check/analyse.mjs",
+    " A docs/ScratchPad/score-008-pdfme-check/before.json",
+    " A docs/ScratchPad/score-008-pdfme-check/figures.mjs",
+    " A tests/unit/shared/files/codeSize.test.js",
+    " A tests/unit/shared/help/scoreConsistencyHelp.test.js"
   ],
-  "generated_at": "2026-11-29T00:00:00Z",
+  "generated_at": "2026-11-29T01:03:41Z",
   "scanned_scope": [
     "src/main",
     "src/preload",
@@ -163,11 +159,11 @@
       "file_count": 1
     },
     "main-queries": {
-      "fingerprint": "40ea287e7d6dcbb6d0299abe9857d5056af308b5a2c09d783426c4e0525db578",
+      "fingerprint": "c79c216f77a131a6694152e8ff66158a7ee6c8861f42a209d71027e2f9c30e01",
       "file_count": 27
     },
     "main-report": {
-      "fingerprint": "87181af252ef7a5fee1a0214d7470005d3f2e608ef3dbc28c8c73c0045b10a33",
+      "fingerprint": "72b8a09521181b00c93f4fe17ad9f1eaf6d85d7dd19656b80db8e416c6da4fd7",
       "file_count": 5
     },
     "main-settings": {
@@ -179,15 +175,15 @@
       "file_count": 20
     },
     "main-app": {
-      "fingerprint": "8eaec9b93b8e923e9ac7105169e159cb7d257b306380d1fec315a9e4732cec3f",
+      "fingerprint": "e969584ce6ec7df5bdb99cad691a65dbfb5d012d7ca1dfa89c7518b2ef43ec6a",
       "file_count": 12
     },
     "preload": {
-      "fingerprint": "88186d31e5cb34d1880d377026ed87b7263bdc396b5e33721f146c5fba44c643",
+      "fingerprint": "f0cfde78ffbb2065343ddd535a822108bd82dac1279a9be4e718b7003841c4a9",
       "file_count": 1
     },
     "renderer": {
-      "fingerprint": "39a6f3d7668444af8bf8411632adbdfaa0562b6043262055f67be41b1e211b21",
+      "fingerprint": "7022e185da11031d0d5076abd79646d9657a24f9b2a22fcb1b5f96f6391771fd",
       "file_count": 197
     },
     "worker-parse": {
@@ -203,16 +199,16 @@
       "file_count": 36
     },
     "worker-pipeline": {
-      "fingerprint": "1d1b07f112868353fc35290c84c839207ecba196c6c4e72292a6b14dd9d6c3ff",
+      "fingerprint": "c90f72e508728163e8359cb86ac0388a2d8d8d97b6460e2046f64b5213195b85",
       "file_count": 23
     },
     "insight-db": {
-      "fingerprint": "3eb6667f64ff4b263cc840f1d9361c0dbb18ad4cfc04d3bd1cdfcf0465c7cab5",
+      "fingerprint": "2363a1fd074c33544b2ca1ad920205c9160fd1e8a70a0a5fe6967e004771c02a",
       "file_count": 2
     },
     "shared-lib": {
-      "fingerprint": "41f8b7b8a0ebe62451d1d9e55644bfe51e9b4f4d1c1cb6c8d3d864b775c359f4",
-      "file_count": 127
+      "fingerprint": "4aae84ce3659c367f99f9f1f46f5d6a306dc00f546aaef6d4a0d78dc53752940",
+      "file_count": 128
     },
     "inference-host": {
       "fingerprint": "acb4543fe290c26770f85b655e8e5c5689171cefed39f326d5b8fb540820bf1d",
@@ -231,8 +227,8 @@
       "file_count": 66
     },
     "tests": {
-      "fingerprint": "ffea8bb3c50aee89fdf0053f5d7ff48025788f4492279626ff219d1b0e8ad54e",
-      "file_count": 1423
+      "fingerprint": "f33f74f2cc99f6d96090a3f0ec2c544e16952c594ba56fc4a9fdd119e91008a8",
+      "file_count": 1433
     },
     "resources-other": {
       "fingerprint": "a309ce3d55b518626340fce2f7ad008d17e4729bfda6218498f0b4d1bf28e34f",

@@ -202,7 +202,8 @@ function reportBuilder(db, sha) {
     heading: 'Summary',
     lines: [
       `Health score: ${o.healthScore}/100${o.tone?.label ? ` (${o.tone.label})` : ''}${o.provisional ? ', provisional weights' : ''}`,
-      `Files ${s.files}, lines of code ${s.loc}, contributors ${s.contributors} (${orNa(s.activeContributors)} active), commits ${s.commits}, age ${orNa(s.ageDays)} days, import cycles ${s.cycles}`,
+      // SCORE-008 (epic 50 FR-247): lines of code are source and test files only.
+      `Files ${s.files}, lines of code ${s.loc}${isNum(s.sourceLoc) && isNum(s.testLoc) ? ` (source ${s.sourceLoc}, test ${s.testLoc})` : ''}, contributors ${s.contributors} (${orNa(s.activeContributors)} active), commits ${s.commits}, age ${orNa(s.ageDays)} days, import cycles ${s.cycles}`,
       // AUTHID-012 (epic 46): contributors are human identities; bots and
       // agents are counted apart, and the machine-authored share is reported,
       // not scored.
@@ -215,10 +216,20 @@ function reportBuilder(db, sha) {
   // unscored row ("not analysed") as the lowest score, and still did when the
   // unscored names were moved to a separate closing line (checked end to end,
   // docs/ScratchPad/help-014-small-model/), so unscored ones are left out.
-  const scored = o.subscores.filter((x) => x.status === 'analysed');
+  // SCORE-008 (epic 50 FR-245): a weight-0 sub-score (churn concentration) is
+  // information only, so it is not listed with the scored ones ("lower is
+  // worse" does not hold for it) but named on its own line.
+  const analysed = o.subscores.filter((x) => x.status === 'analysed');
+  const scored = analysed.filter((x) => !x.informationOnly);
+  const infoOnly = analysed.filter((x) => x.informationOnly);
   const subscores = {
     heading: 'Sub-scores',
-    lines: [scored.length ? 'Each is out of 100; lower is worse.' : 'No sub-score has been scored yet.'],
+    lines: [
+      scored.length ? 'Each is out of 100; lower is worse.' : 'No sub-score has been scored yet.',
+      ...(infoOnly.length
+        ? [`Information only (not part of the health score): ${infoOnly.map((x) => `${x.label} ${fmt(x.score, 0)}/100`).join(', ')}`]
+        : []),
+    ],
     rows: scored.map((x) => `- ${x.label}: ${fmt(x.score, 0)}/100`),
   };
   // XLAP-027: the quality sub-score's scored parts (Anti-patterns in place of
@@ -236,7 +247,8 @@ function reportBuilder(db, sha) {
   const { hotspots, total } = getTopHotspots(db, sha, { limit: CONTEXT_LIMITS.overviewHotspots, treemapLimit: 1 });
   const hotBlock = {
     heading: 'Top hotspots',
-    lines: [`${total} ranked files`],
+    // SCORE-008 (epic 50 FR-248): the stored ranking holds source files with a score above 0.
+    lines: [`${total} ranked source files (score above 0)`],
     rows: hotspots.map(
       (h) =>
         `- ${h.rank}. ${h.path}: score ${fmt(h.score, 2)}, churn ${orNa(h.churnCommits)} commits, complexity ${orNa(h.complexitySum)}, bus factor ${orNa(h.busFactor)}, owner ${orNa(h.topOwnerName)}`,
@@ -252,10 +264,13 @@ function hotspotRow(f, metric) {
 
 function hotspotsBuilder(db, sha, d) {
   const since = isNum(d.filters.since) ? d.filters.since : undefined;
-  const h = getHotspots(db, sha, { metric: d.filters.metric ?? undefined, since });
+  // SCORE-008 (epic 50 FR-248): the screen's "Include test files" toggle.
+  const h = getHotspots(db, sha, { metric: d.filters.metric ?? undefined, since, includeTests: d.filters.includeTests === true });
+  const scope = h.includeTests ? 'source and test files' : 'source files';
   const facts = {
     commitSha: sha,
     metric: h.metric,
+    includeTests: h.includeTests === true,
     rankingSource: h.rankingSource,
     historyAvailable: h.historyAvailable,
     rankedFiles: h.files.length,
@@ -277,7 +292,7 @@ function hotspotsBuilder(db, sha, d) {
   blocks.push({
     heading: `Top ${CONTEXT_LIMITS.hotspots} hotspots by ${h.metric}`,
     lines: [
-      `${h.files.length} files ranked${h.since !== null ? ` over commits since ${day(h.since)}` : ''}${h.historyAvailable ? '' : '; git history unavailable'}`,
+      `${h.files.length} ${scope} ranked${h.since !== null ? ` over commits since ${day(h.since)}` : ''}${h.historyAvailable ? '' : '; git history unavailable'}`,
     ],
     rows: h.files.slice(0, CONTEXT_LIMITS.hotspots).map((f) => `- ${f.rank}. ${hotspotRow(f, h.metric)}`),
   });
