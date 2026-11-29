@@ -28,6 +28,7 @@ import {
   isDuplicationLowerBound,
 } from './duplicationText.js';
 import { antipatternsPartText, partRowsText, smellsUnscoredText } from './qualityParts.js';
+import { antipatternCheckedText } from './antipatternText.js';
 import { INFORMATION_ONLY_LABEL, isInformationOnly } from './scoreTone.js';
 import { scoringMethodChange } from './scoringMethod.js';
 import { dependencyCheckText } from './dependencyCheckText.js';
@@ -329,7 +330,7 @@ function antipatterns(s) {
   const m = s.byMaturity ?? {};
   if (total === 0) {
     const c = s.checked ?? {};
-    return [`Checked ${plural(c.functions ?? 0, 'function')} against ${plural(c.rules ?? 0, 'rule')}. Nothing worth flagging.`];
+    return [antipatternCheckedText({ functions: c.functions, rules: c.rules, findings: 0 })];
   }
   const b = s.bySeverity ?? {};
   const line = [

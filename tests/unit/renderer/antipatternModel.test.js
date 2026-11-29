@@ -110,7 +110,7 @@ describe('antipatternEmptyText and themeLabel', () => {
   it('says what was checked, with thousands separators', () => {
     expect(antipatternEmptyText({ checked: { functions: 4212, rules: 6 } })).toBe('Checked 4,212 functions against 6 rules. Nothing worth flagging.');
     expect(antipatternEmptyText({ checked: { functions: 1, rules: 1 } })).toBe('Checked 1 function against 1 rule. Nothing worth flagging.');
-    expect(antipatternEmptyText(null)).toBe('Checked 0 functions against 0 rules. Nothing worth flagging.');
+    expect(antipatternEmptyText(null)).toBe("No anti-pattern rule applies to this repository's languages yet, so nothing was checked.");
   });
 
   it('labels themes for people', () => {

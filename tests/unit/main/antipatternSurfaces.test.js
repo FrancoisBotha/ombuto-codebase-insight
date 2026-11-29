@@ -31,6 +31,7 @@ import { buildReportModel } from '../../../src/main/report/reportModel.js';
 import { REPORT_SECTION_KEYS, REPORT_SECTION_LABELS, DEFAULT_REPORT_SETTINGS } from '../../../src/shared/report/reportSections.js';
 import { renderReportMarkdown } from '../../../src/shared/report/reportMarkdown.js';
 import { renderReportHtml, renderedSectionKeys } from '../../../src/shared/report/reportHtml.js';
+import { antipatternCheckedText } from '../../../src/shared/report/antipatternText.js';
 import { makeTempDb, seedCommit, seedMetrics, seedReport, COMMIT_A } from './queries/seedInsightDb.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -212,7 +213,9 @@ describe('Ask: the anti-patterns context source', () => {
     t.db.prepare("UPDATE metric_antipattern_finding SET maturity = 'audit'").run();
     const c = antipatternContext(t.db, { commitSha: COMMIT_A });
     expect(c.count).toBe(0);
-    expect(c.text).toMatch(/Nothing worth flagging\./);
+    // QFP-004: the shared checked text; this fixture has no rule for its languages.
+    const { checked } = getAntipatternStats(t.db, COMMIT_A);
+    expect(c.text).toBe(`No anti-pattern findings. ${antipatternCheckedText({ ...checked, findings: 0 })}`);
   });
 
   it('adds the findings, with citable snippets, to an anti-pattern question only', () => {
@@ -283,7 +286,8 @@ describe('Share report: the Anti-patterns section', () => {
     t.db.prepare("UPDATE metric_antipattern_finding SET maturity = 'audit'").run();
     const m = buildReportModel(t.db, COMMIT_A, { sections: ['antipatterns'] });
     expect(m.sections.antipatterns.total).toBe(0);
-    expect(renderReportMarkdown(m)).toContain('Nothing worth flagging.');
+    // QFP-004: the shared checked text, never "Nothing worth flagging" with zero rules.
+    expect(renderReportMarkdown(m)).toContain(antipatternCheckedText({ ...m.sections.antipatterns.checked, findings: 0 }));
   });
 
   it('reads findings through antipatternQueries (and so the dismissal helper), not the table', () => {

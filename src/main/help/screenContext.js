@@ -38,6 +38,7 @@ import { SMELL_SECTION_NOTE, INLINE_TESTS_RULE, INLINE_TESTS_TAG } from '../../s
 import { keyRisksRuleText } from '../../shared/help/assumptionsHelp.js';
 import { qualityPartRows, partRowsText } from '../../shared/report/qualityParts.js';
 import { duplicationIncompleteText, duplicationShareText, isDuplicationLowerBound } from '../../shared/report/duplicationText.js';
+import { antipatternCheckedText } from '../../shared/report/antipatternText.js';
 
 /** NFR-042: the most estimated tokens a screen summary may take. */
 export const SCREEN_CONTEXT_MAX_TOKENS = 2000;
@@ -558,7 +559,7 @@ function antipatternStats(db, sha) {
 function antipatternLine(ap) {
   if (!ap) return [];
   if (ap.total === 0) {
-    return [`Anti-patterns: 0 shown. Checked ${ap.checked.functions} functions against ${ap.checked.rules} rules. Nothing worth flagging.`];
+    return [`Anti-patterns: 0 shown. ${antipatternCheckedText({ functions: ap.checked?.functions, rules: ap.checked?.rules, findings: 0 })}`];
   }
   return [
     `Anti-patterns: ${ap.total} shown (${ap.byMaturity.default} default, scored; ${ap.byMaturity.warning} warning, not scored; ` +

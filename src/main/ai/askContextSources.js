@@ -37,6 +37,7 @@ import { getEgressDestinations } from '../queries/egressQueries.js';
 import { getAntipatternFindings, getAntipatternStats } from '../queries/antipatternQueries.js';
 import { getDuplicationCoverage } from '../queries/duplicationQueries.js';
 import { duplicationIncompleteText, duplicationShareText, isDuplicationLowerBound, duplicationUnavailableText } from '../../shared/report/duplicationText.js';
+import { antipatternCheckedText } from '../../shared/report/antipatternText.js';
 import { estimateTokens, splitLines, applyBudget, SNIPPET_OVERHEAD_TOKENS } from './retrieval.js';
 
 /** At most this share of the snippet budget goes to context sources (text and snippets). */
@@ -270,7 +271,7 @@ export function antipatternContext(db, { commitSha } = {}) {
     const { functions, rules } = stats.checked;
     return {
       ...base,
-      text: `No anti-pattern findings. Checked ${plural(functions, 'function')} against ${plural(rules, 'rule')}. Nothing worth flagging.`,
+      text: `No anti-pattern findings. ${antipatternCheckedText({ functions, rules, findings: 0 })}`,
       sites: [],
     };
   }

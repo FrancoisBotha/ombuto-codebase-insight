@@ -14,7 +14,10 @@
 // - A rule over its noise budget arrives as one summary row
 //   (kind 'noise_budget'); it is drawn in place with what it stands for.
 // - The empty state names what was checked: "Checked N functions against M
-//   rules. Nothing worth flagging."
+//   rules. Nothing worth flagging." (shared/report/antipatternText.js; with no
+//   rule for the repository's languages it says nothing was checked).
+
+import { antipatternCheckedText } from '../../shared/report/antipatternText.js';
 
 const REACH_ORDER = ['call', 'import', 'none'];
 const SEVERITY_ORDER = ['error', 'warning'];
@@ -220,9 +223,10 @@ export function antipatternGroupsView(groups) {
   };
 }
 
-/** "Checked 4,212 functions against 6 rules. Nothing worth flagging." */
+/**
+ * "Checked 4,212 functions against 6 rules. Nothing worth flagging.", or, with
+ * no rule for the repository's languages, that nothing was checked (QFP-004).
+ */
 export function antipatternEmptyText(stats) {
-  const functions = num(stats?.checked?.functions);
-  const rules = num(stats?.checked?.rules);
-  return `Checked ${plural(functions, 'function', 'functions')} against ${plural(rules, 'rule', 'rules')}. Nothing worth flagging.`;
+  return antipatternCheckedText({ functions: num(stats?.checked?.functions), rules: num(stats?.checked?.rules), findings: 0 });
 }
