@@ -11,6 +11,12 @@
 // file:line, masked preview, first-seen commit) in the same table pattern,
 // CRITICAL / WARNING tones from the severity system, each row opening Files at
 // the line. Empty state: nothing found, or the scan is off in Settings.
+// Dismissals (QFP-008, epic 51 FR-255): each active row has Dismiss, which asks
+// for the reason (Not a problem / Intended); dismissed rows leave the default
+// list for the "Dismissed" filter (count beside it), where each has Restore.
+// The tab count and the summary line count active findings. After a dismiss or
+// restore a note says the Secrets score follows when the reporting stage
+// re-runs, with Re-analyse; the Overview re-reads the score when a run ends.
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
@@ -19,13 +25,14 @@ import MetricTip from '../components/ds/MetricTip.vue';
 import OriginNote from '../components/OriginNote.vue';
 import {
   fetchDependencySummary, fetchDependencies, fetchDependencyAdvisories, fetchDependencyUsage,
-  fetchSecretFindings, getSecretScan,
+  fetchSecretFindings, getSecretScan, dismissSecretFinding, restoreSecretFinding,
 } from '../data/insightData.js';
 import {
   DEP_COLUMNS, depHeader, depSubtitle, depPills, depRegistryNotice, depRow, filterDeps, sortDeps, packageKey, versionKey,
 } from '../lib/depsModel.js';
 import {
-  SECRET_COLUMNS, secretRow, secretPills, filterSecrets, sortSecrets, secretEmpty,
+  SECRET_COLUMNS, SECRET_DISMISS_REASONS, SECRET_SCORE_NOTE, secretRow, secretPills, secretDismissedFilter, secretSummary,
+  secretNoMatch, filterSecrets, sortSecrets, secretEmpty,
 } from '../lib/secretsModel.js';
 
 const store = useInsightStore();
@@ -89,8 +96,13 @@ async function load() {
 }
 
 onMounted(load);
-// Re-read when another repository opens or a run finishes.
-watch(() => [repo.repo?.repoId, repo.run?.status], () => load());
+// Re-read when another repository opens or a run finishes. A run that has
+// ended (or another repository) carries the dismissals into the score, so the
+// score note goes.
+watch(() => [repo.repo?.repoId, repo.run?.status], () => {
+  if (repo.run?.status !== 'running') scoreNote.value = false;
+  load();
+});
 
 const state = computed(() => ({
   loading: !loaded.value,
@@ -130,7 +142,7 @@ const analyse = () => (repo.repo ? repo.refresh() : store.go('welcome'));
 const DT = computed(() => (S.depTab === 'secrets' ? 'secrets' : 'packages'));
 const tabs = computed(() => [
   { k: 'packages', l: 'Packages', n: summary.value?.counts?.total ?? list.value.length },
-  { k: 'secrets', l: 'Secrets', n: secrets.value?.total ?? 0 },
+  { k: 'secrets', l: 'Secrets', n: secretPills(secrets.value, 'all')[0].n },
 ].map((t) => ({
   ...t,
   fg: DT.value === t.k ? 'var(--om-mint)' : 'var(--om-text-muted)',
@@ -151,6 +163,50 @@ const sPills = computed(() => secretPills(secrets.value, sFilter.value).map((p) 
   bd: p.active ? 'var(--om-mint)' : 'var(--om-border)',
   pick: () => { sFilter.value = p.k; },
 })));
+const sDismissedPill = computed(() => {
+  const p = secretDismissedFilter(secrets.value, sFilter.value);
+  return {
+    ...p,
+    bg: p.active ? 'var(--om-mint-tint-strong)' : 'transparent',
+    fg: p.active ? 'var(--om-mint)' : 'var(--om-text-muted)',
+    bd: p.active ? 'var(--om-mint)' : 'var(--om-border)',
+    pick: () => { sFilter.value = p.k; },
+  };
+});
+const sSummary = computed(() => secretSummary(secrets.value));
+const sNoMatch = computed(() => secretNoMatch(secrets.value, sFilter.value, sQ.value));
+
+// --- dismiss / restore (QFP-008) --------------------------------------------------
+const asking = ref(null); // row key whose reason choice is open
+const sBusy = reactive({}); // row key → a dismiss / restore in flight
+const scoreNote = ref(false); // a dismissal changed since the score was computed
+
+/** Re-reads secrets:list only (after a dismiss or restore). */
+async function reloadSecrets() {
+  const s = seq;
+  const sec = await fetchSecretFindings();
+  if (s === seq && sec) secrets.value = sec;
+}
+
+async function secretAction(r, call) {
+  if (!r.fingerprint || sBusy[r.key]) return;
+  sBusy[r.key] = true;
+  try {
+    const done = await call();
+    if (!done) return store.toast?.('Could not save the change. Try again.');
+    asking.value = null;
+    scoreNote.value = true;
+    await reloadSecrets();
+  } finally {
+    delete sBusy[r.key];
+  }
+}
+
+const askReason = (r) => { asking.value = asking.value === r.key ? null : r.key; };
+const dismissSecret = (r, reason) => secretAction(r, () => dismissSecretFinding(r.fingerprint, reason));
+const restoreSecret = (r) => secretAction(r, () => restoreSecretFinding(r.fingerprint));
+const reanalyseNow = () => repo.reanalyse();
+
 const sCols = computed(() => SECRET_COLUMNS.map((c) => ({
   ...c,
   arrow: sSort.value.k === c.k ? (sSort.value.dir > 0 ? 'mdi-arrow-up' : 'mdi-arrow-down') : '',
@@ -160,7 +216,7 @@ const sCols = computed(() => SECRET_COLUMNS.map((c) => ({
 const onSQ = (e) => { sQ.value = e.target.value; };
 const openSecret = (r) => store.openFileAt(r.path, r.line, r.line);
 const openSettings = () => store.go('settings');
-const SGRID = '100px minmax(150px,1.2fr) minmax(200px,1.6fr) minmax(180px,1.4fr) minmax(180px,1.4fr)';
+const SGRID = '100px minmax(150px,1.2fr) minmax(200px,1.6fr) minmax(180px,1.4fr) minmax(180px,1.4fr) 200px';
 
 // Metric tooltips (epic 21 HELP-005, FR-148): the glossary id of each header
 // count, tab, filter pill and metric column. Package, Current and Latest name
@@ -231,23 +287,44 @@ const LOCKFILES = 'package-lock.json, yarn.lock, pnpm-lock.yaml, poetry.lock, re
     <div style="display:flex;align-items:center;gap:8px;padding:10px 20px;border-bottom:1px solid var(--om-border);flex-wrap:wrap;flex-shrink:0">
       <div style="position:relative;width:240px"><span class="mdi mdi-magnify" style="position:absolute;left:9px;top:50%;transform:translateY(-50%);color:var(--om-text-muted)"></span><input data-test="sc-search" class="om-input" :value="sQ" @input="onSQ" placeholder="Filter by file or rule" style="padding-left:28px;padding-top:5px;padding-bottom:5px;font-size:.78rem"></div>
       <button v-for="f in sPills" :key="f.k" data-test="sc-pill" :data-filter="f.k" @click="f.pick" :style="{ display: 'flex', alignItems: 'center', gap: '6px', fontFamily: 'inherit', fontSize: '.72rem', fontWeight: 500, padding: '4px 10px', borderRadius: '999px', cursor: 'pointer', background: f.bg, color: f.fg, border: '1px solid ' + f.bd }">{{ f.l }}<span style="font-family:var(--font-mono);font-size:.64rem;opacity:.75">{{ f.n }}</span></button>
+      <button data-test="sc-dismissed-filter" :data-filter="sDismissedPill.k" title="Findings you dismissed: not scored and not raised as risks" @click="sDismissedPill.pick" :style="{ display: 'flex', alignItems: 'center', gap: '6px', fontFamily: 'inherit', fontSize: '.72rem', fontWeight: 500, padding: '4px 10px', borderRadius: '999px', cursor: 'pointer', background: sDismissedPill.bg, color: sDismissedPill.fg, border: '1px dashed ' + sDismissedPill.bd }"><span class="mdi mdi-eye-off-outline"></span>{{ sDismissedPill.l }}<span data-test="sc-dismissed-n" style="font-family:var(--font-mono);font-size:.64rem;opacity:.75">{{ sDismissedPill.n }}</span></button>
       <span v-if="!scanEnabled" data-test="sc-off-note" style="font-size:.68rem;color:var(--om-warning)">Secret scan is off in Settings · showing the last scan</span>
-      <span data-test="sc-shown" style="margin-left:auto;font-size:.68rem;color:var(--om-text-muted)">{{ sRows.length }} shown · click a row to open it in Files</span>
+      <span style="margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;gap:1px">
+        <span data-test="sc-summary" style="font-family:var(--font-mono);font-size:.7rem;color:var(--om-text-strong)">{{ sSummary }}</span>
+        <span data-test="sc-shown" style="font-size:.68rem;color:var(--om-text-muted)">{{ sRows.length }} shown · click a row to open it in Files</span>
+      </span>
+    </div>
+    <div v-if="scoreNote" data-test="sc-score-note" style="flex-shrink:0;display:flex;align-items:center;gap:8px;padding:6px 20px;border-bottom:1px solid var(--om-border);font-size:.7rem;color:var(--om-text-muted)">
+      <span class="mdi mdi-information-outline" style="color:var(--om-teal)"></span>
+      <span style="flex:1;min-width:0">{{ SECRET_SCORE_NOTE }}</span>
+      <button data-test="sc-reanalyse" type="button" :disabled="repo.inFlight || repo.busy" @click="reanalyseNow" style="border:1px solid var(--om-border);background:var(--om-card);color:var(--om-text-strong);font-family:inherit;font-size:.68rem;padding:2px 10px;border-radius:6px;cursor:pointer">Re-analyse</button>
     </div>
     <div style="flex:1;min-height:0;overflow:auto">
       <div data-test="sc-table" style="min-width:900px">
         <div :style="{ position: 'sticky', top: 0, zIndex: 2, display: 'grid', gridTemplateColumns: SGRID, gap: '12px', padding: '8px 20px', background: 'var(--om-surface)', borderBottom: '1px solid var(--om-border)' }">
           <component :is="tipWrap(SECRET_COL_METRIC[c.k]).is" v-for="c in sCols" :key="c.k" v-bind="tipWrap(SECRET_COL_METRIC[c.k]).props"><button data-test="sc-col" :data-col="c.k" @click="c.pick" :style="{ display: 'inline-flex', alignItems: 'center', gap: '3px', justifyContent: 'flex-start', border: 'none', background: 'transparent', padding: 0, cursor: 'pointer', fontFamily: 'inherit', fontSize: '.62rem', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.5px', color: c.fg, textAlign: 'left' }">{{ c.l }}<span :class="'mdi ' + c.arrow"></span></button></component>
+          <span style="justify-self:end;font-size:.62rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Action</span>
         </div>
-        <div v-for="r in sRows" :key="r.key" data-test="sc-row" :data-path="r.path" :data-line="r.line" role="button" tabindex="0" :title="'Open ' + r.loc + ' in Files'" @click="openSecret(r)" @keydown.enter="openSecret(r)" v-hover="'background:var(--om-surface)'" :style="{ display: 'grid', gridTemplateColumns: SGRID, gap: '12px', padding: '8px 20px', borderBottom: '1px solid var(--om-border)', alignItems: 'center', fontSize: '.76rem', cursor: 'pointer' }">
+        <div v-for="r in sRows" :key="r.key" data-test="sc-row" :data-path="r.path" :data-line="r.line" :data-dismissed="r.dismissed ? r.reason : undefined" role="button" tabindex="0" :title="'Open ' + r.loc + ' in Files'" @click="openSecret(r)" @keydown.enter="openSecret(r)" v-hover="'background:var(--om-surface)'" :style="{ display: 'grid', gridTemplateColumns: SGRID, gap: '12px', padding: '8px 20px', borderBottom: '1px solid var(--om-border)', alignItems: 'center', fontSize: '.76rem', cursor: 'pointer' }">
           <span><OmBadge data-test="sc-sev" kind="flag" :tone="r.sev.tone" :icon="r.sev.icon.replace(/^mdi-/, '')">{{ r.sev.label }}</OmBadge></span>
           <span style="color:var(--om-text-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="r.ruleId">{{ r.rule }}</span>
           <span data-test="sc-loc" style="font-family:var(--font-mono);font-size:.72rem;color:var(--om-teal);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left" :title="r.loc"><bdi>{{ r.loc }}</bdi></span>
           <span data-test="sc-preview" style="font-family:var(--font-mono);font-size:.72rem;color:var(--om-text-value);overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="r.preview">{{ r.preview }}</span>
           <div v-if="r.first" data-test="sc-first" style="display:flex;flex-direction:column;min-width:0" :title="r.first.full + (r.first.subject ? ' · ' + r.first.subject : '')"><span style="font-family:var(--font-mono);font-size:.72rem;color:var(--om-text-strong)">{{ r.first.sha }}<span v-if="r.first.date" style="color:var(--om-text-muted)"> · {{ r.first.date }}</span></span><span style="font-size:.62rem;color:var(--om-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ r.first.subject }}</span></div>
           <span v-else data-test="sc-first" title="No blame for this line" style="font-family:var(--font-mono);color:var(--om-text-placeholder)">-</span>
+          <div data-test="sc-action" style="justify-self:end;display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end" @click.stop @keydown.enter.stop>
+            <template v-if="r.dismissed">
+              <span data-test="sc-reason" style="font-size:.64rem;color:var(--om-text-muted)">Dismissed · {{ r.reasonLabel }}</span>
+              <button v-if="r.fingerprint" data-test="sc-restore" type="button" :disabled="!!sBusy[r.key]" title="Show this finding again: it is scored and raised as a risk at the next analysis" @click="restoreSecret(r)" style="border:1px solid var(--om-border);background:transparent;color:var(--om-text-value);font-family:inherit;font-size:.62rem;padding:1px 8px;border-radius:999px;cursor:pointer">Restore</button>
+            </template>
+            <template v-else-if="r.fingerprint && asking === r.key">
+              <button v-for="d in SECRET_DISMISS_REASONS" :key="d.k" data-test="sc-dismiss-reason" :data-reason="d.k" type="button" :disabled="!!sBusy[r.key]" :title="d.tip" @click="dismissSecret(r, d.k)" style="border:1px solid var(--om-border);background:transparent;color:var(--om-text-value);font-family:inherit;font-size:.62rem;padding:1px 8px;border-radius:999px;cursor:pointer">{{ d.l }}</button>
+              <button data-test="sc-dismiss-cancel" type="button" title="Cancel" @click="askReason(r)" style="border:none;background:transparent;color:var(--om-text-muted);font-family:inherit;font-size:.7rem;padding:0 2px;cursor:pointer"><span class="mdi mdi-close"></span></button>
+            </template>
+            <button v-else-if="r.fingerprint" data-test="sc-dismiss" type="button" title="Dismiss this finding: choose a reason" @click="askReason(r)" style="border:1px solid var(--om-border);background:transparent;color:var(--om-text-muted);font-family:inherit;font-size:.62rem;padding:1px 8px;border-radius:999px;cursor:pointer">Dismiss</button>
+          </div>
         </div>
-        <div v-if="!sRows.length" data-test="sc-nomatch" style="padding:40px;text-align:center;font-size:.8rem;color:var(--om-text-muted)">No findings match this filter.</div>
+        <div v-if="!sRows.length" data-test="sc-nomatch" style="padding:40px;text-align:center;font-size:.8rem;color:var(--om-text-muted)">{{ sNoMatch }}</div>
       </div>
     </div>
   </template>

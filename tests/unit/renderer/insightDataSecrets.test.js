@@ -8,6 +8,9 @@ import * as data from '../../../src/renderer/data/insightData.js';
 const CALLS = [
   ['fetchSecretFindings', 'list', [{ limit: 50 }]],
   ['fetchFileSecretLines', 'fileLines', ['config/app.env']],
+  // QFP-008: dismiss / restore over the QFP-007 bridge.
+  ['dismissSecretFinding', 'dismiss', ['f'.repeat(64), 'not_a_problem']],
+  ['restoreSecretFinding', 'restore', ['f'.repeat(64)]],
 ];
 
 describe('insightData.js secret findings seam (epic 9)', () => {

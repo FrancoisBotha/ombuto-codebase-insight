@@ -4,9 +4,29 @@
 // system (CRITICAL for provider keys, WARNING for entropy-only hits), file:line,
 // masked preview, first-seen commit, filter pills, search, sorting and the
 // empty-state copy. Only masked previews ever reach here (NFR-015).
+//
+// Dismissals (QFP-008, epic 51 FR-255, over the QFP-007 payload): each finding
+// carries its fingerprint, `dismissed` and `reason`. The default list (All /
+// Critical / Warning) shows active findings only and its counts are active
+// counts; the "Dismissed" filter shows the dismissed ones, with Restore.
 import { SEV } from './constants.js';
 
-/** Severity pills: key, label, count field in `counts` (null: total). */
+/** The reasons a user can give (user_finding_dismissal.reason), in button order. */
+export const SECRET_DISMISS_REASONS = Object.freeze([
+  Object.freeze({ k: 'not_a_problem', l: 'Not a problem', tip: 'Hide this finding: it is not a secret' }),
+  Object.freeze({ k: 'intended', l: 'Intended', tip: 'Hide this finding: the value is here on purpose' }),
+]);
+
+const REASON_LABEL = Object.freeze(Object.fromEntries(SECRET_DISMISS_REASONS.map((r) => [r.k, r.l])));
+
+/** The filter key of the Dismissed view. */
+export const SECRET_DISMISSED = 'dismissed';
+
+/** Shown after a dismiss or restore: the score is computed by the reporting stage. */
+export const SECRET_SCORE_NOTE =
+  'The Secrets score on the Overview updates when the reporting stage re-runs. Re-analyse to apply it now.';
+
+/** Severity pills: key, label, count field in `counts` (null: active total). */
 export const SECRET_FILTERS = Object.freeze([
   { k: 'all', l: 'All', count: null },
   { k: 'critical', l: 'Critical', count: 'critical' },
@@ -44,24 +64,61 @@ export function secretRow(f) {
     first: fs?.sha
       ? { sha: fs.shortSha || fs.sha.slice(0, 7), full: fs.sha, subject: fs.subject ?? '', date: fmtDay(fs.committedAt), at: Number.isFinite(fs.committedAt) ? fs.committedAt : null }
       : null,
+    fingerprint: typeof f.fingerprint === 'string' && f.fingerprint ? f.fingerprint : null,
+    dismissed: f.dismissed === true,
+    reason: f.dismissed === true ? (f.reason ?? null) : null,
+    reasonLabel: f.dismissed === true ? (REASON_LABEL[f.reason] ?? '') : '',
   };
 }
 
-/** All / Critical / Warning pills with counts from the query. */
+/** Active findings in a secrets:list answer (an older payload without `active`: the total). */
+const activeCount = (res) => (Number.isFinite(res?.active) ? res.active : (res?.total ?? 0) - (res?.dismissed ?? 0));
+
+/** All / Critical / Warning pills with active counts from the query. */
 export function secretPills(res, active) {
   return SECRET_FILTERS.map((p) => ({
     k: p.k,
     l: p.l,
-    n: p.count ? (res?.counts?.[p.count] ?? 0) : (res?.total ?? 0),
+    n: p.count ? (res?.counts?.[p.count] ?? 0) : activeCount(res),
     active: p.k === (active || 'all'),
   }));
 }
 
-/** Severity pill plus a case-insensitive search over path, rule and preview. */
+/** The "Dismissed" filter, with the dismissed count beside it. */
+export function secretDismissedFilter(res, active) {
+  return { k: SECRET_DISMISSED, l: 'Dismissed', n: Number.isFinite(res?.dismissed) ? res.dismissed : 0, active: active === SECRET_DISMISSED };
+}
+
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+/** The tab's summary line over active findings, e.g. "2 active findings · 1 critical, 1 warning"; '' without an answer. */
+export function secretSummary(res) {
+  if (!res) return '';
+  const c = res.counts ?? {};
+  return `${plural(activeCount(res), 'active finding', 'active findings')} · ${c.critical ?? 0} critical, ${c.warning ?? 0} warning`;
+}
+
+/** The line under an empty filtered list. */
+export function secretNoMatch(res, filter, q) {
+  const searching = String(q ?? '').trim() !== '';
+  if (filter === SECRET_DISMISSED) return searching ? 'No dismissed findings match this search.' : 'No dismissed findings.';
+  const dismissed = Number.isFinite(res?.dismissed) ? res.dismissed : 0;
+  if (!searching && activeCount(res) === 0 && dismissed > 0) {
+    return `No active findings. ${dismissed} dismissed: see the Dismissed filter.`;
+  }
+  return 'No findings match this filter.';
+}
+
+/**
+ * Severity pill (or the Dismissed view) plus a case-insensitive search over
+ * path, rule and preview. Every view but Dismissed shows active findings only.
+ */
 export function filterSecrets(rows, filter, q) {
   const needle = String(q ?? '').trim().toLowerCase();
+  const dismissedView = filter === SECRET_DISMISSED;
   return rows.filter((r) => {
-    if (filter && filter !== 'all' && r.tone !== filter) return false;
+    if (!!r.dismissed !== dismissedView) return false;
+    if (!dismissedView && filter && filter !== 'all' && r.tone !== filter) return false;
     if (!needle) return true;
     return [r.loc, r.rule, r.ruleId, r.preview].some((s) => String(s ?? '').toLowerCase().includes(needle));
   });

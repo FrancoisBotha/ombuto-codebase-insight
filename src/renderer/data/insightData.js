@@ -1545,6 +1545,21 @@ export const fetchSecretFindings = (options) =>
 export const fetchFileSecretLines = (filePath) =>
   typeof filePath === 'string' && filePath !== '' ? secretsCall('fileLines', filePath) : Promise.resolve(null);
 
+// Dismiss / restore a secret finding (QFP-008 over the QFP-007 bridge, epic 51
+// FR-255). They write only the per-repo database's user_ layer, never the
+// analysed repository; null when the bridge is absent or the call fails. The
+// Secrets sub-score follows when the reporting stage next runs.
+
+/**
+ * Dismisses a secret finding by fingerprint; the dismissal record, or null when nothing was saved.
+ * @param {string} fingerprint
+ * @param {'not_a_problem'|'intended'} reason
+ */
+export const dismissSecretFinding = (fingerprint, reason) => secretsCall('dismiss', fingerprint, reason);
+
+/** Restores a dismissed secret finding: { fingerprint, restored }, or null. @param {string} fingerprint */
+export const restoreSecretFinding = (fingerprint) => secretsCall('restore', fingerprint);
+
 // --- Security findings: read-only IPC (epic 29) ---------------------------------
 // The Security screen (stat strip, findings table, detail panel) and the Files
 // security gutter. Each call resolves to null when the bridge is absent or the
