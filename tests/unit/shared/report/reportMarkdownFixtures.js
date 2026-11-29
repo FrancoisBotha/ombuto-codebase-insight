@@ -57,6 +57,8 @@ const summary = (repoName) => ({
   generatedAt: AT,
   files: 1234,
   loc: 56789,
+  sourceLoc: 50000,
+  testLoc: 6789,
   languages: [
     { language: 'JavaScript', loc: 45000, share: 0.792 },
     { language: `Lang|${HOSTILE}`, loc: 11789, share: 0.208 },

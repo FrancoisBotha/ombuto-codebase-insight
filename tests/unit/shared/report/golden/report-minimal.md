@@ -11,7 +11,7 @@ Commit aaaaaaa · analysed 2024-08-25
 | Commit | aaaaaaa |
 | Analysed | 2024-08-25 |
 | Files | 1,234 |
-| Lines of code | 56,789 |
+| Lines of code | 56,789 (source 50,000, tests 6,789) |
 | Languages | — |
 | Contributors | 1 (1 active) |
 | Commits | 40 |

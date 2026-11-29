@@ -300,7 +300,8 @@ function summaryBody(s) {
     `<div class="cell"><span class="cell-label">${esc(label)}</span><span class="cell-value">${esc(value)}</span>${sub ? `<span class="cell-sub">${esc(sub)}</span>` : ''}</div>`;
   const cells = [
     cell('Files', int(s.files)),
-    cell('Lines of code', int(s.loc)),
+    // SCORE-005: "N (source S, tests T)"; the total alone when the split is missing.
+    cell('Lines of code', isNum(s.sourceLoc) && isNum(s.testLoc) ? `${int(s.loc)} (source ${int(s.sourceLoc)}, tests ${int(s.testLoc)})` : int(s.loc)),
     cell('Contributors', int(s.contributors), isNum(s.activeContributors) ? `${int(s.activeContributors)} active` : ''),
     cell('Commits', int(s.commits)),
     cell('Tested files', pct(t.share), isNum(t.sourceFiles) ? `${int(t.tested)} of ${plural(t.sourceFiles, 'source file')}` : ''),

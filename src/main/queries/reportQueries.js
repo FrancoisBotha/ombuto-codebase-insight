@@ -20,6 +20,7 @@ import { automationCounts, blamedLinesSql, identityJoin, machineShareOf, repoMac
 import { ownershipRisksStatus } from '../../shared/report/ownershipRisks.js';
 import { orderNewestFirst } from '../../worker/transform/churn.js';
 import { healthTone, isInformationOnly, riskLevel, subscoreTone } from '../../shared/report/scoreTone.js';
+import { codeSizeOf } from '../../shared/files/codeSize.js';
 
 const DAY = 86_400;
 
@@ -70,6 +71,22 @@ function firstCommitAt(db, commitSha) {
   return first;
 }
 
+/** Source / test lines of code of the commit's metric_file rows (SCORE-005), roles as in Load reporting. */
+function codeSplit(db, commitSha) {
+  const files = db
+    .prepare(
+      `SELECT m.path, m.language, m.loc, b.is_generated
+         FROM metric_file m
+         LEFT JOIN raw_tree_entry t ON t.commit_sha = m.commit_sha AND t.path = m.path
+         LEFT JOIN raw_blob b ON b.blob_sha = t.blob_sha
+        WHERE m.commit_sha = ?`,
+    )
+    .all(commitSha)
+    .map((r) => ({ path: r.path, language: r.language, loc: r.loc, isGenerated: r.is_generated === 1 }));
+  const { sourceLoc, testLoc } = codeSizeOf(files);
+  return { sourceLoc, testLoc };
+}
+
 function subscoreList(rows) {
   const byKey = new Map(rows.map((r) => [r.score_key, r]));
   const entry = (key, label, r) =>
@@ -103,7 +120,10 @@ function subscoreList(rows) {
  * health score and its tone is neutral.
  *
  * Summary: languages as [{language, loc, share}] largest first (share of
- * the summed language loc); loc and files over metric_file; contributors
+ * the summed language loc); files is every analysed file; loc (from the
+ * snapshot), sourceLoc and testLoc are lines of code of the files of role
+ * source / test only (SCORE-005, FR-247; a snapshot written before SCORE-005
+ * stored loc over every file, so loc drops once on re-analysis); contributors
  * (human identities) and commits over history reachable from the commit;
  * automation (distinct bot and agent identities among those commits' authors,
  * with `bots` and `agents`); machineShare, the sum of machine_lines over the
@@ -171,6 +191,7 @@ export function getReportOverview(db, commitSha, options = {}) {
     summary: {
       files: snap.file_count,
       loc: snap.loc,
+      ...codeSplit(db, commitSha),
       languages,
       contributors: snap.author_count,
       activeContributors: snap.active_author_count,

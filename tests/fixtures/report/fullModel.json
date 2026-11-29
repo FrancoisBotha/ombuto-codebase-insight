@@ -115,7 +115,9 @@
    "committedAt": 1724560000,
    "generatedAt": 1724560100,
    "files": 5,
-   "loc": 26,
+   "loc": 24,
+   "sourceLoc": 22,
+   "testLoc": 2,
    "languages": [
     {
      "language": "javascript",

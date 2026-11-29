@@ -112,6 +112,11 @@ function riskTable(risks, ranked = true) {
 
 // --- sections -----------------------------------------------------------------------------
 
+/** "N (source S, tests T)" (SCORE-005); the total alone when the split is missing. */
+function linesOfCode(s) {
+  return isNum(s.sourceLoc) && isNum(s.testLoc) ? `${num(s.loc)} (source ${num(s.sourceLoc)}, tests ${num(s.testLoc)})` : num(s.loc);
+}
+
 function summary(s) {
   const langs = Array.isArray(s.languages) && s.languages.length > 0 ? s.languages.map((l) => `${esc(l.language)} ${pct(l.share)}`).join(', ') : DASH;
   const t = s.testedFiles ?? {};
@@ -126,7 +131,7 @@ function summary(s) {
         ['Commit', text(s.shortSha)],
         ['Analysed', date(s.analysedAt)],
         ['Files', num(s.files)],
-        ['Lines of code', num(s.loc)],
+        ['Lines of code', linesOfCode(s)],
         ['Languages', langs],
         ['Contributors', contributors],
         ['Commits', num(s.commits)],

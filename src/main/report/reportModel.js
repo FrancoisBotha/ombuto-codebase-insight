@@ -205,6 +205,8 @@ function summarySection(ctx) {
     generatedAt: overview.generatedAt,
     files: s.files,
     loc: s.loc,
+    sourceLoc: s.sourceLoc ?? null,
+    testLoc: s.testLoc ?? null,
     languages: s.languages,
     contributors: s.contributors,
     activeContributors: s.activeContributors,

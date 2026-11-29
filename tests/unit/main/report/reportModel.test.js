@@ -76,7 +76,9 @@ describe('buildReportModel (SHARE-001)', () => {
         analysedAt: HEAD_AT + 100,
         committedAt: HEAD_AT,
         files: 5,
-        loc: 26,
+        loc: 24, // source and test files only: config/app.env is data (SCORE-005)
+        sourceLoc: 22,
+        testLoc: 2,
         contributors: 2,
         commits: 4,
         cycles: 0,

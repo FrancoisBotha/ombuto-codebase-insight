@@ -24,8 +24,12 @@
 // counts on the next re-run of this stage without re-running Transform.
 //
 // Snapshot fields:
-//   - file_count, loc, languages: over metric_file (languages is JSON
-//     {language: loc}, keys sorted; files without a language are left out);
+//   - file_count: every metric_file row (all analysed files);
+//   - loc, languages: over the files of role source or test only (fileRole,
+//     epic 48; shared/files/codeSize.js, SCORE-005 FR-247), so lockfiles,
+//     manifests, snapshots, docs, config, data and generated files add
+//     nothing; languages is JSON {language: loc}, keys sorted, files without
+//     a language left out. is_generated comes from the file's raw_blob;
 //   - commit_count, author_count: commits reachable from the analysed commit
 //     in raw_commit and their distinct human identities (raw_commit.author_id
 //     joined to metric_author; bots and agents left out, AUTHID-007);
@@ -59,6 +63,7 @@ import {
   historyWindowAuthorCount,
 } from '../report/providers.js';
 import { orderNewestFirst } from '../transform/churn.js';
+import { codeSizeOf } from '../../shared/files/codeSize.js';
 
 const DAY = 86_400;
 
@@ -155,11 +160,14 @@ export function rankRisks(risks, { limit = RISK_LIMIT, categoryCap = RISK_CATEGO
 function loadFiles(db, commitSha) {
   return db
     .prepare(
-      `SELECT path, module_path, language, loc, function_count, complexity_sum, complexity_max,
-              churn_commits, churn_lines, first_commit_at, last_commit_at,
-              author_count, bus_factor, top_owner_id, top_owner_share, is_test,
-              has_test, todo_count
-         FROM metric_file WHERE commit_sha = ? ORDER BY path`,
+      `SELECT m.path, m.module_path, m.language, m.loc, m.function_count, m.complexity_sum, m.complexity_max,
+              m.churn_commits, m.churn_lines, m.first_commit_at, m.last_commit_at,
+              m.author_count, m.bus_factor, m.top_owner_id, m.top_owner_share, m.is_test,
+              m.has_test, m.todo_count, b.is_generated
+         FROM metric_file m
+         LEFT JOIN raw_tree_entry t ON t.commit_sha = m.commit_sha AND t.path = m.path
+         LEFT JOIN raw_blob b ON b.blob_sha = t.blob_sha
+        WHERE m.commit_sha = ? ORDER BY m.path`,
     )
     .all(commitSha)
     .map((r) => ({
@@ -181,6 +189,7 @@ function loadFiles(db, commitSha) {
       isTest: r.is_test === 1,
       hasTest: r.has_test,
       todoCount: r.todo_count,
+      isGenerated: r.is_generated === 1,
     }));
 }
 
@@ -200,15 +209,6 @@ function historyCounts(db, commitSha, snapshotCommittedAt) {
     if (c.committedAt > since) active.add(c.identityId);
   }
   return { commitCount: order.length, authorCount: authors.size, activeAuthorCount: active.size };
-}
-
-function languagesOf(files) {
-  const loc = new Map();
-  for (const f of files) {
-    if (f.language === null || f.language === undefined) continue;
-    loc.set(f.language, (loc.get(f.language) ?? 0) + f.loc);
-  }
-  return Object.fromEntries([...loc.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }
 
 function validateSubscore(provider, result) {
@@ -356,6 +356,7 @@ export function runLoadReporting(ctx, options = {}) {
     : { commitCount: 0, authorCount: 0, activeAuthorCount: 0 };
 
   const coverage = coverageCounts(files);
+  const size = codeSizeOf(files);
   let rows = 0;
   q.insertSnapshot.run({
     commitSha,
@@ -363,9 +364,9 @@ export function runLoadReporting(ctx, options = {}) {
     healthScore: combined.healthScore,
     weightsVersion,
     fileCount: files.length,
-    loc: files.reduce((n, f) => n + f.loc, 0),
+    loc: size.loc,
     ...counts,
-    languages: JSON.stringify(languagesOf(files)),
+    languages: JSON.stringify(size.languages),
     testFileCount: coverage.testFiles,
     sourceFileCount: coverage.sourceFiles,
     untestedFileCount: coverage.untestedFiles,

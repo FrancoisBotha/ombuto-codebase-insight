@@ -183,14 +183,14 @@ describe('load_reporting stage', () => {
       commit_sha: COMMIT_A,
       weights_version: WEIGHTS_VERSION,
       file_count: 3,
-      loc: 19,
+      loc: 15, // source and test files only: README.md is docs (SCORE-005)
       commit_count: 4,
       author_count: 3,
       active_author_count: 2,
     });
     expect(s.health_score).toBeGreaterThanOrEqual(0);
     expect(s.health_score).toBeLessThanOrEqual(100);
-    expect(JSON.parse(s.languages)).toEqual({ javascript: 15, markdown: 4 });
+    expect(JSON.parse(s.languages)).toEqual({ javascript: 15 });
   });
 
   it('leaves out sub-scores whose inputs are missing (no history / blame) and renormalises the rest', () => {

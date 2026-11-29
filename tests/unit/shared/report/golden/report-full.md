@@ -11,7 +11,7 @@ Commit aaaaaaa · branch main · analysed 2024-08-25
 | Commit | aaaaaaa |
 | Analysed | 2024-08-25 |
 | Files | 1,234 |
-| Lines of code | 56,789 |
+| Lines of code | 56,789 (source 50,000, tests 6,789) |
 | Languages | JavaScript 79%, Lang\|\<script\>alert\(1\)\</script\> \| \*bold\* \_em\_ \[link\]\(https://evil.example\) \!\[img\]\(x.png\) \`code\` \\\| \# \~\~s\~\~ \&amp; \$x\$ 21% |
 | Contributors | 2 (1 active) |
 | Commits | 40 |
