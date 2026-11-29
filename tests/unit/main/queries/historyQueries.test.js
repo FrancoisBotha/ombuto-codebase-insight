@@ -139,7 +139,7 @@ describe('historyQueries', () => {
   });
 
   describe('getHotspots', () => {
-    it('returns every file at HEAD with churn, complexity, code age, fix commits and all metric values', async () => {
+    it('returns the source files at HEAD with churn, complexity, code age, fix commits and all metric values', async () => {
       await seedWithHistory(db);
       const r = getHotspots(db, COMMIT_A);
       expect(r.commitSha).toBe(COMMIT_A);
@@ -147,7 +147,8 @@ describe('historyQueries', () => {
       expect(r.historyAvailable).toBe(true);
       expect(r.headCommittedAt).toBe(T);
       expect(r.fixKeywords).toEqual([...FIX_COMMIT_KEYWORDS]);
-      expect(r.files.map((f) => f.path).sort()).toEqual(['README.md', 'lib/util.py', 'src/app.js', 'src/new.js']);
+      // Source files only, and no score-0 file (lib/util.py) for churn × complexity (SCORE-006).
+      expect(r.files.map((f) => f.path).sort()).toEqual(['src/app.js', 'src/new.js']);
 
       const app = r.files.find((f) => f.path === 'src/app.js');
       expect(app).toMatchObject({
@@ -169,18 +170,20 @@ describe('historyQueries', () => {
       const renamed = r.files.find((f) => f.path === 'src/new.js');
       expect(renamed).toMatchObject({ churnCommits: 3, churnLines: 15, fixCommits: 1, codeAgeDays: 10, firstCommitAt: T - 200 * DAY });
       expect(renamed.metrics.churn_x_complexity).toBe(30);
-      expect(r.files.find((f) => f.path === 'lib/util.py')).toMatchObject({ fixCommits: 0, codeAgeDays: 150 });
+      const util = getHotspots(db, COMMIT_A, { metric: 'churn' }).files.find((f) => f.path === 'lib/util.py');
+      expect(util).toMatchObject({ fixCommits: 0, codeAgeDays: 150 });
     });
 
     it('ranks by the requested metric, highest first, ties by path, with a 1-based rank', async () => {
       await seedWithHistory(db);
       const order = (metric) => getHotspots(db, COMMIT_A, { metric }).files.map((f) => f.path);
-      expect(order('churn_x_complexity')).toEqual(['src/new.js', 'src/app.js', 'README.md', 'lib/util.py']);
-      expect(order('churn')).toEqual(['src/app.js', 'src/new.js', 'README.md', 'lib/util.py']);
-      expect(order('complexity')).toEqual(['src/new.js', 'src/app.js', 'README.md', 'lib/util.py']);
-      expect(order('code_age')).toEqual(['README.md', 'lib/util.py', 'src/new.js', 'src/app.js']);
-      expect(order('bug_fixes')).toEqual(['src/app.js', 'src/new.js', 'README.md', 'lib/util.py']);
-      expect(getHotspots(db, COMMIT_A, { metric: 'churn' }).files.map((f) => f.rank)).toEqual([1, 2, 3, 4]);
+      // Source files only (README.md is docs); churn × complexity drops lib/util.py (score 0) (SCORE-006).
+      expect(order('churn_x_complexity')).toEqual(['src/new.js', 'src/app.js']);
+      expect(order('churn')).toEqual(['src/app.js', 'src/new.js', 'lib/util.py']);
+      expect(order('complexity')).toEqual(['src/new.js', 'src/app.js', 'lib/util.py']);
+      expect(order('code_age')).toEqual(['lib/util.py', 'src/new.js', 'src/app.js']);
+      expect(order('bug_fixes')).toEqual(['src/app.js', 'src/new.js', 'lib/util.py']);
+      expect(getHotspots(db, COMMIT_A, { metric: 'churn' }).files.map((f) => f.rank)).toEqual([1, 2, 3]);
       expect(getHotspots(db, COMMIT_A, { metric: 'bogus' }).metric).toBe('churn_x_complexity');
       expect(getHotspots(db, COMMIT_A, { metric: 'churn', limit: 2 }).files.map((f) => f.path)).toEqual(['src/app.js', 'src/new.js']);
     });
@@ -189,7 +192,7 @@ describe('historyQueries', () => {
       await seedWithoutHistory(db, SHALLOW_REASON);
       const r = getHotspots(db, COMMIT_A, { metric: 'churn' });
       expect(r.historyAvailable).toBe(false);
-      expect(r.files).toHaveLength(4);
+      expect(r.files).toHaveLength(3); // source files only (SCORE-006)
       const app = r.files.find((f) => f.path === 'src/app.js');
       expect(app).toMatchObject({ churnCommits: null, churnLines: null, codeAgeDays: null, fixCommits: null, complexitySum: 7 });
       expect(app.metrics).toEqual({ churn_x_complexity: null, churn: null, complexity: 7, code_age: null, ownership: null, bug_fixes: null });
@@ -203,7 +206,7 @@ describe('historyQueries', () => {
       seedCommit(db, { commitSha: COMMIT_B, files: [{ path: 'other.js', content: 'x\n' }] });
       await seedMetrics(db, COMMIT_B);
       expect(getHotspots(db, COMMIT_A).files.map((f) => f.path)).not.toContain('other.js');
-      expect(getHotspots(db, COMMIT_B).files.map((f) => f.path)).toEqual(['other.js']);
+      expect(getHotspots(db, COMMIT_B, { metric: 'complexity' }).files.map((f) => f.path)).toEqual(['other.js']);
     });
   });
 

@@ -1675,11 +1675,12 @@ CREATE TABLE report_subscore (
     PRIMARY KEY (commit_sha, score_key)
 );
 
+-- The stored churn x complexity ranking. Scope: files with fileRole source only (no tests, docs, config, data or generated files), with known churn and bus factor and score > 0 (SCORE-006).
 CREATE TABLE report_hotspot (
     commit_sha      TEXT NOT NULL REFERENCES report_snapshot(commit_sha) ON DELETE CASCADE,
-    rank            INTEGER NOT NULL,
-    path            TEXT NOT NULL,
-    score           REAL NOT NULL,
+    rank            INTEGER NOT NULL,       -- 1-based over the source files in scope; the row count is the "N ranked files"
+    path            TEXT NOT NULL,          -- a fileRole source file
+    score           REAL NOT NULL,          -- churn_commits x complexity_sum; always > 0
     churn_commits   INTEGER NOT NULL,
     complexity_sum  INTEGER NOT NULL,
     bus_factor      INTEGER NOT NULL,       -- metric_file.bus_factor: human identities; 0 = no human owner

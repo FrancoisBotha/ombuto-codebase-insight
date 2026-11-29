@@ -93,7 +93,7 @@ import {
 import { SECRET_RULES, SEVERITY_ENTROPY } from '../../shared/secretRules.js';
 import { loadCatalogues } from '../../shared/security/catalogue.js';
 import { formatSecurityRef } from '../../shared/report/securityRef.js';
-import { churnComplexityScore, compareRankValues, hotspotReason } from '../../shared/history/hotspotMetrics.js';
+import { churnComplexityScore, compareRankValues, hotspotReason, inHotspotScope } from '../../shared/history/hotspotMetrics.js';
 import { computeDuplicationCoverage, duplicationAnalysisOf, isCurrentAnalysis } from '../../shared/duplication/coverage.js';
 import { DUPLICATION_VERSION, groupMatchKind } from '../../shared/duplication/contract.js';
 import { duplicationIncompleteText } from '../../shared/report/duplicationText.js';
@@ -546,13 +546,17 @@ export const SUBSCORE_PROVIDERS = Object.freeze([
  * and a bus factor are ranked (report_hotspot.churn_commits and bus_factor
  * are NOT NULL), so without history there are no hotspots, and a file that
  * was not blamed (binary, generated, empty, blame failed) is left out.
+ * Scope (SCORE-006, epic 50 FR-248): only files of fileRole 'source' with a
+ * score above zero; tests, docs, config, data and files with no complexity
+ * are not hotspots.
  */
 export const HOTSPOT_PROVIDER = Object.freeze({
   id: 'churn_x_complexity',
   rank: ({ files }) =>
     files
-      .filter((f) => f.churnCommits !== null && f.busFactor !== null)
+      .filter((f) => f.churnCommits !== null && f.busFactor !== null && inHotspotScope(f))
       .map((f) => ({ file: f, score: churnComplexityScore(f) }))
+      .filter(({ score }) => score > 0)
       .sort((a, b) => compareRankValues(a.score, b.score, a.file.path, b.file.path))
       .map(({ file: f, score }) => ({
         path: f.path,

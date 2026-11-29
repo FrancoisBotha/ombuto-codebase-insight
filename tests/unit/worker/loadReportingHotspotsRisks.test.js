@@ -94,7 +94,7 @@ describe('load_reporting: report_hotspot and report_risk (OVHS-002)', () => {
       }))).toEqual([
         { rank: 1, path: 'src/app.js', score: 81, churn_commits: 3, complexity_sum: 27, bus_factor: 1, top_owner_id: authorId('Ann') },
         { rank: 2, path: 'src/b.js', score: 2, churn_commits: 1, complexity_sum: 2, bus_factor: 1, top_owner_id: authorId('Ann') },
-        { rank: 3, path: 'README.md', score: 0, churn_commits: 2, complexity_sum: 0, bus_factor: 1, top_owner_id: authorId('Cy') },
+        // README.md (docs, score 0) is not ranked (SCORE-006).
       ]);
     });
 

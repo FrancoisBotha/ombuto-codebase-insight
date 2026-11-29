@@ -45,6 +45,14 @@ const NO_TEST_FILES = [
   { path: 'README.md', lines: 4 },
 ];
 
+// One function each in src/app.js and src/b.js, so both have complexity and a
+// non-zero hotspot score (report_hotspot holds score > 0 only, SCORE-006).
+function seedHotspotFunctions(db) {
+  for (const p of ['src/app.js', 'src/b.js']) {
+    seedSymbol(db, { blobSha: fakeBlobSha(`${COMMIT_A}:${p}`), kind: 'function', name: 'f', fn: { decisionPoints: 1 } });
+  }
+}
+
 describe('load_reporting · quality sub-score, risks and coverage (CQUAL-006)', () => {
   let t;
   let db;
@@ -264,6 +272,7 @@ describe('load_reporting · quality sub-score, risks and coverage (CQUAL-006)', 
 
     it('writes a quality risk for each hotspot without a test (has_test = 0) and none for tested hotspots', () => {
       seed();
+      seedHotspotFunctions(db);
       runAll();
       const hotspots = db.prepare('SELECT path FROM report_hotspot WHERE commit_sha = ? ORDER BY rank').all(COMMIT_A).map((h) => h.path);
       expect(hotspots).toContain('src/app.js');
@@ -333,6 +342,7 @@ describe('load_reporting · quality sub-score, risks and coverage (CQUAL-006)', 
 
   it('re-running only Load gives identical report_* rows', () => {
     seed();
+    seedHotspotFunctions(db);
     runAll();
     insertCluster(1, 40, [['src/app.js', 1], ['src/b.js', 1]]);
     insertDeadCode('src/b.js', 'unreferenced_export');

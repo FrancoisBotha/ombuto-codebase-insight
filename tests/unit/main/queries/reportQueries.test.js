@@ -210,7 +210,7 @@ describe('reportQueries', () => {
       await seedRepo(db);
       const h = getTopHotspots(db, COMMIT_A, { limit: 2 });
       expect(h.commitSha).toBe(COMMIT_A);
-      expect(h.total).toBe(3);
+      expect(h.total).toBe(2); // README.md (score 0) is not ranked (SCORE-006)
       expect(h.hotspots.map((x) => [x.rank, x.path, x.score, x.topOwnerName])).toEqual([
         [1, 'src/app.js', 81, 'Ann'],
         [2, 'src/b.js', 2, 'Ann'],
@@ -228,13 +228,13 @@ describe('reportQueries', () => {
     it(`defaults to ${DEFAULT_TOP_HOTSPOTS} rows`, async () => {
       await seedRepo(db);
       expect(DEFAULT_TOP_HOTSPOTS).toBeGreaterThan(0);
-      expect(getTopHotspots(db, COMMIT_A).hotspots.length).toBe(Math.min(3, DEFAULT_TOP_HOTSPOTS));
+      expect(getTopHotspots(db, COMMIT_A).hotspots.length).toBe(Math.min(2, DEFAULT_TOP_HOTSPOTS));
     });
 
     it('serves the mini treemap from the same report_hotspot rows', async () => {
       await seedRepo(db);
       const h = getTopHotspots(db, COMMIT_A, { limit: 1 });
-      expect(h.treemap.map((x) => x.path)).toEqual(['src/app.js', 'src/b.js', 'README.md']);
+      expect(h.treemap.map((x) => x.path)).toEqual(['src/app.js', 'src/b.js']);
       for (const x of h.treemap) {
         expect(x).toMatchObject({ path: expect.any(String), modulePath: expect.any(String), loc: expect.any(Number), score: expect.any(Number) });
       }
@@ -292,7 +292,7 @@ describe('reportQueries', () => {
   });
 
   describe('getHotspots reads its ranking from report_hotspot', () => {
-    it('ranks churn × complexity in report_hotspot order, with the stored reason, then the unranked files', async () => {
+    it('ranks churn × complexity in report_hotspot order, with the stored reason; score-0 and non-source files are left out (SCORE-006)', async () => {
       await seedRepo(db);
       // Swap the stored ranks of app.js and b.js: the query must follow the table, not recompute.
       db.prepare('UPDATE report_hotspot SET rank = 99 WHERE commit_sha = ? AND rank = 1').run(COMMIT_A);
@@ -303,12 +303,9 @@ describe('reportQueries', () => {
       expect(h.files.map((f) => [f.rank, f.path])).toEqual([
         [1, 'src/b.js'],
         [2, 'src/app.js'],
-        [3, 'README.md'],
-        [4, 'src/c.js'],
       ]);
       expect(h.files[1].reason).toBe('Changed in 3 commits, complexity 27, 1 owner');
       expect(h.files[1].metrics.churn_x_complexity).toBe(81);
-      expect(h.files[3].reason).toBeNull();
     });
 
     it('still switches to metrics not stored in report_hotspot', async () => {
@@ -316,7 +313,8 @@ describe('reportQueries', () => {
       const cx = getHotspots(db, COMMIT_A, { metric: 'complexity' });
       expect(cx.metric).toBe('complexity');
       expect(cx.rankingSource).toBe('computed');
-      expect(cx.files.map((f) => f.path)).toEqual(['src/app.js', 'src/b.js', 'README.md', 'src/c.js']);
+      // Source files only (SCORE-006): README.md is docs; src/c.js (complexity 0) stays for this metric.
+      expect(cx.files.map((f) => f.path)).toEqual(['src/app.js', 'src/b.js', 'src/c.js']);
       const churn = getHotspots(db, COMMIT_A, { metric: 'churn' });
       expect(churn.files[0].path).toBe('src/app.js');
       expect(churn.files[0].metrics.churn).toBe(3);
@@ -334,7 +332,8 @@ describe('reportQueries', () => {
       await seedRepo(db, { report: false });
       const h = getHotspots(db, COMMIT_A);
       expect(h.rankingSource).toBe('computed');
-      expect(h.files.map((f) => f.path)).toEqual(['src/app.js', 'src/b.js', 'README.md', 'src/c.js']);
+      // Score-0 files (README.md, src/c.js) are left out of churn × complexity (SCORE-006).
+      expect(h.files.map((f) => f.path)).toEqual(['src/app.js', 'src/b.js']);
       expect(h.files.every((f) => f.reason === null)).toBe(true);
     });
   });

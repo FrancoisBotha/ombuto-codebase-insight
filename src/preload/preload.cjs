@@ -293,7 +293,7 @@ const IPC = {
  *             ranges: Array<{ startLine: number, endLine: number, lineCount: number, sha: string,
  *                             authoredAt: number, authorName: string }> }} BlameStrip
  * @typedef {{ commitSha: string, metric: HotspotMetric, rankingSource: 'report_hotspot'|'computed',
- *             historyAvailable: boolean, headCommittedAt: number|null,
+ *             historyAvailable: boolean, headCommittedAt: number|null, includeTests: boolean,
  *             fixKeywords: string[], files: HotspotFile[] }} Hotspots
  * @typedef {{ commitSha: string, path: string, modulePath: string, language: string|null, lines: number, loc: number,
  *             functionCount: number, complexitySum: number, complexityMax: number, historyAvailable: boolean,
@@ -412,7 +412,7 @@ const IPC = {
  *   dependencies: (path: string) => Promise<FileDependencies>,
  * }} files
  * @property {{
- *   summary: (options?: { metric?: HotspotMetric, limit?: number }) => Promise<Hotspots|null>,
+ *   summary: (options?: { metric?: HotspotMetric, limit?: number, since?: number, includeTests?: boolean }) => Promise<Hotspots|null>,
  *   fileTimeline: (path: string) => Promise<FileTimeline|null>,
  *   fileOwnership: (path: string, options?: { limit?: number }) => Promise<FileOwnership|null>,
  *   cochange: (path: string, options?: { limit?: number }) => Promise<Cochange>,

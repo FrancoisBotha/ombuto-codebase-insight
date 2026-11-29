@@ -98,14 +98,15 @@ describe('ownershipQueries', () => {
 
     it('exposes an ownership value and the ownership fields per file', async () => {
       await seedAnalysed(db);
-      const r = getHotspots(db, COMMIT_A);
+      // The Ownership metric lists every source file (SCORE-006); README.md is docs.
+      const r = getHotspots(db, COMMIT_A, { metric: 'ownership' });
       const byPath = Object.fromEntries(r.files.map((f) => [f.path, f]));
       expect(byPath['src/app.js'].metrics.ownership).toBeCloseTo(0.8);
       expect(byPath['src/app.js']).toMatchObject({ authorCount: 2, busFactor: 1, topOwnerName: 'Ann' });
       expect(byPath['src/app.js'].topOwnerShare).toBeCloseTo(0.8);
       expect(byPath['src/shared.js'].metrics.ownership).toBeCloseTo(1 / 6);
       expect(byPath['src/shared.js']).toMatchObject({ authorCount: 3, busFactor: 2, topOwnerName: 'Ann' });
-      expect(byPath['README.md'].metrics.ownership).toBe(1);
+      expect(byPath['README.md']).toBeUndefined();
       expect(byPath['lib/failed.js'].metrics.ownership).toBeNull();
       expect(byPath['lib/failed.js']).toMatchObject({ authorCount: null, busFactor: null, topOwnerName: null, topOwnerShare: null });
     });
@@ -114,8 +115,8 @@ describe('ownershipQueries', () => {
       await seedAnalysed(db);
       const r = getHotspots(db, COMMIT_A, { metric: 'ownership' });
       expect(r.metric).toBe('ownership');
-      expect(r.files.map((f) => f.path)).toEqual(['README.md', 'src/app.js', 'src/shared.js', 'lib/failed.js']);
-      expect(r.files.map((f) => f.rank)).toEqual([1, 2, 3, 4]);
+      expect(r.files.map((f) => f.path)).toEqual(['src/app.js', 'src/shared.js', 'lib/failed.js']);
+      expect(r.files.map((f) => f.rank)).toEqual([1, 2, 3]);
     });
 
     it('is null for every file when history is unavailable', async () => {

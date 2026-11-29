@@ -12,7 +12,7 @@ import { getCommitStats, getCommitList, getCommitDetail } from '../../../../src/
 import { getReportOverview, getTopHotspots } from '../../../../src/main/queries/reportQueries.js';
 import { buildReportModel } from '../../../../src/main/report/reportModel.js';
 import { METRICS_TOOLS } from '../../../../src/main/ai/tools/metricsTools.js';
-import { makeTempDb, seedCommit, seedMetrics, seedReport, seedHistory, seedBlame, COMMIT_A } from './seedInsightDb.js';
+import { makeTempDb, seedCommit, seedMetrics, seedReport, seedHistory, seedBlame, seedSymbol, fakeBlobSha, COMMIT_A } from './seedInsightDb.js';
 
 const DAY = 86_400;
 const T = 1_700_000_000;
@@ -69,6 +69,10 @@ async function seedAnalysed(db) {
   });
   seedHistory(db, HISTORY);
   seedBlames(db);
+  // A function each, so both source files have a non-zero hotspot score and are ranked (SCORE-006).
+  for (const p of ['src/app.js', 'src/b.js']) {
+    seedSymbol(db, { blobSha: fakeBlobSha(`${COMMIT_A}:${p}`), kind: 'function', name: 'f', fn: { decisionPoints: 1 } });
+  }
   await seedMetrics(db, COMMIT_A, { runId });
   await seedReport(db, COMMIT_A);
 }
@@ -127,8 +131,8 @@ describe('identity readers (AUTHID-008)', () => {
       expect(byPath['src/app.js'].topOwnerName).toBe(displayName(db, 'Ann'));
       expect(byPath['src/app.js'].machineShare).toBeCloseTo(0.3);
       expect(byPath['src/b.js'].machineShare).toBe(0);
-      expect(byPath['README.md'].machineShare).toBe(1);
-      expect(byPath['README.md'].topOwnerName).toBeNull();
+      // README.md is docs, so not a hotspot (SCORE-006).
+      expect(byPath['README.md']).toBeUndefined();
     });
 
     it('getTopHotspots names the top owner identity and gives a machine share per file', () => {

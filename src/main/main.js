@@ -494,6 +494,7 @@ ipcMain.handle(IPC.HOTSPOTS, (_e, options) =>
       metric: typeof options?.metric === 'string' ? options.metric : undefined,
       limit: optionalLimit(options?.limit),
       since: optionalNumber(options?.since), // the period select (epic 14 FR-092)
+      includeTests: options?.includeTests === true, // "Include test files" (SCORE-006, FR-248)
     }),
   ),
 );

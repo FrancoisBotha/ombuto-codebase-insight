@@ -164,8 +164,9 @@ describe('buildReportModel (SHARE-001)', () => {
     it('has path, churn, complexity and reason, in rank order', async () => {
       const h = (await build()).sections.hotspots;
       expect(h.available).toBe(true);
-      expect(h.total).toBe(3);
-      expect(h.hotspots.map((x) => x.path)).toEqual(['src/app.js', 'src/util.js', 'config/app.env']);
+      // config/app.env is not a source file and scores 0, so it is not ranked (SCORE-006).
+      expect(h.total).toBe(2);
+      expect(h.hotspots.map((x) => x.path)).toEqual(['src/app.js', 'src/util.js']);
       expect(h.hotspots[0]).toMatchObject({ rank: 1, churnCommits: 4, complexitySum: 31, busFactor: 1 });
       expect(h.hotspots[0].reason).toMatch(/4 commits/);
     });

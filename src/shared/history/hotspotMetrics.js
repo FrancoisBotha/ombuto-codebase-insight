@@ -16,6 +16,29 @@
 //      'Revert "y"' and "Fixes #12" match, while "prefix" and "debugger" do
 //      not. It is a heuristic (the UI says so): it is evaluated at query time
 //      and nothing is stored.
+//
+// Hotspot scope (SCORE-006, epic 50 FR-248): hotspots are files of fileRole
+// 'source' (epic 48); `inHotspotScope` with includeTests also admits 'test'
+// files (the Hotspots screen's "Include test files"). The stored ranking
+// (report_hotspot) holds only in-scope source files with a score above zero.
+import { fileRole } from '../files/fileRoles.js';
+
+/** fileRoles a hotspot list holds: source by default, plus test with includeTests. */
+export const HOTSPOT_ROLES = Object.freeze(['source']);
+export const HOTSPOT_ROLES_WITH_TESTS = Object.freeze(['source', 'test']);
+
+/**
+ * True when `file` belongs in a hotspot list: its fileRole is 'source', or
+ * 'test' with `includeTests`. Generated files are never in scope.
+ *
+ * @param {{path: string, language?: string|null, isGenerated?: boolean}} file
+ * @param {{includeTests?: boolean}} [options]
+ * @returns {boolean}
+ */
+export function inHotspotScope(file, { includeTests = false } = {}) {
+  const role = fileRole({ path: file.path, language: file.language ?? undefined, isGenerated: file.isGenerated === true });
+  return (includeTests ? HOTSPOT_ROLES_WITH_TESTS : HOTSPOT_ROLES).includes(role);
+}
 
 /**
  * Keywords that mark a commit subject as a bug fix, matched as whole words,

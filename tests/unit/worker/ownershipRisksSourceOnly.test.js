@@ -7,7 +7,7 @@ import { runPipeline } from '../../../src/worker/stageRunner.js';
 import { transformStage } from '../../../src/worker/stages/transform.js';
 import { loadReportingStage } from '../../../src/worker/stages/loadReporting.js';
 import { RISK_PROVIDERS, ownershipSeverity } from '../../../src/worker/report/providers.js';
-import { makeTempDb, seedCommit, seedHistory, seedBlame, COMMIT_A } from '../main/queries/seedInsightDb.js';
+import { makeTempDb, seedCommit, seedHistory, seedBlame, seedSymbol, fakeBlobSha, COMMIT_A } from '../main/queries/seedInsightDb.js';
 
 const T = 1_700_000_000;
 const H1 = '1'.repeat(40);
@@ -76,6 +76,8 @@ describe('load_reporting · ownership risks for source files only (KRISK-001)', 
       { sha: H1, committedAt: T, author: 'Ann', subject: 'add', files: FILES.map((f) => ({ path: f.path, changeType: 'A', added: f.lines })) },
     ]);
     for (const f of FILES) seedBlame(db, H1, f.path, [{ start: 1, count: f.lines, sha: H1 }]);
+    // A function, so the source file has a non-zero hotspot score and a rank (SCORE-006).
+    seedSymbol(db, { blobSha: fakeBlobSha(`${H1}:${SOURCE}`), kind: 'function', name: 'save', fn: { decisionPoints: 1 } });
     const fakeHistoryStage = { id: 'extract_history', label: 'Extract history', run: () => 0 };
     const startRun = { repoPath: t.repoPath, repoId: 'r'.repeat(32), headSha: H1, branch: 'main', committedAt: T, ownershipRisks: true };
     expect(runPipeline({ db, stages: [fakeHistoryStage, transformStage, loadReportingStage], startRun }).status).toBe('done');

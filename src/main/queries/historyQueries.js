@@ -31,6 +31,7 @@ import {
   HOTSPOT_METRICS,
   churnComplexityScore,
   compareRankValues,
+  inHotspotScope,
   isFixCommitSubject,
   ownershipScore,
 } from '../../shared/history/hotspotMetrics.js';
@@ -260,15 +261,21 @@ function clampLimit(limit) {
 }
 
 /**
- * Hotspots ranking for one commit: every file at HEAD (metric_file) with its
- * size, churn, complexity, code age, fix commits and a value for each metric
- * in HOTSPOT_METRICS, ranked by `metric` (highest first; ties by path; files
- * with no value last).
+ * Hotspots ranking for one commit: the files at HEAD (metric_file) in scope
+ * with their size, churn, complexity, code age, fix commits and a value for
+ * each metric in HOTSPOT_METRICS, ranked by `metric` (highest first; ties by
+ * path; files with no value last).
+ *
+ * Scope (SCORE-006, epic 50 FR-248): files of fileRole 'source' by default;
+ * `includeTests: true` also takes 'test' files (inHotspotScope). Churn x
+ * complexity never lists a file whose score is 0 (an unknown score, without
+ * history, is kept so the screen still lists the files); the other
+ * metrics list every in-scope file. `includeTests` is echoed back.
  *
  * Churn x complexity (the default) is read from report_hotspot, written by
  * the Load reporting stage (Epic 5): its files come first in the stored rank
- * order with the stored score and `reason`; files the stage did not rank (no
- * churn or no bus factor) follow in the computed order. The other metrics
+ * order with the stored score and `reason`; in-scope files the stage did not
+ * rank (test files, or no bus factor) follow in the computed order. The other metrics
  * are not stored in report_hotspot and are computed here. `rankingSource`
  * says which: 'report_hotspot' or 'computed' (another metric, or the load
  * stage has not run for the commit, when churn x complexity falls back to
@@ -291,15 +298,20 @@ function clampLimit(limit) {
  *
  * @param {import('better-sqlite3').Database} db
  * @param {string} commitSha
- * @param {{metric?: string, limit?: number, since?: number}} [options]  unknown metric → churn_x_complexity; no limit = every file
+ * @param {{metric?: string, limit?: number, since?: number, includeTests?: boolean}} [options]
+ *        unknown metric → churn_x_complexity; no limit = every file in scope; includeTests defaults to false
  */
 export function getHotspots(db, commitSha, options = {}) {
   const metric = HOTSPOT_METRICS.includes(options.metric) ? options.metric : DEFAULT_HOTSPOT_METRIC;
   const limit = clampLimit(options.limit);
   const since = Number.isFinite(options.since) ? options.since : null;
+  const includeTests = options.includeTests === true;
   const status = getHistoryStatus(db, commitSha);
   const headAt = headCommittedAt(db, commitSha);
-  const rows = db.prepare(FILE_ROWS).all(commitSha);
+  const rows = db
+    .prepare(FILE_ROWS)
+    .all(commitSha)
+    .filter((r) => inHotspotScope({ path: r.path, language: r.language, isGenerated: r.is_generated === 1 }, { includeTests }));
   // A period (the Hotspots period select) re-counts churn from `since`, so the
   // stored churn × complexity ranking and its reasons no longer apply.
   const reported = since === null && db.prepare('SELECT 1 FROM report_snapshot WHERE commit_sha = ?').get(commitSha) !== undefined;
@@ -368,8 +380,11 @@ export function getHotspots(db, commitSha, options = {}) {
     return file;
   });
 
+  // Churn x complexity never lists a score-0 file (SCORE-006). Without history
+  // every score is unknown (null) and the files stay, ranked by path.
+  const listed = metric === 'churn_x_complexity' ? files.filter((f) => f.metrics.churn_x_complexity !== 0) : files;
   const storedRank = (f) => stored.get(f.path)?.rank ?? null;
-  files.sort((a, b) => {
+  listed.sort((a, b) => {
     if (rankingSource === 'report_hotspot') {
       const ra = storedRank(a);
       const rb = storedRank(b);
@@ -379,7 +394,7 @@ export function getHotspots(db, commitSha, options = {}) {
     }
     return compareRankValues(a.metrics[metric], b.metrics[metric], a.path, b.path);
   });
-  const ranked = (limit === null ? files : files.slice(0, limit)).map((f, i) => ({ rank: i + 1, ...f }));
+  const ranked = (limit === null ? listed : listed.slice(0, limit)).map((f, i) => ({ rank: i + 1, ...f }));
 
   return {
     commitSha,
@@ -388,6 +403,7 @@ export function getHotspots(db, commitSha, options = {}) {
     historyAvailable: status.available,
     headCommittedAt: headAt,
     since,
+    includeTests,
     fixKeywords: [...FIX_COMMIT_KEYWORDS],
     files: ranked,
   };
