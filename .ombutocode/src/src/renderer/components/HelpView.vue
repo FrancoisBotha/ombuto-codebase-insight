@@ -117,13 +117,6 @@
               <p>Configure AI coding agents with models, providers, and tool settings.</p>
             </div>
           </div>
-          <div class="help-feature">
-            <span class="mdi mdi-lightning-bolt-outline"></span>
-            <div>
-              <strong>Automation</strong>
-              <p>Monitor the scheduler, active agent runs, and evaluation queue.</p>
-            </div>
-          </div>
         </div>
         <div class="help-tip">
           <span class="mdi mdi-lightbulb-outline"></span>
@@ -881,7 +874,7 @@
       <section class="help-section">
         <h2><span class="mdi mdi-robot-outline"></span> Coding Agents</h2>
         <p>
-          Ombuto Code can launch AI coding agents (Claude, Codex, Kimi) to automatically
+          Ombuto Code can launch AI coding agents (Claude, Codex, Kimi, Grok) to automatically
           implement backlog tickets. Go to <strong>Settings > Coding Agents</strong> to test
           connectivity and see the full setup guide.
         </p>
@@ -895,10 +888,10 @@
           that YAML file and are edited under <strong>Build > Coding Agents</strong>.
         </p>
         <p>
-          Model selection is currently only wired through for <strong>Claude</strong> — its command
-          template in <code>codingagent-templates.json</code> carries <code>--model</code>. Codex and
-          Kimi run their own CLI default; models listed for them still drive scheduling, but the
-          identifier is not yet passed to the CLI.
+          Model selection is wired through for <strong>Claude, Codex and Grok</strong> — their command
+          templates pass <code>--model</code>. Kimi runs its CLI default. Settings → General has a
+          preferred model for each of those agents; a card that names the agent and no model uses it.
+          A stage model overrides that preference for the stage.
         </p>
       </section>
 

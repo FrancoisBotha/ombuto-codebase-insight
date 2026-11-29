@@ -11,6 +11,7 @@ const { createScheduler, buildRetryContext } = require('./src/main/scheduler');
 const { checkGitVersionSupport } = require('./src/main/gitVersionCheck');
 const { cleanupOnDoneTransition } = require('./src/main/statusTransitionCleanup');
 const { cleanupRunOutput } = require('./src/main/runOutputCleanup');
+const { applyProviderLimitOutcome, resetRetryBudgetAfterManualSuccess } = require('./src/main/runOutcomePolicy');
 const {
   resolveRunPhase,
   recordRunLogEntry,
@@ -294,7 +295,8 @@ function readAgentsConfig() {
 function resolveDefaultModelId(toolId) {
   const config = readAgentsConfig();
   const tool = (config?.tools || []).find(t => t.id === toolId && t.enabled);
-  const model = (tool?.models || []).find(m => m.enabled);
+  const models = (tool?.models || []).filter(m => m.enabled);
+  const model = models.find(m => m.preferred === true) || models[0];
   return model?.model_id || '';
 }
 
@@ -372,6 +374,9 @@ function trimAgentLog() {
 }
 
 const runOutputFilesByRunId = new Map();
+// Run ids started by hand from the UI (agent:start* handlers). A successful
+// manual run resets the ticket's retry budget — see runOutcomePolicy.js.
+const manualRunIds = new Set();
 
 function sanitizePathSegment(value) {
   return String(value || 'unknown')
@@ -785,6 +790,29 @@ ${run.stderr || ''}`);
         });
       }
 
+      // Provider usage/rate limits are not ticket failures: reschedule the
+      // ticket instead of counting a failure and retrying straight away.
+      // Sibling copy in coreCallbacks.js.
+      const providerLimitOutcome = applyProviderLimitOutcome(ticket, run);
+      if (providerLimitOutcome) {
+        appendTicketNote(ticket, providerLimitOutcome.note);
+        logSchedulerEvent('ticket.provider_limit_rescheduled', 'warn', `Ticket ${ticket.id} hit a provider limit; ${providerLimitOutcome.action} (not counted as a failure)`, { ticketId: ticket.id, runId: run.runId, agentName: run.agentName, details: { action: providerLimitOutcome.action, from: previousStatus, to: ticket.status, retryAfter: providerLimitOutcome.limitUntil, reason: providerLimitOutcome.reason } });
+        const existingAgent = ticket.agent && typeof ticket.agent === 'object' ? ticket.agent : {};
+        ticket.agent = {
+          ...existingAgent,
+          name: run.agentName,
+          run_id: run.runId,
+          state: run.state,
+          finished_at: run.finishedAt || null,
+          duration_ms: run.durationMs,
+          exit_code: run.exitCode,
+          stdout_log_file: logPaths?.stdoutRelative || existingAgent.stdout_log_file || null,
+          stderr_log_file: logPaths?.stderrRelative || existingAgent.stderr_log_file || null,
+          error: run.error || null
+        };
+        return;
+      }
+
       // Merging-specific outcome handling — skip normal eval/status flow
       if (previousStatus === 'merging') {
         const existingAgent = ticket.agent && typeof ticket.agent === 'object' ? ticket.agent : {};
@@ -1091,6 +1119,11 @@ ${run.stderr || ''}`);
         }
       }
 
+      if (resetRetryBudgetAfterManualSuccess(ticket, run, { isManualRun: manualRunIds.has(run.runId) })) {
+        logSchedulerEvent('ticket.retry_budget_reset', 'info', `Ticket ${ticket.id} retry budget reset after a successful manual run`, { ticketId: ticket.id, runId: run.runId, agentName: run.agentName });
+        appendTicketNote(ticket, 'Manual run succeeded; failure counts reset.');
+      }
+
       // Reset fail_count only on eval pass (ticket moving to review), not on
       // any completed run — a completed run with verdict FAIL should not reset.
       if (previousStatus === 'eval' && evalOutcome.nextStatus === 'review' && evalOutcome.verdict === 'pass') {
@@ -1269,7 +1302,9 @@ ${run.stderr || ''}`);
       console.log(`[FeatureEval] Evaluation complete: ${featureEvalInfo.fileName} → ${verdict}`);
     }
 
-    // Notify scheduler of run completion for cooldown tracking
+    manualRunIds.delete(run.runId);
+
+    // Notify scheduler of run completion (cost recording, re-dispatch)
     scheduler.onRunFinished(run);
   }
 });
@@ -1328,9 +1363,9 @@ const scheduler = createScheduler({
 });
 
 function persistSchedulerRunningState(isRunning) {
-  const state = scheduler.windowTracker.loadState();
+  const state = scheduler.agentState.loadState();
   state.scheduler_running = !!isRunning;
-  scheduler.windowTracker.saveState(state);
+  scheduler.agentState.saveState(state);
 }
 
 function isDevServerAvailable(devServerUrl, timeoutMs = 800) {
@@ -1663,6 +1698,7 @@ app.whenReady().then(async () => {
     { id: 'claude', name: 'Claude', command: 'claude' },
     { id: 'codex', name: 'Codex', command: 'codex' },
     { id: 'kimi', name: 'Kimi', command: 'kimi' },
+    { id: 'grok', name: 'Grok', command: 'grok' },
   ];
 
   const agentConnectivityCheck = (async () => {
@@ -1852,7 +1888,7 @@ app.whenReady().then(async () => {
   }, refreshSeconds * 1000);
 
   // Restore scheduler state from last session (default: running)
-  const savedState = scheduler.windowTracker.loadState();
+  const savedState = scheduler.agentState.loadState();
   const shouldAutoStart = savedState.scheduler_running !== false;
   if (shouldAutoStart) {
     scheduler.start();
@@ -2429,7 +2465,9 @@ ipcMain.handle('agent:startKimiForTicket', async (_, payload) => {
     };
 
     logSchedulerEvent('agent.manual_start', 'info', `Manual start: kimi on ${ticketId}`, { ticketId, agentName: 'kimi', details: { modelId: enrichedPayload.modelId } });
-    return agentRuntime.startKimi(enrichedPayload, { workingDirectory });
+    const manualRun = agentRuntime.startKimi(enrichedPayload, { workingDirectory });
+    if (manualRun?.runId) manualRunIds.add(manualRun.runId);
+    return manualRun;
   } catch (error) {
     if (error instanceof AgentInvocationError) {
       throw new Error(`${error.code}: ${error.message}`);
@@ -2485,7 +2523,9 @@ ipcMain.handle('agent:startCodexForTicket', async (_, payload) => {
     };
 
     logSchedulerEvent('agent.manual_start', 'info', `Manual start: codex on ${ticketId}`, { ticketId, agentName: 'codex', details: { modelId: enrichedPayload.modelId } });
-    return agentRuntime.startCodex(enrichedPayload, { workingDirectory });
+    const manualRun = agentRuntime.startCodex(enrichedPayload, { workingDirectory });
+    if (manualRun?.runId) manualRunIds.add(manualRun.runId);
+    return manualRun;
   } catch (error) {
     if (error instanceof AgentInvocationError) {
       throw new Error(`${error.code}: ${error.message}`);
@@ -2541,7 +2581,67 @@ ipcMain.handle('agent:startClaudeForTicket', async (_, payload) => {
     };
 
     logSchedulerEvent('agent.manual_start', 'info', `Manual start: claude on ${ticketId}`, { ticketId, agentName: 'claude', details: { modelId: enrichedPayload.modelId } });
-    return agentRuntime.startClaude(enrichedPayload, { workingDirectory });
+    const manualRun = agentRuntime.startClaude(enrichedPayload, { workingDirectory });
+    if (manualRun?.runId) manualRunIds.add(manualRun.runId);
+    return manualRun;
+  } catch (error) {
+    if (error instanceof AgentInvocationError) {
+      throw new Error(`${error.code}: ${error.message}`);
+    }
+    throw error;
+  }
+});
+
+ipcMain.handle('agent:startGrokForTicket', async (_, payload) => {
+  try {
+    const ticketId = typeof payload?.ticketId === 'string' ? payload.ticketId : '';
+    const data = readBacklogData();
+    const ticket = Array.isArray(data.tickets)
+      ? data.tickets.find((entry) => entry.id === ticketId)
+      : null;
+
+    // AD_HOC-032: Check dependencies before starting
+    if (ticket) {
+      const ticketStatusById = new Map(
+        (data.tickets || []).map((t) => [t.id, t.status])
+      );
+      if (!hasResolvedDependencies(ticket, ticketStatusById)) {
+        const unresolvedDeps = (ticket.dependencies || [])
+          .map((dep) => normalizeDependencyId(dep))
+          .filter((depId) => {
+            if (!depId) return false;
+            const status = ticketStatusById.get(depId);
+            return status !== 'review' && status !== 'done';
+          });
+        throw new Error(
+          `Cannot start ticket ${ticketId} because it has unmet dependencies: ${unresolvedDeps.join(', ')}. Dependencies must be in 'review' or 'done' status before starting work.`
+        );
+      }
+    }
+
+    // Create worktree for this ticket (per feature_GIT_WORKTREES.md)
+    const preparedWorktree = createWorktreeSync(ticketId, { projectRoot: PROJECT_ROOT });
+    const workingDirectory = String(preparedWorktree?.worktreePath || '').trim();
+
+    if (!workingDirectory) {
+      throw new Error(`Failed to create worktree for ${ticketId}`);
+    }
+
+    const enrichedPayload = {
+      ticketId,
+      title: payload?.title || ticket?.title || ticketId,
+      epicRef: payload?.epicRef || ticket?.epic_ref || 'docs/Epics',
+      repoRoot: PROJECT_ROOT,
+      modelId: resolveModelId('grok', payload?.modelId || (settingsStore.get('implementation_default_agent', null) === 'grok' ? settingsStore.get('implementation_default_model', null) : null)),
+      acceptanceCriteria: formatAcceptanceCriteria(ticket),
+      retryContext: buildRetryContext(ticket || {}),
+      ticketFilePath: path.join(PROJECT_ROOT, '.ombutocode', 'data', 'tickets', `${ticketId}.json`)
+    };
+
+    logSchedulerEvent('agent.manual_start', 'info', `Manual start: grok on ${ticketId}`, { ticketId, agentName: 'grok', details: { modelId: enrichedPayload.modelId } });
+    const manualRun = agentRuntime.startGrok(enrichedPayload, { workingDirectory });
+    if (manualRun?.runId) manualRunIds.add(manualRun.runId);
+    return manualRun;
   } catch (error) {
     if (error instanceof AgentInvocationError) {
       throw new Error(`${error.code}: ${error.message}`);
@@ -2667,36 +2767,6 @@ ipcMain.handle('agent:cancelRunningTicket', async (_, { ticketId }) => {
   return { success: true };
 });
 
-function parseAutomationPayload(payload) {
-  if (payload === undefined || payload === null) {
-    return { ok: true, value: {} };
-  }
-
-  if (typeof payload !== 'object' || Array.isArray(payload)) {
-    return {
-      ok: false,
-      error: {
-        code: 'INVALID_PAYLOAD',
-        message: 'payload must be an object'
-      },
-      value: {}
-    };
-  }
-
-  return { ok: true, value: payload };
-}
-
-function safeAutomationError(defaultData, validation) {
-  return {
-    ...defaultData,
-    success: false,
-    error: validation?.error || {
-      code: 'AUTOMATION_STATE_ERROR',
-      message: 'Unable to read automation state'
-    }
-  };
-}
-
 // Scheduler IPC handlers
 ipcMain.handle('scheduler:start', async () => {
   scheduler.start();
@@ -2712,138 +2782,6 @@ ipcMain.handle('scheduler:stop', async () => {
 
 ipcMain.handle('scheduler:status', async () => {
   return scheduler.getStatus();
-});
-
-ipcMain.handle('automation:active-runs', async (_, payload) => {
-  const parsed = parseAutomationPayload(payload);
-  const fallback = { runs: [], total: 0 };
-  if (!parsed.ok) {
-    return safeAutomationError(fallback, parsed);
-  }
-
-  const includeQueued = parsed.value.includeQueued;
-  if (includeQueued !== undefined && typeof includeQueued !== 'boolean') {
-    return safeAutomationError(fallback, {
-      error: {
-        code: 'INVALID_PAYLOAD',
-        message: 'includeQueued must be a boolean when provided'
-      }
-    });
-  }
-
-  try {
-    const runs = scheduler.getAutomationActiveRuns({ includeQueued });
-    return {
-      success: true,
-      runs: Array.isArray(runs) ? runs : [],
-      total: Array.isArray(runs) ? runs.length : 0
-    };
-  } catch (error) {
-    return safeAutomationError(fallback);
-  }
-});
-
-ipcMain.handle('automation:eval-queue', async (_, payload) => {
-  const parsed = parseAutomationPayload(payload);
-  const fallback = {
-    totalTickets: 0,
-    activeCount: 0,
-    readyCount: 0,
-    tickets: [],
-    activeTicketIds: []
-  };
-  if (!parsed.ok) {
-    return safeAutomationError(fallback, parsed);
-  }
-
-  const limit = parsed.value.limit;
-  if (limit !== undefined && (!Number.isInteger(limit) || limit <= 0 || limit > 200)) {
-    return safeAutomationError(fallback, {
-      error: {
-        code: 'INVALID_PAYLOAD',
-        message: 'limit must be an integer between 1 and 200 when provided'
-      }
-    });
-  }
-
-  try {
-    const snapshot = scheduler.getAutomationEvalQueue({ limit });
-    return {
-      success: true,
-      ...fallback,
-      ...(snapshot && typeof snapshot === 'object' ? snapshot : {})
-    };
-  } catch (error) {
-    return safeAutomationError(fallback);
-  }
-});
-
-ipcMain.handle('automation:agent-status', async (_, payload) => {
-  const parsed = parseAutomationPayload(payload);
-  const fallback = { agents: [] };
-  if (!parsed.ok) {
-    return safeAutomationError(fallback, parsed);
-  }
-
-  const includeDisabled = parsed.value.includeDisabled;
-  if (includeDisabled !== undefined && typeof includeDisabled !== 'boolean') {
-    return safeAutomationError(fallback, {
-      error: {
-        code: 'INVALID_PAYLOAD',
-        message: 'includeDisabled must be a boolean when provided'
-      }
-    });
-  }
-
-  try {
-    const agents = scheduler.getAutomationAgentStatus({ includeDisabled });
-    return {
-      success: true,
-      agents: Array.isArray(agents) ? agents : []
-    };
-  } catch (error) {
-    return safeAutomationError(fallback);
-  }
-});
-
-ipcMain.handle('automation:unpause-agent', async (_, payload) => {
-  const parsed = parseAutomationPayload(payload);
-  if (!parsed.ok) {
-    return {
-      success: false,
-      error: parsed.error || {
-        code: 'INVALID_PAYLOAD',
-        message: 'Invalid payload'
-      }
-    };
-  }
-
-  const { toolId } = parsed.value;
-  if (!toolId || typeof toolId !== 'string') {
-    return {
-      success: false,
-      error: {
-        code: 'INVALID_TOOL_ID',
-        message: 'toolId is required and must be a string'
-      }
-    };
-  }
-
-  try {
-    scheduler.windowTracker.resumeToolWindowPickup(toolId);
-    console.log(`[Scheduler] Manually unpaused agent: ${toolId}`);
-    return { success: true, toolId };
-  } catch (error) {
-    console.error(`[Scheduler] Failed to unpause agent ${toolId}:`, error?.message || error);
-    return {
-      success: false,
-      toolId,
-      error: {
-        code: 'UNPAUSE_FAILED',
-        message: error?.message || 'Failed to unpause agent'
-      }
-    };
-  }
 });
 
 ipcMain.handle('scheduler:deleteQueueTicket', async (_, payload = {}) => {
@@ -3343,7 +3281,7 @@ ipcMain.handle('agents:write', async (_, data) => {
 });
 
 ipcMain.handle('agents:state', async () => {
-  const persistedState = scheduler.windowTracker.loadState();
+  const persistedState = scheduler.agentState.loadState();
   const schedulerStatus = scheduler.getStatus();
 
   return {

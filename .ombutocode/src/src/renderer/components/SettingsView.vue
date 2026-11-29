@@ -313,7 +313,30 @@
               </tbody>
             </table>
           </div>
-          <p class="setting-hint stage-hint">A stage selection overrides the ticket assignment for scheduled runs. Human tickets stay manual. Unavailable selections hold the stage until you choose an enabled model. Claude and Codex use the selected model; Kimi uses its CLI default. MERGING applies to agent-assisted conflict resolution.</p>
+          <p class="setting-hint stage-hint">A stage selection overrides the ticket assignment for scheduled runs. Human tickets stay manual. Unavailable selections hold the stage until you choose an enabled model. Claude, Codex and Grok pass the selected model to the CLI; Kimi uses its CLI default. MERGING applies to agent-assisted conflict resolution.</p>
+
+          <div class="preferred-models">
+            <h3>Preferred model</h3>
+            <p class="setting-hint">Used when a card names the agent and does not name a model. If that model is busy, another enabled model of the same agent can run. A stage model above still wins for that stage.</p>
+            <div class="stage-table-scroll">
+              <table class="models-table stage-table">
+                <thead><tr><th scope="col">Agent</th><th scope="col">Preferred model</th></tr></thead>
+                <tbody>
+                  <tr v-for="agent in preferredModelAgents" :key="agent.id">
+                    <th scope="row">{{ agent.name }}</th>
+                    <td>
+                      <select class="agent-select" :aria-label="agent.name + ' preferred model'"
+                        :value="preferredModelId(agent.id)" :disabled="loading || agentsLoading || !getAgentModels(agent.id).length"
+                        @change="savePreferredModel(agent.id, $event.target.value)">
+                        <option value="">First enabled model</option>
+                        <option v-for="model in getAgentModels(agent.id)" :key="model.id" :value="model.id">{{ model.name }}</option>
+                      </select>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
 
           <!-- Ad Hoc Ticket Agent Selector -->
           <div class="setting-item">
@@ -587,6 +610,11 @@
                 <td>Per Kimi docs</td>
                 <td>Per Kimi docs</td>
               </tr>
+              <tr>
+                <td><strong>Grok</strong></td>
+                <td>xAI Grok Build CLI (<code>grok</code>) — per xAI docs</td>
+                <td><code>XAI_API_KEY</code> or <code>grok login</code></td>
+              </tr>
             </tbody>
           </table>
 
@@ -596,7 +624,7 @@
             <li>Authenticate — set the API key env var or run the CLI's login command</li>
             <li>Click <strong>Test</strong> above to verify connectivity</li>
             <li>Go to <strong>Build > Coding Agents</strong> to enable agents and configure models</li>
-            <li>Create a backlog ticket with <code>assignee: claude</code> (or codex/kimi)</li>
+            <li>Create a backlog ticket with <code>assignee: claude</code> (or codex/kimi/grok)</li>
             <li>Turn on <strong>Auto</strong> in the sidebar — the scheduler picks up tickets automatically</li>
           </ol>
 
@@ -615,7 +643,7 @@
           <h3>Adding a Custom Agent</h3>
           <p>
             In <strong>Build > Coding Agents</strong>, click <strong>Add Tool</strong> and provide
-            a name, CLI command, max concurrent runs, and cooldown. Then add a template entry in
+            a name, CLI command, and max concurrent runs. Then add a template entry in
             <code>codingagent-templates.json</code> following the existing patterns.
           </p>
         </div>
@@ -640,7 +668,7 @@
           <p class="models-note">
             <span class="mdi mdi-information-outline"></span>
             <span>
-              Model selection is supported for <strong>Claude and Codex</strong>. Kimi currently uses its CLI default model.
+              Model selection is supported for <strong>Claude, Codex and Grok</strong>. Kimi currently uses its CLI default model; Grok's "CLI default" entry does too.
             </span>
           </p>
 
@@ -761,6 +789,7 @@ export default {
       { id: 'claude', name: 'Claude', command: 'claude', versionArg: '--version', status: 'idle', enabled: true, detail: '' },
       { id: 'codex', name: 'Codex', command: 'codex', versionArg: '--version', status: 'idle', enabled: true, detail: '' },
       { id: 'kimi', name: 'Kimi', command: 'kimi', versionArg: '--version', status: 'idle', enabled: true, detail: '' },
+      { id: 'grok', name: 'Grok', command: 'grok', versionArg: '--version', status: 'idle', enabled: true, detail: '' },
     ]);
     const agentTestRunning = ref(false);
     const defaultAgentId = ref('');
@@ -797,6 +826,7 @@ export default {
         'gpt-5.5', 'gpt-5.4', 'gpt-5.4-mini', 'gpt-5.3-codex',
       ],
       kimi: ['k3', 'k3-256k', 'kimi-for-coding', 'kimi-for-coding-highspeed'],
+      grok: ['', 'grok-4.6'],
     };
 
     function orderedModels(tool) {
@@ -860,10 +890,31 @@ export default {
     const modelError = ref('');
     const newModelDrafts = reactive({});
 
-    // Claude and Codex receive the selected model in their CLI arguments.
-    const MODEL_SELECTION_AGENTS = ['claude', 'codex'];
+    // Claude, Codex and Grok receive the selected model in their CLI arguments.
+    const MODEL_SELECTION_AGENTS = ['claude', 'codex', 'grok'];
     function agentSupportsModelSelection(toolId) {
       return MODEL_SELECTION_AGENTS.includes(toolId);
+    }
+
+    const preferredModelAgents = computed(() =>
+      MODEL_SELECTION_AGENTS
+        .map(id => agentToolsStore.tools.find(tool => tool.id === id))
+        .filter(Boolean)
+    );
+
+    function preferredModelId(toolId) {
+      const tool = agentToolsStore.tools.find(tool => tool.id === toolId);
+      const preferred = (tool?.models || []).find(model => model.preferred && model.enabled);
+      return preferred ? preferred.id : '';
+    }
+
+    function savePreferredModel(toolId, modelId) {
+      try {
+        agentToolsStore.setPreferredModel(toolId, modelId || null);
+      } catch (err) {
+        modelError.value = err.message;
+        console.error('[Settings] Preferred model save failed:', err);
+      }
     }
 
     function getModelDraft(toolId) {
@@ -926,19 +977,6 @@ export default {
       const tool = agentToolsStore.tools.find(t => t.id === agentId);
       if (tool) {
         tool.maxConcurrentRuns = Math.max(1, parseInt(value) || 1);
-        await agentToolsStore.saveAgents();
-      }
-    }
-
-    function getAgentCooldown(agentId) {
-      const tool = agentToolsStore.tools.find(t => t.id === agentId);
-      return tool ? tool.cooldownMinutes : 5;
-    }
-
-    async function setAgentCooldown(agentId, value) {
-      const tool = agentToolsStore.tools.find(t => t.id === agentId);
-      if (tool) {
-        tool.cooldownMinutes = Math.max(0, parseInt(value) || 0);
         await agentToolsStore.saveAgents();
       }
     }
@@ -1591,6 +1629,7 @@ export default {
 
     return {
       stages, stageAgent, stageModel, saveStageAgent, saveStageModel,
+      preferredModelAgents, preferredModelId, savePreferredModel,
       currentTheme,
       updateTheme,
       currentTitlebarColor,
@@ -1650,8 +1689,6 @@ export default {
       setAgentModel,
       getAgentConcurrent,
       setAgentConcurrent,
-      getAgentCooldown,
-      setAgentCooldown,
       modelTools,
       modelError,
       agentSupportsModelSelection,
@@ -2627,6 +2664,13 @@ export default {
 .stage-table .agent-select { width: 100%; }
 .stage-table td { padding: 10px; }
 .stage-hint { margin: 12px 0 24px; }
+.preferred-models { margin: 0 0 1.5rem; }
+.preferred-models h3 {
+  margin: 0 0 0.35rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: #2c3e50;
+}
 
 .models-table {
   width: 100%;
@@ -2837,6 +2881,7 @@ export default {
 
 [data-theme="dark"] .settings-header h1,
 [data-theme="dark"] .section-title-group h2,
+[data-theme="dark"] .preferred-models h3,
 [data-theme="dark"] .setting-name {
   color: var(--text-color);
 }

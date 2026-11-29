@@ -1,0 +1,298 @@
+diff --git a/.ombutocode/src/main.js b/.ombutocode/src/main.js
+index a5af7b4..1a1193e 100644
+--- a/.ombutocode/src/main.js
++++ b/.ombutocode/src/main.js
+@@ -1885,6 +1885,15 @@ app.whenReady().then(async () => {
+     } catch (err) {
+       console.error('[Database] Reload from disk failed:', err.message);
+     }
++    // Dispatch is otherwise event-driven only, so a ticket made eligible
++    // outside the app (CLI tools, a cleared scheduled_start, a missed timer)
++    // would wait for an unrelated event. A no-op pass is cheap; dispatch()
++    // ignores the call while stopped or already dispatching.
++    try {
++      if (scheduler.isRunning()) scheduler.dispatch({ reason: 'periodic-refresh' });
++    } catch (err) {
++      console.error('[Scheduler] Periodic dispatch failed:', err.message);
++    }
+   }, refreshSeconds * 1000);
+ 
+   // Restore scheduler state from last session (default: running)
+diff --git a/.ombutocode/src/src/main/scheduler.js b/.ombutocode/src/src/main/scheduler.js
+index d03ab5e..5fc4cab 100644
+--- a/.ombutocode/src/src/main/scheduler.js
++++ b/.ombutocode/src/src/main/scheduler.js
+@@ -18,6 +18,17 @@ const DEFAULT_QUEUE_ESTIMATE_INTERVAL_MS = 30000; // 30 seconds
+ // tool; the scheduler keeps dispatching and the run fails normally.
+ const LIMIT_SIGNAL_PATTERN = /\b(rate[_\s-]?limit(?:ed)?\b|session[_\s-]?limit\b|too many requests|quota exceeded|(?:status|code|error|http)[:\s]*429|429[:\s]*(?:too many|rate|limit)|out of (?:.*\s)?messages|hit (?:.*\s)?limit|usage (?:limit|cap)|message limit|messages remaining:\s*0|credit balance is too low|insufficient credits?|billing (?:hard )?limit)\b/i;
+ const EXPIRY_KEY_PATTERN = /\b(reset(?:_at|at|time)?|retry(?:_after|after)?|expires?(?:_at|at)?|resume(?:_at|at)?)\b/i;
++// A provider limit lasts at most a week (weekly caps). A parsed reset time
++// further out is not a reset time — it is some other timestamp in the output
++// (e.g. Claude's "credential_expires_at") — and would stall every ticket it is
++// applied to, so it is ignored.
++const MAX_LIMIT_HORIZON_MS = 8 * 24 * 3600000;
++// Only the end of an agent's stdout carries the limit error; the rest is the
++// agent's own transcript (code it read, dates it printed), which is not a
++// source of reset times.
++const STDOUT_TAIL_CHARS = 16000;
++// "key": value pairs whose timestamp is never a limit reset time.
++const NON_LIMIT_TIMESTAMP_PATTERN = /"?[A-Za-z0-9_]*(?:credential|token|session|cookie|auth|timestamp|created|updated|started|finished)[A-Za-z0-9_]*"?\s*[:=]\s*"?[^\s,"'}\]]*"?/gi;
+ 
+ const RETRY_CONTEXT_MAX_LENGTH = 2000;
+ const STDERR_EXCERPT_MAX_LENGTH = 500;
+@@ -178,7 +189,9 @@ function collectRunErrorSegments(run = {}) {
+ 
+   pushText(run.error);
+   pushText(run.stderr);
+-  pushText(run.stdout);
++  pushText(typeof run.stdout === 'string' && run.stdout.length > STDOUT_TAIL_CHARS
++    ? run.stdout.slice(-STDOUT_TAIL_CHARS)
++    : run.stdout);
+ 
+   const structuredKeys = [
+     'errorDetails',
+@@ -208,10 +221,31 @@ function collectRunErrorSegments(run = {}) {
+   return segments;
+ }
+ 
++/**
++ * Work out when a provider limit resets from a failed run's output.
++ *
++ * A structured reset time (Claude stream-json `rate_limit_info.resetsAt`)
++ * wins outright. Otherwise the EARLIEST plausible future time found in the
++ * text is used: retrying a little early costs one quick failed run, retrying
++ * late stalls the ticket (and everything that depends on it) for that long.
++ * Candidates beyond MAX_LIMIT_HORIZON_MS are ignored.
++ */
+ function inferLimitExpiryFromSegments(segments = []) {
+   const nowMs = Date.now();
++  const horizonMs = nowMs + MAX_LIMIT_HORIZON_MS;
+   let bestDate = null;
+ 
++  const isPlausible = (date) => !!date
++    && Number.isFinite(date.getTime())
++    && date.getTime() > nowMs
++    && date.getTime() <= horizonMs;
++
++  // Keep the earliest plausible candidate.
++  const consider = (date) => {
++    if (!isPlausible(date)) return;
++    if (!bestDate || date.getTime() < bestDate.getTime()) bestDate = date;
++  };
++
+   const weekdayIndexByToken = {
+     sun: 0,
+     sunday: 0,
+@@ -385,22 +419,23 @@ function inferLimitExpiryFromSegments(segments = []) {
+   }
+ 
+   for (const segment of segments) {
+-    const text = String(segment || '');
++    // Drop timestamps that belong to something other than the limit: login
++    // credentials, tokens, sessions, and the per-event timestamps of a
++    // stream-json transcript. "credential_expires_at" once paused tickets for
++    // three weeks.
++    const text = String(segment || '').replace(NON_LIMIT_TIMESTAMP_PATTERN, '');
+     if (!text) continue;
+ 
+     // Parse key/value style entries such as reset_at, retry_after, expires_at.
+-    const keyValueRegex = /((?:reset(?:_at|at|time)?|retry(?:_after|after)?|expires?(?:_at|at)?|resume(?:_at|at)?))\s*[:=]\s*("?)([^\s,"'}\]]+)\2/gi;
++    // The key must start a word so "credential_expires_at" is not "expires_at".
++    const keyValueRegex = /(?<![A-Za-z0-9_])((?:reset(?:_at|at|time)?|retry(?:_after|after)?|expires?(?:_at|at)?|resume(?:_at|at)?))\s*[:=]\s*("?)([^\s,"'}\]]+)\2/gi;
+     let keyValueMatch;
+     while ((keyValueMatch = keyValueRegex.exec(text)) !== null) {
+       const key = keyValueMatch[1] || '';
+       const rawValue = keyValueMatch[3] || '';
+       const parsedNumeric = parseNumericExpiry(key, rawValue, nowMs);
+       const parsedDate = parsedNumeric || toValidDate(rawValue);
+-      if (parsedDate && parsedDate.getTime() > nowMs) {
+-        if (!bestDate || parsedDate.getTime() > bestDate.getTime()) {
+-          bestDate = parsedDate;
+-        }
+-      }
++      consider(parsedDate);
+     }
+ 
+     // Parse free-form ISO date/time values in output text.
+@@ -408,11 +443,7 @@ function inferLimitExpiryFromSegments(segments = []) {
+     let isoMatch;
+     while ((isoMatch = isoRegex.exec(text)) !== null) {
+       const parsedDate = toValidDate(isoMatch[1]);
+-      if (parsedDate && parsedDate.getTime() > nowMs) {
+-        if (!bestDate || parsedDate.getTime() > bestDate.getTime()) {
+-          bestDate = parsedDate;
+-        }
+-      }
++      consider(parsedDate);
+     }
+ 
+     // Parse "retry in/after <n> <unit>" formats.
+@@ -430,10 +461,7 @@ function inferLimitExpiryFromSegments(segments = []) {
+         multiplierMs = 3600000;
+       }
+ 
+-      const parsedDate = new Date(nowMs + (amount * multiplierMs));
+-      if (!bestDate || parsedDate.getTime() > bestDate.getTime()) {
+-        bestDate = parsedDate;
+-      }
++      consider(new Date(nowMs + (amount * multiplierMs)));
+     }
+ 
+     // Parse human-readable reset messages, e.g. "resets on 10:11 PM", "resets 10pm (Australia/Sydney)".
+@@ -441,17 +469,38 @@ function inferLimitExpiryFromSegments(segments = []) {
+     let humanResetMatch;
+     while ((humanResetMatch = humanResetRegex.exec(text)) !== null) {
+       const parsedDate = buildResetDateTime(humanResetMatch);
+-      if (parsedDate && parsedDate.getTime() > nowMs) {
+-        if (!bestDate || parsedDate.getTime() > bestDate.getTime()) {
+-          bestDate = parsedDate;
+-        }
+-      }
++      consider(parsedDate);
+     }
+   }
+ 
+   return bestDate;
+ }
+ 
++/**
++ * Reset time from Claude Code stream-json output: the `resetsAt` (epoch
++ * seconds) of each `rate_limit_info` whose status is "rejected". When several
++ * windows are rejected (e.g. five-hour and weekly) the latest one binds.
++ * Earlier "allowed_warning" events are ignored. Returns a Date or null.
++ */
++function findRejectedResetFromStreamJson(text) {
++  if (typeof text !== 'string' || !text.includes('rate_limit_info')) return null;
++  const nowMs = Date.now();
++  let latest = null;
++  const visit = (node, depth) => {
++    if (!node || typeof node !== 'object' || depth > 12) return;
++    if (node.status === 'rejected' && Number.isFinite(node.resetsAt)) {
++      const ms = node.resetsAt < 1e12 ? node.resetsAt * 1000 : node.resetsAt;
++      if (ms > nowMs && ms <= nowMs + MAX_LIMIT_HORIZON_MS && (!latest || ms > latest)) latest = ms;
++    }
++    for (const value of Object.values(node)) visit(value, depth + 1);
++  };
++  for (const line of text.split('\n')) {
++    if (!line.includes('rate_limit_info')) continue;
++    try { visit(JSON.parse(line), 0); } catch (_) { /* not a JSON line */ }
++  }
++  return latest ? new Date(latest) : null;
++}
++
+ /**
+  * Detect a provider-side limit (rate limit, exhausted credit) in a failed run's
+  * output. Returns { reason, limitUntil } for logging, or null. Never pauses.
+@@ -463,7 +512,9 @@ function detectProviderLimitFromRun(run = {}) {
+   const combinedText = segments.join('\n');
+   if (!LIMIT_SIGNAL_PATTERN.test(combinedText)) return null;
+ 
+-  const limitUntil = inferLimitExpiryFromSegments(segments);
++  const limitUntil = findRejectedResetFromStreamJson(run.stdout)
++    || findRejectedResetFromStreamJson(run.stderr)
++    || inferLimitExpiryFromSegments(segments);
+   if (limitUntil) {
+     return {
+       reason: `Provider rate limit until ${limitUntil.toISOString()}`,
+diff --git a/.ombutocode/src/test/run-outcome-policy.test.js b/.ombutocode/src/test/run-outcome-policy.test.js
+index c2200a0..676a1a9 100644
+--- a/.ombutocode/src/test/run-outcome-policy.test.js
++++ b/.ombutocode/src/test/run-outcome-policy.test.js
+@@ -5,7 +5,8 @@ const { applyProviderLimitOutcome, resetRetryBudgetAfterManualSuccess } = requir
+ const { createRuntimeCallbacks } = require('../src/main/coreCallbacks');
+ const { getScheduledStartDelayMs } = require('../src/main/scheduler');
+ 
+-const RESET_AT = '2099-01-01T05:00:00.000Z';
++// Within the scheduler's eight-day limit horizon.
++const RESET_AT = new Date(Math.floor(Date.now() / 1000) * 1000 + 5 * 3600000).toISOString();
+ const usageLimitRun = (overrides = {}) => ({
+   runId: 'run-1',
+   ticketId: 'T-1',
+@@ -88,7 +89,7 @@ test('scheduler runs, failed manual runs and test/eval runs do not reset the cou
+ // --- scheduled_start gate ---
+ 
+ test('scheduled_start holds a ticket in any column, not only todo', () => {
+-  const nowMs = Date.parse('2098-12-31T00:00:00Z');
++  const nowMs = Date.now();
+   for (const status of ['todo', 'test', 'eval', 'merging']) {
+     assert.ok(getScheduledStartDelayMs({ status, scheduled_start: RESET_AT }, nowMs) > 0, status);
+   }
+diff --git a/.ombutocode/src/test/scheduler-assignment.test.js b/.ombutocode/src/test/scheduler-assignment.test.js
+index e31cd1a..3d51319 100644
+--- a/.ombutocode/src/test/scheduler-assignment.test.js
++++ b/.ombutocode/src/test/scheduler-assignment.test.js
+@@ -1250,22 +1250,26 @@ test('scheduler ignores and strips pause/rolling-window fields left on disk by a
+ });
+ 
+ test('detectProviderLimitFromRun reads limit expiry from stderr/stdout/error structures', () => {
++  // Reset times must be within the eight-day horizon to count.
++  const inHours = (h) => new Date(Math.floor(Date.now() / 1000) * 1000 + h * 3600000).toISOString();
++  const resetA = inHours(2);
++  const resetB = inHours(3);
+   const limitA = detectProviderLimitFromRun({
+-    error: 'HTTP 429 Too many requests. reset_at=2099-01-01T00:00:00Z'
++    error: `HTTP 429 Too many requests. reset_at=${resetA}`
+   });
+   assert.ok(limitA);
+-  assert.equal(limitA.limitUntil, '2099-01-01T00:00:00.000Z');
++  assert.equal(limitA.limitUntil, resetA);
+ 
+   const limitB = detectProviderLimitFromRun({
+     stderr: JSON.stringify({
+       error: {
+         type: 'session_limit',
+-        expires_at: '2099-01-01T01:00:00Z'
++        expires_at: resetB
+       }
+     })
+   });
+   assert.ok(limitB);
+-  assert.equal(limitB.limitUntil, '2099-01-01T01:00:00.000Z');
++  assert.equal(limitB.limitUntil, resetB);
+ 
+   const limitC = detectProviderLimitFromRun({
+     stdout: 'rate limit reached, retry after 120 seconds'
+@@ -1419,3 +1423,43 @@ test('exhausted API credit is detected as a provider limit', () => {
+   assert.equal(detectProviderLimitFromRun({ stdout: 'credit where credit is due; all tests pass', stderr: '' }), null);
+ });
+ 
++
++test('detectProviderLimitFromRun ignores credential expiry and prefers the rejected stream-json reset', () => {
++  // Regression: Claude's final stream-json result line carries
++  // "credential_expires_at" (weeks away). It was taken as the reset time and
++  // held tickets for three weeks.
++  const nowS = Math.floor(Date.now() / 1000);
++  const reset = nowS + 3 * 3600;
++  const credentialExpiry = new Date((nowS + 19 * 86400) * 1000).toISOString();
++  const stdout = [
++    JSON.stringify({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed_warning', resetsAt: reset, rateLimitType: 'five_hour' } }),
++    JSON.stringify({ type: 'assistant', error: 'rate_limit', api_error_params: { rate_limit_info: { status: 'rejected', resetsAt: reset, rateLimitType: 'five_hour' } }, message: { content: [{ type: 'text', text: "You've hit your 5-hour limit · resets 4:30am (Australia/Sydney)" }] } }),
++    JSON.stringify({ type: 'result', result: "You've hit your 5-hour limit · resets 4:30am (Australia/Sydney)", api_error: 'usage_limit_reached', credential_expires_at: credentialExpiry })
++  ].join('\n');
++  const limit = detectProviderLimitFromRun({ error: 'Claude process exited with code 1', stdout });
++  assert.ok(limit);
++  assert.equal(limit.limitUntil, new Date(reset * 1000).toISOString());
++});
++
++test('detectProviderLimitFromRun ignores credential expiry in plain text and far-future times', () => {
++  const nowS = Math.floor(Date.now() / 1000);
++  const farFuture = new Date((nowS + 19 * 86400) * 1000).toISOString();
++  const onlyCredential = detectProviderLimitFromRun({
++    stdout: `You've hit your usage limit {"credential_expires_at":"${farFuture}"}`
++  });
++  assert.ok(onlyCredential);
++  assert.equal(onlyCredential.limitUntil, null);
++
++  const tooFar = detectProviderLimitFromRun({ error: `HTTP 429 rate limit reset_at=${farFuture}` });
++  assert.ok(tooFar);
++  assert.equal(tooFar.limitUntil, null, 'a reset beyond eight days is not trusted');
++});
++
++test('detectProviderLimitFromRun takes the earliest plausible reset among several', () => {
++  const nowS = Math.floor(Date.now() / 1000);
++  const soon = new Date((nowS + 3600) * 1000).toISOString();
++  const later = new Date((nowS + 5 * 3600) * 1000).toISOString();
++  const limit = detectProviderLimitFromRun({ error: `429 rate limit reset_at=${later}; retry_after=${soon}` });
++  assert.ok(limit);
++  assert.equal(limit.limitUntil, soon);
++});

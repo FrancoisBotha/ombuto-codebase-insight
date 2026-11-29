@@ -1,0 +1,78 @@
+{
+  "id": "DBTAB-002",
+  "title": "Add repoForget.js (Delete data and Forget repository) with path safety, per-repo store remove and RECENTS_REMOVE delegation",
+  "status": "test",
+  "assignee": "claude",
+  "epic_ref": "docs/Epics/epic_37_DATABASES_SETTINGS_TAB.md",
+  "references": {
+    "prd": "docs/Product Requirements Document/PRD.md",
+    "architecture": "docs/Architecture/Architecture.md",
+    "epic_ref": "docs/Epics/epic_37_DATABASES_SETTINGS_TAB.md"
+  },
+  "description": "One main-side implementation for every repo-data delete (FR-205, NFR-071).",
+  "acceptance_criteria": [
+    "[ ] New src/main/repo/repoForget.js exports deleteRepoData(repoId) and forgetRepo(repoId)",
+    "[ ] Deletion only targets path.join(userData, 'repos', id) for a validated 32-hex id; the resolved (realpath) target must sit inside <userData>/repos; anything else is refused",
+    "[ ] Tests cover rejected ids (wrong length, non-hex, '..', path separators), path traversal and a symlinked/junctioned repo folder pointing outside repos/; none of them delete anything outside <userData>/repos",
+    "[ ] Both refuse while the worker reports the repo running, and close the session DB and the opener's current repo first (the existing RECENTS_REMOVE handle-closing logic is moved here, not duplicated)",
+    "[ ] Deletion retries briefly on EBUSY/EPERM, then returns a clear error",
+    "[ ] deleteRepoData removes only the data folder; the recents entry and all per-repo settings remain",
+    "[ ] forgetRepo removes the data folder, the recents entry and every per-repo setting: exclusions, ownership risks, entry points, analysis stages, repo preferences (incl. title bar colour), egress allowlist, security suppressions, report settings and any other per-repo store; each store has remove(repoId)",
+    "[ ] A test asserts that after forgetRepo every per-repo store returns its default for that id, and after deleteRepoData every store is unchanged",
+    "[ ] forgetRepo works for an orphan id that is not in recents",
+    "[ ] IPC databases:delete-data and databases:forget added (ipcChannels.js, preload, main.js); RECENTS_REMOVE delegates to forgetRepo and keeps its { ok, message, recents } response shape",
+    "[ ] The analysed repository's own folder is never touched",
+    "[ ] npx vitest run passes"
+  ],
+  "dependencies": [],
+  "last_updated": "2026-11-23T06:52:48.046Z",
+  "notes": "BUILD_GATES: format=NONE lint=NONE type=NONE tests=PASS\nTEST_COMMAND: npx vitest run tests/unit/main/repoForget.test.js tests/unit/preload/preloadBridge.databases.test.js tests/unit/main/repoPreferencesStore.test.js tests/unit/main/egressAllowlist.test.js tests/unit/main/securitySuppressionsSetting.test.js tests/unit/ipcChannels.test.js",
+  "fail_count": 0,
+  "eval_fail_count": 0,
+  "files_touched": [],
+  "agent": {
+    "name": "claude",
+    "run_id": "853c8e0a-f679-451e-8a62-6ce42379060d",
+    "state": "running",
+    "started_at": "2026-11-23T06:52:48.035Z",
+    "finished_at": null,
+    "duration_ms": null,
+    "pid": 38952,
+    "signal": null,
+    "command": "claude",
+    "args": [
+      "--print",
+      "--model",
+      "claude-sonnet-5",
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--allowedTools",
+      "Bash Edit Write Read Glob Grep LS WebFetch Agent",
+      "--add-dir",
+      "C:\\dev\\build\\ombuto-codebase-insight-worktrees\\DBTAB-002-eval"
+    ],
+    "exit_code": null,
+    "stdout_tail": null,
+    "stderr_tail": null,
+    "stdout_log_file": ".ombutocode\\run-output\\DBTAB-002__853c8e0a-f679-451e-8a62-6ce42379060d.stdout.log",
+    "stderr_log_file": ".ombutocode\\run-output\\DBTAB-002__853c8e0a-f679-451e-8a62-6ce42379060d.stderr.log",
+    "stdout_truncated": false,
+    "stderr_truncated": false,
+    "error": null
+  },
+  "eval_summary": null,
+  "scheduled_start": null,
+  "build_gates": "format=NONE lint=NONE type=NONE tests=PASS",
+  "test_command": "npx vitest run tests/unit/main/repoForget.test.js tests/unit/preload/preloadBridge.databases.test.js tests/unit/main/repoPreferencesStore.test.js tests/unit/main/egressAllowlist.test.js tests/unit/main/securitySuppressionsSetting.test.js tests/unit/ipcChannels.test.js",
+  "run_log_index": [
+    {
+      "runId": "3e9db04a-0b95-4906-a891-521462b8c154",
+      "phase": "impl",
+      "agentName": "claude",
+      "finishedAt": "2026-11-23T06:51:48.595Z",
+      "stdout_log_file": ".ombutocode\\run-output\\DBTAB-002__3e9db04a-0b95-4906-a891-521462b8c154.stdout.log",
+      "stderr_log_file": ".ombutocode\\run-output\\DBTAB-002__3e9db04a-0b95-4906-a891-521462b8c154.stderr.log"
+    }
+  ]
+}

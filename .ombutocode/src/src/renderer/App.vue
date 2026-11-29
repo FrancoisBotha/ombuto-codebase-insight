@@ -26,7 +26,6 @@
       <EpicsTable v-else-if="activeView === 'epics'" />
       <PrdView v-else-if="activeView === 'prd'" />
       <AgentsToolsView v-else-if="activeView === 'agents'" />
-      <AutomationView v-else-if="activeView === 'automation'" />
       <LogsTable v-else-if="activeView === 'logs'" />
       <SettingsView v-else-if="activeView === 'settings'" />
       <HelpView v-else-if="activeView === 'help'" />
@@ -127,7 +126,7 @@
         </div>
         <h3>No Coding Agents Detected</h3>
         <p>
-          Ombuto Code could not find any connected coding agents (Claude, Codex, or Kimi).
+          Ombuto Code could not find any connected coding agents (Claude, Codex, Kimi, or Grok).
           You need at least one agent CLI installed and authenticated to use automated development features.
         </p>
         <div class="no-agents-actions">
@@ -157,7 +156,6 @@ import ArchiveTable from '@/components/ArchiveTable.vue';
 import EpicsTable from '@/components/EpicsTable.vue';
 import PrdView from '@/components/PrdView.vue';
 import AgentsToolsView from '@/components/AgentsToolsView.vue';
-import AutomationView from '@/components/AutomationView.vue';
 import LogsTable from '@/components/LogsTable.vue';
 import RequestsTable from '@/components/RequestsTable.vue';
 import SettingsView from '@/components/SettingsView.vue';
@@ -207,7 +205,6 @@ export default {
     PrdView,
     AgentsToolsView,
     RequestsTable,
-    AutomationView,
     LogsTable,
     SettingsView,
     WorkspaceView,
