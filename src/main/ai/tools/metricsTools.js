@@ -37,6 +37,7 @@ import { getHotspots, getFileTimeline } from '../../queries/historyQueries.js';
 import { getFileMetrics } from '../../queries/complexityQueries.js';
 import { getFileOwnership } from '../../queries/ownershipQueries.js';
 import { getFlowReach, listFlowReach, getEntryPoints, FLOW_KIND_ORDER } from '../../queries/flowQueries.js';
+import { entryPointTotals } from '../../../shared/report/entryPointTotals.js';
 import { getDependencies, getDependencySummary, DEPENDENCY_FILTERS } from '../../queries/dependencyQueries.js';
 import { getSecretFindings, getFileSecretLines } from '../../queries/secretQueries.js';
 import { getDuplication, getDeadCode, getDeadCodeCounts, getDocsTodos, getUntestedFiles } from '../../queries/qualityQueries.js';
@@ -160,28 +161,35 @@ export const METRICS_TOOLS = Object.freeze([
 
   def({
     name: 'list_entry_points',
-    description: 'Entry points (routes, CLI commands, mains, jobs, public API, tests) with the files each reaches.',
+    description:
+      'Entry points (routes, CLI commands, mains, jobs, public API, tests) with the files each reaches. ' +
+      "total counts the rows the kind filter keeps, tests included; entryPointTotals gives the repository's " +
+      'production entry points (prod) and test entries (test) separately, e.g. "153 entry points, 228 test entries".',
     rowCap: 500,
     inputSchema: schema({
       kind: { type: 'string', enum: [...FLOW_KIND_ORDER], description: 'Only entry points of this kind' },
       limit: limitArg(100, 500),
     }),
     handler(args, { db, commit }) {
-      const all = getEntryPoints(db, commit).entryPoints.filter((e) => args.kind === undefined || e.kind === args.kind);
-      return capped(all, args.limit ?? 100);
+      const { counts, entryPoints } = getEntryPoints(db, commit);
+      const all = entryPoints.filter((e) => args.kind === undefined || e.kind === args.kind);
+      return { ...capped(all, args.limit ?? 100), extra: { entryPointTotals: entryPointTotals(counts.prod, counts.test) } };
     },
   }),
 
   def({
     name: 'list_chokepoints',
-    description: 'Chokepoint files (files that dominate what an entry point reaches) with the entry points they dominate.',
+    description:
+      'Chokepoint files (files that dominate what an entry point reaches) with the entry points they dominate. ' +
+      "Each row's totalProd counts production entry points only; entryPointTotals gives production and test entries separately.",
     rowCap: 200,
     inputSchema: schema({ path_prefix: pathPrefixArg, limit: limitArg(50, 200) }),
     handler(args, { db, commit }) {
-      const files = listFlowReach(db, commit).files.filter((f) => f.chokepointCount > 0 && startsWith(args.path_prefix)(f.path));
+      const reach = listFlowReach(db, commit);
+      const files = reach.files.filter((f) => f.chokepointCount > 0 && startsWith(args.path_prefix)(f.path));
       const result = capped(files, args.limit ?? 50);
       result.rows = result.rows.map((f) => ({ ...f, entryPoints: chokepointEntries(getFlowReach(db, commit, f.path)) }));
-      return result;
+      return { ...result, extra: { entryPointTotals: entryPointTotals(reach.totalProd, reach.totalTest) } };
     },
   }),
 

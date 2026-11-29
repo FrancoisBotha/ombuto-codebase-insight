@@ -92,6 +92,14 @@ describe('Files → Flows tab (FLOW-005)', () => {
     wrapper.unmount();
   });
 
+  // QFP-009 (epic 51 FR-256): production and test entry point totals apart.
+  it('states the repository totals with production and test entries separately', async () => {
+    bridge();
+    const { wrapper } = await mountFlows();
+    expect(wrapper.find('[data-test="fl-flows-totals"]').text()).toBe('In this repository: 38 entry points, 12 test entries');
+    wrapper.unmount();
+  });
+
   it('groups entry points by kind in the epic 27 §6 order, tests last', async () => {
     bridge();
     const { wrapper } = await mountFlows();

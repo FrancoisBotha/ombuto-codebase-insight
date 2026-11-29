@@ -4,6 +4,7 @@
 // registry, because their text is part of what the model is told (epic 25
 // NFR-048: no prompt text outside src/main/ai/prompts/). The flow modules
 // re-export what their validators and callers use.
+import { entryPointTotalsText } from '../../../shared/report/entryPointTotals.js';
 
 /** The line every stored hotspot explanation carries (explanations.withSuggestionLine). */
 export const SUGGESTION_PREFIX = '💡 Suggestion:';
@@ -158,15 +159,20 @@ const fmtInt = (n) => String(Number(n ?? 0));
 
 /**
  * Code map: the computed context (FR-173), from computedContext.js. `ctx` is
- * { commitSha, totalProd, entryPoints: [{entryId, kind, label, path, line,
+ * { commitSha, totalProd, totalTest, entryPoints: [{entryId, kind, label, path, line,
  * reachFiles}] (already in kind order), omittedEntryPoints, maxTokens,
  * topFiles: [{path, reachProd, chokepointCount, approximate}], topLimit,
- * chokepoints: [{path, entryPoints: [entryId], omitted}] }.
+ * chokepoints: [{path, entryPoints: [entryId], omitted}] }. The totals give
+ * production and test entries apart (epic 51 FR-256).
  */
 export function renderCodemapComputedContext(ctx) {
   const lines = [];
   const entries = list(ctx?.entryPoints);
   lines.push(`[computed by static analysis${ctx?.commitSha ? ` of commit ${String(ctx.commitSha).slice(0, 12)}` : ''}]`);
+  lines.push(
+    `Entry point totals: ${entryPointTotalsText(Number(ctx?.totalProd ?? 0), Number(ctx?.totalTest ?? 0))}. ` +
+      'Test entries are not listed below and are not counted in reach or chokepoints.',
+  );
   lines.push(`Production entry points (${fmtInt(entries.length + (ctx?.omittedEntryPoints ?? 0))}), by kind. Each line: entry_id | label | handler path:line | reach.`);
   if (entries.length === 0 && !ctx?.omittedEntryPoints) lines.push('(none found)');
   let kind = null;

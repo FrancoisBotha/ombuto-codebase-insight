@@ -40,7 +40,13 @@ describe('curated metrics tools', () => {
       const args = t.name === 'get_file_insights' ? { path: 'src/app.js' } : t.name === 'list_quality_findings' ? { kind: 'untested' } : {};
       const r = await call(t.name, args);
       // DEPCK-004: list_dependencies (packages) adds both check counts.
-      const extra = t.name === 'list_dependencies' ? ['notChecked', 'registryNotChecked', 'registryNotCheckedDirect'] : [];
+      // QFP-009: the entry point tools add the production and test totals.
+      const extra =
+        t.name === 'list_dependencies'
+          ? ['notChecked', 'registryNotChecked', 'registryNotCheckedDirect']
+          : ['list_entry_points', 'list_chokepoints'].includes(t.name)
+            ? ['entryPointTotals']
+            : [];
       expect(Object.keys(r).sort(), t.name).toEqual(['commit', 'rows', 'total', 'truncated', ...extra].sort());
       expect(r.commit, t.name).toBe(COMMIT_A);
       expect(r.rows.length, t.name).toBeLessThanOrEqual(t.rowCap);
@@ -142,6 +148,20 @@ describe('curated metrics tools', () => {
       const http = await call('list_entry_points', { kind: 'http_route' });
       expect(http.rows).toEqual(all.filter((e) => e.kind === 'http_route'));
       expect(http.total).toBe(1);
+    });
+
+    // QFP-009 (epic 51 FR-256): production and test entries are totalled apart.
+    it('sends the production and test entry point totals separately', async () => {
+      const { counts } = getEntryPoints(db, COMMIT_A);
+      const expected = {
+        prod: counts.prod,
+        test: counts.test,
+        text: `${counts.prod} ${counts.prod === 1 ? 'entry point' : 'entry points'}, ${counts.test} ${counts.test === 1 ? 'test entry' : 'test entries'}`,
+      };
+      expect((await call('list_entry_points')).entryPointTotals).toEqual(expected);
+      // A kind filter narrows the rows, not the repository totals.
+      expect((await call('list_entry_points', { kind: 'http_route' })).entryPointTotals).toEqual(expected);
+      expect((await call('list_chokepoints')).entryPointTotals).toEqual(expected);
     });
   });
 

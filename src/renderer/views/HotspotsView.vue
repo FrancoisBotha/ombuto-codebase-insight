@@ -298,7 +298,7 @@ const hs = computed(() => {
   const rows = rankHotspotRows(files.value, flowByPath.value, { sort: flowSort.value, chokepoints: chokeOnly.value });
   const ranked = rows.slice(0, RANK_LIMIT).map((f, i) => ({
     key: f.path, rank: i + 1, path: f.path, val: formatMetricValue(m, f), on: f.path === selPath.value,
-    flow: F ? flowReachCell(flowByPath.value.get(f.path) ?? null, { hasTest: f.hasTest ?? null, totalProd: F.totalProd }) : null,
+    flow: F ? flowReachCell(flowByPath.value.get(f.path) ?? null, { hasTest: f.hasTest ?? null, totalProd: F.totalProd, totalTest: F.totalTest }) : null,
     pick: () => select(f.path),
   }));
   const flowCols = F ? {

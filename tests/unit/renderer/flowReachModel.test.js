@@ -142,6 +142,29 @@ describe('flowPanelView (file view Flows panel)', () => {
   it('has nothing to show without an answer', () => {
     expect(flowPanelView(null).has).toBe(false);
   });
+
+  // QFP-009 (epic 51 FR-256): the repository's totals, production and test apart.
+  it('states the production and test entry point totals separately', () => {
+    expect(flowPanelView(reach).totalsNote).toBe('In this repository: 38 entry points, 12 test entries');
+  });
+
+  it('states the totals for a repository with tests only', () => {
+    const v = flowPanelView({ ...reach, reachProd: 0, reachProdWeak: 0, totalProd: 0, totalTest: 228, groups: [] });
+    expect(v.headline).toBe('Reached by 0 of 0 entry points');
+    expect(v.totalsNote).toBe('In this repository: 0 entry points, 228 test entries');
+  });
+});
+
+describe('Hotspots Flow reach tooltip totals (QFP-009, FR-256)', () => {
+  it('names the production and test entry point totals separately', () => {
+    const c = flowReachCell(row(), { hasTest: true, totalTest: 228 });
+    expect(c.tip).toContain('In this repository: 38 entry points, 228 test entries.');
+    expect(flowReachTip(null, 153, 228)).toContain('In this repository: 153 entry points, 228 test entries.');
+  });
+
+  it('states the totals for a repository with tests only', () => {
+    expect(flowReachTip(null, 0, 228)).toContain('In this repository: 0 entry points, 228 test entries.');
+  });
 });
 
 describe('routeFlowScope', () => {

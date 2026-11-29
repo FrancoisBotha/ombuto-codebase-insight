@@ -1,7 +1,8 @@
 // The computed context of the code map prompt (epic 26 §3, FR-173), built
 // from the FLOW-004 queries for the analysed commit:
 // - the production entry points by kind (FLOW_KIND_ORDER), with label, the
-//   handler's path:line and the reach size (files reached);
+//   handler's path:line and the reach size (files reached), after the
+//   totals with production and test entries apart (epic 51 FR-256);
 // - the CODEMAP_TOP_FILES files with the highest production flow reach, with
 //   their reach and chokepoint counts;
 // - every chokepoint file and the production entry points it dominates.
@@ -28,7 +29,7 @@ const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
  * @param {import('better-sqlite3').Database} db
  * @param {string} commitSha  the analysed commit
  * @param {{maxTokens?: number}} [options]
- * @returns {{text: string, estimatedTokens: number, totalEntryPoints: number, omittedEntryPoints: number,
+ * @returns {{text: string, estimatedTokens: number, totalEntryPoints: number, totalTestEntries: number, omittedEntryPoints: number,
  *   entryPoints: Array<{entryId, kind, label, path, line, reachFiles}>,
  *   topFiles: Array<{path, reachProd, chokepointCount, approximate}>,
  *   chokepoints: Array<{path, entryPoints: string[]}>}}
@@ -70,6 +71,7 @@ export function buildComputedContext(db, commitSha, { maxTokens = CODEMAP_CONTEX
     const ctx = {
       commitSha,
       totalProd: reach.totalProd,
+      totalTest: reach.totalTest,
       entryPoints,
       omittedEntryPoints: all.length - entryPoints.length,
       maxTokens,
@@ -100,6 +102,7 @@ export function buildComputedContext(db, commitSha, { maxTokens = CODEMAP_CONTEX
     text: best.text,
     estimatedTokens: best.estimatedTokens,
     totalEntryPoints: all.length,
+    totalTestEntries: reach.totalTest,
     omittedEntryPoints: best.omittedEntryPoints,
     entryPoints: best.entryPoints,
     topFiles,

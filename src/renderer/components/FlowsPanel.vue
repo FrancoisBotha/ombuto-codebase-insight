@@ -1,7 +1,8 @@
 <script setup>
 // The file view's Flows panel (epic 27 FR-170, FLOW-005): the entry points
 // that reach the open file, from flow:reach (FLOW-004). "Reached by N of M
-// entry points", then the entry points grouped by kind in the epic 27 §6
+// entry points" with the repository totals, production and test entries apart
+// (epic 51 FR-256), then the entry points grouped by kind in the epic 27 §6
 // order (HTTP routes, CLI commands, mains, jobs and messages, IPC and events,
 // public API, user), then Tests, collapsed by default. Each row shows the
 // label, its path:line and a chokepoint mark, and opens the handler at its
@@ -67,6 +68,7 @@ const openRequestFlow = (r) => { if (r.flowScope) store.openDiagram('request_flo
     <template v-else-if="view.has">
       <div style="display:flex;flex-direction:column;gap:3px">
         <MetricTip metric="flow_reach" :note="view.weakNote ? view.weakNote + '.' : ''" placement="bottom"><span data-test="fl-flows-headline" style="font-size:.86rem;font-weight:500;color:var(--om-text-strong)">{{ view.headline }}</span></MetricTip>
+        <span data-test="fl-flows-totals" style="font-size:.68rem;color:var(--om-text-muted)">{{ view.totalsNote }}</span>
         <span v-if="view.weakNote" data-test="fl-flows-weak" style="font-size:.68rem;color:var(--om-text-muted)">{{ view.weakNote }}</span>
         <MetricTip v-if="view.chokepointNote" metric="chokepoint" :note="view.chokepointNote" placement="bottom"><span data-test="fl-flows-chokepoints" style="display:flex;align-items:center;gap:4px;font-size:.7rem;color:var(--om-warning)"><span class="mdi mdi-source-branch-sync"></span>{{ view.chokepointNote }}</span></MetricTip>
         <MetricTip v-if="view.approximate" metric="approximate_reach" :note="view.approximateTip" placement="bottom"><span data-test="fl-flows-approximate" style="font-size:.68rem;color:var(--om-text-muted);font-style:italic">Approximate: part of this reach comes from imports or name-only calls</span></MetricTip>

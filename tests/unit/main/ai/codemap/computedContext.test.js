@@ -7,7 +7,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { buildComputedContext, CODEMAP_CONTEXT_MAX_TOKENS, CODEMAP_TOP_FILES } from '../../../../../src/main/ai/codemap/computedContext.js';
 import { estimateTokens } from '../../../../../src/main/ai/retrieval.js';
 import { makeTempDb, COMMIT_A, COMMIT_B } from '../../queries/seedInsightDb.js';
-import { seedFlowFixture, HTTP, MAIN, CLI, API, TEST } from './codemapFixture.js';
+import { seedFlowFixture, HTTP, MAIN, CLI, API, TEST, ENTRIES } from './codemapFixture.js';
 
 let t;
 let db;
@@ -79,6 +79,22 @@ describe('computed context content and ordering (AC9, AC12)', () => {
     expect(empty.topFiles).toEqual([]);
     expect(empty.chokepoints).toEqual([]);
     expect(empty.text).toMatch(/none/i);
+  });
+
+  // QFP-009 (epic 51 FR-256): the totals give production and test entries apart.
+  it('states the production and test entry point totals separately', () => {
+    seedFlowFixture(db);
+    const ctx = buildComputedContext(db, COMMIT_A);
+    expect(ctx.totalTestEntries).toBe(1);
+    expect(ctx.text).toContain('Entry point totals: 4 entry points, 1 test entry.');
+  });
+
+  it('states the totals for a repository with tests only', () => {
+    seedFlowFixture(db, { entries: [ENTRIES.find((e) => e[0] === TEST)], entryFiles: [], flowFiles: [] });
+    const ctx = buildComputedContext(db, COMMIT_A);
+    expect(ctx.totalEntryPoints).toBe(0);
+    expect(ctx.totalTestEntries).toBe(1);
+    expect(ctx.text).toContain('Entry point totals: 0 entry points, 1 test entry.');
   });
 });
 

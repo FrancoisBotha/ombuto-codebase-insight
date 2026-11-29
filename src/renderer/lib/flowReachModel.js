@@ -6,6 +6,10 @@
 //
 // Reach is a lower bound (NFR-055): the headline count uses strong edges only;
 // name-only (weak) reach is always reported apart and never added to it.
+//
+// Totals (epic 51 FR-256, QFP-009): "entry points" are production entry points;
+// the repository totals give test entries apart ("38 entry points, 12 test entries").
+import { entryPointTotalsText } from '../../shared/report/entryPointTotals.js';
 
 /** Kind → [singular, plural] for the breakdown tooltip. */
 const KIND_NOUNS = Object.freeze({
@@ -58,6 +62,9 @@ export const chokepointTip = (count) => `Chokepoint for ${plural(n(count), 'entr
 /** "Reached by 31 of 38 entry points" */
 export const reachedBy = (reach, total) => `Reached by ${n(reach).toLocaleString()} of ${n(total).toLocaleString()} entry points`;
 
+/** "In this repository: 38 entry points, 12 test entries" (FR-256). */
+export const repoTotalsNote = (totalProd, totalTest) => `In this repository: ${entryPointTotalsText(n(totalProd), n(totalTest))}`;
+
 /** "(29 HTTP routes, 2 mains)" from a by-kind count map, in kind order; '' when empty. */
 function breakdown(byKind) {
   if (!byKind || typeof byKind !== 'object') return '';
@@ -76,8 +83,9 @@ function breakdown(byKind) {
  * the count including weak edges, the tests and the chokepoint line.
  * @param {object|null} row  a listFlowReach row, or null for an unreached file
  * @param {number} [totalProd]  the "of M" when `row` is null
+ * @param {number} [totalTest]  the repository's test entries (listFlowReach totalTest); left out when not given
  */
-export function flowReachTip(row, totalProd = 0) {
+export function flowReachTip(row, totalProd = 0, totalTest = undefined) {
   const total = row ? n(row.totalProd) : n(totalProd);
   const reach = n(row?.reachProd);
   const lines = [`${reachedBy(reach, total)}${breakdown(row?.byKind)}.`];
@@ -86,6 +94,7 @@ export function flowReachTip(row, totalProd = 0) {
   if (n(row?.reachTest) > 0) lines.push(`Also reached by ${plural(n(row.reachTest), 'test', 'tests')}.`);
   if (n(row?.chokepointCount) > 0) lines.push(`${chokepointTip(row.chokepointCount)}.`);
   if (row?.approximate) lines.push('Approximate: part of it is import-level or name-only reach.');
+  if (Number.isFinite(totalTest)) lines.push(`${repoTotalsNote(total, totalTest)}.`);
   return lines.join(' ');
 }
 
@@ -93,9 +102,9 @@ export function flowReachTip(row, totalProd = 0) {
  * One Hotspots Flow reach cell: "31 / 38", the bar width, the chokepoint and
  * untested marks (untested only when has_test = 0; null = not analysed).
  * @param {object|null} row  a listFlowReach row, or null when no entry point reaches the file
- * @param {{hasTest?: boolean|null, totalProd?: number}} [file]
+ * @param {{hasTest?: boolean|null, totalProd?: number, totalTest?: number}} [file]
  */
-export function flowReachCell(row, { hasTest = null, totalProd = 0 } = {}) {
+export function flowReachCell(row, { hasTest = null, totalProd = 0, totalTest = undefined } = {}) {
   const total = row ? n(row.totalProd) : n(totalProd);
   const reach = n(row?.reachProd);
   const share = total > 0 ? Math.min(1, reach / total) : 0;
@@ -104,7 +113,7 @@ export function flowReachCell(row, { hasTest = null, totalProd = 0 } = {}) {
     value: reach,
     text: `${reach.toLocaleString()} / ${total.toLocaleString()}`,
     bar: `${(share * 100).toFixed(1)}%`,
-    tip: flowReachTip(row, total),
+    tip: flowReachTip(row, total, totalTest),
     chokepoint: chokepoints > 0,
     chokepointTip: chokepoints > 0 ? chokepointTip(chokepoints) : '',
     approximate: !!row?.approximate,
@@ -191,6 +200,7 @@ export function flowPanelView(reach) {
   return {
     has: true,
     headline: reachedBy(reachProd, reach.totalProd),
+    totalsNote: repoTotalsNote(reach.totalProd, reach.totalTest),
     reachProd,
     weakNote: weak > reachProd ? `${weak.toLocaleString()} including name-only (weak) edges` : '',
     chokepointNote: n(reach.chokepointCount) > 0 ? chokepointTip(reach.chokepointCount) : '',
