@@ -34,8 +34,8 @@ The score is provisional: some signals have no data in this analysis.
 
 | Signal | Score | Weight | Note |
 | --- | ---: | ---: | --- |
-| Complexity | 68 / 100 | 0.3 | — |
-| Dependencies | 90 / 100 | 0.1 | 5 packages not checked against the registry \(2 direct\) |
+| Complexity | 68 / 100 | 30% | — |
+| Dependencies | 90 / 100 | 10% | 5 packages not checked against the registry \(2 direct\) |
 | Secrets | Off | — | The secret scan was off for this analysis. |
 | Ownership | Off | — | Single-owner risks are off \| \<script\>alert\(1\)\</script\> \| \*bold\* \_em\_ \[link\]\(https://evil.example\) \!\[img\]\(x.png\) \`code\` \\\| \# \~\~s\~\~ \&amp; \$x\$ |
 

@@ -157,7 +157,7 @@ describe('renderReportMarkdown: dependency check counts (DEPCK-004)', () => {
       note: '521 packages not checked against the registry (6 direct)',
     });
     const md = renderReportMarkdown(m, RENDER_OPTIONS);
-    expect(md).toContain('| Dependencies | 80 / 100 | 0.1 | 521 packages not checked against the registry \\(6 direct\\) |');
+    expect(md).toContain('| Dependencies | 80 / 100 | 10% | 521 packages not checked against the registry \\(6 direct\\) |');
   });
 });
 

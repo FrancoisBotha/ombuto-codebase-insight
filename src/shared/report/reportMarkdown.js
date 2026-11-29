@@ -152,7 +152,8 @@ function health(s) {
     // DEPCK-004: the Dependencies sub-score names the packages not checked against the registry.
     const note = [parts ? `Parts: ${parts}` : '', x.note ?? ''].filter((t) => String(t).trim() !== '').join(' · ');
     // SCORE-003: a weight-0 sub-score is shown, not scored: no weight.
-    const weight = isInformationOnly(x) ? INFORMATION_ONLY_LABEL : num(x.weight);
+    // SCORE-004: weights print as whole percentages, like the HTML report.
+    const weight = isInformationOnly(x) ? INFORMATION_ONLY_LABEL : pct(x.weight);
     return [text(x.label), `${num(x.score)} / 100`, weight, note ? text(note) : DASH];
   });
   if (rows.length > 0) out.push(table(['Signal', 'Score', 'Weight', 'Note'], rows, ['', 'r', 'r']));

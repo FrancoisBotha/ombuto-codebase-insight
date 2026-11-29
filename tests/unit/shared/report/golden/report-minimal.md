@@ -24,7 +24,7 @@ Commit aaaaaaa · analysed 2024-08-25
 
 | Signal | Score | Weight | Note |
 | --- | ---: | ---: | --- |
-| Complexity | 90 / 100 | 1 | — |
+| Complexity | 90 / 100 | 100% | — |
 
 ---
 
