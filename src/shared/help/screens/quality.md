@@ -4,7 +4,7 @@
 
 This screen collects code quality findings for the analysed commit. It covers duplicated code, likely dead code, type-safety and language smells, TODO comments, and source files without tests.
 
-The stat strip shows **Duplicated lines** (as a share of the code, with the number of clone groups), **Dead code**, **Type safety** (split by error, warning and info), **TODO / FIXME / HACK**, **Test : source files** and **Untested files**. Duplicated lines counts the lines of every verified instance, once per path, over the lines of eligible files: supported, parsed and not generated, vendored or excluded. Test files are included on both sides. Before a reanalysis with the current detector it shows a dash and "reanalysis required"; an incomplete analysis is marked "incomplete". Below it, five tabs list the findings: **Duplication**, **Dead Code**, **Type Safety**, **TODOs** and **Tests**. Each tab shows its number of findings in a pill.
+The stat strip shows **Duplicated lines** (as a share of the code, with the number of clone groups), **Dead code**, **Type safety** (split by error, warning and info), **TODO / FIXME / HACK**, **Test to source file ratio** and **Source files without a mapped test**. Duplicated lines counts the lines of every verified instance, once per path, over the lines of eligible files: supported, parsed and not generated, vendored or excluded. Test files are included on both sides. Before a reanalysis with the current detector it shows a dash and "reanalysis required"; an incomplete analysis is marked "incomplete". Below it, five tabs list the findings: **Duplication**, **Dead Code**, **Type Safety**, **TODOs** and **Tests**. Each tab shows its number of findings in a pill.
 
 Above the tabs, **Anti-patterns · ordered by consequence** lists code with a concrete consequence: errors that vanish, work that runs out of order, wrong results, queries in a loop. Each rule is written once and runs on every language it supports. It stays silent when it can't be sure, for example when it can't resolve a call. Only production code is checked. The panel shows only findings at `warning` or `default` maturity that are not suppressed or dismissed. Only `default` findings count in the quality score. `audit` findings appear only while the developer setting in Settings is on, marked **Unverified**.
 
@@ -29,7 +29,7 @@ When one rule has more findings than its noise budget allows, they collapse into
 - **Type Safety** lists language smells with a severity badge, location, message and rule; the pills count findings per rule. They are signals, not type-checker results. Test files and Rust `#[cfg(test)]` modules are not checked. Smells are not scored: the quality score counts anti-patterns instead, each rule once per file; the list shows every occurrence. Ruby rules flag `rescue Exception`, swallowed rescues, string `eval`, globals, `method_missing` without `respond_to_missing?` and `rubocop:disable` comments.
 - **TODOs** lists **TODO / FIXME / HACK · oldest first**: those comments with the author and age from git blame. Ages of two years or more are shown in amber.
 - **Assumptions & scoring**, the link under the title, opens the help section on how the quality score is built: each part's weight, limit and formula, what it counts and what it leaves out.
-- **Tests** shows four tiles: **Test : source files**, **Test files**, **Source files** and **Untested files**. The ratio counts files, not lines covered. **Source Files Without Tests · by churn** lists untested files, the most often changed first. Tests map to source files by name and imports. A Rust file with its own `#[cfg(test)]` module is tested by inline tests: **Source Files Tested by Inline Tests** lists them. Ruby RSpec (`foo_spec.rb`) and Minitest (`test_foo.rb`, `foo_test.rb`) files map to `foo.rb`.
+- **Tests** shows four tiles: **Test to source file ratio**, **Test files**, **Source files** and **Source files without a mapped test**. The ratio counts files, not lines covered. **Source Files Without a Mapped Test · by churn** lists them, the most often changed first. Tests map by naming or import convention, not line coverage. A Rust file with its own `#[cfg(test)]` module is tested by inline tests: **Source Files Tested by Inline Tests** lists them. Ruby RSpec (`foo_spec.rb`) and Minitest (`test_foo.rb`, `foo_test.rb`) files map to `foo.rb`.
 
 ## What to do next
 
@@ -52,9 +52,9 @@ Not without checking. The list is "likely" dead code from static analysis. Code 
 
 The count and the quality score include confident findings only. Rows marked **Possible dynamic use** and rows in **Used only by tests** are listed but not counted. Code that only tests use is not used by the application, but deleting it breaks those tests: delete the code and its tests together, or keep both.
 
-### Is Test : source files the same as test coverage?
+### Is the test to source file ratio the same as test coverage?
 
-No. It divides the number of test files by the number of source files. It does not measure which lines run under test. See **Untested files** for the source files no test maps to.
+No. It divides the number of test files by the number of source files. It does not measure which lines run under test. See **Source files without a mapped test** for the source files no test maps to.
 
 ### Why is a TODO's age or author a dash?
 

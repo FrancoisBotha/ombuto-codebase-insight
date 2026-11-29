@@ -9,6 +9,7 @@ import { formatRepoAge } from './overviewModel.js';
 import { duplicationRows } from './duplicationReview.js';
 import { SMELL_SECTION_NOTE, INLINE_TESTS_TAG } from '../../shared/help/qualityRules.js';
 import { duplicationIncompleteText, duplicationShareText, isDuplicationLowerBound } from '../../shared/report/duplicationText.js';
+import { TEST_RATIO_LABEL, UNMAPPED_TEST_LABEL } from '../../shared/report/testMappingText.js';
 
 export { SMELL_SECTION_NOTE, INLINE_TESTS_TAG };
 
@@ -104,12 +105,12 @@ export function qualityStatCells(stats) {
       sub: '',
     },
     {
-      k: 'Test : source files',
+      k: TEST_RATIO_LABEL,
       v: t ? ratio(t.testToSourceRatio) : DASH,
       sub: t ? `${num(t.testFiles)} / ${num(t.sourceFiles)}${inlineNote(t)}` : '',
     },
     {
-      k: 'Untested files',
+      k: UNMAPPED_TEST_LABEL,
       v: num(t?.untestedFiles),
       sub: t ? `of ${plural(t.sourceFiles, 'source file')}` : '',
     },
@@ -397,9 +398,9 @@ export function rowCap(rows, shown, total) {
 export function testTiles(stats) {
   const t = stats?.tests;
   return [
-    { k: 'Test : source files', v: t ? ratio(t.testToSourceRatio) : DASH, sub: `file counts, not line coverage${inlineNote(t)}` },
+    { k: TEST_RATIO_LABEL, v: t ? ratio(t.testToSourceRatio) : DASH, sub: `file counts, not line coverage${inlineNote(t)}` },
     { k: 'Test files', v: num(t?.testFiles), sub: 'matched by naming or imports' },
     { k: 'Source files', v: num(t?.sourceFiles), sub: 'files that can have a test' },
-    { k: 'Untested files', v: num(t?.untestedFiles), sub: 'no test maps to them' },
+    { k: UNMAPPED_TEST_LABEL, v: num(t?.untestedFiles), sub: 'by naming or import convention' },
   ];
 }

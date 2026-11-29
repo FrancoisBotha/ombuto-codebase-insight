@@ -4,6 +4,7 @@
 // renders. No DOM, no IPC, no Vue (tests/unit/renderer/overviewModel.test.js).
 import { languageColor, languageLabel } from './codeLanguage.js';
 import { HISTORY_UNAVAILABLE } from './historyModel.js';
+import { TEST_RATIO_LABEL } from '../../shared/report/testMappingText.js';
 import { parseSecurityRef } from '../../shared/report/securityRef.js';
 import { qualityPartRows, partRowsText } from '../../shared/report/qualityParts.js';
 import { INFORMATION_ONLY_LABEL, isInformationOnly } from '../../shared/report/scoreTone.js';
@@ -117,7 +118,7 @@ export function summaryCells(summary, { structureAnalysed } = {}) {
     { k: 'Machine-authored', metric: 'machine_authored', ...machineCell(s, history) },
     { k: 'Age', metric: 'repo_age', value: null, ...(history && age ? { v: age, sub: since ? `since ${since}` : '' } : noHistory) },
     { k: 'Commits', metric: 'commit_count', value: history ? s.commits : null, ...(history ? { v: num(s.commits), sub: 'reachable from HEAD' } : noHistory) },
-    { k: 'Coverage', metric: 'test_to_source_ratio', value: null, ...coverageCell(s.coverage) },
+    { k: TEST_RATIO_LABEL, metric: 'test_to_source_ratio', value: null, ...coverageCell(s.coverage) },
     { k: 'Cycles', metric: 'import_cycles', value: cycles.na ? null : s.cycles, ...cycles },
   ];
 }
@@ -149,7 +150,7 @@ function machineCell(s, history) {
 function coverageCell(c) {
   if (!c || !isNum(c.testToSourceRatio) || !isNum(c.untestedFiles) || !(c.sourceFiles > 0)) return { v: NOT_ANALYSED, sub: '', na: true };
   const n = c.untestedFiles;
-  return { value: c.testToSourceRatio, v: c.testToSourceRatio.toFixed(2), subMetric: 'untested_files', sub: `test:source · ${num(n)} untested ${n === 1 ? 'file' : 'files'}` };
+  return { value: c.testToSourceRatio, v: c.testToSourceRatio.toFixed(2), subMetric: 'untested_files', sub: `${num(n)} without a mapped test` };
 }
 
 /** OVHS-007 (FR-150): the ownership sub-score row when single-owner risks are not counted. */

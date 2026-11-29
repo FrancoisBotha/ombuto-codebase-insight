@@ -119,7 +119,7 @@ describe('report:badges', () => {
     }
     expect(res.note).toMatch(/analysed commit/i);
     const tested = res.badges.find((b) => b.id === 'tested-files');
-    expect(tested.label).toBe('tested files');
+    expect(tested.label).toBe('mapped tests');
     expect(JSON.stringify(res).toLowerCase()).not.toContain('coverage');
   });
 

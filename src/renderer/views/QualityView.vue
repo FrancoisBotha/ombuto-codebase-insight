@@ -67,6 +67,7 @@ import {
 import { testMapEntryScope } from '../lib/stateTestApiModel.js';
 import { duplicationSummary, duplicationExplanations, duplicationFilterSummary, comparisonView, evidenceKey } from '../lib/duplicationReview.js';
 import { DEFAULT_MIN_SIMILARITY } from '../../shared/duplication/contract.js';
+import { TEST_RATIO_LABEL, UNMAPPED_TEST_LABEL } from '../../shared/report/testMappingText.js';
 import DuplicationCompare from '../components/quality/DuplicationCompare.vue';
 import AntipatternsPanel from '../components/quality/AntipatternsPanel.vue';
 import OmBadge from '../components/ds/OmBadge.vue';
@@ -378,8 +379,8 @@ const STAT_METRIC = {
   'Dead code': 'dead_code',
   'Type safety': 'smells',
   'TODO / FIXME / HACK': 'todo_count',
-  'Test : source files': 'test_to_source_ratio',
-  'Untested files': 'untested_files',
+  [TEST_RATIO_LABEL]: 'test_to_source_ratio',
+  [UNMAPPED_TEST_LABEL]: 'untested_files',
   'Test files': 'test_file_count',
   'Source files': 'source_file_count',
 };
@@ -607,13 +608,13 @@ const CLONE_GRID = 'display:grid;grid-template-columns:112px minmax(0,2fr) 64px 
         <div v-for="t in tiles" :key="t.k" data-test="q-test-tile" style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:10px 14px;display:flex;flex-direction:column;gap:1px"><span style="font-size:.6rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)"><MetricTip :metric="STAT_METRIC[t.k]" :value="t.v">{{ t.k }}</MetricTip></span><span style="font-family:var(--font-mono);font-size:1.2rem;color:var(--om-text-strong)">{{ t.v }}</span><span style="font-size:.6rem;color:var(--om-text-muted)">{{ t.sub }}</span></div>
       </div>
       <div style="flex-shrink:0;background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;overflow:hidden">
-        <div style="display:flex;justify-content:space-between;padding:12px 16px 8px"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)" data-test="q-section"><MetricTip metric="untested_files">Source Files Without Tests · by churn</MetricTip></span><span style="display:flex;align-items:center;gap:10px"><span style="font-size:.64rem;color:var(--om-text-muted)">matched by test naming, imports and Rust inline tests</span><button data-test="q-test-map" type="button" title="Open the test map of the repository (Diagrams → Test map)" @click="openTestMap" style="display:flex;align-items:center;gap:4px;border:none;background:transparent;padding:0;font-family:inherit;font-size:.68rem;color:var(--om-mint);cursor:pointer"><span class="mdi mdi-test-tube"></span>Test map</button></span></div>
+        <div style="display:flex;justify-content:space-between;padding:12px 16px 8px"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)" data-test="q-section"><MetricTip metric="untested_files">Source Files Without a Mapped Test · by churn</MetricTip></span><span style="display:flex;align-items:center;gap:10px"><span style="font-size:.64rem;color:var(--om-text-muted)">matched by test naming, imports and Rust inline tests</span><button data-test="q-test-map" type="button" title="Open the test map of the repository (Diagrams → Test map)" @click="openTestMap" style="display:flex;align-items:center;gap:4px;border:none;background:transparent;padding:0;font-family:inherit;font-size:.68rem;color:var(--om-mint);cursor:pointer"><span class="mdi mdi-test-tube"></span>Test map</button></span></div>
         <div v-for="u in cap.untested.visible" :key="u.key" data-test="q-untested" :data-path="u.path" @click="open(u)" v-hover="'background:var(--om-card-raised)'" style="display:flex;align-items:center;gap:10px;padding:7px 16px;border-top:1px solid var(--om-border);font-size:.72rem;cursor:pointer">
           <span style="font-family:var(--font-mono);color:var(--om-text-strong);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ u.path }}</span>
           <span style="font-family:var(--font-mono);font-size:.66rem;color:var(--om-text-muted)">{{ u.churn }}<template v-if="u.lines"> · {{ u.lines }}</template></span>
         </div>
         <div v-if="cap.untested.more" data-test="q-rowcap" data-list="untested" style="display:flex;justify-content:center;gap:16px;padding:8px 16px;border-top:1px solid var(--om-border)"><button data-test="q-more" data-list="untested" type="button" @click="showMore('untested')" style="border:none;background:transparent;padding:0;font-family:inherit;font-size:.68rem;color:var(--om-text-muted);cursor:pointer">{{ cap.untested.moreLabel }}</button><button data-test="q-all" data-list="untested" type="button" @click="showAll('untested')" style="border:none;background:transparent;padding:0;font-family:inherit;font-size:.68rem;color:var(--om-text-muted);cursor:pointer">{{ cap.untested.allLabel }}</button></div>
-        <div v-if="!untested.length" data-test="q-empty" style="padding:14px 16px;border-top:1px solid var(--om-border);font-size:.75rem;color:var(--om-text-muted)">Every source file has a test.</div>
+        <div v-if="!untested.length" data-test="q-empty" style="padding:14px 16px;border-top:1px solid var(--om-border);font-size:.75rem;color:var(--om-text-muted)">Every source file has a mapped test.</div>
       </div>
       <!-- Tested by inline tests (TSAFE-006): Rust files with their own #[cfg(test)] module -->
       <div v-if="inlineTested.length" data-test="q-inline-section" style="flex-shrink:0;background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;overflow:hidden">

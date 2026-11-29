@@ -11,7 +11,7 @@ Open **Overview** from **Core Insights**, the first sidebar group, or press ⌘1
 ## How to read it
 
 - Top to bottom: the summary strip; **Health Score** beside the **Hotspot Map · Churn × Complexity**; **Top Hotspots** and **Key Risks**; **Since Last Snapshot**; **Recent Activity · Last 14 Days**.
-- The summary strip has a bar of the languages' share of the lines, then **Lines**, **Contributors**, **Age**, **Commits**, **Coverage** and **Cycles**. **Contributors**, **Age** and **Commits** show **History unavailable** without git history. **Coverage** is test files to source files, not line coverage.
+- The summary strip has a bar of the languages' share of the lines, then **Lines**, **Contributors**, **Age**, **Commits**, **Test to source file ratio** and **Cycles**. **Contributors**, **Age** and **Commits** show **History unavailable** without git history. The ratio is not line coverage.
 - **Health Score** runs from 0 to 100, higher is healthier; the badge gives the rating. **Provisional** means the weights are not final.
 - Under the score, one bar per sub-score. A sub-score with no data reads **Not analysed** and is left out. Under the **Quality** bar, a line lists its parts: duplication, dead code, **Anti-patterns**, TODOs and tests; smells are listed on Code Quality but not scored.
 - "▼" or "▲" next to the score and sub-scores compare with the previous analysis: green is better, red worse. When the scoring formula changed in between, **Scoring method changed** marks the trend and the scores read **Not comparable**: the jump is not a code change.

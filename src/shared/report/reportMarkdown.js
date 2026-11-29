@@ -31,6 +31,7 @@ import { antipatternsPartText, partRowsText, smellsUnscoredText } from './qualit
 import { INFORMATION_ONLY_LABEL, isInformationOnly } from './scoreTone.js';
 import { scoringMethodChange } from './scoringMethod.js';
 import { dependencyCheckText } from './dependencyCheckText.js';
+import { MAPPED_TEST_LABEL, MAPPED_TEST_NOTE, UNMAPPED_TEST_LABEL } from './testMappingText.js';
 
 const DASH = '—';
 
@@ -135,10 +136,12 @@ function summary(s) {
         ['Languages', langs],
         ['Contributors', contributors],
         ['Commits', num(s.commits)],
-        ['Tested files', tested],
+        [MAPPED_TEST_LABEL, tested],
         ['Dependency cycles', num(s.cycles)],
       ],
     ),
+    // QFP-003: the test figure is a convention, not coverage.
+    `${MAPPED_TEST_LABEL}. ${MAPPED_TEST_NOTE}.`,
   ];
 }
 
@@ -232,7 +235,7 @@ function quality(s) {
       `${plural(dc.count ?? 0, 'finding')} (${num(dc.unreferencedExports ?? 0)} unreferenced exports, ${num(dc.unimportedFiles ?? 0)} unimported files, ${num(dc.unusedPrivates ?? 0)} unused privates); not counted: ${num(dc.possibleDynamicUse ?? 0)} possible dynamic use, ${num(dc.testOnlyUse ?? 0)} used only by tests`,
     ],
     ['TODOs', isNum(td.oldestDays) ? `${num(td.count ?? 0)} (oldest ${plural(td.oldestDays, 'day')})` : num(td.count ?? 0)],
-    ['Untested source files', isNum(tests.sourceFiles) ? `${num(tests.untestedFiles ?? 0)} of ${num(tests.sourceFiles)}` : DASH],
+    [UNMAPPED_TEST_LABEL, isNum(tests.sourceFiles) ? `${num(tests.untestedFiles ?? 0)} of ${num(tests.sourceFiles)}` : DASH],
   ];
   const out = [table(['Metric', 'Value'], rows)];
   // DUPHL-004: an incomplete duplication analysis is a lower bound; the plain-language reason goes under the table.

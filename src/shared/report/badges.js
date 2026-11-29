@@ -1,5 +1,5 @@
 // README badges (epic 22 FR-155, SHARE-005): health score, critical
-// hotspots, cycles and tested files, rendered locally as standalone SVG in
+// hotspots, cycles and mapped tests, rendered locally as standalone SVG in
 // the Flat, Square and Large styles. No external badge service, no scripts,
 // no external references. Pure: no I/O. Shared by main (report:badges,
 // report:copy, report:saveBadges) and the renderer (the badges panel).
@@ -10,13 +10,15 @@
 //
 // Colour bands use the UI's thresholds (src/shared/report/scoreTone.js):
 //   - health: the health score badge (GOOD green, FAIR yellow, POOR red);
-//   - tested files: the sub-score bars on the share as a percentage;
+//   - mapped tests: the sub-score bars on the share as a percentage;
 //   - critical hotspots and cycles: green at zero, critical (red) otherwise.
 //
-// "Tested files" is the share of source files with a mapped test
+// "mapped tests" is the share of source files with a mapped test
 // (report_snapshot: source_file_count - untested_file_count over
-// source_file_count). It is a file count, not line coverage, and is never
-// labelled as coverage.
+// source_file_count), by naming or import convention. It is a file count,
+// not line coverage, and is never labelled as coverage. The badge id and file
+// name stay tested-files so README badges already published keep working
+// (QFP-003).
 import { healthTone, subscoreTone } from './scoreTone.js';
 
 /** The badges, in panel order. */
@@ -27,7 +29,7 @@ export const BADGE_LABELS = Object.freeze({
   health: 'health',
   hotspots: 'hotspots',
   cycles: 'cycles',
-  'tested-files': 'tested files',
+  'tested-files': 'mapped tests',
 });
 
 export const BADGE_STYLES = Object.freeze(['flat', 'square', 'large']);
@@ -173,7 +175,7 @@ const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 /** The health score badge's tone (GOOD / FAIR / POOR cutoffs). */
 export const healthBadgeTone = (score) => healthTone(score).tone;
 
-/** Tested files: the sub-score bar tone on the share (0..1) as a percentage. */
+/** Mapped tests: the sub-score bar tone on the share (0..1) as a percentage. */
 export const testedFilesBadgeTone = (share) => (isNum(share) ? subscoreTone(share * 100) : 'neutral');
 
 /** Critical hotspots and cycles: green at zero, critical (red) otherwise. */

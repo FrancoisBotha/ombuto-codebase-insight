@@ -15,8 +15,10 @@ Commit aaaaaaa · analysed 2024-08-25
 | Languages | — |
 | Contributors | 1 (1 active) |
 | Commits | 40 |
-| Tested files | No source files |
+| Files with a mapped test | No source files |
 | Dependency cycles | 0 |
+
+Files with a mapped test. By naming or import convention, not line coverage.
 
 ## Health breakdown
 

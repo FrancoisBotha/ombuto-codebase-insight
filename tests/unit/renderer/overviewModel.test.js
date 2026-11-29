@@ -90,7 +90,7 @@ describe('overviewModel', () => {
       firstCommitAt: Date.UTC(2022, 7, 10) / 1000, headCommittedAt: Date.UTC(2026, 9, 24) / 1000, ageDays: 1536,
     });
     const by = Object.fromEntries(cells.map((c) => [c.k, c]));
-    expect(cells.map((c) => c.k)).toEqual(['Lines', 'Contributors', 'Machine-authored', 'Age', 'Commits', 'Coverage', 'Cycles']);
+    expect(cells.map((c) => c.k)).toEqual(['Lines', 'Contributors', 'Machine-authored', 'Age', 'Commits', 'Test to source file ratio', 'Cycles']);
     expect(by.Lines.v).toBe((48212).toLocaleString());
     expect(by.Lines.sub).toContain('612 files');
     expect(by.Contributors.v).toBe('23');
@@ -98,20 +98,20 @@ describe('overviewModel', () => {
     expect(by.Age.v).toBe('4y 2m');
     expect(by.Age.sub).toMatch(/since Aug 2022/);
     expect(by.Commits.v).toBe((8412).toLocaleString());
-    expect(by.Coverage.v).toBe(NOT_ANALYSED);
+    expect(by['Test to source file ratio'].v).toBe(NOT_ANALYSED);
     expect(by.Cycles.v).toBe(NOT_ANALYSED);
   });
 
   it('shows the real Coverage measure (test:source ratio, untested files) when the summary carries it (CQUAL-008)', () => {
     const cells = summaryCells({ files: 10, loc: 100, commits: 0, coverage: { testFiles: 41, sourceFiles: 100, untestedFiles: 37, testToSourceRatio: 0.41 } });
-    const cov = cells.find((c) => c.k === 'Coverage');
+    const cov = cells.find((c) => c.k === 'Test to source file ratio');
     expect(cov.na).toBeFalsy();
     expect(cov.v).toBe('0.41');
-    expect(cov.sub).toBe('test:source · 37 untested files');
-    const one = summaryCells({ coverage: { testFiles: 1, sourceFiles: 2, untestedFiles: 1, testToSourceRatio: 0.5 } }).find((c) => c.k === 'Coverage');
-    expect(one.sub).toBe('test:source · 1 untested file');
+    expect(cov.sub).toBe('37 without a mapped test');
+    const one = summaryCells({ coverage: { testFiles: 1, sourceFiles: 2, untestedFiles: 1, testToSourceRatio: 0.5 } }).find((c) => c.k === 'Test to source file ratio');
+    expect(one.sub).toBe('1 without a mapped test');
     for (const coverage of [null, { testFiles: 0, sourceFiles: 0, untestedFiles: 0, testToSourceRatio: null }, { testFiles: null, sourceFiles: null, untestedFiles: null, testToSourceRatio: null }]) {
-      expect(summaryCells({ coverage }).find((c) => c.k === 'Coverage')).toMatchObject({ v: NOT_ANALYSED, na: true });
+      expect(summaryCells({ coverage }).find((c) => c.k === 'Test to source file ratio')).toMatchObject({ v: NOT_ANALYSED, na: true });
     }
   });
 

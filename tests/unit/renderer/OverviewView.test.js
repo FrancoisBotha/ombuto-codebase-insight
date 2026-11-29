@@ -132,7 +132,7 @@ describe('OverviewView', () => {
     expect(strip.text()).toContain('2y 7m');
     expect(strip.text()).toContain('321');
     const cell = (k) => strip.findAll('[data-test="ov-cell"]').find((c) => c.text().includes(k));
-    expect(cell('Coverage').text()).toContain('Not analysed');
+    expect(cell('Test to source file ratio').text()).toContain('Not analysed');
     expect(cell('Cycles').text()).toContain('Not analysed');
     wrapper.unmount();
   });
@@ -207,9 +207,9 @@ describe('OverviewView', () => {
     }));
     const { wrapper, store } = mountView();
     await flushPromises();
-    const cell = panel(wrapper, 'summary').findAll('[data-test="ov-cell"]').find((c) => c.text().includes('Coverage'));
+    const cell = panel(wrapper, 'summary').findAll('[data-test="ov-cell"]').find((c) => c.text().includes('Test to source file ratio'));
     expect(cell.text()).toContain('0.41');
-    expect(cell.text()).toContain('37 untested files');
+    expect(cell.text()).toContain('37 without a mapped test');
     expect(cell.text()).not.toContain('Not analysed');
     const rows = wrapper.findAll('[data-test="ov-risk"]');
     expect(rows.map((r) => r.text())).toEqual([expect.stringContaining('Untested hotspot: src/core/engine.js'), expect.stringContaining('40 duplicated lines')]);

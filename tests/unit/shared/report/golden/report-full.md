@@ -15,8 +15,10 @@ Commit aaaaaaa · branch main · analysed 2024-08-25
 | Languages | JavaScript 79%, Lang\|\<script\>alert\(1\)\</script\> \| \*bold\* \_em\_ \[link\]\(https://evil.example\) \!\[img\]\(x.png\) \`code\` \\\| \# \~\~s\~\~ \&amp; \$x\$ 21% |
 | Contributors | 2 (1 active) |
 | Commits | 40 |
-| Tested files | 3 of 4 source files (75%) |
+| Files with a mapped test | 3 of 4 source files (75%) |
 | Dependency cycles | 1 |
+
+Files with a mapped test. By naming or import convention, not line coverage.
 
 ## AI narrative
 
@@ -91,7 +93,7 @@ Top 2 of 12 ranked files.
 | Duplication | 2 clusters, 5 instances, 120 of 4,000 lines (3%) |
 | Dead code | 4 findings (2 unreferenced exports, 1 unimported files, 1 unused privates); not counted: 1 possible dynamic use, 2 used only by tests |
 | TODOs | 7 (oldest 400 days) |
-| Untested source files | 1 of 4 |
+| Source files without a mapped test | 1 of 4 |
 
 ### TODO age
 

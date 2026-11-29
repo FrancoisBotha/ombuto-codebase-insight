@@ -51,8 +51,8 @@ describe('qualityModel', () => {
     // DUPACC-008: no undocumented-export subtitle on the TODO stat.
     expect(by['TODO / FIXME / HACK'].sub).toBe('');
     expect(cells.map((c) => `${c.k} ${c.sub}`).join(' ')).not.toMatch(/undocumented/i);
-    expect(by['Test : source files'].v).toBe('0.50');
-    expect(by['Untested files'].v).toBe('6');
+    expect(by['Test to source file ratio'].v).toBe('0.50');
+    expect(by['Source files without a mapped test'].v).toBe('6');
   });
 
   it('renders dashes in the stat strip without stats', () => {
@@ -287,10 +287,10 @@ describe('qualityModel · Type Safety note and inline tests (TSAFE-006)', () => 
   });
 
   it('the Test : source stat sub-label mentions files tested by inline tests', () => {
-    const cell = qualityStatCells(INLINE).find((c) => c.k === 'Test : source files');
+    const cell = qualityStatCells(INLINE).find((c) => c.k === 'Test to source file ratio');
     expect(cell.sub).toBe('5 / 10 · 3 with inline tests');
     // None: the sub-label stays as before.
-    expect(qualityStatCells(STATS).find((c) => c.k === 'Test : source files').sub).toBe('5 / 10');
+    expect(qualityStatCells(STATS).find((c) => c.k === 'Test to source file ratio').sub).toBe('5 / 10');
   });
 
   it('the Test : source tile mentions inline tests', () => {

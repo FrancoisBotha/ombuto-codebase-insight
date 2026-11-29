@@ -15,7 +15,7 @@ Before a repository has been analysed, the screen says "Analyse a repository fir
 - **Top hotspots** and **Key risks**: Files ranked by churn times complexity, and the risks grouped by severity, with their category and target.
 - **Architecture**: The module graph drawn as a picture. A large graph shows only the biggest modules and says how many it left out.
 - **✦ AI-written**: The mark on the AI narrative, a 3–5 sentence summary written from the report figures only, never from code. The row on the left shows its state: not generated (**Generate**), being written (**Cancel**), ready (**Regenerate**, with the provider and model) or unavailable (with the reason).
-- **README Badges**: Badges for the health score, critical hotspots, import cycles and tested files, drawn on this machine with no external badge service. "Tested files" is the share of source files with a mapped test. It is not line coverage. **Flat**, **Square** and **Large** change the style.
+- **README Badges**: Badges for the health score, critical hotspots, import cycles and mapped tests, drawn on this machine with no external badge service. "mapped tests" is the share of source files with a mapped test, by naming or import convention. It is not line coverage. The badge file is still `tested-files.svg`. **Flat**, **Square** and **Large** change the style.
 - The footer line under the report says which app version made it, on which date, which sections it includes, and whether contributor names are hidden.
 
 ## What to do next

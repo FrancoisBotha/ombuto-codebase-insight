@@ -208,7 +208,7 @@ function reportBuilder(db, sha) {
       // not scored.
       `Contributors are human identities (records of one person merged; bots and AI agents left out). Automation: ${orNa(s.automation)} bot or agent identities. Machine-authored: ${pct(s.machineShare)} of blamed source lines (reported, not scored)`,
       ...(languages ? [`Languages: ${languages}`] : []),
-      `Tests: ${s.coverage.testFiles} test files for ${s.coverage.sourceFiles} source files, ${s.coverage.untestedFiles} untested`,
+      `Tests: ${s.coverage.testFiles} test files for ${s.coverage.sourceFiles} source files, ${s.coverage.untestedFiles} source files without a mapped test (by naming or import convention, not line coverage)`,
     ],
   };
   // HELP-014: only scored sub-scores are sent. The embedded 3B model read an
@@ -479,8 +479,8 @@ function qualityTab(db, sha, tab) {
       return {
         heading: 'Tests tab',
         lines: [
-          `Untested source files: ${r.untestedFiles} of ${r.sourceFiles}; ${r.testFiles} test files; ${r.inlineTestedFiles} source files tested by ${INLINE_TESTS_TAG}`,
-          `Tests map to source files by test naming and imports. ${INLINE_TESTS_RULE}`,
+          `Source files without a mapped test: ${r.untestedFiles} of ${r.sourceFiles}; ${r.testFiles} test files; ${r.inlineTestedFiles} source files tested by ${INLINE_TESTS_TAG}`,
+          `Tests map to source files by naming or import convention, not line coverage. ${INLINE_TESTS_RULE}`,
         ],
         rows: [
           ...r.files.map((f) => `- ${f.path}: ${orNa(f.loc)} loc, churn ${orNa(f.churnCommits)} commits`),
@@ -572,7 +572,7 @@ function qualityBuilder(db, sha, d) {
       `Smells (Type Safety, not scored): ${s.smells.count} (${s.smells.bySeverity.error} error, ${s.smells.bySeverity.warning} warning, ${s.smells.bySeverity.info} info)`,
       ...qualityScoreLine(db, sha),
       `TODOs: ${s.docsTodos.todos} TODO-style comments`,
-      `Tests: ${s.tests.untestedFiles} untested of ${s.tests.sourceFiles} source files, ${s.tests.testFiles} test files, ${s.tests.inlineTestedFiles} source files with ${INLINE_TESTS_TAG}`,
+      `Tests: ${s.tests.untestedFiles} of ${s.tests.sourceFiles} source files without a mapped test, ${s.tests.testFiles} test files, ${s.tests.inlineTestedFiles} source files with ${INLINE_TESTS_TAG}`,
     ],
   };
   return { facts, blocks: [strip, qualityTab(db, sha, tab)] };

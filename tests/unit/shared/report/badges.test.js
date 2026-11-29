@@ -171,9 +171,9 @@ describe('buildBadges', () => {
     }
   });
 
-  it('labels the tested-files badge "tested files" with the share of source files with a mapped test, never coverage', () => {
+  it('labels the tested-files badge "mapped tests" with the share of source files with a mapped test, never coverage', () => {
     const b = buildBadges(values).find((x) => x.id === 'tested-files');
-    expect(b.label).toBe('tested files');
+    expect(b.label).toBe('mapped tests');
     expect(b.value).toBe('68%');
     expect(b.tone).toBe('yellow');
     expect(JSON.stringify(b).toLowerCase()).not.toContain('coverage');

@@ -285,8 +285,8 @@ describe('renderReportHtml (SHARE-002)', () => {
       expect(text('deps')).toContain('GPL-3.0');
       expect(text('secrets')).toContain('AWS access key ID');
       expect(text('secrets')).toContain('config/app.env');
-      expect(text('summary')).toContain('Tested files');
-      // labelled "tested files", never "coverage" (only the "not line coverage" disclaimer)
+      expect(text('summary')).toContain('Files with a mapped test');
+      // labelled "Files with a mapped test", never "coverage" (only the "not line coverage" disclaimer)
       expect(text('summary').replace('not line coverage', '')).not.toMatch(/coverage/i);
       expect(text('trend')).toContain('+1.2');
       expect(text('health')).toContain('provisional-5');

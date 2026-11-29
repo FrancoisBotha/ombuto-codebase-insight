@@ -296,7 +296,7 @@ describe('screenContext (HELP-007)', () => {
       const c = build({ screen: 'quality', tab: 'tests' });
       expect(c.facts.tab).toBe('tests');
       expect(c.text).toMatch(/Duplication/);
-      expect(c.text).toMatch(/Untested/);
+      expect(c.text).toMatch(/Source files without a mapped test/);
     });
 
     it('quality Duplication tab carries the detector and query definitions the screen shows (DUPACC-007)', () => {

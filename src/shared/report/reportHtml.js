@@ -39,6 +39,7 @@ import { antipatternsPartText, partRowsText, smellsUnscoredText } from './qualit
 import { INFORMATION_ONLY_LABEL, isInformationOnly } from './scoreTone.js';
 import { scoringMethodChange } from './scoringMethod.js';
 import { dependencyCheckText } from './dependencyCheckText.js';
+import { MAPPED_TEST_LABEL, MAPPED_TEST_NOTE, UNMAPPED_TEST_LABEL } from './testMappingText.js';
 
 /** Body text font: the platform UI font, no web fonts (NFR-045). */
 export const REPORT_FONT_STACK = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
@@ -304,7 +305,7 @@ function summaryBody(s) {
     cell('Lines of code', isNum(s.sourceLoc) && isNum(s.testLoc) ? `${int(s.loc)} (source ${int(s.sourceLoc)}, tests ${int(s.testLoc)})` : int(s.loc)),
     cell('Contributors', int(s.contributors), isNum(s.activeContributors) ? `${int(s.activeContributors)} active` : ''),
     cell('Commits', int(s.commits)),
-    cell('Tested files', pct(t.share), isNum(t.sourceFiles) ? `${int(t.tested)} of ${plural(t.sourceFiles, 'source file')}` : ''),
+    cell(MAPPED_TEST_LABEL, pct(t.share), isNum(t.sourceFiles) ? `${int(t.tested)} of ${plural(t.sourceFiles, 'source file')}` : ''),
     cell('Import cycles', int(s.cycles)),
   ];
   const languages = list(s.languages)
@@ -321,7 +322,8 @@ function summaryBody(s) {
     `<div class="cells">${cells.join('')}</div>`,
     languages.length ? `<p class="line">Languages: ${languages.join(' · ')}</p>` : '',
     meta.length ? `<p class="line muted">${meta.join(' · ')}</p>` : '',
-    '<p class="note">Tested files: the share of source files with a mapped test (by name or import), not line coverage.</p>',
+    // QFP-003: the test figure is a convention, not coverage.
+    `<p class="note">${esc(MAPPED_TEST_LABEL)}. ${esc(MAPPED_TEST_NOTE)}.</p>`,
   ].filter(Boolean).join('\n');
 }
 
@@ -479,7 +481,7 @@ function qualityBody(s) {
         todos.unknownAge ? `unknown ${int(todos.unknownAge)}` : null,
       ]))]
       : null,
-    ['Source files without a test', esc(`${int(t.untestedFiles)} of ${int(t.sourceFiles)}`)],
+    [UNMAPPED_TEST_LABEL, esc(`${int(t.untestedFiles)} of ${int(t.sourceFiles)}`)],
   ]);
 }
 

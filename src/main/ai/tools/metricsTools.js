@@ -240,7 +240,7 @@ export const METRICS_TOOLS = Object.freeze([
   def({
     name: 'list_quality_findings',
     description:
-      'Code Quality findings of one kind: duplication, dead_code, todos or untested source files. ' +
+      'Code Quality findings of one kind: duplication, dead_code, todos or source files without a mapped test (by naming or import convention, not line coverage). ' +
       'dead_code lists every finding with its reason and possibleDynamicUse flag, and adds confidentCount ' +
       '(the scored count: no possible dynamic use, not test_only_use), possibleDynamicUse and testOnlyUse.',
     rowCap: 500,
