@@ -70,6 +70,10 @@ const LATE_KEYS = [
   // toggle (epic 48 FR-237). Unset means off; kept while the repo stays open
   // (repoStore clears it on a switch).
   'testOnly',
+  // Not from the prototype: the Hotspots screen's "Include test files" toggle
+  // (epic 50 FR-248, SCORE-007). Unset means off; kept while the repo stays
+  // open (repoStore clears it on a switch).
+  'hsTests',
 ];
 
 // The prototype's dev-only "Tweaks" props. In dev builds they can be set with

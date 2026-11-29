@@ -8,6 +8,7 @@ import { parseSecurityRef } from '../../shared/report/securityRef.js';
 import { qualityPartRows, partRowsText } from '../../shared/report/qualityParts.js';
 import { INFORMATION_ONLY_LABEL, isInformationOnly } from '../../shared/report/scoreTone.js';
 import { duplicationIncompleteText, duplicationShareText, isDuplicationLowerBound } from '../../shared/report/duplicationText.js';
+import { SOURCE_LANGUAGES } from '../../worker/transform/testMapping.js';
 
 /** Label for signals the analysis does not produce yet (FR-030). */
 export const NOT_ANALYSED = 'Not analysed';
@@ -47,6 +48,21 @@ export function languageSegments(languages) {
     });
 }
 
+/**
+ * Overview language bar (SCORE-007, epic 50 FR-247): code languages only
+ * (SOURCE_LANGUAGES, the languages fileRole counts as source), so json
+ * fixtures, yaml or markdown never show as a language. Shares are
+ * recomputed over the kept languages; largest first.
+ */
+export function codeLanguageSegments(languages) {
+  if (!Array.isArray(languages)) return [];
+  const code = languages.filter((l) => SOURCE_LANGUAGES.includes(l.language) && l.loc > 0);
+  const total = code.reduce((n, l) => n + l.loc, 0);
+  return languageSegments(code
+    .map((l) => ({ ...l, share: total > 0 ? l.loc / total : 0 }))
+    .sort((a, b) => b.loc - a.loc));
+}
+
 /** Neutral colour of the Overview's grouped "Other" language segment. */
 export const OTHER_LANGUAGE_COLOR = 'var(--om-gray-400)';
 
@@ -71,7 +87,8 @@ export function groupSmallLanguages(segments, minPct = 1) {
 }
 
 /**
- * The summary strip cells after the language bar: Lines, Contributors
+ * The summary strip cells after the language bar: Lines (lines of code of
+ * source and test files, the split in `tip`, SCORE-007), Contributors
  * (human identities), Machine-authored (AUTHID-011: the repository's
  * machine-authored share, see machineCell), Age, Commits (real), Coverage (epic 7 FR-048: the test:source file ratio and
  * the untested source files from the snapshot; "Not analysed" without source
@@ -95,7 +112,7 @@ export function summaryCells(summary, { structureAnalysed } = {}) {
   const age = formatRepoAge(s.ageDays);
   const since = monthYear(s.firstCommitAt);
   return [
-    { k: 'Lines', metric: 'lines_of_code', value: isNum(s.loc) ? s.loc : null, v: isNum(s.loc) ? num(s.loc) : DASH, sub: isNum(s.files) ? `${num(s.files)} files` : '', subMetric: isNum(s.files) ? 'file_count' : null },
+    { k: 'Lines', metric: 'lines_of_code', value: isNum(s.loc) ? s.loc : null, v: isNum(s.loc) ? num(s.loc) : DASH, sub: isNum(s.files) ? `${num(s.files)} files` : '', subMetric: isNum(s.files) ? 'file_count' : null, tip: codeSplitTip(s) },
     { k: 'Contributors', metric: 'contributors', value: history ? s.contributors ?? 0 : null, ...(history ? { v: num(s.contributors ?? 0), sub: `${num(s.activeContributors ?? 0)} active · 90d` } : noHistory) },
     { k: 'Machine-authored', metric: 'machine_authored', ...machineCell(s, history) },
     { k: 'Age', metric: 'repo_age', value: null, ...(history && age ? { v: age, sub: since ? `since ${since}` : '' } : noHistory) },
@@ -103,6 +120,16 @@ export function summaryCells(summary, { structureAnalysed } = {}) {
     { k: 'Coverage', metric: 'test_to_source_ratio', value: null, ...coverageCell(s.coverage) },
     { k: 'Cycles', metric: 'import_cycles', value: cycles.na ? null : s.cycles, ...cycles },
   ];
+}
+
+/**
+ * The Lines cell's tooltip note (SCORE-007, epic 50 FR-247): lines of code
+ * count source and test files only; the note gives the two figures. Empty
+ * when the summary has no split (an older main process).
+ */
+function codeSplitTip(s) {
+  if (!isNum(s.sourceLoc) || !isNum(s.testLoc)) return '';
+  return `Source ${num(s.sourceLoc)} · Test ${num(s.testLoc)} lines of code (lockfiles, docs, config and data are not counted)`;
 }
 
 /**

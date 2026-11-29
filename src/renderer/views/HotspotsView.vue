@@ -46,6 +46,10 @@
 // untested mark (has_test = 0) and a "Chokepoints only" filter
 // (lib/flowReachModel.js). The sort (S.hsSort) and the filter (S.hsChoke) are
 // location state, so Back / Forward restore them.
+// Include test files (SCORE-007, epic 50 FR-248): the ranking and treemap hold
+// source files by default; the toggle (S.hsTests) reloads them with
+// includeTests so test files are ranked too. Kept while the repository stays
+// open (repo-keyed state, cleared on a switch).
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import {
@@ -107,6 +111,11 @@ const pickPeriod = (e) => { period.value = e.target.value; };
 let seq = 0;
 let requested = null;
 let requestedSince = null;
+let requestedTests = false;
+
+/** "Include test files" (S.hsTests): off unless set. */
+const includeTests = computed(() => S.hsTests === true);
+const toggleTests = () => store.setState({ hsTests: !includeTests.value });
 
 async function load() {
   const s = ++seq;
@@ -114,9 +123,14 @@ async function load() {
   const since = periodSince(activePeriod.value, headAt.value);
   requested = key;
   requestedSince = since;
+  const withTests = includeTests.value;
+  requestedTests = withTests;
+  const options = { metric: key };
+  if (since !== null) options.since = since;
+  if (withTests) options.includeTests = true;
   let r = null;
   try {
-    r = await fetchHotspots(since === null ? { metric: key } : { metric: key, since });
+    r = await fetchHotspots(options);
   } catch {
     r = null;
   }
@@ -208,6 +222,7 @@ function onKey(e) {
 let started = false;
 watch(() => metric.value.key, (key) => { if (started && key !== requested) load(); });
 watch(activePeriod, (p) => { if (started && periodSince(p, headAt.value) !== requestedSince) load(); });
+watch(includeTests, (on) => { if (started && on !== requestedTests) load(); });
 watch(selPath, (p) => { explainer.select(p); loadTimeline(p); loadOwnership(p); loadCochange(p); takeRequest(); });
 watch(() => S.explain, takeRequest);
 onMounted(() => window.addEventListener('keydown', onKey));
@@ -392,6 +407,7 @@ const hs = computed(() => {
     <div style="display:flex;gap:2px;padding:2px;border-radius:6px;background:var(--om-inset);border:1px solid var(--om-border)">
       <MetricTip v-for="m in hs.metricTabs" :key="m.id" :metric="m.metric" :note="m.note" placement="bottom"><button data-test="hs-metric" :data-metric="m.id" :disabled="m.disabled" :title="m.title" @click="m.pick" :style="{ border: 'none', fontFamily: 'inherit', fontSize: '.74rem', fontWeight: 500, padding: '5px 10px', borderRadius: '4px', cursor: m.disabled ? 'not-allowed' : 'pointer', opacity: m.disabled ? 0.45 : 1, background: m.bg, color: m.fg, whiteSpace: 'nowrap' }">{{ m.label }}</button></MetricTip>
     </div>
+    <button data-test="hs-include-tests" type="button" :aria-pressed="String(includeTests)" title="Rank test files too (by default the ranking and the map hold source files only)" @click="toggleTests" :style="{ display: 'flex', alignItems: 'center', gap: '4px', border: '1px solid ' + (includeTests ? 'var(--om-mint)' : 'var(--om-border)'), borderRadius: '999px', background: includeTests ? 'var(--om-mint-tint)' : 'transparent', color: includeTests ? 'var(--om-mint)' : 'var(--om-text-muted)', padding: '3px 10px', fontFamily: 'inherit', fontSize: '.72rem', fontWeight: 500, cursor: 'pointer', whiteSpace: 'nowrap' }"><span :class="['mdi', includeTests ? 'mdi-checkbox-marked-outline' : 'mdi-checkbox-blank-outline']"></span>Include test files</button>
     <select data-period-select class="om-select om-select--md" aria-label="Period" :value="activePeriod" :disabled="!!hs.issue" :title="hs.issue ? NO_HISTORY : 'Count churn and fix commits from this date (inside the analysed history window)'" @change="pickPeriod">
       <option v-for="o in periods" :key="o.value" :value="o.value" :disabled="o.disabled" :title="o.title">{{ o.label }}</option>
     </select>

@@ -22,9 +22,10 @@ import { historyIssue } from '../lib/historyModel.js';
 
 // UI state in insightStore that points into the open repo's data (selected
 // file, explorer folders and filter, palette file hits, Complexity selection,
-// Size & Inventory language, Code Map node and flow, Architecture's test-only toggle). Cleared when
+// Size & Inventory language, Code Map node and flow, Architecture's test-only toggle, Hotspots' include-test-files
+// toggle). Cleared when
 // another repo opens so nothing from the previous repo survives a switch (OPINV-009).
-export const REPO_KEYED_STATE = ['fsel', 'topen', 'tq', 'palFiles', 'cxSel', 'cxF', 'unitLang', 'cmNode', 'cmFlow', 'testOnly'];
+export const REPO_KEYED_STATE = ['fsel', 'topen', 'tq', 'palFiles', 'cxSel', 'cxF', 'unitLang', 'cmNode', 'cmFlow', 'testOnly', 'hsTests'];
 
 export const useRepoStore = defineStore('repo', () => {
   const insight = useInsightStore();

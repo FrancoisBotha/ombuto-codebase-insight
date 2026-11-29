@@ -39,7 +39,7 @@ function overview({ available = true } = {}) {
     weightsVersion: 'provisional-1', provisional: true,
     summary: {
       files: 42, loc: 12345,
-      languages: [{ language: 'javascript', loc: 9000, share: 0.73 }, { language: 'sql', loc: 3345, share: 0.27 }],
+      languages: [{ language: 'javascript', loc: 9000, share: 0.73 }, { language: 'python', loc: 3345, share: 0.27 }],
       contributors: 9, activeContributors: 4, commits: 321,
       firstCommitAt: Date.UTC(2023, 2, 5) / 1000, headCommittedAt: 1_760_000_000, ageDays: 950,
     },

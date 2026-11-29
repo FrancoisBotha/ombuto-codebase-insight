@@ -53,7 +53,7 @@ import AiExplanationBlock from '../components/AiExplanationBlock.vue';
 import { SEV } from '../lib/constants.js';
 import { HOTSPOT_VIEW_METRICS, buildHotspotTreemap } from '../lib/hotspotTreemap.js';
 import {
-  languageSegments, groupSmallLanguages, summaryCells, subscoreRows, scoreTooltip, riskLink, riskCounts, signalsReady, splitPath,
+  codeLanguageSegments, groupSmallLanguages, summaryCells, subscoreRows, scoreTooltip, riskLink, riskCounts, signalsReady, splitPath,
   ownershipRisksOff, visibleRisks,
 } from '../lib/overviewModel.js';
 import OmButton from '../components/ds/OmButton.vue';
@@ -126,7 +126,8 @@ const subtitle = computed(() => {
 
 // --- panels --------------------------------------------------------------------
 
-const langs = computed(() => groupSmallLanguages(languageSegments(ovData.value?.summary?.languages)));
+// Code languages only (SCORE-007, epic 50 FR-247); the Lines cell's tooltip gives the source / test split.
+const langs = computed(() => groupSmallLanguages(codeLanguageSegments(ovData.value?.summary?.languages)));
 // Cycles reads the real count once the structure sub-score was analysed
 // (epic 6 FR-041); a report without that sub-score keeps the summary's count.
 const summary = computed(() => {
@@ -284,7 +285,7 @@ const headLabel = computed(() => {
         </div>
       </div>
       <div v-for="s in summary" :key="s.k" data-test="ov-cell" style="display:flex;flex-direction:column;gap:1px;border-left:1px solid var(--om-border);padding-left:14px">
-        <MetricTip :metric="s.metric" :value="s.value"><span style="font-size:.6rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">{{ s.k }}</span></MetricTip>
+        <MetricTip :metric="s.metric" :value="s.value" :note="s.tip || ''"><span style="font-size:.6rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">{{ s.k }}</span></MetricTip>
         <span :style="s.na ? { fontSize: '.78rem', color: 'var(--om-text-placeholder)' } : { fontFamily: 'var(--font-mono)', fontSize: '1rem', color: 'var(--om-text-strong)' }">{{ s.v }}</span>
         <span data-test="ov-cell-sub" style="font-size:.62rem;color:var(--om-text-muted);white-space:nowrap"><MetricTip v-if="s.subMetric" :metric="s.subMetric">{{ s.sub }}</MetricTip><template v-else>{{ s.sub }}</template></span>
       </div>
