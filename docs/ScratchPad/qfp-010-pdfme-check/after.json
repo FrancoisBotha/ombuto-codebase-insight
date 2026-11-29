@@ -1,0 +1,89 @@
+{
+  "commitSha": "edb3663dbe075321551772627735e729d6d46d72",
+  "weightsVersion": "provisional-11",
+  "healthScore": 79.3,
+  "deadCode": {
+    "total": 44,
+    "byReason": [
+      {
+        "reason": "unreferenced_export",
+        "count": 35
+      },
+      {
+        "reason": "test_only_use",
+        "count": 7
+      },
+      {
+        "reason": "unimported_file",
+        "count": 2
+      }
+    ],
+    "inTestPaths": [],
+    "underMocks": {
+      "count": 0,
+      "files": []
+    },
+    "groupRows": [
+      {
+        "path": "packages/schemas/src/text/lineBreak.ts",
+        "reason": "unreferenced_export",
+        "count": 23
+      }
+    ]
+  },
+  "stateMachines": {
+    "inferred": 0,
+    "inSvgPath": 0,
+    "machines": [],
+    "replay": {
+      "declared": 0,
+      "inferred": 0,
+      "assignments": 5,
+      "belowThreshold": 1,
+      "imprecise": 1,
+      "transitions": 0,
+      "inferredBeforeRule": 1
+    }
+  },
+  "secrets": {
+    "findings": 0,
+    "rows": [],
+    "docusaurus": 0,
+    "dismissals": 0,
+    "subscore": {
+      "score": 100,
+      "detail": {
+        "findings": 0,
+        "provider": 0,
+        "entropy": 0,
+        "rules": {},
+        "provider_credit": 0.5,
+        "entropy_credit": 0.85
+      }
+    }
+  },
+  "markdown": {
+    "containsTestedFiles": false,
+    "containsNothingWorthFlagging": false,
+    "mappedTestLines": [
+      "| Files with a mapped test | 181 of 365 source files (50%) |",
+      "Files with a mapped test. By naming or import convention, not line coverage.",
+      "| Source files without a mapped test | 184 of 365 |"
+    ],
+    "antipatternLines": [
+      "| Quality | 67.7 / 100 | 17% | Parts: Duplication 64.3 · Dead code 81.9 · Anti-patterns not analysed · TODOs 95.3 · Tests 49.6 |",
+      "| Anti-patterns | Not scored: no rule is at default maturity for this repository's languages, so the part is left out of the quality score. |",
+      "| Smells | 105 (0 error, 101 warning, 4 info); not scored \\(listed on Type Safety; the quality score counts anti-patterns instead\\) |",
+      "## Anti-patterns",
+      "No anti-pattern rule applies to this repository's languages yet, so nothing was checked.",
+      "Generated locally by Ombuto Codebase Insight unknown on 29 November 2026. Includes: Summary, Health breakdown, Top hotspots, Key risks, Code quality, Anti-patterns, Dependency health, Secrets. Metrics and file paths only, no source code. Contributor names hidden."
+    ],
+    "entryPointLines": [],
+    "secretLines": [
+      "| Secrets | 100 / 100 | 17% | — |",
+      "## Secrets",
+      "No secrets found. Secret values are never included in this report.",
+      "Generated locally by Ombuto Codebase Insight unknown on 29 November 2026. Includes: Summary, Health breakdown, Top hotspots, Key risks, Code quality, Anti-patterns, Dependency health, Secrets. Metrics and file paths only, no source code. Contributor names hidden."
+    ]
+  }
+}

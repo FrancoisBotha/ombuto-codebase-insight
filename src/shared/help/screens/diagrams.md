@@ -20,7 +20,7 @@ Open **Diagrams** from **Understand** in the sidebar. Diagrams has no number sho
 - Call graph: Line style shows how sure each call is: **Exact or import**, **Typed receiver** or **Name only**. With **External calls** on, calls into packages appear as grey **External package** nodes.
 - Test map: Colours show "Tested", "Partly tested", "Untested", "Not analysed" and "Test file". "Has a test" means a test file maps to the file by name or import. It is not line coverage.
 - Route surface: **UNDOCUMENTED** marks a route with no OpenAPI operation. **NOT FOUND** marks an OpenAPI operation with no route in the code.
-- State machine: **NO TRANSITIONS**, **NO IN** and **NO OUT** badges mark states that cannot be reached or left.
+- State machine: **NO TRANSITIONS**, **NO IN** and **NO OUT** badges mark states that cannot be reached or left. A machine inferred from assigned values alone (no enum or SQL list) needs a field such as `order.status`, or a name like `status`, `state`, `phase`, `stage`, `step`, `mode` or `lifecycle`, and at least three states, none of them a single-character value. A parser loop over a local such as `cmd = "L"` is not drawn.
 - Git graph: Commits drawn in branch lanes, newest first, with counts of commits, branches and merges.
 - Truncation strip: "Showing N of M …" means the scope was too large, so only the largest elements are drawn.
 

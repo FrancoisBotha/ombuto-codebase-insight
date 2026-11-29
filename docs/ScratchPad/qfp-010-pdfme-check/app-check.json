@@ -1,0 +1,24 @@
+{
+  "footer": "Analysed 10m ago · edb3663",
+  "deadTabPill": "33",
+  "groups": [
+    {
+      "path": "packages/schemas/src/text/lineBreak.ts",
+      "reason": "unreferenced_export",
+      "expanded": "false",
+      "text": "23 unreferenced exports in lineBreak.ts packages/schemas/src/text/lineBreak.ts Unreferenced export"
+    }
+  ],
+  "lineBreakPlainRows": 0,
+  "mocksRows": 0,
+  "lineBreakOpened": {
+    "expanded": "true",
+    "items": 23,
+    "firstItems": [
+      "OP packages/schemas/src/text/lineBreak.ts:19",
+      "CL packages/schemas/src/text/lineBreak.ts:20",
+      "CP packages/schemas/src/text/lineBreak.ts:21"
+    ]
+  },
+  "rendererErrors": []
+}

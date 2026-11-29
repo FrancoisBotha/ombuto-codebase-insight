@@ -33,6 +33,7 @@ Each package gets two checks when **Online dependency lookups** is on:
 - Click a column header to sort by it. Click it again to reverse the order.
 - Click the **Used In** count to list the files that import the package. Click a file to open it in Files at the import line.
 - On **Secrets**, filter with **Filter by file or rule** or the **All**, **Critical** and **Warning** pills. Click a row to open the line in Files.
+- If a finding is not a secret, click **Dismiss** and pick **Not a problem** or **Intended**. It leaves the list and the counts, and is no longer scored or raised as a risk after the next analysis. The **Dismissed** filter lists dismissed findings; click **Restore** to bring one back.
 - If a real secret was committed, rotate it with its provider. Removing it from the code does not remove it from git history.
 
 ## Common questions

@@ -1,0 +1,91 @@
+{
+  "commitSha": "edb3663dbe075321551772627735e729d6d46d72",
+  "weightsVersion": "provisional-8",
+  "healthScore": 73.8,
+  "deadCode": {
+    "total": 79,
+    "byReason": [
+      {
+        "reason": "unreferenced_export",
+        "count": 69
+      },
+      {
+        "reason": "test_only_use",
+        "count": 8
+      },
+      {
+        "reason": "unimported_file",
+        "count": 2
+      }
+    ],
+    "inTestPaths": [],
+    "underMocks": {
+      "count": 21,
+      "files": [
+        "packages/ui/__mocks__/converter.ts",
+        "packages/ui/__mocks__/form-render.ts",
+        "packages/ui/__mocks__/lucide-react.ts"
+      ]
+    },
+    "groupRows": [
+      {
+        "path": "packages/schemas/src/text/lineBreak.ts",
+        "reason": "unreferenced_export",
+        "count": 23
+      },
+      {
+        "path": "packages/ui/__mocks__/lucide-react.ts",
+        "reason": "unreferenced_export",
+        "count": 17
+      },
+      {
+        "path": "packages/pdf-lib/src/api/operators.ts",
+        "reason": "unreferenced_export",
+        "count": 10
+      }
+    ]
+  },
+  "stateMachines": {
+    "inferred": 1,
+    "inSvgPath": 1,
+    "machines": [
+      {
+        "name": "cmd",
+        "path": "packages/pdf-lib/src/api/svgPath.ts",
+        "stateSource": "observed",
+        "states": [
+          "M",
+          "L"
+        ],
+        "assignments": 4
+      }
+    ],
+    "replay": null
+  },
+  "secrets": {
+    "findings": 1,
+    "rows": [
+      {
+        "path": "website/docusaurus.config.js",
+        "line": 196,
+        "rule_id": "generic-high-entropy",
+        "masked_preview": "8733************eb17"
+      }
+    ],
+    "docusaurus": 1,
+    "dismissals": 0,
+    "subscore": {
+      "score": 85,
+      "detail": {
+        "findings": 1,
+        "provider": 0,
+        "entropy": 1,
+        "rules": {
+          "generic-high-entropy": 1
+        },
+        "provider_credit": 0.5,
+        "entropy_credit": 0.85
+      }
+    }
+  }
+}

@@ -1,0 +1,287 @@
+{
+  "commitSha": "512d053fd32136c141e663ae820e8f5ab72dc113",
+  "weightsVersion": "provisional-5",
+  "healthScore": 52.8,
+  "deadCode": {
+    "total": 1159,
+    "byReason": [
+      {
+        "reason": "unreferenced_export",
+        "count": 958
+      },
+      {
+        "reason": "unused_private",
+        "count": 193
+      },
+      {
+        "reason": "unimported_file",
+        "count": 8
+      }
+    ],
+    "inTestPaths": [
+      {
+        "reason": "unreferenced_export",
+        "count": 280
+      },
+      {
+        "reason": "unused_private",
+        "count": 81
+      }
+    ],
+    "underMocks": {
+      "count": 0,
+      "files": []
+    },
+    "groupRows": [
+      {
+        "path": "src/renderer/data/insightData.js",
+        "reason": "unreferenced_export",
+        "count": 93
+      },
+      {
+        "path": "src/renderer/mock/harborApi.js",
+        "reason": "unreferenced_export",
+        "count": 21
+      },
+      {
+        "path": "src/shared/report/reportMarkdown.js",
+        "reason": "unused_private",
+        "count": 19
+      },
+      {
+        "path": "src/worker/report/providers.js",
+        "reason": "unreferenced_export",
+        "count": 14
+      },
+      {
+        "path": "tests/fixtures/secrets/secretCases.js",
+        "reason": "unreferenced_export",
+        "count": 13
+      },
+      {
+        "path": "src/main/ai/explanations.js",
+        "reason": "unreferenced_export",
+        "count": 12
+      },
+      {
+        "path": "src/main/ai/retrieval.js",
+        "reason": "unreferenced_export",
+        "count": 10
+      },
+      {
+        "path": "tests/fixtures/parse/routes/flask_app.py",
+        "reason": "unreferenced_export",
+        "count": 8
+      },
+      {
+        "path": "src/renderer/lib/codemapTabsModel.js",
+        "reason": "unreferenced_export",
+        "count": 7
+      },
+      {
+        "path": "src/renderer/lib/depsModel.js",
+        "reason": "unreferenced_export",
+        "count": 7
+      },
+      {
+        "path": "src/renderer/lib/egressModel.js",
+        "reason": "unreferenced_export",
+        "count": 7
+      },
+      {
+        "path": "tests/fixtures/parse/routes/fastapi_app.py",
+        "reason": "unreferenced_export",
+        "count": 7
+      },
+      {
+        "path": "src/main/report/reportModel.js",
+        "reason": "unreferenced_export",
+        "count": 6
+      },
+      {
+        "path": "src/renderer/lib/aiDiagramModel.js",
+        "reason": "unreferenced_export",
+        "count": 6
+      },
+      {
+        "path": "src/renderer/lib/boxDiagramModel.js",
+        "reason": "unreferenced_export",
+        "count": 6
+      },
+      {
+        "path": "src/renderer/lib/helpChatModel.js",
+        "reason": "unreferenced_export",
+        "count": 6
+      },
+      {
+        "path": "src/renderer/lib/remoteAiModel.js",
+        "reason": "unreferenced_export",
+        "count": 6
+      },
+      {
+        "path": "src/renderer/lib/sequenceDiagramModel.js",
+        "reason": "unreferenced_export",
+        "count": 6
+      },
+      {
+        "path": "src/renderer/mock/screens/settings.js",
+        "reason": "unreferenced_export",
+        "count": 6
+      },
+      {
+        "path": "tests/fixtures/parse/sample.rs",
+        "reason": "unreferenced_export",
+        "count": 6
+      },
+      {
+        "path": "src/inference/host.js",
+        "reason": "unreferenced_export",
+        "count": 5
+      },
+      {
+        "path": "src/main/queries/complexityQueries.js",
+        "reason": "unreferenced_export",
+        "count": 5
+      },
+      {
+        "path": "src/main/settings/providerSettingsStore.js",
+        "reason": "unreferenced_export",
+        "count": 5
+      },
+      {
+        "path": "src/renderer/lib/indexingModel.js",
+        "reason": "unreferenced_export",
+        "count": 5
+      },
+      {
+        "path": "src/renderer/lib/moduleGraphModel.js",
+        "reason": "unreferenced_export",
+        "count": 5
+      },
+      {
+        "path": "src/renderer/lib/stateDiagramViewModel.js",
+        "reason": "unreferenced_export",
+        "count": 5
+      },
+      {
+        "path": "src/shared/diagrams/mermaid.js",
+        "reason": "unused_private",
+        "count": 5
+      },
+      {
+        "path": "src/shared/diagrams/stateMachineModel.js",
+        "reason": "unreferenced_export",
+        "count": 5
+      },
+      {
+        "path": "src/shared/report/healthScore.js",
+        "reason": "unreferenced_export",
+        "count": 5
+      },
+      {
+        "path": "src/worker/stages/extractHistory.js",
+        "reason": "unreferenced_export",
+        "count": 5
+      },
+      {
+        "path": "tests/fixtures/parse/sample.go",
+        "reason": "unreferenced_export",
+        "count": 5
+      }
+    ]
+  },
+  "stateMachines": {
+    "inferred": 0,
+    "inSvgPath": 0,
+    "machines": [],
+    "replay": null
+  },
+  "secrets": {
+    "findings": 11,
+    "rows": [
+      {
+        "path": "src/shared/secretRules.js",
+        "line": 164,
+        "rule_id": "database-connection-string",
+        "masked_preview": "********"
+      },
+      {
+        "path": "tests/fixtures/infra/docker-compose.yml",
+        "line": 39,
+        "rule_id": "generic-high-entropy",
+        "masked_preview": "VALU************9154"
+      },
+      {
+        "path": "tests/fixtures/infra/k8s/app.yaml",
+        "line": 19,
+        "rule_id": "generic-high-entropy",
+        "masked_preview": "VkFM************Mg=="
+      },
+      {
+        "path": "tests/fixtures/secrets/secretCases.js",
+        "line": 77,
+        "rule_id": "generic-high-entropy",
+        "masked_preview": "to************23"
+      },
+      {
+        "path": "tests/unit/main/ai/guard/guardDecisions.test.js",
+        "line": 141,
+        "rule_id": "aws-access-key-id",
+        "masked_preview": "AKIA************MPLE"
+      },
+      {
+        "path": "tests/unit/main/ai/providers/cli/cliProvider.test.js",
+        "line": 33,
+        "rule_id": "generic-high-entropy",
+        "masked_preview": "sk-o************6789"
+      },
+      {
+        "path": "tests/unit/main/ai/providers/remote/stubFetch.js",
+        "line": 5,
+        "rule_id": "generic-high-entropy",
+        "masked_preview": "sk-t************cdef"
+      },
+      {
+        "path": "tests/unit/main/ai/tools/toolsFixture.js",
+        "line": 31,
+        "rule_id": "generic-high-entropy",
+        "masked_preview": "AKIA************EKEY"
+      },
+      {
+        "path": "tests/unit/renderer/FileView.secrets.test.js",
+        "line": 19,
+        "rule_id": "aws-access-key-id",
+        "masked_preview": "AKIA************MPLE"
+      },
+      {
+        "path": "tests/unit/renderer/FileView.secrets.test.js",
+        "line": 20,
+        "rule_id": "generic-high-entropy",
+        "masked_preview": "Zx9k************6hJ1"
+      },
+      {
+        "path": "tests/unit/renderer/SettingsView.remoteProviders.test.js",
+        "line": 15,
+        "rule_id": "generic-high-entropy",
+        "masked_preview": "sk-o************7890"
+      }
+    ],
+    "docusaurus": 0,
+    "dismissals": 0,
+    "subscore": {
+      "score": 3.4,
+      "detail": {
+        "findings": 11,
+        "provider": 3,
+        "entropy": 8,
+        "rules": {
+          "database-connection-string": 1,
+          "aws-access-key-id": 2,
+          "generic-high-entropy": 8
+        },
+        "provider_credit": 0.5,
+        "entropy_credit": 0.85
+      }
+    }
+  }
+}

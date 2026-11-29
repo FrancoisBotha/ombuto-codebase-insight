@@ -52,6 +52,8 @@ Not without checking. The list is "likely" dead code from static analysis. Code 
 
 The count and the quality score include confident findings only. Rows marked **Possible dynamic use** and rows in **Used only by tests** are listed but not counted. Code that only tests use is not used by the application, but deleting it breaks those tests: delete the code and its tests together, or keep both.
 
+5 or more findings of one reason in one file show as one row, such as "31 unreferenced exports in lineBreak.ts". Click it to list them; each finding still counts. Files a framework loads by convention, such as Jest or Vitest mocks in `__mocks__`, get no unreferenced-export or used-only-by-tests rows.
+
 ### Is the test to source file ratio the same as test coverage?
 
 No. It divides the number of test files by the number of source files. It does not measure which lines run under test. See **Source files without a mapped test** for the source files no test maps to.

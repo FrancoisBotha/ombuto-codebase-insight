@@ -1,0 +1,177 @@
+{
+  "commitSha": "8544ee32d65d1486e5363806340e593fa204e787",
+  "weightsVersion": "provisional-11",
+  "healthScore": 55.2,
+  "deadCode": {
+    "total": 114,
+    "byReason": [
+      {
+        "reason": "test_only_use",
+        "count": 83
+      },
+      {
+        "reason": "unreferenced_export",
+        "count": 30
+      },
+      {
+        "reason": "unimported_file",
+        "count": 1
+      }
+    ],
+    "inTestPaths": [],
+    "underMocks": {
+      "count": 0,
+      "files": []
+    },
+    "groupRows": [
+      {
+        "path": "src/renderer/mock/harborApi.js",
+        "reason": "unreferenced_export",
+        "count": 17
+      },
+      {
+        "path": "src/renderer/data/insightData.js",
+        "reason": "test_only_use",
+        "count": 7
+      },
+      {
+        "path": "src/renderer/data/insightData.js",
+        "reason": "unreferenced_export",
+        "count": 6
+      }
+    ]
+  },
+  "stateMachines": {
+    "inferred": 0,
+    "inSvgPath": 0,
+    "machines": [],
+    "replay": {
+      "declared": 7,
+      "inferred": 0,
+      "assignments": 5,
+      "belowThreshold": 5,
+      "imprecise": 0,
+      "transitions": 26,
+      "inferredBeforeRule": 0
+    }
+  },
+  "secrets": {
+    "findings": 11,
+    "rows": [
+      {
+        "path": "src/shared/secretRules.js",
+        "line": 305,
+        "rule_id": "database-connection-string",
+        "masked_preview": "********"
+      },
+      {
+        "path": "tests/fixtures/infra/docker-compose.yml",
+        "line": 39,
+        "rule_id": "generic-high-entropy",
+        "masked_preview": "VALU************9154"
+      },
+      {
+        "path": "tests/fixtures/infra/k8s/app.yaml",
+        "line": 19,
+        "rule_id": "generic-high-entropy",
+        "masked_preview": "VkFM************Mg=="
+      },
+      {
+        "path": "tests/fixtures/secrets/secretCases.js",
+        "line": 227,
+        "rule_id": "generic-high-entropy",
+        "masked_preview": "to************23"
+      },
+      {
+        "path": "tests/unit/main/ai/guard/guardDecisions.test.js",
+        "line": 141,
+        "rule_id": "aws-access-key-id",
+        "masked_preview": "AKIA************MPLE"
+      },
+      {
+        "path": "tests/unit/main/ai/providers/cli/cliProvider.test.js",
+        "line": 33,
+        "rule_id": "generic-high-entropy",
+        "masked_preview": "sk-o************6789"
+      },
+      {
+        "path": "tests/unit/main/ai/providers/remote/stubFetch.js",
+        "line": 5,
+        "rule_id": "generic-high-entropy",
+        "masked_preview": "sk-t************cdef"
+      },
+      {
+        "path": "tests/unit/main/ai/tools/toolsFixture.js",
+        "line": 31,
+        "rule_id": "generic-high-entropy",
+        "masked_preview": "AKIA************EKEY"
+      },
+      {
+        "path": "tests/unit/renderer/FileView.secrets.test.js",
+        "line": 19,
+        "rule_id": "aws-access-key-id",
+        "masked_preview": "AKIA************MPLE"
+      },
+      {
+        "path": "tests/unit/renderer/FileView.secrets.test.js",
+        "line": 20,
+        "rule_id": "generic-high-entropy",
+        "masked_preview": "Zx9k************6hJ1"
+      },
+      {
+        "path": "tests/unit/renderer/SettingsView.remoteProviders.test.js",
+        "line": 15,
+        "rule_id": "generic-high-entropy",
+        "masked_preview": "sk-o************7890"
+      }
+    ],
+    "docusaurus": 0,
+    "dismissals": 0,
+    "subscore": {
+      "score": 3.4,
+      "detail": {
+        "findings": 11,
+        "provider": 3,
+        "entropy": 8,
+        "rules": {
+          "database-connection-string": 1,
+          "aws-access-key-id": 2,
+          "generic-high-entropy": 8
+        },
+        "provider_credit": 0.5,
+        "entropy_credit": 0.85
+      }
+    }
+  },
+  "markdown": {
+    "containsTestedFiles": false,
+    "containsNothingWorthFlagging": false,
+    "mappedTestLines": [
+      "| Files with a mapped test | 526 of 740 source files (71%) |",
+      "Files with a mapped test. By naming or import convention, not line coverage.",
+      "| Source files without a mapped test | 214 of 740 |"
+    ],
+    "antipatternLines": [
+      "| Quality | 88.8 / 100 | 25% | Parts: Duplication 98.4 · Dead code 98.9 · Anti-patterns not analysed · TODOs 98.3 · Tests 71.1 |",
+      "| Anti-patterns | Not scored: no rule is at default maturity for this repository's languages, so the part is left out of the quality score. |",
+      "| Smells | 4 (0 error, 1 warning, 3 info); not scored \\(listed on Type Safety; the quality score counts anti-patterns instead\\) |",
+      "## Anti-patterns",
+      "No anti-pattern rule applies to this repository's languages yet, so nothing was checked.",
+      "Generated locally by Ombuto Codebase Insight unknown on 29 November 2026. Includes: Summary, Health breakdown, Top hotspots, Key risks, Code quality, Anti-patterns, Dependency health, Secrets. Metrics and file paths only, no source code. Contributor names hidden."
+    ],
+    "entryPointLines": [],
+    "secretLines": [
+      "| Secrets | 3.4 / 100 | 25% | — |",
+      "| 1 | Critical | secret | Committed Database connection string with password in src/shared/secretRules.js | src/shared/secretRules.js |",
+      "| 6 | Critical | secret | Committed AWS access key ID in tests/unit/main/ai/guard/guardDecisions.test.js | tests/unit/main/ai/guard/guardDecisions.test.js |",
+      "| 8 | Critical | secret | Committed AWS access key ID in tests/unit/renderer/FileView.secrets.test.js | tests/unit/renderer/FileView.secrets.test.js |",
+      "## Secrets",
+      "11 findings in 10 files: 3 critical, 8 warning. Secret values are never included in this report.",
+      "| High-entropy secret | Warning | 8 |",
+      "| tests/unit/renderer/FileView.secrets.test.js | 2 |",
+      "| src/shared/secretRules.js | 1 |",
+      "| tests/fixtures/secrets/secretCases.js | 1 |",
+      "Generated locally by Ombuto Codebase Insight unknown on 29 November 2026. Includes: Summary, Health breakdown, Top hotspots, Key risks, Code quality, Anti-patterns, Dependency health, Secrets. Metrics and file paths only, no source code. Contributor names hidden."
+    ]
+  }
+}

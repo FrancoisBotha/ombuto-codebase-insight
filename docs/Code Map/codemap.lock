@@ -1,30 +1,33 @@
 {
-  "commit": "c6c4bf4fdbed3d94bd401fa1c7d59162b7bd8eaa",
+  "commit": "8544ee32d65d1486e5363806340e593fa204e787",
   "working_tree_dirty": true,
   "uncommitted_changes": [
     " M \"docs/Code Map/codemap.html\"",
     " M \"docs/Code Map/codemap.json\"",
     " M \"docs/Code Map/codemap.lock\"",
-    " M \"docs/Data Model/Schema.ddl\"",
-    " M docs/Epics/epic_50_SCORE_AND_SIZE_CONSISTENCY.md",
+    " M docs/Epics/epic_51_QUALITY_SIGNAL_FALSE_POSITIVES.md",
     " M src/main/help/screenContext.js",
-    " M src/renderer/lib/helpChatModel.js",
-    " M src/shared/files/codeSize.js",
     " M src/shared/help/assumptions.json",
     " M src/shared/help/assumptions.manual.json",
     " M src/shared/help/metrics.json",
-    " M src/shared/help/screens/hotspots.md",
-    " M tests/unit/main/help/screenContext.test.js",
-    " A docs/ScratchPad/score-008-pdfme-check/README.md",
-    " A docs/ScratchPad/score-008-pdfme-check/after-report.md",
-    " A docs/ScratchPad/score-008-pdfme-check/after.json",
-    " A docs/ScratchPad/score-008-pdfme-check/analyse.mjs",
-    " A docs/ScratchPad/score-008-pdfme-check/before.json",
-    " A docs/ScratchPad/score-008-pdfme-check/figures.mjs",
-    " A tests/unit/shared/files/codeSize.test.js",
-    " A tests/unit/shared/help/scoreConsistencyHelp.test.js"
+    " M src/shared/help/screens/deps.md",
+    " M src/shared/help/screens/diagrams.md",
+    " M src/shared/help/screens/quality.md",
+    " A docs/ScratchPad/qfp-010-pdfme-check/1-dead-code-grouped.png",
+    " A docs/ScratchPad/qfp-010-pdfme-check/2-dead-code-group-open.png",
+    " A docs/ScratchPad/qfp-010-pdfme-check/README.md",
+    " A docs/ScratchPad/qfp-010-pdfme-check/after-report.md",
+    " A docs/ScratchPad/qfp-010-pdfme-check/after.json",
+    " A docs/ScratchPad/qfp-010-pdfme-check/analyse.mjs",
+    " A docs/ScratchPad/qfp-010-pdfme-check/app-check.json",
+    " A docs/ScratchPad/qfp-010-pdfme-check/before.json",
+    " A docs/ScratchPad/qfp-010-pdfme-check/drive.mjs",
+    " A docs/ScratchPad/qfp-010-pdfme-check/figures.mjs",
+    " A docs/ScratchPad/qfp-010-pdfme-check/self-after.json",
+    " A docs/ScratchPad/qfp-010-pdfme-check/self-before.json",
+    " A tests/unit/shared/help/qualityFalsePositivesHelp.test.js"
   ],
-  "generated_at": "2026-11-29T01:03:41Z",
+  "generated_at": "2026-11-29T01:35:23Z",
   "scanned_scope": [
     "src/main",
     "src/preload",
@@ -147,7 +150,7 @@
       "file_count": 20
     },
     "main-ai": {
-      "fingerprint": "dc45380aa7e7cd6cdd1633025271f9e4d12630465963e6716be08c49cd161444",
+      "fingerprint": "12f16a3ac26dd981165861e9559d7eff75f4302089c0e51db1b2c70036c3ab43",
       "file_count": 112
     },
     "main-repo": {
@@ -159,11 +162,11 @@
       "file_count": 1
     },
     "main-queries": {
-      "fingerprint": "c79c216f77a131a6694152e8ff66158a7ee6c8861f42a209d71027e2f9c30e01",
-      "file_count": 27
+      "fingerprint": "5e601ace5805f240d8afe04397a95af6169a01c6a4ade6491c88081d81284f95",
+      "file_count": 28
     },
     "main-report": {
-      "fingerprint": "72b8a09521181b00c93f4fe17ad9f1eaf6d85d7dd19656b80db8e416c6da4fd7",
+      "fingerprint": "77170d4a4a9a503d24edf310b929bdd208dd33d47abe4a99beb8b8de27b0c83c",
       "file_count": 5
     },
     "main-settings": {
@@ -175,15 +178,15 @@
       "file_count": 20
     },
     "main-app": {
-      "fingerprint": "e969584ce6ec7df5bdb99cad691a65dbfb5d012d7ca1dfa89c7518b2ef43ec6a",
+      "fingerprint": "3ac00bb83a735df0bf4a620b77a156f3ccd518284aefb1d6bc61bd128b80a899",
       "file_count": 12
     },
     "preload": {
-      "fingerprint": "f0cfde78ffbb2065343ddd535a822108bd82dac1279a9be4e718b7003841c4a9",
+      "fingerprint": "406427963e370a313ed66a3912ccb2d2db9c55a456622ca967a762faac6963bd",
       "file_count": 1
     },
     "renderer": {
-      "fingerprint": "7022e185da11031d0d5076abd79646d9657a24f9b2a22fcb1b5f96f6391771fd",
+      "fingerprint": "273a0f4c5e73387a7b2b6d3e7a4d95d38bc790cf35d7c9ee0b8f8a0c974a3c48",
       "file_count": 197
     },
     "worker-parse": {
@@ -199,16 +202,16 @@
       "file_count": 36
     },
     "worker-pipeline": {
-      "fingerprint": "c90f72e508728163e8359cb86ac0388a2d8d8d97b6460e2046f64b5213195b85",
+      "fingerprint": "8f93d78e7b5d595524364d118fef2ee930e99786a716ab1d6fd3ac03dcc46cc1",
       "file_count": 23
     },
     "insight-db": {
-      "fingerprint": "2363a1fd074c33544b2ca1ad920205c9160fd1e8a70a0a5fe6967e004771c02a",
+      "fingerprint": "eff4ecfb5fe0ec0be8cdd6d2d9480f172153f70c4e9913c0b673906a5dea6d90",
       "file_count": 2
     },
     "shared-lib": {
-      "fingerprint": "4aae84ce3659c367f99f9f1f46f5d6a306dc00f546aaef6d4a0d78dc53752940",
-      "file_count": 128
+      "fingerprint": "c0ad4b22f0b727264d36067f57683a6cf4ed2dbac11bda3b198e5e10d39eb161",
+      "file_count": 132
     },
     "inference-host": {
       "fingerprint": "acb4543fe290c26770f85b655e8e5c5689171cefed39f326d5b8fb540820bf1d",
@@ -227,8 +230,8 @@
       "file_count": 66
     },
     "tests": {
-      "fingerprint": "f33f74f2cc99f6d96090a3f0ec2c544e16952c594ba56fc4a9fdd119e91008a8",
-      "file_count": 1433
+      "fingerprint": "b18c6cd691ed03502e509b9a384ff0d11d4537a8e66a0156281fad320e536d07",
+      "file_count": 1440
     },
     "resources-other": {
       "fingerprint": "a309ce3d55b518626340fce2f7ad008d17e4729bfda6218498f0b4d1bf28e34f",

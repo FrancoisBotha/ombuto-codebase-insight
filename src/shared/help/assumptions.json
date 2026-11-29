@@ -1804,9 +1804,9 @@
     {
       "id": "health.secrets",
       "area": "health score",
-      "statement": "Secrets: 100 with no committed secret; each provider key and each high-entropy hit multiplies it down. Not analysed when the secret scan was off for the run.",
+      "statement": "Secrets: 100 with no committed secret; each provider key and each high-entropy hit that is not dismissed multiplies it down. Not analysed when the secret scan was off for the run.",
       "why": "A committed secret is exposed to everyone with the repository, however old the commit.",
-      "effect": "Inputs: metric_secret_finding at the analysed commit. Lockfiles, generated, vendored, minified and binary files are not scanned.",
+      "effect": "Inputs: metric_secret_finding at the analysed commit. Lockfiles, generated, vendored, minified and binary files are not scanned. Client keys that are public by design (an Algolia search key, a Stripe publishable key, a Firebase web key, a Sentry DSN) are not findings (epic 51). Dismissed findings (user_finding_dismissal, by rule, path and masked preview) are not scored or raised as risks; a dismissal counts on the next analysis.",
       "source": "src/shared/report/healthScore.js#secretScore"
     },
     {
@@ -1886,7 +1886,7 @@
       "area": "quality score",
       "statement": "Dead code counts confident findings only: unreferenced exports, unimported files and unused privates. Possible dynamic use and code used only by tests are listed but not counted.",
       "why": "Dead-code detection rests on resolved imports plus text heuristics, so uncertain findings must not lower the score (epic 39).",
-      "effect": "Tests, fixtures, entry points, config files, package entries, generated files and .d.ts files are not analysed.",
+      "effect": "Tests, fixtures, entry points, config files, package entries, generated files and .d.ts files are not analysed. A file a framework loads by convention (a __mocks__ folder, a pages or routes folder, a Next.js app-router file) has no export-level findings: no unreferenced export and no export used only by tests (epic 51).",
       "source": "src/worker/transform/deadCode.js#DEAD_CODE_REASONS"
     },
     {

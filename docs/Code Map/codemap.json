@@ -1,7 +1,7 @@
 {
   "repo": "ombuto-codebase-insight",
-  "generated_at": "2026-11-29T01:03:41Z",
-  "generated_from_commit": "c6c4bf4fdbed3d94bd401fa1c7d59162b7bd8eaa",
+  "generated_at": "2026-11-29T01:35:23Z",
+  "generated_from_commit": "8544ee32d65d1486e5363806340e593fa204e787",
   "working_tree_dirty": true,
   "scope": [
     "src/main",
@@ -118,6 +118,7 @@
         "tests/unit/renderer/ComplexityView.rising.test.js",
         "tests/unit/renderer/ComplexityView.test.js",
         "tests/unit/renderer/DatabasesTab.test.js",
+        "tests/unit/renderer/DepsView.secretDismiss.test.js",
         "tests/unit/renderer/DepsView.secrets.test.js",
         "tests/unit/renderer/DepsView.test.js",
         "tests/unit/renderer/DiagramsView.ai.test.js",
@@ -314,6 +315,7 @@
         "tests/unit/renderer/repoTitleBarColor.test.js",
         "tests/unit/renderer/rubyLanguageUi.test.js",
         "tests/unit/renderer/screenMetricTips.js",
+        "tests/unit/renderer/secretsModel.dismiss.test.js",
         "tests/unit/renderer/secretsModel.test.js",
         "tests/unit/renderer/securityModel.test.js",
         "tests/unit/renderer/semanticSearchModel.test.js",
@@ -333,8 +335,10 @@
         "tests/unit/shared/help/helpCoverage.test.js",
         "tests/unit/shared/help/repoSettingsHelp.test.js",
         "tests/unit/shared/help/scoreConsistencyHelp.test.js",
+        "tests/unit/shared/report/antipatternText.test.js",
         "tests/unit/shared/report/healthScore.churnInformation.test.js",
         "tests/unit/shared/report/noUndocumentedExports.test.js",
+        "tests/unit/shared/report/testMappingWording.test.js",
         "tests/unit/worker/deps/gemfileLock.test.js",
         "tests/unit/worker/extractVersion.test.js",
         "tests/unit/worker/loadReportingSecurity.test.js",
@@ -433,6 +437,10 @@
         {
           "path": "src/renderer/lib/overviewModel.js",
           "symbol": "codeLanguageSegments"
+        },
+        {
+          "path": "src/renderer/lib/secretsModel.js",
+          "symbol": "SECRET_DISMISS_REASONS"
         }
       ]
     },
@@ -513,6 +521,10 @@
         {
           "path": "src/preload/preload.cjs",
           "symbol": "authorIdentities"
+        },
+        {
+          "path": "src/preload/preload.cjs",
+          "symbol": "SECRET_DISMISS"
         }
       ]
     },
@@ -599,6 +611,7 @@
         "tests/unit/shared/help/dependencyCheckHelp.test.js",
         "tests/unit/shared/help/keyRisksHelp.test.js",
         "tests/unit/shared/help/localLlmOnlyHelp.test.js",
+        "tests/unit/shared/help/qualityFalsePositivesHelp.test.js",
         "tests/unit/shared/help/scoreConsistencyHelp.test.js",
         "tests/unit/shared/help/structureHelp.test.js",
         "tests/unit/shared/report/noUndocumentedExports.test.js",
@@ -704,6 +717,10 @@
         {
           "path": "src/main/help/screenContext.js",
           "symbol": "informationOnly"
+        },
+        {
+          "path": "src/main/main.js",
+          "symbol": "IPC.SECRET_DISMISS"
         }
       ]
     },
@@ -963,7 +980,7 @@
       "boundary": "Electron main process",
       "lane": 3,
       "path": "src/main/queries",
-      "role": "Synchronous better-sqlite3 read queries per screen: repo/run status, inventory, complexity, history, ownership, report, trends, quality (duplication, dead code, smells, TODOs, untested), dependencies, secrets, security, flows, egress, anti-patterns (findings, groups and stats, rule health, dismissals through the shared notDismissed filter); author identities (identityQueries.js: identityJoin over metric_author, automationCounts, repoMachineLines, machineShareOf; authorIdentityQueries.js: the Contributors section data with suggestMerges) used by ownership, history, commit history and report queries (epic 46).",
+      "role": "Synchronous better-sqlite3 read queries per screen: repo/run status, inventory, complexity, history, ownership, report, trends, quality (duplication, dead code, smells, TODOs, untested), dependencies, secrets, security, flows, egress, anti-patterns (findings, groups and stats, rule health, dismissals through the shared notDismissed filter); secret finding dismissals (secretDismissals.js, by secretFingerprint of rule, path and masked preview; epic 51); author identities (identityQueries.js: identityJoin over metric_author, automationCounts, repoMachineLines, machineShareOf; authorIdentityQueries.js: the Contributors section data with suggestMerges) used by ownership, history, commit history and report queries (epic 46).",
       "entrypoints": [
         "getDeadCode / getQualityStats (qualityQueries.js)",
         "getAntipatternFindings / getAntipatternGroups (antipatternQueries.js)",
@@ -972,7 +989,8 @@
         "getReportOverview (reportQueries.js)",
         "getModuleGraph (moduleQueries.js; includeTestOnly)",
         "identityJoin / automationCounts / repoMachineLines (identityQueries.js)",
-        "getAuthorIdentities (authorIdentityQueries.js)"
+        "getAuthorIdentities (authorIdentityQueries.js)",
+        "dismissSecretFinding / restoreSecretFinding / dismissedSecretFindingIds (secretDismissals.js)"
       ],
       "external_dependencies": [],
       "tests": [
@@ -1022,8 +1040,10 @@
         "tests/unit/main/queries/trendQueries.test.js",
         "tests/unit/main/report/reportBadgesIpc.test.js",
         "tests/unit/main/report/reportModel.duplication.test.js",
+        "tests/unit/main/secretDismissals.test.js",
         "tests/unit/main/showAuditFindingsSetting.test.js",
         "tests/unit/shared/help/glossary.test.js",
+        "tests/unit/shared/help/qualityFalsePositivesHelp.test.js",
         "tests/unit/shared/report/noUndocumentedExports.test.js",
         "tests/unit/worker/aiEnrichment.test.js",
         "tests/unit/worker/codeModules.test.js",
@@ -1253,7 +1273,7 @@
         "tests/unit/worker/transformSmells.test.js"
       ],
       "constraints": [
-        "Read-only over metric_*/report_*/raw_* tables for one commit_sha; the exception is antipatternDismissals.js, the only reader/writer of user_finding_dismissal.",
+        "Read-only over metric_*/report_*/raw_* tables for one commit_sha; the exception is the dismissal modules: antipatternDismissals.js reads and writes user_finding_dismissal, and secretDismissals.js writes secret dismissals through its saveDismissal.",
         "Dead-code counts and score use confident findings only (DEADC-012).",
         "Dismissed anti-pattern findings are filtered at read time by fingerprint (notDismissed); audit-maturity findings show only with the developer setting on.",
         "Every anti-pattern consumer (panel, score, report, Ask, tools) filters dismissals through notDismissed (antipatternDismissals.js); dismissals are user_ rows, never written to the analysed repository.",
@@ -1312,6 +1332,14 @@
         {
           "path": "src/main/queries/reportQueries.js",
           "symbol": "codeSplit"
+        },
+        {
+          "path": "src/main/queries/secretDismissals.js",
+          "symbol": "dismissSecretFinding"
+        },
+        {
+          "path": "src/main/queries/secretDismissals.js",
+          "symbol": "dismissedSecretFindingIds"
         }
       ]
     },
@@ -1343,6 +1371,7 @@
         "tests/unit/main/report/reportIpc.test.js",
         "tests/unit/main/report/reportModel.duplication.test.js",
         "tests/unit/main/report/reportModel.test.js",
+        "tests/unit/main/secretDismissals.test.js",
         "tests/unit/shared/report/noUndocumentedExports.test.js",
         "tests/unit/worker/hotspotScope.test.js",
         "tests/unit/worker/loadReportingCodeSize.test.js"
@@ -1836,6 +1865,7 @@
         "tests/unit/main/queries/seedInsightDb.js",
         "tests/unit/main/repoPreferencesReaders.test.js",
         "tests/unit/main/report/reportFixture.js",
+        "tests/unit/main/secretDismissals.test.js",
         "tests/unit/main/securitySuppressionsSetting.test.js",
         "tests/unit/renderer/FileView.history.test.js",
         "tests/unit/renderer/HotspotsView.history.test.js",
@@ -1850,6 +1880,7 @@
         "tests/unit/shared/files/fileHeuristics.test.js",
         "tests/unit/shared/help/glossary.test.js",
         "tests/unit/shared/help/keyRisksHelp.test.js",
+        "tests/unit/shared/help/qualityFalsePositivesHelp.test.js",
         "tests/unit/shared/help/structureHelp.test.js",
         "tests/unit/shared/pipeline/stageSwitches.test.js",
         "tests/unit/shared/report/noUndocumentedExports.test.js",
@@ -2174,6 +2205,10 @@
         {
           "path": "src/worker/stages/loadReporting.js",
           "symbol": "codeSizeOf"
+        },
+        {
+          "path": "src/worker/report/providers.js",
+          "symbol": "secretRows"
         }
       ]
     },
@@ -3748,7 +3783,9 @@
         "fileRole (files/fileRoles.js)",
         "resolveIdentities / classifyAuthorKind (history/authorIdentity.js)",
         "normaliseAuthorAliases / resolveAuthorAliases (history/authorAliases.js)",
-        "hasAgentCoAuthor (history/commitTrailers.js)"
+        "hasAgentCoAuthor (history/commitTrailers.js)",
+        "secretFingerprint (secretFingerprint.js)",
+        "antipatternCheckedText / entryPointTotalsText / MAPPED_TEST_LABEL (report/)"
       ],
       "external_dependencies": [
         "web-tree-sitter"
@@ -3849,6 +3886,7 @@
         "tests/unit/main/report/reportIpc.test.js",
         "tests/unit/main/report/reportModel.duplication.test.js",
         "tests/unit/main/report/reportModel.test.js",
+        "tests/unit/main/secretDismissals.test.js",
         "tests/unit/main/securitySuppressionsSetting.test.js",
         "tests/unit/main/showAuditFindingsSetting.test.js",
         "tests/unit/main/singleInstance.test.js",
@@ -3993,8 +4031,10 @@
         "tests/unit/shared/hotspotMetrics.test.js",
         "tests/unit/shared/inferenceProtocol.test.js",
         "tests/unit/shared/pipeline/stageSwitches.test.js",
+        "tests/unit/shared/report/antipatternText.test.js",
         "tests/unit/shared/report/badges.test.js",
         "tests/unit/shared/report/duplicationLowerBound.test.js",
+        "tests/unit/shared/report/entryPointTotals.test.js",
         "tests/unit/shared/report/healthScore.churnInformation.test.js",
         "tests/unit/shared/report/healthScore.complexityLines.test.js",
         "tests/unit/shared/report/healthScore.test.js",
@@ -4008,6 +4048,7 @@
         "tests/unit/shared/report/reportMarkdown.test.js",
         "tests/unit/shared/report/reportMarkdown.weights.test.js",
         "tests/unit/shared/report/reportMarkdownFixtures.js",
+        "tests/unit/shared/report/testMappingWording.test.js",
         "tests/unit/shared/secretRules.test.js",
         "tests/unit/shared/security/catalogueLoader.test.js",
         "tests/unit/shared/security/goRustRules.test.js",
@@ -4520,6 +4561,22 @@
         {
           "path": "src/shared/files/codeSize.js",
           "symbol": "codeSizeOf"
+        },
+        {
+          "path": "src/shared/secretFingerprint.js",
+          "symbol": "secretFingerprint"
+        },
+        {
+          "path": "src/shared/report/antipatternText.js",
+          "symbol": "antipatternCheckedText"
+        },
+        {
+          "path": "src/shared/report/testMappingText.js",
+          "symbol": "MAPPED_TEST_LABEL"
+        },
+        {
+          "path": "src/shared/report/entryPointTotals.js",
+          "symbol": "entryPointTotalsText"
         }
       ]
     },
@@ -4707,6 +4764,10 @@
         {
           "path": "src/main/main.js",
           "symbol": "getAntipatternRuleHealth(db"
+        },
+        {
+          "path": "src/main/main.js",
+          "symbol": "dismissSecretFinding(db"
         }
       ],
       "source": "curated from source"
@@ -5340,7 +5401,7 @@
       "from": "main-queries",
       "to": "insight-db",
       "type": "writes",
-      "label": "user_finding_dismissal (dismiss / restore)",
+      "label": "user_finding_dismissal (dismiss / restore) of anti-pattern and secret findings",
       "evidence": [
         {
           "path": "src/main/queries/antipatternDismissals.js",
@@ -5349,6 +5410,10 @@
         {
           "path": "src/main/queries/antipatternDismissals.js",
           "symbol": "DELETE FROM user_finding_dismissal"
+        },
+        {
+          "path": "src/main/queries/secretDismissals.js",
+          "symbol": "saveDismissal"
         }
       ],
       "source": "curated from source"
@@ -5358,11 +5423,15 @@
       "from": "worker-pipeline",
       "to": "main-queries",
       "type": "calls",
-      "label": "load_reporting scores only non-dismissed findings (notDismissed)",
+      "label": "load_reporting scores only non-dismissed findings (notDismissed); secret findings by dismissalReasons + secretFingerprint (secretRows)",
       "evidence": [
         {
           "path": "src/worker/report/providers.js",
           "symbol": "notDismissed"
+        },
+        {
+          "path": "src/worker/report/providers.js",
+          "symbol": "dismissalReasons"
         }
       ],
       "source": "curated from source"
@@ -5418,7 +5487,7 @@
       "from": "renderer",
       "to": "shared-lib",
       "type": "imports",
-      "label": "41 file(s) in renderer import shared-lib",
+      "label": "43 file(s) in renderer import shared-lib",
       "evidence": [
         {
           "path": "src/renderer/components/ds/MetricTip.vue",
@@ -5439,17 +5508,21 @@
         {
           "path": "src/renderer/data/insightData.js",
           "symbol": "HISTORY_RANGE_OPTIONS"
+        },
+        {
+          "path": "src/renderer/lib/antipatternModel.js",
+          "symbol": "antipatternCheckedText"
         }
       ],
       "source": "static import scan",
-      "importing_files": 41
+      "importing_files": 43
     },
     {
       "id": "e53",
       "from": "main-ai",
       "to": "shared-lib",
       "type": "imports",
-      "label": "29 file(s) in main-ai import shared-lib",
+      "label": "30 file(s) in main-ai import shared-lib",
       "evidence": [
         {
           "path": "src/main/ai/aiDiagramIpc.js",
@@ -5575,7 +5648,7 @@
       "from": "main-queries",
       "to": "shared-lib",
       "type": "imports",
-      "label": "13 file(s) in main-queries import shared-lib",
+      "label": "14 file(s) in main-queries import shared-lib",
       "evidence": [
         {
           "path": "src/main/queries/antipatternDismissals.js",
@@ -5596,10 +5669,14 @@
         {
           "path": "src/main/queries/commitHistoryQueries.js",
           "symbol": "commitAutoNotes"
+        },
+        {
+          "path": "src/main/queries/secretDismissals.js",
+          "symbol": "secretFingerprint"
         }
       ],
       "source": "static import scan",
-      "importing_files": 13
+      "importing_files": 14
     },
     {
       "id": "e59",

@@ -597,14 +597,29 @@ function qualityBuilder(db, sha, d) {
 function depsBuilder(db, sha, d) {
   if (d.tab === 'secrets') {
     // Counts and locations only: never a secret value or its masked preview.
+    // Dismissed findings (QFP-007, epic 51 FR-255) are counted apart and
+    // marked: they are not scored or raised as risks (QFP-010).
     const r = getSecretFindings(db, sha, { limit: CONTEXT_LIMITS.secrets });
+    const reasonLabel = { not_a_problem: 'Not a problem', intended: 'Intended' };
     return {
-      facts: { commitSha: sha, tab: 'secrets', total: r.total, critical: r.counts.critical, warning: r.counts.warning },
+      facts: {
+        commitSha: sha,
+        tab: 'secrets',
+        total: r.total,
+        active: r.active,
+        dismissed: r.dismissed,
+        critical: r.counts.critical,
+        warning: r.counts.warning,
+      },
       blocks: [
         {
           heading: 'Secrets tab',
-          lines: [`${r.total} possible secrets (${r.counts.critical} critical, ${r.counts.warning} warning)`],
-          rows: r.findings.map((f) => `- ${f.path}:${f.line} ${f.ruleLabel} (${f.tone})`),
+          lines: [
+            `${r.active} active possible secrets (${r.counts.critical} critical, ${r.counts.warning} warning); ${r.dismissed} dismissed (not scored, not raised as risks)`,
+          ],
+          rows: r.findings.map(
+            (f) => `- ${f.path}:${f.line} ${f.ruleLabel} (${f.tone})${f.dismissed ? `, dismissed: ${reasonLabel[f.reason] ?? f.reason}` : ''}`,
+          ),
         },
       ],
     };
