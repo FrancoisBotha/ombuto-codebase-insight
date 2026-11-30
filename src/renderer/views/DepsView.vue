@@ -233,7 +233,7 @@ const SECRET_COL_METRIC = { sev: 'secret_findings' };
 const tipWrap = (metric) => (metric ? { is: MetricTip, props: { metric } } : { is: 'span', props: {} });
 
 const GRID = 'minmax(140px,1.3fr) 80px 80px 120px minmax(200px,2fr) minmax(110px,1fr) 70px 110px 70px';
-const LOCKFILES = 'package-lock.json, yarn.lock, pnpm-lock.yaml, poetry.lock, requirements.txt, go.sum, Cargo.lock, Gemfile.lock, packages.lock.json, gradle.lockfile, pom.xml';
+const LOCKFILES = 'package-lock.json, yarn.lock, pnpm-lock.yaml, poetry.lock, requirements.txt, go.sum, Cargo.lock, Gemfile.lock, conan.lock, vcpkg.json, packages.lock.json, gradle.lockfile, pom.xml';
 </script>
 
 <template>

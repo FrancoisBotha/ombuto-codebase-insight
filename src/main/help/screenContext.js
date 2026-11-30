@@ -34,6 +34,7 @@ import { getSecretFindings } from '../queries/secretQueries.js';
 import { getAntipatternStats } from '../queries/antipatternQueries.js';
 import { getCommitStats, getCommitInsights, getCommitList } from '../queries/commitHistoryQueries.js';
 import { getRunStatus } from '../queries/repoQueries.js';
+import { getPartialParseCount } from '../queries/parseQueries.js';
 import { SMELL_SECTION_NOTE, INLINE_TESTS_RULE, INLINE_TESTS_TAG } from '../../shared/help/qualityRules.js';
 import { keyRisksRuleText } from '../../shared/help/assumptionsHelp.js';
 import { qualityPartRows, partRowsText } from '../../shared/report/qualityParts.js';
@@ -682,18 +683,30 @@ function historyBuilder(db, sha, d) {
   };
 }
 
-function indexingBuilder(db) {
+function indexingBuilder(db, sha) {
   const run = getRunStatus(db);
   if (!run) return null;
+  // Epic 53 D2 (CCPP-010): the screen's partial-parse note for the open
+  // commit, from the same query (pipeline:parse-summary), with its wording.
+  const partial = getPartialParseCount(db, sha || run.commitSha);
+  const blocks = [
+    {
+      heading: 'Latest run',
+      lines: [`Run ${run.runId} for ${run.commitSha.slice(0, 7)}: ${run.status}${run.error ? ` (${oneLine(run.error)})` : ''}`],
+      rows: run.stages.map((s) => `- ${s.stage}: ${s.status}${isNum(s.rowsWritten) ? `, ${s.rowsWritten} rows` : ''}${s.error ? ` (${oneLine(s.error, 100)})` : ''}`),
+    },
+  ];
+  if (partial > 0) {
+    blocks.push({
+      heading: 'C/C++ partial parses',
+      lines: [
+        `${partial} C/C++ ${partial === 1 ? 'file' : 'files'} parsed partially (macros). The preprocessor is not run, so a macro that changes the syntax leaves parts of a file unparsed; the definitions that parsed cleanly are kept.`,
+      ],
+    });
+  }
   return {
-    facts: { commitSha: run.commitSha, runId: run.runId, status: run.status },
-    blocks: [
-      {
-        heading: 'Latest run',
-        lines: [`Run ${run.runId} for ${run.commitSha.slice(0, 7)}: ${run.status}${run.error ? ` (${oneLine(run.error)})` : ''}`],
-        rows: run.stages.map((s) => `- ${s.stage}: ${s.status}${isNum(s.rowsWritten) ? `, ${s.rowsWritten} rows` : ''}${s.error ? ` (${oneLine(s.error, 100)})` : ''}`),
-      },
-    ],
+    facts: { commitSha: run.commitSha, runId: run.runId, status: run.status, partialCFamilyFiles: partial },
+    blocks,
   };
 }
 

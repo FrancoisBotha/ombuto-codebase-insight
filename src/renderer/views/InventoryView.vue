@@ -41,7 +41,8 @@ const pct = (x) => Math.max(0, Math.min(100, x * 100)) + '%';
 // Per-language unit labels. Each unit is a function of the tab's merged
 // raw_symbol facts ({ kinds, exports, files }), or null when it needs data the
 // schema doesn't carry (async flags, components, hooks, indexes, migrations,
-// decorators, annotations, Go packages, goroutines, crates, impl/unsafe blocks).
+// decorators, annotations, Go packages, goroutines, crates, impl/unsafe blocks,
+// C++ templates).
 const kind = (...ks) => (u) => ks.reduce((t, k) => t + (u.kinds[k] ?? 0), 0);
 const UNIT_LANGS = [
   { k: 'typescript', l: 'TypeScript', ids: ['typescript', 'tsx', 'javascript'], u: [
@@ -67,6 +68,18 @@ const UNIT_LANGS = [
   // class counts once per file it is declared in.
   { k: 'ruby', l: 'Ruby', ids: ['ruby'], u: [
     ['Modules', kind('module')], ['Classes', kind('class')], ['Methods', kind('method')], ['Attributes', kind('field')], ['Mixins', null],
+  ] },
+  // C and C++ (epic 53, CCPP-010): function definitions only (prototypes are
+  // not symbols); function-like macros are `macro`, never functions. A C++
+  // namespace opened in several files counts once per qualified name, and
+  // out-of-line `Client::send` definitions are methods (symbolQueries.js).
+  { k: 'c', l: 'C', ids: ['c'], u: [
+    ['Functions', kind('function')], ['Structs', kind('struct')], ['Unions', kind('union')], ['Enums', kind('enum')],
+    ['Typedefs', kind('typedef')], ['Macros', kind('macro')],
+  ] },
+  { k: 'cpp', l: 'C++', ids: ['cpp'], u: [
+    ['Namespaces', kind('namespace')], ['Classes / structs', kind('class', 'struct')], ['Methods', kind('method')], ['Functions', kind('function')],
+    ['Type aliases', kind('typedef')], ['Templates', null],
   ] },
 ];
 

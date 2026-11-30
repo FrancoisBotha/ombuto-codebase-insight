@@ -48,7 +48,7 @@ These packages are never counted as up to date, licensed or not deprecated. The 
 
 ### Why does the screen say "No supported lockfiles found." or "lockfiles under test folders not counted"?
 
-Dependencies are read from lockfiles only. The screen lists the supported formats, such as `package-lock.json`, `yarn.lock`, `poetry.lock`, `go.sum`, `Cargo.lock` and `Gemfile.lock`. Add or commit a lockfile, then click **Re-analyse**.
+Dependencies are read from lockfiles only. The screen lists the supported formats, such as `package-lock.json`, `yarn.lock`, `poetry.lock`, `go.sum`, `Cargo.lock`, `Gemfile.lock`, `conan.lock` and `vcpkg.json`. Add or commit a lockfile, then click **Re-analyse**.
 
 Lockfiles in test code are test data, such as the sample lockfiles a parser's tests read. Their pinned versions are not your product's dependencies, so they are not read, not looked up online and not scored; the screen says how many were left out, for example "3 lockfiles under test folders not counted". A lockfile is in test code when its path is a test path: a test folder such as `tests/`, `test/`, `spec/` or `__tests__/`, or a `fixtures/`, `__fixtures__/`, `__mocks__/` or `testdata/` folder anywhere in the path. This is the same rule the rest of the app uses for test files. Lockfiles in vendored or build folders (`node_modules/`, `vendor/` …) are ignored too, but not counted.
 

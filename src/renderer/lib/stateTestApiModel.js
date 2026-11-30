@@ -43,7 +43,7 @@ const TYPES = Object.freeze({
   state_machine: { listKey: 'stateGroups', group: stateMachineGroup, label: STATE_MACHINE_LABEL, needs: NO_MACHINES_NOTE, section: null },
   test_map: { listKey: 'testGroups', group: testMapGroup, label: TEST_MAP_LABEL, needs: 'Needs source files in a programming language.', section: null },
   route_surface: { listKey: 'surfaceGroups', group: routeSurfaceGroup, label: ROUTE_SURFACE_LABEL, needs: NO_ROUTES_NOTE, section: API_SURFACE_LABEL },
-  module_api: { listKey: 'apiGroups', group: moduleApiGroup, label: API_DIAGRAM_LABELS.module_api, needs: 'Needs exported functions, classes or constants in TS/JS, Python, Java, C#, Go, Rust or Ruby.', section: API_SURFACE_LABEL },
+  module_api: { listKey: 'apiGroups', group: moduleApiGroup, label: API_DIAGRAM_LABELS.module_api, needs: 'Needs exported functions, classes or constants in TS/JS, Python, Java, C#, Go, Rust, Ruby, C or C++.', section: API_SURFACE_LABEL },
 });
 
 /** The scopes each type takes; the first is the default. */

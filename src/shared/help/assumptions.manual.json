@@ -269,7 +269,7 @@
     {
       "id": "antipatterns.languages.out-of-scope",
       "area": "anti-patterns",
-      "statement": "Anti-patterns are checked only for the JS family (JavaScript, TypeScript, TSX and Vue scripts), Python and Ruby. Java, C#, Go and Rust code is not checked.",
+      "statement": "Anti-patterns are checked only for the JS family (JavaScript, TypeScript, TSX and Vue scripts), Python and Ruby. Java, C#, Go, Rust, C and C++ code is not checked.",
       "why": "Epic 41 §3.8: the other languages need their own adapters, models and labels (epic 42).",
       "effect": "A repository in an unchecked language gets no anti-pattern findings, and its anti-patterns score part is left out rather than scored 100.",
       "source": "src/shared/antipatterns/concepts/index.js"
@@ -617,6 +617,14 @@
       "source": "src/worker/transform/deadCode.js#DEAD_CODE_REASONS"
     },
     {
+      "id": "quality.dead_code.c-family",
+      "area": "quality score",
+      "statement": "In C and C++, dead code is an unused `static` function or file-scope variable, an unused function in an anonymous namespace, an unused private method, or a header no file includes. An exported function (external linkage) with no caller is never reported.",
+      "why": "Epic 53 FR-261: a function without `static` may be a library's API, called from outside the repository, so reporting it would be a false positive.",
+      "effect": "A C library's public functions never count as dead code. A header under an `include/` folder that nothing includes is marked possible dynamic use, so it does not count either; a .c / .cpp file is never an unimported file.",
+      "source": "src/worker/transform/deadCodeCFamily.js#cFamilyDeadCode"
+    },
+    {
       "id": "quality.antipatterns",
       "area": "quality score",
       "statement": "Anti-patterns count only findings at `default` maturity with high confidence that are not suppressed (inline, repo or noise budget) and not dismissed. Each distinct (file, rule) pair counts once, at its highest severity.",
@@ -635,7 +643,7 @@
     {
       "id": "quality.tests",
       "area": "quality score",
-      "statement": "Tests is the share of source files a test maps to: by name (foo.test.js for foo.js, foo_spec.rb, test_foo.py and similar), by import, or by an inline Rust #[cfg(test)] module.",
+      "statement": "Tests is the share of source files a test maps to: by name (foo.test.js for foo.js, foo_spec.rb, test_foo.py, foo_test.cpp and similar), by import (a C or C++ #include, with a header paired to its foo.c / foo.cpp), or by an inline Rust #[cfg(test)] module.",
       "why": "A file count, not line coverage: nothing is run, so mapping by name and import is the evidence available.",
       "effect": "A test that neither names nor imports its subject does not count; a high ratio does not prove every file is tested.",
       "source": "src/worker/transform/testMapping.js#mapTestsToSources"

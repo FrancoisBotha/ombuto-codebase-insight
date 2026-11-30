@@ -11,7 +11,7 @@
 import { API_DIAGRAM_LABELS, MODULE_API_TYPE } from '../../shared/diagrams/moduleApiModel.js';
 import { cardKey } from './diagramGalleryModel.js';
 
-export const NO_EXPORTS_NOTE = 'Needs exported functions, classes or constants in TS/JS, Python, Java, C#, Go, Rust or Ruby.';
+export const NO_EXPORTS_NOTE = 'Needs exported functions, classes or constants in TS/JS, Python, Java, C#, Go, Rust, Ruby, C or C++.';
 
 const str = (v) => (v === null || v === undefined ? '' : String(v));
 const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);

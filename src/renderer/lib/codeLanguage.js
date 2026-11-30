@@ -122,6 +122,7 @@ const COLORS = {
   javascript: 'var(--om-tone-yellow-fg)', typescript: 'var(--om-blue)', tsx: 'var(--om-blue)',
   python: 'var(--om-teal)', java: 'var(--om-tone-orange-fg)', c_sharp: 'var(--om-tone-green-fg)',
   go: 'var(--om-teal)', rust: 'var(--om-tone-orange-fg)', ruby: 'var(--om-tone-red-fg)', sql: 'var(--om-tone-yellow-fg)',
+  c: 'var(--om-tone-blue-fg)', cpp: 'var(--om-indigo)', // CCPP-010 (epic 53 §6)
   json: 'var(--om-gray-500)', yaml: 'var(--om-mint)', markdown: 'var(--om-text-muted)',
   html: 'var(--om-tone-orange-fg)', css: 'var(--om-blue)', shell: 'var(--om-tone-orange-fg)', vue: 'var(--om-mint)',
 };
@@ -143,8 +144,8 @@ export function fileIcon(languageId, isBinary) {
     case 'c_sharp': return ['mdi-language-csharp', 'var(--om-tone-green-fg)'];
     case 'go': return ['mdi-language-go', 'var(--om-teal)'];
     case 'rust': return ['mdi-language-rust', 'var(--om-tone-orange-fg)'];
-    case 'c': return ['mdi-language-c', 'var(--om-blue)'];
-    case 'cpp': return ['mdi-language-cpp', 'var(--om-blue)'];
+    case 'c': return ['mdi-language-c', 'var(--om-tone-blue-fg)'];
+    case 'cpp': return ['mdi-language-cpp', 'var(--om-indigo)'];
     case 'ruby': return ['mdi-language-ruby', 'var(--om-tone-red-fg)'];
     case 'php': return ['mdi-language-php', 'var(--om-blue)'];
     case 'swift': return ['mdi-language-swift', 'var(--om-tone-orange-fg)'];

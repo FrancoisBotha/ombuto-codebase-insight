@@ -30,7 +30,7 @@ It answers three questions: how complex the code is overall, where the complexit
 
 ### Why does the screen say "No functions analysed yet"?
 
-The repository has not been analysed yet, or it has no functions in a supported language. The supported languages are TypeScript, JavaScript, Python, Java, C#, Go, Rust, Ruby and SQL.
+The repository has not been analysed yet, or it has no functions in a supported language. The supported languages are TypeScript, JavaScript, Python, Java, C#, Go, Rust, Ruby, C, C++ and SQL. In C and C++, function-like macros (`#define F(x)`) are not functions and are not counted, and `#if` / `#ifdef` branches are not counted as decisions.
 
 ### Why is the Rising filter disabled and Δ shows a dash?
 
