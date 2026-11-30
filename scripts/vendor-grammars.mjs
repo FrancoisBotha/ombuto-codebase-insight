@@ -46,6 +46,12 @@ const NPM_GRAMMARS = [
   { pkg: 'tree-sitter-ruby', version: '0.23.1', files: { ruby: 'tree-sitter-ruby.wasm' } },
   // YAML for docker-compose and Kubernetes manifests (CDIAG-006, FR-111).
   { pkg: '@tree-sitter-grammars/tree-sitter-yaml', version: '0.7.1', files: { yaml: 'tree-sitter-yaml.wasm' } },
+  // C and C++ (CCPP-001, epic 53). Both npm .wasm files (ABI 14) load in
+  // web-tree-sitter 0.27. If a future version does not, vendorNpm() builds
+  // the .wasm from the package's own parser sources with tree-sitter-cli (as
+  // vendorSql() does for SQL) and records that in the source.
+  { pkg: 'tree-sitter-c', version: '0.24.1', files: { c: 'tree-sitter-c.wasm' } },
+  { pkg: 'tree-sitter-cpp', version: '0.23.4', files: { cpp: 'tree-sitter-cpp.wasm' } },
 ];
 
 const SQL_GRAMMAR = {
@@ -55,6 +61,10 @@ const SQL_GRAMMAR = {
   url: 'https://github.com/DerekStride/tree-sitter-sql/releases/download/v0.3.13/tree-sitter-sql-v0.3.13.tar.gz',
   files: { sql: 'tree-sitter-sql.wasm' },
 };
+
+// The tree-sitter-cli that builds an npm grammar from source when its packaged
+// .wasm does not load (first use downloads wasi-sdk, as for --sql).
+const SOURCE_BUILD_CLI = SQL_GRAMMAR.cli;
 
 // Commands are built only from the constants above (no user input), so a plain
 // shell string is safe and lets Windows resolve npm.cmd / npx.cmd.
@@ -78,7 +88,20 @@ function copyLicence(fromDir, name) {
   fs.copyFileSync(path.join(fromDir, lic), path.join(OUT, 'licenses', `${name.replace('/', '__')}.LICENSE`));
 }
 
-function vendorNpm(manifest, tmp) {
+/** Null when the .wasm loads in the installed web-tree-sitter, else the reason it does not. */
+async function loadError(file) {
+  if (!fs.existsSync(file)) return 'no .wasm in the package';
+  try {
+    const { Parser, Language } = await import('web-tree-sitter');
+    await Parser.init();
+    await Language.load(fs.readFileSync(file));
+    return null;
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err);
+  }
+}
+
+async function vendorNpm(manifest, tmp) {
   for (const g of NPM_GRAMMARS) {
     const dir = fs.mkdtempSync(path.join(tmp, 'pkg-'));
     // `npm pack` only downloads the tarball; no install scripts run.
@@ -86,8 +109,21 @@ function vendorNpm(manifest, tmp) {
     run(`tar -xzf ${tgz}`, dir);
     const pkgDir = path.join(dir, 'package');
     for (const [lang, file] of Object.entries(g.files)) {
+      let source = `npm:${g.pkg}@${g.version}`;
+      // A packaged .wasm that is missing or does not load in web-tree-sitter
+      // 0.27 is rebuilt from the package's generated parser sources (src/),
+      // the way vendorSql() builds SQL.
+      const why = await loadError(path.join(pkgDir, file));
+      if (why) {
+        console.log(`${g.pkg}: packaged ${file} does not load (${why}); building from source with ${SOURCE_BUILD_CLI}`);
+        fs.rmSync(path.join(pkgDir, file), { force: true });
+        run(`npx --yes ${SOURCE_BUILD_CLI} build --wasm -o ${file} .`, pkgDir);
+        const still = await loadError(path.join(pkgDir, file));
+        if (still) throw new Error(`${g.pkg}: source-built ${file} does not load either: ${still}`);
+        source = `${source} (built with ${SOURCE_BUILD_CLI})`;
+      }
       fs.copyFileSync(path.join(pkgDir, file), path.join(OUT, file));
-      record(manifest, lang, file, { source: `npm:${g.pkg}@${g.version}`, license: 'MIT' });
+      record(manifest, lang, file, { source, license: 'MIT' });
     }
     copyLicence(pkgDir, g.pkg);
     console.log(`vendored ${g.pkg}@${g.version}`);
@@ -115,7 +151,7 @@ fs.mkdirSync(OUT, { recursive: true });
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'insight-grammars-'));
 const manifest = readManifest();
 try {
-  vendorNpm(manifest, tmp);
+  await vendorNpm(manifest, tmp);
   if (process.argv.includes('--sql')) await vendorSql(manifest, tmp);
   manifest.grammars = Object.fromEntries(Object.entries(manifest.grammars).sort(([a], [b]) => a.localeCompare(b)));
   fs.writeFileSync(MANIFEST, JSON.stringify(manifest, null, 2) + '\n');

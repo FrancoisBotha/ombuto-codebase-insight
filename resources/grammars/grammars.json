@@ -1,11 +1,25 @@
 {
   "grammars": {
+    "c": {
+      "file": "tree-sitter-c.wasm",
+      "source": "npm:tree-sitter-c@0.24.1",
+      "license": "MIT",
+      "sha256": "c852c2a85ebf2beb636aa3b0ef7f7e70458684d74f6741b20dcb296885bed9f9",
+      "bytes": 625918
+    },
     "c_sharp": {
       "file": "tree-sitter-c_sharp.wasm",
       "source": "npm:tree-sitter-c-sharp@0.23.5",
       "license": "MIT",
       "sha256": "6f69e1cae44e1c32c1eccc170dc5a9778fb94ff716f71113fe1f8c4299aa2f40",
       "bytes": 5350581
+    },
+    "cpp": {
+      "file": "tree-sitter-cpp.wasm",
+      "source": "npm:tree-sitter-cpp@0.23.4",
+      "license": "MIT",
+      "sha256": "174eb0deb75b2ec7881bcacda9f995648d8e683956e5c2267e69ab6dc503fcbf",
+      "bytes": 3434931
     },
     "go": {
       "file": "tree-sitter-go.wasm",

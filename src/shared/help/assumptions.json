@@ -1044,9 +1044,9 @@
     {
       "id": "antipatterns.paths.generated",
       "area": "anti-patterns",
-      "statement": "Generated, vendored and build-output files give no anti-pattern finding: files under `node_modules/`, `bower_components/`, `jspm_packages/`, `vendor/`, `vendors/`, `third_party/`, `third-party/`, `dist/`, `build/`, `out/`, `target/`, `bin/`, `obj/`, `__pycache__/`, `__generated__/`, `.yarn/`, `.pnp/`, `.nuget/`, lockfiles, minified bundles and generated-file names.",
+      "statement": "Generated, vendored and build-output files give no anti-pattern finding: files under `node_modules/`, `bower_components/`, `jspm_packages/`, `vendor/`, `vendors/`, `third_party/`, `third-party/`, `3rdparty/`, `external/`, `extern/`, `subprojects/`, `dist/`, `build/`, `out/`, `target/`, `bin/`, `obj/`, `__pycache__/`, `__generated__/`, `.yarn/`, `.pnp/`, `.nuget/`, lockfiles, minified bundles and generated-file names.",
       "why": "Nobody edits generated or vendored code by hand, so a finding there cannot be acted on (isGeneratedPath).",
-      "effect": "GENERATED_DIRS = [\"node_modules\",\"bower_components\",\"jspm_packages\",\"vendor\",\"vendors\",\"third_party\",\"third-party\",\"dist\",\"build\",\"out\",\"target\",\"bin\",\"obj\",\"__pycache__\",\"__generated__\",\".yarn\",\".pnp\",\".nuget\"]",
+      "effect": "GENERATED_DIRS = [\"node_modules\",\"bower_components\",\"jspm_packages\",\"vendor\",\"vendors\",\"third_party\",\"third-party\",\"3rdparty\",\"external\",\"extern\",\"subprojects\",\"dist\",\"build\",\"out\",\"target\",\"bin\",\"obj\",\"__pycache__\",\"__generated__\",\".yarn\",\".pnp\",\".nuget\"]",
       "source": "src/shared/files/fileHeuristics.js#GENERATED_DIRS"
     },
     {

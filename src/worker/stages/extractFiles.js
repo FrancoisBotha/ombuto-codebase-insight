@@ -5,7 +5,8 @@
 //      the safe git runner;
 //   2. reads each distinct blob's content with `git cat-file --batch`, fed
 //      through stdin in size-bounded batches, and stores the blob once in
-//      raw_blob (size, line count, language by extension, binary flag,
+//      raw_blob (size, line count, language by extension — `.h` is c or cpp
+//      for the whole commit, epic 53 D1 — binary flag,
 //      generated/vendored flag, parse status), with text content in
 //      raw_blob_content. The AFTER INSERT trigger in Schema.ddl fills
 //      raw_content_fts;
@@ -154,7 +155,7 @@
 //
 import { runGitSync as defaultRunGitSync } from '../../shared/git/gitRunner.js';
 import { createEvidenceStore } from '../transform/verifyDuplication.js';
-import { languageForPath } from '../../shared/files/languageByExtension.js';
+import { languageForPath, headerLanguageFor, SHARED_HEADER_EXTENSION } from '../../shared/files/languageByExtension.js';
 import { countLines, isBinaryContent, isGenerated } from '../../shared/files/fileHeuristics.js';
 import { defaultGrammars } from '../parse/grammarLoader.js';
 import { EXTRACTORS } from '../parse/languages/index.js';
@@ -580,7 +581,8 @@ export function runExtractFiles(ctx, deps = {}) {
         + (SELECT count(*) FROM raw_infra_node WHERE blob_sha = @sha)
         + (SELECT count(*) FROM raw_infra_link l JOIN raw_infra_node i ON i.id = l.node_id WHERE i.blob_sha = @sha)
         + (SELECT count(*) FROM raw_openapi_file WHERE blob_sha = @sha)
-        + (SELECT count(*) FROM raw_openapi_operation WHERE blob_sha = @sha) AS n
+        + (SELECT count(*) FROM raw_openapi_operation WHERE blob_sha = @sha) AS n,
+        language
       FROM raw_blob WHERE blob_sha = @sha`),
   };
 
@@ -960,14 +962,27 @@ export function runExtractFiles(ctx, deps = {}) {
   }
   for (const b of blobs.values()) b.paths.sort();
 
+  // 2a. Language of the commit's .h files, decided once (epic 53 D1): cpp when
+  //     the commit has any C++ source file, otherwise c. Stored as the blob's
+  //     language, so every screen agrees.
+  const headerLanguage = headerLanguageFor(entries.map((e) => e.path));
+  const pathLanguage = (p) => languageForPath(p, { headerLanguage });
+  const isSharedHeader = (p) => p.toLowerCase().endsWith(SHARED_HEADER_EXTENSION);
+
   // 3a. Blobs already in raw_blob are reused as stored (incremental extraction):
-  //     no cat-file, no parse.
+  //     no cat-file, no parse. A .h blob stored with the other header language
+  //     (the commit gained or lost its C++ sources) is parsed again.
   const toFetch = [];
   const reused = [];
   let done = 0;
   for (const b of blobs.values()) {
     const stored = q.storedRows.get({ sha: b.sha });
-    if (stored) {
+    const staleHeader =
+      stored &&
+      b.paths.some(isSharedHeader) &&
+      stored.language !== null &&
+      stored.language !== b.paths.map(pathLanguage).find((l) => l !== null);
+    if (stored && !staleHeader) {
       rows += stored.n;
       done += b.paths.length;
       reused.push({ blob: b, n: stored.n });
@@ -1039,7 +1054,7 @@ export function runExtractFiles(ctx, deps = {}) {
       // with a known language so a blob shared by foo.js and foo.txt is javascript.
       // A file no path gives a language is Ruby when its shebang runs ruby
       // (extensionless bin/ and exe/ scripts, RUBY-007).
-      const language = isBinary ? null : b.paths.map(languageForPath).find((l) => l !== null) ?? shebangLanguage(content);
+      const language = isBinary ? null : b.paths.map(pathLanguage).find((l) => l !== null) ?? shebangLanguage(content);
       const isGen = b.paths.some((p) => isGenerated({ path: p, content, isBinary }));
       const text = isBinary ? null : content.toString('utf8');
       const keptFingerprints = q.countFingerprints.get(b.sha).n;

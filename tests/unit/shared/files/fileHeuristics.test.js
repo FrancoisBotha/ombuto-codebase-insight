@@ -3,6 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   BINARY_SNIFF_BYTES,
+  GENERATED_DIRS,
   MINIFIED_AVG_LINE_LENGTH,
   isBinaryContent,
   isGeneratedPath,
@@ -52,6 +53,16 @@ describe('fileHeuristics · isGeneratedPath', () => {
     ]) {
       expect(isGeneratedPath(p), p).toBe(true);
     }
+  });
+
+  it('flags C and C++ vendored folders: 3rdparty, external, extern and Meson subprojects (CCPP-001)', () => {
+    for (const d of ['3rdparty', 'external', 'extern', 'subprojects']) {
+      expect(GENERATED_DIRS, d).toContain(d);
+    }
+    for (const p of ['3rdparty/zlib/inflate.c', 'external/fmt/include/fmt/core.h', 'libs/extern/json.hpp', 'subprojects/glib/glib.c']) {
+      expect(isGeneratedPath(p), p).toBe(true);
+    }
+    expect(isGeneratedPath('src/externals.c')).toBe(false);
   });
 
   it('flags lockfiles', () => {

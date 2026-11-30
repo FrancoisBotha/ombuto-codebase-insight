@@ -9,6 +9,7 @@ import {
   LANGUAGE_BY_FILENAME,
   GRAMMAR_LANGUAGES,
   languageForPath,
+  headerLanguageFor,
 } from '../../../../src/shared/files/languageByExtension.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -80,5 +81,43 @@ describe('languageByExtension', () => {
     expect(Object.isFrozen(LANGUAGE_BY_EXTENSION)).toBe(true);
     expect(Object.isFrozen(LANGUAGE_BY_FILENAME)).toBe(true);
     expect(Object.isFrozen(GRAMMAR_LANGUAGES)).toBe(true);
+  });
+});
+
+// C and C++ (CCPP-001, epic 53 §3 and decision D1).
+describe('languageByExtension · C and C++', () => {
+  it('maps the C and C++ extensions, including .c++, .hxx, .h++, .ipp, .tpp and .inl', () => {
+    expect(languageForPath('src/x.c')).toBe('c');
+    for (const ext of ['.cc', '.cpp', '.cxx', '.c++', '.hpp', '.hh', '.hxx', '.h++', '.ipp', '.tpp', '.inl']) {
+      expect(languageForPath(`src/x${ext}`), ext).toBe('cpp');
+    }
+    expect(languageForPath('src/X.HXX')).toBe('cpp');
+  });
+
+  it('parses .h as c by default and as the given header language otherwise', () => {
+    expect(languageForPath('include/x.h')).toBe('c');
+    expect(languageForPath('include/x.h', { headerLanguage: 'c' })).toBe('c');
+    expect(languageForPath('include/x.h', { headerLanguage: 'cpp' })).toBe('cpp');
+    expect(languageForPath('include/X.H', { headerLanguage: 'cpp' })).toBe('cpp');
+    // The option only affects .h.
+    expect(languageForPath('src/x.c', { headerLanguage: 'cpp' })).toBe('c');
+    expect(languageForPath('src/x.js', { headerLanguage: 'cpp' })).toBe('javascript');
+  });
+
+  it('D1: headers are c in a pure-C repo', () => {
+    expect(headerLanguageFor(['src/a.c', 'include/a.h', 'Makefile', 'README.md'])).toBe('c');
+    expect(headerLanguageFor(['include/a.h'])).toBe('c');
+    expect(headerLanguageFor([])).toBe('c');
+  });
+
+  it('D1: headers are cpp in a C++ repo', () => {
+    expect(headerLanguageFor(['src/a.cpp', 'include/a.h'])).toBe('cpp');
+    for (const ext of ['.cc', '.cxx', '.c++', '.hpp', '.hh', '.hxx', '.ipp', '.tpp']) {
+      expect(headerLanguageFor([`src/a${ext}`, 'include/a.h']), ext).toBe('cpp');
+    }
+  });
+
+  it('D1: headers are cpp in a mixed C and C++ repo', () => {
+    expect(headerLanguageFor(['lib/legacy.c', 'lib/legacy.h', 'app/main.cc'])).toBe('cpp');
   });
 });

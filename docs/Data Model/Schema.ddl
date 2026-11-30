@@ -96,7 +96,7 @@ CREATE TABLE pipeline_stage (
 
 CREATE TABLE raw_blob (
     blob_sha        TEXT PRIMARY KEY,
-    language        TEXT,                   -- javascript | typescript | tsx | python | java | c_sharp | go | rust | sql | vue | svelte (Vue / Svelte: the script blocks are parsed with the JS / TS grammar, DEADC-008); NULL = not parsed
+    language        TEXT,                   -- javascript | typescript | tsx | python | java | c_sharp | go | rust | sql | c | cpp (a .h file is c, or cpp when the analysed commit has any C++ source file, epic 53 D1) | vue | svelte (Vue / Svelte: the script blocks are parsed with the JS / TS grammar, DEADC-008); NULL = not parsed
     size_bytes      INTEGER NOT NULL,
     line_count      INTEGER NOT NULL,
     is_binary       INTEGER NOT NULL DEFAULT 0,

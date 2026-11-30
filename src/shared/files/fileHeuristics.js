@@ -20,6 +20,12 @@ export const GENERATED_DIRS = Object.freeze([
   'vendors',
   'third_party',
   'third-party',
+  // C and C++ vendored dependencies (CCPP-001); `subprojects` is Meson's
+  // wrap folder. Git submodules need no entry: they are gitlinks, not blobs.
+  '3rdparty',
+  'external',
+  'extern',
+  'subprojects',
   'dist',
   'build',
   'out',
