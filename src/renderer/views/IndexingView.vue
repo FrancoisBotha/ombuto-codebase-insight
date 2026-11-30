@@ -28,6 +28,9 @@
 // open commit, "Rails app detected at <root> · N routes (M skipped as dynamic)
 // · K constants unresolved", from the Rails detection record
 // (metric_rails_app). Re-read when a run finishes; absent for non-Rails repos.
+// Partial parses (epic 53 D2, CCPP-002): "n C/C++ files parsed partially
+// (macros)" for the open commit, from the parse summary; re-read like the
+// Rails note, absent when there are none.
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
@@ -35,8 +38,9 @@ import { stageFraction, shortSha, formatRelative, formatDuration } from '../lib/
 import { historyIssue, HISTORY_UNAVAILABLE } from '../lib/historyModel.js';
 import { aiStageLabels } from '../lib/moduleSummaryModel.js';
 import { embedStageLabels } from '../lib/semanticSearchModel.js';
-import { getModuleSummaries, getAnalysisStages, saveAnalysisStages, getStageGlobals, getRailsApps } from '../data/insightData.js';
+import { getModuleSummaries, getAnalysisStages, saveAnalysisStages, getStageGlobals, getRailsApps, getParseSummary } from '../data/insightData.js';
 import { railsNotes } from '../lib/railsNoteModel.js';
+import { partialParseNote } from '../lib/partialParseNoteModel.js';
 import { stageControls, offForRepoLabel, normaliseSwitches, OFF_IN_SETTINGS, PENDING_CHANGE_LINE } from '../lib/stageSwitchModel.js';
 import OmButton from '../components/ds/OmButton.vue';
 
@@ -56,6 +60,10 @@ const savingSwitch = ref(false);
 const railsApps = ref([]);
 const railsNoteRows = computed(() => railsNotes(railsApps.value));
 const loadRailsApps = () => getRailsApps().then((apps) => { railsApps.value = apps; });
+/** The open commit's parse summary (null until main answers). */
+const parseSummary = ref(null);
+const partialNote = computed(() => partialParseNote(parseSummary.value));
+const loadParseSummary = () => getParseSummary().then((s) => { parseSummary.value = s; });
 let ticker = null;
 
 const STATUS = {
@@ -166,12 +174,16 @@ onMounted(() => {
   getAnalysisStages().then((v) => { if (v) switches.value = normaliseSwitches(v); });
   getStageGlobals().then((g) => { globals.value = g; });
   loadRailsApps();
+  loadParseSummary();
   ticker = setInterval(() => { now.value = Date.now(); }, 1000);
 });
 onBeforeUnmount(() => clearInterval(ticker));
 // A finished run (or another open commit) may detect different Rails apps.
 watch(() => [repoStore.run.status, repoStore.run.commitSha, repo.value?.headSha], (now, before) => {
-  if (now.some((v, i) => v !== before[i]) && repoStore.run.status !== 'running') loadRailsApps();
+  if (now.some((v, i) => v !== before[i]) && repoStore.run.status !== 'running') {
+    loadRailsApps();
+    loadParseSummary();
+  }
 });
 </script>
 
@@ -196,6 +208,10 @@ watch(() => [repoStore.run.status, repoStore.run.commitSha, repo.value?.headSha]
         <div style="display:flex;flex-direction:column;gap:2px;min-width:0">
           <span v-for="r in railsNoteRows" :key="r.root" :data-rails-app="r.root" style="font-size:.78rem;color:var(--om-text-value);line-height:1.5;word-break:break-word">{{ r.text }}</span>
         </div>
+      </div>
+      <div v-if="partialNote" data-partial-parse-note style="display:flex;gap:10px;align-items:flex-start;padding:10px 14px;background:var(--om-card);border:1px solid var(--om-border);border-radius:8px">
+        <span class="mdi mdi-code-braces" style="font-size:1.05rem;color:var(--om-teal)"></span>
+        <span style="font-size:.78rem;color:var(--om-text-value);line-height:1.5">{{ partialNote }}</span>
       </div>
       <div style="display:flex;flex-direction:column;gap:6px">
         <div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Overall</span><span data-overall style="font-family:var(--font-mono);font-size:.8rem;color:var(--om-text-strong)">{{ idx.pct }}%</span></div>

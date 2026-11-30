@@ -91,7 +91,11 @@ import { loadAntipatternCatalogue } from '../shared/antipatterns/catalogue.js';
 //      (DUPHL-001), so blobs parsed under v1 are fingerprinted again.
 // 38 = raw_status_assignment.member_access: whether the assigned target is a
 //      member access, for the inferred state machine precision rule (QFP-005).
-export const EXTRACT_VERSION = 38;
+// 39 = C blobs parsed into raw_symbol / raw_function (functions, struct / union /
+//      enum, typedef, file-scope variables, function-like macros as kind macro),
+//      and C files with macro-induced ERROR nodes kept as parsed with a
+//      "parsed partially (macros)" parse_error (CCPP-002, epic 53 D2).
+export const EXTRACT_VERSION = 39;
 
 /** Version of the bundled security rule catalogue (every rule file's content). */
 export const SECURITY_CATALOGUE_VERSION = loadCatalogues().version;

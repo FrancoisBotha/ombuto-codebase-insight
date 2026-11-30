@@ -22,6 +22,9 @@
 //                       note (epic 31 §6, RAILS-009; src/main/queries/railsQueries.js): [{ root,
 //                       detectedVia, routeCount, skippedRouteCount, resolvedConstantCount,
 //                       unresolvedConstantCount }], [] for a non-Rails repo
+//   RUN_PARSE_SUMMARY → the open commit's parse summary for the Pipeline partial-parse note
+//                       (epic 53 D2, CCPP-002; src/main/queries/parseQueries.js):
+//                       { partialCFamilyFiles }
 //   RUN_EVENT         main → renderer push (webContents.send) of worker events
 //   REPO_REFRESH      → full re-run of the current repo
 //   REPO_INFO         → name, path, branch, HEAD sha, analysed time, file count
@@ -847,6 +850,7 @@ export const IPC = Object.freeze({
   RUN_STATUS: 'pipeline:status',
   RUN_ORIGIN: 'pipeline:origin',
   RUN_RAILS_APPS: 'pipeline:rails-apps',
+  RUN_PARSE_SUMMARY: 'pipeline:parse-summary',
   RUN_EVENT: 'pipeline:event',
   REPO_REFRESH: 'repo:refresh',
   REPO_INFO: 'repo:info',

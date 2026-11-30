@@ -58,7 +58,13 @@
 //      parse_status becomes `parsed`,
 //      `skipped` (binary, generated, or no extractor for the language) or
 //      `error` (grammar unavailable, syntax error, or the extractor threw)
-//      with the message in parse_error. A failing blob never stops the stage
+//      with the message in parse_error. A C file with macro-induced ERROR
+//      nodes (epic 53 D2, CCPP-002) is `parsed` with its clean definitions and
+//      a "parsed partially (macros): …" note in parse_error (the Pipeline
+//      screen counts them, src/main/queries/parseQueries.js); C functions
+//      take the doc comment of their prototype in the paired header, read
+//      from the commit, so an unchanged C source is parsed again when its
+//      paired header changes. A failing blob never stops the stage
 //      (NFR-007). The same parse yields the blob's imports for JS/JSX/TS/TSX,
 //      Python, Java, C#, Go and Rust (src/worker/parse/imports/), written to
 //      raw_import (MODST-001, MODST-002, FR-034). It also yields the blob's
@@ -985,7 +991,7 @@ export function runExtractFiles(ctx, deps = {}) {
     if (stored && !staleHeader) {
       rows += stored.n;
       done += b.paths.length;
-      reused.push({ blob: b, n: stored.n });
+      reused.push({ blob: b, n: stored.n, language: stored.language });
     } else {
       toFetch.push(b);
     }
@@ -1018,10 +1024,29 @@ export function runExtractFiles(ctx, deps = {}) {
     }
   }
   const shaByPath = new Map(entries.map((e) => [e.path, e.sha]));
+  // 3a''. A C source's functions take the doc comments of their prototypes in
+  //       the paired header (CCPP-002; the spec's pairedHeaders), so an
+  //       unchanged source whose paired header is parsed in this run (new or
+  //       changed) is parsed again.
+  const pairedHeadersOf = (blob, language) => {
+    const spec = language ? parseDeps.extractors[language] : null;
+    return spec?.pairedHeaders ? blob.paths.flatMap((p) => spec.pairedHeaders(p)) : [];
+  };
+  const fetching = new Set(toFetch.map((b) => b.sha));
+  if (fetching.size > 0) {
+    for (const { blob, n, language } of reused) {
+      if (fetching.has(blob.sha)) continue;
+      if (!pairedHeadersOf(blob, language).some((h) => fetching.has(shaByPath.get(h)))) continue;
+      rows -= n;
+      done -= blob.paths.length;
+      fetching.add(blob.sha);
+      toFetch.push(blob);
+    }
+  }
   const drawTexts = new Map();
-  /** Text of a config/routes/*.rb file of the commit (a Rails draw file), or null. */
+  /** Text of a config/routes/*.rb file (a Rails draw file) or a .h header of the commit, or null. */
   const readFile = (p) => {
-    if (!isRouteDrawFile(p)) return null;
+    if (!isRouteDrawFile(p) && !isSharedHeader(p)) return null;
     const sha = shaByPath.get(p);
     if (!sha) return null;
     if (!drawTexts.has(sha)) drawTexts.set(sha, readBlobText(sha));

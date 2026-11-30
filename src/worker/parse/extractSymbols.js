@@ -74,6 +74,12 @@
 //   conditionTypes (optional): Set of node types treated the same way when the
 //     grammar gives the condition no field (Go for_clause, C# catch filters)
 //   parenTypes: Set of wrapper node types that do not break a boolean-operator run
+//   partialParse (optional): true keeps a tree with ERROR nodes (epic 53 D2, C
+//     and C++): parseSource returns `parsed` with the symbols the walk finds
+//     and a PARTIAL_PARSE_NOTE in `error`, or `error` when it finds none
+//   linkHeaderDocs({ symbols, paths, parseFile }) (optional): marks functions
+//     documented in another file of the commit (C: the paired header's
+//     prototypes); parseFile(path) → root node | null, only with readFile
 //
 // Cognitive complexity follows the SonarSource specification:
 //   structural  +1 plus the current nesting level; its bodies nest one deeper
@@ -120,6 +126,12 @@ function callerScope(sym, index, decl, outer) {
 function errorMessage(err) {
   return err instanceof Error ? err.message || String(err) : String(err);
 }
+
+/**
+ * Start of parse_error for a blob kept as `parsed` with ERROR nodes (epic 53
+ * D2: a spec with `partialParse`, C and C++), followed by the syntax error.
+ */
+export const PARTIAL_PARSE_NOTE = 'parsed partially (macros)';
 
 /** Languages whose grammar (tree-sitter-typescript 0.23.2) lacks `export type * from`. */
 const TYPE_STAR_EXPORT_LANGUAGES = new Set(['typescript', 'tsx']);
@@ -551,13 +563,21 @@ export function parseSource({
     const typeStar = TYPE_STAR_EXPORT_LANGUAGES.has(language) ? blankTypeStarExports(text) : { text, lines: new Set() };
     tree = grammars.parse(language, typeStar.text);
     const root = tree.rootNode;
+    let syntaxError = null;
     if (root.hasError) {
       const bad = firstErrorNode(root);
       const where = `line ${bad.startPosition.row + 1}`;
       const what = bad.isMissing ? `missing ${bad.type}` : 'unexpected input';
-      return { status: 'error', error: `syntax error at ${where}: ${what}`, ...empty };
+      syntaxError = `syntax error at ${where}: ${what}`;
+      if (!spec.partialParse) return { status: 'error', error: syntaxError, ...empty };
     }
     const symbols = extractFromTree(root, spec);
+    // Partial parses (epic 53 D2): a spec with partialParse keeps a file with
+    // ERROR nodes when a usable definition remains; it is still `parsed`, and
+    // `error` carries the note.
+    if (syntaxError && symbols.length === 0) return { status: 'error', error: syntaxError, ...empty };
+    const parseNote = syntaxError ? `${PARTIAL_PARSE_NOTE}: ${syntaxError}` : null;
+    if (spec.linkHeaderDocs && parseFile) spec.linkHeaderDocs({ symbols, paths, parseFile });
     const extractImports = importExtractors[language];
     const imports = extractImports ? extractImports(root) : [];
     for (const imp of imports) if (typeStar.lines.has(imp.line) && imp.kind === 'static') imp.kind = 'type_only';
@@ -595,7 +615,7 @@ export function parseSource({
         antipatternNeverRejects = [];
       }
     }
-    return { status: 'parsed', error: null, symbols, imports, fingerprints, duplicationTokens, evidenceFingerprints, todos, routes, routeSkips, stateMachines, statusAssignments, entryPoints, antipatternMatches, antipatternNeverRejects };
+    return { status: 'parsed', error: parseNote, symbols, imports, fingerprints, duplicationTokens, evidenceFingerprints, todos, routes, routeSkips, stateMachines, statusAssignments, entryPoints, antipatternMatches, antipatternNeverRejects };
   } catch (err) {
     return { status: 'error', error: errorMessage(err), ...empty };
   } finally {

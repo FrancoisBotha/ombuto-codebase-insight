@@ -101,8 +101,8 @@ CREATE TABLE raw_blob (
     line_count      INTEGER NOT NULL,
     is_binary       INTEGER NOT NULL DEFAULT 0,
     is_generated    INTEGER NOT NULL DEFAULT 0,  -- minified, vendored or generated code
-    parse_status    TEXT NOT NULL,          -- parsed | skipped | error
-    parse_error     TEXT
+    parse_status    TEXT NOT NULL,          -- parsed | skipped | error (a C/C++ file with macro-induced syntax errors is parsed when a clean definition remains, epic 53 D2)
+    parse_error     TEXT                    -- the error; for a parsed C/C++ file 'parsed partially (macros): …' (the Pipeline screen counts these), else NULL
 );
 
 -- Static destination evidence, sanitised before persistence (EGRS-002).
@@ -152,7 +152,7 @@ CREATE TABLE raw_symbol (
     id              INTEGER PRIMARY KEY,
     blob_sha        TEXT NOT NULL REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,
     parent_id       INTEGER REFERENCES raw_symbol(id) ON DELETE CASCADE,
-    kind            TEXT NOT NULL,          -- class | interface | struct | enum | function | method | field | property | variable | type | module | table | view (SQL)
+    kind            TEXT NOT NULL,          -- class | interface | struct | union | enum | function | method | field | property | variable | type | typedef | module | macro (C function-like #define, no raw_function row) | table | view (SQL)
     name            TEXT NOT NULL,
     qualified_name  TEXT,                   -- e.g. Foo.bar
     is_exported     INTEGER NOT NULL DEFAULT 0,

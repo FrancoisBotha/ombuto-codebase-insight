@@ -134,6 +134,22 @@ export async function getRailsApps() {
   }
 }
 
+/**
+ * Epic 53 D2 (CCPP-002): the open commit's parse summary,
+ * { partialCFamilyFiles }, for the Pipeline partial-parse note. null with no
+ * repo, no bridge or on an IPC error.
+ */
+export async function getParseSummary() {
+  const api = bridge()?.run;
+  if (typeof api?.parseSummary !== 'function') return null;
+  try {
+    const value = await api.parseSummary();
+    return value && typeof value === 'object' ? value : null;
+  } catch {
+    return null;
+  }
+}
+
 /** FR-006: subscribe to worker run events; returns an unsubscribe function. */
 export const onRunEvent = (callback) => bridge()?.run?.onEvent(callback) ?? (() => {});
 

@@ -54,6 +54,7 @@ import { createWorkerManager } from './pipeline/workerManager.js';
 import { getRepoInfo, getRunStatus, findLastCompletedRun } from './queries/repoQueries.js';
 import { getRunOrigin } from './queries/originQueries.js';
 import { getRailsApps } from './queries/railsQueries.js';
+import { getParseSummary } from './queries/parseQueries.js';
 import { getInventory } from './queries/inventoryQueries.js';
 import { getFileTree, getFileContent, searchFilePaths } from './queries/fileQueries.js';
 import { getComplexity, getFileMetrics } from './queries/complexityQueries.js';
@@ -407,6 +408,10 @@ ipcMain.handle(IPC.RUN_ORIGIN, () =>
 // The Indexing Rails note (epic 31 §6, RAILS-009): the open commit's Rails
 // detection record (metric_rails_app), [] for a non-Rails repo.
 ipcMain.handle(IPC.RUN_RAILS_APPS, () => query((db, repo) => getRailsApps(db, repo.headSha)) ?? []);
+
+// The Pipeline partial-parse note (epic 53 D2, CCPP-002): how many of the open
+// commit's C/C++ files were parsed partially because of macros.
+ipcMain.handle(IPC.RUN_PARSE_SUMMARY, () => query((db, repo) => getParseSummary(db, repo.headSha)) ?? { partialCFamilyFiles: 0 });
 
 ipcMain.handle(IPC.REPO_REFRESH, () => opener.refresh());
 
