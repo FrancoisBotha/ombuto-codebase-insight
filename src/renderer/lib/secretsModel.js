@@ -11,7 +11,7 @@
 // counts; the "Dismissed" filter shows the dismissed ones, with Restore.
 import { SEV } from './constants.js';
 
-/** The reasons a user can give (user_finding_dismissal.reason), in button order. */
+/** The reasons a user can give (the stored dismissal reason), in button order. */
 export const SECRET_DISMISS_REASONS = Object.freeze([
   Object.freeze({ k: 'not_a_problem', l: 'Not a problem', tip: 'Hide this finding: it is not a secret' }),
   Object.freeze({ k: 'intended', l: 'Intended', tip: 'Hide this finding: the value is here on purpose' }),
