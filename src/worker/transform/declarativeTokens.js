@@ -71,6 +71,22 @@ export const DECLARATIVE_NODE_KINDS = Object.freeze({
     declarative: ['hash', 'array'],
     barriers: ['method', 'singleton_method', 'lambda', 'block', 'do_block'],
   }),
+  // C and C++ (CCPP-007): #include lines are imports (C++ using-declarations
+  // too); brace initializers, enumerator lists, struct / class field lists,
+  // typedefs, alias declarations and object-like #define constants are
+  // declarative. A function body, a method defined in a class body or a
+  // lambda is executable code.
+  c: Object.freeze({
+    imports: ['preproc_include'],
+    declarative: ['initializer_list', 'enumerator_list', 'field_declaration_list', 'type_definition', 'preproc_def'],
+    barriers: ['function_definition', 'compound_statement'],
+  }),
+  cpp: Object.freeze({
+    imports: ['preproc_include', 'using_declaration'],
+    declarative: ['initializer_list', 'enumerator_list', 'field_declaration_list', 'type_definition', 'alias_declaration',
+      'preproc_def'],
+    barriers: ['function_definition', 'compound_statement', 'lambda_expression'],
+  }),
 });
 
 // The parser registry uses c_sharp; the contract uses csharp.

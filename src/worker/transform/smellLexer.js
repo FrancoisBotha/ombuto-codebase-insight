@@ -29,6 +29,16 @@
 // start (after an operator, a keyword or at the start of a line, or as the
 // first argument of a paren-less call: `puts %w[a]`), so `a % b`, `a / b`
 // and `x << y` stay code. A regex literal must close on its line.
+//
+// C and C++ (CCPP-007) have their own scanner, maskCFamily below: `//` line
+// comments (a backslash at the end of the line continues the comment onto
+// the next one, as the preprocessor splices lines) and `/* … */` blocks are
+// comments; "…" strings and '…' character literals are blanked whatever
+// their encoding prefix (L, u8, u, U: the prefix stays code), and a
+// backslash-newline inside one continues it; C++ raw strings R"d(…)d" (also
+// LR, u8R, uR, UR; they may span lines and hold quotes) are blanked up to
+// their `)d"`. An apostrophe inside a number (C++14 digit separators,
+// 1'000'000, 0xFF'FF) is part of the number, not a character literal.
 
 /** Comment and string syntax per language family. */
 const SYNTAX = Object.freeze({
@@ -41,6 +51,8 @@ const SYNTAX = Object.freeze({
   rust: { line: '//', block: true, strings: ['"'], rustChars: true, rustRaw: true },
   python: { line: '#', block: false, strings: ['"', "'"], triple: true, fstrings: true },
   ruby: { scanner: 'ruby' },
+  c: { scanner: 'cfamily', rawStrings: false },
+  cpp: { scanner: 'cfamily', rawStrings: true },
 });
 
 const CHAR_LITERAL = /'(?:\\(?:u\{[0-9a-fA-F]+\}|u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2}|[^\n])|[^\\'\n])'/y;
@@ -60,7 +72,103 @@ export function maskSource(text, language) {
   const syn = SYNTAX[language];
   if (!syn) return null;
   if (syn.scanner === 'ruby') return maskRuby(text);
+  if (syn.scanner === 'cfamily') return maskCFamily(text, syn);
   return maskCStyle(text, syn);
+}
+
+// --- C and C++ ---------------------------------------------------------------------
+
+/** A C++ raw string opener: optional encoding prefix, R, the quote, a delimiter (at most 16 chars) and `(`. */
+const C_RAW_STRING = /(?:u8|[uUL])?R"([^()\\\s"]{0,16})\(/y;
+
+/**
+ * Masks C / C++ comments and literals; see the header comment.
+ *
+ * @param {string} text
+ * @param {{rawStrings: boolean}} syn
+ * @returns {{code: string, comments: Array<{text: string, start: number}>}}
+ */
+function maskCFamily(text, syn) {
+  const n = text.length;
+  const out = text.split('');
+  const comments = [];
+  const blank = (from, to) => {
+    for (let k = from; k < to; k++) if (out[k] !== '\n' && out[k] !== '\r') out[k] = ' ';
+  };
+  /** Length of a backslash-newline splice at `j` (`\` then LF or CRLF), or 0. */
+  const splice = (j) => (text[j] !== '\\' ? 0 : text[j + 1] === '\n' ? 2 : text[j + 1] === '\r' && text[j + 2] === '\n' ? 3 : 0);
+  /** True when the apostrophe at `i` sits inside a number (a digit separator). */
+  const inNumber = (i) => {
+    let k = i - 1;
+    while (k >= 0 && /[\w'.]/.test(text[k])) k--;
+    return /[0-9]/.test(text[k + 1] ?? '') && k + 1 < i;
+  };
+
+  let i = 0;
+  while (i < n) {
+    const ch = text[i];
+
+    // `//` comments, continued by a trailing backslash.
+    if (ch === '/' && text[i + 1] === '/') {
+      let j = i + 2;
+      while (j < n && text[j] !== '\n') {
+        const s = splice(j);
+        if (s) j += s;
+        else j++;
+      }
+      let end = j;
+      if (text[end - 1] === '\r') end--;
+      comments.push({ text: text.slice(i, end), start: i });
+      blank(i, end);
+      i = end;
+      continue;
+    }
+    if (ch === '/' && text[i + 1] === '*') {
+      let end = text.indexOf('*/', i + 2);
+      end = end === -1 ? n : end + 2;
+      comments.push({ text: text.slice(i, end), start: i });
+      blank(i, end);
+      i = end;
+      continue;
+    }
+
+    // C++ raw strings (not after an identifier character: `FOOR"x"` is a macro and a string).
+    if (syn.rawStrings && /[uULR]/.test(ch) && !/[\w$]/.test(text[i - 1] ?? '')) {
+      C_RAW_STRING.lastIndex = i;
+      const m = C_RAW_STRING.exec(text);
+      if (m) {
+        const bodyStart = i + m[0].length;
+        const quote = bodyStart - m[1].length - 2; // the opening `"`
+        const close = `)${m[1]}"`;
+        let end = text.indexOf(close, bodyStart);
+        end = end === -1 ? n : end + close.length;
+        blank(quote + 1, end === n ? n : end - 1);
+        i = end;
+        continue;
+      }
+    }
+
+    // Strings and character literals (an unclosed one ends at the newline).
+    if (ch === '"' || (ch === "'" && !inNumber(i))) {
+      let j = i + 1;
+      while (j < n) {
+        const c = text[j];
+        if (c === '\\') {
+          j += splice(j) || 2;
+          continue;
+        }
+        if (c === ch || c === '\n') break;
+        j++;
+      }
+      j = Math.min(j, n);
+      blank(i + 1, j);
+      i = text[j] === ch ? j + 1 : j;
+      continue;
+    }
+
+    i++;
+  }
+  return { code: out.join(''), comments };
 }
 
 /**

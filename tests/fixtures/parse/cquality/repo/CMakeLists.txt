@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.16)
+project(cquality C CXX)
+include_directories(clib/include)
+add_library(clib clib/src/api.c)
+add_executable(app app/src/main.cpp app/src/widget.cpp)

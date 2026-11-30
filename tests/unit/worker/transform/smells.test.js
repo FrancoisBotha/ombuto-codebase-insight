@@ -1,4 +1,4 @@
-// Language smell rules (CQUAL-004, FR-045; Ruby: RUBY-006, FR-182). Each rule runs against a positive
+// Language smell rules (CQUAL-004, FR-045; Ruby: RUBY-006, FR-182; C and C++: CCPP-007, FR-261). Each rule runs against a positive
 // and a negative fixture in tests/fixtures/smells/: the positive fixture must
 // produce the rule at the listed lines, the negative one (near misses in
 // comments, strings and look-alike code) must not produce it at all.
@@ -33,6 +33,15 @@ const CASES = [
   { ruleId: 'ruby/global-variable', base: 'global-variable', ext: 'rb', language: 'ruby', lines: [1, 3, 5] },
   { ruleId: 'ruby/method-missing', base: 'method-missing', ext: 'rb', language: 'ruby', lines: [2] },
   { ruleId: 'ruby/rubocop-disable', base: 'rubocop-disable', ext: 'rb', language: 'ruby', lines: [1, 3] },
+  // C and C++ (CCPP-007, FR-261).
+  { ruleId: 'c/goto', base: 'goto', ext: 'c', language: 'c', lines: [2] },
+  { ruleId: 'c/unbounded-string-function', base: 'unbounded-string-function', ext: 'cpp', language: 'cpp', lines: [3, 4, 5, 6, 7] },
+  { ruleId: 'cpp/c-style-cast', base: 'c-style-cast', ext: 'cpp', language: 'cpp', lines: [2, 3, 5] },
+  { ruleId: 'cpp/using-namespace-in-header', base: 'using-namespace-in-header', ext: 'hpp', language: 'cpp', lines: [2, 4] },
+  { ruleId: 'cpp/swallowed-catch-all', base: 'swallowed-catch-all', ext: 'cpp', language: 'cpp', lines: [2, 5] },
+  { ruleId: 'c/nolint', base: 'nolint', ext: 'c', language: 'c', lines: [1, 2, 4] },
+  { ruleId: 'c/pragma-warning-disable', base: 'pragma-warning-disable', ext: 'c', language: 'c', lines: [2, 3, 4] },
+  { ruleId: 'c/pragma-diagnostic-ignored', base: 'pragma-diagnostic-ignored', ext: 'c', language: 'c', lines: [2, 3] },
 ];
 
 const run = (c, kind) => {
@@ -53,9 +62,9 @@ describe('smell rule registry', () => {
     }
   });
 
-  it('covers TS/JS, Python, Rust, Go, Java, C# and Ruby', () => {
+  it('covers TS/JS, Python, Rust, Go, Java, C#, Ruby, C and C++', () => {
     const langs = new Set(SMELL_RULES.flatMap((r) => r.languages));
-    for (const l of ['javascript', 'typescript', 'tsx', 'python', 'rust', 'go', 'java', 'c_sharp', 'ruby']) expect(langs.has(l), l).toBe(true);
+    for (const l of ['javascript', 'typescript', 'tsx', 'python', 'rust', 'go', 'java', 'c_sharp', 'ruby', 'c', 'cpp']) expect(langs.has(l), l).toBe(true);
   });
 
   it('counts # rubocop:disable like the @ts-ignore suppression (a warning per directive)', () => {

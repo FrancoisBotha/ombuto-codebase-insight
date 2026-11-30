@@ -91,6 +91,13 @@
 // app/helpers, is flagged the same way (the framework loads it), and a
 // config/initializers/*.rb file is an entry point (never unimported_file).
 //
+// C and C++ (CCPP-007, epic 53 FR-261) have their own rules in
+// ./deadCodeCFamily.js: unused_private for unused `static` functions and
+// file-scope variables, unused anonymous-namespace functions and unused
+// private methods, and unimported_file for headers no file includes. An
+// exported function with no caller is never reported (it may be a library's
+// API), and a .c / .cpp file is never an unimported_file.
+//
 // Vue / Svelte components (DEADC-009, epic 39 §5.8) are JS-family source
 // files: their <script> imports are resolved like JS / TS ones. Extraction
 // (../parse/sfc.js) gives each component a synthetic exported `variable`
@@ -122,17 +129,18 @@ import { IMPORT_RESOLVERS } from './imports/index.js';
 import { mapBuiltToSource, packageSourceEntry, rootExports, stringLeaves } from './imports/javascript.js';
 import { dirOf, isInNodeModules, joinPath, parseJsonc } from './imports/pathUtils.js';
 import { detectRailsApps } from './imports/railsApps.js';
+import { cFamilyDeadCode } from './deadCodeCFamily.js';
 import { isRailsInitializerPath, railsFrameworkFiles, railsFrameworkInvoked } from './railsFramework.js';
 
 export const DEAD_CODE_REASONS = Object.freeze(['unreferenced_export', 'unimported_file', 'unused_private', 'test_only_use']);
 
 /**
  * Languages whose files take part in file- and export-level findings: those with an import resolver, and Ruby.
- * C and C++ resolve includes (CCPP-004) but get their own dead-code rules in CCPP-007 (a .c file is never
- * included, and an exported function without a caller may be library API), so they are left out until then.
+ * C and C++ resolve includes (CCPP-004) but have their own rules (CCPP-007, ./deadCodeCFamily.js: a .c file is
+ * never included, and an exported function without a caller may be library API).
  */
-const DEAD_CODE_DEFERRED = new Set(['c', 'cpp']);
-const SOURCE_LANGUAGES = new Set([...Object.keys(IMPORT_RESOLVERS), 'ruby'].filter((l) => !DEAD_CODE_DEFERRED.has(l)));
+const C_FAMILY = new Set(['c', 'cpp']);
+const SOURCE_LANGUAGES = new Set([...Object.keys(IMPORT_RESOLVERS), 'ruby'].filter((l) => !C_FAMILY.has(l)));
 /** Languages whose exports are never reported: dynamic dispatch makes "no caller" meaningless. */
 const NO_EXPORT_FINDINGS = new Set(['ruby']);
 const JS_FAMILY = new Set(['javascript', 'typescript', 'tsx', ...SFC_LANGUAGES]);
@@ -804,9 +812,18 @@ export function detectDeadCode({
   const usedInCrate = (path, name) =>
     (rustCrates.get(crateOf(path)) ?? []).some((p) => p !== path && ((identifiersOf(p).get(name) ?? 0) > 0 || attributeNamesOf(p).has(name)));
 
-  const findings = [];
+  // C and C++ (CCPP-007): their own rules, see ./deadCodeCFamily.js.
+  const cFiles = files.filter((f) => C_FAMILY.has(f.language));
+  const findings = cFiles.length === 0 ? [] : cFamilyDeadCode({
+    files: cFiles.filter((f) => !skipFile(f) && !isTestPath(f.path)),
+    allFiles: cFiles,
+    symbols,
+    resolutions,
+    codeOf,
+    entryPointOf: (p) => classifyEntryPoint(p, { packageEntries }),
+  });
   for (const f of files) {
-    if (skipFile(f)) continue;
+    if (skipFile(f) || C_FAMILY.has(f.language)) continue;
     const isSource = SOURCE_LANGUAGES.has(f.language);
     const syms = symbolsByPath.get(f.path) ?? [];
     // Test files and fixtures (DEADC-002) are not production code: no symbol-level

@@ -1,4 +1,4 @@
-// Language smell rules (CQUAL-004, FR-045; Ruby: RUBY-006, FR-182). A registry with one rule per
+// Language smell rules (CQUAL-004, FR-045; Ruby: RUBY-006, FR-182; C and C++: CCPP-007, FR-261). A registry with one rule per
 // smell; each rule has a rule_id (`<lang>/<name>`), the raw_blob.language ids
 // it applies to, a severity (info | warning | error) and a message, and finds
 // its smell in the source text. Transform writes each finding to metric_smell.
@@ -274,11 +274,125 @@ function rubyMethodMissing(code) {
   return offsetsOf(code, /\bdef[ \t]+(?:self[ \t]*\.[ \t]*)?method_missing\b/g);
 }
 
+// --- C and C++ (CCPP-007, FR-261) -------------------------------------------------------
+//
+// c/goto                         a `goto` statement (C and C++).
+// c/unbounded-string-function    a call of gets, strcpy, strcat, sprintf or vsprintf
+//                                (bare or `std::`); a member call (`s.gets()`,
+//                                `p->strcpy()`), another namespace's function and
+//                                names that only end in one (my_strcpy, strcpy_s)
+//                                do not count.
+// cpp/c-style-cast               a C-style cast in a C++ file: `(T)expr` where T is a
+//                                built-in arithmetic type (int, unsigned long,
+//                                std::size_t, uint8_t …) or any type with a `*` or
+//                                `&`. `(void)x` (discarding a value) is not flagged,
+//                                nor parentheses after a name (calls, declarations,
+//                                `sizeof(int)`), a `]` (lambda parameters), a `)` or
+//                                a `>` (function types).
+// cpp/using-namespace-in-header  `using namespace` in a header (.h parsed as C++, .hh,
+//                                .hpp, .hxx, .h++, .inl, .ipp, .tpp) outside any
+//                                function or class body: at file scope, or inside a
+//                                namespace or `extern "C"` block, it leaks into every
+//                                includer.
+// cpp/swallowed-catch-all        `catch (...) { }` with an empty body; as for
+//                                java/empty-catch, a comment in the body documents
+//                                the intent and is not flagged.
+// c/nolint                       a clang-tidy `NOLINT` / `NOLINTNEXTLINE` / `NOLINTBEGIN`
+//                                comment,
+// c/pragma-warning-disable       `#pragma warning(disable …)` (MSVC; also __pragma),
+// c/pragma-diagnostic-ignored    `#pragma GCC diagnostic ignored` (and the clang form):
+//                                suppressions, counted like `@ts-ignore` (warning).
+
+const C_FAMILY = Object.freeze(['c', 'cpp']);
+const CPP_ONLY = Object.freeze(['cpp']);
+const C_HEADER = /\.(?:h|hh|hpp|hxx|h\+\+|inl|ipp|tpp)$/i;
+
+const C_GOTO = /(?<![\w$])goto\b/g;
+const C_UNBOUNDED = /(?<![\w$.]|->|::)(?:std[ \t]*::[ \t]*)?\b(gets|strcpy|strcat|sprintf|vsprintf)[ \t]*\(/g;
+const C_NOLINT = /\bNOLINT(?:NEXTLINE|BEGIN)?\b/;
+const C_PRAGMA_WARNING = /^[ \t]*#[ \t]*pragma[ \t]+warning[ \t]*\([ \t]*disable\b|\b__pragma[ \t]*\([ \t]*warning[ \t]*\([ \t]*disable\b/gm;
+const C_PRAGMA_IGNORED = /^[ \t]*#[ \t]*pragma[ \t]+(?:GCC|clang)[ \t]+diagnostic[ \t]+ignored\b/gm;
+
+const C_BUILTIN_TYPES = new Set([
+  'int', 'char', 'short', 'long', 'unsigned', 'signed', 'float', 'double', 'bool', 'void', 'wchar_t', 'char8_t', 'char16_t',
+  'char32_t', 'size_t', 'ssize_t', 'ptrdiff_t', 'intptr_t', 'uintptr_t', 'intmax_t', 'uintmax_t', 'off_t', 'byte',
+  'int8_t', 'int16_t', 'int32_t', 'int64_t', 'uint8_t', 'uint16_t', 'uint32_t', 'uint64_t',
+]);
+/** `( type )` followed by the start of an operand. */
+const CPP_CAST = /\(([ \t]*(?:(?:const|volatile|struct|class|enum|typename)[ \t]+)*(?:::)?[A-Za-z_]\w*(?:[ \t]*::[ \t]*[A-Za-z_]\w*)*(?:[ \t]*<[^()<>;{}]*>)?(?:[ \t]+(?:int|char|long|short|double|const))*[ \t]*(?:[*&][ \t]*(?:const[ \t]*)?)*)\)(?=[ \t]*[\w(*&~!"'-])/g;
+/** Words after which `(` opens a cast rather than a call or a parameter list. */
+const CAST_KEYWORDS = new Set(['return', 'case', 'throw', 'else', 'do', 'co_return', 'co_yield', 'delete', 'and', 'or', 'not']);
+
+function cppCasts(code) {
+  const out = [];
+  for (const m of code.matchAll(CPP_CAST)) {
+    const type = m[1].trim();
+    const pointer = /[*&]/.test(type);
+    const words = type.replace(/<[^>]*>/g, ' ').match(/[A-Za-z_]\w*/g) ?? [];
+    const last = words.filter((w) => !['const', 'volatile', 'struct', 'class', 'enum', 'typename', 'std'].includes(w));
+    const builtin = last.length > 0 && last.every((w) => C_BUILTIN_TYPES.has(w));
+    if (!pointer && (!builtin || type === 'void')) continue;
+    // What stands before `(`: a name (call / declaration / sizeof), `]`, `)` or `>` is not a cast.
+    let k = m.index - 1;
+    while (k >= 0 && /\s/.test(code[k])) k--;
+    const prev = code[k] ?? '';
+    if (/[)\]>]/.test(prev)) continue;
+    if (/\boperator[ \t]*[^\w\s(]{0,3}[ \t]*$/.test(code.slice(Math.max(0, k - 12), k + 1))) continue; // operator==(const T &) const
+    if (/[\w$]/.test(prev)) {
+      let s = k;
+      while (s > 0 && /[\w$]/.test(code[s - 1])) s--;
+      if (!CAST_KEYWORDS.has(code.slice(s, k + 1))) continue;
+    }
+    out.push(m.index);
+  }
+  return out;
+}
+
+/**
+ * `using namespace` directives outside any function or class body: every
+ * enclosing brace opens a namespace or an `extern "C"` block (the code view
+ * blanks the "C", so `extern " "` is matched).
+ */
+function headerUsingNamespaces(code) {
+  const out = [];
+  const stack = []; // true for a transparent (namespace / extern) block
+  let stmtStart = 0;
+  const re = /[{};]|\busing[ \t\r\n]+namespace\b/g;
+  for (const m of code.matchAll(re)) {
+    const t = m[0];
+    if (t === '{') {
+      const head = code.slice(stmtStart, m.index);
+      stack.push(/\bnamespace\b[\w\s:]*$/.test(head) || /\bextern[ \t]*"[^"\n]*"[ \t\r\n]*$/.test(head));
+      stmtStart = m.index + 1;
+    } else if (t === '}') {
+      stack.pop();
+      stmtStart = m.index + 1;
+    } else if (t === ';') {
+      stmtStart = m.index + 1;
+    } else if (stack.every(Boolean)) {
+      out.push(m.index);
+    }
+  }
+  return out;
+}
+
+const CPP_CATCH_ALL = /\bcatch[ \t\r\n]*\([ \t\r\n]*\.\.\.[ \t\r\n]*\)[ \t\r\n]*\{([ \t\r\n]*)\}/g;
+
+/** `catch (...) {}` whose body holds nothing, not even a comment. */
+function swallowedCatchAll(code, text) {
+  const out = [];
+  for (const m of code.matchAll(CPP_CATCH_ALL)) {
+    const bodyStart = m.index + m[0].length - 1 - m[1].length;
+    if (text.slice(bodyStart, bodyStart + m[1].length).trim() === '') out.push(m.index);
+  }
+  return out;
+}
+
 const JAVA_GENERIC = new Set(['Exception', 'Throwable', 'java.lang.Exception', 'java.lang.Throwable']);
 const CS_GENERIC = new Set(['Exception', 'System.Exception', 'global::System.Exception']);
 
 /**
- * The rule registry. `find({ code, comments, text })` returns the character
+ * The rule registry. `find({ code, comments, text, path })` returns the character
  * offsets of each finding; detectSmells turns them into lines.
  */
 export const SMELL_RULES = Object.freeze([
@@ -422,6 +536,62 @@ export const SMELL_RULES = Object.freeze([
     message: 'A `rubocop:disable` comment turns cops off; fix the offence where possible.',
     find: ({ comments }) => commentOffsets(comments, /\brubocop[ \t]*:[ \t]*disable\b/),
   },
+  {
+    id: 'c/goto',
+    languages: C_FAMILY,
+    severity: 'warning',
+    message: '`goto` makes control flow hard to follow; use a loop, an early return or a cleanup function (RAII in C++).',
+    find: ({ code }) => offsetsOf(code, C_GOTO),
+  },
+  {
+    id: 'c/unbounded-string-function',
+    languages: C_FAMILY,
+    severity: 'warning',
+    message: '`gets`, `strcpy`, `strcat`, `sprintf` and `vsprintf` do not check the buffer size; use a bounded function (fgets, snprintf, strncpy/strlcpy) or std::string.',
+    find: ({ code }) => offsetsOf(code, C_UNBOUNDED),
+  },
+  {
+    id: 'cpp/c-style-cast',
+    languages: CPP_ONLY,
+    severity: 'warning',
+    message: 'C-style cast can silently reinterpret or drop const; use static_cast, const_cast or reinterpret_cast.',
+    find: ({ code }) => cppCasts(code),
+  },
+  {
+    id: 'cpp/using-namespace-in-header',
+    languages: CPP_ONLY,
+    severity: 'warning',
+    message: '`using namespace` in a header leaks the namespace into every file that includes it; qualify names or move it into a function or source file.',
+    find: ({ code, path }) => (C_HEADER.test(path) ? headerUsingNamespaces(code) : []),
+  },
+  {
+    id: 'cpp/swallowed-catch-all',
+    languages: CPP_ONLY,
+    severity: 'warning',
+    message: 'Empty `catch (...)` swallows every exception; handle it, log it or explain why it is ignored.',
+    find: ({ code, text }) => swallowedCatchAll(code, text),
+  },
+  {
+    id: 'c/nolint',
+    languages: C_FAMILY,
+    severity: 'warning',
+    message: 'A `NOLINT` comment turns clang-tidy checks off; fix the finding where possible.',
+    find: ({ comments }) => commentOffsets(comments, C_NOLINT),
+  },
+  {
+    id: 'c/pragma-warning-disable',
+    languages: C_FAMILY,
+    severity: 'warning',
+    message: '`#pragma warning(disable …)` silences compiler warnings; fix the code or limit it with push/pop and a reason.',
+    find: ({ code }) => offsetsOf(code, C_PRAGMA_WARNING, (m) => m.index + m[0].length - m[0].trimStart().length),
+  },
+  {
+    id: 'c/pragma-diagnostic-ignored',
+    languages: C_FAMILY,
+    severity: 'warning',
+    message: '`#pragma GCC diagnostic ignored` silences compiler warnings; fix the code or limit it with push/pop and a reason.',
+    find: ({ code }) => offsetsOf(code, C_PRAGMA_IGNORED, (m) => m.index + m[0].length - m[0].trimStart().length),
+  },
 ]);
 
 const RULES_BY_LANGUAGE = new Map();
@@ -452,7 +622,7 @@ export function detectSmells({ path, language, content }) {
   const masked = maskSource(content, language);
   if (!masked) return [];
   const lineOf = lineLocator(content);
-  const ctx = { code: masked.code, comments: masked.comments, text: content };
+  const ctx = { code: masked.code, comments: masked.comments, text: content, path: typeof path === 'string' ? path : '' };
   const out = [];
   for (const rule of rules) {
     const lines = new Set(rule.find(ctx).map(lineOf));

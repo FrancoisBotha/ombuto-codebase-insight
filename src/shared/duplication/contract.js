@@ -6,7 +6,7 @@ export const DUPLICATION_VERSION = 'duplication-v2';
 export const MIN_MATCHED_TOKENS = 50;
 /** The Duplication list's initial minimum similarity to the reference, in percent (AD_HOC-001). */
 export const DEFAULT_MIN_SIMILARITY = 90;
-export const LANGUAGES = Object.freeze(['javascript', 'typescript', 'tsx', 'python', 'java', 'csharp', 'go', 'rust', 'ruby']);
+export const LANGUAGES = Object.freeze(['javascript', 'typescript', 'tsx', 'python', 'java', 'csharp', 'go', 'rust', 'ruby', 'c', 'cpp']);
 
 // Tests participate. Exclusions are resolved by the caller before extraction.
 export function eligibleFile({ path, language, parseStatus, isGenerated = false, excluded = false }) {
