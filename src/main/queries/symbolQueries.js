@@ -16,8 +16,11 @@
 //                    labels (Classes, Interfaces, Enums, Exports, ...); units
 //                    that need more than symbol kinds stay "—" (epic 2 §3).
 //   symbols and languageUnits count a Ruby class or module reopened in several
-//   files (or twice in one) once per qualified name (REOPENABLE_LANGUAGES,
-//   RUBY-002); everything else counts raw_symbol rows.
+//   files (or twice in one), and a C++ namespace opened in several files, once
+//   per qualified name (REOPENABLE_KINDS, RUBY-002, CCPP-003); everything else
+//   counts raw_symbol rows. A C++ class declared in its header and defined out
+//   of line in its source is one class row already: the source's
+//   `Client::send` definitions are methods, not a second class (cpp.js).
 //
 // Everything is scoped by raw_tree_entry.commit_sha. Nothing writes.
 
@@ -34,13 +37,17 @@ export const DEFAULT_LARGEST_LIMIT = 10;
 const BLOBS_IN_COMMIT = `SELECT blob_sha FROM raw_tree_entry WHERE commit_sha = @commitSha`;
 
 /**
- * Languages whose classes and modules can be reopened across files (RUBY-002,
- * epic 30 §10): each reopening is its own raw_symbol row with the same
- * qualified name, so these kinds count once per qualified name (exported when
- * any row is). Other languages count rows.
+ * Kinds that can be reopened across files, per language: each reopening is
+ * its own raw_symbol row with the same qualified name, so these count once per
+ * qualified name (exported when any row is). Ruby classes and modules
+ * (RUBY-002, epic 30 §10); C++ namespaces (CCPP-003), which a header and its
+ * source both open. Other kinds count rows.
  */
-export const REOPENABLE_LANGUAGES = Object.freeze(['ruby']);
-const REOPENABLE = `coalesce(language, '') IN (${REOPENABLE_LANGUAGES.map((l) => `'${l}'`).join(', ')}) AND kind IN ('class', 'module')`;
+export const REOPENABLE_KINDS = Object.freeze({ ruby: Object.freeze(['class', 'module']), cpp: Object.freeze(['namespace']) });
+export const REOPENABLE_LANGUAGES = Object.freeze(Object.keys(REOPENABLE_KINDS));
+const REOPENABLE = `(${Object.entries(REOPENABLE_KINDS)
+  .map(([language, kinds]) => `(coalesce(language, '') = '${language}' AND kind IN (${kinds.map((k) => `'${k}'`).join(', ')}))`)
+  .join(' OR ')})`;
 
 /**
  * The commit's symbols as (language, kind, is_exported) rows, one per raw_symbol

@@ -97,7 +97,11 @@ import { loadAntipatternCatalogue } from '../shared/antipatterns/catalogue.js';
 //      "parsed partially (macros)" parse_error (CCPP-002, epic 53 D2).
 // 40 = C / C++ #include directives in raw_import (kinds include and
 //      include_system) (CCPP-004).
-export const EXTRACT_VERSION = 40;
+// 41 = C++ blobs parsed into raw_symbol / raw_function (namespaces, classes,
+//      structs, methods with out-of-line definitions qualified by their class,
+//      templates, using-aliases, named lambdas; access-based is_exported and
+//      visibility) (CCPP-003).
+export const EXTRACT_VERSION = 41;
 
 /** Version of the bundled security rule catalogue (every rule file's content). */
 export const SECURITY_CATALOGUE_VERSION = loadCatalogues().version;

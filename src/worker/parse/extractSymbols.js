@@ -40,7 +40,10 @@
 //
 // Spec hooks:
 //   declaration(node, parentSym, grandparentSym) →
-//       { kind, name, fnNode, qualifier?, qualifiedName?, hoist?, ownsCalls?, visibility?, typeText?, typeRefs? } | null
+//       { kind, name, fnNode, qualifier?, qualifiedName?, hoist?, ownsCalls?, visibility?, typeText?, typeRefs?, signature? } | null
+//     `signature` (optional) is the parameter list as written, for languages
+//     whose overloads share one qualified name (C++, CCPP-003); the symbol
+//     carries it as `signature` only when the spec gives one.
 //     `qualifiedName` (optional) replaces the dotted default below, for
 //     languages with their own separators (Ruby `Admin::Users#index`,
 //     `Billing::Invoice.build`, RUBY-002); the spec builds it from parentSym.
@@ -334,6 +337,7 @@ export function extractFromTree(root, spec) {
         calls: [],
         metrics: null,
       };
+      if (decl.signature !== undefined) sym.signature = decl.signature;
       const index = symbols.push(sym) - 1;
       if (decl.fnNode && (FUNCTION_KINDS.has(decl.kind) || decl.kind === 'property')) {
         sym.metrics = computeFunctionMetrics(decl.fnNode, spec, {

@@ -42,9 +42,10 @@ const zero = (paramCount, lineCount) => ({ paramCount, lineCount, decisionPoints
 describe('extractSymbols · Java, C#, Go, Rust and SQL specs are registered and documented', () => {
   it('registers an extractor for every vendored grammar', () => {
     for (const lang of LANGS) expect(EXTRACTORS[lang], lang).toBeDefined();
-    // ruby since RUBY-002 and c since CCPP-002 (their specs have their own tests,
-    // extractSymbols.ruby.test.js and extractSymbols.c.test.js)
-    expect([...EXTRACTOR_LANGUAGES].sort()).toEqual(['c', 'c_sharp', 'go', 'java', 'javascript', 'python', 'ruby', 'rust', 'sql', 'tsx', 'typescript']);
+    // ruby since RUBY-002, c since CCPP-002 and cpp since CCPP-003 (their specs
+    // have their own tests, extractSymbols.ruby.test.js, extractSymbols.c.test.js
+    // and extractSymbols.cpp.test.js)
+    expect([...EXTRACTOR_LANGUAGES].sort()).toEqual(['c', 'c_sharp', 'cpp', 'go', 'java', 'javascript', 'python', 'ruby', 'rust', 'sql', 'tsx', 'typescript']);
   });
 
   it('each spec documents its decision-point node list with the language specifics', () => {

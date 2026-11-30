@@ -152,9 +152,9 @@ CREATE TABLE raw_symbol (
     id              INTEGER PRIMARY KEY,
     blob_sha        TEXT NOT NULL REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,
     parent_id       INTEGER REFERENCES raw_symbol(id) ON DELETE CASCADE,
-    kind            TEXT NOT NULL,          -- class | interface | struct | union | enum | function | method | field | property | variable | type | typedef | module | macro (C function-like #define, no raw_function row) | table | view (SQL)
+    kind            TEXT NOT NULL,          -- class | interface | struct | union | enum | function | method | field | property | variable | type | typedef | module | namespace (C++) | macro (C/C++ function-like #define, no raw_function row) | table | view (SQL)
     name            TEXT NOT NULL,
-    qualified_name  TEXT,                   -- e.g. Foo.bar
+    qualified_name  TEXT,                   -- e.g. Foo.bar; C++ net::http::Client::send (overloads share it)
     is_exported     INTEGER NOT NULL DEFAULT 0,
     has_doc         INTEGER NOT NULL DEFAULT 0,  -- preceded by a doc comment
     start_line      INTEGER NOT NULL,

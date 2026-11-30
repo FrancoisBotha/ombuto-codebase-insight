@@ -2,7 +2,7 @@
 // (resources/grammars/grammars.json). Every vendored grammar but YAML has a spec
 // (YAML is read only by the infrastructure extraction, src/worker/parse/infra.js):
 // TS/JS/TSX and Python from FNCPX-001, Java, C#, Go, Rust and SQL from
-// FNCPX-002, Ruby from RUBY-002, C from CCPP-002. A language without a spec here is not parsed:
+// FNCPX-002, Ruby from RUBY-002, C from CCPP-002, C++ from CCPP-003. A language without a spec here is not parsed:
 // its blobs stay parse_status = skipped.
 //
 // Throughput (FNCPX-002, NFR-006), measured 2026-11-17 with
@@ -40,6 +40,7 @@ import { rustSpec } from './rust.js';
 import { sqlSpec } from './sql.js';
 import { rubySpec } from './ruby.js';
 import { cSpec } from './c.js';
+import { cppSpec } from './cpp.js';
 
 export const EXTRACTORS = Object.freeze({
   javascript: createJavaScriptSpec('javascript'),
@@ -53,6 +54,7 @@ export const EXTRACTORS = Object.freeze({
   sql: sqlSpec,
   ruby: rubySpec,
   c: cSpec,
+  cpp: cppSpec,
 });
 
 /** Languages the worker parses, in the order their grammars are loaded. */

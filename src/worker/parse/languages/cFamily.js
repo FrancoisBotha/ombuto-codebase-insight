@@ -1,17 +1,26 @@
 // Helpers shared by the C and C++ extraction specs (CCPP-002, epic 53 FR-258):
 // declarator unwrapping, linkage, Doxygen comments, documented prototypes and
 // header pairing. The C spec is src/worker/parse/languages/c.js; the C++ spec
-// (CCPP-003) reuses these. Pure functions over web-tree-sitter nodes and paths.
+// (CCPP-003, cpp.js) reuses these. Pure functions over web-tree-sitter nodes and
+// paths. The C++-only node types below (reference declarators, qualified,
+// operator and destructor names, variadic parameters) never occur in a C tree.
 
 /** Declarator wrappers that hold the inner declarator in their `declarator` field. */
 const FIELD_WRAPPERS = new Set(['init_declarator', 'pointer_declarator', 'array_declarator', 'function_declarator', 'attributed_declarator']);
-/** Names a declarator ends in: variables and functions (identifier), typedefs (type_identifier). */
-const NAME_NODES = new Set(['identifier', 'type_identifier', 'field_identifier']);
+/**
+ * Names a declarator ends in: variables and functions (identifier), typedefs
+ * (type_identifier), and in C++ qualified names (`Client::send`), operators
+ * (`operator==`, `operator bool`), destructors (`~Client`) and template
+ * specialisations (`f<int>`).
+ */
+const NAME_NODES = new Set(['identifier', 'type_identifier', 'field_identifier', 'qualified_identifier', 'operator_name', 'operator_cast', 'destructor_name', 'template_function']);
+/** Declarator wrappers that hold the inner declarator as their first named child (C++ `&` / `&&`). */
+const CHILD_WRAPPERS = new Set(['parenthesized_declarator', 'reference_declarator']);
 
 /** The inner declarator of one wrapper level, or null. */
 function innerDeclarator(node) {
   if (FIELD_WRAPPERS.has(node.type)) return node.childForFieldName('declarator');
-  if (node.type === 'parenthesized_declarator') return node.namedChildren.find((c) => c.type !== 'comment') ?? null;
+  if (CHILD_WRAPPERS.has(node.type)) return node.namedChildren.find((c) => c.type !== 'comment') ?? null;
   return null;
 }
 
@@ -43,7 +52,7 @@ export function declaresFunction(declarator) {
   if (!chain) return false;
   for (let i = chain.path.length - 1; i >= 0; i--) {
     const t = chain.path[i].type;
-    if (t === 'parenthesized_declarator' || t === 'attributed_declarator') continue;
+    if (t === 'parenthesized_declarator' || t === 'attributed_declarator' || t === 'reference_declarator') continue;
     return t === 'function_declarator';
   }
   return false;
@@ -65,16 +74,23 @@ export function storageClasses(node) {
 /** True when the declaration or definition has internal linkage (`static`). */
 export const isStatic = (node) => storageClasses(node).includes('static');
 
+/** Parameter node types: declarations (C++ also optional, `T x = 1`, and variadic, `Args... a`), K&R identifiers, and `...`. */
+const PARAMETER_TYPES = new Set(['parameter_declaration', 'optional_parameter_declaration', 'variadic_parameter_declaration', 'identifier', 'variadic_parameter']);
+
 /**
- * Parameter count of a function_declarator's parameter list: each
- * parameter_declaration (a lone `void` is none), each K&R identifier, and `...`.
+ * Parameter count of a parameter_list: each parameter_declaration (a lone
+ * `void` is none), each K&R identifier, and `...`.
  */
-export function parameterCount(fnDeclarator) {
-  const params = fnDeclarator?.childForFieldName('parameters');
+export function parameterListCount(params) {
   if (!params) return 0;
   const list = params.namedChildren.filter((c) => c.type !== 'comment');
   if (list.length === 1 && list[0].type === 'parameter_declaration' && !list[0].childForFieldName('declarator') && list[0].childForFieldName('type')?.text === 'void') return 0;
-  return list.filter((c) => c.type === 'parameter_declaration' || c.type === 'identifier' || c.type === 'variadic_parameter' || c.type === 'optional_parameter_declaration').length;
+  return list.filter((c) => PARAMETER_TYPES.has(c.type)).length;
+}
+
+/** Parameter count of a function_declarator's parameter list (parameterListCount). */
+export function parameterCount(fnDeclarator) {
+  return parameterListCount(fnDeclarator?.childForFieldName('parameters') ?? null);
 }
 
 /** True for a Doxygen comment: `/** … *\/` or `/*! … *\/` (not the empty `/**\/`), or a `///` / `//!` line. */
