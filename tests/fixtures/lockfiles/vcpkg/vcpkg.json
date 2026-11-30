@@ -1,0 +1,19 @@
+{
+  "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
+  "name": "image-tool",
+  "version": "2.1.0",
+  "dependencies": [
+    "fmt",
+    { "name": "boost-asio", "version>=": "1.83.0" },
+    { "name": "openssl", "features": ["tools"], "platform": "!uwp" },
+    { "name": "vcpkg-cmake", "host": true },
+    "zlib"
+  ],
+  "overrides": [
+    { "name": "fmt", "version": "10.1.1" },
+    { "name": "zlib", "version": "1.3", "port-version": 1 },
+    { "name": "openssl", "version-string": "3.2.0" },
+    { "name": "libpng", "version": "1.6.40" }
+  ],
+  "builtin-baseline": "3426db05b996481ca31e95fff3734cf23e0f51bc"
+}

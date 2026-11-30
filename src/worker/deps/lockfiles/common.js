@@ -3,6 +3,9 @@
 // Every parser returns entries `{ package, version, isDirect, isDev }`. They
 // are deduplicated by (package, version), the raw_lockfile_entry primary key:
 // an entry is direct if any occurrence is, and dev only if every occurrence is.
+// An entry with no version is dropped, unless the format records packages
+// without one (allowMissingVersion, CCPP-009: a vcpkg.json port with no
+// override); those keep version '' (raw_lockfile_entry.version is NOT NULL).
 
 /**
  * @typedef {{package: string, version: string, isDirect: boolean, isDev: boolean}} LockfileEntry
@@ -12,12 +15,16 @@
  * Deduplicates and sorts entries by package then version.
  *
  * @param {Iterable<LockfileEntry>} entries
+ * @param {{allowMissingVersion?: boolean}} [options]  keep entries with no version, as version ''
  * @returns {LockfileEntry[]}
  */
-export function finaliseEntries(entries) {
+export function finaliseEntries(entries, { allowMissingVersion = false } = {}) {
   const byKey = new Map();
-  for (const e of entries) {
-    if (!e || typeof e.package !== 'string' || e.package === '' || typeof e.version !== 'string' || e.version === '') continue;
+  for (const raw of entries) {
+    if (!raw || typeof raw.package !== 'string' || raw.package === '') continue;
+    const missing = raw.version === undefined || raw.version === null || raw.version === '';
+    if (missing ? !allowMissingVersion : typeof raw.version !== 'string') continue;
+    const e = missing ? { ...raw, version: '' } : raw;
     const key = `${e.package}\0${e.version}`;
     const prev = byKey.get(key);
     if (prev) {

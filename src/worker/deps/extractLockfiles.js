@@ -21,6 +21,9 @@
 // - A lockfile that fails to parse is logged as a warning and skipped (no
 //   raw_lockfile row, so a later run tries again). The stage finishes with
 //   `{ rowsWritten, warning }` rather than failing the run.
+// - A format may name fallback manifests (manifestAlternatives); the first
+//   sibling that exists is read and its name passed as manifestName. A format
+//   with versionOptional keeps entries that have no version (as '').
 import { defaultLockfileRegistry } from './lockfiles/index.js';
 import { finaliseEntries } from './lockfiles/common.js';
 import { lockfileScope, LOCKFILE_SCOPE } from './lockfileScope.js';
@@ -121,11 +124,18 @@ export function extractLockfiles(ctx, deps = {}) {
         const text = q.content.get(blobSha)?.content;
         if (typeof text !== 'string') throw new Error('no text content (binary file?)');
         let manifestText = null;
-        if (def.manifest) {
-          const manifestSha = blobAt.get(siblingPath(path, def.manifest));
-          manifestText = manifestSha ? q.content.get(manifestSha)?.content ?? null : null;
+        let manifestName = null;
+        // The first sibling manifest that exists (CCPP-009: conanfile.txt, then conanfile.py).
+        for (const name of def.manifest ? [def.manifest, ...(def.manifestAlternatives ?? [])] : []) {
+          const manifestSha = blobAt.get(siblingPath(path, name));
+          if (!manifestSha) continue;
+          manifestText = q.content.get(manifestSha)?.content ?? null;
+          manifestName = name;
+          break;
         }
-        const entries = finaliseEntries(def.parse(text, { path, manifestText }) ?? []);
+        const entries = finaliseEntries(def.parse(text, { path, manifestText, manifestName }) ?? [], {
+          allowMissingVersion: def.versionOptional === true,
+        });
         q.insertLockfile.run(blobSha, def.ecosystem, def.format);
         for (const e of entries) q.insertEntry.run(blobSha, e.package, e.version, e.isDirect ? 1 : 0, e.isDev ? 1 : 0);
         rowsWritten += 1 + entries.length;

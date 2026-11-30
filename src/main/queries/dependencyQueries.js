@@ -87,6 +87,8 @@ export const ECOSYSTEM_LABELS = Object.freeze({
   nuget: 'NuGet',
   maven: 'Maven',
   rubygems: 'RubyGems',
+  conan: 'Conan', // CCPP-009
+  vcpkg: 'vcpkg',
 });
 
 /** The display label of an ecosystem id; an unknown id is shown as it is. */

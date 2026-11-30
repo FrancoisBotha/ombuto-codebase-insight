@@ -31,7 +31,11 @@ export const OSV_BATCH_SIZE = 1000;
 const MAX_PAGES = 10;
 const MAX_SUMMARY = 300;
 
-/** raw_lockfile.ecosystem → OSV ecosystem name. */
+/**
+ * raw_lockfile.ecosystem → OSV ecosystem name. An ecosystem not listed is
+ * never sent (CCPP-009: vcpkg, which OSV has no ecosystem for); its packages
+ * come back in `failed` and stay not_checked.
+ */
 export const OSV_ECOSYSTEMS = Object.freeze({
   npm: 'npm',
   pypi: 'PyPI',
@@ -40,6 +44,7 @@ export const OSV_ECOSYSTEMS = Object.freeze({
   go: 'Go',
   crates: 'crates.io',
   rubygems: 'RubyGems',
+  conan: 'ConanCenter', // CCPP-009
 });
 
 // ---------------------------------------------------------------------------

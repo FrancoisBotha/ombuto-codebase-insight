@@ -2,18 +2,24 @@
 //
 // Each format is `{ format, ecosystem, match, manifest, parse }`:
 //   format     raw_lockfile.format (package-lock | yarn | pnpm | poetry | requirements | cargo |
-//              go.sum | nuget-lock | gradle | maven | gemfile-lock)
-//   ecosystem  raw_lockfile.ecosystem (npm | pypi | crates | go | nuget | maven | rubygems)
+//              go.sum | nuget-lock | gradle | maven | gemfile-lock | conan-lock | vcpkg-manifest)
+//   ecosystem  raw_lockfile.ecosystem (npm | pypi | crates | go | nuget | maven | rubygems | conan | vcpkg)
 //   match      (fileName) => boolean, the lockfile's base name
 //   manifest   sibling manifest file name read for direct/dev flags, or null
-//   parse      (text, { path, manifestText }) => [{ package, version, isDirect, isDev }]
+//   parse      (text, { path, manifestText, manifestName }) => [{ package, version, isDirect, isDev }]
 //              Pure: it reads text only and never runs a package manager.
 //              Throws on a malformed lockfile; manifestText is null when the
-//              manifest is missing.
+//              manifest is missing, manifestName names the one read.
+// Optional (CCPP-009):
+//   manifestAlternatives  further sibling manifest names, tried in order when
+//              `manifest` is missing (conan-lock: conanfile.py)
+//   versionOptional       true when an entry may have no version; it is kept
+//              with version '' instead of dropped (vcpkg-manifest)
 //
 // The deps_secrets stage only talks to a registry, so a new format is added by
 // appending to LOCKFILE_FORMATS without touching the stage. DEPHL-002 added
-// go.sum, nuget-lock, gradle and maven this way; RUBY-008 added gemfile-lock.
+// go.sum, nuget-lock, gradle and maven this way; RUBY-008 added gemfile-lock;
+// CCPP-009 added conan-lock and vcpkg-manifest.
 //
 // Follow-ups (formats or cases left incomplete by DEPHL-002):
 //   - gradle: only the single-file gradle.lockfile (Gradle 6.0+) is read. The
@@ -34,6 +40,13 @@
 //     record Gemfile groups. Reading `group :development, :test` blocks (and a
 //     gemspec's add_development_dependency) from the sibling Gemfile would set
 //     isDev. gems.locked (the gems.rb variant) is not matched.
+//   - conan-lock (CCPP-009): Conan 2 lockfiles only; Conan 1 (graph_lock)
+//     throws. Direct packages are read from literal references in the sibling
+//     conanfile only.
+//   - vcpkg-manifest (CCPP-009): vcpkg.json is a manifest, not a lockfile, so
+//     only its own dependencies are listed and only `overrides` give versions;
+//     resolving the rest needs the builtin-baseline's version database.
+//     vcpkg-lock.json / vcpkg-configuration.json are not read.
 import { parsePackageLock } from './packageLock.js';
 import { parseYarnLock } from './yarnLock.js';
 import { parsePnpmLock } from './pnpmLock.js';
@@ -45,6 +58,8 @@ import { parseNugetLock } from './nugetLock.js';
 import { parseGradleLock } from './gradleLock.js';
 import { parseMavenPom } from './mavenPom.js';
 import { parseGemfileLock } from './gemfileLock.js';
+import { parseConanLock } from './conanLock.js';
+import { parseVcpkgManifest } from './vcpkgManifest.js';
 
 const exactName = (name) => (fileName) => fileName === name;
 
@@ -92,6 +107,23 @@ export const LOCKFILE_FORMATS = Object.freeze([
     manifest: null,
     parse: parseGemfileLock,
   }),
+  // CCPP-009
+  Object.freeze({
+    format: 'conan-lock',
+    ecosystem: 'conan',
+    match: exactName('conan.lock'),
+    manifest: 'conanfile.txt',
+    manifestAlternatives: Object.freeze(['conanfile.py']),
+    parse: parseConanLock,
+  }),
+  Object.freeze({
+    format: 'vcpkg-manifest',
+    ecosystem: 'vcpkg',
+    match: exactName('vcpkg.json'),
+    manifest: null,
+    versionOptional: true,
+    parse: parseVcpkgManifest,
+  }),
 ]);
 
 function validate(def) {
@@ -103,6 +135,10 @@ function validate(def) {
   if (typeof def.parse !== 'function') throw new TypeError(`lockfile format ${def.format} needs a parse function`);
   if (def.manifest !== null && def.manifest !== undefined && typeof def.manifest !== 'string') {
     throw new TypeError(`lockfile format ${def.format} manifest must be a file name or null`);
+  }
+  const alternatives = def.manifestAlternatives;
+  if (alternatives !== undefined && (!Array.isArray(alternatives) || alternatives.some((n) => typeof n !== 'string' || n === ''))) {
+    throw new TypeError(`lockfile format ${def.format} manifestAlternatives must be a list of file names`);
   }
 }
 

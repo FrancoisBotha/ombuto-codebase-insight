@@ -187,6 +187,9 @@ describe('deps_secrets stage: lockfile extraction', () => {
       'maven',
       // RUBY-008
       'gemfile-lock',
+      // CCPP-009
+      'conan-lock',
+      'vcpkg-manifest',
     ]);
     expect(defaultLockfileRegistry.formatForPath('a/b/Cargo.lock').format).toBe('cargo');
     expect(defaultLockfileRegistry.formatForPath('requirements-prod.txt').format).toBe('requirements');

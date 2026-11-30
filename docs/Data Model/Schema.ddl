@@ -696,14 +696,14 @@ CREATE INDEX ix_raw_blame_range_commit ON raw_blame_range(commit_sha);
 
 CREATE TABLE raw_lockfile (
     blob_sha        TEXT PRIMARY KEY REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,
-    ecosystem       TEXT NOT NULL,          -- npm | pypi | maven | nuget | go | crates | rubygems
-    format          TEXT NOT NULL           -- package-lock | yarn | pnpm | poetry | requirements | go.sum | cargo | nuget-lock | gradle | maven | gemfile-lock
+    ecosystem       TEXT NOT NULL,          -- npm | pypi | maven | nuget | go | crates | rubygems | conan | vcpkg
+    format          TEXT NOT NULL           -- package-lock | yarn | pnpm | poetry | requirements | go.sum | cargo | nuget-lock | gradle | maven | gemfile-lock | conan-lock | vcpkg-manifest
 );
 
 CREATE TABLE raw_lockfile_entry (
     blob_sha        TEXT NOT NULL REFERENCES raw_lockfile(blob_sha) ON DELETE CASCADE,
     package         TEXT NOT NULL,
-    version         TEXT NOT NULL,
+    version         TEXT NOT NULL,          -- '' when the file pins none (vcpkg-manifest port with no override)
     is_direct       INTEGER NOT NULL,
     is_dev          INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (blob_sha, package, version)
@@ -711,7 +711,7 @@ CREATE TABLE raw_lockfile_entry (
 
 -- Registry lookups (only package names and versions leave the machine).
 CREATE TABLE raw_package (
-    ecosystem       TEXT NOT NULL,          -- npm | pypi | maven | nuget | go | crates | rubygems
+    ecosystem       TEXT NOT NULL,          -- npm | pypi | maven | nuget | go | crates | rubygems (no registry for conan or vcpkg)
     package         TEXT NOT NULL,
     latest_version  TEXT,
     fetched_at      INTEGER NOT NULL,
@@ -719,7 +719,7 @@ CREATE TABLE raw_package (
 );
 
 CREATE TABLE raw_package_version (
-    ecosystem       TEXT NOT NULL,          -- npm | pypi | maven | nuget | go | crates | rubygems
+    ecosystem       TEXT NOT NULL,          -- npm | pypi | maven | nuget | go | crates | rubygems (no registry for conan or vcpkg)
     package         TEXT NOT NULL,
     version         TEXT NOT NULL,
     license         TEXT,                   -- SPDX expression as published
@@ -733,7 +733,7 @@ CREATE TABLE raw_package_version (
 -- OSV.dev advisories.
 CREATE TABLE raw_advisory (
     id              TEXT PRIMARY KEY,       -- OSV id, e.g. GHSA-xxxx-xxxx-xxxx
-    ecosystem       TEXT NOT NULL,          -- npm | pypi | maven | nuget | go | crates | rubygems
+    ecosystem       TEXT NOT NULL,          -- npm | pypi | maven | nuget | go | crates | rubygems | conan (no vcpkg: OSV has no vcpkg ecosystem)
     package         TEXT NOT NULL,
     summary         TEXT,
     severity        TEXT,                   -- low | moderate | high | critical
@@ -750,7 +750,7 @@ CREATE INDEX ix_raw_advisory_package ON raw_advisory(ecosystem, package);
 -- exact version ([] = none). fetched_at drives the freshness window in
 -- src/worker/deps/advisoryLookups.js: re-runs skip versions fetched within it.
 CREATE TABLE raw_advisory_query (
-    ecosystem       TEXT NOT NULL,          -- npm | pypi | maven | nuget | go | crates | rubygems
+    ecosystem       TEXT NOT NULL,          -- npm | pypi | maven | nuget | go | crates | rubygems | conan (no vcpkg: OSV has no vcpkg ecosystem)
     package         TEXT NOT NULL,
     version         TEXT NOT NULL,
     advisory_ids    TEXT NOT NULL,          -- JSON array of raw_advisory ids
@@ -1603,9 +1603,9 @@ CREATE INDEX ix_metric_antipattern_finding_commit ON metric_antipattern_finding(
 CREATE TABLE metric_dependency (
     commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
     lockfile_path   TEXT NOT NULL,
-    ecosystem       TEXT NOT NULL,          -- npm | pypi | maven | nuget | go | crates | rubygems
+    ecosystem       TEXT NOT NULL,          -- npm | pypi | maven | nuget | go | crates | rubygems | conan | vcpkg
     package         TEXT NOT NULL,
-    version         TEXT NOT NULL,
+    version         TEXT NOT NULL,          -- '' when the lockfile entry has none (vcpkg)
     is_direct       INTEGER NOT NULL,
     is_dev          INTEGER NOT NULL,
     check_status    TEXT NOT NULL,          -- checked | not_checked: the advisory (OSV) answer only (offline or lookups disabled)
@@ -1623,7 +1623,7 @@ CREATE TABLE metric_dependency (
 
 CREATE TABLE metric_dependency_advisory (
     commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
-    ecosystem       TEXT NOT NULL,          -- npm | pypi | maven | nuget | go | crates | rubygems
+    ecosystem       TEXT NOT NULL,          -- npm | pypi | maven | nuget | go | crates | rubygems | conan (no vcpkg: OSV has no vcpkg ecosystem)
     package         TEXT NOT NULL,
     version         TEXT NOT NULL,
     advisory_id     TEXT NOT NULL REFERENCES raw_advisory(id),
