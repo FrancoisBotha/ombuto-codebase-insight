@@ -1,0 +1,39 @@
+{
+  "commit": "6e9be7914d55fabd73d44652d5bfebe9ae91beb5",
+  "lockfiles": [
+    "package-lock.json (384)"
+  ],
+  "fixtureLockfiles": 0,
+  "packageVersions": 384,
+  "direct": 35,
+  "vulnerable": 0,
+  "vulnerableBySeverity": {
+    "critical": 0,
+    "high": 0,
+    "moderate": 0,
+    "low": 0
+  },
+  "distinctAdvisories": 0,
+  "licenseIssues": 15,
+  "notChecked": 0,
+  "registryNotChecked": 0,
+  "auditPackagesPresent": [],
+  "testLockfilesSkipped": 15,
+  "testLockfiles": [
+    "tests/fixtures/lockfiles/cargo/Cargo.lock",
+    "tests/fixtures/lockfiles/go/go.sum",
+    "tests/fixtures/lockfiles/gradle/gradle.lockfile",
+    "tests/fixtures/lockfiles/maven/pom.xml",
+    "tests/fixtures/lockfiles/npm/package-lock.json",
+    "tests/fixtures/lockfiles/nuget/packages.lock.json",
+    "tests/fixtures/lockfiles/pnpm/pnpm-lock.yaml",
+    "tests/fixtures/lockfiles/poetry/poetry.lock",
+    "tests/fixtures/lockfiles/requirements/requirements.txt",
+    "tests/fixtures/lockfiles/rubygems/Gemfile.lock",
+    "tests/fixtures/lockfiles/rubygems/plain/Gemfile.lock",
+    "tests/fixtures/lockfiles/yarn/yarn.lock",
+    "tests/fixtures/parse/ruby/gem/Gemfile.lock",
+    "tests/fixtures/ruby/rails_app/Gemfile.lock",
+    "tests/fixtures/ruby/rails_mini/Gemfile.lock"
+  ]
+}

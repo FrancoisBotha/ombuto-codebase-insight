@@ -78,6 +78,23 @@ function segmentsOf(filePath) {
     .filter((s) => s !== '' && s !== '.');
 }
 
+/**
+ * True when the path is test code by the FR-234 `test` role rule: a path
+ * isTestPath accepts, or a TEST_SUPPORT_DIRS folder (any depth,
+ * case-insensitive) in the path. Shared, so the dependency check leaves out
+ * the lockfiles of test code by the same rule (DEPFX-001, epic 52 FR-257).
+ *
+ * @param {string} path  repo-relative path, forward or back slashes
+ * @returns {boolean}
+ */
+export function isTestCodePath(path) {
+  if (typeof path !== 'string' || path === '') return false;
+  if (isTestPath(path)) return true;
+  return segmentsOf(path)
+    .slice(0, -1)
+    .some((d) => TEST_SUPPORT_DIRS.includes(d.toLowerCase()));
+}
+
 /** Lower-case last extension with the dot, or '' (a dot-file alone has none). */
 function extensionOf(base) {
   const dot = base.lastIndexOf('.');
@@ -101,7 +118,7 @@ export function fileRole({ path, language, isGenerated } = {}) {
 
   if (LOCKFILE_NAMES.includes(base)) return 'lockfile';
   if (ext === '.snap' || dirs.includes('__snapshots__')) return 'snapshot';
-  if (isTestPath(path) || dirs.some((d) => TEST_SUPPORT_DIRS.includes(d.toLowerCase()))) return 'test';
+  if (isTestCodePath(path)) return 'test';
   if (MANIFEST_NAMES.includes(base) || MANIFEST_EXTENSIONS.includes(ext)) return 'manifest';
   if (SOURCE_LANGUAGES.includes(language ?? languageForPath(path))) return 'source';
   if (DOCS_EXTENSIONS.includes(ext)) return 'docs';

@@ -28,7 +28,7 @@ import {
   fetchSecretFindings, getSecretScan, dismissSecretFinding, restoreSecretFinding,
 } from '../data/insightData.js';
 import {
-  DEP_COLUMNS, depHeader, depSubtitle, depPills, depRegistryNotice, depRow, filterDeps, sortDeps, packageKey, versionKey,
+  DEP_COLUMNS, depHeader, depSubtitle, depPills, depRegistryNotice, depTestLockfileNotice, depRow, filterDeps, sortDeps, packageKey, versionKey,
 } from '../lib/depsModel.js';
 import {
   SECRET_COLUMNS, SECRET_DISMISS_REASONS, SECRET_SCORE_NOTE, secretRow, secretPills, secretDismissedFilter, secretSummary,
@@ -117,6 +117,8 @@ const head = computed(() => depHeader(summary.value));
 const subtitle = computed(() => (state.value.loaded ? depSubtitle(summary.value, list.value) : 'Lockfiles · advisories · licences'));
 // DEPCK-005: one line when some packages lack a registry answer ('' hides it).
 const registryNotice = computed(() => (state.value.loaded ? depRegistryNotice(summary.value) : ''));
+// DEPFX-001: lockfiles under test folders left out of the check ('' hides it).
+const testLockfileNotice = computed(() => (summary.value ? depTestLockfileNotice(summary.value) : ''));
 const allRows = computed(() => list.value.map((r) => depRow(r, { advisories: advisories[versionKey(r)], usage: usage[packageKey(r)] })));
 const rows = computed(() => sortDeps(filterDeps(allRows.value, S.depFilter, S.depQ), S.sortKey, S.sortDir));
 const pills = computed(() => depPills(summary.value, S.depFilter).map((p) => ({
@@ -263,6 +265,7 @@ const LOCKFILES = 'package-lock.json, yarn.lock, pnpm-lock.yaml, poetry.lock, re
         <div style="font-size:1.1rem;font-weight:600;color:var(--om-text-strong)">No supported lockfiles found.</div>
         <div style="font-size:.82rem;color:var(--om-text-muted);line-height:1.55;text-wrap:pretty">Dependencies are read from lockfiles at the analysed commit. None of the supported formats were found:</div>
         <div style="font-family:var(--font-mono);font-size:.68rem;color:var(--om-text-value);line-height:1.6">{{ LOCKFILES }}</div>
+        <div v-if="testLockfileNotice" data-test="dp-test-lockfiles" style="font-size:.76rem;color:var(--om-text-muted)">{{ testLockfileNotice }}.</div>
       </template>
       <template v-else>
         <div style="font-size:1.1rem;font-weight:600;color:var(--om-text-strong)">No repository is open.</div>
@@ -336,6 +339,7 @@ const LOCKFILES = 'package-lock.json, yarn.lock, pnpm-lock.yaml, poetry.lock, re
       <span data-test="dp-shown" style="margin-left:auto;font-size:.68rem;color:var(--om-text-muted)">{{ rows.length }} shown · click a column to sort</span>
     </div>
     <div v-if="registryNotice" data-test="dp-registry-notice" :title="registryNotice" style="flex-shrink:0;display:flex;align-items:center;gap:6px;padding:6px 20px;border-bottom:1px solid var(--om-border);font-size:.7rem;color:var(--om-text-muted);white-space:nowrap;overflow:hidden"><span class="mdi mdi-information-outline" style="color:var(--om-warning)"></span><span style="overflow:hidden;text-overflow:ellipsis">{{ registryNotice }}</span></div>
+    <div v-if="testLockfileNotice" data-test="dp-test-lockfiles" :title="testLockfileNotice + ': lockfiles in test code (fixtures/, testdata/, tests/ …) are test data, not the project dependencies'" style="flex-shrink:0;display:flex;align-items:center;gap:6px;padding:6px 20px;border-bottom:1px solid var(--om-border);font-size:.7rem;color:var(--om-text-muted);white-space:nowrap;overflow:hidden"><span class="mdi mdi-flask-outline" style="color:var(--om-teal)"></span><span style="overflow:hidden;text-overflow:ellipsis">{{ testLockfileNotice }}</span></div>
     <div style="flex:1;min-height:0;overflow:auto">
       <div style="min-width:1000px">
         <div :style="{ position: 'sticky', top: 0, zIndex: 2, display: 'grid', gridTemplateColumns: GRID, gap: '12px', padding: '8px 20px', background: 'var(--om-surface)', borderBottom: '1px solid var(--om-border)' }">

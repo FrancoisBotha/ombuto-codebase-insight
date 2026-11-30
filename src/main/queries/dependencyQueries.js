@@ -35,6 +35,10 @@
 // (structure not analysed) the result is importsAvailable false and no files,
 // and the screen shows "-". Before the dependency transform has run, every
 // query returns zero counts and empty lists, never an error.
+//
+// testLockfilesSkipped (DEPFX-001, epic 52 FR-257): the commit's lockfiles in
+// test code the dependency check left out (metric_dependency_skipped_lockfile).
+// They have no packages; the screen and the report state the count.
 
 export const DEPENDENCY_FILTERS = Object.freeze(['all', 'vulnerable', 'major_behind', 'license_issues', 'deprecated', 'not_checked', 'registry_not_checked']);
 export const DEFAULT_DEPENDENCY_LIMIT = 5000;
@@ -182,6 +186,11 @@ function loadPackages(db, commitSha) {
   return packages;
 }
 
+/** Lockfiles in test code left out of the commit's dependency check (DEPFX-001). */
+export function countTestLockfiles(db, commitSha) {
+  return db.prepare('SELECT count(*) AS n FROM metric_dependency_skipped_lockfile WHERE commit_sha = ?').get(commitSha).n;
+}
+
 /**
  * Header counts for the Dependencies screen. Every count is of package
  * versions (see the file comment); severities count versions by max severity.
@@ -192,9 +201,11 @@ function loadPackages(db, commitSha) {
  *            counts: {total: number, direct: number, dev: number, vulnerable: number, majorBehind: number,
  *                     outdated: number, licenseIssues: number, deprecated: number, notChecked: number,
  *                     registryNotChecked: number, registryNotCheckedDirect: number,
- *                     critical: number, high: number, moderate: number, low: number}}}
+ *                     critical: number, high: number, moderate: number, low: number,
+ *                     testLockfilesSkipped: number}}}
  * notChecked counts versions not checked for advisories; registryNotChecked
  * (and its direct part) those not checked against the registry (DEPCK-004).
+ * testLockfilesSkipped counts lockfiles, not package versions (DEPFX-001).
  */
 export function getDependencySummary(db, commitSha) {
   const packages = loadPackages(db, commitSha);
@@ -214,6 +225,7 @@ export function getDependencySummary(db, commitSha) {
     high: 0,
     moderate: 0,
     low: 0,
+    testLockfilesSkipped: countTestLockfiles(db, commitSha),
   };
   for (const p of packages) {
     if (p.isDirect) counts.direct++;

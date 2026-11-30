@@ -69,8 +69,10 @@ import Database from 'better-sqlite3';
  *     rows read 'not_checked' (the safe reading) until the next run.
  * 51: raw_status_assignment.member_access (QFP-005). Migrated from 50 by adding what Schema.ddl has; the
  *     extractor version changed with it, so the next run re-parses every blob and fills it.
+ * 52: metric_dependency_skipped_lockfile (DEPFX-001). Migrated from 51 by adding what Schema.ddl has; empty
+ *     until deps_secrets runs again, which it does on every analysis.
  */
-export const SCHEMA_VERSION = 51;
+export const SCHEMA_VERSION = 52;
 
 /**
  * In-place migrations, keyed by the version they upgrade from. A writable
@@ -80,6 +82,8 @@ export const SCHEMA_VERSION = 51;
  * database matching Schema.ddl; any other version mismatch still rebuilds.
  */
 const MIGRATIONS = Object.freeze({
+  // DEPFX-001: a new per-commit metric_ table; deps_secrets fills it on the next run.
+  51: (db, { ddl }) => addMissingFromDdl(db, ddl),
   // QFP-005: raw_status_assignment.member_access (DEFAULT 0). EXTRACT_VERSION changed with it, so the
   // next run re-parses every blob and fills it.
   50: (db, { ddl }) => addMissingFromDdl(db, ddl),

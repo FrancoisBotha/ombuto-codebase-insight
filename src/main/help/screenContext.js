@@ -640,6 +640,8 @@ function depsBuilder(db, sha, d) {
           `${counts.total} package versions (${counts.direct} direct, ${counts.dev} dev); ${counts.vulnerable} vulnerable (${counts.critical} critical, ${counts.high} high, ${counts.moderate} moderate, ${counts.low} low), ${counts.outdated} outdated, ${counts.majorBehind} a major version behind, ${counts.deprecated} deprecated, ${counts.licenseIssues} licence issues; ${counts.notChecked} not checked for advisories, ${counts.registryNotChecked} not checked against the registry (${counts.registryNotCheckedDirect} direct)`,
           // DEPCK-006 (epic 47 closeout): what the two checks are, so the answer can explain the counts.
           'Two checks: advisories (OSV.dev) and the package registry (latest version, licence, deprecation). For a package not checked against the registry the latest version, licence and deprecation are unknown, not healthy. Registry lookups take direct dependencies first, within a time budget per registry; the next analysis continues with the rest.',
+          // DEPFX-001 (epic 52 FR-257): lockfiles in test code are test data, left out and counted.
+          `${counts.testLockfilesSkipped} lockfiles under test folders not counted. Lockfiles in test code (a test folder, or a fixtures / __fixtures__ / __mocks__ / testdata folder anywhere in the path) are test data: not read, not looked up online, not scored. Lockfiles in vendored folders (node_modules, vendor) are ignored and not counted.`,
         ],
       },
       {

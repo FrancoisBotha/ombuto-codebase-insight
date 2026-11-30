@@ -798,7 +798,7 @@
     "id": "package_count",
     "name": "Packages",
     "short": "Package versions listed in the repository's lockfiles, direct and transitive.",
-    "long": "Read from supported lockfiles (npm, yarn, pnpm, Poetry, pip requirements, Cargo, Go, Bundler Gemfile.lock for RubyGems, Maven, Gradle, NuGet). The same version listed by several lockfiles is one package.",
+    "long": "Read from supported lockfiles (npm, yarn, pnpm, Poetry, pip requirements, Cargo, Go, Bundler Gemfile.lock for RubyGems, Maven, Gradle, NuGet). The same version listed by several lockfiles is one package. Lockfiles in vendored or build folders (node_modules/, vendor/ …) belong to other packages and are ignored. Lockfiles in test code (a test folder such as tests/ or spec/, or a fixtures/, __fixtures__/, __mocks__/ or testdata/ folder anywhere in the path) are test data: they are not read, not looked up online and not scored, and the screen and the report say how many were not counted.",
     "computedFrom": ["src/worker/deps/dependencyMetrics.js", "metric_dependency"],
     "direction": "neutral",
     "thresholds": [],

@@ -39,7 +39,7 @@ import { antipatternsPartText, partRowsText, smellsUnscoredText } from './qualit
 import { antipatternCheckedText } from './antipatternText.js';
 import { INFORMATION_ONLY_LABEL, isInformationOnly } from './scoreTone.js';
 import { scoringMethodChange } from './scoringMethod.js';
-import { dependencyCheckText } from './dependencyCheckText.js';
+import { dependencyCheckText, testLockfilesText } from './dependencyCheckText.js';
 import { MAPPED_TEST_LABEL, MAPPED_TEST_NOTE, UNMAPPED_TEST_LABEL } from './testMappingText.js';
 
 /** Body text font: the platform UI font, no web fonts (NFR-045). */
@@ -512,6 +512,8 @@ function depsBody(s) {
       // DEPCK-004: both check counts, and what the figures cover when the registry missed packages.
       ['Outdated', esc(`${plural(o.count, 'package')}, ${int(o.majorBehind)} a major version behind, ${int(o.deprecated)} deprecated, ${dependencyCheckText(s, int)}`)],
       ['Licence flags', esc(int(list(s.licenseFlags).length))],
+      // DEPFX-001: only when some lockfiles under test folders were left out.
+      ...(testLockfilesText(s.testLockfilesSkipped) ? [['Not counted', esc(testLockfilesText(s.testLockfilesSkipped, int))]] : []),
     ]),
     vulnerable.length ? `<h3>Vulnerable packages</h3>\n${table(['Package', 'Version', 'Worst', { cls: 'num', text: 'Advisories' }, 'Dependency'], vulnerable)}` : '',
     outdated.length ? `<h3>Outdated packages</h3>\n${table(['Package', 'Version', 'Latest', { cls: 'num', text: 'Majors behind' }], outdated)}` : '',

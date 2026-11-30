@@ -113,6 +113,7 @@ describe('dependencyQueries', () => {
         high: 0,
         moderate: 1,
         low: 0,
+        testLockfilesSkipped: 0,
       });
     });
 

@@ -1802,6 +1802,14 @@
       "source": "src/worker/deps/lookups/registries/index.js#REGISTRY_BUDGET_MS"
     },
     {
+      "id": "health.dependencies.test-lockfiles",
+      "area": "health score",
+      "statement": "Lockfiles in test code are left out of the dependency check: a path the test-file rule accepts (a test folder such as tests/ or spec/, a test file name) or a fixtures, __fixtures__, __mocks__ or testdata folder anywhere in the path, the same rule fileRoles uses for the test role. They are counted, not listed.",
+      "why": "Epic 52 audit: sample lockfiles kept for parser tests (tests/fixtures/) showed django, nokogiri and System.Text.Json advisories and LGPL / GPL licences on this repository's Dependencies screen, though npm audit of its real dependencies found nothing.",
+      "effect": "Test lockfiles are not parsed, get no metric_dependency rows, send nothing to OSV.dev or a registry and do not count in the dependencies sub-score. metric_dependency_skipped_lockfile lists them; the Dependencies screen and the report say \"N lockfiles under test folders not counted\" when N > 0. A real lockfile under a folder named test or fixtures would be left out too; the count makes that visible. Lockfiles in vendored folders are ignored and not counted.",
+      "source": "src/worker/deps/lockfileScope.js#lockfileScope"
+    },
+    {
       "id": "health.secrets",
       "area": "health score",
       "statement": "Secrets: 100 with no committed secret; each provider key and each high-entropy hit that is not dismissed multiplies it down. Not analysed when the secret scan was off for the run.",

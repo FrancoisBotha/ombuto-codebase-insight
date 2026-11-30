@@ -75,7 +75,7 @@ const entry = ({ id, stage, label, needs = null, carryForward = [], globalSettin
 export const STAGE_SWITCHES = Object.freeze([
   entry({ id: 'extract_history', stage: 'extract_history', label: 'Extract history' }),
   entry({ id: 'extract_blame', stage: 'extract_blame', label: 'Extract blame', needs: 'extract_history' }),
-  entry({ id: 'dependencies', stage: 'deps_secrets', label: 'Dependencies', carryForward: ['metric_dependency', 'metric_dependency_advisory'] }),
+  entry({ id: 'dependencies', stage: 'deps_secrets', label: 'Dependencies', carryForward: ['metric_dependency', 'metric_dependency_advisory', 'metric_dependency_skipped_lockfile'] }),
   entry({ id: 'secret_scan', stage: 'deps_secrets', label: 'Secret scan', carryForward: ['metric_secret_finding'], globalSetting: 'secretScan' }),
   entry({ id: 'ai_enrichment', stage: 'ai_enrichment', label: 'AI enrichment', carryForward: ['ai_module_summary'], globalSetting: 'moduleSummaries' }),
   entry({ id: 'embed_code', stage: 'embed_code', label: 'Embed code', globalSetting: 'semanticSearch' }),

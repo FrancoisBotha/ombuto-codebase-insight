@@ -1,33 +1,35 @@
 {
-  "commit": "8544ee32d65d1486e5363806340e593fa204e787",
+  "commit": "6e9be7914d55fabd73d44652d5bfebe9ae91beb5",
   "working_tree_dirty": true,
   "uncommitted_changes": [
-    " M \"docs/Code Map/codemap.html\"",
-    " M \"docs/Code Map/codemap.json\"",
-    " M \"docs/Code Map/codemap.lock\"",
-    " M docs/Epics/epic_51_QUALITY_SIGNAL_FALSE_POSITIVES.md",
+    " M \"docs/Data Model/Schema.ddl\"",
     " M src/main/help/screenContext.js",
+    " M src/main/queries/dependencyQueries.js",
+    " M src/main/report/reportModel.js",
+    " M src/renderer/lib/depsModel.js",
+    " M src/renderer/views/DepsView.vue",
+    " M src/shared/db/insightDb.js",
+    " M src/shared/files/fileRoles.js",
     " M src/shared/help/assumptions.json",
     " M src/shared/help/assumptions.manual.json",
     " M src/shared/help/metrics.json",
     " M src/shared/help/screens/deps.md",
-    " M src/shared/help/screens/diagrams.md",
-    " M src/shared/help/screens/quality.md",
-    " A docs/ScratchPad/qfp-010-pdfme-check/1-dead-code-grouped.png",
-    " A docs/ScratchPad/qfp-010-pdfme-check/2-dead-code-group-open.png",
-    " A docs/ScratchPad/qfp-010-pdfme-check/README.md",
-    " A docs/ScratchPad/qfp-010-pdfme-check/after-report.md",
-    " A docs/ScratchPad/qfp-010-pdfme-check/after.json",
-    " A docs/ScratchPad/qfp-010-pdfme-check/analyse.mjs",
-    " A docs/ScratchPad/qfp-010-pdfme-check/app-check.json",
-    " A docs/ScratchPad/qfp-010-pdfme-check/before.json",
-    " A docs/ScratchPad/qfp-010-pdfme-check/drive.mjs",
-    " A docs/ScratchPad/qfp-010-pdfme-check/figures.mjs",
-    " A docs/ScratchPad/qfp-010-pdfme-check/self-after.json",
-    " A docs/ScratchPad/qfp-010-pdfme-check/self-before.json",
-    " A tests/unit/shared/help/qualityFalsePositivesHelp.test.js"
+    " M src/shared/pipeline/stageSwitches.js",
+    " M src/shared/report/dependencyCheckText.js",
+    " M src/shared/report/reportHtml.js",
+    " M src/shared/report/reportMarkdown.js",
+    " M src/worker/carryForward.js",
+    " M src/worker/deps/dependencyMetrics.js",
+    " M src/worker/deps/extractLockfiles.js",
+    " M tests/unit/main/queries/dependencyQueries.test.js",
+    " M tests/unit/shared/pipeline/stageSwitches.test.js",
+    "?? docs/Epics/epic_52_DEPENDENCY_SCOPE_TEST_FIXTURES.md",
+    "?? docs/ScratchPad/depfx-001-self-check/",
+    "?? src/worker/deps/lockfileScope.js",
+    "?? tests/unit/renderer/depsTestLockfiles.test.js",
+    "?? tests/unit/worker/deps/testLockfiles.test.js"
   ],
-  "generated_at": "2026-11-29T01:35:23Z",
+  "generated_at": "2026-11-30T02:19:05Z",
   "scanned_scope": [
     "src/main",
     "src/preload",
@@ -162,11 +164,11 @@
       "file_count": 1
     },
     "main-queries": {
-      "fingerprint": "5e601ace5805f240d8afe04397a95af6169a01c6a4ade6491c88081d81284f95",
+      "fingerprint": "9f82b2f6351657089704120fdf6896862735189302e85ecb27c1583633cf202a",
       "file_count": 28
     },
     "main-report": {
-      "fingerprint": "77170d4a4a9a503d24edf310b929bdd208dd33d47abe4a99beb8b8de27b0c83c",
+      "fingerprint": "67ade54f7f9b7e1cc0405c310321c5ed6fadd85c5b94f7789baf4294ffe68af1",
       "file_count": 5
     },
     "main-settings": {
@@ -178,7 +180,7 @@
       "file_count": 20
     },
     "main-app": {
-      "fingerprint": "3ac00bb83a735df0bf4a620b77a156f3ccd518284aefb1d6bc61bd128b80a899",
+      "fingerprint": "8b30be5d7cf2bfb5a44d6dd9618d7fae6c039513767738b079607da5738a1c63",
       "file_count": 12
     },
     "preload": {
@@ -186,7 +188,7 @@
       "file_count": 1
     },
     "renderer": {
-      "fingerprint": "273a0f4c5e73387a7b2b6d3e7a4d95d38bc790cf35d7c9ee0b8f8a0c974a3c48",
+      "fingerprint": "12999bfdde0d090d3e1585fbd81028412021613e30578027ab63f0ec11832add",
       "file_count": 197
     },
     "worker-parse": {
@@ -198,19 +200,19 @@
       "file_count": 46
     },
     "worker-deps-secrets": {
-      "fingerprint": "48816afd480d227e19b1245539fbab16f611ed9807f4327228e9a34db770b745",
-      "file_count": 36
+      "fingerprint": "da5e4a3224e999ffdf89717f544a0b50dc0b083632b07f982044cff2247f77ff",
+      "file_count": 37
     },
     "worker-pipeline": {
-      "fingerprint": "8f93d78e7b5d595524364d118fef2ee930e99786a716ab1d6fd3ac03dcc46cc1",
+      "fingerprint": "fbc2d92f6a3fbf438abc09c097f3e8026d259c3d3ae0bfc446a6521da8136979",
       "file_count": 23
     },
     "insight-db": {
-      "fingerprint": "eff4ecfb5fe0ec0be8cdd6d2d9480f172153f70c4e9913c0b673906a5dea6d90",
+      "fingerprint": "efd3862743cf3bc9c6294104a1960c9df765e91ca0d4b9973b3376940eac88bd",
       "file_count": 2
     },
     "shared-lib": {
-      "fingerprint": "c0ad4b22f0b727264d36067f57683a6cf4ed2dbac11bda3b198e5e10d39eb161",
+      "fingerprint": "841aa077574b11593b842a057e1c4f610204a4a19db2239f19d09d21f7e06780",
       "file_count": 132
     },
     "inference-host": {
@@ -230,8 +232,8 @@
       "file_count": 66
     },
     "tests": {
-      "fingerprint": "b18c6cd691ed03502e509b9a384ff0d11d4537a8e66a0156281fad320e536d07",
-      "file_count": 1440
+      "fingerprint": "af63ec7c64452a1275c6ad108f518fc6ba2542a8efa82f2001a998e73684f428",
+      "file_count": 1442
     },
     "resources-other": {
       "fingerprint": "a309ce3d55b518626340fce2f7ad008d17e4729bfda6218498f0b4d1bf28e34f",

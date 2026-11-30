@@ -31,7 +31,7 @@ import { antipatternsPartText, partRowsText, smellsUnscoredText } from './qualit
 import { antipatternCheckedText } from './antipatternText.js';
 import { INFORMATION_ONLY_LABEL, isInformationOnly } from './scoreTone.js';
 import { scoringMethodChange } from './scoringMethod.js';
-import { dependencyCheckText } from './dependencyCheckText.js';
+import { dependencyCheckText, testLockfilesText } from './dependencyCheckText.js';
 import { MAPPED_TEST_LABEL, MAPPED_TEST_NOTE, UNMAPPED_TEST_LABEL } from './testMappingText.js';
 
 const DASH = '—';
@@ -267,6 +267,9 @@ function deps(s) {
       ['r', 'r', 'r', 'r', 'r'],
     ),
   ];
+  // DEPFX-001: only when some lockfiles under test folders were left out.
+  const skipped = testLockfilesText(s.testLockfilesSkipped, num);
+  if (skipped) out.push(`${skipped}.`);
   if (s.vulnerable?.length) {
     out.push(
       '### Vulnerable packages',

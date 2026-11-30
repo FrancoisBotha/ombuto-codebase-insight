@@ -42,7 +42,7 @@ describe('stage switch registry', () => {
         stage: 'deps_secrets',
         label: 'Dependencies',
         needs: null,
-        carryForward: ['metric_dependency', 'metric_dependency_advisory'],
+        carryForward: ['metric_dependency', 'metric_dependency_advisory', 'metric_dependency_skipped_lockfile'],
         globalSetting: null,
       },
       secret_scan: { stage: 'deps_secrets', label: 'Secret scan', needs: null, carryForward: ['metric_secret_finding'], globalSetting: 'secretScan' },
@@ -121,7 +121,7 @@ describe('registry against the worker and Schema.ddl', () => {
 
   it('every carry-forward table exists in Schema.ddl with a commit_sha column', () => {
     const tables = STAGE_SWITCHES.flatMap((s) => s.carryForward);
-    expect(tables.length).toBe(4);
+    expect(tables.length).toBe(5);
     for (const table of tables) {
       const columns = db.prepare('SELECT name FROM pragma_table_info(?)').all(table).map((r) => r.name);
       expect(columns, `${table} missing from Schema.ddl`).not.toEqual([]);

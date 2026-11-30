@@ -1,0 +1,16 @@
+Screen notice: 15 lockfiles under test folders not counted
+Screen counts: {"total":384,"direct":35,"dev":257,"vulnerable":0,"majorBehind":96,"outdated":175,"licenseIssues":15,"deprecated":1,"notChecked":0,"registryNotChecked":0,"registryNotCheckedDirect":0,"critical":0,"high":0,"moderate":0,"low":0,"testLockfilesSkipped":15}
+Screen subtitle (counts part): 35 direct · 349 transitive · 0 not checked for advisories · 0 not checked against the registry
+
+Report:
+## Dependency health
+
+| Packages | Direct | Transitive | Dev |
+| ---: | ---: | ---: | ---: |
+| 384 | 35 | 349 | 257 |
+
+| Vulnerable packages | Critical | High | Moderate | Low |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 0 | 0 | 0 | 0 |
+
+15 lockfiles under test folders not counted.

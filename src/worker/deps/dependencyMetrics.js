@@ -13,8 +13,14 @@
 // - One metric_dependency row per (lockfile path, package, version) of the
 //   commit's tree. A lockfile blob counts at every path it sits at, except
 //   paths the run excludes, paths inside vendored or build folders
-//   (node_modules/, vendor/ …) and paths that are not a supported lockfile
-//   name, the same rules extractLockfiles applies.
+//   (node_modules/, vendor/ …), paths in test code and paths that are not a
+//   supported lockfile name, the same rules extractLockfiles applies
+//   (./lockfileScope.js). A blob that also sits at a real path counts there
+//   only.
+// - metric_dependency_skipped_lockfile (DEPFX-001, epic 52 FR-257) lists the
+//   commit's supported lockfile paths in test code (not excluded, not
+//   vendored): the lockfiles left out, which the Dependencies screen and the
+//   report count.
 // - check_status records the advisory check only. It is `checked` when online
 //   lookups are on and the package version has a fresh OSV answer: a
 //   raw_advisory_query row fetched within ADVISORY_FRESHNESS_SECONDS.
@@ -42,25 +48,18 @@
 //   (commit, ecosystem, package, version, advisory), however many lockfiles
 //   list the version. advisory_count and max_severity (low < moderate < high <
 //   critical) summarise the links.
-import { GENERATED_DIRS } from '../../shared/files/fileHeuristics.js';
 import { defaultLockfileRegistry } from './lockfiles/index.js';
 import { ADVISORY_FRESHNESS_SECONDS } from './advisoryLookups.js';
 import { REGISTRY_FRESHNESS_SECONDS } from './registryLookups.js';
 import { isAffected, isOutdated, majorBehind } from './versions.js';
 import { licenseFlag } from './licenses.js';
+import { lockfileScope, LOCKFILE_SCOPE } from './lockfileScope.js';
 
 export const CHECK_STATUS = Object.freeze({ CHECKED: 'checked', NOT_CHECKED: 'not_checked' });
 
 const SEVERITY_ORDER = ['low', 'moderate', 'high', 'critical'];
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 const keyOf = (ecosystem, pkg, version) => `${ecosystem}\u0000${pkg}\u0000${version}`;
-
-function inVendoredFolder(path) {
-  return path
-    .split('/')
-    .slice(0, -1)
-    .some((d) => GENERATED_DIRS.includes(d));
-}
 
 function parseJsonArray(text) {
   try {
@@ -88,7 +87,7 @@ function maxSeverity(severities) {
  *          freshnessSeconds?: number, registryFreshnessSeconds?: number}} [deps]
  *        now: seconds; freshnessSeconds: advisory answers; registryFreshnessSeconds: registry rows
  * @returns {{rowsWritten: number, dependencies: number, advisoryLinks: number, checked: number, notChecked: number,
- *            registryChecked: number, registryNotChecked: number}}
+ *            registryChecked: number, registryNotChecked: number, testLockfilesSkipped: number}}
  *          checked / notChecked count check_status (advisories), registryChecked / registryNotChecked registry_status.
  */
 export function transformDependencies(ctx, deps = {}) {
@@ -127,6 +126,9 @@ export function transformDependencies(ctx, deps = {}) {
       VALUES (
         @commitSha, @lockfilePath, @ecosystem, @package, @version, @isDirect, @isDev, @checkStatus, @registryStatus,
         @latestVersion, @isOutdated, @majorBehind, @isDeprecated, @license, @licenseFlag, @advisoryCount, @maxSeverity)`),
+    tree: db.prepare('SELECT path FROM raw_tree_entry WHERE commit_sha = ? ORDER BY path'),
+    deleteSkipped: db.prepare('DELETE FROM metric_dependency_skipped_lockfile WHERE commit_sha = ?'),
+    insertSkipped: db.prepare('INSERT INTO metric_dependency_skipped_lockfile (commit_sha, lockfile_path) VALUES (?, ?)'),
     insertLink: db.prepare(`
       INSERT INTO metric_dependency_advisory (commit_sha, ecosystem, package, version, advisory_id)
       VALUES (?, ?, ?, ?, ?)`),
@@ -134,7 +136,12 @@ export function transformDependencies(ctx, deps = {}) {
 
   const entries = q.entries
     .all(commitSha)
-    .filter((r) => !isExcluded(r.path) && !inVendoredFolder(r.path) && registry.formatForPath(r.path));
+    .filter((r) => !isExcluded(r.path) && lockfileScope(r.path) === LOCKFILE_SCOPE.COUNTED && registry.formatForPath(r.path));
+  // Every supported lockfile path in test code, parsed earlier or not.
+  const testLockfiles = q.tree
+    .all(commitSha)
+    .map((r) => r.path)
+    .filter((p) => !isExcluded(p) && lockfileScope(p) === LOCKFILE_SCOPE.TEST && registry.formatForPath(p));
 
   // Lookup-derived values, once per (ecosystem, package, version): the
   // advisory part (check_status) and the registry part (registry_status).
@@ -205,6 +212,8 @@ export function transformDependencies(ctx, deps = {}) {
 
   q.deleteLinks.run(commitSha);
   q.deleteDeps.run(commitSha);
+  q.deleteSkipped.run(commitSha);
+  for (const p of testLockfiles) q.insertSkipped.run(commitSha, p);
 
   const derived = new Map();
   let checked = 0;
@@ -246,6 +255,7 @@ export function transformDependencies(ctx, deps = {}) {
   }
 
   const advisoryLinks = rowsWritten - entries.length;
+  rowsWritten += testLockfiles.length;
   const notChecked = entries.length - checked;
   const registryNotChecked = entries.length - registryChecked;
   if (entries.length > 0) {
@@ -256,5 +266,14 @@ export function transformDependencies(ctx, deps = {}) {
         `${advisoryLinks} advisory link${advisoryLinks === 1 ? '' : 's'}`,
     });
   }
-  return { rowsWritten, dependencies: entries.length, advisoryLinks, checked, notChecked, registryChecked, registryNotChecked };
+  return {
+    rowsWritten,
+    dependencies: entries.length,
+    advisoryLinks,
+    checked,
+    notChecked,
+    registryChecked,
+    registryNotChecked,
+    testLockfilesSkipped: testLockfiles.length,
+  };
 }

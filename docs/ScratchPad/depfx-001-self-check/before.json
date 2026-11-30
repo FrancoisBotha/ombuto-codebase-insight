@@ -1,0 +1,46 @@
+{
+  "commit": "6e9be7914d55fabd73d44652d5bfebe9ae91beb5",
+  "lockfiles": [
+    "package-lock.json (384)",
+    "tests/fixtures/lockfiles/cargo/Cargo.lock (10)",
+    "tests/fixtures/lockfiles/go/go.sum (7)",
+    "tests/fixtures/lockfiles/gradle/gradle.lockfile (7)",
+    "tests/fixtures/lockfiles/maven/pom.xml (6)",
+    "tests/fixtures/lockfiles/npm/package-lock.json (5)",
+    "tests/fixtures/lockfiles/nuget/packages.lock.json (7)",
+    "tests/fixtures/lockfiles/pnpm/pnpm-lock.yaml (5)",
+    "tests/fixtures/lockfiles/poetry/poetry.lock (10)",
+    "tests/fixtures/lockfiles/requirements/requirements.txt (5)",
+    "tests/fixtures/lockfiles/rubygems/Gemfile.lock (11)",
+    "tests/fixtures/lockfiles/rubygems/plain/Gemfile.lock (8)",
+    "tests/fixtures/lockfiles/yarn/yarn.lock (5)",
+    "tests/fixtures/parse/ruby/gem/Gemfile.lock (6)",
+    "tests/fixtures/ruby/rails_app/Gemfile.lock (66)",
+    "tests/fixtures/ruby/rails_mini/Gemfile.lock (2)"
+  ],
+  "fixtureLockfiles": 15,
+  "packageVersions": 523,
+  "direct": 72,
+  "vulnerable": 26,
+  "vulnerableBySeverity": {
+    "critical": 4,
+    "high": 11,
+    "moderate": 9,
+    "low": 2
+  },
+  "distinctAdvisories": 198,
+  "licenseIssues": 39,
+  "notChecked": 0,
+  "registryNotChecked": 3,
+  "auditPackagesPresent": [
+    "psycopg2-binary",
+    "rdoc",
+    "django",
+    "nokogiri",
+    "System.Text.Json",
+    "certifi",
+    "activestorage"
+  ],
+  "testLockfilesSkipped": "no table",
+  "testLockfiles": null
+}

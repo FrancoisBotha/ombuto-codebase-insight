@@ -1,7 +1,7 @@
 {
   "repo": "ombuto-codebase-insight",
-  "generated_at": "2026-11-29T01:35:23Z",
-  "generated_from_commit": "8544ee32d65d1486e5363806340e593fa204e787",
+  "generated_at": "2026-11-30T02:19:05Z",
+  "generated_from_commit": "6e9be7914d55fabd73d44652d5bfebe9ae91beb5",
   "working_tree_dirty": true,
   "scope": [
     "src/main",
@@ -243,6 +243,7 @@
         "tests/unit/renderer/databasesModel.test.js",
         "tests/unit/renderer/depsModel.test.js",
         "tests/unit/renderer/depsRegistryStatus.test.js",
+        "tests/unit/renderer/depsTestLockfiles.test.js",
         "tests/unit/renderer/diagramEntryPoints.test.js",
         "tests/unit/renderer/diagramLayout.test.js",
         "tests/unit/renderer/diagramSvg.aiFooter.test.js",
@@ -2991,7 +2992,7 @@
         "src/worker/deps",
         "src/worker/secrets"
       ],
-      "role": "deps_secrets stage internals: lockfile extraction, licences, versions, optional online advisory/registry lookups, dependency metrics, and secret scanning (src/worker/secrets).",
+      "role": "deps_secrets stage internals: lockfile extraction (lockfiles in vendored folders ignored, lockfiles in test code left out and counted, lockfileScope.js), licences, versions, optional online advisory/registry lookups, dependency metrics, and secret scanning (src/worker/secrets).",
       "entrypoints": [
         "extractLockfiles (deps/extractLockfiles.js)",
         "transformDependencies (deps/dependencyMetrics.js)",
@@ -3022,6 +3023,7 @@
         "tests/unit/worker/deps/requirements.test.js",
         "tests/unit/worker/deps/rubygemsLookups.test.js",
         "tests/unit/worker/deps/syncBridge.test.js",
+        "tests/unit/worker/deps/testLockfiles.test.js",
         "tests/unit/worker/deps/versions.test.js",
         "tests/unit/worker/deps/yarnLock.test.js",
         "tests/unit/worker/depsSecrets.test.js",
@@ -3295,7 +3297,8 @@
       ],
       "constraints": [
         "Online lookups only when the repo setting enables them (withOnlineLookups in pipeline.js).",
-        "Registry lookups run direct runtime, direct dev, transitive runtime, transitive dev, with REGISTRY_CONCURRENCY requests in flight within REGISTRY_BUDGET_MS per registry (DEPCK-003)."
+        "Registry lookups run direct runtime, direct dev, transitive runtime, transitive dev, with REGISTRY_CONCURRENCY requests in flight within REGISTRY_BUDGET_MS per registry (DEPCK-003).",
+        "Lockfiles in test code (fileRoles isTestCodePath: isTestPath or a TEST_SUPPORT_DIRS folder) are not parsed or looked up; their paths go to metric_dependency_skipped_lockfile (DEPFX-001)."
       ],
       "evidence": [
         {
@@ -3313,6 +3316,10 @@
         {
           "path": "src/worker/deps/lookups/registries/index.js",
           "symbol": "REGISTRY_CONCURRENCY"
+        },
+        {
+          "path": "src/worker/deps/lockfileScope.js",
+          "symbol": "lockfileScope"
         }
       ]
     },
@@ -3728,7 +3735,8 @@
         "Layer rules: raw_* refs raw_*; metric_* refs raw_/metric_; report_* refs lower layers; only ai_* may reference ai_*/guard_log.",
         "user_* rows are written only by user actions (never the ETL), have no foreign keys, and are joined by fingerprint at read time.",
         "user_* tables have no foreign keys in either direction and are written only by user actions, never by the ETL (epic 41 §7).",
-        "metric_dependency.registry_status (checked | not_checked) records the registry answer apart from check_status (advisories) (DEPCK-001)."
+        "metric_dependency.registry_status (checked | not_checked) records the registry answer apart from check_status (advisories) (DEPCK-001).",
+        "metric_dependency_skipped_lockfile lists the lockfile paths in test code the dependency check left out (DEPFX-001)."
       ],
       "evidence": [
         {
@@ -3758,6 +3766,10 @@
         {
           "path": "docs/Data Model/Schema.ddl",
           "symbol": "machine_lines"
+        },
+        {
+          "path": "docs/Data Model/Schema.ddl",
+          "symbol": "metric_dependency_skipped_lockfile"
         }
       ]
     },
@@ -5145,7 +5157,7 @@
       "from": "worker-deps-secrets",
       "to": "insight-db",
       "type": "writes",
-      "label": "metric_dependency*, metric_secret_finding",
+      "label": "metric_dependency*, metric_dependency_skipped_lockfile, metric_secret_finding",
       "evidence": [
         {
           "path": "src/worker/deps/dependencyMetrics.js",
@@ -5976,12 +5988,16 @@
       "label": "3 file(s) in worker-deps-secrets import shared-lib",
       "evidence": [
         {
-          "path": "src/worker/deps/dependencyMetrics.js",
+          "path": "src/worker/deps/lockfileScope.js",
           "symbol": "GENERATED_DIRS"
         },
         {
+          "path": "src/worker/deps/lockfileScope.js",
+          "symbol": "isTestCodePath"
+        },
+        {
           "path": "src/worker/deps/extractLockfiles.js",
-          "symbol": "GENERATED_DIRS"
+          "symbol": "testLockfilesText"
         },
         {
           "path": "src/worker/secrets/scanSecrets.js",

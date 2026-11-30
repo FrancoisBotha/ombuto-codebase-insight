@@ -10,23 +10,24 @@
 //   the stage holds on its own. Lockfiles inside vendored or build folders
 //   (node_modules/, vendor/ …) belong to someone else's package and are
 //   ignored too.
+// - Lockfiles in test code (DEPFX-001, epic 52 FR-257: the fileRoles `test`
+//   rule, see ./lockfileScope.js) are test data. They are not parsed and their
+//   blobs are not returned, so they get no dependency rows and no registry or
+//   advisory lookup; their paths are returned (testLockfilePaths) and counted.
+//   A vendored lockfile is not counted as a test lockfile.
 // - raw_lockfile is keyed by blob sha. A blob already in raw_lockfile was
 //   parsed by an earlier run (or another path in this one) and is not parsed
 //   again; its rows still count towards rowsWritten so the figure is stable.
 // - A lockfile that fails to parse is logged as a warning and skipped (no
 //   raw_lockfile row, so a later run tries again). The stage finishes with
 //   `{ rowsWritten, warning }` rather than failing the run.
-import { GENERATED_DIRS } from '../../shared/files/fileHeuristics.js';
 import { defaultLockfileRegistry } from './lockfiles/index.js';
 import { finaliseEntries } from './lockfiles/common.js';
+import { lockfileScope, LOCKFILE_SCOPE } from './lockfileScope.js';
+import { testLockfilesText } from '../../shared/report/dependencyCheckText.js';
 
 /** Malformed lockfiles named in the warning; the rest are only counted. */
 const MAX_NAMED_FAILURES = 5;
-
-function inVendoredFolder(path) {
-  const dirs = path.split('/').slice(0, -1);
-  return dirs.some((d) => GENERATED_DIRS.includes(d));
-}
 
 function siblingPath(path, fileName) {
   const slash = path.lastIndexOf('/');
@@ -53,7 +54,9 @@ function buildWarning(failures) {
  * @param {{registry?: ReturnType<typeof import('./lockfiles/index.js').createLockfileRegistry>,
  *          warn?: (message: string) => void}} [deps]
  * @returns {{rowsWritten: number, lockfiles: number, parsed: number, reused: number, failures: Array<{path: string, message: string}>,
- *            warning: string|null, blobShas: string[]}}  blobShas: the commit's lockfile blobs now in raw_lockfile
+ *            warning: string|null, blobShas: string[], testLockfilesSkipped: number, testLockfilePaths: string[]}}
+ *          blobShas: the commit's lockfile blobs now in raw_lockfile; testLockfilePaths: the lockfile paths in
+ *          test code left out (sorted), testLockfilesSkipped their count
  */
 export function extractLockfiles(ctx, deps = {}) {
   const { db, commitSha } = ctx;
@@ -79,16 +82,29 @@ export function extractLockfiles(ctx, deps = {}) {
   // One candidate per lockfile blob: the first path (in path order) it sits at.
   const candidates = [];
   const seenBlobs = new Set();
+  const testLockfilePaths = [];
   for (const r of tree) {
-    if (inVendoredFolder(r.path)) continue;
     const def = registry.formatForPath(r.path);
-    if (!def || seenBlobs.has(r.blob_sha)) continue;
+    if (!def) continue;
+    const scope = lockfileScope(r.path);
+    if (scope === LOCKFILE_SCOPE.VENDORED) continue;
+    if (scope === LOCKFILE_SCOPE.TEST) {
+      testLockfilePaths.push(r.path);
+      continue;
+    }
+    if (seenBlobs.has(r.blob_sha)) continue;
     seenBlobs.add(r.blob_sha);
     candidates.push({ path: r.path, blobSha: r.blob_sha, def });
   }
 
   const total = candidates.length;
-  progress({ done: 0, total, unit: 'lockfiles', message: `Found ${total} lockfile${total === 1 ? '' : 's'}` });
+  const testNote = testLockfilesText(testLockfilePaths.length);
+  progress({
+    done: 0,
+    total,
+    unit: 'lockfiles',
+    message: `Found ${total} lockfile${total === 1 ? '' : 's'}${testNote ? ` (${testNote})` : ''}`,
+  });
 
   let rowsWritten = 0;
   let parsed = 0;
@@ -124,5 +140,15 @@ export function extractLockfiles(ctx, deps = {}) {
     progress({ done: idx + 1, total, unit: 'lockfiles', message: `Reading lockfiles ${idx + 1} / ${total}` });
   });
 
-  return { rowsWritten, lockfiles: total, parsed, reused, failures, warning: buildWarning(failures), blobShas };
+  return {
+    rowsWritten,
+    lockfiles: total,
+    parsed,
+    reused,
+    failures,
+    warning: buildWarning(failures),
+    blobShas,
+    testLockfilesSkipped: testLockfilePaths.length,
+    testLockfilePaths,
+  };
 }

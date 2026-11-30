@@ -7,7 +7,7 @@ This screen shows the third-party packages your repository uses and how healthy 
 - **Packages** lists every package read from the lockfiles at the analysed commit, with its version, status, known vulnerabilities and licence.
 - **Secrets** lists possible secrets found in the text files at the analysed commit. Only a masked preview of each value is shown.
 
-The subtitle names the lockfiles and counts direct and transitive packages. It also gives the two not-checked counts, one per online check: packages **not checked for advisories** and packages **not checked against the registry**. When some packages were not checked against the registry, a notice under the header says how many (and how many are direct).
+The subtitle names the lockfiles and counts direct and transitive packages. It also gives the two not-checked counts, one per online check: packages **not checked for advisories** and packages **not checked against the registry**. When some packages were not checked against the registry, a notice under the header says how many (and how many are direct). When some lockfiles sit in test folders, a notice says how many were not counted, for example "3 lockfiles under test folders not counted".
 
 Each package gets two checks when **Online dependency lookups** is on:
 
@@ -46,9 +46,11 @@ Advisories, latest versions, licences and deprecation come from two online check
 
 These packages are never counted as up to date, licensed or not deprecated. The dependencies sub-score gives them their advisory credit only, and the report states how many were not checked against the registry.
 
-### Why does the screen say "No supported lockfiles found."?
+### Why does the screen say "No supported lockfiles found." or "lockfiles under test folders not counted"?
 
 Dependencies are read from lockfiles only. The screen lists the supported formats, such as `package-lock.json`, `yarn.lock`, `poetry.lock`, `go.sum`, `Cargo.lock` and `Gemfile.lock`. Add or commit a lockfile, then click **Re-analyse**.
+
+Lockfiles in test code are test data, such as the sample lockfiles a parser's tests read. Their pinned versions are not your product's dependencies, so they are not read, not looked up online and not scored; the screen says how many were left out, for example "3 lockfiles under test folders not counted". A lockfile is in test code when its path is a test path: a test folder such as `tests/`, `test/`, `spec/` or `__tests__/`, or a `fixtures/`, `__fixtures__/`, `__mocks__/` or `testdata/` folder anywhere in the path. This is the same rule the rest of the app uses for test files. Lockfiles in vendored or build folders (`node_modules/`, `vendor/` …) are ignored too, but not counted.
 
 ### Why does the Secrets tab say "The secret scan is turned off."?
 

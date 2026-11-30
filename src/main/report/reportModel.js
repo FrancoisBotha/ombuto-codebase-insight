@@ -36,7 +36,8 @@ import { getReportOverview, getReportRisks, getTopHotspots } from '../queries/re
 import { getHealthTrend, getRiskChanges } from '../queries/trendQueries.js';
 import { getQualityStats } from '../queries/qualityQueries.js';
 import { getAntipatternFindings, getAntipatternStats, MAX_ANTIPATTERN_LIMIT } from '../queries/antipatternQueries.js';
-import { getDependencies } from '../queries/dependencyQueries.js';
+import { getDependencies, countTestLockfiles } from '../queries/dependencyQueries.js';
+import { testLockfilesText } from '../../shared/report/dependencyCheckText.js';
 import { dismissedSecretFindingIds } from '../queries/secretDismissals.js';
 import { getDiagram } from '../diagrams/diagramQueries.js';
 import { stageReason } from '../diagrams/diagramContext.js';
@@ -469,9 +470,15 @@ function antipatternsSection(ctx) {
 
 function depsSection(ctx) {
   const rows = getDependencies(ctx.db, ctx.commitSha, { limit: 1_000_000 }).rows;
+  // DEPFX-001 (epic 52 FR-257): lockfiles in test code left out of the check.
+  const testLockfilesSkipped = countTestLockfiles(ctx.db, ctx.commitSha);
   if (rows.length === 0) {
     const stage = stageReason(ctx.db, ctx.commitSha, 'deps_secrets');
-    return unavailable('deps', stage ? `No dependencies analysed (${stage}).` : 'No dependencies found (no supported lockfiles).');
+    const skipped = testLockfilesText(testLockfilesSkipped);
+    return unavailable(
+      'deps',
+      stage ? `No dependencies analysed (${stage}).` : `No dependencies found (no supported lockfiles${skipped ? `; ${skipped}` : ''}).`,
+    );
   }
   const limit = ctx.packageLimit;
   const pkg = (p) => ({ ecosystem: p.ecosystem, package: p.package, version: p.version });
@@ -486,6 +493,7 @@ function depsSection(ctx) {
     // DEPCK-004: package versions not checked for advisories, and not checked against the registry.
     notChecked: rows.filter((p) => p.flags.includes('not_checked')).length,
     registryNotChecked: rows.filter((p) => p.flags.includes('registry_not_checked')).length,
+    testLockfilesSkipped,
     vulnerable: vulnerableRows.slice(0, limit).map((p) => ({ ...pkg(p), isDirect: p.isDirect, maxSeverity: p.maxSeverity, advisoryCount: p.advisoryCount })),
     outdated: {
       count: outdatedRows.length,

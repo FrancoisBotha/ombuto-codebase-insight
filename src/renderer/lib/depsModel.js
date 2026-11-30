@@ -4,6 +4,7 @@
 // filter pills, search, column sorting and the "Used In" cell. No data for
 // Package Size or Last Release exists in the schema, so those cells are "-".
 import { STAT } from './constants.js';
+import { testLockfilesText } from '../../shared/report/dependencyCheckText.js';
 
 export const DASH = '-';
 
@@ -118,6 +119,15 @@ export function depRegistryNotice(summary) {
   const direct = summary.counts.registryNotCheckedDirect ?? 0;
   const what = `${n} ${n === 1 ? 'package was' : 'packages were'} not checked against the registry${direct > 0 ? ` (${direct} direct)` : ''}`;
   return `${what}: the lookup ran out of time or was unavailable. The next analysis continues it.`;
+}
+
+/**
+ * One-line notice naming the lockfiles under test folders the dependency
+ * check left out (DEPFX-001, epic 52 FR-257), e.g. "3 lockfiles under test
+ * folders not counted"; '' when there are none.
+ */
+export function depTestLockfileNotice(summary) {
+  return testLockfilesText(summary?.counts?.testLockfilesSkipped);
 }
 
 /** Filter pills with counts from the summary ("Registry not checked" only when above zero). */

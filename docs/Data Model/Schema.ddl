@@ -1630,6 +1630,18 @@ CREATE TABLE metric_dependency_advisory (
     PRIMARY KEY (commit_sha, ecosystem, package, version, advisory_id)
 );
 
+-- Lockfiles the dependency check left out because they sit in test code
+-- (DEPFX-001, epic 52 FR-257): the fileRoles test rule, isTestPath or a
+-- __mocks__ / __fixtures__ / fixtures / testdata folder anywhere in the path.
+-- They are not parsed and have no metric_dependency rows; the Dependencies
+-- screen and the report state their count. Vendored lockfiles (node_modules/,
+-- vendor/ …) are not listed here. Replaced per commit by the dependency transform.
+CREATE TABLE metric_dependency_skipped_lockfile (
+    commit_sha      TEXT NOT NULL REFERENCES raw_snapshot(commit_sha) ON DELETE CASCADE,
+    lockfile_path   TEXT NOT NULL,
+    PRIMARY KEY (commit_sha, lockfile_path)
+);
+
 -- Committed secrets. Never stores the secret value.
 CREATE TABLE metric_secret_finding (
     id              INTEGER PRIMARY KEY,

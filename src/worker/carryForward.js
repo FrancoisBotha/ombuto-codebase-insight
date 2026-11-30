@@ -104,6 +104,7 @@ const KEEP_IF = Object.freeze({
   metric_dependency: 'lockfile_path IN (SELECT path FROM raw_tree_entry WHERE commit_sha = @to)',
   metric_dependency_advisory: `EXISTS (SELECT 1 FROM metric_dependency d WHERE d.commit_sha = @to
     AND d.ecosystem = src.ecosystem AND d.package = src.package AND d.version = src.version)`,
+  metric_dependency_skipped_lockfile: 'lockfile_path IN (SELECT path FROM raw_tree_entry WHERE commit_sha = @to)',
   metric_secret_finding: 'path IN (SELECT path FROM raw_tree_entry WHERE commit_sha = @to)',
   ai_module_summary: 'module_path IN (SELECT module_path FROM metric_module WHERE commit_sha = @to)',
 });
