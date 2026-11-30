@@ -95,7 +95,9 @@ import { loadAntipatternCatalogue } from '../shared/antipatterns/catalogue.js';
 //      enum, typedef, file-scope variables, function-like macros as kind macro),
 //      and C files with macro-induced ERROR nodes kept as parsed with a
 //      "parsed partially (macros)" parse_error (CCPP-002, epic 53 D2).
-export const EXTRACT_VERSION = 39;
+// 40 = C / C++ #include directives in raw_import (kinds include and
+//      include_system) (CCPP-004).
+export const EXTRACT_VERSION = 40;
 
 /** Version of the bundled security rule catalogue (every rule file's content). */
 export const SECURITY_CATALOGUE_VERSION = loadCatalogues().version;

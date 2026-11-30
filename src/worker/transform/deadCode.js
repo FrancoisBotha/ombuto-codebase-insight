@@ -126,8 +126,13 @@ import { isRailsInitializerPath, railsFrameworkFiles, railsFrameworkInvoked } fr
 
 export const DEAD_CODE_REASONS = Object.freeze(['unreferenced_export', 'unimported_file', 'unused_private', 'test_only_use']);
 
-/** Languages whose files take part in file- and export-level findings: those with an import resolver, and Ruby. */
-const SOURCE_LANGUAGES = new Set([...Object.keys(IMPORT_RESOLVERS), 'ruby']);
+/**
+ * Languages whose files take part in file- and export-level findings: those with an import resolver, and Ruby.
+ * C and C++ resolve includes (CCPP-004) but get their own dead-code rules in CCPP-007 (a .c file is never
+ * included, and an exported function without a caller may be library API), so they are left out until then.
+ */
+const DEAD_CODE_DEFERRED = new Set(['c', 'cpp']);
+const SOURCE_LANGUAGES = new Set([...Object.keys(IMPORT_RESOLVERS), 'ruby'].filter((l) => !DEAD_CODE_DEFERRED.has(l)));
 /** Languages whose exports are never reported: dynamic dispatch makes "no caller" meaningless. */
 const NO_EXPORT_FINDINGS = new Set(['ruby']);
 const JS_FAMILY = new Set(['javascript', 'typescript', 'tsx', ...SFC_LANGUAGES]);

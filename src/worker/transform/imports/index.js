@@ -21,6 +21,7 @@ import { csharpResolver } from './csharp.js';
 import { goResolver } from './go.js';
 import { rustResolver } from './rust.js';
 import { rubyResolver } from './ruby.js';
+import { cFamilyResolver } from './cFamily.js';
 
 export const IMPORT_RESOLVERS = Object.freeze({
   javascript: javascriptResolver,
@@ -36,4 +37,8 @@ export const IMPORT_RESOLVERS = Object.freeze({
   go: goResolver,
   rust: rustResolver,
   ruby: rubyResolver,
+  // C and C++ share one resolver (and so one context per commit): #include
+  // against the include roots (CCPP-004).
+  c: cFamilyResolver,
+  cpp: cFamilyResolver,
 });

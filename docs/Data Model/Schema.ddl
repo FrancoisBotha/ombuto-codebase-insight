@@ -515,7 +515,7 @@ CREATE TABLE raw_import (
     id              INTEGER PRIMARY KEY,
     blob_sha        TEXT NOT NULL REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,
     specifier       TEXT NOT NULL,          -- as written: './util' | 'react' | 'java.util.List' | Ruby constant 'Admin::Users'
-    kind            TEXT NOT NULL,          -- static | dynamic (JS import(), JS worker / service-worker scripts; Python importlib.import_module / __import__ with a string literal) | require | type_only | using | use | mod | extern_crate | require_relative | load (Ruby: require too) | constant (Ruby constant reference)
+    kind            TEXT NOT NULL,          -- static | dynamic (JS import(), JS worker / service-worker scripts; Python importlib.import_module / __import__ with a string literal) | require | type_only | using | use | mod | extern_crate | require_relative | load (Ruby: require too) | constant (Ruby constant reference) | include (C / C++ #include "x") | include_system (C / C++ #include <x>)
     imported_names  TEXT,                   -- JSON array of names; NULL = whole module; for kind constant, the JSON array nesting (innermost first)
     line            INTEGER NOT NULL
 );
