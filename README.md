@@ -4,7 +4,7 @@
 
 # Ombuto Codebase Insight
 
-### Know where the risk lives, *before you touch the code.*
+### Know where the risk lives. *Review PRs faster.*
 
 **Comprehension debt is the new tech debt.** Ombuto Codebase Insight is a local-first desktop app that marries **state-of-the-art static code analysis** and your **git history** with **LLM codebase-insight best practices**, then shows you where the risk, complexity and knowledge gaps are, and why.
 
@@ -15,7 +15,6 @@ Bring the model you trust, from a **local-only embedded model** to **OpenRouter*
 [![Node.js 20+](https://img.shields.io/badge/node-%3E%3D20-3e7d4f.svg?logo=node.js&logoColor=white)](https://nodejs.org)
 [![Electron](https://img.shields.io/badge/electron-desktop-1c1b17.svg?logo=electron&logoColor=white)](https://www.electronjs.org)
 [![Local-first](https://img.shields.io/badge/static%20analysis-100%25%20local-3e7d4f.svg)](#-privacy)
-[![Status: early access](https://img.shields.io/badge/status-early%20access-d4a56d.svg)](#-get-started)
 
 [**Website**](https://ombutocode.com/insight) · [**Get started**](#-get-started) · [**Features**](#-features) · [**Privacy**](#-privacy) · [**Ombuto Code**](https://ombutocode.com)
 
@@ -61,9 +60,10 @@ Line counts and linters don't tell you **where to look first**. Ombuto Codebase 
 | How do the modules really depend on each other? | **Architecture**: import graph, cycles, fan-in/out, instability |
 | What's coupled without anyone saying so? | **Co-change**: files that change together but never import each other |
 | Is the supply chain safe? | **Dependencies**: advisories, licences, deprecations, committed secrets |
+| What could be exploited, and what does the code talk to? | **Security** and **External Service Calls**: likely weaknesses with CWE ids, and every outside destination |
 | Where is this actually implemented? | **Ask**: plain-language answers that cite files and lines |
 
-It combines what the code **is** with how it **got that way**. State-of-the-art static analysis does the first part: grammar-aware tree-sitter parsing (not regex) for symbols, imports, call graphs, request flows and per-function complexity across nine languages, with duplication verified token by token. Git history does the second: churn, ownership, co-change and fix commits. Together they give you a short list of priorities instead of raw totals. Every number drills down to a per-file view with the file's code, metrics, history and dependencies.
+It combines what the code **is** with how it **got that way**. State-of-the-art static analysis does the first part: grammar-aware tree-sitter parsing (not regex) for symbols, imports, call graphs, request flows and per-function complexity across eleven languages, with duplication verified token by token. Git history does the second: churn, ownership, co-change and fix commits. Together they give you a short list of priorities instead of raw totals. Every number drills down to a per-file view with the file's code, metrics, history and dependencies.
 
 ## ✨ Features
 
@@ -124,6 +124,20 @@ A self-contained health report as HTML, PDF or Markdown, plus README badges. Con
 
 </td>
 </tr>
+<tr>
+<td valign="top">
+
+### 🛡️ Security
+Likely weaknesses such as SQL or shell commands built from strings, unsafe deserialisation, weak hashes and disabled TLS checks. Each finding has a CWE id, a severity, the evidence behind it and a fix. The scan is heuristic and runs locally.
+
+</td>
+<td valign="top">
+
+### 📡 External service calls
+Everything the code talks to outside itself: HTTP APIs, databases, cloud clients, telemetry and auto-update services. Destinations that run at start-up or in the background are flagged as possible phoning home.
+
+</td>
+</tr>
 </table>
 
 ### 🧠 LLM-assisted code analysis
@@ -169,7 +183,7 @@ The first run downloads the app and Electron (about 100 MB). The built-in local 
 
 Symbols, imports, calls, complexity and smells come from tree-sitter grammars bundled with the app:
 
-**JavaScript · TypeScript (+ TSX) · Python · Java · C# · Go · Rust · Ruby (+ Rails) · SQL schema**
+**JavaScript · TypeScript (+ TSX) · Python · Java · C# · Go · Rust · Ruby (+ Rails) · C · C++ · SQL schema**
 
 Git history, churn and ownership work for every language in the repo.
 
