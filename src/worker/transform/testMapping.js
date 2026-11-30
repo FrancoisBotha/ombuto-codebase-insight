@@ -73,6 +73,32 @@
 //   a file that exists in the same app counts; a Rails test with no such file
 //   falls back to rule 1, and imports (rule 2) still apply.
 //
+//   C and C++ (CCPP-008, epic 53 FR-261). Test files are *_test.c(pp),
+//   *_tests.c(pp), test_*.c(pp), *_unittest.cc and files under test/ or
+//   tests/ (isTestPath); _tests and _unittest are stripped from the stem of a
+//   C / C++ test too (foo_unittest.cc → foo). A test maps by name (rule 1,
+//   headers and implementations are one family, so foo_test.cpp may reach
+//   foo.h and foo.cpp) and by the headers it includes (rule 2: #include
+//   edges resolved by CCPP-004). Then header pairing: a header and its
+//   implementation (pairHeadersWithSources, ./imports/cFamily.js: x.h ↔
+//   x.c / x.cpp in the same folder or sibling include/ and src/ folders) are
+//   one unit, so a test linked to either is linked to the other with the
+//   same reasons (a test including calc.h tests calc.cpp by import).
+//
+// C / C++ test definitions (cFamilyTestDefinitions, used for the test entry
+// points in entryPoints.js), read from the file's text with comments,
+// preprocessor lines and string contents masked:
+//   - the macro tests GoogleTest TEST, TEST_F, TEST_P, TYPED_TEST,
+//     TYPED_TEST_P; Catch2 / doctest TEST_CASE, TEST_CASE_METHOD, SCENARIO;
+//     Boost.Test BOOST_AUTO_TEST_CASE, BOOST_FIXTURE_TEST_CASE: the macro at
+//     the start of a line, its argument list and then `{` (a definition; a
+//     `TEST(A, B);` declaration is not one). label the macro and its
+//     arguments as written, whitespace collapsed (`TEST(Calc, Adds)`);
+//   - Unity / CMocka test functions registered in a runner:
+//     RUN_TEST(f), cmocka_unit_test(f) and its _setup, _teardown,
+//     _setup_teardown, _prestate and _prestate_setup_teardown forms. label
+//     the function name; the first registration of a name counts.
+//
 // Ruby test definitions (rubyTestDefinitions, used for the test entry points
 // in entryPoints.js): RSpec / Minitest-spec examples `it`, `specify` and
 // `example` (with a literal description, or none: `it { ... }`), Rails /
@@ -82,6 +108,7 @@
 // Comments, `=begin` / `=end` blocks and heredoc bodies are skipped.
 import { isGeneratedPath } from '../../shared/files/fileHeuristics.js';
 import { isTestPath, TEST_DIRS } from './fileMetrics.js';
+import { pairHeadersWithSources } from './imports/cFamily.js';
 
 /** raw_blob.language values that count as programming languages for has_test. */
 export const SOURCE_LANGUAGES = Object.freeze([
@@ -133,6 +160,10 @@ const STEM_MARKERS = Object.freeze([
   /^Test(?=[A-Z])/, // TestFoo
 ]);
 
+/** C / C++ test files, and the markers tried before STEM_MARKERS on them (foo_tests.c, foo_unittest.cc). */
+const C_FAMILY_SOURCE = /\.(c|cc|cpp|cxx|c\+\+)$/i;
+const C_FAMILY_STEM_MARKERS = Object.freeze([/_tests$/i, /_unittest$/i]);
+
 function segmentsOf(filePath) {
   return filePath
     .replace(/\\/g, '/')
@@ -169,8 +200,10 @@ export function isSourceFile(file) {
  */
 export function testSubjectOf(testPath) {
   const segments = segmentsOf(testPath);
-  let stem = baseStem(segments.at(-1) ?? '');
-  for (const re of STEM_MARKERS) {
+  const base = segments.at(-1) ?? '';
+  let stem = baseStem(base);
+  const markers = C_FAMILY_SOURCE.test(base) ? [...C_FAMILY_STEM_MARKERS, ...STEM_MARKERS] : STEM_MARKERS;
+  for (const re of markers) {
     const stripped = stem.replace(re, '');
     if (stripped !== stem && stripped !== '') {
       stem = stripped;
@@ -227,7 +260,8 @@ export function railsTestSubjectPath(testPath, roots) {
 /**
  * Every test-to-source link under the rules in this module's header: which
  * test file maps to which source file by naming convention (byName) and / or
- * by importing it (byImport). Only non-generated test files link, and only to
+ * by importing it (byImport); a C / C++ header and its paired implementation
+ * share their links. Only non-generated test files link, and only to
  * source files (isSourceFile). Sorted by test path, then source path. The
  * test map diagram (epic 20 FR-139) draws these; has_test is 1 exactly for
  * the source files some link reaches (mapTestsToSources).
@@ -241,9 +275,11 @@ export function testSourceLinks({ files, importEdges = [], railsAppRoots = [] })
   const sources = new Set();
   const sourcesByStem = new Map(); // `${family}\0${stem}` -> [{ path, dirs }]
   const tests = [];
+  const cFamilySources = [];
   for (const f of files) {
     if (isSourceFile(f)) {
       sources.add(f.path);
+      if (familyOf(f.language) === 'c') cFamilySources.push(f.path);
       const segments = segmentsOf(f.path);
       const key = `${familyOf(f.language)}\0${baseStem(segments.at(-1)).toLowerCase()}`;
       let list = sourcesByStem.get(key);
@@ -283,6 +319,26 @@ export function testSourceLinks({ files, importEdges = [], railsAppRoots = [] })
   const testPaths = new Set(tests.map((t) => t.path));
   for (const e of importEdges) {
     if (testPaths.has(e.fromPath) && sources.has(e.toPath)) link(e.fromPath, e.toPath).byImport = true;
+  }
+
+  // 3. C / C++ header pairing: a link to a header or its implementation reaches the other, with the same reasons.
+  if (cFamilySources.length > 0) {
+    const partners = new Map(); // path -> paired paths
+    const pair = (a, b) => {
+      if (!partners.has(a)) partners.set(a, []);
+      partners.get(a).push(b);
+    };
+    for (const { header, source } of pairHeadersWithSources(cFamilySources)) {
+      pair(header, source);
+      pair(source, header);
+    }
+    for (const l of [...links.values()]) {
+      for (const other of partners.get(l.sourcePath) ?? []) {
+        const p = link(l.testPath, other);
+        p.byName ||= l.byName;
+        p.byImport ||= l.byImport;
+      }
+    }
   }
 
   const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
@@ -384,4 +440,149 @@ export function rubyTestDefinitions(text) {
     for (const m of line.matchAll(RUBY_HEREDOC)) heredocs.push({ tag: m[3], indented: m[1] !== '' });
   });
   return out;
+}
+
+const C_TEST_MACROS = [
+  'TEST',
+  'TEST_F',
+  'TEST_P',
+  'TYPED_TEST',
+  'TYPED_TEST_P',
+  'TEST_CASE',
+  'TEST_CASE_METHOD',
+  'SCENARIO',
+  'BOOST_AUTO_TEST_CASE',
+  'BOOST_FIXTURE_TEST_CASE',
+];
+const C_TEST_MACRO = new RegExp(`^[ \\t]*(${C_TEST_MACROS.join('|')})[ \\t]*\\(`, 'gm');
+const C_TEST_REGISTRATION = /\b(?:RUN_TEST|cmocka_unit_test(?:_prestate_setup_teardown|_setup_teardown|_prestate|_setup|_teardown)?)\s*\(\s*([A-Za-z_]\w*)/g;
+const IDENT_CHAR = /[A-Za-z0-9_]/;
+const CHAR_PREFIX = /(?:^|[^A-Za-z0-9_])(?:u8|u|U|L)$/;
+const RAW_STRING_PREFIX = /(?:^|[^A-Za-z0-9_])(?:u8|u|U|L)?R$/;
+
+/**
+ * Two copies of C / C++ text with the same offsets: `code` with comments and
+ * preprocessor lines blanked, and `masked` that also blanks the inside of
+ * string and character literals (raw strings included). Newlines are kept.
+ */
+function maskCFamily(text) {
+  const code = text.split('');
+  const masked = text.split('');
+  const blank = (from, to, which) => {
+    for (let k = from; k < to; k++) if (text[k] !== '\n') for (const arr of which) arr[k] = ' ';
+  };
+  const both = [code, masked];
+  let lineStart = true;
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === '\n') {
+      lineStart = true;
+      i++;
+      continue;
+    }
+    if (lineStart && ch === '#') {
+      // A preprocessor line, with its backslash continuations.
+      let j = i;
+      const continued = (nl) => text[nl - 1] === '\\' || (text[nl - 1] === '\r' && text[nl - 2] === '\\');
+      while (j < text.length && !(text[j] === '\n' && !continued(j))) j++;
+      blank(i, j, both);
+      i = j;
+      continue;
+    }
+    if (!/\s/.test(ch)) lineStart = false;
+    if (ch === '/' && text[i + 1] === '/') {
+      let j = i;
+      while (j < text.length && text[j] !== '\n') j++;
+      blank(i, j, both);
+      i = j;
+      continue;
+    }
+    if (ch === '/' && text[i + 1] === '*') {
+      const end = text.indexOf('*/', i + 2);
+      const j = end === -1 ? text.length : end + 2;
+      blank(i, j, both);
+      i = j;
+      continue;
+    }
+    if (ch === '"' && RAW_STRING_PREFIX.test(text.slice(Math.max(0, i - 4), i))) {
+      const open = text.indexOf('(', i + 1);
+      if (open !== -1) {
+        const delim = text.slice(i + 1, open);
+        const end = text.indexOf(`)${delim}"`, open + 1);
+        const j = end === -1 ? text.length : end + delim.length + 2;
+        blank(i + 1, j - 1, [masked]);
+        i = j;
+        continue;
+      }
+    }
+    if (ch === '"' || (ch === "'" && (!IDENT_CHAR.test(text[i - 1] ?? '') || CHAR_PREFIX.test(text.slice(Math.max(0, i - 3), i))))) {
+      let j = i + 1;
+      while (j < text.length && text[j] !== ch && text[j] !== '\n') j += text[j] === '\\' ? 2 : 1;
+      blank(i + 1, Math.min(j, text.length), [masked]);
+      i = j + 1;
+      continue;
+    }
+    i++;
+  }
+  return { code: code.join(''), masked: masked.join('') };
+}
+
+/** Offset of the `)` closing the `(` at `open` in masked text, or -1. */
+function closingParen(masked, open) {
+  let depth = 0;
+  for (let i = open; i < masked.length; i++) {
+    if (masked[i] === '(') depth++;
+    else if (masked[i] === ')' && --depth === 0) return i;
+  }
+  return -1;
+}
+
+/**
+ * The C / C++ test definitions in a test file's text, in source order (see
+ * the header): `{ line, label, macro }` for a macro test,
+ * `{ line, label, function }` for a function a Unity / CMocka runner
+ * registers (line the registration).
+ *
+ * @param {string|null} text
+ * @returns {Array<{line: number, label: string, macro?: string, function?: string}>}
+ */
+export function cFamilyTestDefinitions(text) {
+  if (typeof text !== 'string') return [];
+  const { code, masked } = maskCFamily(text);
+  const lineStarts = [0];
+  for (let k = 0; k < text.length; k++) if (text[k] === '\n') lineStarts.push(k + 1);
+  const lineAt = (offset) => {
+    let lo = 0;
+    let hi = lineStarts.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (lineStarts[mid] <= offset) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo + 1;
+  };
+  const out = [];
+  C_TEST_MACRO.lastIndex = 0;
+  let m;
+  while ((m = C_TEST_MACRO.exec(masked)) !== null) {
+    const open = m.index + m[0].length - 1;
+    const close = closingParen(masked, open);
+    if (close === -1) continue;
+    let k = close + 1;
+    while (k < masked.length && /\s/.test(masked[k])) k++;
+    if (masked[k] !== '{') continue;
+    const args = code.slice(open + 1, close).replace(/\s+/g, ' ').trim();
+    out.push({ offset: m.index + m[0].indexOf(m[1]), entry: { line: 0, label: `${m[1]}(${args})`, macro: m[1] } });
+  }
+  const registered = new Set();
+  C_TEST_REGISTRATION.lastIndex = 0;
+  while ((m = C_TEST_REGISTRATION.exec(masked)) !== null) {
+    if (registered.has(m[1])) continue;
+    registered.add(m[1]);
+    out.push({ offset: m.index, entry: { line: 0, label: m[1], function: m[1] } });
+  }
+  return out
+    .sort((a, b) => a.offset - b.offset)
+    .map(({ offset, entry }) => ({ ...entry, line: lineAt(offset) }));
 }

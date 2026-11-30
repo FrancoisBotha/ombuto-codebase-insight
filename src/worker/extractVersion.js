@@ -107,7 +107,11 @@ import { loadAntipatternCatalogue } from '../shared/antipatterns/catalogue.js';
 //      base clause as the class's type_text), method return types, member
 //      prototype return types and friend classes, and C / C++ typedef aliases
 //      in raw_type_ref (kind friend added) (CCPP-006).
-export const EXTRACT_VERSION = 43;
+// 44 = C / C++ entry points in raw_entry_point: c_main (main, wmain, WinMain,
+//      wWinMain, with a synthetic symbol for one behind a calling-convention
+//      macro), and CMake cmake_executable / cmake_test rows on CMakeLists.txt
+//      and *.cmake blobs (CCPP-008).
+export const EXTRACT_VERSION = 44;
 
 /** Version of the bundled security rule catalogue (every rule file's content). */
 export const SECURITY_CATALOGUE_VERSION = loadCatalogues().version;

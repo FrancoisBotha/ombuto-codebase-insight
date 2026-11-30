@@ -28,6 +28,17 @@
 //                    superclass chains inside detected Rails app roots
 //                    (./railsFramework.js railsEntryPoints), since Extract
 //                    files cannot see a repo superclass.
+//                    cmake_executable rows (CCPP-008) on a CMakeLists.txt /
+//                    *.cmake blob, one per source an add_executable lists,
+//                    are resolved per target: handler_text relative to the
+//                    CMake file's folder (`/x` relative to the repo root),
+//                    a source the commit lacks counted in
+//                    unresolvedPackageEntries. A target whose sources hold a
+//                    c_main row is one entry point on that main (the
+//                    c_main row is then dropped: one entry per executable);
+//                    otherwise each listed source's top-level code is one.
+//                    Both carry the ` add_executable(<name>)` suffix in
+//                    their entry id.
 //   raw_route        HTTP routes (kind http_route, rule = the framework,
 //                    label `METHOD /path`). A route whose handler_symbol_id
 //                    is NULL gets the symbol its handler_text names in the
@@ -60,7 +71,21 @@
 //                    rubyTestDefinitions, from the blob's text): it /
 //                    specify / example / test "..." blocks (no symbol; label
 //                    the call as written) and def test_* methods (their
-//                    symbol), so setup and helper methods are not tests. Tests are
+//                    symbol), so setup and helper methods are not tests. A
+//                    C / C++ test file's are its test definitions
+//                    (testMapping.js cFamilyTestDefinitions, CCPP-008) when it
+//                    has any: GoogleTest / Catch2 / doctest / Boost.Test
+//                    macro tests (label and entry id name the macro and its
+//                    arguments, `TEST(Calc, Adds)`; the symbol the extractor
+//                    made of the macro at that line, if any), and Unity /
+//                    CMocka functions registered in a runner (the function
+//                    in the same file, else the one function of that name
+//                    in the commit's C / C++ test files; unresolved: no
+//                    symbol, at the registration line). Also kind test:
+//                    each CMake add_test (rule cmake_test, CCPP-008), on the
+//                    handler of the add_executable target its command names
+//                    (first by CMake path and line), else on the CMake file
+//                    at its line; ` add_test(<name>)` suffix. Tests are
 //                    counted apart from production entry points everywhere.
 //   public_api       the fallback for libraries and anything the rules miss
 //                    (rule exported_no_caller): an exported function or
@@ -99,7 +124,8 @@
 import { isGeneratedPath } from '../../shared/files/fileHeuristics.js';
 import { splitUserEntryPoint } from '../../shared/files/userEntryPoints.js';
 import { javascriptResolver } from './imports/javascript.js';
-import { rubyTestDefinitions } from './testMapping.js';
+import { cFamilyTestDefinitions, rubyTestDefinitions } from './testMapping.js';
+import { dirOf, joinPath } from './imports/pathUtils.js';
 import { isRailsInitializerPath, railsEntryPoints } from './railsFramework.js';
 import { createRailsRouteResolver } from './railsRouteHandlers.js';
 
@@ -116,6 +142,10 @@ const JS_LANGUAGES = new Set(['javascript', 'typescript', 'tsx']);
 const GEMSPEC = /\.gemspec$/;
 const FUNCTION_KINDS = new Set(['function', 'method']);
 const NAME_LIKE = /^[A-Za-z_$][\w$]*(?:(?:\.|::)[A-Za-z_$][\w$]*)*$/;
+const CMAKE_FILE = /(?:^|\/)CMakeLists\.txt$|\.cmake$/i;
+const CMAKE_RULES = new Set(['cmake_executable', 'cmake_test']);
+const CMAKE_TARGET_LABEL = /^add_executable\((.*)\)$/;
+const C_FAMILY = new Set(['c', 'cpp']);
 
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -149,7 +179,7 @@ const qualifiedNameOf = (s) => s.qualifiedName || s.name;
  * @param {string[]} [input.userEntryPoints]  normalised `path` / `path#symbol` entries
  * @param {(path: string) => boolean} [input.isExcludedPath]  the run's exclusions (Epic 15)
  * @param {number} [input.publicApiCap]
- * @param {(blobSha: string) => string|null} [input.readText]  a blob's text (read for Ruby test files only)
+ * @param {(blobSha: string) => string|null} [input.readText]  a blob's text (read for Ruby and C / C++ test files only)
  * @param {Array<{root: string}>} [input.railsApps]  detected Rails app roots (RAILS-007; rails route handlers, RAILS-005)
  * @param {Array<{symbolId: number, kind: string, targetName: string}>} [input.typeRefs]  raw_type_ref rows (Rails superclass chains);
  *        the Rails rules also read symbols' parentId and visibility; readText also serves the app's inflections.rb
@@ -290,11 +320,58 @@ export function computeEntryPoints({
     return entryId;
   }
 
+  // 1a. CMake add_executable targets (CCPP-008): the rows of one target resolved together.
+  const claimedMains = new Set(); // c_main rows a target names (one entry per executable)
+  const cmakeTargets = new Map(); // executable name -> its first target's handler { path, line, symbolId, symbolName }
+  for (const f of live) {
+    if (!CMAKE_FILE.test(f.path)) continue;
+    const targets = new Map(); // `${line}\0${label}` -> { label, line, sources }
+    for (const m of mainsByBlob.get(f.blobSha) ?? []) {
+      if (m.rule !== 'cmake_executable') continue;
+      const key = `${m.line}\u0000${m.label}`;
+      if (!targets.has(key)) targets.set(key, { label: m.label, line: m.line, sources: [] });
+      targets.get(key).sources.push(m.handlerText);
+    }
+    for (const t of [...targets.values()].sort((a, b) => a.line - b.line || cmp(a.label, b.label))) {
+      const resolved = [];
+      for (const text of t.sources) {
+        const p = text.startsWith('/') ? joinPath(text) : joinPath(dirOf(f.path), text);
+        if (p !== null && fileByPath.has(p)) {
+          if (!resolved.includes(p)) resolved.push(p);
+        } else stats.unresolvedPackageEntries++;
+      }
+      let main = null;
+      for (const p of resolved) {
+        const row = (mainsByBlob.get(fileByPath.get(p).blobSha) ?? []).find((r) => r.rule === 'c_main' && symbolById.get(r.handlerSymbolId)?.blobSha === fileByPath.get(p).blobSha);
+        if (row) {
+          main = { row, path: p, symbol: symbolById.get(row.handlerSymbolId) };
+          break;
+        }
+      }
+      const entry = { source: 'raw_entry_point', kind: 'main', rule: 'cmake_executable', label: t.label, suffix: t.label };
+      let handler = null;
+      if (main) {
+        claimedMains.add(main.row);
+        handler = { path: main.path, line: main.symbol.startLine, symbolId: main.symbol.id, symbolName: qualifiedNameOf(main.symbol) };
+        add({ ...entry, ...handler });
+      } else {
+        for (const p of resolved) {
+          const h = { path: p, line: 1, symbolId: null, symbolName: MODULE_HANDLER };
+          handler ??= h;
+          add({ ...entry, ...h });
+        }
+      }
+      const name = CMAKE_TARGET_LABEL.exec(t.label)?.[1];
+      if (handler && name && !cmakeTargets.has(name)) cmakeTargets.set(name, handler);
+    }
+  }
+
   // 1. raw_entry_point: program mains.
   const resolverCtx = javascriptResolver.createContext({ paths: livePaths, readText: () => null });
   for (const f of live) {
     const rows = [...(mainsByBlob.get(f.blobSha) ?? [])].sort((a, b) => a.line - b.line || cmp(a.rule, b.rule) || cmp(a.handlerText, b.handlerText));
     for (const m of rows) {
+      if (CMAKE_RULES.has(m.rule) || claimedMains.has(m)) continue;
       if (m.rule === 'rails_initializer' && !isRailsInitializerPath(f.path, railsApps)) continue;
       if (m.rule === 'ruby_bin' && GEMSPEC.test(f.path)) {
         // A gemspec executable: `<bindir>/<name>` relative to the gemspec's folder.
@@ -430,9 +507,56 @@ export function computeEntryPoints({
     if (outcome.status !== 'resolved') stats.unresolvedUser++;
   });
 
+  // 4. test: CMake add_test (CCPP-008), on the executable it runs or else on the CMake file.
+  for (const f of live) {
+    if (!CMAKE_FILE.test(f.path)) continue;
+    const rows = (mainsByBlob.get(f.blobSha) ?? []).filter((m) => m.rule === 'cmake_test').sort((a, b) => a.line - b.line || cmp(a.label, b.label));
+    for (const m of rows) {
+      const target = cmakeTargets.get(m.handlerText);
+      const handler = target ?? { path: f.path, line: m.line, symbolId: null, symbolName: null };
+      add({ source: 'test', kind: 'test', rule: 'cmake_test', label: m.label, suffix: m.label, ...handler });
+    }
+  }
+
   // 4. test: test functions, or the test file.
+  let cTestFunctions = null; // name -> [symbol] of the functions in C / C++ test files (Unity / CMocka runners)
+  const cTestFunction = (name) => {
+    if (cTestFunctions === null) {
+      cTestFunctions = new Map();
+      for (const t of live) {
+        if (!t.isTest || !C_FAMILY.has(t.language)) continue;
+        for (const s of symbolsByBlob.get(t.blobSha) ?? []) {
+          if (s.kind !== 'function') continue;
+          if (!cTestFunctions.has(s.name)) cTestFunctions.set(s.name, []);
+          cTestFunctions.get(s.name).push({ symbol: s, path: t.path });
+        }
+      }
+    }
+    const found = cTestFunctions.get(name) ?? [];
+    return found.length === 1 ? found[0] : null;
+  };
   for (const f of live) {
     if (!f.isTest) continue;
+    if (C_FAMILY.has(f.language)) {
+      const own = symbolsByBlob.get(f.blobSha) ?? [];
+      let added = 0;
+      for (const d of cFamilyTestDefinitions(readText(f.blobSha))) {
+        let e;
+        if (d.macro) {
+          const s = own.find((x) => x.kind === 'function' && x.name === d.macro && x.startLine === d.line) ?? null;
+          e = { path: f.path, line: d.line, symbolId: s ? s.id : null, symbolName: d.label, label: d.label };
+        } else {
+          const local = own.find((x) => x.kind === 'function' && x.name === d.function);
+          const hit = local ? { symbol: local, path: f.path } : cTestFunction(d.function);
+          const name = hit ? qualifiedNameOf(hit.symbol) : null;
+          e = hit
+            ? { path: hit.path, line: hit.symbol.startLine, symbolId: hit.symbol.id, symbolName: name, label: name }
+            : { path: f.path, line: d.line, symbolId: null, symbolName: null, label: d.label };
+        }
+        if (add({ source: 'test', kind: 'test', rule: 'test_function', ...e }) !== null) added++;
+      }
+      if (added > 0) continue;
+    }
     if (f.language === 'ruby') {
       const own = symbolsByBlob.get(f.blobSha) ?? [];
       const defs = rubyTestDefinitions(readText(f.blobSha));

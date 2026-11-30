@@ -171,7 +171,7 @@ import { extractSqlDdl } from '../parse/sqlDdl.js';
 import { extractEgressLiterals as defaultExtractEgressLiterals } from '../egress/literals.js';
 import { extractInfra } from '../parse/infra.js';
 import { OPENAPI_MAX_BYTES, extractOpenApi } from '../parse/openapi.js';
-import { extractPackageJsonEntryPoints, extractGemspecEntryPoints } from '../parse/entryPoints/index.js';
+import { extractPackageJsonEntryPoints, extractGemspecEntryPoints, extractCMakeEntryPoints } from '../parse/entryPoints/index.js';
 import { detectRailsApps } from '../transform/imports/railsApps.js';
 import { railsRoutesPath } from '../parse/routes/rails.js';
 import { loadCatalogues } from '../../shared/security/catalogue.js';
@@ -1107,10 +1107,15 @@ export function runExtractFiles(ctx, deps = {}) {
         rows++;
       }
       // A package.json names its entry files (rows on the package.json blob); a vendored one names none.
-      // A gemspec names its executables the same way (rows on the gemspec blob, RUBY-007).
+      // A gemspec names its executables the same way (rows on the gemspec blob, RUBY-007), and a
+      // CMakeLists.txt / *.cmake its add_executable sources and add_test commands (CCPP-008).
       const packageEntries = isGen
         ? []
-        : [...extractPackageJsonEntryPoints({ text, paths: b.paths }), ...extractGemspecEntryPoints({ text, paths: b.paths })];
+        : [
+            ...extractPackageJsonEntryPoints({ text, paths: b.paths }),
+            ...extractGemspecEntryPoints({ text, paths: b.paths }),
+            ...extractCMakeEntryPoints({ text, paths: b.paths }),
+          ];
       const entryPoints = [...(parsed.entryPoints ?? []), ...packageEntries];
       // Old matches go first: their symbol_id points at the symbols replaced next.
       q.deleteSecurityMatches.run(b.sha);

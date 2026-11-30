@@ -7,6 +7,10 @@
 //   ruby.js         Ruby: the if __FILE__ == $0 / $PROGRAM_NAME block, bin/ and
 //                   exe/ executables, and (a text rule like packageJson.js;
 //                   Extract files calls it) the executables a gemspec names
+//   cFamily.js      C / C++: top-level main, wmain, WinMain and wWinMain
+//                   (c_main), and (a text rule like packageJson.js; Extract
+//                   files calls it) CMake add_executable targets
+//                   (cmake_executable) and add_test (cmake_test, kind test)
 //   packageJson.js  TS/JS: the files package.json names in main, bin and
 //                   exports, and the Electron main entry (not a tree rule: it
 //                   reads the package.json text; Extract files calls it)
@@ -72,6 +76,7 @@ import { detectJavaMain } from './java.js';
 import { detectCSharpMain } from './csharp.js';
 import { detectPythonMain } from './python.js';
 import { detectRubyMain } from './ruby.js';
+import { detectCMain } from './cFamily.js';
 import { detectJsCliCommands } from './cli/javascript.js';
 import { detectPythonCliCommands } from './cli/python.js';
 import { detectCobraCommands } from './cli/go.js';
@@ -91,6 +96,7 @@ export { MODULE_HANDLER, ENTRY_KINDS } from './common.js';
 export { extractPackageJsonEntryPoints } from './packageJson.js';
 export { PYTHON_MAIN_SYMBOL } from './python.js';
 export { RUBY_MAIN_SYMBOL, extractGemspecEntryPoints } from './ruby.js';
+export { extractCMakeEntryPoints, C_MAIN_NAMES } from './cFamily.js';
 
 /** Program-main tree rules by language (raw_blob.language / grammar id). */
 export const ENTRY_POINT_RULES = Object.freeze({
@@ -100,6 +106,8 @@ export const ENTRY_POINT_RULES = Object.freeze({
   c_sharp: detectCSharpMain,
   python: detectPythonMain,
   ruby: detectRubyMain,
+  c: detectCMain,
+  cpp: detectCMain,
   javascript: detectIpcEventEntryPoints,
   typescript: detectIpcEventEntryPoints,
   tsx: detectIpcEventEntryPoints,

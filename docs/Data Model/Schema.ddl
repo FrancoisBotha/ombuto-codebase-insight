@@ -309,13 +309,21 @@ CREATE INDEX ix_raw_route_skip_blob ON raw_route_skip(blob_sha);
 -- (public channel methods, kind message) belong to the same rule family but
 -- need the repo's superclass chains, so Transform derives them from
 -- raw_symbol and raw_type_ref straight into metric_entry_point
--- (src/worker/transform/railsFramework.js). Rules
+-- (src/worker/transform/railsFramework.js). C / C++ (CCPP-008, epic 53):
+-- c_main is a file-scope main, wmain, WinMain or wWinMain definition (one
+-- the symbol extractor drops, `int WINAPI WinMain(...)`, gets a synthetic
+-- function symbol of that name); a CMakeLists.txt / *.cmake blob holds one
+-- cmake_executable row (kind main, label `add_executable(<name>)`) per C /
+-- C++ source an add_executable lists literally, handler_text its path
+-- relative to the CMake file's folder (`/<path>` from the repo root), and a
+-- cmake_test row (kind test, label `add_test(<name>)`) per add_test,
+-- handler_text the command; Transform resolves both. Rules
 -- per language in src/worker/parse/entryPoints/.
 CREATE TABLE raw_entry_point (
     id              INTEGER PRIMARY KEY,
     blob_sha        TEXT NOT NULL REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,
     kind            TEXT NOT NULL,          -- main | http_route | cli_command | job | message | ipc | event | public_api | test | user
-    rule            TEXT NOT NULL,          -- go_main | rust_main | java_main | csharp_main | csharp_top_level | python_main_block | python_main_module | package_main | package_bin | package_exports | electron_main | commander | yargs | click | typer | argparse | cobra | clap | picocli | system_commandline | spring_scheduled | spring_kafka_listener | spring_rabbit_listener | spring_jms_listener | celery_task | nestjs_cron | nestjs_interval | nestjs_message_pattern | nestjs_event_pattern | bullmq_worker | dotnet_background_service | dotnet_hosted_service | ruby_main | ruby_bin | rake_task | thor | rails_initializer | active_job | sidekiq | action_mailer | action_cable (the last four derived by Transform, see above)
+    rule            TEXT NOT NULL,          -- go_main | rust_main | java_main | csharp_main | csharp_top_level | python_main_block | python_main_module | package_main | package_bin | package_exports | electron_main | commander | yargs | click | typer | argparse | cobra | clap | picocli | system_commandline | spring_scheduled | spring_kafka_listener | spring_rabbit_listener | spring_jms_listener | celery_task | nestjs_cron | nestjs_interval | nestjs_message_pattern | nestjs_event_pattern | bullmq_worker | dotnet_background_service | dotnet_hosted_service | ruby_main | ruby_bin | rake_task | thor | rails_initializer | c_main | cmake_executable | cmake_test | active_job | sidekiq | action_mailer | action_cable (the last four derived by Transform, see above)
     label           TEXT NOT NULL,          -- shown in the UI (`func main`, `App.main`, `bin tool`, `Electron main`, a CLI command name, `kafka: orders`, a BullMQ queue name)
     handler_symbol_id INTEGER REFERENCES raw_symbol(id) ON DELETE SET NULL,  -- NULL = top-level code with no caller symbol (import-level fallback)
     handler_text    TEXT NOT NULL,          -- handler's qualified name, `<module>` for the blob's own top level, the package.json entry file, or an unresolved CLI handler as written
@@ -801,7 +809,7 @@ CREATE TABLE metric_file (
     top_owner_share REAL,                   -- 0..1 of the human-owned lines; NULL = no human owner
     todo_count      INTEGER,                -- raw_todo rows of the blob; NULL = not analysed (unparsed, generated or vendored)
     is_test         INTEGER NOT NULL,       -- from path conventions (test folders, *.test.*, *_test.*, ...)
-    has_test        INTEGER,                -- a test maps to it by name or imports it (rules: src/worker/transform/testMapping.js); NULL = not analysed (test, non-code, generated or vendored file)
+    has_test        INTEGER,                -- a test maps to it by name or imports it, or reaches its C / C++ header pair (rules: src/worker/transform/testMapping.js); NULL = not analysed (test, non-code, generated or vendored file)
     inline_test_modules    INTEGER,         -- Rust #[cfg(test)] modules with a body (src/worker/transform/rustTestRegions.js) in a Rust source file; with has_test = 1 the file is tested by inline tests; NULL = not a Rust source file or not analysed
     inline_test_start_line INTEGER,         -- first line of the first inline test module; NULL when inline_test_modules is 0 or NULL
     inline_test_end_line   INTEGER,         -- last line of the first inline test module; NULL when inline_test_modules is 0 or NULL
@@ -1410,7 +1418,11 @@ CREATE INDEX ix_metric_route_doc_operation ON metric_route_doc(openapi_operation
 --                    dropped when no commit file matches. Also the Rails
 --                    jobs, mailers and channels (RAILS-007) derived from
 --                    superclass chains in detected Rails app roots, and
---                    rails_initializer rows of those app roots only
+--                    rails_initializer rows of those app roots only. CMake
+--                    add_executable targets (cmake_executable, CCPP-008):
+--                    on the main of their listed sources (which replaces
+--                    that file's c_main row), else on each listed source's
+--                    top-level code
 --   raw_route        HTTP routes (kind http_route, rule = framework, label
 --                    `METHOD /path`); a NULL handler is looked up by name in
 --                    the route's own file. A rails route (RAILS-005) in a
@@ -1428,7 +1440,11 @@ CREATE INDEX ix_metric_route_doc_operation ON metric_route_doc(openapi_operation
 --   test             test functions in metric_file.is_test files that no
 --                    other function there calls (kind test); a JS / TS test
 --                    file, whose tests are anonymous callbacks, is one
---                    file-level entry point
+--                    file-level entry point. C / C++ test files: their
+--                    GoogleTest / Catch2 / doctest / Boost.Test macro tests
+--                    and Unity / CMocka runner registrations instead, and
+--                    CMake add_test rows (rule cmake_test) on the target
+--                    their command runs (CCPP-008)
 --   public_api       exported (raw_symbol.is_exported = 1) functions and
 --                    methods with no incoming metric_call_edge from another
 --                    production function (tests and recursion are ignored)
@@ -1437,7 +1453,8 @@ CREATE INDEX ix_metric_route_doc_operation ON metric_route_doc(openapi_operation
 --                    reach_files are kept, the cap is in metric_entry_point_cap
 -- entry_id is stable across runs: kind:path#<symbol qualified name>, with
 -- `<module>` for top-level code, or kind:path:<line> when there is no symbol;
--- HTTP routes add ` METHOD /path`. Excluded (Epic 15), generated and
+-- HTTP routes add ` METHOD /path`, CMake entries ` add_executable(<name>)`
+-- or ` add_test(<name>)`. Excluded (Epic 15), generated and
 -- vendored files give no entry points. reach_files counts the distinct files
 -- reached (the entry file included): forward over metric_call_edge from the
 -- handler, or over metric_import_edge from the entry file when there is no
