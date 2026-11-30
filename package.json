@@ -1,6 +1,6 @@
 {
   "name": "ombuto-codebase-insight",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Local-first desktop app that analyses a git repository for risk, complexity, structure and ownership. Sibling product to Ombuto Code.",
   "type": "module",
   "main": "src/main/main.js",
