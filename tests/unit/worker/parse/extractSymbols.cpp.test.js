@@ -61,6 +61,7 @@ describe('C++ spec · symbols (AC 1, 2, 3, 5) — golden sample.cpp', () => {
     expect(symbols.map(brief)).toEqual([
       { kind: 'namespace', qualifiedName: 'net::http', isExported: true, hasDoc: false, startLine: 4 },
       { kind: 'class', qualifiedName: 'net::http::Client', isExported: true, hasDoc: true, startLine: 7 },
+      { kind: 'field', qualifiedName: 'net::http::Client::fd_', isExported: false, hasDoc: false, startLine: 8 }, // CCPP-006
       { kind: 'method', qualifiedName: 'net::http::Client::Client', isExported: true, hasDoc: false, startLine: 11 },
       { kind: 'method', qualifiedName: 'net::http::Client::~Client', isExported: true, hasDoc: false, startLine: 12 },
       { kind: 'method', qualifiedName: 'net::http::Client::operator==', isExported: true, hasDoc: false, startLine: 16 },
@@ -80,6 +81,7 @@ describe('C++ spec · symbols (AC 1, 2, 3, 5) — golden sample.cpp', () => {
       { kind: 'function', qualifiedName: 'scaled::twice', isExported: false, hasDoc: false, startLine: 70 },
       { kind: 'class', qualifiedName: 'Box', isExported: true, hasDoc: false, startLine: 78 },
       { kind: 'method', qualifiedName: 'Box::get', isExported: true, hasDoc: false, startLine: 81 },
+      { kind: 'field', qualifiedName: 'Box::value_', isExported: false, hasDoc: false, startLine: 84 }, // CCPP-006
       { kind: 'typedef', qualifiedName: 'Count', isExported: false, hasDoc: false, startLine: 87 },
       { kind: 'function', qualifiedName: 'square', isExported: true, hasDoc: false, startLine: 89 },
       { kind: 'function', qualifiedName: 'operator+', isExported: true, hasDoc: false, startLine: 91 },
@@ -133,9 +135,9 @@ describe('C++ spec · symbols (AC 1, 2, 3, 5) — golden sample.cpp', () => {
     expect(s['operator+'].metrics.paramCount).toBe(2);
   });
 
-  it('records nothing for prototypes, fields, unnamed lambdas, using-directives or using-declarations', () => {
+  it('records nothing for prototypes, unnamed lambdas, using-directives or using-declarations (fields are members, CCPP-006)', () => {
     const { symbols } = parsed('using namespace std;\nusing std::string;\nint f(int);\nclass C { int x; void g(); };\nvoid h() { run([] { return 1; }); }\n');
-    expect(kq(symbols)).toEqual(['class:C', 'function:h']);
+    expect(kq(symbols)).toEqual(['class:C', 'field:C::x', 'function:h']);
   });
 });
 
@@ -198,7 +200,7 @@ describe('C++ spec · namespaces and qualified names (AC 1, 2)', () => {
 describe('C++ spec · templates (AC 1)', () => {
   it('the templated entity is the symbol, once, starting at its template line', () => {
     const { symbols } = parsed('template <class T, class U = int>\nstruct Pair { T a; U b; };\n\ntemplate <typename T>\nT id(T v) { return v; }\n\ntemplate <class T> using Vec = Pair<T, T>;\ntemplate <class T> class Fwd;\n');
-    expect(symbols.map((s) => `${s.kind}:${s.qualifiedName}@${s.startLine}`)).toEqual(['struct:Pair@1', 'function:id@4', 'typedef:Vec@7']);
+    expect(symbols.map((s) => `${s.kind}:${s.qualifiedName}@${s.startLine}`)).toEqual(['struct:Pair@1', 'field:Pair::a@2', 'field:Pair::b@2', 'function:id@4', 'typedef:Vec@7']);
   });
 
   it('a member template is a method of its class', () => {
@@ -358,13 +360,18 @@ describe('C++ spec · NFR-083 fixtures (AC 6)', () => {
     const expected = [
       { kind: 'macro', qualifiedName: 'SQUARE', isExported: false, hasDoc: false, startLine: 5 },
       { kind: 'struct', qualifiedName: 'vec2', isExported: false, hasDoc: true, startLine: 8 },
+      { kind: 'field', qualifiedName: 'x', isExported: false, hasDoc: false, startLine: 9 }, // CCPP-006
+      { kind: 'field', qualifiedName: 'y', isExported: false, hasDoc: false, startLine: 10 },
       { kind: 'typedef', qualifiedName: 'vec2_t', isExported: false, hasDoc: false, startLine: 13 },
       { kind: 'function', qualifiedName: 'vec2_dot', isExported: false, hasDoc: false, startLine: 18 },
       { kind: 'variable', qualifiedName: 'vec2_default_scale', isExported: true, hasDoc: false, startLine: 23 },
     ];
     expect(asC.symbols.map(brief)).toEqual(expected);
-    // C++ gives a struct external linkage (C tags have none); everything else is the same.
-    expect(asCpp.symbols.map(brief)).toEqual(expected.map((e) => (e.kind === 'struct' ? { ...e, isExported: true } : e)));
+    // C++ gives a struct external linkage (C tags have none), and so its public
+    // fields are exported, qualified under it; everything else is the same.
+    expect(asCpp.symbols.map(brief)).toEqual(
+      expected.map((e) => (e.kind === 'struct' ? { ...e, isExported: true } : e.kind === 'field' ? { ...e, qualifiedName: `vec2::${e.qualifiedName}`, isExported: true } : e)),
+    );
     const metricsOf = (r) => r.symbols.filter((s) => s.metrics).map((s) => [s.name, s.metrics.paramCount, s.metrics.cognitive]);
     expect(metricsOf(asCpp)).toEqual(metricsOf(asC));
   });

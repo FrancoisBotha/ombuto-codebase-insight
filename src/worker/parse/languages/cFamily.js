@@ -1,6 +1,7 @@
 // Helpers shared by the C and C++ extraction specs (CCPP-002, epic 53 FR-258):
 // declarator unwrapping, linkage, Doxygen comments, documented prototypes and
-// header pairing. The C spec is src/worker/parse/languages/c.js; the C++ spec
+// header pairing; and (CCPP-006) fields, declared and return type text, and
+// the named types in a type as type references. The C spec is src/worker/parse/languages/c.js; the C++ spec
 // (CCPP-003, cpp.js) reuses these. Pure functions over web-tree-sitter nodes and
 // paths. The C++-only node types below (reference declarators, qualified,
 // operator and destructor names, variadic parameters) never occur in a C tree.
@@ -305,4 +306,206 @@ export function pairedHeaderPaths(sourcePath, headerExtensions) {
     }
   }
   return out;
+}
+
+// --- members and type references (CCPP-006, epic 53 FR-260) ------------------
+
+/** Struct / union / class / enum specifiers: as a type they name their tag. */
+const TAG_SPECIFIERS = new Set(['struct_specifier', 'union_specifier', 'class_specifier', 'enum_specifier']);
+/** Type nodes that never name a repo type. */
+const NO_TYPE_NODES = new Set(['primitive_type', 'sized_type_specifier', 'auto', 'placeholder_type_specifier', 'decltype', 'type_qualifier', 'storage_class_specifier', 'comment']);
+
+/**
+ * Type names that are never repo types: the standard C typedefs (stddef.h,
+ * stdint.h, stdio.h, stdarg.h, time.h, ...). A `std::` name stays: it is an
+ * external reference, like a library type in any other language.
+ */
+export const C_BUILTIN_TYPES = Object.freeze(
+  new Set([
+    'size_t', 'ssize_t', 'ptrdiff_t', 'intptr_t', 'uintptr_t', 'intmax_t', 'uintmax_t', 'off_t', 'time_t', 'clock_t', 'wchar_t', 'char8_t',
+    'char16_t', 'char32_t', 'bool', 'nullptr_t', 'max_align_t', 'va_list', 'FILE', 'fpos_t', 'pid_t', 'mode_t', 'errno_t',
+    'int8_t', 'int16_t', 'int32_t', 'int64_t', 'uint8_t', 'uint16_t', 'uint32_t', 'uint64_t',
+    'int_least8_t', 'int_least16_t', 'int_least32_t', 'int_least64_t', 'uint_least8_t', 'uint_least16_t', 'uint_least32_t', 'uint_least64_t',
+    'int_fast8_t', 'int_fast16_t', 'int_fast32_t', 'int_fast64_t', 'uint_fast8_t', 'uint_fast16_t', 'uint_fast32_t', 'uint_fast64_t',
+  ]),
+);
+
+/** A qualifier or name segment without template arguments: `Box<T>` → `Box`. */
+function segmentText(node) {
+  if (node.type === 'template_type') return node.childForFieldName('name')?.text ?? node.text;
+  return node.text.replace(/<[\s\S]*>/, '').replace(/\s+/g, '');
+}
+
+/**
+ * A type name node as written without template arguments (`ns::Box<T>` →
+ * `ns::Box`) and the template argument lists inside it: { name, args }, or
+ * null when the node is not a name.
+ *
+ * @param {import('web-tree-sitter').Node|null} node
+ */
+export function typeNameOf(node) {
+  if (!node) return null;
+  if (node.type === 'type_identifier' || node.type === 'namespace_identifier' || node.type === 'identifier') return { name: node.text, args: [] };
+  if (node.type === 'template_type') {
+    const args = node.childForFieldName('arguments');
+    return { name: segmentText(node), args: args ? [args] : [] };
+  }
+  if (node.type !== 'qualified_identifier') return null;
+  const segs = [];
+  const args = [];
+  let n = node;
+  while (n && n.type === 'qualified_identifier') {
+    const scope = n.childForFieldName('scope');
+    if (scope) {
+      segs.push(segmentText(scope));
+      if (scope.type === 'template_type' && scope.childForFieldName('arguments')) args.push(scope.childForFieldName('arguments'));
+    }
+    n = n.childForFieldName('name');
+  }
+  if (!n) return null;
+  segs.push(segmentText(n));
+  if (n.type === 'template_type' && n.childForFieldName('arguments')) args.push(n.childForFieldName('arguments'));
+  return { name: segs.join('::'), args };
+}
+
+/**
+ * Every named type inside a type node as type references { kind, target,
+ * line }, in source order without repeats: type names (`Shape`, a typedef
+ * name `point_t`), qualified names without template arguments
+ * (`std::vector`), their template arguments (`Shape` in
+ * `std::vector<Shape>`), and the tag of a struct / union / class / enum
+ * specifier (`struct point` → point, with or without a body). Primitive
+ * types, C_BUILTIN_TYPES and the names in `typeParams` are left out.
+ *
+ * @param {import('web-tree-sitter').Node|null} typeNode
+ * @param {string} kind   field_type | return_type
+ * @param {Set<string>} [typeParams]   template parameters in scope
+ */
+export function typeRefsIn(typeNode, kind, typeParams = new Set()) {
+  const out = [];
+  const seen = new Set();
+  const add = (target, node) => {
+    if (!target || seen.has(target) || typeParams.has(target) || C_BUILTIN_TYPES.has(target)) return;
+    seen.add(target);
+    out.push({ kind, target, line: node.startPosition.row + 1 });
+  };
+  const walk = (n) => {
+    if (!n || NO_TYPE_NODES.has(n.type)) return;
+    if (TAG_SPECIFIERS.has(n.type)) {
+      const tag = typeNameOf(n.childForFieldName('name'));
+      if (tag) add(tag.name, n);
+      return; // a body's members are symbols of their own
+    }
+    if (n.type === 'type_identifier' || n.type === 'template_type' || n.type === 'qualified_identifier') {
+      const t = typeNameOf(n);
+      if (t) {
+        add(t.name, n);
+        for (const a of t.args) walk(a);
+        return;
+      }
+    }
+    for (const c of n.namedChildren) walk(c);
+  };
+  walk(typeNode);
+  return out;
+}
+
+/** Names of the template parameters declared around `node` (its enclosing template_declarations). */
+export function templateParamsAround(node) {
+  const names = new Set();
+  for (let n = node; n; n = n.parent) {
+    if (n.type !== 'template_declaration') continue;
+    for (const p of n.childForFieldName('parameters')?.namedChildren ?? []) {
+      const name = p.childForFieldName('name') ?? p.namedChildren.find((c) => c.type === 'type_identifier' || c.type === 'identifier');
+      if (name) names.add(name.text);
+    }
+  }
+  return names;
+}
+
+/**
+ * The field_declaration a field declarator belongs to in its owning struct /
+ * union / class body, or null when `declarator` is not a field. The members
+ * of an anonymous struct or union member (`union { int a; float b; };`)
+ * belong to the enclosing type, so the declaration returned is the anonymous
+ * member's own, in the owner's body; the members of an unnamed type of a
+ * named field (`struct { int a; } pos;`) belong to no type. A function
+ * declarator (a method prototype) is not a field.
+ *
+ * @param {import('web-tree-sitter').Node} declarator   a child of a field_declaration
+ * @returns {import('web-tree-sitter').Node|null}
+ */
+export function fieldOwnerDecl(declarator) {
+  const fd = declarator.parent;
+  if (fd?.type !== 'field_declaration' || fd.hasError) return null;
+  if (!fd.childrenForFieldName('declarator').some((d) => d.id === declarator.id)) return null;
+  if (declaresFunction(declarator) || !declaratorChain(declarator)) return null;
+  let at = fd;
+  for (;;) {
+    const body = at.parent;
+    if (body?.type !== 'field_declaration_list') return null;
+    const spec = body.parent;
+    if (!spec || spec.hasError || !TAG_SPECIFIERS.has(spec.type)) return null;
+    if (spec.childForFieldName('name')) return at;
+    const outer = spec.parent;
+    if (outer?.type !== 'field_declaration' || outer.childForFieldName('declarator')) return null;
+    at = outer;
+  }
+}
+
+const tidyType = (text) =>
+  text
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/\s+\[/g, '[')
+    .replace(/\(\s+/g, '(')
+    .replace(/\s+\)/g, ')');
+
+/**
+ * The declared type of a field declarator as written: the storage class and
+ * qualifiers around the type, the type, and the declarator without its name
+ * (`const char *name` → `const char *`, `int a[4]` → `int[4]`,
+ * `int (*cb)(int)` → `int (*)(int)`), whitespace collapsed. Null without a
+ * type.
+ *
+ * @param {import('web-tree-sitter').Node} declNode   the field_declaration
+ * @param {import('web-tree-sitter').Node} declarator   one of its declarators
+ */
+export function declaredTypeText(declNode, declarator) {
+  const type = declNode.childForFieldName('type');
+  if (!type) return null;
+  const parts = declNode.namedChildren
+    .filter((c) => c.startIndex < declarator.startIndex && (c.id === type.id || c.type === 'type_qualifier' || c.type === 'storage_class_specifier'))
+    .map((c) => c.text);
+  const name = declaratorChain(declarator)?.name;
+  const text = declarator.text;
+  const at = name ? text.indexOf(name.text) : -1;
+  parts.push(at === -1 ? text : `${text.slice(0, at)}${text.slice(at + name.text.length)}`);
+  return tidyType(parts.join(' '));
+}
+
+/**
+ * The return type of a function definition or prototype as written: the
+ * qualifiers around the type (not its storage class or `virtual`), the type,
+ * and the pointer and reference operators of the declarator around the
+ * function's own parameter list (`const Circle *Scene::largest() const` →
+ * `const Circle *`). Null without a type (constructors, destructors,
+ * conversion operators).
+ *
+ * @param {import('web-tree-sitter').Node} fnNode   a function_definition, field_declaration or declaration
+ * @param {import('web-tree-sitter').Node|null} declarator   its declarator
+ */
+export function returnTypeText(fnNode, declarator) {
+  const type = fnNode.childForFieldName('type');
+  if (!type) return null;
+  const parts = fnNode.namedChildren
+    .filter((c) => (!declarator || c.startIndex < declarator.startIndex) && (c.id === type.id || c.type === 'type_qualifier'))
+    .map((c) => c.text);
+  const chain = declaratorChain(declarator);
+  for (const w of chain?.path ?? []) {
+    if (w.type === 'function_declarator') break;
+    if (w.type === 'pointer_declarator') parts.push(['*', ...w.namedChildren.filter((c) => c.type === 'type_qualifier').map((c) => c.text)].join(' '));
+    else if (w.type === 'reference_declarator') parts.push(w.child(0)?.text ?? '&');
+  }
+  return tidyType(parts.join(' '));
 }

@@ -102,6 +102,6 @@ describe('extractFiles · C++ class split across header and source (AC 7)', () =
     expect(inv.symbols.methods).toBe(3);
     expect(inv.symbols.kinds.namespace).toBe(1);
     const cpp = inv.languageUnits.find((u) => u.language === 'cpp');
-    expect(cpp.kinds).toEqual({ namespace: 1, class: 1, method: 3 });
+    expect(cpp.kinds).toEqual({ namespace: 1, class: 1, method: 3, field: 1 }); // fd_ (CCPP-006)
   });
 });

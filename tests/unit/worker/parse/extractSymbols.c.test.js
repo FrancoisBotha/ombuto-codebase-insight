@@ -64,7 +64,12 @@ describe('C spec · symbols (AC 1) — golden sample.c', () => {
     expect(symbols.map(brief)).toEqual([
       { kind: 'macro', name: 'MAX', isExported: false, hasDoc: false, startLine: 5 },
       { kind: 'struct', name: 'point', isExported: false, hasDoc: true, startLine: 9 },
+      // struct and union fields (CCPP-006)
+      { kind: 'field', name: 'x', isExported: false, hasDoc: false, startLine: 10 },
+      { kind: 'field', name: 'y', isExported: false, hasDoc: false, startLine: 11 },
       { kind: 'union', name: 'value', isExported: false, hasDoc: false, startLine: 14 },
+      { kind: 'field', name: 'i', isExported: false, hasDoc: false, startLine: 15 },
+      { kind: 'field', name: 'd', isExported: false, hasDoc: false, startLine: 16 },
       { kind: 'enum', name: 'color', isExported: false, hasDoc: false, startLine: 19 },
       { kind: 'typedef', name: 'point_t', isExported: false, hasDoc: false, startLine: 21 },
       { kind: 'typedef', name: 'compare_fn', isExported: false, hasDoc: false, startLine: 22 },
@@ -109,7 +114,8 @@ describe('C spec · symbols (AC 1) — golden sample.c', () => {
       + 'struct fwd;\n'
       + 'int f(void) { struct local { int z; } l; int n = 0; return n + l.z; }\n',
     );
-    expect(symbols.map((s) => `${s.kind}:${s.name}`)).toEqual(['struct:node', 'typedef:node_t', 'struct:pair', 'variable:the_pair', 'typedef:anon_t', 'function:f']);
+    // fields of named structs only (CCPP-006): not those of the anonymous or the local struct
+    expect(symbols.map((s) => `${s.kind}:${s.name}`)).toEqual(['struct:node', 'field:next', 'typedef:node_t', 'struct:pair', 'field:a', 'variable:the_pair', 'typedef:anon_t', 'function:f']);
   });
 
   it('records each declarator of a multi-variable declaration, and skips extern declarations', () => {

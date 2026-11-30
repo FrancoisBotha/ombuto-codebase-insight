@@ -37,6 +37,13 @@
 // '< Base; mixin Priceable, Comparable; attr name, note' (null when it has
 // none), cut to SIGNATURE_MAX characters.
 //
+// C++ (CCPP-006). A library's exported types and functions sit in its
+// namespaces, so the API also lists the exported symbols whose parent is a
+// namespace (not a class: members are part of their class), labelled by
+// qualified name (`geo::Shape`). A class, struct or union's type column is its
+// base clause as written (raw_symbol.type_text, access and virtual kept):
+// ': public Shape, protected virtual Tracked' (null without bases).
+//
 // Diagram (an Epic 17 box model): box 'api:<module>' with one row per symbol
 // and box 'consumer:<module>' per consumer with one 'uses' row per symbol it
 // uses (opening the first consumer file that imports it), an 'imports' edge
@@ -52,6 +59,8 @@ import { API_SYMBOL_KINDS, SIGNATURE_MAX, clipText, shortSignature, signatureTai
 export const PARAM_SCAN_LINES = 30;
 
 const IN_KINDS = API_SYMBOL_KINDS.map((k) => `'${k}'`).join(', ');
+/** C++ kinds whose type column is the base clause (CCPP-006). */
+const CPP_CLASS_KINDS = new Set(['class', 'struct', 'union']);
 const INDEX_STEMS = new Set(['index', '__init__', 'mod', 'main', 'lib']);
 
 const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -115,8 +124,10 @@ function loadExports(ctx) {
          FROM raw_tree_entry t
          JOIN raw_blob b ON b.blob_sha = t.blob_sha
          JOIN raw_symbol s ON s.blob_sha = t.blob_sha
+         LEFT JOIN raw_symbol p ON p.id = s.parent_id
         WHERE t.commit_sha = ?
           AND ((s.is_exported = 1 AND s.parent_id IS NULL AND s.kind IN (${IN_KINDS}))
+            OR (b.language = 'cpp' AND s.is_exported = 1 AND p.kind = 'namespace' AND s.kind IN (${IN_KINDS}))
             OR (b.language = 'ruby' AND s.kind IN ('class', 'module') AND s.name NOT LIKE 'class <<%'))
         ORDER BY t.path, s.start_line, s.name, s.id`,
     )
@@ -126,6 +137,13 @@ function loadExports(ctx) {
   for (const r of rows) {
     if (r.is_generated || ctx.isGenerated(r.path) || !ctx.isIncluded(r.path)) continue;
     const m = moduleOf(r.path);
+    if (r.language === 'cpp') {
+      r.name = r.qualified_name ?? r.name;
+      if (CPP_CLASS_KINDS.has(r.kind)) {
+        r.cppBases = r.type_text ? `: ${r.type_text}` : '';
+        r.type_text = null;
+      }
+    }
     if (r.language === 'ruby' && (r.kind === 'class' || r.kind === 'module')) {
       const qualified = r.qualified_name ?? r.name;
       const k = `${m}\0${r.kind}\0${qualified}`;
@@ -255,6 +273,7 @@ function build(ctx, module, rows) {
   const symbols = rows.map((r) => {
     const s = symbolOf(r, isCallableKind(r.kind) ? content(r.blob_sha) : null);
     if (r.rubyIds) s.tail = rubyHeritage(ctx, r.rubyIds) ?? '';
+    if (r.cppBases !== undefined) s.tail = clipText(r.cppBases, SIGNATURE_MAX);
     return s;
   });
   const byFile = new Map();

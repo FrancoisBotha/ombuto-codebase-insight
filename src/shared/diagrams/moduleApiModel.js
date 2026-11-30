@@ -45,7 +45,7 @@ const RETURN_MAX = 32;
 const ELLIPSIS = '…';
 
 /** Symbol kinds a module API lists (top-level and exported). */
-export const API_SYMBOL_KINDS = Object.freeze(['function', 'class', 'interface', 'struct', 'enum', 'type', 'variable', 'module']);
+export const API_SYMBOL_KINDS = Object.freeze(['function', 'class', 'interface', 'struct', 'union', 'enum', 'type', 'variable', 'module']);
 
 /** Kinds written as name(params): return. */
 const CALLABLE = new Set(['function', 'method']);

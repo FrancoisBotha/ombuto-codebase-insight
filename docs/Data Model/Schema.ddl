@@ -160,7 +160,7 @@ CREATE TABLE raw_symbol (
     start_line      INTEGER NOT NULL,
     end_line        INTEGER NOT NULL,
     visibility      TEXT,                   -- public | protected | private | package (Java package-private, C# internal, Rust pub(crate)) for class members; NULL = not a member, or a language without it
-    type_text       TEXT                    -- field / property type or function / method return type as written; NULL = not annotated
+    type_text       TEXT                    -- field / property type or function / method return type as written; a C++ class / struct / union's base clause as written, access and virtual kept ('public Named, protected virtual Tracked', CCPP-006); NULL = not annotated
 );
 CREATE INDEX ix_raw_symbol_blob ON raw_symbol(blob_sha);
 CREATE INDEX ix_raw_symbol_name ON raw_symbol(name);
@@ -169,16 +169,22 @@ CREATE INDEX ix_raw_symbol_name ON raw_symbol(name);
 -- a class's or interface's extends / implements (embeds for Go struct
 -- embedding; mixin for Ruby include / extend / prepend, RUBY-005, whose
 -- superclass is extends), and every named type inside a field's or property's type
--- (field_type) or a function's or method's return type (return_type). The
--- target is the name as written ('Base', 'models.Auditable', 'JSX.Element'),
--- without type arguments; builtins and type parameters are left out. Rules
--- per language in src/worker/parse/languages/. Resolution to repo symbols is
--- a transform's job.
+-- (field_type) or a function's or method's return type (return_type). C and
+-- C++ (CCPP-006): a C++ class's bases are extends, its `friend class X;`
+-- declarations friend, and the return types of its member prototypes
+-- return_type of the class; C struct / union and C++ class fields are
+-- field_type; a typedef's aliased type is a field_type of the typedef (no
+-- type relationship itself: Transform follows it for fields typed by the
+-- typedef name). The target is the name as written ('Base',
+-- 'models.Auditable', 'JSX.Element', 'ns::Counter'), without type arguments;
+-- builtins and type parameters are left out. Rules per language in
+-- src/worker/parse/languages/. Resolution to repo symbols is a transform's
+-- job.
 CREATE TABLE raw_type_ref (
     id              INTEGER PRIMARY KEY,
     blob_sha        TEXT NOT NULL REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,
     symbol_id       INTEGER NOT NULL REFERENCES raw_symbol(id) ON DELETE CASCADE,  -- owning symbol
-    kind            TEXT NOT NULL,          -- extends | implements | embeds | mixin | field_type | return_type
+    kind            TEXT NOT NULL,          -- extends | implements | embeds | mixin | field_type | return_type | friend (C++)
     target_name     TEXT NOT NULL,          -- as written
     line            INTEGER NOT NULL
 );
@@ -1106,8 +1112,8 @@ CREATE TABLE metric_sql_relation (
 -- resolution and kind-mapping rules are documented). from_symbol_id is the
 -- type that owns the reference (a field's or method's class); to_symbol_id
 -- the type it names. Kind: extends | implements | association (embeds map to
--- extends or implements, Ruby mixins to implements, field and return types to
--- association). Repeated
+-- extends or implements, Ruby mixins to implements, field and return types
+-- and C++ friends to association). Repeated
 -- references of one kind between two types are one row. References that
 -- resolve to no repo symbol are external: never stored as edges, only counted
 -- in metric_type_ref_count. A row goes with its symbols when Extract files

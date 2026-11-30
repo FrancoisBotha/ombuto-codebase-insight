@@ -103,7 +103,11 @@ import { loadAntipatternCatalogue } from '../shared/antipatterns/catalogue.js';
 //      visibility) (CCPP-003).
 // 42 = C and C++ call sites in raw_call: free, qualified (`ns::f()`), `.` / `->`
 //      and constructor calls (`new Foo()`, `Foo x()`, `Foo{}`) (CCPP-005).
-export const EXTRACT_VERSION = 42;
+// 43 = C struct / union and C++ class fields as field symbols, C++ bases (the
+//      base clause as the class's type_text), method return types, member
+//      prototype return types and friend classes, and C / C++ typedef aliases
+//      in raw_type_ref (kind friend added) (CCPP-006).
+export const EXTRACT_VERSION = 43;
 
 /** Version of the bundled security rule catalogue (every rule file's content). */
 export const SECURITY_CATALOGUE_VERSION = loadCatalogues().version;

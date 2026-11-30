@@ -26,13 +26,21 @@
 // once (`attr_reader :name` in both files is one row); its edges are merged
 // too (one edge per kind and pair of boxes, weights added), so neither types,
 // members nor edges are counted twice, also on the cards.
+// C and C++ (CCPP-006). Unions are types. A C++ method defined out of line
+// (`void Scene::add() {}` in scene.cpp, its parent a namespace) is a row of
+// the type whose qualified name is the method's without its last `::`
+// segment (geo::Scene, typically in a header): the one type of that name in
+// the method's file, else the one in the commit (none when that is
+// ambiguous), so a header class shows the methods its source file defines.
 // Generated or vendored files are left out. Cards: one per module (Epic 06
 // moduleOf) that has types.
 import { moduleOf } from '../../../worker/transform/modules.js';
 import { inFolder } from '../diagramContext.js';
 import { note, plural, sourceAt, compareStrings } from '../../../shared/diagrams/diagramModel.js';
 
-const TYPE_KINDS = ['class', 'interface', 'struct', 'enum', 'type'];
+const TYPE_KINDS = ['class', 'interface', 'struct', 'union', 'enum', 'type'];
+/** Languages whose out-of-line methods are rows of their class (CCPP-006). */
+const OUT_OF_LINE_LANGUAGES = new Set(['c', 'cpp']);
 const MEMBER_KINDS = ['field', 'property', 'method'];
 const IN_TYPES = TYPE_KINDS.map((k) => `'${k}'`).join(', ');
 const IN_MEMBERS = MEMBER_KINDS.map((k) => `'${k}'`).join(', ');
@@ -96,9 +104,53 @@ function loadTypes(ctx) {
       line: r.start_line,
       merge: mergeKeyOf(r, qualified),
       singleton: r.language === 'ruby' && SINGLETON_Q.test(qualified),
+      qualified,
+      language: r.language,
     });
   }
   return types;
+}
+
+/**
+ * C++ methods defined out of line, by the symbol id of their type (see the
+ * header): Map<symbol id, method rows>. `types` is every included type.
+ */
+function outOfLineMethods(ctx, types) {
+  /** qualified name → C / C++ types of that name */
+  const byQualified = new Map();
+  for (const t of types.values()) {
+    if (!OUT_OF_LINE_LANGUAGES.has(t.language)) continue;
+    const list = byQualified.get(t.qualified) ?? [];
+    list.push(t);
+    byQualified.set(t.qualified, list);
+  }
+  const out = new Map();
+  if (byQualified.size === 0) return out;
+  const rows = ctx.db
+    .prepare(
+      `SELECT m.id, m.kind, m.name, m.qualified_name, m.visibility, m.type_text, m.start_line, t.path, b.is_generated
+         FROM raw_tree_entry t
+         JOIN raw_blob b ON b.blob_sha = t.blob_sha
+         JOIN raw_symbol m ON m.blob_sha = t.blob_sha
+         LEFT JOIN raw_symbol p ON p.id = m.parent_id
+        WHERE t.commit_sha = ? AND b.language = 'cpp' AND m.kind = 'method' AND (m.parent_id IS NULL OR p.kind = 'namespace')
+        ORDER BY t.path, m.start_line, m.id`,
+    )
+    .all(ctx.commitSha);
+  for (const m of rows) {
+    if (m.is_generated || ctx.isGenerated(m.path) || !ctx.isIncluded(m.path)) continue;
+    const qn = String(m.qualified_name ?? '');
+    const cut = qn.lastIndexOf('::');
+    if (cut <= 0) continue;
+    const cands = byQualified.get(qn.slice(0, cut)) ?? [];
+    const local = cands.filter((t) => t.path === m.path);
+    const owner = local.length === 1 ? local[0] : local.length === 0 && cands.length === 1 ? cands[0] : null;
+    if (!owner) continue;
+    const list = out.get(owner.symbolId) ?? [];
+    list.push(m);
+    out.set(owner.symbolId, list);
+  }
+  return out;
 }
 
 function loadEdges(ctx) {
@@ -179,6 +231,22 @@ function collect(ctx, scope) {
         };
         if (merged) onceOf.set(row, `${m.kind}\u0000${m.qualified_name ?? m.name}`);
         boxes.get(boxId).rows.push(row);
+      }
+    }
+    for (const [symbolId, methods] of outOfLineMethods(ctx, types)) {
+      for (const { type: t, boxId, repPath } of shownBySymbol.get(symbolId) ?? []) {
+        if (t.path !== repPath) continue;
+        for (const m of methods) {
+          boxes.get(boxId).rows.push({
+            id: `${boxId}.${m.kind}:${m.name}@${m.path === repPath ? m.start_line : `${m.path}:${m.start_line}`}`,
+            label: m.name,
+            kind: m.kind,
+            type: m.type_text ?? null,
+            visibility: m.visibility ?? null,
+            flags: [],
+            source: sourceAt(m.path, m.start_line),
+          });
+        }
       }
     }
     for (const box of boxes.values()) {

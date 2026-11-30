@@ -32,8 +32,12 @@
 // A template declaration's symbol is the templated entity (`template <class T>
 // struct Box { … }` is the struct Box), spanning the `template` line, so its
 // doc comment sits above that line. A function without a body (prototypes,
-// `= default;`, `= delete;`, pure virtual) is not a symbol, nor is a class
-// field (class members other than methods come with CCPP-006).
+// `= default;`, `= delete;`, pure virtual) is not a symbol.
+//   field      (CCPP-006) each declarator of a field_declaration in a class,
+//              struct or union body that does not declare a function
+//              (`int a, *b;` is two; static members too), with the C rules for
+//              anonymous members (c.js). Qualified under its class
+//              (`geo::Scene::shapes_`), with its access as visibility.
 // Names as written: constructors `Client`, destructors `~Client`, operators
 // `operator==`, `operator()`, `operator bool` (conversion operators).
 //
@@ -76,6 +80,29 @@
 // (`Args... args`) parameters; a lambda's own parameter list; template
 // parameters are not counted.
 //
+// CLASS MEMBERS AND TYPE REFERENCES (CCPP-006, epic 53 FR-260; raw_type_ref,
+// resolved by src/worker/transform/typeEdges.js):
+//   bases      each base of a class / struct / union is an `extends` reference
+//              of the class, named as written without template arguments
+//              (`public ns::Counter<int>` → ns::Counter). The base clause as
+//              written, access and `virtual` kept, is the class's type_text
+//              (`public Named, protected virtual Tracked`); null without bases.
+//   fields     type_text the declared type as written (`static constexpr
+//              double`, `const Circle *`, `std::vector<std::unique_ptr<Shape>>`);
+//              every named type in it, template arguments included, is a
+//              field_type reference (std::vector, std::unique_ptr, Shape).
+//   methods    an inline or out-of-line method's type_text is its return type
+//              as written (`const Circle *`; null for constructors,
+//              destructors and conversion operators), and the named types in it
+//              are return_type references. A member prototype (`Circle
+//              *largest() const;`, pure virtuals too) is no symbol: the named
+//              types of its return type are return_type references of its class.
+//   friends    `friend class Inspector;` (also struct / union, or a bare name)
+//              is a `friend` reference of the class (an association); a friend
+//              function is not a type reference.
+// Template parameters in scope and builtins (cFamily.js C_BUILTIN_TYPES) are
+// never references; `std::` names are, and stay external.
+//
 // DECISION POINTS (cyclomatic complexity = decision_points + 1): the C list,
 // plus for_range_loop (range-for) and catch_clause.
 //
@@ -107,8 +134,13 @@ import {
   hasDoxygenAbove,
   pairedHeaderPaths,
   cppCallSite,
+  typeNameOf,
+  typeRefsIn,
+  templateParamsAround,
+  returnTypeText,
 } from './cFamily.js';
-import { cSpec, DECISION_POINTS as C_DECISION_POINTS } from './c.js';
+import { cSpec, fieldDecl as cFieldDecl, DECISION_POINTS as C_DECISION_POINTS } from './c.js';
+import { uniqueRefs } from './typeRefs.js';
 
 const SEPARATOR = '::';
 const CLASS_KINDS = new Map([
@@ -335,6 +367,60 @@ function enclosingScope(classSym) {
   return qn.endsWith(own) ? qn.slice(0, -own.length) : '';
 }
 
+/** Return type text and return_type references of a method definition (CCPP-006). */
+function methodReturn(fnDef) {
+  return {
+    typeText: returnTypeText(fnDef, fnDef.childForFieldName('declarator')),
+    typeRefs: typeRefsIn(fnDef.childForFieldName('type'), 'return_type', templateParamsAround(fnDef)),
+  };
+}
+
+/** Name nodes a base clause or friend declaration names its types with. */
+const CLASS_NAME_NODES = new Set(['type_identifier', 'qualified_identifier', 'template_type']);
+
+/**
+ * A class's own type references (see CLASS MEMBERS AND TYPE REFERENCES in the
+ * header): its bases, the return types of its member prototypes and its
+ * friend classes; and its base clause as written (null without one).
+ */
+function classRefs(spec) {
+  const typeParams = templateParamsAround(spec);
+  const refs = [];
+  const clause = spec.namedChildren.find((c) => c.type === 'base_class_clause');
+  for (const c of clause?.namedChildren ?? []) {
+    if (!CLASS_NAME_NODES.has(c.type)) continue;
+    const base = typeNameOf(c);
+    if (base && !typeParams.has(base.name)) refs.push({ kind: 'extends', target: base.name, line: c.startPosition.row + 1 });
+  }
+  const scan = (node, params) => {
+    for (const c of node.namedChildren) {
+      if (c.type === 'field_declaration' || c.type === 'declaration') {
+        if (c.childrenForFieldName('declarator').some((d) => declaresFunction(d))) refs.push(...typeRefsIn(c.childForFieldName('type'), 'return_type', params));
+      } else if (c.type === 'template_declaration') {
+        scan(c, templateParamsAround(c));
+      } else if (c.type === 'friend_declaration') {
+        for (const n of c.namedChildren) {
+          const friend = CLASS_NAME_NODES.has(n.type) ? typeNameOf(n) : null;
+          if (friend) refs.push({ kind: 'friend', target: friend.name, line: n.startPosition.row + 1 });
+        }
+      } else if (c.type.startsWith('preproc_if') || c.type === 'preproc_else' || c.type === 'preproc_elif' || c.type === 'preproc_elifdef') {
+        scan(c, params);
+      }
+    }
+  };
+  const body = spec.childForFieldName('body');
+  if (body) scan(body, typeParams);
+  const typeText = clause ? collapse(clause.text.replace(/^:/, '')).replace(/\s+,/g, ',') : null;
+  return { typeRefs: uniqueRefs(refs), typeText: typeText || null };
+}
+
+/** A class field (CCPP-006): the C field rules, qualified under its class, with its access. */
+function memberField(node, parentSym) {
+  const decl = cFieldDecl(node, templateParamsAround(node));
+  if (!decl) return null;
+  return { ...decl, qualifiedName: qualify(parentSym.qualifiedName ?? '', decl.name), visibility: memberAccess(decl.owner) };
+}
+
 /** A function_definition (inline method, free function, out-of-line member, friend); `at` is its outermost node. */
 function functionDecl(fnDef, parentSym, at) {
   if (fnDef.hasError || !fnDef.childForFieldName('body')) return null;
@@ -348,11 +434,12 @@ function functionDecl(fnDef, parentSym, at) {
     return { ...base, kind: 'function', qualifiedName: qualify(scope, split.name), at: at.parent };
   }
   if (split.scopes.length === 0) {
-    if (parentSym && MEMBER_OWNERS.has(parentSym.kind)) return { ...base, kind: 'method', qualifiedName: qualify(prefix, split.name), visibility: memberAccess(at) };
+    if (parentSym && MEMBER_OWNERS.has(parentSym.kind)) return { ...base, ...methodReturn(fnDef), kind: 'method', qualifiedName: qualify(prefix, split.name), visibility: memberAccess(at) };
     return { ...base, kind: 'function', qualifiedName: qualify(prefix, split.name) };
   }
   const { kind, visibility } = outOfLine(fnDef, prefix, split.scopes, split.name);
-  return { ...base, kind, qualifiedName: qualify(prefix, [...split.scopes, split.name].join(SEPARATOR)), visibility, outOfLine: true };
+  const ret = kind === 'method' ? methodReturn(fnDef) : {};
+  return { ...base, ...ret, kind, qualifiedName: qualify(prefix, [...split.scopes, split.name].join(SEPARATOR)), visibility, outOfLine: true };
 }
 
 /** A class / struct / union / enum definition with a body and a name. */
@@ -368,7 +455,9 @@ function classDecl(node, parentSym, at) {
   }
   const qualifiedName = qualify(parentSym?.qualifiedName ?? '', [...split.scopes, split.name].join(SEPARATOR));
   const member = parentSym && MEMBER_OWNERS.has(parentSym.kind);
-  return { kind: CLASS_KINDS.get(node.type), name: split.name, qualifiedName, fnNode: null, at: decl, visibility: member ? memberAccess(decl) : undefined };
+  const kind = CLASS_KINDS.get(node.type);
+  const refs = kind === 'enum' ? {} : classRefs(node);
+  return { kind, name: split.name, qualifiedName, fnNode: null, at: decl, visibility: member ? memberAccess(decl) : undefined, ...refs };
 }
 
 /** `using Name = Type;` as a typedef. */
@@ -416,7 +505,7 @@ function cDecl(node, parentSym) {
   if (!decl || (decl.kind !== 'typedef' && decl.kind !== 'variable' && decl.kind !== 'macro')) return null;
   const member = parentSym && MEMBER_OWNERS.has(parentSym.kind);
   if (decl.kind === 'variable') {
-    if (member) return null; // class fields come with CCPP-006
+    if (member) return null; // class fields are memberField's (field_declaration declarators)
     const nameNode = declaratorChain(node)?.name;
     if (nameNode?.type !== 'identifier') return null; // `int Client::count = 0;` defines a member
   }
@@ -463,6 +552,7 @@ export const cppSpec = Object.freeze({
       case 'alias_declaration':
         return aliasDecl(node, parentSym, node);
       default:
+        if (node.parent?.type === 'field_declaration') return parentSym && MEMBER_OWNERS.has(parentSym.kind) ? memberField(node, parentSym) : null;
         return lambdaDecl(node, parentSym, false) ?? cDecl(node, parentSym);
     }
   },

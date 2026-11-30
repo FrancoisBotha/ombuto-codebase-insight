@@ -4,9 +4,27 @@
 // per-module counts of resolved and external references. The Transform stage
 // writes them to metric_type_edge and metric_type_ref_count.
 //
-// Types are symbols of kind class, interface, struct, enum and type, plus Ruby
-// modules (RUBY-005: a Ruby module is a mixin target and holds methods; the
-// `module` symbols of C# namespaces, TS namespaces and Rust mods are not types).
+// Types are symbols of kind class, interface, struct, union (C / C++,
+// CCPP-006), enum and type, plus Ruby modules (RUBY-005: a Ruby module is a
+// mixin target and holds methods; the `module` symbols of C# namespaces, TS
+// namespaces and Rust mods are not types).
+//
+// C and C++ (CCPP-006, epic 53 FR-260) are one language family (a .h is read
+// as one or the other per repository, and C++ uses C structs). Beyond the
+// rules below:
+//   - an #include brings every type of the header in, and so do the headers
+//     it includes in turn (the preprocessor pastes them in): step 2 follows
+//     the include resolutions transitively;
+//   - a typedef is not a type, but a reference that resolves to nothing is
+//     looked up as a typedef name (same file, then included files, then a
+//     unique one in the repo) and resolved again as the type that typedef
+//     aliases (its own field_type reference, `typedef struct point point_t;`
+//     → point), up to ALIAS_DEPTH typedefs deep;
+//   - an out-of-line method (`void Scene::add() {}`, its parent a namespace)
+//     belongs to the type whose qualified name is the method's without its
+//     last `::` segment (`geo::Scene`): the same file first, else a unique
+//     one in the repo, so a source file's definitions attach to the class in
+//     its header.
 //
 // Owner. An edge runs from the type that owns the reference:
 //   - a type symbol (class, interface, struct, enum, type) owns its own
@@ -62,6 +80,8 @@
 //                  in interface: the interface extends it).
 //   field_type   → association     (the owning type holds the target)
 //   return_type  → association     (a member of the owning type returns it)
+//   friend       → association     (C++ `friend class X;`, CCPP-006: the
+//                  owning type grants X access to its members)
 // Repeated references of one kind between the same two types are one edge
 // with ref_count and the first (lowest) line. Self-references are kept.
 //
@@ -75,7 +95,7 @@
 // (path, line, qualified name, id); modules by path.
 import { moduleOf } from './modules.js';
 
-const TYPE_KINDS = new Set(['class', 'interface', 'struct', 'enum', 'type']);
+const TYPE_KINDS = new Set(['class', 'interface', 'struct', 'union', 'enum', 'type']);
 /** Whether a symbol is a type: one of TYPE_KINDS, or a Ruby module. */
 const isType = (s) => TYPE_KINDS.has(s.kind) || (s.kind === 'module' && s.language === 'ruby');
 const MEMBER_KINDS = new Set(['field', 'property', 'method']);
@@ -88,20 +108,26 @@ export const TYPE_EDGE_KIND_OF = Object.freeze({
   embeds: 'extends',
   field_type: 'association',
   return_type: 'association',
+  friend: 'association',
 });
 
 /** metric_type_edge.kind values in output order. */
 export const TYPE_EDGE_KINDS = Object.freeze(['extends', 'implements', 'association']);
 
 /** Languages where an import of a whole module brings its type names into scope unqualified. */
-const WHOLE_IMPORT_BRINGS_NAMES = new Set(['java', 'c_sharp', 'rust']);
+const WHOLE_IMPORT_BRINGS_NAMES = new Set(['java', 'c_sharp', 'rust', 'c', 'cpp']);
 
 const RUST_PATH_KEYWORDS = new Set(['crate', 'self', 'super']);
+
+/** C and C++ (CCPP-006): one family, transitive includes, typedef names, out-of-line methods. */
+const C_FAMILY = 'c';
+/** How many typedefs deep a C / C++ typedef name is followed (`typedef point_t pt;`). */
+const ALIAS_DEPTH = 3;
 
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 /** JS / TS and the Vue / Svelte components whose <script> blocks are JS / TS (DEADC-009). */
 const JS_FAMILY_LANGUAGES = new Set(['javascript', 'typescript', 'tsx', 'vue', 'svelte']);
-const familyOf = (language) => (JS_FAMILY_LANGUAGES.has(language) ? 'js' : language ?? '');
+const familyOf = (language) => (JS_FAMILY_LANGUAGES.has(language) ? 'js' : language === 'cpp' ? C_FAMILY : language ?? '');
 const dirOf = (p) => {
   const i = p.lastIndexOf('/');
   return i === -1 ? '' : p.slice(0, i);
@@ -139,21 +165,46 @@ function embedsKind(owner, target) {
  * @param {object} args
  * @param {TypeSymbol[]} args.symbols      every symbol of the commit's files
  * @param {Array<{fromPath: string, toPath: string, importedNames: string[]|null}>} args.resolutions
+ * @param {Map<number, string>} [args.aliases]   C / C++ typedef symbol id → the type name it aliases
  * @returns {{byId: Map<number, TypeSymbol>, ownerOf: (sym: TypeSymbol) => TypeSymbol|null,
  *            resolve: (ref: {targetName: string, path: string, language: string|null}, owner: {path: string}) => TypeSymbol|null}}
  */
-export function createTypeResolver({ symbols = [], resolutions = [] }) {
+export function createTypeResolver({ symbols = [], resolutions = [], aliases = new Map() }) {
   const byId = new Map();
   const typesByPath = new Map();
   const typesByName = new Map(); // family \0 name → types
+  const typesByQualified = new Map(); // C / C++ qualified name → types
+  const typedefsByName = new Map(); // C / C++ typedef name → typedef symbols with an alias
   for (const s of symbols) {
     byId.set(s.id, s);
+    const cFamily = familyOf(s.language) === C_FAMILY;
+    if (cFamily && s.kind === 'typedef' && aliases.has(s.id)) push(typedefsByName, s.name, s);
     if (!isType(s)) continue;
     push(typesByPath, s.path, s);
     push(typesByName, `${familyOf(s.language)}\0${s.name}`, s);
+    if (cFamily) push(typesByQualified, s.qualifiedName ?? s.name, s);
   }
   const importsByFrom = new Map();
   for (const r of resolutions) push(importsByFrom, r.fromPath, r);
+  /** C / C++: every file a file includes, directly or through the headers it includes, as whole-module imports. */
+  const includeCache = new Map();
+  const includedFrom = (path) => {
+    if (includeCache.has(path)) return includeCache.get(path);
+    const seen = new Set([path]);
+    const queue = [path];
+    const out = [];
+    while (queue.length > 0) {
+      for (const imp of importsByFrom.get(queue.shift()) ?? []) {
+        if (seen.has(imp.toPath)) continue;
+        seen.add(imp.toPath);
+        queue.push(imp.toPath);
+        out.push({ fromPath: path, toPath: imp.toPath, importedNames: null });
+      }
+    }
+    includeCache.set(path, out);
+    return out;
+  };
+  const importsOf = (path, family) => (family === C_FAMILY ? includedFrom(path) : importsByFrom.get(path) ?? []);
 
   const isTopLevel = (s) => {
     const p = s.parentId === null || s.parentId === undefined ? null : byId.get(s.parentId);
@@ -176,6 +227,17 @@ export function createTypeResolver({ symbols = [], resolutions = [] }) {
     return qn === dotted || qn.endsWith(`.${dotted}`);
   };
 
+  /** C / C++ out-of-line method `a::B::m`: the type qualified a::B, in its file, else unique in the repo. */
+  const outOfLineOwner = (sym) => {
+    const qn = String(sym.qualifiedName ?? '');
+    const cut = qn.lastIndexOf('::');
+    if (cut <= 0) return null;
+    const cands = typesByQualified.get(qn.slice(0, cut)) ?? [];
+    const local = pick(cands.filter((t) => t.path === sym.path));
+    const found = local !== null ? local : pick(cands);
+    return found === AMBIGUOUS ? null : found;
+  };
+
   /** Owning type of a symbol that carries a reference, or null. */
   const ownerCache = new Map();
   const ownerOf = (sym) => {
@@ -185,6 +247,7 @@ export function createTypeResolver({ symbols = [], resolutions = [] }) {
     else if (MEMBER_KINDS.has(sym.kind)) {
       const parent = sym.parentId === null || sym.parentId === undefined ? null : byId.get(sym.parentId);
       if (parent && isType(parent)) owner = parent;
+      else if (sym.kind === 'method' && familyOf(sym.language) === C_FAMILY) owner = outOfLineOwner(sym);
       else if (sym.kind === 'method') {
         const segs = String(sym.qualifiedName ?? '').split('.');
         const receiver = segs.length >= 2 ? segs[segs.length - 2] : null;
@@ -204,7 +267,31 @@ export function createTypeResolver({ symbols = [], resolutions = [] }) {
     return owner;
   };
 
-  const resolve = (ref, owner) => {
+  /** C / C++: the typedef a name means at `path` (same file, included files, else unique in the repo), or null. */
+  const typedefAt = (name, path) => {
+    const all = typedefsByName.get(name) ?? [];
+    if (all.length === 0) return null;
+    const local = pick(all.filter((t) => t.path === path));
+    if (local !== null) return local === AMBIGUOUS ? null : local;
+    const included = new Set(includedFrom(path).map((i) => i.toPath));
+    const near = pick(all.filter((t) => included.has(t.path)));
+    if (near !== null) return near === AMBIGUOUS ? null : near;
+    const any = pick(all);
+    return any === AMBIGUOUS ? null : any;
+  };
+
+  const resolve = (ref, owner, depth = 0) => {
+    const found = lookup(ref, owner);
+    if (found !== null) return found === AMBIGUOUS ? null : found;
+    // C / C++: a typedef name stands for the type it aliases.
+    if (familyOf(ref.language) !== C_FAMILY || depth >= ALIAS_DEPTH) return null;
+    const td = typedefAt(String(ref.targetName ?? ''), ref.path);
+    if (!td) return null;
+    return resolve({ targetName: aliases.get(td.id), path: td.path, language: td.language }, { path: td.path }, depth + 1);
+  };
+
+  /** One symbol, AMBIGUOUS, or null when no step has a candidate. */
+  const lookup = (ref, owner) => {
     const segs = segmentsOf(ref.targetName);
     if (segs.length === 0) return null;
     const simple = segs[segs.length - 1];
@@ -212,15 +299,14 @@ export function createTypeResolver({ symbols = [], resolutions = [] }) {
     const dotted = segs.join('.');
     const family = familyOf(ref.language);
     const nameMatch = (t) => sameFamily(t, family) && (qualified ? qualifiedMatch(t, dotted) : t.name === simple);
-    const decided = (found) => (found === AMBIGUOUS ? null : found);
 
     // 1. Same file.
     let found = pick((typesByPath.get(ref.path) ?? []).filter(nameMatch));
-    if (found !== null) return decided(found);
+    if (found !== null) return found;
 
-    // 2. Resolved imports that bring the name in.
+    // 2. Resolved imports that bring the name in (C / C++: transitive includes).
     const cands = [];
-    for (const imp of importsByFrom.get(ref.path) ?? []) {
+    for (const imp of importsOf(ref.path, family)) {
       const names = Array.isArray(imp.importedNames) ? imp.importedNames : null;
       const brings = qualified
         ? names === null || names.includes(segs[0])
@@ -233,19 +319,28 @@ export function createTypeResolver({ symbols = [], resolutions = [] }) {
       }
     }
     found = pick(cands);
-    if (found !== null) return decided(found);
+    if (found !== null) return found;
 
     // 3. The module: same folder, then the Epic 06 module.
     const others = (typesByName.get(`${family}\0${simple}`) ?? []).filter((t) => t.path !== ref.path && nameMatch(t));
     const dir = dirOf(owner.path);
     found = pick(others.filter((t) => dirOf(t.path) === dir));
-    if (found !== null) return decided(found);
+    if (found !== null) return found;
     const mod = moduleOf(owner.path);
-    found = pick(others.filter((t) => moduleOf(t.path) === mod));
-    return found === null ? null : decided(found);
+    return pick(others.filter((t) => moduleOf(t.path) === mod));
   };
 
   return { byId, ownerOf, resolve };
+}
+
+/** C / C++ typedef symbol id → the type name it aliases: its first field_type reference (CCPP-006). */
+function typedefAliases(symbols, typeRefs) {
+  const typedefs = new Set(symbols.filter((s) => s.kind === 'typedef' && familyOf(s.language) === C_FAMILY).map((s) => s.id));
+  const aliases = new Map();
+  for (const r of typeRefs) {
+    if (r.kind === 'field_type' && typedefs.has(r.symbolId) && !aliases.has(r.symbolId)) aliases.set(r.symbolId, r.targetName);
+  }
+  return aliases;
 }
 
 /**
@@ -262,7 +357,7 @@ export function createTypeResolver({ symbols = [], resolutions = [] }) {
  *            stats: {refs: number, resolved: number, external: number}}}
  */
 export function resolveTypeEdges({ symbols = [], typeRefs = [], resolutions = [] }) {
-  const { byId, ownerOf, resolve } = createTypeResolver({ symbols, resolutions });
+  const { byId, ownerOf, resolve } = createTypeResolver({ symbols, resolutions, aliases: typedefAliases(symbols, typeRefs) });
 
   const edgeMap = new Map();
   const moduleMap = new Map();

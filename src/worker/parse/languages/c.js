@@ -23,12 +23,32 @@
 //              pointer `int (*on_event)(int);` is one. An `extern` declaration
 //              without an initialiser is a reference to a definition elsewhere,
 //              not recorded.
+//   field      each declarator of a field_declaration in a named struct or
+//              union body (CCPP-006): `int x, y;` is two, a bit-field and a
+//              function pointer `int (*cb)(int);` one each. Its parent is the
+//              struct or union. The members of an anonymous struct or union
+//              member (`union { int i; float f; };`) are fields of the enclosing
+//              type; those of an unnamed type of a named field
+//              (`struct { int a; } pos;`) are not recorded (pos is). A nested
+//              named struct is a struct of its own, child of the outer one.
 //   macro      a function-like macro, `#define MAX(a, b) …`. Macros have no
 //              metrics: they are not functions and are not counted in
 //              complexity. Object-like macros (`#define LIMIT 10`) are not
 //              recorded.
 // Code inside `#if` / `#ifdef` / `#else` branches is read like any other
 // (every branch is parsed, epic 53 D2).
+//
+// Fields (CCPP-006, epic 53 FR-260): type_text is the declared type as
+// written (`const char *`, `struct point`, `int[4]`, `int (*)(int)`;
+// cFamily.js declaredTypeText); visibility is null (C has no access); fields
+// are not exported. Every named type in a field's type is a field_type
+// reference (raw_type_ref): a struct / union / enum tag (`struct point` →
+// point) or a typedef name (`point_t`); primitives and the standard typedefs
+// (size_t, uint32_t, FILE, ...; cFamily.js C_BUILTIN_TYPES) are not. A
+// typedef records the named type it aliases as a field_type reference too
+// (`typedef struct point point_t;` → point), so Transform (typeEdges.js) can
+// follow a typedef'd field to its struct; a typedef is not a type, so that
+// reference makes no edge of its own.
 //
 // is_exported follows linkage: a file-scope function or variable without
 // `static` has external linkage and is exported; `static` is not. Types,
@@ -88,6 +108,9 @@ import {
   documentedPrototypes,
   pairedHeaderPaths,
   cCallSite,
+  fieldOwnerDecl,
+  declaredTypeText,
+  typeRefsIn,
 } from './cFamily.js';
 import { operatorOf } from './treeUtils.js';
 
@@ -100,6 +123,8 @@ const TYPE_KINDS = new Map([
 ]);
 const FUNCTION_KINDS = new Set(['function', 'method']);
 const LINKAGE_KINDS = new Set(['function', 'variable']);
+/** Symbol kinds whose bodies hold fields. */
+const FIELD_OWNERS = new Set(['struct', 'union']);
 
 /** Header extensions a C source is paired with. */
 export const C_HEADER_EXTENSIONS = Object.freeze(['.h']);
@@ -138,6 +163,33 @@ function typeDecl(node) {
   return { kind: TYPE_KINDS.get(node.type), name, qualifiedName: name, fnNode: null, at };
 }
 
+/**
+ * A struct, union or (C++) class field for one declarator of a
+ * field_declaration (CCPP-006), or null. `at` is the field_declaration (its
+ * doc comment), `owner` the declaration in the owning type's body (the
+ * anonymous member's for a member of an anonymous struct or union).
+ *
+ * @param {import('web-tree-sitter').Node} node
+ * @param {Set<string>} [typeParams]   C++ template parameters in scope
+ */
+export function fieldDecl(node, typeParams) {
+  const owner = fieldOwnerDecl(node);
+  if (!owner) return null;
+  const name = declaratorChain(node)?.name.text;
+  if (!name) return null;
+  const fd = node.parent;
+  return {
+    kind: 'field',
+    name,
+    qualifiedName: name,
+    fnNode: null,
+    at: fd,
+    owner,
+    typeText: declaredTypeText(fd, node),
+    typeRefs: typeRefsIn(fd.childForFieldName('type'), 'field_type', typeParams),
+  };
+}
+
 /** A typedef or file-scope variable for one declarator of a type_definition or declaration. */
 function declaratorDecl(node) {
   const p = node.parent;
@@ -145,7 +197,7 @@ function declaratorDecl(node) {
   if (p.type === 'type_definition') {
     if (!inField(node, p, 'declarator')) return null;
     const name = declaratorChain(node)?.name.text;
-    return name ? { kind: 'typedef', name, qualifiedName: name, fnNode: null, at: p } : null;
+    return name ? { kind: 'typedef', name, qualifiedName: name, fnNode: null, at: p, typeRefs: typeRefsIn(p.childForFieldName('type'), 'field_type') } : null;
   }
   if (p.type !== 'declaration' || !inField(node, p, 'declarator')) return null;
   if (declaresFunction(node)) return null; // a prototype
@@ -183,6 +235,7 @@ export const cSpec = Object.freeze({
         return name ? { kind: 'macro', name, qualifiedName: name, fnNode: null } : null;
       }
       default:
+        if (node.parent?.type === 'field_declaration') return parentSym && FIELD_OWNERS.has(parentSym.kind) ? fieldDecl(node) : null;
         return declaratorDecl(node);
     }
   },
