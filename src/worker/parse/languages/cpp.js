@@ -89,6 +89,13 @@
 //                  function (no increment); a named lambda also gets its own
 //                  metrics, starting at level 0.
 //
+// CALL SITES (CCPP-005): free and qualified calls (`ns::f()`, `::f()`,
+// `Class::staticMethod()`: kind call, the qualifier the receiver), `.` / `->`
+// calls (method) and constructors (`new Foo(...)`, `Foo x(...)`, `Foo x{...}`,
+// `Foo{...}`: kind new); casts are not calls. cFamily.js cppCallSite. A call
+// in a named lambda belongs to the lambda, other lambdas' to their enclosing
+// function.
+//
 // PARTIAL PARSES (epic 53 D2): as for C (`partialParse`).
 import {
   declaratorChain,
@@ -99,6 +106,7 @@ import {
   parameterListCount,
   hasDoxygenAbove,
   pairedHeaderPaths,
+  cppCallSite,
 } from './cFamily.js';
 import { cSpec, DECISION_POINTS as C_DECISION_POINTS } from './c.js';
 
@@ -493,6 +501,8 @@ export const cppSpec = Object.freeze({
   },
 
   pairedHeaders: (path) => pairedHeaderPaths(path, CPP_HEADER_EXTENSIONS),
+
+  callSite: cppCallSite,
 
   paramCount(fnNode) {
     return parameterListCount(ownParams(fnNode));

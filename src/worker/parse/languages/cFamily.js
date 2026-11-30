@@ -145,6 +145,132 @@ export function documentedPrototypes(root) {
   return names;
 }
 
+// CALL SITES (CCPP-005, epic 53 FR-260): the callSite hook of both specs
+// (src/worker/parse/extractSymbols.js), one raw_call row per site:
+//   call    no object: `f()`; a qualified call `ns::f()` / `Class::staticMethod()`
+//           with the qualifier as written (template arguments dropped) as the
+//           receiver, `::` for the global scope (`::f()`); a call through a
+//           parenthesised function pointer, `(*fp)(x)`, named as written
+//   method  through `.` or `->`: `obj.f()`, `p->f()`, `this->f()`, the object
+//           expression the receiver
+//   new     C++ constructors: `new Foo(...)`, `Foo x(...)` / `Foo x{...}`
+//           (a declaration with a class type and arguments), and `Foo{...}`;
+//           the type's qualifier is the receiver. `Foo(...)` is a plain call
+//           the resolver maps to the constructor. `Foo x;` and member
+//           initialisers (`: r_(r)`) are not recorded.
+// C has only `call` and `method` (a call through a struct field is a call
+// through a function pointer). C++ casts (`static_cast<T>(x)`, ...) are not
+// calls; other callees (lambdas called in place, `a[i](x)`, `f()(x)`) are
+// skipped. Function-like macros look like calls and are recorded; resolution
+// leaves them unresolved (callEdges.js).
+
+/** C++ cast keywords the grammar reads as template calls. */
+const CASTS = new Set(['static_cast', 'dynamic_cast', 'reinterpret_cast', 'const_cast']);
+/** Type nodes that can name a class (not primitive types or `auto`). */
+const CLASS_TYPES = new Set(['type_identifier', 'qualified_identifier', 'template_type']);
+/** Longest `(*fp)` callee name kept. */
+const MAX_POINTER_CALLEE = 80;
+
+const collapseSpace = (text) => text.replace(/\s+/g, '');
+
+/** A qualifier segment as written, without template arguments (`vector<int>` → `vector`). */
+function scopeSegment(node) {
+  if (node.type === 'template_type') return node.childForFieldName('name')?.text ?? null;
+  return collapseSpace(node.text.replace(/<[\s\S]*>/, ''));
+}
+
+/**
+ * A possibly qualified, possibly templated name node → { receiver, name,
+ * nameNode }: `ns::C::f<int>` → receiver `ns::C`, name `f`; `::f` → `::`.
+ */
+function qualifiedCallee(node) {
+  const scopes = [];
+  let global = false;
+  let n = node;
+  for (let guard = 0; n && guard < 32; guard++) {
+    if (n.type === 'qualified_identifier') {
+      const scope = n.childForFieldName('scope');
+      if (scope) {
+        const seg = scopeSegment(scope);
+        if (!seg) return null;
+        scopes.push(seg);
+      } else if (scopes.length === 0) global = true;
+      n = n.childForFieldName('name');
+    } else if (n.type === 'dependent_name') {
+      n = n.namedChildren[0] ?? null;
+    } else if (n.type === 'template_function' || n.type === 'template_type' || n.type === 'template_method') {
+      n = n.childForFieldName('name');
+    } else break;
+  }
+  if (!n || !/^(?:identifier|type_identifier|field_identifier|destructor_name|operator_name)$/.test(n.type)) return null;
+  const qualifier = scopes.join('::');
+  const receiver = global ? `::${qualifier}` : qualifier || null;
+  return { receiver, name: collapseSpace(n.text), nameNode: n };
+}
+
+/** A call_expression's site, or null. */
+function callExpressionSite(node, cpp) {
+  const fn = node.childForFieldName('function');
+  if (!fn) return null;
+  switch (fn.type) {
+    case 'identifier':
+      return { calleeName: fn.text, receiver: null, kind: 'call', nameNode: fn };
+    case 'field_expression': {
+      const field = fn.childForFieldName('field');
+      const object = fn.childForFieldName('argument');
+      const callee = field && (cpp ? qualifiedCallee(field) : field.type === 'field_identifier' ? { name: field.text, nameNode: field } : null);
+      if (!callee || !object) return null;
+      return { calleeName: callee.name, receiver: object.text, kind: 'method', nameNode: callee.nameNode };
+    }
+    case 'parenthesized_expression': {
+      const text = collapseSpace(fn.text);
+      return text.length <= MAX_POINTER_CALLEE ? { calleeName: text, receiver: null, kind: 'call', nameNode: fn } : null;
+    }
+    case 'qualified_identifier':
+    case 'template_function':
+    case 'dependent_name': {
+      if (!cpp) return null;
+      const callee = qualifiedCallee(fn);
+      if (!callee || CASTS.has(callee.name)) return null;
+      return { calleeName: callee.name, receiver: callee.receiver, kind: 'call', nameNode: callee.nameNode };
+    }
+    default:
+      return null;
+  }
+}
+
+/** A constructor call on the class type node `type`, or null. */
+function constructorSite(type) {
+  if (!type || !CLASS_TYPES.has(type.type)) return null;
+  const callee = qualifiedCallee(type);
+  return callee ? { calleeName: callee.name, receiver: callee.receiver, kind: 'new', nameNode: callee.nameNode } : null;
+}
+
+/** The callSite hook of the C spec. */
+export function cCallSite(node) {
+  return node.type === 'call_expression' ? callExpressionSite(node, false) : null;
+}
+
+/** The callSite hook of the C++ spec. */
+export function cppCallSite(node) {
+  switch (node.type) {
+    case 'call_expression':
+      return callExpressionSite(node, true);
+    case 'new_expression':
+    case 'compound_literal_expression':
+      return constructorSite(node.childForFieldName('type'));
+    case 'init_declarator': {
+      const value = node.childForFieldName('value');
+      if (!value || (value.type !== 'argument_list' && value.type !== 'initializer_list')) return null;
+      const decl = node.parent;
+      if (decl?.type !== 'declaration') return null;
+      return constructorSite(decl.childForFieldName('type'));
+    }
+    default:
+      return null;
+  }
+}
+
 /**
  * Header paths paired with a source file (`x.c` ↔ `x.h`), most likely first:
  * the same folder; the same path with its last `src` folder replaced by

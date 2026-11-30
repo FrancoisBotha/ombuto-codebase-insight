@@ -84,6 +84,55 @@
 //   classes and methods a lookup reads are deps (`r:` the files and blobs
 //   defining a qualified name).
 //
+// C and C++ (CCPP-005, epic 53 FR-260) have their own rules too
+// (resolveCFamily), keyed on the qualified names of CCPP-002 / CCPP-003 (C: the
+// name; C++: `net::http::Client::send`, out-of-line members qualified by their
+// class). raw_call kinds: call (`f()`, and `ns::f()` with the qualifier as the
+// receiver), method (`.` / `->`) and new (constructors). Before anything else,
+// these stay unresolved (never a wrong edge): a callee that is not a name
+// (`(*fp)(x)`); a receiverless call to a name some C/C++ file defines as a
+// function-like macro; a receiverless call to a name the caller declares
+// itself before the call (a function-pointer parameter `int (*cb)(int)`, a
+// `std::function<…> cb` parameter or local).
+//   C: a call with no receiver goes to a function of that name in the
+//     caller's own file (its static helper), else to the single exported
+//     (non-static) function of that name in the repo; two exported ones (two
+//     programs, a link conflict) stay unresolved. A call through a struct
+//     field (`o->write()`) is a call through a function pointer: unresolved.
+//   C++: names are looked up from the caller's scope outwards (`a::b::f` from
+//     inside a::b tries a::b::f, then a::f, then f), then in the namespaces of
+//     the file's `using namespace` directives (a name found in two stays
+//     unresolved).
+//     - Receiverless `f()` or `this->f()` / `(*this).f()`: a method of the
+//       caller's class (the class its qualified name ends in), then of its
+//       repo bases (metric_type_edge extends), nearest first; two bases with
+//       the method stay unresolved. A receiverless call then goes to a
+//       function, method or class (its constructor) found by lookup.
+//     - Qualified `ns::f()` / `Class::staticMethod()`: that function or method
+//       found by lookup, else a method of the class the qualifier names or of
+//       its bases.
+//     - `obj.f()` / `p->f()`: obj declared in the caller with a repo class
+//       type (`Circle c(…)`, `const Shape &s`, `Circle *p`, `auto p = new
+//       Circle(…)`, `std::unique_ptr<Circle> p`) goes to that class's method
+//       or its bases' (typed_receiver). That is the static type: virtual
+//       dispatch to a subclass override is never followed, and a pure virtual
+//       method (no definition, so no symbol) leaves the call unresolved.
+//       Fields and other receivers are unknown: unresolved.
+//     - Constructors (`new Foo(…)`, `Foo x(…)`, `Foo{…}`, and `Foo(…)`): the
+//       class found by lookup, then its constructor `Foo::Foo`, else the class
+//       itself.
+//     Overloads share a qualified name: the call goes to the overload set by
+//     name, one edge to its first definition (the caller's file first, then
+//     by path and line), never to an overload picked by argument type. A free
+//     function of that name in two files stays unresolved; a static or
+//     anonymous-namespace function is a target only from its own file.
+//   Kinds: exact in the caller's file and for this / implicit members;
+//   import when the target's file is included, or is the source paired with
+//   an included header (x.h ↔ x.c / x.cpp, cFamily.js pairedHeaderPaths);
+//   typed_receiver through a declared local; name_only otherwise. The
+//   qualified names a lookup reads are deps (`q:` the files and blobs
+//   defining a C/C++ qualified name).
+//
 // Kinds (metric_call_edge.resolution, CALL_RESOLUTIONS strongest first):
 //   exact           same file; this / self / super members; static calls on
 //                   a type in the same file; Java, C# and Go package scope
@@ -125,7 +174,8 @@
 // every file in its module. Facts read outside that set are recorded as
 // deps (`b:` a file's blob, `s:` a type's supertypes, `i:` an interface's
 // implementations, `t:` a member's resolved type, `r:` the files defining a
-// Ruby qualified name) with their values. The
+// Ruby qualified name, `q:` the files defining a C/C++ qualified name) with
+// their values. The
 // loader reuses a file's rows from the latest earlier snapshot when blob, key
 // and every dep still match, and resolves only the other files.
 import crypto from 'node:crypto';
@@ -133,6 +183,8 @@ import { createTypeResolver } from './typeEdges.js';
 import { moduleOf } from './modules.js';
 import { parseRailsCallbacks, callbackTiming } from './railsCallbacks.js';
 import { detectRailsApps, railsAppOf } from './imports/railsApps.js';
+import { pairedHeaderPaths } from '../parse/languages/cFamily.js';
+import { CPP_HEADER_EXTENSIONS } from '../parse/languages/cpp.js';
 
 /** metric_call_edge.resolution values, strongest first. */
 export const CALL_RESOLUTIONS = Object.freeze(['exact', 'import', 'typed_receiver', 'name_only']);
@@ -162,6 +214,18 @@ const NULLISH = new Set(['null', 'undefined', 'None', 'nil', 'void']);
 const RUBY_TYPE_KINDS = new Set(['class', 'module']);
 /** A Ruby constant path as a receiver: `Foo`, `Foo::Bar`, `::Foo`. */
 const RUBY_CONSTANT = /^(?:::)?[A-Z]\w*(?:::[A-Z]\w*)*$/;
+/** C and C++ (CCPP-005): languages resolved by resolveCFamily. */
+const C_FAMILY = new Set(['c', 'cpp']);
+/** C++ symbol kinds with members and constructors. */
+const CPP_CLASS_KINDS = new Set(['class', 'struct', 'union']);
+/** A C / C++ callee that is a name (not `(*fp)`, not an operator). */
+const C_NAME = /^[A-Za-z_]\w*$/;
+/** A C++ qualifier or type as written: `ns::C`, `::C`. */
+const CPP_PATH = /^(?:::)?[A-Za-z_]\w*(?:::[A-Za-z_]\w*)*$/;
+/** Words before a name that make it no declaration (`return cb;`). */
+const C_NOT_DECL = new Set(['return', 'case', 'goto', 'delete', 'throw', 'else', 'do', 'new', 'sizeof', 'co_return', 'co_yield', 'co_await', 'and', 'or', 'not']);
+/** Smart pointers whose first template argument is the pointee's static type. */
+const CPP_SMART_POINTERS = new Set(['unique_ptr', 'shared_ptr', 'weak_ptr']);
 const IDENT = /^[A-Za-z_$][\w$]*/;
 const DOTTED_NAME = /^[A-Za-z_$][\w$]*(?:(?:\.|::)[A-Za-z_$][\w$]*)*$/;
 
@@ -580,6 +644,10 @@ export function createCallContext({ symbols = [], imports = [], resolutions = []
   }
   const rubyOwned = (q) => rubyByOwner.get(q) ?? [];
   const rubyFact = (q) => [...new Set(rubyOwned(q).map((s) => `${s.path}\0${blobs.get(s.path) ?? ''}`))].sort(cmp).join('|');
+  // C / C++ (CCPP-005): every symbol by qualified name (C: the name).
+  const cfByQn = new Map();
+  for (const s of symbols) if (C_FAMILY.has(s.language)) push(cfByQn, s.qualifiedName ?? s.name, s);
+  const cfFact = (q) => [...new Set((cfByQn.get(q) ?? []).map((s) => `${s.path}\0${blobs.get(s.path) ?? ''}`))].sort(cmp).join('|');
 
   const resolutionsByFrom = new Map();
   for (const r of resolutions) push(resolutionsByFrom, r.fromPath, r);
@@ -758,6 +826,7 @@ export function createCallContext({ symbols = [], imports = [], resolutions = []
     const rest = key.slice(2);
     if (kind === 'b') return blobs.get(rest) ?? '';
     if (kind === 'r') return rubyFact(rest);
+    if (kind === 'q') return cfFact(rest);
     const id = Number(rest);
     const sym = byId.get(id);
     if (kind === 's') return supersOf(id).join(',');
@@ -790,6 +859,10 @@ export function createCallContext({ symbols = [], imports = [], resolutions = []
     rubyOwned: (q) => {
       note(`r:${q}`, rubyFact(q));
       return rubyOwned(q);
+    },
+    cfNamed: (q) => {
+      note(`q:${q}`, cfFact(q));
+      return cfByQn.get(q) ?? [];
     },
     record: (map) => {
       rec = map;
@@ -879,6 +952,7 @@ function resolveCalls(ctx, path, calls) {
       callerType: callerTypeOf(caller),
       goReceiver: goReceiverOf(caller),
       info,
+      lines,
     };
     const r = resolveOne(ctx, scope, call);
     const c = countMap.get(caller.id) ?? { symbolId: caller.id, path, callCount: 0, resolvedCount: 0, externalCount: 0, unresolvedCount: 0, line: caller.startLine };
@@ -1235,8 +1309,234 @@ function resolveRuby(ctx, scope, call) {
   return m && m !== AMBIGUOUS ? done(m, rubyHow(ctx, scope, m)) : UNRESOLVED;
 }
 
+const firstDefinition = (scope) => (a, b) => (a.path === scope.path ? 0 : 1) - (b.path === scope.path ? 0 : 1) || cmp(a.path, b.path) || a.startLine - b.startLine || a.id - b.id;
+const isCallableSym = (s) => CALLABLE_KINDS.has(s.kind) && C_FAMILY.has(s.language);
+const isCppClass = (s) => CPP_CLASS_KINDS.has(s.kind) && s.language === 'cpp';
+/** A free function is visible outside its file only with external linkage (not static, not in an anonymous namespace). */
+const visibleFrom = (scope) => (s) => s.kind !== 'function' || s.path === scope.path || s.isExported !== false;
+/** The qualified name without its last `::` segment ('' at the top). */
+const cppParentOf = (q) => {
+  const i = q.lastIndexOf('::');
+  return i === -1 ? '' : q.slice(0, i);
+};
+
+/** How a C / C++ target was reached from the caller's file (see "C and C++" in the header). */
+function cfHow(scope, target) {
+  if (target.path === scope.path) return 'exact';
+  const included = scope.info.importTargets;
+  if (included.has(target.path)) return 'import';
+  return pairedHeaderPaths(target.path, CPP_HEADER_EXTENSIONS).some((h) => included.has(h)) ? 'import' : 'name_only';
+}
+
+/** The caller's own source from its first line through the call's line. */
+function callerText(scope, call) {
+  return scope.lines.slice(Math.max(0, scope.caller.startLine - 1), Math.max(call.line, scope.caller.startLine)).join('\n');
+}
+
+/** True when the caller declares `name` itself before the call: a function-pointer or std::function parameter or local. */
+function declaredLocally(scope, call, name) {
+  const text = callerText(scope, call);
+  const re = new RegExp(`\\(\\s*[*&]\\s*${name}\\s*\\)|(\\b[A-Za-z_]\\w*|>)\\s*[*&]*\\s*\\b${name}\\s*(?=[,;=)\\[{])`, 'g');
+  for (const m of text.matchAll(re)) if (m[1] === undefined || !C_NOT_DECL.has(m[1])) return true;
+  return false;
+}
+
+/** The static type a local or parameter `name` is declared with in the caller, as written (`geo::Circle`), or null. */
+function declaredTypeOf(scope, call, name) {
+  if (!C_NAME.test(name)) return null;
+  const text = callerText(scope, call);
+  const re = new RegExp(`((?:::)?[A-Za-z_]\\w*(?:\\s*::\\s*[A-Za-z_]\\w*)*)\\s*(<[^;{}()]*>)?\\s*[*&]*\\s*\\b${name}\\s*(?=[,;=)\\[({])`, 'g');
+  let last = null;
+  for (const m of text.matchAll(re)) {
+    const type = m[1].replace(/\s+/g, '');
+    if (!C_NOT_DECL.has(type)) last = { type, args: m[2] ?? null };
+  }
+  if (!last) return null;
+  if (last.type === 'auto') {
+    const init = new RegExp(`\\b${name}\\s*=\\s*(?:new\\s+)?((?:::)?[A-Za-z_]\\w*(?:\\s*::\\s*[A-Za-z_]\\w*)*)\\s*(?:<[^;{}()]*>)?\\s*[({]`).exec(text);
+    return init ? init[1].replace(/\s+/g, '') : null;
+  }
+  if (CPP_SMART_POINTERS.has(lastSegment(last.type)) && last.args) {
+    const arg = last.args.slice(1, -1).split(',')[0].trim().replace(/\s+/g, '');
+    return CPP_PATH.test(arg) ? arg : null;
+  }
+  return last.type;
+}
+
+/** `using namespace a::b;` directives of a file. */
+function usingNamespaces(scope) {
+  const info = scope.info;
+  if (info.cppUsings) return info.cppUsings;
+  const out = [];
+  for (const m of String(info.content ?? '').matchAll(/\busing\s+namespace\s+((?:::)?[A-Za-z_]\w*(?:\s*::\s*[A-Za-z_]\w*)*)\s*;/g)) {
+    const ns = m[1].replace(/\s+/g, '').replace(/^::/, '');
+    if (!out.includes(ns)) out.push(ns);
+  }
+  info.cppUsings = out;
+  return out;
+}
+
+/**
+ * C++ name lookup of `written` (`f`, `ns::f`, `::f`) from the caller's scope
+ * outwards, then through the file's using-directives: the symbols of the first
+ * qualified name with any symbol `accept` takes, [] when none, AMBIGUOUS when
+ * two using-directives both find it.
+ */
+function cppLookup(ctx, scope, written, accept) {
+  const absolute = written.startsWith('::');
+  const name = absolute ? written.slice(2) : written;
+  if (!CPP_PATH.test(name)) return [];
+  const tries = [];
+  if (absolute) tries.push(name);
+  else {
+    const segs = scope.cppPrefix ? scope.cppPrefix.split('::') : [];
+    for (let i = segs.length; i >= 0; i--) tries.push([...segs.slice(0, i), name].join('::'));
+  }
+  for (const q of tries) {
+    const hits = ctx.cfNamed(q).filter(accept);
+    if (hits.length > 0) return hits;
+  }
+  if (absolute) return [];
+  const found = usingNamespaces(scope)
+    .map((ns) => ctx.cfNamed(`${ns}::${name}`).filter(accept))
+    .filter((hits) => hits.length > 0);
+  if (found.length > 1) return AMBIGUOUS;
+  return found[0] ?? [];
+}
+
+/** One callable for an overload set (its first definition), or AMBIGUOUS for a free function defined in two files. */
+function overloadSet(scope, callables) {
+  if (callables.length === 0) return null;
+  const local = callables.filter((s) => s.path === scope.path);
+  const pool = local.length > 0 ? local : callables;
+  if (pool.every((s) => s.kind === 'function') && new Set(pool.map((s) => s.path)).size > 1) return AMBIGUOUS;
+  return [...pool].sort(firstDefinition(scope))[0];
+}
+
+/** The constructor of the C++ class named `q` (its overload set), else the class itself; AMBIGUOUS for a class defined in two files. */
+function cppConstructor(ctx, scope, q) {
+  const ctor = overloadSet(scope, ctx.cfNamed(`${q}::${lastSegment(q)}`).filter((s) => s.kind === 'method' && s.language === 'cpp'));
+  if (ctor) return ctor;
+  const classes = ctx.cfNamed(q).filter(isCppClass);
+  if (classes.length === 0) return null;
+  if (new Set(classes.map((s) => s.path)).size > 1) return AMBIGUOUS;
+  return [...classes].sort(firstDefinition(scope))[0];
+}
+
+/** A method `name` of the C++ class `q`, then of its repo bases, nearest first; AMBIGUOUS when two classes at one level have it. */
+function cppMember(ctx, scope, q, name) {
+  const seen = new Set();
+  let level = [q];
+  while (level.length > 0) {
+    const found = [];
+    const next = [];
+    for (const cls of level) {
+      if (seen.has(cls)) continue;
+      seen.add(cls);
+      for (const m of ctx.cfNamed(`${cls}::${name}`)) if (m.kind === 'method' && m.language === 'cpp') found.push(m);
+      for (const c of ctx.cfNamed(cls).filter(isCppClass)) {
+        ctx.noteSupers(c.id);
+        for (const id of ctx.supersOf(c.id)) {
+          const sup = ctx.byId.get(id);
+          if (sup && isCppClass(sup) && sup.qualifiedName) next.push(sup.qualifiedName);
+        }
+      }
+    }
+    if (found.length > 0) {
+      if (new Set(found.map((m) => cppParentOf(m.qualifiedName))).size > 1) return AMBIGUOUS;
+      return overloadSet(scope, found);
+    }
+    level = [...new Set(next)].sort(cmp);
+  }
+  return null;
+}
+
+/** The C++ class whose method the caller is (or sits in, for a named lambda): its qualified name, or null. */
+function cppCallerClass(ctx, caller) {
+  for (let s = caller; s; s = s.parentId === null || s.parentId === undefined ? null : ctx.byId.get(s.parentId)) {
+    if (s.kind === 'method') {
+      const q = cppParentOf(s.qualifiedName ?? s.name);
+      return q && ctx.cfNamed(q).some(isCppClass) ? q : null;
+    }
+    if (CPP_CLASS_KINDS.has(s.kind)) return s.qualifiedName ?? null;
+  }
+  return null;
+}
+
+/** A lookup result as a call target: a class's constructor, else the overload set. */
+function cppTarget(ctx, scope, hits) {
+  if (hits === AMBIGUOUS || hits.length === 0) return hits === AMBIGUOUS ? AMBIGUOUS : null;
+  const callables = hits.filter(isCallableSym);
+  if (callables.length > 0) return overloadSet(scope, callables);
+  return cppConstructor(ctx, scope, hits[0].qualifiedName);
+}
+
+const cfDone = (scope, target, kind) => (target && target !== AMBIGUOUS ? done(target, kind ?? cfHow(scope, target)) : UNRESOLVED);
+
+/** C: the caller's file first, then the single exported function of that name. */
+function resolveC(ctx, scope, name) {
+  const cands = ctx.cfNamed(name).filter((s) => s.kind === 'function' && C_FAMILY.has(s.language));
+  const local = cands.filter((s) => s.path === scope.path);
+  if (local.length > 0) return done([...local].sort(firstDefinition(scope))[0], 'exact');
+  const exported = [...new Map(cands.filter((s) => s.isExported !== false).map((s) => [`${s.id}\0${s.path}`, s])).values()];
+  return exported.length === 1 ? done(exported[0], cfHow(scope, exported[0])) : UNRESOLVED;
+}
+
+/** C++ resolution; see "C and C++" in the header. */
+function resolveCpp(ctx, scope, call) {
+  const name = call.calleeName;
+  const recv = call.receiver;
+  const cls = cppCallerClass(ctx, scope.caller);
+  const callableOrClass = (s) => (isCallableSym(s) || isCppClass(s)) && visibleFrom(scope)(s);
+
+  if (call.kind === 'new') {
+    const hits = cppLookup(ctx, scope, recv ? `${recv === '::' ? '' : recv}::${name}` : name, isCppClass);
+    if (hits === AMBIGUOUS || hits.length === 0) return UNRESOLVED;
+    return cfDone(scope, cppConstructor(ctx, scope, hits[0].qualifiedName));
+  }
+  if (call.kind === 'method') {
+    const r = recv.replace(/\s+/g, '');
+    if (r === 'this' || r === '(*this)') return cls ? cfDone(scope, cppMember(ctx, scope, cls, name), 'exact') : UNRESOLVED;
+    const type = declaredTypeOf(scope, call, r);
+    if (!type) return UNRESOLVED;
+    const classes = cppLookup(ctx, scope, type, isCppClass);
+    if (classes === AMBIGUOUS || classes.length === 0) return UNRESOLVED;
+    return cfDone(scope, cppMember(ctx, scope, classes[0].qualifiedName, name), 'typed_receiver');
+  }
+  if (recv === null) {
+    if (cls) {
+      const m = cppMember(ctx, scope, cls, name);
+      if (m === AMBIGUOUS) return UNRESOLVED;
+      if (m) return done(m, 'exact');
+    }
+    return cfDone(scope, cppTarget(ctx, scope, cppLookup(ctx, scope, name, callableOrClass)));
+  }
+  // Qualified: `ns::f()`, `Class::staticMethod()`, `Base::method()`, `::f()`.
+  const written = recv === '::' ? `::${name}` : `${recv}::${name}`;
+  const direct = cppTarget(ctx, scope, cppLookup(ctx, scope, written, callableOrClass));
+  if (direct) return cfDone(scope, direct);
+  const owner = cppLookup(ctx, scope, recv, isCppClass);
+  if (owner === AMBIGUOUS || owner.length === 0) return UNRESOLVED;
+  return cfDone(scope, cppMember(ctx, scope, owner[0].qualifiedName, name));
+}
+
+/** C and C++ call resolution (CCPP-005, FR-260). See "C and C++" in the header. */
+function resolveCFamily(ctx, scope, call) {
+  const name = call.calleeName;
+  if (!C_NAME.test(name)) return UNRESOLVED; // `(*fp)(x)`, operators
+  const recv = call.receiver;
+  if (call.kind === 'call' && recv === null) {
+    if (ctx.cfNamed(name).some((s) => s.kind === 'macro')) return UNRESOLVED;
+    if (declaredLocally(scope, call, name)) return UNRESOLVED;
+  }
+  if (scope.language === 'c') return call.kind === 'call' && recv === null ? resolveC(ctx, scope, name) : UNRESOLVED;
+  scope.cppPrefix = cppParentOf(scope.caller.qualifiedName ?? scope.caller.name);
+  return resolveCpp(ctx, scope, call);
+}
+
 function resolveOne(ctx, scope, call) {
   if (scope.family === 'ruby') return resolveRuby(ctx, scope, call);
+  if (C_FAMILY.has(scope.family)) return resolveCFamily(ctx, scope, call);
   const segs = parseReceiver(call.receiver);
   const wantType = call.kind === 'new';
   if (segs !== null && segs.length === 0) return resolvePlain(ctx, scope, call.calleeName, wantType);
@@ -1502,7 +1802,7 @@ export function loadCallEdges(db, { commitSha, resolutions = [], typeEdges = [],
   }
   const symbols = db
     .prepare(
-      `SELECT s.id, t.path, b.language, s.kind, s.name, s.qualified_name, s.parent_id, s.start_line, s.end_line, s.visibility, s.type_text
+      `SELECT s.id, t.path, b.language, s.kind, s.name, s.qualified_name, s.parent_id, s.start_line, s.end_line, s.visibility, s.type_text, s.is_exported
        FROM raw_tree_entry t
        JOIN raw_blob b ON b.blob_sha = t.blob_sha
        JOIN raw_symbol s ON s.blob_sha = t.blob_sha
@@ -1523,6 +1823,7 @@ export function loadCallEdges(db, { commitSha, resolutions = [], typeEdges = [],
       endLine: r.end_line,
       visibility: r.visibility,
       typeText: r.type_text,
+      isExported: r.is_exported === 1,
     }));
   const imports = db
     .prepare(

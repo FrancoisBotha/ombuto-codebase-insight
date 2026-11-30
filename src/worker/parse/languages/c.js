@@ -67,6 +67,9 @@
 //                  preprocessor conditionals (`#if`, `#ifdef`, `#else`, …):
 //                  the code inside them counts as if they were not there.
 //
+// CALL SITES (CCPP-005): `f()` (call) and `s->fn()` / `s.fn()` (method, a call
+// through a struct field), `(*fp)()` named as written; cFamily.js cCallSite.
+//
 // PARTIAL PARSES (epic 53 D2): the grammar does not run the preprocessor, so
 // macros that change the syntax (an `#ifdef` branch per opening brace, macro
 // keywords) leave ERROR nodes. `partialParse: true` tells parseSource to keep
@@ -84,6 +87,7 @@ import {
   hasDoxygenAbove,
   documentedPrototypes,
   pairedHeaderPaths,
+  cCallSite,
 } from './cFamily.js';
 import { operatorOf } from './treeUtils.js';
 
@@ -211,6 +215,8 @@ export const cSpec = Object.freeze({
   },
 
   pairedHeaders: (path) => pairedHeaderPaths(path, C_HEADER_EXTENSIONS),
+
+  callSite: cCallSite,
 
   paramCount(fnNode) {
     return parameterCount(ownFunctionDeclarator(fnNode.childForFieldName('declarator')));

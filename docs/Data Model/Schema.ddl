@@ -203,8 +203,8 @@ CREATE TABLE raw_call (
     blob_sha        TEXT NOT NULL REFERENCES raw_blob(blob_sha) ON DELETE CASCADE,
     caller_symbol_id INTEGER NOT NULL REFERENCES raw_symbol(id) ON DELETE CASCADE,  -- enclosing function / method / property
     callee_name     TEXT NOT NULL,          -- as written, without receiver or arguments
-    receiver_text   TEXT,                   -- as written (`this`, `self.repo`, `console`); NULL = no receiver
-    kind            TEXT NOT NULL,          -- call | method | new | await (await wins over call / method; the receiver still shows which)
+    receiver_text   TEXT,                   -- as written (`this`, `self.repo`, `console`); NULL = no receiver; C++ qualified call `ns::f()`: the qualifier `ns` (`::` for the global scope)
+    kind            TEXT NOT NULL,          -- call | method | new | await (await wins over call / method; the receiver still shows which); C/C++: call = no object (qualified calls included), method = through . or ->, new = constructor (new Foo(), Foo x(), Foo{})
     line            INTEGER NOT NULL        -- line of the callee name
 );
 CREATE INDEX ix_raw_call_blob ON raw_call(blob_sha);

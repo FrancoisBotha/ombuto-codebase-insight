@@ -101,7 +101,9 @@ import { loadAntipatternCatalogue } from '../shared/antipatterns/catalogue.js';
 //      structs, methods with out-of-line definitions qualified by their class,
 //      templates, using-aliases, named lambdas; access-based is_exported and
 //      visibility) (CCPP-003).
-export const EXTRACT_VERSION = 41;
+// 42 = C and C++ call sites in raw_call: free, qualified (`ns::f()`), `.` / `->`
+//      and constructor calls (`new Foo()`, `Foo x()`, `Foo{}`) (CCPP-005).
+export const EXTRACT_VERSION = 42;
 
 /** Version of the bundled security rule catalogue (every rule file's content). */
 export const SECURITY_CATALOGUE_VERSION = loadCatalogues().version;
