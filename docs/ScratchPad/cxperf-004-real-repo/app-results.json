@@ -1,0 +1,60 @@
+{
+  "open": {
+    "msToFullScreen": 162.4,
+    "maxIpcMs": 98.7,
+    "maxFrameGapMs": 93.5,
+    "pings": 46
+  },
+  "switches": [
+    {
+      "label": "15 / 30",
+      "msToUpdated": 85.9,
+      "maxIpcMs": 60.4,
+      "maxFrameGapMs": 17.3,
+      "pings": 52
+    },
+    {
+      "label": "10 / 20",
+      "msToUpdated": 77.1,
+      "maxIpcMs": 56,
+      "maxFrameGapMs": 17.9,
+      "pings": 52
+    },
+    {
+      "label": "15 / 30",
+      "msToUpdated": 70.5,
+      "maxIpcMs": 50,
+      "maxFrameGapMs": 21.7,
+      "pings": 53
+    },
+    {
+      "label": "10 / 20",
+      "msToUpdated": 70.3,
+      "maxIpcMs": 48.4,
+      "maxFrameGapMs": 20,
+      "pings": 52
+    }
+  ],
+  "help": {
+    "runsMs": [
+      58.8,
+      54.9,
+      52.6
+    ],
+    "facts": {
+      "commitSha": "000349681e4d80b7c7d2fc4a1f6b68f775bc943d",
+      "functions": 22985,
+      "files": 3491,
+      "medianCc": 2,
+      "p90Cc": 9,
+      "overWarn": 1894,
+      "overCritical": 770,
+      "warn": 10,
+      "critical": 20
+    },
+    "textChars": 7198,
+    "maxIpcMs": 52.1,
+    "maxFrameGapMs": 17.4,
+    "pings": 38
+  }
+}
