@@ -89,12 +89,21 @@ function pickPreset(p) {
 const fmtN = (v) => Number(v).toLocaleString();
 const pct = (x) => Math.round(x * 100) + '%';
 
-const cx = computed(() => {
+const fcol = (b) => (b === 'critical' ? 'var(--om-danger)' : b === 'warning' ? 'var(--om-warning)' : 'var(--om-blue)');
+const bandAt = ({ warn: W, critical: C }) => (v) => (v > C ? 'critical' : v > W ? 'warning' : 'info');
+const hasData = (R) => !!R && (R.stats?.functions ?? 0) > 0;
+
+// CXPERF-002 (epic 54 FR-263): the screen model is split by what it depends on,
+// so selecting a row or a filter pill does not rebuild the query-only panels.
+//   head   — preset, loading state and the query result's commit;
+//   panels — stat strip, histogram, long tail, module list: query result + thresholds;
+//   table  — shaped rows, the delta lookup, Rising list and counts: query result,
+//            deltas + thresholds (built once per query result);
+//   view   — filter pills, visible rows and the selected function: table + cxF / cxSel.
+const head = computed(() => {
   const R = res.value;
   const { warn: W, critical: C } = limits.value;
-  const band = (v) => (v > C ? 'critical' : v > W ? 'warning' : 'info');
-  const fcol = (b) => (b === 'critical' ? 'var(--om-danger)' : b === 'warning' ? 'var(--om-warning)' : 'var(--om-blue)');
-  const base = {
+  return {
     thTabs: PRESETS.map(([id, label]) => ({
       id, label, active: id === preset.value,
       bg: id === preset.value ? 'var(--om-card-raised)' : 'transparent',
@@ -104,14 +113,20 @@ const cx = computed(() => {
     warn: W, crit: C,
     sha: R?.commitSha ? R.commitSha.slice(0, 7) : '',
     loading: loading.value,
-    has: !!R && (R.stats?.functions ?? 0) > 0,
+    has: hasData(R),
     // HELP-004: the glossary's CC bands are the default 10 / 20 preset; with
     // another preset the tooltips show no band and say which thresholds apply.
     bandOk: preset.value === DEFAULT_PRESET,
     ccNote: preset.value === DEFAULT_PRESET ? '' : 'This screen colours at your ' + W + ' / ' + C + ' thresholds.',
   };
-  if (!base.has) return base;
+});
 
+/** Stat strip, histogram, long tail and module list: the query result only. */
+const panels = computed(() => {
+  const R = res.value;
+  if (!hasData(R)) return null;
+  const { warn: W, critical: C } = limits.value;
+  const band = bandAt(limits.value);
   const st = R.stats;
   const stats = [
     { k: 'Functions', metric: 'function_count', value: st.functions, v: fmtN(st.functions), sub: fmtN(st.files) + (st.files === 1 ? ' file' : ' files'), fg: 'var(--om-text-muted)' },
@@ -153,6 +168,15 @@ const cx = computed(() => {
     tip: m.functions + ' functions · max CC ' + m.maxCc,
   }));
 
+  return { stats, hist, tail, mods };
+});
+
+/** Shaped rows, delta lookup, Rising list and counts: built once per query result. */
+const table = computed(() => {
+  const R = res.value;
+  if (!hasData(R)) return null;
+  const band = bandAt(limits.value);
+
   // FR-089: Δ versus the previous snapshot, by symbol id (current commit's symbols).
   const D = deltas.value?.hasTrend ? deltas.value : null;
   const deltaBy = new Map((D?.functions ?? []).map((d) => [d.symbolId, d]));
@@ -178,10 +202,47 @@ const cx = computed(() => {
     all: all.length, critical: all.filter((f) => f.b === 'critical').length, warning: all.filter((f) => f.b === 'warning').length,
     rising: D ? D.rising : null,
   };
+  const maxCc = Math.max(1, ...all.map((f) => f.cyclomatic), ...rising.map((f) => f.cyclomatic));
+  // Row cells that do not depend on the selection, decorated once per shaped function.
+  const rowOf = new Map();
+  const decorate = (f) => {
+    let r = rowOf.get(f);
+    if (!r) {
+      r = {
+        ...f,
+        key: f.symbolId,
+        w: Math.min(100, (f.cyclomatic / maxCc) * 100) + '%',
+        bar: fcol(f.b), sev: SEV[f.b].label, tone: SEV[f.b].tone,
+        nest: f.maxNesting ?? DASH,
+        par: f.params ?? DASH,
+        nestFg: f.maxNesting >= 5 ? 'var(--om-warning)' : 'var(--om-text-value)',
+        parFg: f.params >= 5 ? 'var(--om-warning)' : 'var(--om-text-value)',
+        pick: () => store.setState({ cxSel: f.symbolId }),
+        callTip: 'Call graph of ' + (f.qualifiedName || f.name) + '() (Diagrams → Call graph)',
+        callGraph: () => {
+          const scope = callGraphScope(f.path, f);
+          if (scope) store.openDiagram('call_graph', scope);
+        },
+      };
+      rowOf.set(f, r);
+    }
+    return r;
+  };
+  for (const f of all) decorate(f);
+  for (const f of rising) decorate(f);
+  const bySymbol = new Map();
+  for (const f of [...all, ...rising]) if (!bySymbol.has(f.symbolId)) bySymbol.set(f.symbolId, f);
+  return { all, rising, counts, rowOf, bySymbol };
+});
+
+/** Filter pills, visible rows and the selected function: depend on cxF / cxSel. */
+const view = computed(() => {
+  const T = table.value;
+  if (!T) return null;
+  const { all, rising, counts, rowOf, bySymbol } = T;
   const cf = counts[S.cxF] !== undefined && counts[S.cxF] !== null ? S.cxF : 'all';
   const fns = cf === 'rising' ? rising : all.filter((f) => cf === 'all' || f.b === cf);
-  const sel = [...all, ...rising].find((f) => f.symbolId === S.cxSel) || fns[0] || all[0];
-  const maxCc = Math.max(1, ...all.map((f) => f.cyclomatic), ...rising.map((f) => f.cyclomatic));
+  const sel = bySymbol.get(S.cxSel) || fns[0] || all[0];
 
   const filters = [['all', 'All'], ['critical', 'Critical'], ['warning', 'Warning'], ['rising', 'Rising']].map(([k, l]) => {
     const enabled = counts[k] !== null;
@@ -198,25 +259,8 @@ const cx = computed(() => {
   });
 
   return {
-    ...base,
-    stats, hist, tail, mods, filters,
-    rows: fns.map((f) => ({
-      ...f,
-      key: f.symbolId,
-      w: Math.min(100, (f.cyclomatic / maxCc) * 100) + '%',
-      bar: fcol(f.b), sev: SEV[f.b].label, tone: SEV[f.b].tone,
-      nest: f.maxNesting ?? DASH,
-      par: f.params ?? DASH,
-      nestFg: f.maxNesting >= 5 ? 'var(--om-warning)' : 'var(--om-text-value)',
-      parFg: f.params >= 5 ? 'var(--om-warning)' : 'var(--om-text-value)',
-      selected: f.symbolId === sel.symbolId,
-      pick: () => store.setState({ cxSel: f.symbolId }),
-      callTip: 'Call graph of ' + (f.qualifiedName || f.name) + '() (Diagrams → Call graph)',
-      callGraph: () => {
-        const scope = callGraphScope(f.path, f);
-        if (scope) store.openDiagram('call_graph', scope);
-      },
-    })),
+    filters,
+    rows: fns.map((f) => ({ ...rowOf.get(f), selected: f.symbolId === sel.symbolId })),
     empty: fns.length === 0,
     emptyText: cf === 'rising' ? 'No function’s complexity rose since the previous snapshot.' : 'No functions in this band at the current thresholds.',
     sel: {
@@ -231,6 +275,13 @@ const cx = computed(() => {
       ].map(([k, v, metric]) => (v == null ? { k, v: DASH, tip: NOT_MEASURED, metric: null, value: null } : { k, v: fmtN(v), tip: null, metric: metric ?? null, value: v })),
     },
   };
+});
+
+/** The template's model: the parts above composed; each part keeps its identity. */
+const cx = computed(() => {
+  const base = head.value;
+  if (!base.has || !panels.value || !view.value) return base;
+  return { ...base, ...panels.value, ...view.value };
 });
 
 const GRID = 'minmax(0,1.2fr) minmax(0,1.2fr) 110px 40px 40px 46px 34px 40px 50px 44px 80px 24px';
