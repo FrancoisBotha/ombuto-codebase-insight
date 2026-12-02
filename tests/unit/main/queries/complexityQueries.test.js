@@ -164,6 +164,80 @@ describe('complexityQueries', () => {
       expect(c.topFunctions).toEqual([]);
       expect(getComplexity(db, 'd'.repeat(40)).stats.functions).toBe(0); // unknown commit
     });
+
+    // CXPERF-001: the single-pass rewrite must keep these rules.
+    it('a blob tracked at two paths yields one function row, at the first path (min(t.path))', async () => {
+      const C = 'c'.repeat(40);
+      const dup = fakeBlobSha('dup-blob');
+      const dupWide = fakeBlobSha('dup-blob-wide');
+      seedCommit(db, {
+        commitSha: C,
+        files: [
+          { path: 'b/dup.js', content: 'x\n', sha: dup },
+          { path: 'a/dup.js', content: 'x\n', sha: dup },
+          { path: '\u{1F600}/wide.js', content: 'y\n', sha: dupWide },
+          { path: '～/wide.js', content: 'y\n', sha: dupWide },
+        ],
+      });
+      seedSymbol(db, { blobSha: dup, kind: 'function', name: 'twice', startLine: 1, endLine: 1, fn: { decisionPoints: 4 } });
+      seedSymbol(db, { blobSha: dupWide, kind: 'function', name: 'wide', startLine: 1, endLine: 1, fn: { decisionPoints: 2 } });
+      await seedMetrics(db, C);
+
+      const c = getComplexity(db, C);
+      expect(c.stats).toMatchObject({ functions: 2, files: 2 });
+      // UTF-8 byte order: U+FF5E (EF BD 9E) sorts before U+1F600 (F0 9F 98 80).
+      expect(c.topFunctions.map((f) => [f.name, f.path])).toEqual([
+        ['twice', 'a/dup.js'],
+        ['wide', '～/wide.js'],
+      ]);
+      expect(c.modules.map((m) => [m.modulePath, m.functions])).toEqual([
+        ['a', 1],
+        ['～', 1],
+      ]);
+    });
+
+    it('orders paths and module paths by UTF-8 bytes, not UTF-16 code units, on every tie-break', async () => {
+      const D = 'd'.repeat(40);
+      const paths = ['\u{1F600}/f.js', '～/f.js', 'z/f.js'];
+      seedCommit(db, { commitSha: D, files: paths.map((p) => ({ path: p, content: 'x\n' })) });
+      for (const p of paths) {
+        seedSymbol(db, { blobSha: sha(D, p), kind: 'function', name: `f${p}`, startLine: 3, endLine: 9, fn: { decisionPoints: 11, cognitive: 4 } });
+      }
+      await seedMetrics(db, D);
+
+      const c = getComplexity(db, D);
+      const order = ['z/f.js', '～/f.js', '\u{1F600}/f.js'];
+      expect(c.topFunctions.map((f) => f.path)).toEqual(order);
+      expect(c.longTail.top.map((f) => f.path)).toEqual(order);
+      expect(c.modules.map((m) => m.modulePath)).toEqual(['z', '～', '\u{1F600}']);
+    });
+
+    it('drops functions whose file has no metric_file row from the module averages only', () => {
+      db.prepare('DELETE FROM metric_file WHERE commit_sha = ? AND path = ?').run(COMMIT_A, 'lib/util.py');
+      const c = getComplexity(db, COMMIT_A);
+      expect(c.stats).toEqual({ functions: 8, files: 4, medianCc: 3, p90Cc: 25, overWarn: 3, overCritical: 1 });
+      expect(c.histogram.map((b) => b.functions)).toEqual([3, 1, 1, 1, 1, 1, 0]);
+      expect(c.longTail.top.map((f) => f.name)).toEqual(['handle', 'helper', 'route']);
+      expect(c.topFunctions.map((f) => f.name)).toContain('helper');
+      expect(c.modules.map((m) => m.modulePath)).toEqual(['src/api', 'src', 'tests']);
+    });
+
+    it('keeps nothing between calls: a changed database is reflected on the next call', () => {
+      expect(getComplexity(db, COMMIT_A).stats.functions).toBe(8);
+      const { id } = db.prepare("SELECT id FROM raw_symbol WHERE name = 'helper'").get();
+      db.prepare('DELETE FROM metric_function WHERE symbol_id = ?').run(id);
+      const c = getComplexity(db, COMMIT_A);
+      expect(c.stats.functions).toBe(7);
+      expect(c.topFunctions.map((f) => f.name)).not.toContain('helper');
+    });
+
+    it('applies non-default limit, moduleLimit and tailLimit', () => {
+      const c = getComplexity(db, COMMIT_A, { limit: 2, moduleLimit: 2, tailLimit: 1 });
+      expect(c.topFunctions.map((f) => f.name)).toEqual(['handle', 'helper']);
+      expect(c.modules.map((m) => m.modulePath)).toEqual(['src/api', 'lib']);
+      expect(c.longTail.top.map((f) => f.name)).toEqual(['handle']);
+      expect(c.longTail.others).toEqual({ functions: 2, excess: 8 });
+    });
   });
 
   describe('getFileMetrics', () => {

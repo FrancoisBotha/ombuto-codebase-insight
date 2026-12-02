@@ -29,19 +29,44 @@ export const DEFAULT_FUNCTION_LIMIT = 50;
 export const DEFAULT_MODULE_LIMIT = 25;
 export const DEFAULT_TAIL_LIMIT = 12;
 
-// One row per function of the commit, with everything the screen shows.
-const FUNCTIONS_CTE = `
-  WITH fn AS (
-    SELECT s.id AS symbol_id, s.kind, s.name, s.qualified_name, s.start_line, s.end_line,
-           min(t.path) AS path,
-           r.param_count, r.line_count, r.max_nesting,
-           m.cyclomatic, m.cognitive, m.band
-    FROM metric_function m
-    JOIN raw_symbol s ON s.id = m.symbol_id
-    JOIN raw_function r ON r.symbol_id = m.symbol_id
-    JOIN raw_tree_entry t ON t.blob_sha = s.blob_sha AND t.commit_sha = @commitSha
-    GROUP BY s.id
-  )`;
+// One row per function of the commit, with everything the screen shows. A blob
+// at two paths gives one row at min(t.path), the first path in UTF-8 byte order.
+const FUNCTIONS_SQL = `
+  SELECT s.id AS symbol_id, s.kind, s.name, s.qualified_name, s.start_line, s.end_line,
+         min(t.path) AS path,
+         r.param_count, r.line_count, r.max_nesting,
+         m.cyclomatic, m.cognitive, m.band
+  FROM metric_function m
+  JOIN raw_symbol s ON s.id = m.symbol_id
+  JOIN raw_function r ON r.symbol_id = m.symbol_id
+  JOIN raw_tree_entry t ON t.blob_sha = s.blob_sha AND t.commit_sha = ?
+  GROUP BY s.id`;
+
+// The commit's path -> module_path map, read on its own. Joining it to the
+// function rows in SQL re-ran the whole function join once per file (CXPERF-001).
+const MODULE_PATHS_SQL = 'SELECT path, module_path FROM metric_file WHERE commit_sha = ?';
+
+/**
+ * Text order as SQLite's BINARY collation sees it: UTF-8 bytes, which is
+ * code-point order. Plain `<` compares UTF-16 code units, which differs for
+ * characters outside the Basic Multilingual Plane.
+ */
+function compareText(a, b) {
+  if (a === b) return 0;
+  const n = Math.min(a.length, b.length);
+  for (let i = 0; i < n; i++) {
+    let x = a.charCodeAt(i);
+    let y = b.charCodeAt(i);
+    if (x === y) continue;
+    // Surrogates (D800–DFFF) encode code points above FFFF: lift them above E000–FFFF.
+    if (x >= 0xd800 && y >= 0xd800) {
+      x = x >= 0xe000 ? x - 0x800 : x + 0x2000;
+      y = y >= 0xe000 ? y - 0x800 : y + 0x2000;
+    }
+    return x - y;
+  }
+  return a.length - b.length;
+}
 
 /**
  * Validated warn/critical pair: positive integers with warn < critical, else
@@ -102,52 +127,50 @@ function functionFromRow(r, thresholds) {
 export function getComplexity(db, commitSha, options = {}) {
   const thresholds = resolveThresholds(options);
   const { warn, critical } = thresholds;
-  const params = { commitSha, warn, critical };
+
+  // Two reads; everything else is derived below. Both live only for this call.
+  const rows = db.prepare(FUNCTIONS_SQL).all(commitSha);
+  const moduleOf = new Map(db.prepare(MODULE_PATHS_SQL).raw().all(commitSha));
 
   // --- stat strip -------------------------------------------------------------
-  const agg = db
-    .prepare(
-      `${FUNCTIONS_CTE}
-       SELECT count(*) AS functions, count(DISTINCT path) AS files,
-              coalesce(sum(cyclomatic > @warn), 0) AS overWarn,
-              coalesce(sum(cyclomatic > @critical), 0) AS overCritical
-       FROM fn`,
-    )
-    .get(params);
-  const n = agg.functions;
+  const n = rows.length;
+  const files = new Set();
+  let overWarn = 0;
+  let overCritical = 0;
+  const ccs = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const r = rows[i];
+    files.add(r.path);
+    if (r.cyclomatic > warn) overWarn++;
+    if (r.cyclomatic > critical) overCritical++;
+    ccs[i] = r.cyclomatic;
+  }
 
   let medianCc = 0;
   let p90Cc = 0;
   if (n > 0) {
     // Nearest-rank percentile: the ceil(p * n)-th smallest cyclomatic value.
-    const pct = db.prepare(`${FUNCTIONS_CTE} SELECT cyclomatic FROM fn ORDER BY cyclomatic LIMIT 1 OFFSET @offset`);
+    ccs.sort();
     const rank = (p) => Math.max(0, Math.ceil(p * n) - 1);
-    medianCc = pct.get({ commitSha, offset: rank(0.5) }).cyclomatic;
-    p90Cc = pct.get({ commitSha, offset: rank(0.9) }).cyclomatic;
+    medianCc = ccs[rank(0.5)];
+    p90Cc = ccs[rank(0.9)];
   }
 
   // --- distribution ---------------------------------------------------------------
-  const bucketCase = COMPLEXITY_BUCKETS.map(
-    (b, i) => `WHEN cyclomatic >= ${b.min}${b.max === null ? '' : ` AND cyclomatic < ${b.max}`} THEN ${i}`,
-  ).join(' ');
-  const byBucket = new Map(
-    db
-      .prepare(`${FUNCTIONS_CTE} SELECT CASE ${bucketCase} END AS bucket, count(*) AS functions FROM fn GROUP BY bucket`)
-      .all({ commitSha })
-      .map((r) => [r.bucket, r.functions]),
-  );
-  const histogram = COMPLEXITY_BUCKETS.map((b, i) => ({ label: b.label, min: b.min, max: b.max, functions: byBucket.get(i) ?? 0 }));
+  const counts = COMPLEXITY_BUCKETS.map(() => 0);
+  for (const r of rows) {
+    const i = COMPLEXITY_BUCKETS.findIndex((b) => r.cyclomatic >= b.min && (b.max === null || r.cyclomatic < b.max));
+    if (i >= 0) counts[i]++;
+  }
+  const histogram = COMPLEXITY_BUCKETS.map((b, i) => ({ label: b.label, min: b.min, max: b.max, functions: counts[i] }));
 
   // --- long tail: who holds the complexity above the warn threshold ------------------
-  const over = db
-    .prepare(
-      `${FUNCTIONS_CTE}
-       SELECT symbol_id, name, qualified_name, path, cyclomatic, cyclomatic - @warn AS excess
-       FROM fn WHERE cyclomatic > @warn
-       ORDER BY excess DESC, path, start_line`,
-    )
-    .all({ commitSha, warn });
-  const excessTotal = over.reduce((sum, r) => sum + r.excess, 0);
+  // ORDER BY excess DESC, path, start_line.
+  const over = rows
+    .filter((r) => r.cyclomatic > warn)
+    .sort((a, b) => b.cyclomatic - a.cyclomatic || compareText(a.path, b.path) || a.start_line - b.start_line || a.symbol_id - b.symbol_id);
+  let excessTotal = 0;
+  for (const r of over) excessTotal += r.cyclomatic - warn;
   const tailLimit = clampLimit(options.tailLimit, DEFAULT_TAIL_LIMIT);
   const top = over.slice(0, tailLimit).map((r) => ({
     symbolId: r.symbol_id,
@@ -155,11 +178,11 @@ export function getComplexity(db, commitSha, options = {}) {
     qualifiedName: r.qualified_name,
     path: r.path,
     cyclomatic: r.cyclomatic,
-    excess: r.excess,
-    share: excessTotal > 0 ? r.excess / excessTotal : 0,
+    excess: r.cyclomatic - warn,
+    share: excessTotal > 0 ? (r.cyclomatic - warn) / excessTotal : 0,
   }));
   const rest = over.slice(tailLimit);
-  const othersExcess = rest.reduce((sum, r) => sum + r.excess, 0);
+  const othersExcess = rest.reduce((sum, r) => sum + (r.cyclomatic - warn), 0);
   const longTail = {
     threshold: warn,
     functionsOver: over.length,
@@ -170,28 +193,53 @@ export function getComplexity(db, commitSha, options = {}) {
   };
 
   // --- average CC by module ------------------------------------------------------------
-  const modules = db
-    .prepare(
-      `${FUNCTIONS_CTE}
-       SELECT f.module_path AS modulePath, count(*) AS functions, avg(fn.cyclomatic) AS avgCc, max(fn.cyclomatic) AS maxCc,
-              coalesce(sum(fn.cyclomatic > @warn), 0) AS overWarn, coalesce(sum(fn.cyclomatic > @critical), 0) AS overCritical
-       FROM fn JOIN metric_file f ON f.commit_sha = @commitSha AND f.path = fn.path
-       GROUP BY f.module_path
-       ORDER BY avgCc DESC, functions DESC, f.module_path
-       LIMIT @limit`,
-    )
-    .all({ ...params, limit: clampLimit(options.moduleLimit, DEFAULT_MODULE_LIMIT) });
+  // Functions whose file has no metric_file row have no module: they are left
+  // out here only. ORDER BY avgCc DESC, functions DESC, module_path.
+  const byModule = new Map();
+  for (const r of rows) {
+    const modulePath = moduleOf.get(r.path);
+    if (modulePath === undefined) continue;
+    let m = byModule.get(modulePath);
+    if (!m) {
+      m = { modulePath, functions: 0, sum: 0, maxCc: r.cyclomatic, overWarn: 0, overCritical: 0 };
+      byModule.set(modulePath, m);
+    }
+    m.functions++;
+    m.sum += r.cyclomatic;
+    if (r.cyclomatic > m.maxCc) m.maxCc = r.cyclomatic;
+    if (r.cyclomatic > warn) m.overWarn++;
+    if (r.cyclomatic > critical) m.overCritical++;
+  }
+  const modules = [...byModule.values()]
+    .map((m) => ({
+      modulePath: m.modulePath,
+      functions: m.functions,
+      avgCc: m.sum / m.functions,
+      maxCc: m.maxCc,
+      overWarn: m.overWarn,
+      overCritical: m.overCritical,
+    }))
+    .sort((a, b) => b.avgCc - a.avgCc || b.functions - a.functions || compareText(a.modulePath, b.modulePath))
+    .slice(0, clampLimit(options.moduleLimit, DEFAULT_MODULE_LIMIT));
 
   // --- most complex functions ----------------------------------------------------------
-  const topFunctions = db
-    .prepare(`${FUNCTIONS_CTE} SELECT * FROM fn ORDER BY cyclomatic DESC, cognitive DESC, path, start_line LIMIT @limit`)
-    .all({ commitSha, limit: clampLimit(options.limit, DEFAULT_FUNCTION_LIMIT) })
+  // ORDER BY cyclomatic DESC, cognitive DESC, path, start_line.
+  const topFunctions = rows
+    .sort(
+      (a, b) =>
+        b.cyclomatic - a.cyclomatic ||
+        b.cognitive - a.cognitive ||
+        compareText(a.path, b.path) ||
+        a.start_line - b.start_line ||
+        a.symbol_id - b.symbol_id,
+    )
+    .slice(0, clampLimit(options.limit, DEFAULT_FUNCTION_LIMIT))
     .map((r) => functionFromRow(r, thresholds));
 
   return {
     commitSha,
     thresholds,
-    stats: { functions: n, files: agg.files, medianCc, p90Cc, overWarn: agg.overWarn, overCritical: agg.overCritical },
+    stats: { functions: n, files: files.size, medianCc, p90Cc, overWarn, overCritical },
     histogram,
     longTail,
     modules,
