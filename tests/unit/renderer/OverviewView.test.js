@@ -16,7 +16,7 @@ import { useInsightStore } from '../../../src/renderer/stores/insightStore.js';
 import { useRepoStore } from '../../../src/renderer/stores/repoStore.js';
 import { WORKER_MSG } from '../../../src/shared/ipcChannels.js';
 import * as data from '../../../src/renderer/data/insightData.js';
-import { labelIds, tips, tipFor, tipText, expectScreenTips } from './metricTipAssertions.js';
+import { labelIds, tips, expectScreenTips } from './metricTipAssertions.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const SHA = 'c0ffee1'.padEnd(40, '0');
@@ -137,25 +137,18 @@ describe('OverviewView', () => {
     wrapper.unmount();
   });
 
-  it('shows the health score, FAIR badge, sub-score bars and a provisional tooltip (AC2)', async () => {
+  it('shows no Health Score panel: no score, badge or sub-score bars', async () => {
     bridge();
     const { wrapper } = mountView();
     await flushPromises();
-    const h = panel(wrapper, 'health');
-    expect(h.find('[data-test="ov-score"]').text()).toBe('66');
-    expect(h.find('.om-badge').text()).toBe('FAIR');
-    expect(h.find('.om-badge').classes()).toContain('om-tone-yellow');
-    // HELP-004: the provisional / weights_version line moved from the native
-    // title into the score's MetricTip.
-    const tip = tipText(wrapper, h.find('[data-test="ov-score"]'));
-    expect(tip).toMatch(/provisional/i);
-    expect(tip).toContain('provisional-1');
-    const rows = h.findAll('[data-test="ov-subscore"]');
-    expect(rows).toHaveLength(3);
-    expect(rows[0].text()).toContain('Maintainability');
-    expect(rows[0].text()).toContain('74');
-    expect(rows[2].text()).toContain('Test coverage');
-    expect(rows[2].text()).toContain('Not analysed');
+    expect(panel(wrapper, 'summary').exists()).toBe(true);
+    expect(panel(wrapper, 'health').exists()).toBe(false);
+    for (const t of ['ov-score', 'ov-subscore', 'ov-provisional', 'ov-assumptions-link', 'ov-score-trend', 'ov-subscore-trend']) {
+      expect(wrapper.find(`[data-test="${t}"]`).exists()).toBe(false);
+    }
+    expect(wrapper.text()).not.toContain('Health Score');
+    // The Hotspot Map takes the full row.
+    expect(panel(wrapper, 'map').element.parentElement.children).toHaveLength(1);
     wrapper.unmount();
   });
 
@@ -219,7 +212,7 @@ describe('OverviewView', () => {
     wrapper.unmount();
   });
 
-  it('shows the dependency sub-score and dependency risks, both opening Dependencies (DEPHL-007)', async () => {
+  it('shows dependency risks, opening Dependencies (DEPHL-007)', async () => {
     bridge();
     const o = overview();
     o.subscores.push({ key: 'dependencies', label: 'Dependencies', status: 'analysed', score: 62.5, weight: 0.25, tone: 'yellow', detail: null });
@@ -233,11 +226,6 @@ describe('OverviewView', () => {
     }));
     const { wrapper, store } = mountView();
     await flushPromises();
-    const dep = panel(wrapper, 'health').findAll('[data-test="ov-subscore"]').find((r) => r.text().includes('Dependencies'));
-    expect(dep.text()).toContain('63');
-    expect(dep.attributes('data-link')).toBe('deps');
-    await dep.trigger('click');
-    expect(store.state.screen).toBe('deps');
     const rows = wrapper.findAll('[data-test="ov-risk"]');
     expect(rows[0].text()).toContain('Vulnerable dependency: lodash@4.17.20');
     await rows[1].trigger('click');
@@ -247,7 +235,7 @@ describe('OverviewView', () => {
     wrapper.unmount();
   });
 
-  it("shows the secret sub-score and secret risks, both opening the Dependencies screen's Secrets tab (SECRT-004)", async () => {
+  it("shows secret risks, opening the Dependencies screen's Secrets tab (SECRT-004)", async () => {
     bridge();
     const o = overview();
     o.subscores.push({ key: 'secrets', label: 'Secrets', status: 'analysed', score: 42.5, weight: 0.2, tone: 'red', detail: null });
@@ -261,12 +249,6 @@ describe('OverviewView', () => {
     }));
     const { wrapper, store } = mountView();
     await flushPromises();
-    const sec = panel(wrapper, 'health').findAll('[data-test="ov-subscore"]').find((r) => r.text().includes('Secrets'));
-    expect(sec.text()).toContain('43');
-    expect(sec.attributes('data-link')).toBe('deps');
-    await sec.trigger('click');
-    expect(store.state.screen).toBe('deps');
-    expect(store.state.depTab).toBe('secrets');
     const rows = wrapper.findAll('[data-test="ov-risk"]');
     expect(rows[0].text()).toContain('Committed AWS access key ID');
     expect(rows[0].text()).toContain('AKIA************WXYZ');
@@ -275,20 +257,6 @@ describe('OverviewView', () => {
     expect(store.state.screen).toBe('deps');
     expect(store.state.depTab).toBe('secrets');
     expect(store.state.secretSel).toBe('8');
-    wrapper.unmount();
-  });
-
-  it('shows the secret sub-score as Not analysed when the secret scan was off (SECRT-004)', async () => {
-    bridge();
-    const o = overview();
-    o.subscores.push({ key: 'secrets', label: 'Secrets', status: 'not_analysed', score: null, weight: null, tone: 'neutral', detail: null });
-    window.insight.overview.summary = vi.fn(async () => o);
-    const { wrapper } = mountView();
-    await flushPromises();
-    const sec = panel(wrapper, 'health').findAll('[data-test="ov-subscore"]').find((r) => r.text().includes('Secrets'));
-    expect(sec.text()).toContain('Not analysed');
-    // The value cell, not the row: the row also holds the glossary tooltip (HELP-004).
-    expect(sec.find('[data-test="ov-subscore-value"]').text()).toBe('Not analysed');
     wrapper.unmount();
   });
 
@@ -325,7 +293,7 @@ describe('OverviewView', () => {
     emit({ type: WORKER_MSG.STAGE_COMPLETED, stage: 'load_reporting', rowsWritten: 1 });
     await flushPromises();
     expect(panel(wrapper, 'summary').exists()).toBe(true);
-    expect(panel(wrapper, 'health').find('[data-test="ov-score"]').text()).toBe('66');
+    expect(panel(wrapper, 'map').exists()).toBe(true);
     emit({ type: WORKER_MSG.RUN_COMPLETED, stages: [] });
     await flushPromises();
     expect(wrapper.text()).not.toContain('signals ready');
@@ -505,47 +473,11 @@ describe('OverviewView metric tooltips (HELP-004)', () => {
     wrapper.unmount();
   });
 
-  it('labels every sub-score with subscore_<key> and its current score', async () => {
-    realBridge();
-    const { wrapper } = mountView();
-    await flushPromises();
-    expect(labelIds(wrapper, '[data-test="ov-subscore"]')).toEqual(REAL_SUBSCORES.map((s) => `subscore_${s.key}`));
-    const own = tips(wrapper).find((c) => c.props('metric') === 'subscore_ownership');
-    expect(own.props('value')).toBe(40);
-    // The band of the current value (Poor below 55).
-    expect(own.find('.om-metric-tip__band').text()).toContain('Poor');
-    // No native title on the sub-score labels any more.
-    for (const row of wrapper.findAll('[data-test="ov-subscore"]')) expect(row.attributes('title')).toBeUndefined();
-    wrapper.unmount();
-  });
-
-  it('puts the health score in a MetricTip that keeps the provisional / weights_version line', async () => {
-    realBridge();
-    const { wrapper } = mountView();
-    await flushPromises();
-    const score = wrapper.find('[data-test="ov-score"]');
-    expect(score.attributes('title')).toBeUndefined();
-    const t = tipFor(wrapper, score);
-    expect(t.props('metric')).toBe('health_score');
-    expect(t.props('value')).toBe(66);
-    const note = t.find('.om-metric-tip__note');
-    expect(note.exists()).toBe(true);
-    expect(note.text()).toMatch(/provisional/i);
-    expect(note.text()).toContain('weights_version provisional-1');
-    expect(t.find('.om-metric-tip__band').text()).toContain('FAIR');
-    // The Provisional label explains itself the same way.
-    const prov = wrapper.find('[data-test="ov-provisional"]');
-    expect(prov.attributes('title')).toBeUndefined();
-    expect(tipText(wrapper, prov)).toContain('weights_version provisional-1');
-    wrapper.unmount();
-  });
-
   it('shows exactly the Overview glossary metrics, each listed for the overview screen', async () => {
     realBridge();
     const { wrapper } = mountView();
     await flushPromises();
     expectScreenTips(wrapper, 'overview', [
-      'health_score', ...REAL_SUBSCORES.map((s) => `subscore_${s.key}`),
       'lines_of_code', 'file_count', 'contributors', 'machine_authored', 'repo_age', 'commit_count', 'test_to_source_ratio', 'untested_files', 'import_cycles',
       'churn_x_complexity', 'key_risk_severity',
     ]);

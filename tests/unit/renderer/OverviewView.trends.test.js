@@ -8,7 +8,6 @@ import { mount, flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import OverviewView from '../../../src/renderer/views/OverviewView.vue';
 import { useInsightStore } from '../../../src/renderer/stores/insightStore.js';
-import { tipFor, tipIds } from './metricTipAssertions.js';
 
 const SHA = 'c0ffee1'.padEnd(40, '0');
 const OCT10 = Date.UTC(2025, 9, 10, 12) / 1000;
@@ -81,41 +80,11 @@ describe('OverviewView trends (TREND-006)', () => {
     delete window.insight;
   });
 
-  it('shows "▼ n since <date>" on the health score, red when worse', async () => {
-    const api = bridge();
-    const { wrapper } = mountView();
-    await flushPromises();
-    expect(api.trends.health).toHaveBeenCalled();
-    const badge = t(wrapper, 'score-trend');
-    expect(badge.exists()).toBe(true);
-    expect(badge.text()).toBe('▼ 3 since 10 Oct');
-    expect(badge.attributes('data-tone')).toBe('worse');
-    expect(badge.attributes('style')).toContain('var(--om-danger)');
-    wrapper.unmount();
-  });
-
-  it('shows a trend on each sub-score, green when better and red when worse', async () => {
-    bridge();
-    const { wrapper } = mountView();
-    await flushPromises();
-    const rows = wrapper.findAll('[data-test="ov-subscore"]');
-    const trendOf = (label) => rows.find((r) => r.text().includes(label)).find('[data-test="ov-subscore-trend"]');
-    const up = trendOf('Maintainability');
-    expect(up.text()).toBe('▲ 4 since 10 Oct');
-    expect(up.attributes('data-tone')).toBe('better');
-    expect(up.attributes('style')).toContain('var(--om-success)');
-    const down = trendOf('Knowledge spread');
-    expect(down.text()).toBe('▼ 3 since 10 Oct');
-    expect(down.attributes('data-tone')).toBe('worse');
-    // A sub-score with no delta shows no trend.
-    expect(trendOf('Test coverage').exists()).toBe(false);
-    wrapper.unmount();
-  });
-
   it('lists new and resolved risks versus the previous snapshot', async () => {
-    bridge();
+    const api = bridge();
     const { wrapper, store } = mountView();
     await flushPromises();
+    expect(api.trends.health).toHaveBeenCalled();
     const card = t(wrapper, 'trend');
     expect(card.exists()).toBe(true);
     expect(card.text()).toContain('1 new · 2 resolved since 10 Oct');
@@ -148,24 +117,19 @@ describe('OverviewView trends (TREND-006)', () => {
   });
 });
 
-// HELP-004 (FR-148): the "since <date>" deltas explain themselves with the
-// glossary's trend_delta entry instead of a native title.
-describe('OverviewView trend tooltips (HELP-004)', () => {
+describe('OverviewView without the Health Score panel', () => {
   afterEach(() => {
     delete window.insight;
   });
 
-  it('wraps the health score and sub-score deltas in trend_delta MetricTips', async () => {
-    bridge();
-    const { wrapper } = mountView();
-    await flushPromises();
-    const deltas = [t(wrapper, 'score-trend'), ...wrapper.findAll('[data-test="ov-subscore-trend"]')];
-    expect(deltas.length).toBeGreaterThan(1);
-    for (const d of deltas) {
-      expect(d.attributes('title')).toBeUndefined();
-      expect(tipFor(wrapper, d)?.props('metric')).toBe('trend_delta');
+  it('shows no score or sub-score deltas, with or without a trend', async () => {
+    for (const trend of [true, false]) {
+      bridge({ trend });
+      const { wrapper } = mountView();
+      await flushPromises();
+      expect(t(wrapper, 'score-trend').exists()).toBe(false);
+      expect(wrapper.findAll('[data-test="ov-subscore-trend"]')).toHaveLength(0);
+      wrapper.unmount();
     }
-    expect(tipIds(wrapper)).toContain('trend_delta');
-    wrapper.unmount();
   });
 });

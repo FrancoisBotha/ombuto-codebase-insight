@@ -216,8 +216,16 @@ export function downloadLabel(model) {
   return `Download ${shortModelName(m.name)}${size ? ` (${size})` : ''}`;
 }
 
-/** Header model pill: "<model> · Local · Embedded" or "<model> · Local · Ollama". */
+/**
+ * Header model pill: "<model> · Local · Embedded", "<model> · Local · Ollama",
+ * or for an external provider its badge ("Local CLI · Codex", "<model> · OpenRouter").
+ */
 export function modelPill({ settings, models } = {}) {
+  if (externalProvider(settings)) {
+    const badge = settings.badge || (settings.activeProvider === 'ollama' ? 'Remote · Ollama' : 'External provider');
+    const model = externalModel(settings);
+    return model ? `${model} · ${badge}` : badge;
+  }
   const provider = settings?.activeProvider === 'ollama' ? 'ollama' : 'embedded';
   const badge = localBadge(provider);
   if (!settings && !models) return badge;
@@ -226,9 +234,28 @@ export function modelPill({ settings, models } = {}) {
   return active ? `${shortModelName(active.name)} · ${badge}` : badge;
 }
 
-/** True when the embedded provider's active model is not on disk yet. */
+/**
+ * True when Ask's requests leave this machine: OpenRouter, the Direct API, a
+ * Local CLI, or Ollama on a non-loopback endpoint (main's provider settings).
+ */
+export function externalProvider(settings) {
+  const id = settings?.activeProvider;
+  if (!id || id === 'embedded') return false;
+  return id === 'ollama' ? settings.ollama?.remote === true : true;
+}
+
+/** The external provider's model name; null for a Local CLI, which picks its own. */
+function externalModel(settings) {
+  const id = settings.activeProvider;
+  if (id === 'ollama') return settings.ollama?.model || null;
+  if (id === 'openrouter') return settings.openRouter?.model || null;
+  if (id === 'direct') return settings.direct?.model || null;
+  return null;
+}
+
+/** True when the embedded provider is active and its model is not on disk yet. */
 export function needsModelDownload({ settings, models } = {}) {
-  if (!models || settings?.activeProvider === 'ollama') return false;
+  if (!models || (settings?.activeProvider && settings.activeProvider !== 'embedded')) return false;
   const active = models.models?.find((m) => m.id === models.activeModelId) ?? models.models?.find((m) => m.active);
   return Boolean(active) && active.state !== 'ready';
 }

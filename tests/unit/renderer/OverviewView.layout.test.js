@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 // OVHS-008 (epic 5 FR-194): the Overview card order. Under the summary strip
-// the Health card sits beside the Hotspot Map; Top Hotspots and Key Risks move
-// to the row below; then Since Last Snapshot and a full-width Recent Activity.
+// the Hotspot Map takes a full row (the Health card is no longer shown); Top
+// Hotspots and Key Risks sit in the row below; then Since Last Snapshot and a
+// full-width Recent Activity.
 // The map is laid out for its measured tile area (ResizeObserver, stubbed here).
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
@@ -88,27 +89,28 @@ describe('OverviewView layout (OVHS-008)', () => {
     delete window.insight;
   });
 
-  it('puts the Health card and the Hotspot Map in one row under the summary strip, ahead of Top Hotspots and Key Risks (AC1, AC3, AC4)', async () => {
+  it('puts the Hotspot Map on a full row under the summary strip, ahead of Top Hotspots and Key Risks, with no Health card (AC1, AC3, AC4)', async () => {
     bridge();
     const { wrapper } = mountView();
     await flushPromises();
-    const [summary, health, map, hot, risks, trend, activity] = ['summary', 'health', 'map', 'hotspots', 'risks', 'trend', 'activity'].map((n) => panel(wrapper, n));
-    for (const p of [summary, health, map, hot, risks, trend, activity]) expect(p.exists()).toBe(true);
-    // Health and the map share a row; the map card holds the tile area.
-    expect(health.element.parentElement).toBe(map.element.parentElement);
+    expect(panel(wrapper, 'health').exists()).toBe(false);
+    const [summary, map, hot, risks, trend, activity] = ['summary', 'map', 'hotspots', 'risks', 'trend', 'activity'].map((n) => panel(wrapper, n));
+    for (const p of [summary, map, hot, risks, trend, activity]) expect(p.exists()).toBe(true);
+    // The map card holds the tile area and is alone in its row.
     expect(map.find('[data-test="ov-treemap"]').exists()).toBe(true);
+    expect(map.element.parentElement.children).toHaveLength(1);
     // Top Hotspots and Key Risks share the next row.
     expect(hot.element.parentElement).toBe(risks.element.parentElement);
-    expect(hot.element.parentElement).not.toBe(health.element.parentElement);
+    expect(hot.element.parentElement).not.toBe(map.element.parentElement);
     // Order top to bottom.
-    const order = [summary, health, map, hot, risks, trend, activity];
+    const order = [summary, map, hot, risks, trend, activity];
     for (let i = 1; i < order.length; i++) expect(before(order[i - 1], order[i])).toBe(true);
     expect(before(panel(wrapper, 'treemap'), hot)).toBe(true);
-    // Rows: the summary, the Health | map row, the two-column row, the trend card and Recent Activity at full width.
+    // Rows: the summary, the map row, the two-column row, the trend card and Recent Activity at full width.
     const content = summary.element.parentElement;
     const rowOf = (p) => [...content.children].find((c) => c === p.element || c.contains(p.element));
-    expect(rowOf(health)).toBe(health.element.parentElement);
-    expect(rowOf(health).style.gridTemplateColumns).toBe('minmax(260px,300px) minmax(0,1fr)');
+    expect(rowOf(map)).toBe(map.element.parentElement);
+    expect(rowOf(map).style.gridTemplateColumns).toBe('');
     expect(rowOf(hot).style.gridTemplateColumns).toBe('minmax(0,1.25fr) minmax(0,1fr)');
     expect(rowOf(trend)).toBe(trend.element);
     expect(rowOf(activity)).toBe(activity.element);
@@ -124,7 +126,7 @@ describe('OverviewView layout (OVHS-008)', () => {
     expect(map.text()).toContain('Hotspot Map · Churn × Complexity');
     expect(map.text()).toContain('low');
     expect(map.text()).toContain('high');
-    // The tile area fills the card and lines up with the Health card: min 300px.
+    // The tile area fills the card: min 300px.
     expect(panel(wrapper, 'treemap').element.style.minHeight).toBe('300px');
     const link = panel(wrapper, 'map-open');
     expect(link.text()).toBe('Open Hotspots →');
@@ -200,12 +202,13 @@ describe('OverviewView layout (OVHS-008)', () => {
     const { wrapper } = mountView();
     const loading = panel(wrapper, 'loading');
     expect(loading.exists()).toBe(true);
+    // One full-width map block, then the two-column row; no 300px health block.
     const rows = loading.findAll(':scope > div[style*="grid"]');
-    expect(rows).toHaveLength(2);
-    expect(rows[0].element.style.gridTemplateColumns).toBe('300px minmax(0,1fr)');
+    expect(rows).toHaveLength(1);
+    expect(rows[0].element.style.gridTemplateColumns).toBe('minmax(0,1.25fr) minmax(0,1fr)');
     expect(rows[0].element.children).toHaveLength(2);
-    expect(rows[1].element.style.gridTemplateColumns).toBe('minmax(0,1.25fr) minmax(0,1fr)');
-    expect(rows[1].element.children).toHaveLength(2);
+    expect(loading.html()).not.toContain('300px minmax');
+    expect(rows[0].element.previousElementSibling.children).toHaveLength(1);
     wrapper.unmount();
   });
 });

@@ -11,6 +11,8 @@ import {
   approxSize,
   downloadLabel,
   modelPill,
+  externalProvider,
+  needsModelDownload,
   historyToMessages,
   followUps,
   fileQuestion,
@@ -88,6 +90,27 @@ describe('askModel', () => {
     expect(modelPill({ settings: { activeProvider: 'ollama', ollama: { model: 'qwen2.5-coder:7b' } }, models })).toBe('qwen2.5-coder:7b · Local · Ollama');
     expect(modelPill({ settings: { activeProvider: 'ollama', ollama: { model: '' } }, models })).toBe('No model · Local · Ollama');
     expect(modelPill({ settings: null, models: null })).toBe('Local · Embedded');
+  });
+
+  it('names the external provider in the pill instead of the embedded model', () => {
+    const models = { activeModelId: M3B.id, models: [M3B, M15] };
+    expect(modelPill({ settings: { activeProvider: 'cli:codex', badge: 'Local CLI · Codex' }, models })).toBe('Local CLI · Codex');
+    expect(modelPill({ settings: { activeProvider: 'openrouter', badge: 'OpenRouter', openRouter: { model: 'acme/model-x' } }, models })).toBe('acme/model-x · OpenRouter');
+    expect(modelPill({ settings: { activeProvider: 'direct', badge: 'Direct API', direct: { model: 'model-y' } }, models })).toBe('model-y · Direct API');
+    expect(modelPill({ settings: { activeProvider: 'ollama', badge: 'Remote · Ollama', ollama: { model: 'llama', remote: true } }, models })).toBe('llama · Remote · Ollama');
+    expect(externalProvider({ activeProvider: 'cli:codex' })).toBe(true);
+    expect(externalProvider({ activeProvider: 'ollama', ollama: { remote: false } })).toBe(false);
+    expect(externalProvider({ activeProvider: 'embedded' })).toBe(false);
+    expect(externalProvider(null)).toBe(false);
+  });
+
+  it('asks for the embedded model download only when the embedded provider is active', () => {
+    const models = { activeModelId: M15.id, models: [M3B, M15] };
+    expect(needsModelDownload({ settings: { activeProvider: 'embedded' }, models })).toBe(true);
+    expect(needsModelDownload({ settings: null, models })).toBe(true);
+    expect(needsModelDownload({ settings: { activeProvider: 'ollama' }, models })).toBe(false);
+    expect(needsModelDownload({ settings: { activeProvider: 'cli:codex' }, models })).toBe(false);
+    expect(needsModelDownload({ settings: { activeProvider: 'openrouter' }, models })).toBe(false);
   });
 
   it('turns stored history (newest first) into a chronological conversation', () => {

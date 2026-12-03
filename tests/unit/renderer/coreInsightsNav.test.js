@@ -14,8 +14,9 @@ import { useInsightStore } from '../../../src/renderer/stores/insightStore.js';
 const ids = ['overview', 'inventory', 'hotspots', 'codemap', 'history', 'file', 'architecture', 'complexity', 'quality', 'deps', 'security', 'external', 'ask', 'diagrams', 'report', 'indexing'];
 const groups = ['c', 'c', 'c', 'c', 'b', 'b', 'a', 'a', 'a', 'a', 'x', 'x', 'u', 'u', 's', 'r'];
 // PIPE-009: Analysis Pipeline (g 'r') renders in the Repository block, only with a repo open.
-// The sidebar shows Security after Understand and before Share.
-const grouped = ['overview', 'inventory', 'hotspots', 'codemap', 'history', 'file', 'architecture', 'complexity', 'quality', 'deps', 'ask', 'diagrams', 'security', 'external', 'report'];
+// The sidebar shows Security after Understand, as its last group. Share Report
+// (g 's') stays in NAV for the palette but is hidden from the sidebar and rail.
+const grouped = ['overview', 'inventory', 'hotspots', 'codemap', 'history', 'file', 'architecture', 'complexity', 'quality', 'deps', 'ask', 'diagrams', 'security', 'external'];
 let wrapper;
 afterEach(() => { wrapper?.unmount(); delete window.insight; });
 function setup() {
@@ -34,12 +35,13 @@ describe('Core Insights navigation', () => {
     const { pinia } = setup();
     wrapper = mount(AppSidebar, { global: { plugins: [pinia] } });
     const labels = wrapper.findAll('div').filter((n) => n.element.style.textTransform === 'uppercase');
-    expect(labels.map((n) => n.text())).toEqual(['Core Insights', 'Codebase', 'Analyse', 'Understand', 'Security', 'Share']);
+    expect(labels.map((n) => n.text())).toEqual(['Core Insights', 'Codebase', 'Analyse', 'Understand', 'Security']);
     expect(labels[0].element.style.padding).toBe('6px 16px 4px');
     expect(labels[0].element.style.fontSize).toBe('0.6rem');
     expect(labels.slice(1).every((n) => n.element.style.padding === '12px 16px 4px')).toBe(true);
     expect(wrapper.get('[data-sidebar-repo-header]').element.compareDocumentPosition(labels[0].element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(wrapper.findAll('[data-nav]').map((n) => n.attributes('data-nav'))).toEqual(grouped);
+    expect(wrapper.find('[data-nav="report"]').exists()).toBe(false);
   });
 
   it('groups Commit History then Files under Codebase, and leaves Understand with Ask and Diagrams', () => {
@@ -59,6 +61,7 @@ describe('Core Insights navigation', () => {
     store.setState({ collapsed: true });
     wrapper = mount(AppSidebar, { global: { plugins: [pinia] } });
     expect(wrapper.findAll('[data-nav]').map((n) => n.attributes('data-nav'))).toEqual(grouped);
+    expect(wrapper.find('[data-nav="report"]').exists()).toBe(false);
     ids.slice(0, 9).forEach((id, i) => expect(wrapper.get(`[data-nav="${id}"]`).attributes('title')).toContain('⌘' + (i + 1)));
     expect(wrapper.get('[data-nav="ask"]').attributes('title')).toContain('⌘J');
     expect(wrapper.get('[data-nav="history"]').attributes('title')).toBe('Commit History  ⌘5');
@@ -70,7 +73,7 @@ describe('Core Insights navigation', () => {
     expect(wrapper.get('[data-nav="external"] .mdi-earth-arrow-right').exists()).toBe(true);
   });
 
-  it('adds a Security group after Understand and before Share with Security and External Service Calls (EGRS-005)', () => {
+  it('adds a Security group after Understand, last in the sidebar, with Security and External Service Calls (EGRS-005)', () => {
     expect(NAV.filter((n) => n.g === 'x').map((n) => [n.id, n.label, n.icon])).toEqual([
       ['security', 'Security', 'shield-alert-outline'],
       ['external', 'External Service Calls', 'earth-arrow-right'],
@@ -85,7 +88,8 @@ describe('Core Insights navigation', () => {
     const labels = wrapper.findAll('div').filter((n) => n.element.style.textTransform === 'uppercase');
     const names = labels.map((n) => n.text());
     expect(names.indexOf('Security')).toBe(names.indexOf('Understand') + 1);
-    expect(names.indexOf('Share')).toBe(names.indexOf('Security') + 1);
+    expect(names.indexOf('Security')).toBe(names.length - 1);
+    expect(names).not.toContain('Share');
     const sec = labels[names.indexOf('Security')].element;
     expect(sec.style.padding).toBe('12px 16px 4px');
     expect(sec.style.fontSize).toBe('0.6rem');

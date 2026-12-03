@@ -29,7 +29,7 @@ import OriginNote from '../components/OriginNote.vue';
 import LocalRuntimeInstall from '../components/settings/LocalRuntimeInstall.vue';
 import {
   ASK_STARTERS, stepLabel, citationChip, groundingFooter, followUps, downloadLabel, defaultModel, findModel,
-  shortModelName, SMALL_MODEL_ID, guardBlockCopy, modeOptions, modeLabel, answerSource, snippetRow,
+  shortModelName, SMALL_MODEL_ID, guardBlockCopy, modeOptions, modeLabel, answerSource, snippetRow, externalProvider,
 } from '../lib/askModel.js';
 import { answerGuardLogId } from '../lib/guardLogModel.js';
 import {
@@ -71,6 +71,14 @@ const subline = computed(() => {
 const isOllama = computed(() => ask.settings?.activeProvider === 'ollama');
 // NPX-006: only the built-in model needs the local AI runtime.
 const isEmbedded = computed(() => ask.settings?.activeProvider === 'embedded');
+// The active provider sends requests off this machine (OpenRouter, Direct API,
+// a Local CLI or a remote Ollama): the pill says so instead of naming the
+// embedded model.
+const isExternal = computed(() => externalProvider(ask.settings));
+const pillIcon = computed(() => (isExternal.value ? 'mdi-cloud-outline' : 'mdi-laptop'));
+const pillTip = computed(() => (isExternal.value
+  ? 'Questions and the cited snippets are sent to this provider through the outbound guard. Change it in Settings → LLM Provider.'
+  : 'Answers come from a model on this machine. Change it in Settings → LLM Provider.'));
 const onRuntimeInstalled = () => Promise.all([ask.refreshProvider(), ask.refreshRetrievalModes()]);
 const endpoint = computed(() => (ask.settings?.ollama?.endpoint || 'http://127.0.0.1:11434').replace(/^https?:\/\//, ''));
 const defaultDl = computed(() => downloadLabel(defaultModel(ask.models)));
@@ -173,7 +181,14 @@ const send = () => ask.send();
 const stop = () => ask.stop();
 const clearScope = () => { ask.scope = null; };
 const openSent = (id) => store.go('settings', { guardLogSel: id });
-const toSettings = () => store.go('settings', { ptab: isOllama.value ? 'ollama' : 'embedded' });
+const settingsTab = computed(() => {
+  const id = ask.settings?.activeProvider ?? '';
+  if (id === 'openrouter') return 'openrouter';
+  if (id === 'direct') return 'cloud';
+  if (id.startsWith('cli:')) return 'cli';
+  return isOllama.value ? 'ollama' : 'embedded';
+});
+const toSettings = () => store.go('settings', { ptab: settingsTab.value });
 
 // Prototype componentDidUpdate: keep the chat scrolled to the bottom as it grows.
 watch(
@@ -196,7 +211,7 @@ watch(
             <button v-for="o in modes" :key="o.mode" data-test="ask-mode-seg" :data-mode="o.mode" :aria-pressed="String(o.on)" :disabled="o.disabled" :title="o.tip" @click="pickMode(o)" :style="{ border: 'none', fontFamily: 'var(--font-mono)', fontSize: '.66rem', padding: '2px 9px', background: o.on ? 'var(--om-mint-tint-strong)' : 'transparent', color: o.disabled ? 'var(--om-text-placeholder)' : o.on ? 'var(--om-mint)' : 'var(--om-text-label)', cursor: o.disabled ? 'not-allowed' : 'pointer' }">{{ o.label }}</button>
           </div>
           <button data-test="ask-investigate" type="button" role="switch" :aria-checked="String(inv.on)" :disabled="inv.disabled" :title="inv.tip" @click="toggleInvestigate" :style="{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0, border: '1px solid var(--om-border)', borderRadius: '999px', background: inv.on ? 'var(--ai-bg)' : 'transparent', fontFamily: 'inherit', fontSize: '.68rem', padding: '2px 9px 2px 4px', color: inv.disabled ? 'var(--om-text-placeholder)' : inv.on ? 'var(--ai)' : 'var(--om-text-label)', cursor: inv.disabled ? 'not-allowed' : 'pointer', whiteSpace: 'nowrap' }"><span aria-hidden="true" :style="{ width: '22px', height: '12px', borderRadius: '999px', position: 'relative', background: inv.on ? 'var(--ai)' : 'var(--om-border)', transition: 'background .15s' }"><span :style="{ position: 'absolute', top: '2px', left: inv.on ? '12px' : '2px', width: '8px', height: '8px', borderRadius: '50%', background: 'var(--om-card)', transition: 'left .15s' }"></span></span><span class="mdi mdi-tools"></span>Investigate with tools</button>
-          <span data-test="ask-model-pill" style="display:flex;align-items:center;gap:5px;font-family:var(--font-mono);font-size:.68rem;padding:2px 8px;border-radius:999px;background:var(--om-mint-tint);color:var(--om-mint);white-space:nowrap"><span class="mdi mdi-laptop"></span>{{ ask.pill }}</span>
+          <span data-test="ask-model-pill" :data-external="String(isExternal)" :title="pillTip" style="display:flex;align-items:center;gap:5px;font-family:var(--font-mono);font-size:.68rem;padding:2px 8px;border-radius:999px;background:var(--om-mint-tint);color:var(--om-mint);white-space:nowrap"><span :class="'mdi ' + pillIcon"></span>{{ ask.pill }}</span>
         </div>
       </div>
       <div ref="chat" style="flex:1;min-height:0;overflow:auto;padding:20px;display:flex;flex-direction:column;gap:18px">

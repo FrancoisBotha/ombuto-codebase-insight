@@ -54,7 +54,8 @@ const groups = computed(() => [
   { label: 'Understand', pad: '12px 16px 4px', items: nav.value.filter((n) => n.g === 'u') },
   // EGRS-005 (epic 35): Security (epic 29's Security screen and External Service Calls).
   { label: 'Security', pad: '12px 16px 4px', items: nav.value.filter((n) => n.g === 'x') },
-  { label: 'Share', pad: '12px 16px 4px', items: nav.value.filter((n) => n.g === 's') },
+  // Share Report (NAV group 's') is hidden from the sidebar; Overview's Share
+  // button and the command palette still open it.
 ]);
 // PIPE-009: Analysis Pipeline (NAV group 'r') is not a sidebar group; it sits in
 // the Repository block, directly below Repository Settings.

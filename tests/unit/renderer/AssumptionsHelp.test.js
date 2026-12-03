@@ -9,7 +9,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import HelpPanel from '../../../src/renderer/components/help/HelpPanel.vue';
-import OverviewView from '../../../src/renderer/views/OverviewView.vue';
 import QualityView from '../../../src/renderer/views/QualityView.vue';
 import { useInsightStore } from '../../../src/renderer/stores/insightStore.js';
 import { useHelpStore } from '../../../src/renderer/stores/helpStore.js';
@@ -100,47 +99,7 @@ describe('Assumptions & scoring help screen (AC1)', () => {
   });
 });
 
-function overviewBridge() {
-  window.insight = {
-    explanations: { get: vi.fn(async () => ({ ok: true, explanation: null })), generate: vi.fn() },
-    overview: {
-      summary: vi.fn(async () => ({
-        commitSha: SHA, available: true, generatedAt: 1, healthScore: 66, tone: { tone: 'yellow', label: 'FAIR' }, weightsVersion: 'provisional-8', provisional: true,
-        summary: { files: 2, loc: 100, languages: [], contributors: 1, activeContributors: 1, commits: 3, firstCommitAt: 1, ageDays: 40 },
-        subscores: [
-          { key: 'complexity', label: 'Complexity', status: 'analysed', score: 80, tone: 'green', detail: {} },
-          { key: 'quality', label: 'Quality', status: 'analysed', score: 70, tone: 'yellow', detail: { parts: { duplication: 90, dead_code: 80, antipatterns: 75, docs_todo: 100, tests: 50 }, part_weights: {} } },
-          { key: 'secrets', label: 'Secrets', status: 'not_analysed', score: null, tone: 'neutral', detail: {} },
-        ],
-      })),
-      risks: vi.fn(async () => ({ commitSha: SHA, risks: [] })),
-      topHotspots: vi.fn(async () => ({ commitSha: SHA, total: 0, hotspots: [], treemap: [] })),
-    },
-    trends: {
-      health: vi.fn(async () => ({ commitSha: SHA, hasTrend: false })),
-      risks: vi.fn(async () => ({ commitSha: SHA, hasTrend: false })),
-    },
-    run: { status: vi.fn(async () => null), onEvent: vi.fn(() => () => {}) },
-  };
-}
-
 describe('links to Assumptions & scoring (AC2)', () => {
-  it('Overview links to it from the health score and from each score bar', async () => {
-    overviewBridge();
-    const pinia = createPinia();
-    setActivePinia(pinia);
-    wrapper = mount(OverviewView, { global: { plugins: [pinia], directives: { hover: {} }, stubs: { Teleport: true } } });
-    await flushPromises();
-    await wrapper.get('[data-test="ov-assumptions-link"]').trigger('click');
-    expect(events.at(-1)).toEqual({ anchor: 'health' });
-    const bars = wrapper.findAll('[data-test="ov-subscore-assumptions"]');
-    expect(bars.map((b) => b.attributes('data-anchor'))).toEqual(['health.complexity', 'health.quality', 'health.secrets']);
-    const before = useInsightStore().scr;
-    await bars[1].trigger('click');
-    expect(events.at(-1)).toEqual({ anchor: 'health.quality' });
-    expect(useInsightStore().scr).toBe(before); // the bar's own link does not also open the sub-score's screen
-  });
-
   it('Code Quality links to it', async () => {
     window.insight = {};
     const pinia = createPinia();

@@ -2,7 +2,7 @@
 
 ## What this screen shows
 
-Overview summarises the open repository at its current commit: a health score, the files that most need attention, the main risks and what changed since the last analysis.
+Overview summarises the open repository at its current commit: its size and history, the files that most need attention, the main risks and what changed since the last analysis.
 
 The header shows the branch, short commit, analysis time and file count. **Computed** marks values worked out from the code and git history; **AI-interpreted** marks text written by an AI provider.
 
@@ -10,25 +10,21 @@ Open **Overview** from **Core Insights**, the first sidebar group, or press ⌘1
 
 ## How to read it
 
-- Top to bottom: the summary strip; **Health Score** beside the **Hotspot Map · Churn × Complexity**; **Top Hotspots** and **Key Risks**; **Since Last Snapshot**; **Recent Activity · Last 14 Days**.
+- Top to bottom: the summary strip; the **Hotspot Map · Churn × Complexity**; **Top Hotspots** and **Key Risks**; **Since Last Snapshot**; **Recent Activity · Last 14 Days**.
 - The summary strip has a bar of the languages' share of the lines, then **Lines**, **Contributors**, **Age**, **Commits**, **Test to source file ratio** and **Cycles**. **Contributors**, **Age** and **Commits** show **History unavailable** without git history. The ratio is not line coverage.
-- **Health Score** runs from 0 to 100, higher is healthier; the badge gives the rating. **Provisional** means the weights are not final.
-- Under the score, one bar per sub-score. A sub-score with no data reads **Not analysed** and is left out. Under the **Quality** bar, a line lists its parts: duplication, dead code, **Anti-patterns**, TODOs and tests; smells are listed on Code Quality but not scored.
-- "▼" or "▲" next to the score and sub-scores compare with the previous analysis: green is better, red worse. When the scoring formula changed in between, **Scoring method changed** marks the trend and the scores read **Not comparable**: the jump is not a code change.
-- **Hotspot Map · Churn × Complexity** is a treemap beside the health score: bigger tiles are bigger files, coloured from low to high hotspot score.
+- The health score is not shown on this screen. The pill beside the repository name in the sidebar shows it.
+- **Hotspot Map · Churn × Complexity** is a treemap across the full width: bigger tiles are bigger files, coloured from low to high hotspot score.
 - **Top Hotspots** lists the files highest by churn and complexity, each with its reason.
 - **Key Risks** lists this commit's risks with a **CRITICAL**, **WARNING** or **INFO** badge; the header counts each level.
 - Security risks in **Key Risks** are the top high-confidence, unsuppressed security findings (rule, CWE, file and line), ranked after committed secrets of the same severity.
-- **Since Last Snapshot** lists **New risks** and **Resolved** risks (struck through) since the previous analysis.
+- **Since Last Snapshot** lists **New risks** and **Resolved** risks (struck through) since the previous analysis. When the scoring formula changed in between, **Scoring method changed** marks the card.
 - **Recent Activity · Last 14 Days** holds an AI summary of recent commits, with the provider, model and commit it was written for.
 
 ## What to do next
 
 - Click a file in **Top Hotspots**, a tile in the **Hotspot Map · Churn × Complexity**, or **Open Hotspots →** on either card, to open **Hotspots**. A tile opens it with that file selected.
 - Click a risk in **Key Risks** or **New risks** to open the screen where it lives, such as **Files**, **Hotspots**, **Code Quality**, **Architecture** or **Dependencies**. A security risk opens **Files** with the finding's lines highlighted.
-- Click the **Dependencies** sub-score bar to open the **Dependencies** screen, or the **Secrets** bar to open its Secrets tab. Bars with an arrow open a screen.
 - Click **Generate** in **Recent Activity · Last 14 Days** to ask your AI provider for a summary. Use **Regenerate** to replace it. File chips in the summary open **Files**.
-- Click **How scores are computed**, or the ⓘ on a sub-score bar, to open **Assumptions & scoring**: each sub-score's weight, limit and formula.
 - Click **Share** to open **Share Report**.
 
 ## Common questions
@@ -36,10 +32,6 @@ Open **Overview** from **Core Insights**, the first sidebar group, or press ⌘1
 ### Why does the screen say "This branch hasn't been analysed"?
 
 Your repository is on a commit that has no finished analysis yet, for example after a pull or a branch switch. Click **Analyse Branch** to analyse it. Only new files and commits are read. To do this automatically, turn on **Auto re-analyse on branch switch** in **Settings**.
-
-### Why does a sub-score say Not analysed?
-
-The analysis had no data for that signal. For example, the **Secrets** sub-score reads **Not analysed** when the secret scan was off. A sub-score that was not analysed is left out of the health score, so it never counts as perfect.
 
 ### How are Key Risks chosen and ordered?
 

@@ -12,7 +12,6 @@ import { createPinia, setActivePinia } from 'pinia';
 import OverviewView from '../../../src/renderer/views/OverviewView.vue';
 import { useInsightStore } from '../../../src/renderer/stores/insightStore.js';
 import { useRepoStore } from '../../../src/renderer/stores/repoStore.js';
-import { tipFor } from './metricTipAssertions.js';
 
 const SHA = 'c0ffee1'.padEnd(40, '0');
 const OCT10 = Date.UTC(2025, 9, 10, 12) / 1000;
@@ -79,37 +78,9 @@ function mountView() {
 }
 
 const t = (w, name) => w.find(`[data-test="ov-${name}"]`);
-const scoreNote = (w) => {
-  const tip = tipFor(w, t(w, 'score'));
-  expect(tip?.props('metric')).toBe('health_score');
-  return tip.props('note');
-};
-const ownershipRow = (w) => w.findAll('[data-test="ov-subscore"]').find((r) => r.text().includes('Ownership / bus factor'));
-
 describe('Overview when single-owner risks are off (OVHS-007)', () => {
   afterEach(() => {
     delete window.insight;
-  });
-
-  it('the Ownership / bus factor row reads "Off for this repo", not "Not analysed"', async () => {
-    bridge();
-    const { wrapper } = mountView();
-    await flushPromises();
-    const row = ownershipRow(wrapper);
-    expect(row.text()).toContain('Off for this repo');
-    expect(row.text()).not.toContain('Not analysed');
-    wrapper.unmount();
-  });
-
-  it('the row\'s link opens Repository Settings', async () => {
-    bridge();
-    const { wrapper, store } = mountView();
-    await flushPromises();
-    const link = ownershipRow(wrapper).find('[data-test="ov-subscore-off-link"]');
-    expect(link.exists()).toBe(true);
-    await link.trigger('click');
-    expect(store.scr).toBe('repo-settings'); // REPSET-003: a screen, not a modal
-    wrapper.unmount();
   });
 
   it('Key Risks and its counts contain no single-owner risks', async () => {
@@ -125,47 +96,21 @@ describe('Overview when single-owner risks are off (OVHS-007)', () => {
     wrapper.unmount();
   });
 
-  it('the health score tooltip says the ownership sub-score is not counted', async () => {
-    bridge();
-    const { wrapper } = mountView();
-    await flushPromises();
-    // HELP-004: the score tooltip is a MetricTip; the provisional line is its note.
-    const tip = scoreNote(wrapper);
-    expect(tip).toMatch(/Ownership \/ bus factor/);
-    expect(tip).toMatch(/not counted/i);
-    wrapper.unmount();
-  });
-
-  it('when counted, the row shows its score and the risks and tooltip are unchanged', async () => {
+  it('when counted, Key Risks lists the single-owner risk', async () => {
     bridge({ counted: true });
     const { wrapper } = mountView();
     await flushPromises();
-    const row = ownershipRow(wrapper);
-    expect(row.text()).toContain('30');
-    expect(row.text()).not.toContain('Off for this repo');
-    expect(row.find('[data-test="ov-subscore-off-link"]').exists()).toBe(false);
     expect(t(wrapper, 'risks').text()).toContain('Single owner for src/b.js');
     expect(t(wrapper, 'risks').text()).toContain('1 critical · 1 warning · 0 info');
-    expect(scoreNote(wrapper)).not.toMatch(/not counted/i);
     wrapper.unmount();
   });
 
-  it('marks the health score trend when single-owner risks changed between the snapshots, with a tooltip', async () => {
+  it('shows no Ownership / bus factor row or score trend marker (the Health Score panel is gone)', async () => {
     bridge({ changed: true });
     const { wrapper } = mountView();
     await flushPromises();
-    const marker = t(wrapper, 'score-trend-marker');
-    expect(marker.exists()).toBe(true);
-    expect(marker.attributes('title')).toMatch(/single-owner/i);
-    expect(marker.attributes('title')).toMatch(/not counted/i);
-    wrapper.unmount();
-  });
-
-  it('shows no trend marker when the setting did not change between the snapshots', async () => {
-    bridge({ changed: false });
-    const { wrapper } = mountView();
-    await flushPromises();
-    expect(t(wrapper, 'score-trend').exists()).toBe(true);
+    expect(wrapper.find('[data-test="ov-subscore"]').exists()).toBe(false);
+    expect(wrapper.find('[data-test="ov-subscore-off-link"]').exists()).toBe(false);
     expect(t(wrapper, 'score-trend-marker').exists()).toBe(false);
     wrapper.unmount();
   });

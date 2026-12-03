@@ -8,9 +8,8 @@ const groups = [
   ['Codebase', 'Commit History, Files'],
   ['Analyse', 'Architecture, Complexity, Code Quality, Dependencies'],
   ['Understand', 'Ask the Codebase, Diagrams'],
-  // EGRS-005: the Security group, after Understand and before Share.
+  // EGRS-005: the Security group, after Understand. Share Report is hidden from the sidebar.
   ['Security', 'Security, External Service Calls'],
-  ['Share', 'Share Report'],
 ];
 // CORNAV-003: Codebase (Commit History, Files) follows Core Insights, so Dependencies loses its number.
 const numbered = ['Overview', 'Size & Inventory', 'Hotspots', 'Code Map', 'Commit History', 'Files', 'Architecture', 'Complexity', 'Code Quality'];
@@ -24,6 +23,8 @@ describe('sidebar navigation help', () => {
     // PIPE-009: no Pipeline group; Analysis Pipeline sits under Repository Settings.
     expect(welcome).not.toContain('Pipeline: Analysis Pipeline');
     expect(welcome).toMatch(/Repository Settings, then Analysis Pipeline/);
+    expect(welcome).not.toContain('Share: Share Report');
+    expect(welcome).toContain('Share Report is not in the sidebar');
     expect(welcome).not.toMatch(/\bHistory: /);
     expect(welcome).not.toMatch(/Understand: [^\n]*Files/);
   });

@@ -1,45 +1,29 @@
 <script setup>
 // Overview screen (prototype lines 239–392) on real data (epic 5 FR-030,
-// FR-031, FR-033): the summary strip, health score with sub-score bars, Top
-// Hotspots, Key Risks and the mini treemap come from the overview:* IPC
-// queries over the report_* layer (src/main/queries/reportQueries.js).
+// FR-031, FR-033): the summary strip, Top Hotspots, Key Risks and the mini
+// treemap come from the overview:* IPC queries over the report_* layer
+// (src/main/queries/reportQueries.js). The Health Score panel (score and
+// sub-score bars) is no longer shown here; the sidebar pill keeps the score.
 // States: loading (first fetch, or stages still running with no report yet —
 // "n of m signals ready" from the run's stage events, re-fetched as each stage
 // finishes), loaded, and empty (no report for this commit / no repository).
 // Recent Activity · Last 14 Days is an AI block (epic 12 FR-078, FR-081): the
 // cached summary loads without a request; Generate / Regenerate ask the AI
-// service, and its file chips open Files. Coverage is the
-// test:source file ratio with the untested-files count (epic 7 FR-048), and
-// quality risks (duplication, untested hotspots) arrive in Key Risks. Cycles shows the commit's import-cycle count, and the
-// structure risks (import cycles, hidden coupling) arrive in Key Risks with
-// the other risks (epic 6 FR-041). The Dependencies sub-score bar and the
-// dependency risks (advisories, deprecated direct dependencies, licence flags;
-// epic 8 FR-055) open the Dependencies screen. The Secrets sub-score bar
-// ("Not analysed" when the secret scan was off) and the secret risks (critical
-// provider keys, warning-level entropy hits, masked previews only; epic 9
-// FR-060) open the Dependencies screen's Secrets tab. Trends versus the
-// previous snapshot (epic 14 FR-089): "▼/▲ n since <date>" on the health
-// score and each sub-score (green better, red worse), and the Since Last
-// Snapshot card with the new and resolved risks; with a single snapshot the
-// card says trends start from the first analysed snapshot (no back-fill).
+// service, and its file chips open Files. Key Risks lists the quality,
+// structure (epic 6 FR-041), dependency (epic 8 FR-055), secret (epic 9
+// FR-060) and security risks; each opens its screen. Since Last Snapshot
+// (epic 14 FR-089) lists the new and resolved risks versus the previous
+// snapshot; with a single snapshot it says trends start from the first
+// analysed snapshot (no back-fill). A trend across a weights_version change
+// is marked "Scoring method changed" there (XLAP-027, FR-212).
 // Branch switch (epic 14 FR-091): with a repository open but no snapshot for
 // HEAD, the empty state reads "This branch hasn't been analysed" with Analyse
 // Branch (incremental re-analysis); a HEAD change on window focus re-reads it.
 // Single-owner risks (epic 5 FR-150, OVHS-007): when the snapshot did not count
-// them (overview.ownershipRisks.counted false), the Ownership / bus factor row
-// reads "Off for this repo" with a link to Repository Settings, Key Risks and
-// its counts hold no single-owner risks, and the score tooltip says the
-// ownership sub-score is not counted. The health score trend shows a marker
-// when the previous snapshot counted them differently.
-// XLAP-027 (epic 41 §3.6, FR-212): a trend across a weights_version change is
-// marked "Scoring method changed" on the health score trend and the Since Last
-// Snapshot card, and the Quality bar lists its parts (Anti-patterns in place
-// of smells).
-// XLAP-029 (epic 41 §3.7a): "How scores are computed" by the Health Score
-// title and an (i) on each score bar open Help's Assumptions & scoring.
-// Layout (OVHS-008, FR-194), top to bottom: the summary strip; Health | Hotspot
-// Map (the map fills the rest of the row); Top Hotspots | Key Risks; Since Last
-// Snapshot; Recent Activity at full width.
+// them (overview.ownershipRisks.counted false), Key Risks and its counts hold
+// no single-owner risks.
+// Layout, top to bottom: the summary strip; Hotspot Map at full width; Top
+// Hotspots | Key Risks; Since Last Snapshot; Recent Activity at full width.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useInsightStore } from '../stores/insightStore.js';
 import { useRepoStore } from '../stores/repoStore.js';
@@ -53,13 +37,12 @@ import AiExplanationBlock from '../components/AiExplanationBlock.vue';
 import { SEV } from '../lib/constants.js';
 import { HOTSPOT_VIEW_METRICS, buildHotspotTreemap } from '../lib/hotspotTreemap.js';
 import {
-  codeLanguageSegments, groupSmallLanguages, summaryCells, subscoreRows, scoreTooltip, riskLink, riskCounts, signalsReady, splitPath,
+  codeLanguageSegments, groupSmallLanguages, summaryCells, riskLink, riskCounts, signalsReady, splitPath,
   ownershipRisksOff, visibleRisks,
 } from '../lib/overviewModel.js';
 import OmButton from '../components/ds/OmButton.vue';
 import OmBadge from '../components/ds/OmBadge.vue';
 import MetricTip from '../components/ds/MetricTip.vue';
-import { requestOpenAssumptions } from '../lib/helpEvents.js';
 
 const TOP_LIMIT = 6;
 const TREEMAP_LIMIT = 200;
@@ -135,29 +118,6 @@ const summary = computed(() => {
   return summaryCells(ovData.value?.summary, { structureAnalysed: structure ? structure.status === 'analysed' : undefined });
 });
 const ownershipOff = computed(() => ownershipRisksOff(ovData.value));
-const subscores = computed(() => subscoreRows(ovData.value?.subscores, { ownershipOff: ownershipOff.value }));
-const analysedCount = computed(() => subscores.value.filter((s) => s.analysed && !s.informationOnly).length);
-// The dependency sub-score bar opens Dependencies (epic 8 FR-055), the secret
-// one its Secrets tab (epic 9 FR-060).
-const openSubscore = (s) => {
-  if (s.repoSettings) store.openRepoSettings();
-  else if (s.link) store.go(s.link.id, s.link.extra);
-};
-// XLAP-029: Help's Assumptions & scoring, at the health score or one sub-score.
-const openAssumptions = (anchor) => requestOpenAssumptions(anchor);
-// Navigation hint on the "Off for this repo" link. HELP-004: the sub-score row
-// itself has no native title; its label carries the MetricTip, and "Open …"
-// sits on the arrow icon.
-const OWNERSHIP_OFF_TIP = 'Single-owner files are not counted as risks for this repo. Open Repository Settings';
-const score = computed(() => {
-  const v = ovData.value?.healthScore;
-  return typeof v === 'number' ? String(Math.round(v)) : '—';
-});
-// The tooltips' current value: the rounded score the screen shows (HELP-004).
-const scoreValue = computed(() => (typeof ovData.value?.healthScore === 'number' ? Math.round(ovData.value.healthScore) : null));
-const badge = computed(() => ovData.value?.tone ?? { tone: 'neutral', label: null });
-const tooltip = computed(() => scoreTooltip(ovData.value));
-
 const topHot = computed(() =>
   (res.value?.top?.hotspots ?? []).map((h) => ({
     key: h.path,
@@ -291,27 +251,7 @@ const headLabel = computed(() => {
       </div>
     </div>
 
-    <div style="display:grid;grid-template-columns:minmax(260px,300px) minmax(0,1fr);gap:14px">
-      <div data-test="ov-health" style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:16px;display:flex;flex-direction:column;gap:14px">
-        <div style="display:flex;justify-content:space-between;align-items:center"><MetricTip metric="health_score" :value="scoreValue" :note="tooltip"><span style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Health Score</span></MetricTip><span style="display:flex;align-items:center;gap:8px"><a data-test="ov-assumptions-link" @click="openAssumptions('health')" title="Every sub-score's weight, limit and formula, in Help" style="font-size:.64rem;cursor:pointer;white-space:nowrap">How scores are computed</a><span class="mdi mdi-function-variant" style="color:var(--om-text-muted)" :title="`Computed from ${analysedCount} deterministic signals`"></span></span></div>
-        <div style="display:flex;align-items:flex-end;gap:10px">
-          <MetricTip metric="health_score" :value="scoreValue" :note="tooltip" style="font-size:3.4rem;font-weight:300;line-height:.9;color:var(--om-text-strong);font-family:var(--font-mono)"><span data-test="ov-score">{{ score }}</span></MetricTip>
-          <div style="display:flex;flex-direction:column;gap:4px;padding-bottom:2px">
-            <OmBadge v-if="badge.label" kind="flag" :tone="badge.tone">{{ badge.label }}</OmBadge>
-            <MetricTip v-if="ovData?.provisional !== false" metric="health_score" :value="scoreValue" :note="tooltip"><span data-test="ov-provisional" style="font-size:.68rem;color:var(--om-text-muted);cursor:help">Provisional</span></MetricTip>
-            <MetricTip v-if="trend.health" metric="trend_delta"><span style="display:flex;align-items:center;gap:4px"><span data-test="ov-score-trend" :data-tone="trend.health.tone" :title="trend.health.tip" :style="{ fontFamily: 'var(--font-mono)', fontSize: '.68rem', fontWeight: 500, color: trend.health.fg, whiteSpace: 'nowrap' }">{{ trend.health.text }}</span><span v-if="trend.boundary" data-test="ov-score-trend-boundary" class="mdi mdi-ruler" :title="trend.boundary.tip" style="font-size:.72rem;color:var(--om-tone-blue-fg);cursor:help"></span><span v-if="trend.ownershipMarker" data-test="ov-score-trend-marker" class="mdi mdi-account-switch-outline" :title="trend.ownershipMarker.tip" style="font-size:.72rem;color:var(--om-tone-blue-fg);cursor:help"></span></span></MetricTip>
-            <span v-if="trend.scoringMarker" data-test="ov-scoring-method-changed" :title="trend.scoringMarker.tip" style="display:inline-flex;align-items:center;font-size:.62rem;color:var(--om-tone-blue-fg);border:1px dashed var(--om-tone-blue-fg);border-radius:4px;padding:0 4px;white-space:nowrap;cursor:help">{{ trend.scoringMarker.label }}</span>
-          </div>
-        </div>
-        <div style="display:flex;flex-direction:column;gap:9px">
-          <div v-for="s in subscores" :key="s.key" data-test="ov-subscore" :data-link="s.link ? s.link.id : s.repoSettings ? 'repo-settings' : null" @click="openSubscore(s)" :style="{ display: 'flex', flexDirection: 'column', gap: '3px', cursor: s.link || s.repoSettings ? 'pointer' : 'default' }">
-            <div style="display:flex;justify-content:space-between;font-size:.72rem"><span style="color:var(--om-text-label)"><MetricTip :metric="s.metric" :value="s.value" :note="s.note">{{ s.label }}</MetricTip><span v-if="s.link" class="mdi mdi-arrow-right" :title="`Open ${s.label}`" style="margin-left:4px;color:var(--om-text-muted)"></span><button type="button" data-test="ov-subscore-assumptions" :data-anchor="`health.${s.key}`" @click.stop="openAssumptions(`health.${s.key}`)" :title="`How ${s.label} is computed`" :aria-label="`How ${s.label} is computed`" class="mdi mdi-information-outline" style="margin-left:4px;border:none;background:transparent;padding:0;font-size:.72rem;line-height:1;color:var(--om-text-muted);cursor:pointer"></button></span><a v-if="s.off" data-test="ov-subscore-off-link" @click.stop="openSubscore(s)" :title="OWNERSHIP_OFF_TIP" style="display:flex;align-items:center;gap:4px;cursor:pointer;color:var(--om-text-muted)">{{ s.v }}<span class="mdi mdi-cog-outline"></span></a><span v-else style="display:flex;align-items:baseline;gap:8px"><span v-if="s.informationOnly" data-test="ov-subscore-info-only" title="Shown for information: not part of the health score" style="font-size:.6rem;color:var(--om-text-muted);white-space:nowrap">{{ s.infoLabel }}</span><MetricTip v-if="trend.subscores[s.key]" metric="trend_delta"><span data-test="ov-subscore-trend" :data-tone="trend.subscores[s.key].tone" :title="trend.subscores[s.key].tip" :style="{ fontFamily: 'var(--font-mono)', fontSize: '.62rem', color: trend.subscores[s.key].fg, whiteSpace: 'nowrap' }">{{ trend.subscores[s.key].text }}</span></MetricTip><span data-test="ov-subscore-value" :style="s.analysed ? { fontFamily: 'var(--font-mono)', color: s.fg } : { color: 'var(--om-text-placeholder)' }">{{ s.v }}</span></span></div>
-            <div style="height:4px;border-radius:2px;background:var(--om-inset);overflow:hidden"><div :style="{ height: '100%', width: s.w, background: s.fg }"></div></div>
-            <div v-if="s.partsText" data-test="ov-subscore-parts" :title="`Quality parts: ${s.partsText}`" style="font-family:var(--font-mono);font-size:.6rem;color:var(--om-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ s.partsText }}</div>
-          </div>
-        </div>
-      </div>
-
+    <div style="display:flex;flex-direction:column">
       <div data-test="ov-map" style="background:var(--om-card);border:1px solid var(--om-border);border-radius:8px;padding:12px 16px 16px;display:flex;flex-direction:column;gap:10px;min-width:0">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><MetricTip metric="churn_x_complexity" style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--om-text-muted)">Hotspot Map · Churn × Complexity</MetricTip><div style="display:flex;align-items:center;gap:14px"><div style="display:flex;align-items:center;gap:3px;font-size:.62rem;color:var(--om-text-muted)"><span>low</span><span v-for="(c, i) in tmSmall.legend" :key="i" :style="{ width: '14px', height: '8px', borderRadius: '2px', background: c }"></span><span>high</span></div><a data-test="ov-map-open" @click="goHotspots" style="font-size:.7rem;cursor:pointer;white-space:nowrap">Open Hotspots →</a></div></div>
         <div ref="tmBox" data-test="ov-treemap" @click="goHotspots" style="position:relative;flex:1;min-height:300px;border-radius:4px;overflow:hidden;cursor:pointer;background:var(--om-inset)">
@@ -406,8 +346,7 @@ const headLabel = computed(() => {
   <div v-if="ov.loading" data-test="ov-loading" style="flex:1;overflow:hidden;padding:16px 20px;display:flex;flex-direction:column;gap:14px">
     <div style="display:flex;align-items:center;gap:8px;font-size:.75rem;color:var(--om-text-muted)"><span class="mdi mdi-loading mdi-spin" style="color:var(--om-teal)"></span><template v-if="sig.running">Computing health score — {{ sig.ready }} of {{ sig.total }} signals ready</template><template v-else>Loading overview…</template></div>
     <div style="height:70px;border-radius:8px;background:var(--om-card);border:1px solid var(--om-border)"></div>
-    <div style="display:grid;grid-template-columns:300px minmax(0,1fr);gap:14px">
-      <div style="height:320px;border-radius:8px;background:var(--om-card);border:1px solid var(--om-border);padding:16px;display:flex;flex-direction:column;gap:12px"><div style="width:40%;height:10px;border-radius:3px;background:var(--om-inset)"></div><div style="width:50%;height:44px;border-radius:4px;background:var(--om-inset)"></div><div style="height:8px;border-radius:3px;background:var(--om-inset)"></div><div style="height:8px;border-radius:3px;background:var(--om-inset);width:80%"></div><div style="height:8px;border-radius:3px;background:var(--om-inset);width:65%"></div></div>
+    <div style="display:flex;flex-direction:column">
       <div style="height:320px;border-radius:8px;background:var(--om-card);border:1px solid var(--om-border);padding:12px 16px 16px;display:flex;flex-direction:column;gap:10px;box-sizing:border-box"><div style="width:30%;height:10px;border-radius:3px;background:var(--om-inset)"></div><div style="flex:1;border-radius:4px;background:var(--om-inset)"></div></div>
     </div>
     <div style="display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px">

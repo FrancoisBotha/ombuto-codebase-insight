@@ -13,7 +13,8 @@ After you open a repository, the top of the sidebar, under the repository name, 
 - **Analyse**: Architecture, Complexity, Code Quality, Dependencies
 - **Understand**: Ask the Codebase, Diagrams
 - **Security**: Security, External Service Calls
-- **Share**: Share Report
+
+**Share Report** is not in the sidebar. Open it with **Share** on Overview, or from the command palette.
 
 The first nine screens have number shortcuts. See **Settings** → **Keyboard** for the mapping.
 

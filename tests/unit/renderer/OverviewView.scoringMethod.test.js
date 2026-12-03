@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-// XLAP-027 (epic 41 §3.6, FR-212): Overview marks a health trend across a
-// weights_version change "Scoring method changed", and the quality sub-score
-// row lists its parts with Anti-patterns in place of smells.
+// XLAP-027 (epic 41 §3.6, FR-212): Overview marks a trend across a
+// weights_version change "Scoring method changed" on Since Last Snapshot. (The
+// quality sub-score row went with the Health Score panel.)
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
@@ -58,7 +58,7 @@ async function mountView() {
   return wrapper;
 }
 
-describe('OverviewView scoring method marker and quality parts (XLAP-027)', () => {
+describe('OverviewView scoring method marker (XLAP-027)', () => {
   afterEach(() => {
     delete window.insight;
   });
@@ -76,14 +76,5 @@ describe('OverviewView scoring method marker and quality parts (XLAP-027)', () =
     bridge([]);
     const w = await mountView();
     expect(w.find('[data-test="ov-scoring-method-changed"]').exists()).toBe(false);
-  });
-
-  it('the quality row lists its parts with Anti-patterns, not smells', async () => {
-    bridge([]);
-    const w = await mountView();
-    const parts = w.find('[data-test="ov-subscore-parts"]');
-    expect(parts.exists()).toBe(true);
-    expect(parts.text()).toContain('Anti-patterns 75');
-    expect(parts.text()).not.toMatch(/smell/i);
   });
 });
