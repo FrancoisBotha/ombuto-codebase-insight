@@ -20,7 +20,7 @@ Bring the model you trust, from a **local-only embedded model** to **OpenRouter*
 
 <br>
 
-<img src="docs/readme/overview.png" alt="Ombuto Codebase Insight: Overview screen with health score, hotspot map and top hotspots" width="100%">
+<img src="docs/readme/overview.png" alt="Ombuto Codebase Insight: Overview screen with the hotspot map, top hotspots and key risks" width="100%">
 
 <sub>Ombuto Codebase Insight analysing <b>northwind</b>, a demo repository with a fictional name and fictional contributors.</sub>
 
@@ -113,8 +113,8 @@ Answers grounded in the code, with citations to specific files and lines. **Inve
 <tr>
 <td valign="top">
 
-### 📊 Overview & health score
-A health score with its parts shown, the top hotspots and the key risks, each linked to its evidence.
+### 📊 Overview
+The hotspot map, the top hotspots and a short list of key risks, each linked to its evidence.
 
 </td>
 <td valign="top">
